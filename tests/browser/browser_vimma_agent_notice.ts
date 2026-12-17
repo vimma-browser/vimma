@@ -58,15 +58,12 @@ const TITLE = "Weekly groceries";
 
 /**
  * A value the test's own lookup found. It changes nothing at run time.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
-/** @param {Partial<AgentConfig>} over @returns {AgentConfig} */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -87,15 +84,14 @@ const notices = () => hostState().notice.history.map((n) => n.text);
 const chatNotices = (title = TITLE) => notices().filter((t) => t.startsWith(`built-in · ${title}`));
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 
 /** The desktop notifications sent while `run` runs, with the alerts service replaced. */
-async function alertsDuring(/** @type {() => Promise<void>} */ run) {
-  /** @type {string[]} */
-  const alerts = [];
+async function alertsDuring(run: () => Promise<void>) {
+  const alerts: string[] = [];
   const cid = MockRegistrar.register("@mozilla.org/alerts-service;1", {
     QueryInterface: ChromeUtils.generateQI(["nsIAlertsService"]),
-    showAlert(/** @type {nsIAlertNotification} */ alert) {
+    showAlert(alert: nsIAlertNotification) {
       alerts.push(alert.text);
     },
     showAlertNotification() {},
@@ -110,7 +106,7 @@ async function alertsDuring(/** @type {() => Promise<void>} */ run) {
 }
 
 /** Another window in front: a private one, which never shows the agent's notices. */
-async function withOtherWindowInFront(/** @type {() => Promise<void>} */ run) {
+async function withOtherWindowInFront(run: () => Promise<void>) {
   const other = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   await SimpleTest.promiseFocus(other);
   try {
@@ -157,15 +153,14 @@ async function tidy() {
   AgentGate.revoke();
   for (const release of held.values()) release();
   held.clear();
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
   hostState().notice.history = [];
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.askTimeoutMs", 20000]] });
@@ -190,7 +185,7 @@ addTidyTask(async function test_a_task_that_ends_says_so_with_the_window_closed(
 
   // `:messages` keeps it like any other notice.
   await runCommandLine("messages");
-  const list = () => /** @type {HTMLDialogElement | null} */ ($("vimma-messages"));
+  const list = () => $("vimma-messages") as HTMLDialogElement | null;
   await waitUntil(() => !!list()?.open, ":messages opens");
   Assert.ok(
     found(list()).textContent?.includes(`built-in · ${TITLE}: done · 1 step`),
@@ -229,11 +224,11 @@ addTidyTask(async function test_a_checkpoint_says_so_with_the_window_closed() {
 addTidyTask(async function test_no_notice_while_the_window_shows_the_conversation_focused() {
   await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await runCommandLine("agent");
-  const input = () => /** @type {HTMLTextAreaElement | null} */ ($("vimma-agent-chat-input"));
+  const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement | null;
   await waitUntil(() => document.activeElement === input(), "the chat window's input has focus");
   EventUtils.sendString(script([openStep(PAGE), { reply: "done" }]));
   EventUtils.synthesizeKey("KEY_Enter");
-  const id = () => /** @type {number} */ (hostState().agentChat.conversation);
+  const id = () => hostState().agentChat.conversation as number;
   await waitUntil(() => {
     const c = AgentChat.get(id());
     return !c.running && c.last !== null;

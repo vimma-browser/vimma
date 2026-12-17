@@ -62,8 +62,7 @@ let quarantine = "";
 let clamDir = "";
 let nextConn = 0;
 
-/** @param {Partial<McpConfig>} [extra] */
-function configure(extra = {}) {
+function configure(extra: Partial<McpConfig> = {}) {
   McpHost.configure({
     workspace: "agent",
     askTimeout: 50,
@@ -84,9 +83,8 @@ function configure(extra = {}) {
 /**
  * A fake `clamscan`, as browser_vimma_mcp_downloads.js makes it: `clean` exits 0, `infected` 1
  * with a signature, `error` 2; `missing` leaves none.
- * @param {"clean" | "infected" | "error" | "missing"} mode
  */
-async function fakeClam(mode) {
+async function fakeClam(mode: "clean" | "infected" | "error" | "missing") {
   const script = PathUtils.join(clamDir, "clamscan");
   if (mode === "missing") {
     await IOUtils.remove(script, { ignoreAbsent: true });
@@ -143,12 +141,10 @@ add_task(async function setup() {
 /**
  * A built-in conversation's connection with its grant (the task sent with Enter, B18), torn
  * down after `task`.
- * @param {(conn: string, state: object) => Promise<void>} task
  */
-async function withConversation(task) {
+async function withConversation(task: (conn: string, state: object) => Promise<void>) {
   const conn = `builtin:save-test-${++nextConn}`;
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: "built-in · Weekly groceries" });
   AgentGate.grantConnection(conn);
   try {
@@ -162,11 +158,10 @@ async function withConversation(task) {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** @param {AskedQuestion} q */
-const textOf = (q) =>
+const textOf = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
     .parts.map((p) => p.text)
     .join("");
@@ -184,12 +179,11 @@ async function emptyFolder() {
 
 /**
  * Starts a save on `conn` and returns its outcome once settled: the result, or the error.
- * @param {string} conn @param {object} state @param {Record<string, unknown>} args
  */
-function save(conn, state, args) {
+function save(conn: string, state: object, args: Record<string, unknown>) {
   return runAgentCommand(conn, state, "agent-save", args).then(
     (result) => ({ result, error: null }),
-    (/** @type {{ code: string, reason?: string, message: string }} */ error) => ({
+    (error: { code: string; reason?: string; message: string }) => ({
       result: null,
       error,
     }),
@@ -203,10 +197,8 @@ add_task(async function the_question_under_a_grant_then_yes_writes_0600_and_list
       { item: "oat drink", price: 1.39 },
       { item: '=HYPERLINK("http://evil.example")', price: -5 },
     ];
-    /** @type {string[]} */
-    const notices = [];
-    /** @param {{ kind?: string, text?: string }} [e] */
-    const heard = (e) => {
+    const notices: string[] = [];
+    const heard = (e?: { kind?: string; text?: string }) => {
       if (e?.kind === "notice" && e.text) notices.push(e.text);
     };
     AgentGate.addListener(heard);
@@ -298,8 +290,7 @@ add_task(async function a_save_stays_listed_with_the_agent_mark_after_a_restart(
     type: Downloads.PUBLIC,
     maxHistoryResults: 100,
   });
-  /** @type {DownloadListEntry | undefined} */
-  let kept;
+  let kept: DownloadListEntry | undefined;
   await waitUntil(async () => {
     kept = (await history.getAll()).find((d) => d.target.path === path);
     return !!kept;
@@ -332,7 +323,7 @@ add_task(async function a_save_stays_listed_with_the_agent_mark_after_a_restart(
     succeeded: true,
   });
   await Assert.rejects(
-    /** @type {{ launch(): Promise<void> }} */ (/** @type {unknown} */ (rebuilt)).launch(),
+    (rebuilt as unknown as { launch(): Promise<void> }).launch(),
     /never opened/,
     "it is never opened",
   );
@@ -424,8 +415,7 @@ add_task(async function refused_before_anything_is_asked() {
   configure({ saveMaxChars: 1000 });
   try {
     await withConversation(async (conn, state) => {
-      /** @type {{ args: Record<string, unknown>, words: string }[]} */
-      const cases = [
+      const cases: { args: Record<string, unknown>; words: string }[] = [
         { args: { name: "big.txt", content: "x".repeat(1001) }, words: "save_max_chars" },
         // The validator's own words for a name are the built-in agent's (AgentChat checks the
         // request as the socket does); runAgentCommand alone says the arguments are invalid.
@@ -483,7 +473,7 @@ add_task(async function clamav_verdicts_as_a_downloads() {
       () => AgentGate.waiting.find((w) => w.what.unscanned),
       "keeping an unscanned file is asked",
     );
-    AgentGate.answer(/** @type {AskedQuestion} */ (again).id, { kind: "deny" });
+    AgentGate.answer((again as AskedQuestion).id, { kind: "deny" });
     out = await pending;
     Assert.equal(out.error?.code, "failed", "a no to keeping it unscanned refuses it");
     Assert.deepEqual(await filesIn(), [], "and deletes it");
@@ -533,18 +523,13 @@ add_task(async function mcp_request_shows_the_text_whole_while_the_question_wait
 add_task(async function a_notice_sits_above_the_mcp_request_view() {
   await emptyFolder();
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
-  const host = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
-    VimmaHost._state(window)
-  );
-  const toast = () => /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
-  const view = () => /** @type {HTMLElement} */ (document.getElementById("vimma-request-view"));
+  const host = VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>;
+  const toast = () => document.getElementById("vimma-notice") as HTMLElement;
+  const view = () => document.getElementById("vimma-request-view") as HTMLElement;
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  /** @param {string} when */
-  const above = async (when) => {
+  const above = async (when: string) => {
     await frames();
-    const panel = /** @type {Element} */ (
-      view().querySelector(".vimma-cmdline-panel")
-    ).getBoundingClientRect();
+    const panel = (view().querySelector(".vimma-cmdline-panel") as Element).getBoundingClientRect();
     Assert.greater(panel.height, 0, `${when}: the view shows`);
     Assert.ok(toast().matches(":popover-open"), `${when}: the notice shows`);
     Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, `${when}: above it`);
@@ -579,10 +564,10 @@ add_task(async function a_notice_sits_above_the_mcp_request_view() {
 add_task(async function an_mcp_client_has_no_agent_save() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
-  /** @param {Record<string, unknown>} args */
-  const refused = async (args) => (await c.response(c.request("agent-save", args))).error;
+  const refused = async (args: Record<string, unknown>) =>
+    (await c.response(c.request("agent-save", args))).error;
   // Before the hello and with arguments the validator would refuse, the same answer as for a
   // command that does not exist: the client learns nothing of it.
   for (const args of [{ name: "a.txt", content: "x" }, { name: "../a.exe" }]) {
@@ -618,7 +603,7 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     providers: [PROVIDER],
   });
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
-  const state = /** @type {HostState} */ (VimmaHost._state(window));
+  const state = VimmaHost._state(window) as HostState;
   try {
     await runCommandLine("agent");
     const input = () => document.getElementById("vimma-agent-chat-input");
@@ -633,13 +618,13 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     Assert.ok(slot()?.textContent?.includes('wants to save a file: "list.md"'), "the question");
     // Past the arming delay, so a key would answer it if the slot took it as an answer.
     await new Promise((r) => setTimeout(r, 1200));
-    const panel = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-cmdline-panel"));
-    const hint = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-agent-prompt-hint"));
+    const panel = slot()?.querySelector(".vimma-cmdline-panel") as HTMLElement;
+    const hint = slot()?.querySelector(".vimma-agent-prompt-hint") as HTMLElement;
     Assert.ok(!hint.hidden, "armed: the hint shows");
-    const words = /** @type {HTMLElement} */ (slot()?.querySelector(".vimma-agent-prompt-text"));
+    const words = slot()?.querySelector(".vimma-agent-prompt-text") as HTMLElement;
     // Issue #1788: every line of the question and its hint inside the slot's border, at the
     // window's width and in a window narrow enough that the hint must wrap.
-    const chat = /** @type {HTMLElement} */ (document.getElementById("vimma-agent-chat"));
+    const chat = document.getElementById("vimma-agent-chat") as HTMLElement;
     for (const width of ["", "240px"]) {
       chat.style.width = width;
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -662,15 +647,14 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     // window, also when the window takes most of the width, so it never covers the hint.
     const root = document.documentElement;
     root.style.setProperty("--vimma-agent-chat-width", "70vw");
-    const notice = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
-      VimmaHost._state(window)
-    ).notice;
+    const notice = (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>)
+      .notice;
     notice.show(`claude-code opened ${"example.com/a-long-path/".repeat(8)} (grant)`, {
       ms: 60000,
     });
     try {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const toast = /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+      const toast = document.getElementById("vimma-notice") as HTMLElement;
       Assert.ok(toast.matches(":popover-open"), "the notice shows");
       Assert.greaterOrEqual(
         toast.getBoundingClientRect().left,
@@ -684,9 +668,8 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     // Issue #1788: the slot takes every key, so the hint names `:`, not `:mcp request`.
     Assert.equal(hint.textContent, "y save it · n stop · : shows the text", "the slot's hint");
     // Issue #1789: the verb in the warning colour, as the glyph and every other checkpoint's.
-    const partOf = (/** @type {string} */ s) =>
-      [...words.children].find((c) => c.textContent === s) ?? words;
-    const colour = (/** @type {Element} */ e) => window.getComputedStyle(e).color;
+    const partOf = (s: string) => [...words.children].find((c) => c.textContent === s) ?? words;
+    const colour = (e: Element) => window.getComputedStyle(e).color;
     const verb = partOf("wants to save a file");
     Assert.notEqual(verb, words, "the verb is a part of its own");
     Assert.equal(colour(verb), colour(partOf("▲")), "the warning colour");

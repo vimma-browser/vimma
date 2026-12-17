@@ -45,14 +45,10 @@ const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyS
 
 /** What the store's line says when a conversation went to the saved passwords' key. */
 const FALLBACK_LINE = /^stored with the key of Firefox's saved passwords: the system keyring/;
-/** And when it could not be stored at all (browser_vimma_agent_store.js tests that). */
+/** And when it could not be stored at all (browser_vimma_agent_store.ts tests that). */
 const MEMORY_LINE = /^not stored: kept only until Vimma quits/;
 
-/**
- * @param {Partial<AgentConfig>} over
- * @returns {AgentConfig}
- */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -79,8 +75,7 @@ function keyringAway() {
   ];
 }
 
-/** @param {string} uid */
-const fileOf = (uid) => PathUtils.join(AgentStore.dir, `${uid}.conv`);
+const fileOf = (uid: string) => PathUtils.join(AgentStore.dir, `${uid}.conv`);
 
 /** The conversation files there are. */
 async function storedFiles() {
@@ -88,22 +83,21 @@ async function storedFiles() {
   return (await IOUtils.getChildren(AgentStore.dir)).filter((p) => p.endsWith(".conv"));
 }
 
-/** Vimma's lines in conversation `id` that name where it is kept. @param {number} id */
-const storeLines = (id) =>
+/** Vimma's lines in conversation `id` that name where it is kept. */
+const storeLines = (id: number) =>
   AgentChat.transcript(id)
     .entries.filter((e) => e.kind === "notice")
     .map((e) => e.text)
     .filter((t) => FALLBACK_LINE.test(t) || MEMORY_LINE.test(t));
 
-/** A new conversation that ran a task replying `reply`, its saves done. @param {string} reply */
-async function ranTask(reply) {
+/** A new conversation that ran a task replying `reply`, its saves done. */
+async function ranTask(reply: string) {
   const c = AgentChat.create({ provider: PROVIDER });
   await sendAndSave(c.id, reply);
   return AgentChat.get(c.id);
 }
 
-/** @param {number} id @param {string} reply */
-async function sendAndSave(id, reply) {
+async function sendAndSave(id: number, reply: string) {
   Assert.deepEqual(await AgentChat.send(id, script([{ reply }])), { started: true });
   await AgentChat.done(id);
   await AgentChat.flush();
@@ -127,8 +121,7 @@ async function tidy() {
   requests.length = 0;
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   OSKeyStoreTestUtils.setup();
@@ -186,8 +179,7 @@ addTidyTask(async function test_a_damaged_file_leaves_the_others_readable() {
 });
 
 addTidyTask(async function test_a_keyring_that_answers_late_is_not_waited_for() {
-  /** @type {(cipher: string) => void} */
-  let answer = () => {};
+  let answer: (cipher: string) => void = () => {};
   const real = OSKeyStore.encrypt.bind(OSKeyStore);
   const late = real("late");
   const encrypt = sandbox

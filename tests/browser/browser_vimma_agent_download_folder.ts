@@ -32,10 +32,10 @@ const { parseConfig } = ChromeUtils.importESModule(
 );
 
 // The directory service is an nsIProperties too; the harness's types name only its `get`.
-const props =
-  /** @type {{ set(key: string, file: unknown): void, undefine(key: string): void }} */ (
-    /** @type {unknown} */ (Services.dirsvc)
-  );
+const props = Services.dirsvc as unknown as {
+  set(key: string, file: unknown): void;
+  undefine(key: string): void;
+};
 /** Where an agent tab's download goes while the folder is unchecked or not usable. */
 const refused = PathUtils.join(PathUtils.profileDir, "vimma-agent-refused");
 
@@ -49,9 +49,8 @@ let xdg = "";
 /**
  * Forgets the directory service's value for `key`, so that its provider gives it again. A key
  * never asked for, or one its provider does not cache (`DfltDwnld`), has none to forget.
- * @param {string} key
  */
-function unsetDir(key) {
+function unsetDir(key: string) {
   try {
     props.undefine(key);
   } catch {
@@ -59,8 +58,7 @@ function unsetDir(key) {
   }
 }
 
-/** @param {string} key @param {string} path */
-function setDir(key, path) {
+function setDir(key: string, path: string) {
   unsetDir(key);
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   file.initWithPath(path);
@@ -69,9 +67,9 @@ function setDir(key, path) {
 
 /**
  * `[mcp]` as a read of config.toml gives it.
- * @param {string} [dir]  `download_dir`, or the default when left out
+ * @param dir  `download_dir`, or the default when left out
  */
-function readConfig(dir) {
+function readConfig(dir?: string) {
   const text = ["schema = 2", "[mcp]", ...(dir ? [`download_dir = ${JSON.stringify(dir)}`] : [])];
   const r = parseConfig(`${text.join("\n")}\n`);
   Assert.deepEqual(r.errors, [], "the config parses");
@@ -79,14 +77,12 @@ function readConfig(dir) {
   McpHost.configure(r.config.mcp);
 }
 
-/** @param {boolean} on */
-async function agents(on) {
+async function agents(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
-/** @param {string} path */
-const exists = (path) => IOUtils.exists(path);
+const exists = (path: string) => IOUtils.exists(path);
 
 add_task(async function setup() {
   const saved = McpHost.config;

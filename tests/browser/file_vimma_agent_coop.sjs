@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_coop.js: a page sent with the Cross-Origin-Opener-Policy
+// Fixture for browser_vimma_agent_coop.ts: a page sent with the Cross-Origin-Opener-Policy
 // named in its query (`?same-origin`, `?same-origin-allow-popups`), or none (`?none`); with
 // `&cached` the response may be kept in the HTTP cache for an hour, and with `&coep` it also
 // sends `Cross-Origin-Embedder-Policy: require-corp`. Many sites send one (search

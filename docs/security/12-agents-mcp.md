@@ -436,7 +436,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_a_notice_never_covers_the_question_or_its_hint`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_in_a_narrow_window_the_hint_stays_inside_it`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`a_notice_sits_above_a_y_n_question`](../../tests/browser/browser_vimma_rename.js),
-  [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.js),
+  [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.ts),
   [`test_focus_changes_and_early_keys_rearm_the_line`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
   [`test_other_ui_opened_over_the_line_gets_the_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
   [`test_hint_and_copy_mode_keep_their_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
@@ -444,7 +444,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`every bidi control leaves a label, the Arabic letter mark among them`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`test_typing_in_a_field_waits_for_ctrl_b_shift_a`](../../tests/browser/browser_vimma_mcp_prompt.js),
   [`test_a_window_not_in_front_gets_attention_and_a_notification`](../../tests/browser/browser_vimma_mcp_control.js),
-  [`test_a_question_s_desktop_notification_has_no_title`](../../tests/browser/browser_vimma_agent_notice.js),
+  [`test_a_question_s_desktop_notification_has_no_title`](../../tests/browser/browser_vimma_agent_notice.ts),
   [`the desktop notification names the program alone`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`any other key neither allows nor denies`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a hostile title of 300 characters is literal text cut at 60 columns`](../../packages/vimma-core/test/agent-prompt.test.ts)
@@ -642,8 +642,8 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`a burst inside the interval is not`](../../packages/vimma-core/test/agent-pages.test.ts),
   [`names only the context menu when the action has no key`](../../packages/vimma-core/test/agent-pages.test.ts),
   [`test_links_dragged_from_agent_tabs_open_no_tab`](../../tests/browser/browser_vimma_mcp_agent_pages.js),
-  [`test_builtin_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.js),
-  [`test_mcp_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.js)
+  [`test_builtin_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.ts),
+  [`test_mcp_agent_opens_coop_pages`](../../tests/browser/browser_vimma_agent_coop.ts)
 - M11. A download from the agent workspace (by its container or a conversation's, M80, its tab's
   container, or being written
   to the quarantine folder) **must** ask in the question line first (its name, size, type and host,
@@ -693,9 +693,9 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`download_dir is never in a hidden folder of home or in /tmp, /var/tmp, /dev/shm`](../../packages/vimma-core/test/config-v2.test.ts),
   [`test_a_folder_that_is_not_private_is_refused`](../../tests/browser/browser_vimma_mcp_downloads.js),
   [`[mcp] download_dir and download_max_mb are refused or a quarantine folder in bounds`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
-  [`test_no_folder_before_config_toml_is_read`](../../tests/browser/browser_vimma_agent_download_folder.js),
-  [`test_agents_off_make_no_folder_until_the_first_agent_use`](../../tests/browser/browser_vimma_agent_download_folder.js),
-  [`test_the_default_is_vimma_agent_in_the_system_downloads_folder`](../../tests/browser/browser_vimma_agent_download_folder.js),
+  [`test_no_folder_before_config_toml_is_read`](../../tests/browser/browser_vimma_agent_download_folder.ts),
+  [`test_agents_off_make_no_folder_until_the_first_agent_use`](../../tests/browser/browser_vimma_agent_download_folder.ts),
+  [`test_the_default_is_vimma_agent_in_the_system_downloads_folder`](../../tests/browser/browser_vimma_agent_download_folder.ts),
   [`<downloads> stands for the system's downloads folder, given by the browser`](../../packages/vimma-core/test/agent-downloads.test.ts)
 - M13. A dangerous file (an executable or library by name, type or first bytes; a script, a `#!`
   line, an installer or package; Firefox's executable list; an archive Vimma cannot list; a zip
@@ -1068,18 +1068,18 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   current tab" on an agent tab becomes a new tab there. A login link clicked in a mail app is then
   never readable by an agent. What you open from inside the agent workspace (ctrl+t, `:open`, the
   URL bar) stays there.
-  [`an_external_link_opens_in_the_last_normal_workspace_and_switches`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`browser_dom_window_external_opens_skip_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`tabs_loaded_from_outside_skip_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_guess_for_another_workspace_still_counts`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_route_rule_naming_the_agent_workspace_is_not_followed_from_outside`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_routes_toml_rule_naming_the_agent_workspace_is_not_followed_from_outside`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_tab_sent_from_another_device_skips_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`the_agent_workspace_is_known_before_config_toml_names_it`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`config_toml_naming_the_agent_workspace_retires_the_recorded_one`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_control_socket_open_skips_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_new_windows_first_tab_and_the_startup_cache_skip_the_agent`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`with_no_normal_workspace_used_yet_the_first_one_is_taken`](../../tests/browser/browser_vimma_agent_outside_opens.js),
+  [`an_external_link_opens_in_the_last_normal_workspace_and_switches`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`browser_dom_window_external_opens_skip_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`tabs_loaded_from_outside_skip_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_guess_for_another_workspace_still_counts`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_route_rule_naming_the_agent_workspace_is_not_followed_from_outside`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_routes_toml_rule_naming_the_agent_workspace_is_not_followed_from_outside`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_tab_sent_from_another_device_skips_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`the_agent_workspace_is_known_before_config_toml_names_it`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`config_toml_naming_the_agent_workspace_retires_the_recorded_one`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_control_socket_open_skips_the_agent_container`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_new_windows_first_tab_and_the_startup_cache_skip_the_agent`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`with_no_normal_workspace_used_yet_the_first_one_is_taken`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
   [`never the agent workspace, even when it is all there is with a container`](../../packages/vimma-core/test/workspacedefs.test.ts)
 - M25. `agent-elements` (mcp-forms F2-F4) **must** act only on an agent tab (M2), checked before
   the question, after the yes and again once the list is made, with the URL asked about, and in
@@ -1210,13 +1210,13 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`an_agent_click_on_the_same_button_gets_no_activation`](../../tests/browser/browser_vimma_hints_activation.js),
   [`test_activate_reports_a_dialog`](../../tests/browser/browser_vimma_mcp_activate.js),
-  [`test_a_click_a_navigation_overtakes_is_skipped_and_said`](../../tests/browser/browser_vimma_agent_click_race.js),
-  [`test_a_click_on_a_page_going_into_the_bfcache_is_skipped`](../../tests/browser/browser_vimma_agent_click_race.js),
-  [`test_a_hint_click_after_the_page_was_replaced_clicks_nothing`](../../tests/browser/browser_vimma_agent_click_race.js),
-  [`test_a_page_that_stops_its_pagehide_still_has_the_click_skipped`](../../tests/browser/browser_vimma_agent_click_race.js),
-  [`test_an_outcome_asked_as_the_page_goes_away_reads_the_skip`](../../tests/browser/browser_vimma_agent_click_race.js),
-  [`test_a_late_skip_of_an_earlier_step_is_not_the_next_ones`](../../tests/browser/browser_vimma_agent_click_race.js),
-  [`test_a_late_skip_after_the_current_ones_leaves_it_skipped`](../../tests/browser/browser_vimma_agent_click_race.js),
+  [`test_a_click_a_navigation_overtakes_is_skipped_and_said`](../../tests/browser/browser_vimma_agent_click_race.ts),
+  [`test_a_click_on_a_page_going_into_the_bfcache_is_skipped`](../../tests/browser/browser_vimma_agent_click_race.ts),
+  [`test_a_hint_click_after_the_page_was_replaced_clicks_nothing`](../../tests/browser/browser_vimma_agent_click_race.ts),
+  [`test_a_page_that_stops_its_pagehide_still_has_the_click_skipped`](../../tests/browser/browser_vimma_agent_click_race.ts),
+  [`test_an_outcome_asked_as_the_page_goes_away_reads_the_skip`](../../tests/browser/browser_vimma_agent_click_race.ts),
+  [`test_a_late_skip_of_an_earlier_step_is_not_the_next_ones`](../../tests/browser/browser_vimma_agent_click_race.ts),
+  [`test_a_late_skip_after_the_current_ones_leaves_it_skipped`](../../tests/browser/browser_vimma_agent_click_race.ts),
   [`agent-activate: the page after the click, a dialog, a stopped submission`](../../packages/vimma-core/test/control-v2.test.ts),
   [`activate_says_what_the_click_did`](../../tools/vimma-ctl/src/mcp/render.rs)
 - M27. `agent-fill` (mcp-forms F12, F13) **must never** set a sensitive field: one that is or
@@ -1249,8 +1249,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   the back-forward cache.
   [`test_fill_refuses_password_card_otp_and_file_fields`](../../tests/browser/browser_vimma_mcp_fill.js),
   [`test_fill_stops_when_a_field_turns_sensitive`](../../tests/browser/browser_vimma_mcp_fill.js),
-  [`test_a_fill_on_a_page_going_into_the_bfcache_sets_nothing`](../../tests/browser/browser_vimma_agent_click_race.js),
-  [`test_a_fill_a_navigation_overtakes_is_said_gone`](../../tests/browser/browser_vimma_agent_click_race.js),
+  [`test_a_fill_on_a_page_going_into_the_bfcache_sets_nothing`](../../tests/browser/browser_vimma_agent_click_race.ts),
+  [`test_a_fill_a_navigation_overtakes_is_said_gone`](../../tests/browser/browser_vimma_agent_click_race.ts),
   [`test_fill_sets_values_and_fires_input_and_change`](../../tests/browser/browser_vimma_mcp_fill.js),
   [`agent_fills_never_set_a_file`](../../tests/browser/browser_vimma_security_invariants.js),
   [`password, payment card and one-time-code fields are never filled`](../../packages/vimma-core/test/agent-act.test.ts),
@@ -1417,7 +1417,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_label_forwarding_follows_reference_targets`](../../tests/browser/browser_vimma_mcp_elements.js),
   [`test_a_submit_for_a_reference_target_form_asks`](../../tests/browser/browser_vimma_mcp_elements.js),
   [`test_form_owners_follow_reference_targets`](../../tests/browser/browser_vimma_mcp_elements.js),
-  [`test_a_skipped_submit_in_a_frame_withdraws_the_allowance`](../../tests/browser/browser_vimma_agent_click_race.js),
+  [`test_a_skipped_submit_in_a_frame_withdraws_the_allowance`](../../tests/browser/browser_vimma_agent_click_race.ts),
   [`test_basket_form_runs_under_a_grant`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
   [`test_message_form_asks_under_a_grant`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
   [`test_a_allows_that_button_on_that_site`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
@@ -1712,7 +1712,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_filtered_list_names_unchanged_matches`](../../tests/browser/browser_vimma_mcp_elements.js),
   [`vimma_elements: a filtered list that gives nothing says nothing matches`](../../packages/vimma-core/test/agent-results.test.ts),
   [`a_filtered_list_that_gives_nothing_says_nothing_matches`](../../tools/vimma-ctl/src/mcp/render.rs),
-  [`test_clear_forgets_the_last_element_lists`](../../tests/browser/browser_vimma_agent_conversations.js),
+  [`test_clear_forgets_the_last_element_lists`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`query matches only what the list writes: text cut at 80 characters, as shown`](../../packages/vimma-core/test/agent-act.test.ts),
   [`an element list leaves out lines given earlier for the same site and counts them`](../../packages/vimma-core/test/agent-act.test.ts),
   [`a sensitive field is left out only when its line, without a value, is the same`](../../packages/vimma-core/test/agent-act.test.ts),
@@ -1729,7 +1729,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`a_load_that_ended_on_an_error_page_is_an_error_naming_it`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a load that ended on Firefox's error page is an error result naming the error`](../../packages/vimma-core/test/agent-results.test.ts),
   [`an open that ends on Firefox's error page three times ends the task`](../../packages/vimma-core/test/agent-loop.test.ts),
-  [`test_builtin_open_names_the_error_page`](../../tests/browser/browser_vimma_agent_load_error.js),
+  [`test_builtin_open_names_the_error_page`](../../tests/browser/browser_vimma_agent_load_error.ts),
   [`a_steps_element_list_is_untrusted_content_as_vimma_elements`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`an_open_with_elements_lists_the_page_it_loaded`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`tabs_opens_and_closes_say_what_happened`](../../tools/vimma-ctl/src/mcp/render.rs),
@@ -1985,9 +1985,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   (`ext-tabs.js`), so such an add-on can tell when an agent connects; it already sees the agent
   workspace's tabs and their loads. A page in the agent workspace that opens many tabs keeps
   them all loaded while an agent is connected: memory pressure, not access.
-  [`agent_tabs_stay_loaded_while_an_agent_is_connected_and_sleep_after`](../../tests/browser/browser_vimma_agent_tab_sleep.js),
-  [`an_agent_listing_a_sleeping_agent_tab_wakes_it_with_a_new_id`](../../tests/browser/browser_vimma_agent_tab_sleep.js),
-  [`an_agent_connecting_during_a_check_keeps_its_tabs_loaded`](../../tests/browser/browser_vimma_agent_tab_sleep.js),
+  [`agent_tabs_stay_loaded_while_an_agent_is_connected_and_sleep_after`](../../tests/browser/browser_vimma_agent_tab_sleep.ts),
+  [`an_agent_listing_a_sleeping_agent_tab_wakes_it_with_a_new_id`](../../tests/browser/browser_vimma_agent_tab_sleep.ts),
+  [`an_agent_connecting_during_a_check_keeps_its_tabs_loaded`](../../tests/browser/browser_vimma_agent_tab_sleep.ts),
   [`agent workspace tabs stay awake only while an agent is connected`](../../packages/vimma-core/test/tabsleep.test.ts),
   [`low_memory_unloads_other_tabs_but_never_a_shown_pane_or_an_agents_tab`](../../tests/browser/browser_vimma_low_memory.js),
   [`the_mark_follows_the_split_the_agent_and_the_config`](../../tests/browser/browser_vimma_low_memory.js)
@@ -2039,8 +2039,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`test_agent_hover_events_are_untrusted_and_change_nothing_else`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_is_a_separate_message`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_in_use`](../../tests/browser/browser_vimma_mcp_hover.js),
-  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
-  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.ts),
+  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.ts),
   [`test_agent_hover_only_agent_tabs_and_listed_elements`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_release`](../../tests/browser/browser_vimma_mcp_hover.js),
   [`test_agent_hover_rate`](../../tests/browser/browser_vimma_mcp_hover.js),
@@ -3052,7 +3052,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_withdrawn_or_closed_batch_sends_nothing_more`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
   [`two_batches_to_one_service_share_the_pace`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
   [`a_batch_to_a_turned_off_service_is_refused_unasked`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
-  [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.ts),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M86. A standing allowance for writes of one operation ([agent-apis](../specs/agent-apis.md)
   behaviours 39 to 42 and 50, decisions 37, 42 and 43) is the one exception to M72's write that
@@ -3823,14 +3823,14 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`hostsInText: the hosts a user's message names (T2)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`the queue's task sites: allows (T3, T4)`](../../packages/vimma-core/test/task-sites.test.ts),
   [`the question of an address on a site the task has not used (T5)`](../../packages/vimma-core/test/task-sites.test.ts),
-  [`test_an_mcp_agents_open_of_a_new_site_asks_once_under_its_grant`](../../tests/browser/browser_vimma_agent_task_sites.js),
-  [`test_without_a_grant_an_open_asks_as_before`](../../tests/browser/browser_vimma_agent_task_sites.js),
-  [`test_a_redirect_of_an_agents_own_load_to_a_new_site_is_stopped`](../../tests/browser/browser_vimma_agent_task_sites.js),
-  [`test_text_typed_into_a_page_of_a_new_site_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.js),
-  [`test_a_fill_in_a_srcdoc_frame_asks_for_the_site_of_its_page`](../../tests/browser/browser_vimma_agent_task_sites.js),
-  [`test_a_weekly_shop_the_user_names_asks_nothing_more`](../../tests/browser/browser_vimma_agent_task_sites.js),
-  [`test_a_weekly_shop_the_agent_addresses_itself_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.js),
-  [`test_the_default_search_engines_site_is_every_tasks`](../../tests/browser/browser_vimma_agent_task_sites.js)
+  [`test_an_mcp_agents_open_of_a_new_site_asks_once_under_its_grant`](../../tests/browser/browser_vimma_agent_task_sites.ts),
+  [`test_without_a_grant_an_open_asks_as_before`](../../tests/browser/browser_vimma_agent_task_sites.ts),
+  [`test_a_redirect_of_an_agents_own_load_to_a_new_site_is_stopped`](../../tests/browser/browser_vimma_agent_task_sites.ts),
+  [`test_text_typed_into_a_page_of_a_new_site_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.ts),
+  [`test_a_fill_in_a_srcdoc_frame_asks_for_the_site_of_its_page`](../../tests/browser/browser_vimma_agent_task_sites.ts),
+  [`test_a_weekly_shop_the_user_names_asks_nothing_more`](../../tests/browser/browser_vimma_agent_task_sites.ts),
+  [`test_a_weekly_shop_the_agent_addresses_itself_asks_once`](../../tests/browser/browser_vimma_agent_task_sites.ts),
+  [`test_the_default_search_engines_site_is_every_tasks`](../../tests/browser/browser_vimma_agent_task_sites.ts)
 - M96. The show question (M19) and a payment's question (M33) **must** say, in the warning colour,
   ` · a site this task has not used` when the page's site is not the task's under a grant (M95),
   and ` · asks for a password`, ` · asks for a payment card` or both when a frame of the page
@@ -3838,7 +3838,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   type `password` or with a `*-password` autocomplete, and the card fields of M33). A frame that
   does not answer in time adds nothing: the words warn, and both questions ask every time anyway.
   [`the show and pay questions' words about the page (T7)`](../../packages/vimma-core/test/task-sites.test.ts),
-  [`test_the_show_question_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.js)
+  [`test_the_show_question_names_a_new_site_and_a_password_field`](../../tests/browser/browser_vimma_agent_task_sites.ts)
 - M97. An agent's click (`agent-activate`) on a button that submits no form, or on a link that
   leads to no other document (`javascript:`, or the same page with another fragment), that is not
   a payment step **must** ask as a checkpoint, also under a grant
@@ -3862,8 +3862,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   which types nothing; text the user typed.
   [`the question of a script-sent click after a fill (Y2, Y3)`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`which typed values are consequential (Y1): the form rule of K2`](../../packages/vimma-core/test/typed-sends.test.ts),
-  [`test_a_click_after_typing_asks_as_a_form_and_a_allows_it_here`](../../tests/browser/browser_vimma_agent_typed_sends.js),
-  [`test_vimma_s_own_agent_asks_the_same`](../../tests/browser/browser_vimma_agent_typed_sends.js)
+  [`test_a_click_after_typing_asks_as_a_form_and_a_allows_it_here`](../../tests/browser/browser_vimma_agent_typed_sends.ts),
+  [`test_vimma_s_own_agent_asks_the_same`](../../tests/browser/browser_vimma_agent_typed_sends.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
@@ -3986,20 +3986,20 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   by the same parser, so a malformed earlier link hides a later one. Nor are a `.csv` file's columns, reply keys, which a service may
   have made data or words for the model; they are filtered as the header's are. A JSON number
   beyond 2^53 is written rounded, as JavaScript reads it.
-  [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.js),
-  [`a_save_stays_listed_with_the_agent_mark_after_a_restart`](../../tests/browser/browser_vimma_agent_save.js),
-  [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
-  [`a_name_in_use_is_never_replaced`](../../tests/browser/browser_vimma_agent_save.js),
-  [`a_hash_bang_first_line_is_refused_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_save.js),
-  [`refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
-  [`saves_over_the_rate_are_busy_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.js),
-  [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.js),
-  [`mcp_request_shows_the_text_whole_while_the_question_waits`](../../tests/browser/browser_vimma_agent_save.js),
-  [`a_notice_sits_above_the_mcp_request_view`](../../tests/browser/browser_vimma_agent_save.js),
-  [`an_mcp_client_has_no_agent_save`](../../tests/browser/browser_vimma_agent_save.js),
-  [`a_folder_changed_while_the_question_waits_writes_nothing`](../../tests/browser/browser_vimma_agent_save.js),
-  [`a_dangling_link_at_the_name_is_never_followed`](../../tests/browser/browser_vimma_agent_save.js),
-  [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.js),
+  [`the_question_under_a_grant_then_yes_writes_0600_and_lists_it`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_save_stays_listed_with_the_agent_mark_after_a_restart`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_name_in_use_is_never_replaced`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_hash_bang_first_line_is_refused_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`saves_over_the_rate_are_busy_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`clamav_verdicts_as_a_downloads`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`mcp_request_shows_the_text_whole_while_the_question_waits`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_notice_sits_above_the_mcp_request_view`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`an_mcp_client_has_no_agent_save`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_folder_changed_while_the_question_waits_writes_nothing`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`a_dangling_link_at_the_name_is_never_followed`](../../tests/browser/browser_vimma_agent_save.ts),
+  [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.ts),
   [`every csv string cell is quoted, so a spreadsheet that splits on ; or tab keeps it whole`](../../packages/vimma-core/test/agent-save.test.ts),
   [`a tsv cell that starts with a quote gets a ' too, as a spreadsheet strips the quotes`](../../packages/vimma-core/test/agent-save.test.ts),
   [`a name too long in UTF-8 bytes for a file system is refused before anything is asked`](../../packages/vimma-core/test/agent-save.test.ts),

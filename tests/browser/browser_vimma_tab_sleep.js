@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/tab-sleep.md, Behaviour 1-8, decisions 1-13 and 20 (Delivery slice 1). The
 // check runs with a clock moved past `[tabs] sleep_after` (TabSleep._check(now)); the agent
-// workspace's rule is in browser_vimma_agent_tab_sleep.js.
+// workspace's rule is in browser_vimma_agent_tab_sleep.ts.
 
 "use strict";
 

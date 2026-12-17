@@ -85,7 +85,7 @@ deletes it.
   conversation (`builtin:<n>`, an id no socket connection can have), with the arguments checked
   as a socket request's, so every rule of §12 applies to it; it **must** work with MCP off, and
   `:mcp off` **must not** end its grants.
-  [`test_works_with_mcp_off_and_enter_grants_without_a_question`](../../tests/browser/browser_vimma_agent_conversations.js),
+  [`test_works_with_mcp_off_and_enter_grants_without_a_question`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`a built-in connection's grant does not cover another conversation`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`:mcp off ends the MCP grants and leaves a conversation's`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`the built-in connection ids are the only ones that say built-in`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -107,17 +107,17 @@ deletes it.
   workspace's own container, each without its history or the logins it had (M80). The
   refusal the user sees for another conversation's tab names that conversation; the model's error
   for it names no one (agent-chat-v2 V10). A released tab loses its conversation's mark (M77).
-  [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
-  [`test_an_unloaded_tab_stays_its_conversations`](../../tests/browser/browser_vimma_agent_conversations.js),
-  [`test_tabs_opened_from_an_owned_tab_stay_owned`](../../tests/browser/browser_vimma_agent_conversations.js),
-  [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.js),
-  [`test_release_hands_the_tab_back_to_mcp_agents`](../../tests/browser/browser_vimma_agent_tabs.js),
-  [`test_a_released_tab_opened_from_an_owned_one_stays_released`](../../tests/browser/browser_vimma_agent_tabs.js),
-  [`test_another_conversations_tab_names_its_owner`](../../tests/browser/browser_vimma_agent_tabs.js),
-  [`test_releasing_a_parent_keeps_the_tabs_opened_from_it`](../../tests/browser/browser_vimma_agent_tabs.js),
-  [`test_release_waits_for_a_stopped_tasks_last_step`](../../tests/browser/browser_vimma_agent_tabs.js),
-  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
-  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
+  [`test_two_conversations_see_only_their_tabs`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_an_unloaded_tab_stays_its_conversations`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_tabs_opened_from_an_owned_tab_stay_owned`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_release_hands_the_tab_back_to_mcp_agents`](../../tests/browser/browser_vimma_agent_tabs.ts),
+  [`test_a_released_tab_opened_from_an_owned_one_stays_released`](../../tests/browser/browser_vimma_agent_tabs.ts),
+  [`test_another_conversations_tab_names_its_owner`](../../tests/browser/browser_vimma_agent_tabs.ts),
+  [`test_releasing_a_parent_keeps_the_tabs_opened_from_it`](../../tests/browser/browser_vimma_agent_tabs.ts),
+  [`test_release_waits_for_a_stopped_tasks_last_step`](../../tests/browser/browser_vimma_agent_tabs.ts),
+  [`test_releasing_ends_the_conversations_hover`](../../tests/browser/browser_vimma_agent_tabs.ts),
+  [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.ts),
   [`another conversation's tab names its owner`](../../packages/vimma-core/test/agent-chat-tabs.test.ts),
   [`a tab belongs to the conversation that opened it`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts),
@@ -146,11 +146,11 @@ deletes it.
   `agent-tabs.mts` sets it, and an extension's session values carry its own prefix. A session
   file edited by another local process can name a conversation's id, which still only leads to
   the question.
-  [`test_an_owned_tab_carries_its_conversation_and_y_gives_it_back`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
-  [`test_n_leaves_the_tabs_to_no_one_and_removes_the_marks`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
-  [`test_a_tab_moved_out_of_the_agent_workspace_is_not_offered`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
-  [`test_deleting_the_conversation_removes_the_marks`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
-  [`test_a_released_tab_loses_its_mark`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
+  [`test_an_owned_tab_carries_its_conversation_and_y_gives_it_back`](../../tests/browser/browser_vimma_agent_tabs_restart.ts),
+  [`test_n_leaves_the_tabs_to_no_one_and_removes_the_marks`](../../tests/browser/browser_vimma_agent_tabs_restart.ts),
+  [`test_a_tab_moved_out_of_the_agent_workspace_is_not_offered`](../../tests/browser/browser_vimma_agent_tabs_restart.ts),
+  [`test_deleting_the_conversation_removes_the_marks`](../../tests/browser/browser_vimma_agent_tabs_restart.ts),
+  [`test_a_released_tab_loses_its_mark`](../../tests/browser/browser_vimma_agent_tabs_restart.ts),
   [`the question names how many tabs`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M37. A conversation's grant **must** be made only by the user sending a task without asking
   every step (`Enter`) or by an answer to its question; it **must** have no timer, **must** end
@@ -159,9 +159,9 @@ deletes it.
   `ctrl+b shift+a`, on `:mcp revoke` and when the conversation is deleted, and **must never**
   cover another conversation. Form submissions that M28 makes ask, payment steps, `vimma_show`
   and the downloads that always ask **must** ask under it (M19, M28, M33).
-  [`test_ctrl_enter_asks_every_step_and_ends_the_grant`](../../tests/browser/browser_vimma_agent_conversations.js),
-  [`test_grant_ends_with_its_task_and_enter_grants_again`](../../tests/browser/browser_vimma_agent_conversations.js),
-  [`test_checkpoint_and_show_ask_under_the_conversation_grant`](../../tests/browser/browser_vimma_agent_conversations.js),
+  [`test_ctrl_enter_asks_every_step_and_ends_the_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_grant_ends_with_its_task_and_enter_grants_again`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_checkpoint_and_show_ask_under_the_conversation_grant`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`a conversation grant has no expiry and ends on stop`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation grant leaves checkpoints asking`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`:mcp revoke ends a conversation grant as any other`](../../packages/vimma-core/test/agent-gate.test.ts)
@@ -226,7 +226,7 @@ deletes it.
   [`a conversation that runs an agent CLI is named after the CLI`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a client named as a CLI conversation over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`test_the_label_follows_the_conversations_provider`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.js)
+  [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.ts)
 - M39. Model requests **must** go only to the configured endpoint, `https://` unless on a
   loopback address, with `credentials: "omit"` and `redirect: "error"`; `[agent] local_only`
   **must** refuse every endpoint off this machine, in config.toml and at each request. Setup's
@@ -236,7 +236,7 @@ deletes it.
   own loopback endpoint, and never an endpoint off this machine. Setup's look at where a picked
   local model runs **must** ask only Ollama's port on this machine, once, after the pick, with a
   generate request that names the model and carries no prompt, then `/api/ps`.
-  [`test_requests_only_to_the_endpoint_without_credentials_or_redirects`](../../tests/browser/browser_vimma_agent_conversations.js),
+  [`test_requests_only_to_the_endpoint_without_credentials_or_redirects`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`posts to the endpoint without credentials or redirects, and parses the reply`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`a refused endpoint makes no request`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`local_only refuses a remote endpoint`](../../packages/vimma-core/test/config-agent.test.ts),
@@ -247,7 +247,7 @@ deletes it.
   [`its server lists it, or no longer does`](../../packages/vimma-core/test/agent-setup.test.ts),
   [`loads the model with no prompt, then reads its GPU share and context from ps`](../../packages/vimma-core/test/agent-setup.test.ts),
   [`asks only Ollama on this machine`](../../packages/vimma-core/test/agent-setup.test.ts),
-  [`test_probe_only_on_setup_and_only_loopback`](../../tests/browser/browser_vimma_agent_conversations.js)
+  [`test_probe_only_on_setup_and_only_loopback`](../../tests/browser/browser_vimma_agent_conversations.ts)
 - M40. An API key **must** be stored only as a `chrome://vimma-agent` login holding the key and
   the endpoint origin it was entered for, encrypted with OSKeyStore, and **must** be sent only to
   that origin (a provider whose endpoint config.toml changes gets no key), and **must never** be
@@ -255,11 +255,11 @@ deletes it.
   config error that does not repeat the value), a file of Vimma's, `:mcp log`, a notice, the
   conversation or an error text (a provider's error is cut at 200 characters with the key
   replaced by `•••`); it goes only into the provider's request header.
-  [`test_key_stored_as_a_login_only`](../../tests/browser/browser_vimma_agent_keys.js),
-  [`test_stored_login_holds_only_the_keystore_ciphertext`](../../tests/browser/browser_vimma_agent_keys.js),
-  [`test_key_never_in_log_notice_or_error`](../../tests/browser/browser_vimma_agent_keys.js),
-  [`test_key_deleted`](../../tests/browser/browser_vimma_agent_keys.js),
-  [`test_a_key_goes_only_to_the_endpoint_it_was_stored_for`](../../tests/browser/browser_vimma_agent_keys.js),
+  [`test_key_stored_as_a_login_only`](../../tests/browser/browser_vimma_agent_keys.ts),
+  [`test_stored_login_holds_only_the_keystore_ciphertext`](../../tests/browser/browser_vimma_agent_keys.ts),
+  [`test_key_never_in_log_notice_or_error`](../../tests/browser/browser_vimma_agent_keys.ts),
+  [`test_key_deleted`](../../tests/browser/browser_vimma_agent_keys.ts),
+  [`test_a_key_goes_only_to_the_endpoint_it_was_stored_for`](../../tests/browser/browser_vimma_agent_keys.ts),
   [`a key field in [agent] is an error, with its line`](../../packages/vimma-core/test/config-agent.test.ts),
   [`the key's value never appears in the error`](../../packages/vimma-core/test/config-agent.test.ts),
   [`a provider error is cut and never contains the key`](../../packages/vimma-core/test/agent-providers.test.ts)
@@ -268,8 +268,8 @@ deletes it.
   model writes raises, and after the same call has its arguments refused or is denied three
   times in a row; `ctrl+b shift+a`
   with no question waiting **must** stop every running task.
-  [`test_max_running`](../../tests/browser/browser_vimma_agent_conversations.js),
-  [`test_ctrl_b_shift_a_stops_every_task`](../../tests/browser/browser_vimma_agent_conversations.js),
+  [`test_max_running`](../../tests/browser/browser_vimma_agent_conversations.ts),
+  [`test_ctrl_b_shift_a_stops_every_task`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`a task stops at max_steps`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`an input count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
   [`an output count of %s is estimated instead`](../../packages/vimma-core/test/agent-providers.test.ts),
@@ -386,13 +386,13 @@ for the user.
   over it, and the notice says where it is. A conversation deleted while its message waits
   takes the message with it, and `:agent forget all` leaves no text for the next conversation.
   [`test_external_provider_notice_before_first_task`](../../tests/browser/browser_vimma_agent_chat.ts),
-  [`test_a_send_waiting_for_its_key_hint_is_sent_only_if_the_user_stayed`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_second_enter_while_a_send_reads_its_key_sends_nothing_twice`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_message_kept_unsent_stays_with_its_own_conversation`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_refused_send_keeps_both_its_message_and_what_was_typed_since`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_message_edited_while_its_key_is_read_is_not_sent`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_conversation_deleted_while_its_key_is_read_takes_its_message`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_forget_all_leaves_no_text_for_the_next_conversation`](../../tests/browser/browser_vimma_agent_picker_race.js),
+  [`test_a_send_waiting_for_its_key_hint_is_sent_only_if_the_user_stayed`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_second_enter_while_a_send_reads_its_key_sends_nothing_twice`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_message_kept_unsent_stays_with_its_own_conversation`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_refused_send_keeps_both_its_message_and_what_was_typed_since`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_message_edited_while_its_key_is_read_is_not_sent`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_conversation_deleted_while_its_key_is_read_takes_its_message`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_forget_all_leaves_no_text_for_the_next_conversation`](../../tests/browser/browser_vimma_agent_picker_race.ts),
   [`the notice before the first task names the host and, when known, who runs it`](../../packages/vimma-core/test/agent-chat.test.ts)
 - M46. A hosted provider's key **must** be typed only into the window's password field
   (`ui/agent-chat-key.mts` builds it and stores, clears and deletes the key; its `RESTRICTED`
@@ -432,36 +432,36 @@ for the user.
   provided once by `vimma.js` and never replaced (D4 says what the caller check is worth). Asked
   for before it is provided, no key is known, stored or deleted.
   [`test_hosted_openai_compatible_provider_set_up_in_the_window`](../../tests/browser/browser_vimma_agent_chat.ts),
-  [`test_the_picker_shows_a_keys_end_and_x_deletes_it_after_y`](../../tests/browser/browser_vimma_agent_host.js),
+  [`test_the_picker_shows_a_keys_end_and_x_deletes_it_after_y`](../../tests/browser/browser_vimma_agent_host.ts),
   [`test_the_keys_service_is_agentkeys_without_a_way_to_read_a_key`](../../tests/browser/browser_vimma_host_services.js),
   [`test_code_named_vimma_js_cannot_replace_the_chat_windows_services`](../../tests/browser/browser_vimma_host_services.js),
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.js),
   [`test_hosted_anthropic_provider_asks_for_its_key_before_the_task`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_a_key_typed_and_left_is_dropped_and_no_task_goes_keyless`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_an_entered_key_is_never_shown_again_nor_copied_out`](../../tests/browser/browser_vimma_agent_chat.ts),
-  [`test_every_way_out_of_the_key_field_empties_it`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_pick_left_while_its_model_is_prepared_leaves_the_key_field_alone`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_pick_whose_window_closed_while_it_was_prepared_is_not_used`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_the_later_of_two_picks_wins_whichever_is_ready_first`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_pick_left_before_its_key_hint_opens_no_key_field`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_key_stored_after_the_field_was_left_switches_nothing`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_key_deleted_as_the_picker_opens_again_is_shown_gone`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_refused_send_opens_the_picker_only_if_the_user_stayed`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_prompt_opened_from_the_picker_ends_a_pick_still_waiting`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_second_key_entered_while_one_is_stored_is_said_dropped`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_send_whose_key_hint_fails_asks_for_the_key_only_if_the_user_stayed`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_failed_preparation_replaced_by_a_later_pick_says_nothing`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_pick_on_a_list_reloaded_after_a_key_deletion_says_so`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_pick_answering_after_focus_left_the_window_takes_no_focus`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_pick_whose_browser_window_lost_os_focus_is_still_used`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_send_or_refusal_answering_after_focus_left_moves_nothing`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_key_stored_after_focus_left_the_window_takes_no_focus`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_key_stored_after_the_field_was_left_says_the_model_is_unchanged`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_opening_on_first_use_takes_focus_only_from_a_user_who_stayed`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_agent_give_on_first_use_gives_nothing_after_focus_moved`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_forget_all_on_first_use_asks_only_a_user_who_stayed`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_key_asked_by_a_send_says_nothing_of_an_unchanged_model`](../../tests/browser/browser_vimma_agent_picker_race.js),
-  [`test_a_refused_add_provider_leaves_a_waiting_pick_alone`](../../tests/browser/browser_vimma_agent_picker_race.js),
+  [`test_every_way_out_of_the_key_field_empties_it`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_pick_left_while_its_model_is_prepared_leaves_the_key_field_alone`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_pick_whose_window_closed_while_it_was_prepared_is_not_used`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_the_later_of_two_picks_wins_whichever_is_ready_first`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_pick_left_before_its_key_hint_opens_no_key_field`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_key_stored_after_the_field_was_left_switches_nothing`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_key_deleted_as_the_picker_opens_again_is_shown_gone`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_refused_send_opens_the_picker_only_if_the_user_stayed`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_prompt_opened_from_the_picker_ends_a_pick_still_waiting`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_second_key_entered_while_one_is_stored_is_said_dropped`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_send_whose_key_hint_fails_asks_for_the_key_only_if_the_user_stayed`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_failed_preparation_replaced_by_a_later_pick_says_nothing`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_pick_on_a_list_reloaded_after_a_key_deletion_says_so`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_pick_answering_after_focus_left_the_window_takes_no_focus`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_pick_whose_browser_window_lost_os_focus_is_still_used`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_send_or_refusal_answering_after_focus_left_moves_nothing`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_key_stored_after_focus_left_the_window_takes_no_focus`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_key_stored_after_the_field_was_left_says_the_model_is_unchanged`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_opening_on_first_use_takes_focus_only_from_a_user_who_stayed`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_agent_give_on_first_use_gives_nothing_after_focus_moved`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_forget_all_on_first_use_asks_only_a_user_who_stayed`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_key_asked_by_a_send_says_nothing_of_an_unchanged_model`](../../tests/browser/browser_vimma_agent_picker_race.ts),
+  [`test_a_refused_add_provider_leaves_a_waiting_pick_alone`](../../tests/browser/browser_vimma_agent_picker_race.ts),
   [`an endpoint with a query or a fragment is refused`](../../packages/vimma-core/test/agent-providers.test.ts)
 - M47. A stored conversation **must** hold only the user's messages, each task's final reply,
   Vimma's own task summaries and record lines (with its title, provider, model and times), never
@@ -490,17 +490,17 @@ for the user.
   entry's text **must** lose the line that opens the user's new message and have its later
   lines indented, so that a reply quoting a page can neither pose as that message nor start a
   turn of its own.
-  [`test_stored_file_is_encrypted_and_holds_no_tool_output`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_nothing_written_in_clear_when_it_cannot_be_encrypted`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_without_a_keyring_it_is_stored_with_the_saved_passwords_key`](../../tests/browser/browser_vimma_agent_store_keyring.js),
-  [`test_a_keyring_that_answers_late_is_not_waited_for`](../../tests/browser/browser_vimma_agent_store_keyring.js),
-  [`test_a_keyring_file_waits_for_its_keyring`](../../tests/browser/browser_vimma_agent_store_keyring.js),
-  [`test_reopened_conversation_starts_with_a_clean_context`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_clear_context`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_stored_file_is_encrypted_and_holds_no_tool_output`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_nothing_written_in_clear_when_it_cannot_be_encrypted`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_without_a_keyring_it_is_stored_with_the_saved_passwords_key`](../../tests/browser/browser_vimma_agent_store_keyring.ts),
+  [`test_a_keyring_that_answers_late_is_not_waited_for`](../../tests/browser/browser_vimma_agent_store_keyring.ts),
+  [`test_a_keyring_file_waits_for_its_keyring`](../../tests/browser/browser_vimma_agent_store_keyring.ts),
+  [`test_reopened_conversation_starts_with_a_clean_context`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_clear_context`](../../tests/browser/browser_vimma_agent_store.ts),
   [`a reopened conversation sends messages, replies and summaries, each reply as a note`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a stored conversation's replies and summaries are labelled as Vimma's notes`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a stored reply cannot stand in for the user's message or a turn`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_only_the_final_reply_is_stored_and_temp_files_go`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_only_the_final_reply_is_stored_and_temp_files_go`](../../tests/browser/browser_vimma_agent_store.ts),
   [`a long conversation keeps its newest entries within MAX_RECORD_BYTES`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a single entry over MAX_RECORD_BYTES is cut`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a stored conversation holds messages, replies and summaries, never tool output`](../../packages/vimma-core/test/agent-store.test.ts),
@@ -550,16 +550,16 @@ for the user.
   [`at most 50 lines a task, then one that counts the rest`](../../packages/vimma-core/test/agent-store.test.ts),
   [`the covered writes of one allowance are one line with their count and statuses`](../../packages/vimma-core/test/agent-store.test.ts),
   [`a payment after 60 covered writes is kept in the task's 50 lines`](../../packages/vimma-core/test/agent-store.test.ts),
-  [`test_covered_writes_are_one_line_and_leave_room_for_a_checkpoint`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_covered_writes_are_one_line_and_leave_room_for_a_checkpoint`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_a_checkpoint_answered_is_recorded_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_a_record_is_written_when_answered_and_kept_after_a_quit`](../../tests/browser/browser_vimma_agent_store.ts),
   [`a reply's status, also a redirect's and one whose body the result refused`](../../packages/vimma-core/test/api-agent.test.ts),
   [`no status when the write went out but no reply came`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`test_an_api_write_is_recorded_with_its_status_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_an_api_write_is_recorded_with_its_status_and_shown_when_reopened`](../../tests/browser/browser_vimma_agent_store.ts),
   [`not sent unless ApiHost.call says so, whatever the network's kind`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a write that went out is a line whatever status Firefox read and whatever its host`](../../packages/vimma-core/test/agent-store.test.ts),
-  [`test_a_write_out_when_its_task_stops_joins_that_tasks_record`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_a_write_refused_before_it_is_sent_leaves_no_line`](../../tests/browser/browser_vimma_agent_store.js)
+  [`test_a_write_out_when_its_task_stops_joins_that_tasks_record`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_a_write_refused_before_it_is_sent_leaves_no_line`](../../tests/browser/browser_vimma_agent_store.ts)
 - M48. `d` in the conversation list (after a `y`) **must** remove that conversation's file;
   `:agent forget all` (after a `y` naming the count) **must** stop running tasks and remove every
   file of the store, those it cannot read and a save's temporary files included; `[agent] keep_days` **must** remove the files
@@ -567,10 +567,10 @@ for the user.
   alone, so it never needs the keyring. A deleted conversation's task that ends afterwards
   **must not** write its file again. The store **must not** be read or decrypted before the
   window first opens, so a user who never opens it is never asked to unlock the keyring.
-  [`test_a_new_window_reads_no_stored_conversation`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_delete_and_forget_all_remove_files`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_a_deleted_conversations_task_writes_nothing_after`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_keep_days`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_a_new_window_reads_no_stored_conversation`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_delete_and_forget_all_remove_files`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_a_deleted_conversations_task_writes_nothing_after`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_keep_days`](../../tests/browser/browser_vimma_agent_store.ts),
   [`only with keep_days, and only when unused for longer`](../../packages/vimma-core/test/agent-store.test.ts)
 - M78. Saving a conversation or a reply to a file ([agent-export](../specs/agent-export.md)
   Delivery 1) **must** start only from the user's `e` or `E` in the chat window or
@@ -588,14 +588,14 @@ for the user.
   removes it, as a page's download does: deleting the conversation does not remove it. A
   reply is written as the model's Markdown: a viewer that loads remote images may fetch an
   image address a reply holds when the user opens the file, as it would for any Markdown file.
-  [`test_E_and_e_save_markdown_files_listed_as_the_users_own`](../../tests/browser/browser_vimma_agent_export.js),
-  [`test_an_export_stays_listed_after_a_restart`](../../tests/browser/browser_vimma_agent_export.js),
-  [`test_commands_and_nothing_to_export`](../../tests/browser/browser_vimma_agent_export.js),
+  [`test_E_and_e_save_markdown_files_listed_as_the_users_own`](../../tests/browser/browser_vimma_agent_export.ts),
+  [`test_an_export_stays_listed_after_a_restart`](../../tests/browser/browser_vimma_agent_export.ts),
+  [`test_commands_and_nothing_to_export`](../../tests/browser/browser_vimma_agent_export.ts),
   [`a running task is left out; one left unfinished by a crash is kept`](../../packages/vimma-core/test/agent-export.test.ts),
   [`control and bidi characters are removed; line breaks and tabs stay`](../../packages/vimma-core/test/agent-export.test.ts),
   [`a name never leaves the folder`](../../packages/vimma-core/test/agent-export.test.ts),
   [`a reply's line that reads as a heading of the file or a summary is escaped`](../../packages/vimma-core/test/agent-export.test.ts),
-  [`test_a_failed_write_says_so_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_export.js)
+  [`test_a_failed_write_says_so_and_leaves_no_file`](../../tests/browser/browser_vimma_agent_export.ts)
 - M80. Each conversation of the built-in agent **must** have a container of its own inside the
   agent workspace ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviours 36-41, V22-V28), made
   with its first tab, a link it is given or its first API call, and named
@@ -630,25 +630,25 @@ for the user.
   them (a removed one's tabs then belong to no workspace, a renamed one is no conversation's),
   and one could give a container a stored conversation's name; such an extension already runs
   with the user's rights.
-  [`test_two_conversations_have_their_own_containers_and_cookies`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_mcp_agents_see_no_conversations_tab_even_after_a_restart`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_p_reopens_the_tab_signed_out_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_a_released_tab_is_reopened_in_the_shared_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_deleting_a_conversation_deletes_its_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_clear_keeps_the_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_mcp_forget_clears_every_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_a_conversations_pages_are_the_agent_workspaces`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_a_link_from_a_reply_opens_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_a_container_without_its_conversation_is_deleted_at_startup`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_keep_days_deletes_the_container_with_the_conversation`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_two_first_opens_asked_at_once_share_the_new_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_emptying_the_agent_workspace_closes_its_conversations_tabs`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_forget_all_deletes_every_conversations_container`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_p_from_a_user_workspace_reopens_signed_out_in_the_conversation`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_another_conversation_does_not_reach_a_restored_tab`](../../tests/browser/browser_vimma_agent_containers.js),
-  [`test_a_window_of_only_the_conversations_tabs_keeps_a_new_tab`](../../tests/browser/browser_vimma_agent_containers.js),
+  [`test_two_conversations_have_their_own_containers_and_cookies`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_mcp_agents_see_no_conversations_tab_even_after_a_restart`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_p_reopens_the_tab_signed_out_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_a_released_tab_is_reopened_in_the_shared_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_deleting_a_conversation_deletes_its_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_clear_keeps_the_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_mcp_forget_clears_every_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_a_conversations_pages_are_the_agent_workspaces`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_a_link_from_a_reply_opens_in_the_conversations_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_a_container_without_its_conversation_is_deleted_at_startup`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_keep_days_deletes_the_container_with_the_conversation`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_two_first_opens_asked_at_once_share_the_new_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_emptying_the_agent_workspace_closes_its_conversations_tabs`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_forget_all_deletes_every_conversations_container`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_p_from_a_user_workspace_reopens_signed_out_in_the_conversation`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_another_conversation_does_not_reach_a_restored_tab`](../../tests/browser/browser_vimma_agent_containers.ts),
+  [`test_a_window_of_only_the_conversations_tabs_keeps_a_new_tab`](../../tests/browser/browser_vimma_agent_containers.ts),
   [`test_a_conversations_container_asks_for_nothing_and_opens_no_popup`](../../tests/browser/browser_vimma_mcp_agent_pages.js),
-  [`a_conversations_tab_stays_loaded_while_an_agent_is_connected`](../../tests/browser/browser_vimma_agent_tab_sleep.js),
+  [`a_conversations_tab_stays_loaded_while_an_agent_is_connected`](../../tests/browser/browser_vimma_agent_tab_sleep.ts),
   [`a_conversations_call_carries_its_own_container`](../../tests/browser/browser_vimma_agent_apis.ts),
   [`a conversation's container is named by its id`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab in a conversation's container is listed for that conversation only`](../../packages/vimma-core/test/agent-owners.test.ts),
@@ -656,8 +656,8 @@ for the user.
 - M49. Setup **must** write to `config.toml` only the provider's name, kind, endpoint, model,
   vision and prices, never its key, and only when the file parses before and after the edit, with
   every other key unchanged.
-  [`test_setup_writes_the_provider_and_default_to_config`](../../tests/browser/browser_vimma_agent_store.js),
-  [`test_setup_creates_a_missing_config_with_the_provider`](../../tests/browser/browser_vimma_agent_store.js),
+  [`test_setup_writes_the_provider_and_default_to_config`](../../tests/browser/browser_vimma_agent_store.ts),
+  [`test_setup_creates_a_missing_config_with_the_provider`](../../tests/browser/browser_vimma_agent_store.ts),
   [`never writes a key, and refuses a file that does not parse`](../../packages/vimma-core/test/agent-config.test.ts),
   [`keeps every other line of the file`](../../packages/vimma-core/test/agent-config.test.ts)
 - M50. Shortening older results (`[agent] keep_results`) **must** only take text out of a

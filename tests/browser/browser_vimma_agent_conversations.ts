@@ -71,21 +71,17 @@ const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /**
  * `[agent]` as config.toml resolves it with only `over` set: AGENT_DEFAULTS' budgets, no default
  * provider, local_only off and no keep_days or keep_results (the product reads each of these
  * with `??`, so a config that leaves them out works the same).
- * @param {Partial<AgentConfig>} over
- * @returns {AgentConfig}
  */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -96,17 +92,16 @@ const agentConfig = (over) => ({
 });
 
 /** The agent workspace, with its container (containers are on in the browser tests). */
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 
 /**
  * The text of a task's tool results, in order.
- * @param {Awaited<ReturnType<typeof AgentChat.done>>} result
  */
-const toolTexts = (result) =>
+const toolTexts = (result: Awaited<ReturnType<typeof AgentChat.done>>) =>
   result.messages
     .filter((m) => m.role === "tool")
     .flatMap((m) => m.results)
@@ -123,7 +118,7 @@ async function tidy() {
   held.clear();
   // vimma_show switches to the agent workspace: back to main before its tabs go.
   // Every window of these tests has its workspaces, main among them.
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
@@ -132,8 +127,7 @@ async function tidy() {
   requests.length = 0;
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
@@ -157,8 +151,7 @@ addTidyTask(async function test_works_with_mcp_off_and_enter_grants_without_a_qu
   const c = AgentChat.create({ provider: PROVIDER });
   Assert.equal(c.conn, `builtin:${c.id}`, "a connection of its own, in this process");
   let asked = 0;
-  /** @type {Parameters<typeof AgentGate.addListener>[0]} */
-  const onGate = (e) => {
+  const onGate: Parameters<typeof AgentGate.addListener>[0] = (e) => {
     if (e?.kind === "asked") asked++;
   };
   AgentGate.addListener(onGate);
@@ -246,8 +239,7 @@ addTidyTask(async function test_grant_ends_when_its_task_fails() {
   const { Budget } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/core/agent-budget.mjs",
   );
-  /** @param {{ id: number, conn: string }} c @param {string} how */
-  const check = (c, how) => {
+  const check = (c: { id: number; conn: string }, how: string) => {
     Assert.ok(!AgentGate.grants().some((g) => g.conn === c.conn), `${how}: no grant is left`);
     Assert.ok(
       AgentChat.transcript(c.id).entries.some(
@@ -291,7 +283,7 @@ addTidyTask(async function test_checkpoint_and_show_ask_under_the_conversation_g
   );
   let q = await question();
   Assert.equal(q.tool, "vimma_activate", "a submit asks under the conversation's grant (B18)");
-  Assert.ok(/** @type {AskedWhat} */ (q.what).submit, "as a form submission");
+  Assert.ok((q.what as AskedWhat).submit, "as a form submission");
   AgentGate.answer(q.id, { kind: "deny" });
   // waitForCondition resolves with the question it found.
   q = found(
@@ -359,7 +351,7 @@ addTidyTask(async function test_mcp_agent_sees_only_unowned_tabs() {
   await AgentChat.send(c.id, script([openStep(`${PAGE}?owned`), { reply: "ok" }]));
   const owned = /\btab (\d+)\b/.exec(toolTexts(await AgentChat.done(c.id))[0])?.[1];
 
-  const mcp = new Client(/** @type {number} */ (VimmaControl.port));
+  const mcp = new Client(VimmaControl.port as number);
   await mcp.handshake({ protocol: 2, role: "agent" });
   await mcp.call("agent-hello", { client: { name: "built-in · groceries" } });
   Assert.equal(
@@ -369,9 +361,7 @@ addTidyTask(async function test_mcp_agent_sees_only_unowned_tabs() {
   );
   const listing = mcp.request("agent-tabs", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
-  const tabs = (await mcp.response(listing)).result.tabs.map(
-    (/** @type {{ id: string }} */ t) => t.id,
-  );
+  const tabs = (await mcp.response(listing)).result.tabs.map((t: { id: string }) => t.id);
   Assert.deepEqual(tabs, [idOf(loose)], "the MCP agent sees the tab no conversation owns only");
   const read = await mcp.call("agent-read", { tab: owned });
   Assert.equal(read.error?.code, "invalid-args", "and is refused the conversation's tab");
@@ -387,14 +377,12 @@ addTidyTask(async function test_mcp_agent_sees_only_unowned_tabs() {
 async function mcpTabs() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const mcp = new Client(/** @type {number} */ (VimmaControl.port));
+  const mcp = new Client(VimmaControl.port as number);
   await mcp.handshake({ protocol: 2, role: "agent" });
   await mcp.call("agent-hello", { client: { name: "example" } });
   const listing = mcp.request("agent-tabs", {});
   AgentGate.answer((await question()).id, { kind: "once" });
-  const ids = (await mcp.response(listing)).result.tabs.map(
-    (/** @type {{ id: string }} */ t) => t.id,
-  );
+  const ids = (await mcp.response(listing)).result.tabs.map((t: { id: string }) => t.id);
   mcp.close();
   return ids;
 }
@@ -421,7 +409,7 @@ addTidyTask(async function test_tabs_opened_from_an_owned_tab_stay_owned() {
   await AgentChat.done(c.id);
   const [owned] = agentTabs();
   // tabbrowser's addTab takes the opener as its browser, as a page's window.open passes it.
-  const opts = (/** @type {MozTabbrowserTab} */ opener) => ({
+  const opts = (opener: MozTabbrowserTab) => ({
     openerBrowser: opener.linkedBrowser,
     // A page's opens take its container, the conversation's own (agent-chat-v2 Behaviour 36).
     userContextId: opener.userContextId,
@@ -560,8 +548,7 @@ addTidyTask(async function test_the_list_shows_each_running_conversations_progre
     ]),
   );
   // Both titles start alike past where the list cuts them: a row is found by its conversation.
-  const rowOf = (/** @type {number} */ id) =>
-    rowText()[chat.rows.findIndex((r) => r.id === id)] ?? "";
+  const rowOf = (id: number) => rowText()[chat.rows.findIndex((r) => r.id === id)] ?? "";
   await waitUntil(
     () => /^● .* · scripted · scripted · 1\/\d+ · ≈ \$\d+\.\d\d$/.test(rowOf(priced.id)),
     "the priced conversation's row shows its step and its cost",

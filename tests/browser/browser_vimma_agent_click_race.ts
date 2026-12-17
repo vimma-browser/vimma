@@ -64,10 +64,8 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const { AgentActors } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
 );
-/**
- * The element an agent's click is sent to (AgentActors.agentActivate).
- * @typedef {Parameters<typeof AgentActors.agentActivate>[0]} ActivateTarget
- */
+/** The element an agent's click is sent to (AgentActors.agentActivate). */
+type ActivateTarget = Parameters<typeof AgentActors.agentActivate>[0];
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -82,24 +80,21 @@ const NO_BFCACHE = "browser.sessionhistory.max_total_viewers";
 const PROBE = "VimmaTest:RaceProbe";
 const SKIPPED = "the element changed as it was clicked; nothing was clicked";
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -114,8 +109,8 @@ async function putBack() {
 
 registerCleanupFunction(putBack);
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** A tab in the agent workspace, loaded with `url`, hidden while the window shows `main`. */
 async function openAgentTab(url = RACE) {
@@ -130,7 +125,7 @@ async function openAgentTab(url = RACE) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
@@ -140,17 +135,16 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** The list's elements by what they say. @param {Client} c @param {MozTabbrowserTab} tab */
-async function labels(c, tab) {
+/** The list's elements by what they say. */
+async function labels(c: Client, tab: MozTabbrowserTab) {
   const id = c.request("agent-elements", { tab: idOf(tab) });
   AgentGate.answer((await question()).id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -160,10 +154,8 @@ async function labels(c, tab) {
 
 /**
  * `command` on `tab`, answered once.
- * @template {string} C
- * @param {Client} c @param {C} command @param {Record<string, unknown>} args
  */
-async function askedOnce(c, command, args) {
+async function askedOnce<C extends string>(c: Client, command: C, args: Record<string, unknown>) {
   const id = c.request(command, args);
   AgentGate.answer((await question()).id, { kind: "once" });
   return c.response(id);
@@ -174,13 +166,11 @@ async function askedOnce(c, command, args) {
  * error the child's step throws in its own process reaches this console too.
  */
 function childErrors() {
-  /** @type {string[]} */
-  const errors = [];
+  const errors: string[] = [];
   const listener = {
-    /** @param {nsIConsoleMessage} msg */
-    observe(msg) {
+    observe(msg: nsIConsoleMessage) {
       if (!(msg instanceof Ci.nsIScriptError)) return;
-      const err = /** @type {nsIScriptError} */ (msg);
+      const err = msg as nsIScriptError;
       if (err.flags & Ci.nsIScriptError.warningFlag) return;
       if (!`${err.sourceName} ${err.errorMessage}`.includes("vimma/actors/")) return;
       errors.push(`${err.errorMessage} (${err.sourceName}:${err.lineNumber})`);
@@ -204,21 +194,29 @@ function childErrors() {
  * actor's window was still current when the child took the message, and what it answered.
  * With `system`, the test's own pagehide listener is in the system group, out of reach of a page
  * that stops its pagehide (`?stop`), as the child's is.
- * @param {BrowsingContext | null} bc @param {string} name @param {string | null} op
- * @param {string} next @param {boolean} late @param {boolean} [system]
  */
-function holdInChild(bc, name, op, next, late, system = false) {
-  /** @type {[string, string | null, string, boolean, string, boolean]} */
-  const args = [name, op, next, late, PROBE, system];
+function holdInChild(
+  bc: BrowsingContext | null,
+  name: string,
+  op: string | null,
+  next: string,
+  late: boolean,
+  system: boolean = false,
+) {
+  const args: [string, string | null, string, boolean, string, boolean] = [
+    name,
+    op,
+    next,
+    late,
+    PROBE,
+    system,
+  ];
   return SpecialPowers.spawn(bc, args, (name, op, next, late, probe, system) => {
     const win = content;
-    const actor = /** @type {VimmaChildActor} */ (
-      /** @type {WindowGlobalChild} */ (win.windowGlobalChild).getActor("Vimma")
-    );
+    const actor = (win.windowGlobalChild as WindowGlobalChild).getActor("Vimma") as VimmaChildActor;
     const receive = actor.receiveMessage;
-    /** @param {VimmaChildMessage} msg */
-    actor.receiveMessage = (msg) => {
-      const asked = /** @type {{ op?: unknown } | undefined} */ (msg.data);
+    actor.receiveMessage = (msg: VimmaChildMessage) => {
+      const asked = msg.data as { op?: unknown } | undefined;
       if (msg.name !== name || (op && asked?.op !== op)) return receive.call(actor, msg);
       actor.receiveMessage = receive;
       return new Promise((resolve, reject) => {
@@ -231,8 +229,10 @@ function holdInChild(bc, name, op, next, late, system = false) {
           } catch (e) {
             threw = String(e);
           }
-          /** @type {{ cpmm: { sendAsyncMessage(name: string, data: unknown): void } }} */ (
-            /** @type {unknown} */ (Services)
+          (
+            Services as unknown as {
+              cpmm: { sendAsyncMessage(name: string, data: unknown): void };
+            }
           ).cpmm.sendAsyncMessage(probe, {
             current,
             threw,
@@ -252,19 +252,18 @@ function holdInChild(bc, name, op, next, late, system = false) {
   });
 }
 
-/**
- * The parent's end of every child's process message manager (Services.ppmm).
- * @typedef {{ data: unknown }} ProbeMessage
- * @typedef {{ addMessageListener(name: string, fn: (msg: ProbeMessage) => void): void,
- *   removeMessageListener(name: string, fn: (msg: ProbeMessage) => void): void }} ParentMM
- */
-const ppmm = /** @type {{ ppmm: ParentMM }} */ (/** @type {unknown} */ (Services)).ppmm;
+type ProbeMessage = { data: unknown };
+type ParentMM = {
+  addMessageListener(name: string, fn: (msg: ProbeMessage) => void): void;
+  removeMessageListener(name: string, fn: (msg: ProbeMessage) => void): void;
+};
+/** The parent's end of every child's process message manager (Services.ppmm). */
+const ppmm = (Services as unknown as { ppmm: ParentMM }).ppmm;
 
-/** The next PROBE message from a child. @returns {Promise<unknown>} */
-function probed() {
+/** The next PROBE message from a child. */
+function probed(): Promise<unknown> {
   return new Promise((resolve) => {
-    /** @param {ProbeMessage} msg */
-    const listener = (msg) => {
+    const listener = (msg: ProbeMessage) => {
       ppmm.removeMessageListener(PROBE, listener);
       resolve(msg.data);
     };
@@ -272,22 +271,22 @@ function probed() {
   });
 }
 
-/** Back to the page before, from the back-forward cache. @param {MozBrowser} browser */
-async function goBack(browser) {
+/** Back to the page before, from the back-forward cache. */
+async function goBack(browser: MozBrowser) {
   const back = BrowserTestUtils.waitForContentEvent(browser, "pageshow");
   await SpecialPowers.spawn(browser, [], () => content.history.back());
   await back;
 }
 
-/** The clicks the tab's session storage counted. @param {MozBrowser} browser */
-const storedClicks = (browser) =>
+/** The clicks the tab's session storage counted. */
+const storedClicks = (browser: MozBrowser) =>
   SpecialPowers.spawn(browser, [], () => content.sessionStorage.getItem("clicks"));
 
-/** The page's own count of clicks and its field's value. @param {MozBrowser} browser */
-const pageState = (browser) =>
+/** The page's own count of clicks and its field's value. */
+const pageState = (browser: MozBrowser) =>
   SpecialPowers.spawn(browser, [], () => ({
     clicks: content.document.body.dataset.clicks ?? null,
-    name: /** @type {HTMLInputElement} */ (content.document.getElementById("name")).value,
+    name: (content.document.getElementById("name") as HTMLInputElement).value,
   }));
 
 addTidyTask(async function test_a_click_a_navigation_overtakes_is_skipped_and_said() {
@@ -474,14 +473,11 @@ addTidyTask(async function test_a_page_that_stops_its_pagehide_still_has_the_cli
 /**
  * The target `agent-activate` would click for `label`, without clicking it: the call is
  * answered "changed" in the parent, before any message to the child.
- * @param {Client} c @param {MozTabbrowserTab} tab @param {string} label
- * @returns {Promise<ActivateTarget>}
  */
-async function targetOf(c, tab, label) {
+async function targetOf(c: Client, tab: MozTabbrowserTab, label: string): Promise<ActivateTarget> {
   const activate = AgentActors.agentActivate;
-  /** @type {ActivateTarget | null} */
-  let target = null;
-  AgentActors.agentActivate = async (/** @type {ActivateTarget} */ t) => {
+  let target: ActivateTarget | null = null;
+  AgentActors.agentActivate = async (t: ActivateTarget) => {
     target = t;
     return "changed";
   };
@@ -510,14 +506,10 @@ addTidyTask(async function test_an_outcome_asked_as_the_page_goes_away_reads_the
   const target = await targetOf(c, tab, by.Go);
   await SpecialPowers.spawn(browser.browsingContext, [NEXT], (next) => {
     const win = content;
-    const actor = /** @type {VimmaChildActor} */ (
-      /** @type {WindowGlobalChild} */ (win.windowGlobalChild).getActor("Vimma")
-    );
+    const actor = (win.windowGlobalChild as WindowGlobalChild).getActor("Vimma") as VimmaChildActor;
     const receive = actor.receiveMessage;
-    /** @type {(() => void) | null} */
-    let held = null;
-    /** @param {VimmaChildMessage} msg */
-    actor.receiveMessage = (msg) => {
+    let held: (() => void) | null = null;
+    actor.receiveMessage = (msg: VimmaChildMessage) => {
       if (msg.name !== "Vimma:AgentElement") return receive.call(actor, msg);
       if (msg.data?.op === "activate") {
         return new Promise((resolve) => {
@@ -558,14 +550,10 @@ addTidyTask(async function test_a_late_skip_of_an_earlier_step_is_not_the_next_o
   const by = await labels(c, tab);
   await SpecialPowers.spawn(browser.browsingContext, [NEXT], (next) => {
     const win = content;
-    const actor = /** @type {VimmaChildActor} */ (
-      /** @type {WindowGlobalChild} */ (win.windowGlobalChild).getActor("Vimma")
-    );
+    const actor = (win.windowGlobalChild as WindowGlobalChild).getActor("Vimma") as VimmaChildActor;
     const receive = actor.receiveMessage;
-    /** @type {Extract<VimmaChildMessage, { name: "Vimma:AgentElement" }>["data"] | null} */
-    let first = null;
-    /** @param {VimmaChildMessage} msg */
-    actor.receiveMessage = (msg) => {
+    let first: Extract<VimmaChildMessage, { name: "Vimma:AgentElement" }>["data"] | null = null;
+    actor.receiveMessage = (msg: VimmaChildMessage) => {
       if (msg.name !== "Vimma:AgentElement" || msg.data?.op !== "activate") {
         return receive.call(actor, msg);
       }
@@ -606,14 +594,10 @@ addTidyTask(async function test_a_late_skip_after_the_current_ones_leaves_it_ski
   const by = await labels(c, tab);
   await SpecialPowers.spawn(browser.browsingContext, [NEXT], (next) => {
     const win = content;
-    const actor = /** @type {VimmaChildActor} */ (
-      /** @type {WindowGlobalChild} */ (win.windowGlobalChild).getActor("Vimma")
-    );
+    const actor = (win.windowGlobalChild as WindowGlobalChild).getActor("Vimma") as VimmaChildActor;
     const receive = actor.receiveMessage;
-    /** @type {Extract<VimmaChildMessage, { name: "Vimma:AgentElement" }>["data"] | null} */
-    let first = null;
-    /** @param {VimmaChildMessage} msg */
-    actor.receiveMessage = (msg) => {
+    let first: Extract<VimmaChildMessage, { name: "Vimma:AgentElement" }>["data"] | null = null;
+    actor.receiveMessage = (msg: VimmaChildMessage) => {
       if (msg.name !== "Vimma:AgentElement" || msg.data?.op !== "activate") {
         return receive.call(actor, msg);
       }
@@ -640,12 +624,10 @@ addTidyTask(async function test_a_late_skip_after_the_current_ones_leaves_it_ski
 
 /**
  * The status of the next request whose address starts with `prefix`, once it is decided.
- * @param {string} prefix
- * @returns {Promise<number>}
  */
-function requestStatus(prefix) {
+function requestStatus(prefix: string): Promise<number> {
   return new Promise((resolve) => {
-    const observe = (/** @type {nsISupports} */ subject) => {
+    const observe = (subject: nsISupports) => {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       if (!channel.URI.spec.startsWith(prefix)) return;
       Services.obs.removeObserver(observe, "http-on-opening-request");
@@ -665,12 +647,12 @@ add_task(async function test_a_hint_click_after_the_page_was_replaced_clicks_not
       EventUtils.synthesizeKey("f");
       await waitUntil(() => VimmaHost._hints(window)?.hints.length, "hints are up");
       const centre = await SpecialPowers.spawn(browser, [], () => {
-        const r = /** @type {Element} */ (content.document.getElementById("go"));
+        const r = content.document.getElementById("go") as Element;
         const box = r.getBoundingClientRect();
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       });
       const hint = VimmaHost._hints(window)?.hints.find(
-        (/** @type {HostHint} */ h) =>
+        (h: HostHint) =>
           centre.x >= h.target.rect.x &&
           centre.x <= h.target.rect.x + h.target.rect.width &&
           centre.y >= h.target.rect.y &&

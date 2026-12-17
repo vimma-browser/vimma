@@ -34,77 +34,64 @@ const { runAgentCommand } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/agent-chat-ops.mjs",
 );
 
-/**
- * A promise with its resolve and reject, for an answer the test gives when it chooses.
- * @template T
- * @typedef {{ promise: Promise<T>, resolve: (value: T) => void,
- *   reject: (error: Error) => void }} Deferred
- */
+/** A promise with its resolve and reject, for an answer the test gives when it chooses. */
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (error: Error) => void;
+};
 
-/**
- * @template T
- * @returns {Deferred<T>}
- */
-function deferred() {
-  /** @type {(value: T) => void} */
-  let resolve = () => {};
-  /** @type {(error: Error) => void} */
-  let reject = () => {};
-  const promise = new Promise(
-    (/** @type {(value: T) => void} */ r, /** @type {(error: Error) => void} */ j) => {
-      resolve = r;
-      reject = j;
-    },
-  );
+function deferred<T>(): Deferred<T> {
+  let resolve: (value: T) => void = () => {};
+  let reject: (error: Error) => void = () => {};
+  const promise = new Promise((r: (value: T) => void, j: (error: Error) => void) => {
+    resolve = r;
+    reject = j;
+  });
   return { promise, resolve, reject };
 }
 
-/** @typedef {{ server: string, endpoint: string, models: string[] }} LocalServer */
-/** @typedef {{ label: string, placeholder?: string, submit: (text: string) => void }} Prompt */
-/**
- * @typedef {{ cli: string, path: string, label: string, shim: string | null,
- *   problem: string | null }} FoundCli
- */
+type LocalServer = { server: string; endpoint: string; models: string[] };
+type Prompt = { label: string; placeholder?: string; submit: (text: string) => void };
+type FoundCli = {
+  cli: string;
+  path: string;
+  label: string;
+  shim: string | null;
+  problem: string | null;
+};
 
-/**
- * A model server on this machine, so it needs no key (and the window asks for none).
- * @type {AgentProviderConfig}
- */
-const LOCAL = {
+/** A model server on this machine, so it needs no key (and the window asks for none). */
+const LOCAL: AgentProviderConfig = {
   name: "local",
   kind: "openai",
   endpoint: "http://127.0.0.1:8080/v1",
   model: "small",
   vision: false,
 };
-/**
- * A hosted provider, whose key hint the picker asks for.
- * @type {AgentProviderConfig}
- */
-const HOSTED = {
+/** A hosted provider, whose key hint the picker asks for. */
+const HOSTED: AgentProviderConfig = {
   name: "hosted",
   kind: "openai",
   endpoint: "https://example.com/v1",
   model: "big",
   vision: false,
 };
-/**
- * Setup's Anthropic provider, whose key the field asks for.
- * @type {AgentProviderConfig}
- */
-const ANTHROPIC = {
+/** Setup's Anthropic provider, whose key the field asks for. */
+const ANTHROPIC: AgentProviderConfig = {
   name: "anthropic",
   kind: "anthropic",
   endpoint: "https://api.anthropic.com",
   model: "claude-test",
   vision: true,
 };
-/** @type {LocalServer[]} */
-const OLLAMA = [{ server: "ollama", endpoint: "http://127.0.0.1:11434/v1", models: ["llama"] }];
-/** @type {LocalServer[]} */
-const LMSTUDIO = [{ server: "lmstudio", endpoint: "http://127.0.0.1:1234/v1", models: ["qwen"] }];
-/** @type {FoundCli[]} */
-const FOUND = [
+const OLLAMA: LocalServer[] = [
+  { server: "ollama", endpoint: "http://127.0.0.1:11434/v1", models: ["llama"] },
+];
+const LMSTUDIO: LocalServer[] = [
+  { server: "lmstudio", endpoint: "http://127.0.0.1:1234/v1", models: ["qwen"] },
+];
+const FOUND: FoundCli[] = [
   {
     cli: "claude-code",
     path: "/opt/fake/bin/claude",
@@ -126,9 +113,7 @@ const FOUND = [
  * store, key deletion and local model preparation is a promise the test resolves; the host's
  * prompts, questions and notices, the models used and the messages sent are recorded. Every
  * question is answered y.
- * @param {{ providers: AgentProviderConfig[], notice?: boolean, sendWaits?: boolean,
- *   prompt?: (o: Prompt) => void, localOnly?: boolean, second?: AgentProviderConfig,
- *   unrestored?: boolean }} opts  the [agent] providers the services report; `notice`:
+ * @param opts  the [agent] providers the services report; `notice`:
  *   the conversation's first send needs Behaviour 5's notice; `sendWaits`: each send's answer is
  *   a promise the test resolves (in `sendAnswers`); `prompt`: also hands each prompt to this;
  *   `localOnly`: config.toml's [agent] local_only; `second`: a second conversation, "second",
@@ -143,9 +128,16 @@ function fakeWindow({
   localOnly = false,
   second,
   unrestored = false,
+}: {
+  providers: AgentProviderConfig[];
+  notice?: boolean;
+  sendWaits?: boolean;
+  prompt?: (o: Prompt) => void;
+  localOnly?: boolean;
+  second?: AgentProviderConfig;
+  unrestored?: boolean;
 }) {
-  /** @param {number} id @param {string} title @param {AgentProviderConfig} provider */
-  const make = (id, title, provider) => ({
+  const make = (id: number, title: string, provider: AgentProviderConfig) => ({
     id,
     conn: `fake-${id}`,
     title,
@@ -160,34 +152,22 @@ function fakeWindow({
   });
   const conversation = make(1, second ? "first" : "", providers[0]);
   const conversations = second ? [conversation, make(2, "second", second)] : [conversation];
-  /** @param {number} id */
-  const byId = (id) => conversations.find((c) => c.id === id) ?? conversation;
-  /** @type {Deferred<void>[]} */
-  const restores = [];
-  /** @type {Deferred<LocalServer[]>[]} */
-  const probes = [];
-  /** @type {Deferred<Map<string, string>>[]} */
-  const states = [];
-  /** @type {Deferred<FoundCli[]>[]} */
-  const finds = [];
-  /** @type {Deferred<string | null>[]} */
-  const hints = [];
-  /** @type {Deferred<boolean>[]} */
-  const deletes = [];
-  /** @type {Deferred<void>[]} */
-  const sets = [];
-  /** @type {Deferred<{ model: string }>[]} */
-  const prepares = [];
-  /** @type {string[]} the models placeLocal was asked to load */
-  const places = [];
-  /** @type {string[]} */
-  const sends = [];
-  /** @type {number[]} the conversation each message of `sends` went to */
-  const sentTo = [];
-  /** @type {Deferred<object>[]} */
-  const sendAnswers = [];
-  /** @type {object[]} */
-  const chosen = [];
+  const byId = (id: number) => conversations.find((c) => c.id === id) ?? conversation;
+  const restores: Deferred<void>[] = [];
+  const probes: Deferred<LocalServer[]>[] = [];
+  const states: Deferred<Map<string, string>>[] = [];
+  const finds: Deferred<FoundCli[]>[] = [];
+  const hints: Deferred<string | null>[] = [];
+  const deletes: Deferred<boolean>[] = [];
+  const sets: Deferred<void>[] = [];
+  const prepares: Deferred<{ model: string }>[] = [];
+  /** the models placeLocal was asked to load */
+  const places: string[] = [];
+  const sends: string[] = [];
+  /** the conversation each message of `sends` went to */
+  const sentTo: number[] = [];
+  const sendAnswers: Deferred<object>[] = [];
+  const chosen: object[] = [];
   let confirmed = false;
   const services = {
     chat: {
@@ -195,7 +175,7 @@ function fakeWindow({
       chosen: null,
       restore() {
         if (this.restored) return Promise.resolve();
-        const d = /** @type {Deferred<void>} */ (deferred());
+        const d = deferred() as Deferred<void>;
         restores.push(d);
         return d.promise.then(() => {
           this.restored = true;
@@ -204,13 +184,13 @@ function fakeWindow({
       list: () => conversations,
       get: byId,
       // The first conversation while it lasts; after it was deleted, a new one.
-      create: (/** @type {{ provider: AgentProviderConfig }} */ { provider }) => {
+      create: ({ provider }: { provider: AgentProviderConfig }) => {
         if (conversations.includes(conversation)) return conversation;
         const fresh = make(10 + conversations.length, "", provider);
         conversations.push(fresh);
         return fresh;
       },
-      delete: (/** @type {number} */ id) => {
+      delete: (id: number) => {
         const at = conversations.findIndex((c) => c.id === id);
         if (at >= 0) conversations.splice(at, 1);
       },
@@ -220,40 +200,40 @@ function fakeWindow({
       addListener() {},
       removeListener() {},
       transcript: () => ({ version: 0, entries: [] }),
-      setProvider: (/** @type {number} */ id, /** @type {AgentProviderConfig} */ p) => {
+      setProvider: (id: number, p: AgentProviderConfig) => {
         byId(id).provider = p;
         return null;
       },
-      choose: (/** @type {object} */ p) => chosen.push(p),
+      choose: (p: object) => chosen.push(p),
       needsNotice: () => notice && !confirmed,
       confirm: () => (confirmed = true),
       // No restored conversation, so no restored tabs to offer (agent-chat-v2 Behaviour 20).
       tabsToOffer: () => 0,
       takeTabs() {},
-      send: (/** @type {number} */ id, /** @type {string} */ text) => {
+      send: (id: number, text: string) => {
         sends.push(text);
         sentTo.push(id);
         if (!sendWaits) return Promise.resolve({ started: true });
-        const d = /** @type {Deferred<object>} */ (deferred());
+        const d = deferred() as Deferred<object>;
         sendAnswers.push(d);
         return d.promise;
       },
       prepareLocal: () => {
-        const d = /** @type {Deferred<{ model: string }>} */ (deferred());
+        const d = deferred() as Deferred<{ model: string }>;
         prepares.push(d);
         return d.promise;
       },
-      placeLocal: (/** @type {string} */ _endpoint, /** @type {string} */ model) => {
+      placeLocal: (_endpoint: string, model: string) => {
         places.push(model);
         return Promise.resolve(null);
       },
       probe: () => {
-        const d = /** @type {Deferred<LocalServer[]>} */ (deferred());
+        const d = deferred() as Deferred<LocalServer[]>;
         probes.push(d);
         return d.promise;
       },
       modelStates: () => {
-        const d = /** @type {Deferred<Map<string, string>>} */ (deferred());
+        const d = deferred() as Deferred<Map<string, string>>;
         states.push(d);
         return d.promise;
       },
@@ -261,7 +241,7 @@ function fakeWindow({
     cli: {
       enabled: true,
       find: () => {
-        const d = /** @type {Deferred<FoundCli[]>} */ (deferred());
+        const d = deferred() as Deferred<FoundCli[]>;
         finds.push(d);
         return d.promise;
       },
@@ -270,17 +250,17 @@ function fakeWindow({
     },
     keys: {
       hint: () => {
-        const d = /** @type {Deferred<string | null>} */ (deferred());
+        const d = deferred() as Deferred<string | null>;
         hints.push(d);
         return d.promise;
       },
       set: () => {
-        const d = /** @type {Deferred<void>} */ (deferred());
+        const d = deferred() as Deferred<void>;
         sets.push(d);
         return d.promise;
       },
       delete: () => {
-        const d = /** @type {Deferred<boolean>} */ (deferred());
+        const d = deferred() as Deferred<boolean>;
         deletes.push(d);
         return d.promise;
       },
@@ -289,24 +269,21 @@ function fakeWindow({
     addAgentProvider: async () => ({ error: "the test keeps config.toml" }),
     agentConfig: () => ({ default: null, localOnly, providers }),
   };
-  /** @type {Prompt[]} */
-  const prompts = [];
-  /** @type {string[]} */
-  const said = [];
-  /** @type {string[]} */
-  const asked = [];
+  const prompts: Prompt[] = [];
+  const said: string[] = [];
+  const asked: string[] = [];
   const host = {
-    ask: (/** @type {string} */ question, /** @type {() => void} */ yes) => {
+    ask: (question: string, yes: () => void) => {
       asked.push(question);
       yes();
     },
-    say: (/** @type {string} */ text) => said.push(text),
+    say: (text: string) => said.push(text),
     give() {},
     tab() {},
     release() {},
     copy() {},
     rearm() {},
-    prompt: (/** @type {Prompt} */ o) => {
+    prompt: (o: Prompt) => {
       prompts.push(o);
       prompt?.(o);
     },
@@ -317,7 +294,7 @@ function fakeWindow({
     window,
     host,
     // A fake of the services this test reaches.
-    /** @type {AgentChatServices} */ (/** @type {unknown} */ (services)),
+    services as unknown as AgentChatServices,
   );
   return {
     chat,
@@ -343,49 +320,43 @@ function fakeWindow({
 
 /**
  * A key typed while focus is in the window, as VimmaHost's capture listener hands it over.
- * @param {InstanceType<typeof AgentChatWindow>} chat @param {string} key  a KeyboardEvent key
+ * @param key  a KeyboardEvent key
  */
-function press(chat, key) {
+function press(chat: InstanceType<typeof AgentChatWindow>, key: string) {
   Assert.ok(chat.onKey(new KeyboardEvent("keydown", { key })), `the window takes ${key}`);
 }
 
 /**
- * Moves the picker's selection with j and k to the first row `match` accepts.
- * @param {InstanceType<typeof AgentChatWindow>} chat
- * @param {(row: { label: string, add?: string }) => boolean} match
- */
-function selectRow(chat, match) {
+/** Moves the picker's selection with j and k to the first row `match` accepts. */
+function selectRow(
+  chat: InstanceType<typeof AgentChatWindow>,
+  match: (row: { label: string; add?: string }) => boolean,
+) {
   const at = chat.rows.findIndex(match);
   Assert.greaterOrEqual(at, 0, "the row is listed");
   while (chat.row > at) press(chat, "k");
   while (chat.row < at) press(chat, "j");
 }
 
-/** @param {{ label: string, add?: string }} r */
-const isAddCli = (r) => r.add === "cli";
+const isAddCli = (r: { label: string; add?: string }) => r.add === "cli";
 
 /**
- * The labels the window draws, from its rows in the document.
- * @param {InstanceType<typeof AgentChatWindow>} chat
- */
-const drawn = (chat) =>
+/** The labels the window draws, from its rows in the document. */
+const drawn = (chat: InstanceType<typeof AgentChatWindow>) =>
   [...(chat.log?.querySelectorAll(".vimma-agent-chat-row-label") ?? [])].map((n) => n.textContent);
 
 /**
  * Resolves after every continuation the window chained on `promises` has run: the window chained
  * its own first, and a promise's reactions run in the order they were added.
- * @param {Promise<unknown>[]} promises
  */
-async function afterWindow(promises) {
+async function afterWindow(promises: Promise<unknown>[]) {
   await Promise.all(promises);
   await Promise.resolve();
 }
 
 /**
- * Esc back to the transcript, Esc to normal mode, then m: the model picker again.
- * @param {InstanceType<typeof AgentChatWindow>} chat
- */
-function reopenPicker(chat) {
+/** Esc back to the transcript, Esc to normal mode, then m: the model picker again. */
+function reopenPicker(chat: InstanceType<typeof AgentChatWindow>) {
   press(chat, "Escape");
   Assert.equal(chat.view, "chat", "Esc leaves the list");
   press(chat, "Escape");
@@ -496,9 +467,8 @@ add_task(async function test_an_earlier_pickers_probe_leaves_the_new_one_alone()
 
 add_task(async function test_a_late_key_hint_or_key_deletion_leaves_the_list_shown_alone() {
   const f = fakeWindow({ providers: [LOCAL, HOSTED] });
-  /** @param {InstanceType<typeof AgentChatWindow>} chat */
-  const hostedRow = (chat) =>
-    chat.rows.find((/** @type {{ provider?: object }} */ r) => r.provider === HOSTED);
+  const hostedRow = (chat: InstanceType<typeof AgentChatWindow>) =>
+    chat.rows.find((r: { provider?: object }) => r.provider === HOSTED);
   try {
     f.chat.open({ view: "models" });
     Assert.equal(f.hints.length, 1, "the picker asked for the hosted provider's key hint");
@@ -540,14 +510,11 @@ add_task(async function test_a_late_key_hint_or_key_deletion_leaves_the_list_sho
   }
 });
 
-/** @param {InstanceType<typeof AgentChatWindow>} chat */
-const keyField = (chat) => /** @type {HTMLInputElement} */ (chat.keyInput);
+const keyField = (chat: InstanceType<typeof AgentChatWindow>) => chat.keyInput as HTMLInputElement;
 
 /**
- * Types into the key field as a user does: the keys go to the focused field, not the window.
- * @param {InstanceType<typeof AgentChatWindow>} chat @param {string} text
- */
-function typeKey(chat, text) {
+/** Types into the key field as a user does: the keys go to the focused field, not the window. */
+function typeKey(chat: InstanceType<typeof AgentChatWindow>, text: string) {
   Assert.equal(chat.view, "key", "the key field shows");
   Assert.equal(document.activeElement, chat.keyInput, "and has focus");
   EventUtils.sendString(text);
@@ -555,27 +522,25 @@ function typeKey(chat, text) {
 }
 
 /**
- * Resolves once the window's continuation on a promise the test rejects has run.
- * @param {Promise<unknown>} promise
- */
-async function afterRefusal(promise) {
+/** Resolves once the window's continuation on a promise the test rejects has run. */
+async function afterRefusal(promise: Promise<unknown>) {
   await promise.catch(() => {});
   await Promise.resolve();
 }
 
 /** The notice for a pick the user left before it was ready (issue #1005). */
-const NOT_USED = (/** @type {string} */ label) =>
+const NOT_USED = (label: string) =>
   `agent: ${label} not used: the picker was left before it was ready`;
 const NOT_SENT =
   "agent: not sent: the chat was left before its key was read; the message is still in the input";
 
 add_task(async function test_every_way_out_of_the_key_field_empties_it() {
   const f = fakeWindow({ providers: [LOCAL] });
-  /**
-   * @type {[string, (chat: InstanceType<typeof AgentChatWindow>) => void,
-   *   AgentProviderConfig | null][]}
-   */
-  const ways = [
+  const ways: [
+    string,
+    (chat: InstanceType<typeof AgentChatWindow>) => void,
+    AgentProviderConfig | null,
+  ][] = [
     ["Esc", (chat) => press(chat, "Escape"), null],
     ["closing the window", (chat) => chat.close(), null],
     [":agent model", (chat) => chat.open({ view: "models" }), null],
@@ -737,20 +702,16 @@ add_task(async function test_a_pick_left_before_its_key_hint_opens_no_key_field(
 });
 
 add_task(async function test_a_send_waiting_for_its_key_hint_is_sent_only_if_the_user_stayed() {
-  /**
-   * A window on a hosted provider whose message waits for its key hint after Enter.
-   * @returns {ReturnType<typeof fakeWindow>}
-   */
-  const waiting = () => {
+  /** A window on a hosted provider whose message waits for its key hint after Enter. */
+  const waiting = (): ReturnType<typeof fakeWindow> => {
     const f = fakeWindow({ providers: [HOSTED], notice: true });
     f.chat.open();
-    /** @type {HTMLTextAreaElement} */ (f.chat.input).value = "hello";
+    (f.chat.input as HTMLTextAreaElement).value = "hello";
     press(f.chat, "Enter");
     Assert.equal(f.hints.length, 1, "the send reads the provider's key hint first");
     return f;
   };
-  /** @param {ReturnType<typeof fakeWindow>} f */
-  const input = (f) => /** @type {HTMLTextAreaElement} */ (f.chat.input).value;
+  const input = (f: ReturnType<typeof fakeWindow>) => (f.chat.input as HTMLTextAreaElement).value;
 
   info("the user stays: the notice, then the send, as before");
   let f = waiting();
@@ -875,9 +836,8 @@ add_task(async function test_a_key_stored_after_the_field_was_left_switches_noth
 
 add_task(async function test_a_key_deleted_as_the_picker_opens_again_is_shown_gone() {
   const f = fakeWindow({ providers: [LOCAL, HOSTED] });
-  /** @param {InstanceType<typeof AgentChatWindow>} chat */
-  const hostedRow = (chat) =>
-    chat.rows.find((/** @type {{ provider?: object }} */ r) => r.provider === HOSTED);
+  const hostedRow = (chat: InstanceType<typeof AgentChatWindow>) =>
+    chat.rows.find((r: { provider?: object }) => r.provider === HOSTED);
   try {
     f.chat.open({ view: "models" });
     f.hints[0].resolve("key stored · ends …abcd");
@@ -911,7 +871,7 @@ add_task(async function test_a_key_deleted_as_the_picker_opens_again_is_shown_go
 });
 
 /** The notice for a pick whose model list was reloaded after a key was deleted. */
-const RELOADED = (/** @type {string} */ label) =>
+const RELOADED = (label: string) =>
   `agent: ${label} not used: the model list was reloaded after a key was deleted; pick it again`;
 const STILL_STORING = "agent: a key is still being stored; enter this one again once it is";
 
@@ -923,17 +883,15 @@ const afterTimers = () => new Promise((r) => window.setTimeout(r, 0));
 
 add_task(async function test_a_refused_send_opens_the_picker_only_if_the_user_stayed() {
   const REFUSED = { refused: "small is gone; pick another model", pick: true };
-  /** @returns {ReturnType<typeof fakeWindow>} */
-  const sent = () => {
+  const sent = (): ReturnType<typeof fakeWindow> => {
     const f = fakeWindow({ providers: [LOCAL], sendWaits: true });
     f.chat.open();
-    /** @type {HTMLTextAreaElement} */ (f.chat.input).value = "hello";
+    (f.chat.input as HTMLTextAreaElement).value = "hello";
     press(f.chat, "Enter");
     Assert.deepEqual(f.sends, ["hello"], "the message goes to the conversation's model");
     return f;
   };
-  /** @param {ReturnType<typeof fakeWindow>} f */
-  const input = (f) => /** @type {HTMLTextAreaElement} */ (f.chat.input).value;
+  const input = (f: ReturnType<typeof fakeWindow>) => (f.chat.input as HTMLTextAreaElement).value;
 
   info("the user stays: the picker opens for another model, as before");
   let f = sent();
@@ -1064,11 +1022,10 @@ add_task(async function test_a_second_key_entered_while_one_is_stored_is_said_dr
 
 add_task(
   async function test_a_send_whose_key_hint_fails_asks_for_the_key_only_if_the_user_stayed() {
-    /** @returns {ReturnType<typeof fakeWindow>} */
-    const waiting = () => {
+    const waiting = (): ReturnType<typeof fakeWindow> => {
       const f = fakeWindow({ providers: [HOSTED] });
       f.chat.open();
-      /** @type {HTMLTextAreaElement} */ (f.chat.input).value = "hello";
+      (f.chat.input as HTMLTextAreaElement).value = "hello";
       press(f.chat, "Enter");
       Assert.equal(f.hints.length, 1, "the send reads the provider's key hint first");
       return f;
@@ -1155,16 +1112,14 @@ const addressBar = () => gURLBar.value;
 /**
  * Moves focus out of the chat window to the address bar and types there, as a user who clicks
  * into a field elsewhere does; returns what the address bar holds.
- * @param {string} text
  */
-function typeElsewhere(text) {
+function typeElsewhere(text: string) {
   gURLBar.focus();
   EventUtils.sendString(text);
   return addressBar();
 }
 
-/** @param {string} what */
-function assertFocusStaysElsewhere(what) {
+function assertFocusStaysElsewhere(what: string) {
   Assert.equal(
     document.activeElement,
     gURLBar.inputField,
@@ -1182,10 +1137,9 @@ function revertAddressBar() {
 add_task(async function test_a_pick_answering_after_focus_left_the_window_takes_no_focus() {
   /**
    * The picker on LOCAL, HOSTED and ollama, with `label` picked and focus gone elsewhere.
-   * @param {string} label
-   * @param {string | null} hint  HOSTED's key hint as the picker opens
+   * @param hint  HOSTED's key hint as the picker opens
    */
-  const pickedThenAway = async (label, hint) => {
+  const pickedThenAway = async (label: string, hint: string | null) => {
     const f = fakeWindow({ providers: [LOCAL, HOSTED] });
     f.chat.open({ view: "models" });
     f.hints[0].resolve(hint);
@@ -1202,10 +1156,7 @@ add_task(async function test_a_pick_answering_after_focus_left_the_window_takes_
     Assert.equal(typeElsewhere("abc"), "abc", "the user types in the address bar");
     return f;
   };
-  /**
-   * @param {ReturnType<typeof fakeWindow>} f @param {string} label @param {string} what
-   */
-  const assertUntouched = (f, label, what) => {
+  const assertUntouched = (f: ReturnType<typeof fakeWindow>, label: string, what: string) => {
     assertFocusStaysElsewhere(what);
     Assert.equal(f.chat.view, "models", `${what}: the view stays`);
     Assert.equal(f.chat.keyFor, null, `${what}: no key is asked for`);
@@ -1215,11 +1166,7 @@ add_task(async function test_a_pick_answering_after_focus_left_the_window_takes_
     EventUtils.sendString("def");
     Assert.equal(addressBar(), "abcdef", `${what}: what is typed next stays in the address bar`);
     Assert.equal(keyField(f.chat).value, "", `${what}: none of it in the key field`);
-    Assert.equal(
-      /** @type {HTMLTextAreaElement} */ (f.chat.input).value,
-      "",
-      `${what}: nor in the chat input`,
-    );
+    Assert.equal((f.chat.input as HTMLTextAreaElement).value, "", `${what}: nor in the chat input`);
   };
 
   info("a hosted model whose key hint says there is no key");
@@ -1258,8 +1205,7 @@ add_task(async function test_a_pick_answering_after_focus_left_the_window_takes_
 
 add_task(async function test_a_pick_whose_browser_window_lost_os_focus_is_still_used() {
   const f = fakeWindow({ providers: [LOCAL, HOSTED] });
-  /** @type {BrowserWindow | null} */
-  let other = null;
+  let other: BrowserWindow | null = null;
   try {
     f.chat.open({ view: "models" });
     f.hints[0].resolve("key stored · ends …abcd");
@@ -1285,7 +1231,7 @@ add_task(async function test_a_send_or_refusal_answering_after_focus_left_moves_
   const f = fakeWindow({ providers: [HOSTED], notice: true });
   try {
     f.chat.open();
-    /** @type {HTMLTextAreaElement} */ (f.chat.input).value = "hello";
+    (f.chat.input as HTMLTextAreaElement).value = "hello";
     press(f.chat, "Enter");
     typeElsewhere("abc");
     f.hints[0].resolve("key stored · ends …abcd");
@@ -1294,7 +1240,7 @@ add_task(async function test_a_send_or_refusal_answering_after_focus_left_moves_
     Assert.deepEqual(f.asked, [], "no notice is asked");
     Assert.deepEqual(f.sends, [], "nothing is sent");
     Assert.equal(
-      /** @type {HTMLTextAreaElement} */ (f.chat.input).value,
+      (f.chat.input as HTMLTextAreaElement).value,
       "hello",
       "the message stays in the input",
     );
@@ -1308,7 +1254,7 @@ add_task(async function test_a_send_or_refusal_answering_after_focus_left_moves_
   const g = fakeWindow({ providers: [LOCAL], sendWaits: true });
   try {
     g.chat.open();
-    /** @type {HTMLTextAreaElement} */ (g.chat.input).value = "hello";
+    (g.chat.input as HTMLTextAreaElement).value = "hello";
     press(g.chat, "Enter");
     typeElsewhere("abc");
     g.sendAnswers[0].resolve({ refused: "small is gone; pick another model", pick: true });
@@ -1316,7 +1262,7 @@ add_task(async function test_a_send_or_refusal_answering_after_focus_left_moves_
     assertFocusStaysElsewhere("a late refusal");
     Assert.equal(g.chat.view, "chat", "the picker does not open");
     Assert.equal(
-      /** @type {HTMLTextAreaElement} */ (g.chat.input).value,
+      (g.chat.input as HTMLTextAreaElement).value,
       "hello",
       "the message is back in the input",
     );
@@ -1351,8 +1297,8 @@ add_task(async function test_a_key_stored_after_focus_left_the_window_takes_no_f
     Assert.equal(f.chat.view, "chat", "the window shows the transcript, not a key field");
     Assert.equal(f.chat.keyFor, null, "for no provider");
     Assert.equal(keyField(f.chat).value, "", "the key field is empty");
-    Assert.ok(/** @type {HTMLElement} */ (keyField(f.chat).parentElement).hidden, "and hidden");
-    Assert.ok(!(/** @type {HTMLTextAreaElement} */ (f.chat.input).hidden), "the input shows");
+    Assert.ok((keyField(f.chat).parentElement as HTMLElement).hidden, "and hidden");
+    Assert.ok(!(f.chat.input as HTMLTextAreaElement).hidden, "the input shows");
     EventUtils.sendString("def");
     Assert.equal(addressBar(), "abcdef", "what is typed next stays in the address bar");
     Assert.ok(!f.said.some((s) => s.includes("sk-ant")), "no notice holds the key's text");
@@ -1388,8 +1334,7 @@ add_task(async function test_a_refused_add_provider_leaves_a_waiting_pick_alone(
 
 // Issue #1010: the follow-ups of #1005's reviews.
 
-/** @param {ReturnType<typeof fakeWindow>} f */
-const inputOf = (f) => /** @type {HTMLTextAreaElement} */ (f.chat.input);
+const inputOf = (f: ReturnType<typeof fakeWindow>) => f.chat.input as HTMLTextAreaElement;
 const STILL_SENDING = "agent: the message is already being sent; its key is still being read";
 
 add_task(async function test_a_second_enter_while_a_send_reads_its_key_sends_nothing_twice() {
@@ -1452,10 +1397,8 @@ add_task(async function test_a_second_enter_while_a_send_reads_its_key_sends_not
 });
 
 /**
- * The list view, then the conversation `title` opened from it with Enter.
- * @param {ReturnType<typeof fakeWindow>} f @param {string} title
- */
-function openConversation(f, title) {
+/** The list view, then the conversation `title` opened from it with Enter. */
+function openConversation(f: ReturnType<typeof fakeWindow>, title: string) {
   press(f.chat, "Escape");
   press(f.chat, "c");
   Assert.equal(f.chat.view, "list", "c lists the conversations");
@@ -1734,14 +1677,13 @@ add_task(async function test_forget_all_leaves_no_text_for_the_next_conversation
 
 add_task(async function test_agent_give_on_first_use_gives_nothing_after_focus_moved() {
   const f = fakeWindow({ providers: [LOCAL], unrestored: true });
-  /** @type {string[]} */
-  const said = [];
+  const said: string[] = [];
   let given = false;
   f.chat.give = () => {
     given = true;
   };
   try {
-    runAgentCommand(f.chat, "give", (/** @type {string} */ text) => said.push(text));
+    runAgentCommand(f.chat, "give", (text: string) => said.push(text));
     typeElsewhere("abc");
     f.restores[0].resolve();
     await waitUntil(() => f.chat.isOpen, "the window opens");

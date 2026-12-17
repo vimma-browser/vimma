@@ -33,11 +33,9 @@ const ENDPOINT = "https://api.example.com/v1";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 add_setup(async () => {
@@ -75,16 +73,14 @@ add_task(async function test_key_stored_as_a_login_only() {
   Assert.ok(!allPrefs().includes(KEY), "the key is in no pref");
   Services.prefs.savePrefFile(null);
   const needle = new TextEncoder().encode(KEY);
-  /** @param {Uint8Array} bytes */
-  const holds = (bytes) => {
+  const holds = (bytes: Uint8Array) => {
     outer: for (let i = bytes.indexOf(needle[0]); i !== -1; i = bytes.indexOf(needle[0], i + 1)) {
       for (let j = 1; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
       return true;
     }
     return false;
   };
-  /** @type {string[]} */
-  const holding = [];
+  const holding: string[] = [];
   for (const path of await IOUtils.getChildren(PathUtils.profileDir)) {
     // `lock` is a symbolic link to nothing, and some files are held open: skip what cannot be read.
     const bytes = await IOUtils.read(path).catch(() => null);
@@ -131,10 +127,8 @@ add_task(async function test_a_key_goes_only_to_the_endpoint_it_was_stored_for()
 });
 
 add_task(async function test_key_never_in_log_notice_or_error() {
-  /** @type {nsIHttpServer} */
-  const server = new HttpServer();
-  /** @type {string[]} */
-  const auth = [];
+  const server: nsIHttpServer = new HttpServer();
+  const auth: string[] = [];
   server.registerPathHandler("/v1/chat/completions", (req, res) => {
     auth.push(req.hasHeader("Authorization") ? req.getHeader("Authorization") : "");
     res.setStatusLine(req.httpVersion, 401, "Unauthorized");
@@ -143,10 +137,8 @@ add_task(async function test_key_never_in_log_notice_or_error() {
   server.start(-1);
   const endpoint = `http://127.0.0.1:${server.identity.primaryPort}/v1`;
   await AgentKeys.set("hosted", KEY, endpoint);
-  /** @type {string[]} */
-  const notices = [];
-  /** @type {Parameters<typeof AgentGate.addListener>[0]} */
-  const onGate = (e) => {
+  const notices: string[] = [];
+  const onGate: Parameters<typeof AgentGate.addListener>[0] = (e) => {
     if (e?.kind === "notice") notices.push(e.text);
   };
   AgentGate.addListener(onGate);

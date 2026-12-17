@@ -47,15 +47,13 @@ const agentTabs = () =>
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** The tab an open just named. */
-const tabById = (/** @type {string} */ id) =>
+const tabById = (id: string) =>
   found(gBrowser.tabs.find((t) => String(t.linkedBrowser.browserId) === id));
 
 add_task(async function setup() {
@@ -70,8 +68,7 @@ add_task(async function setup() {
 
 add_task(async function test_builtin_open_names_the_error_page() {
   const conn = "builtin:load-error-test";
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: "load error test" });
   // A conversation's stored id names its container (agent-chat-v2 V22), as AgentChat sets it.
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
@@ -100,7 +97,7 @@ add_task(async function test_builtin_open_names_the_error_page() {
     // vimma_elements on the same tab: a refusal in the same words.
     await Assert.rejects(
       runAgentCommand(conn, state, "agent-elements", { tab: r.tab }),
-      (/** @type {{ code?: string, message?: string }} */ e) =>
+      (e: { code?: string; message?: string }) =>
         e.code === "failed" &&
         e.message ===
           "the page did not load: Firefox showed its error page, the address uses a port the " +
@@ -116,7 +113,7 @@ add_task(async function test_builtin_open_names_the_error_page() {
 });
 
 add_task(async function test_mcp_open_names_the_error_page() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "load-error-agent" }, via: "example" });
   const id = c.request("agent-open", { url: FAILING, elements: true });
@@ -125,7 +122,7 @@ add_task(async function test_mcp_open_names_the_error_page() {
   const r = await c.response(id);
   Assert.ok(r.result, `the open answers: ${JSON.stringify(r.error)}`);
   // A load that ended on an error page is not listed.
-  const unlisted = /** @type {Extract<typeof r.result, { unlisted: string }>} */ (r.result);
+  const unlisted = r.result as Extract<typeof r.result, { unlisted: string }>;
   Assert.equal(unlisted.unlisted, "error", JSON.stringify(r.result));
   Assert.equal(unlisted.loadError, "deniedPortAccess");
   c.close();
@@ -136,13 +133,11 @@ add_task(async function test_mcp_open_names_the_error_page() {
 // documentURI is nullable in WindowGlobalActors.webidl) leaves the browser's copy to say.
 add_task(async function test_a_window_global_without_a_document_uri_falls_back() {
   const error = Services.io.newURI("about:neterror?e=deniedPortAccess&u=http%3A//127.0.0.1%3A9/");
-  const standIn = (/** @type {nsIURI | null} */ wgUri) =>
-    /** @type {MozBrowser} */ (
-      /** @type {unknown} */ ({
-        browsingContext: { currentWindowGlobal: { documentURI: wgUri } },
-        documentURI: error,
-      })
-    );
+  const standIn = (wgUri: nsIURI | null) =>
+    ({
+      browsingContext: { currentWindowGlobal: { documentURI: wgUri } },
+      documentURI: error,
+    }) as unknown as MozBrowser;
   Assert.equal(AgentAct.loadError(standIn(null)), "deniedPortAccess", "the browser's URI says");
   const page = Services.io.newURI("https://example.com/");
   Assert.equal(AgentAct.loadError(standIn(page)), null, "the window global's URI comes first");

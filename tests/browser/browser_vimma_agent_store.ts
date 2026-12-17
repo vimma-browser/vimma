@@ -83,21 +83,17 @@ const DAY = 86_400_000;
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /**
  * `[agent]` as config.toml resolves it with only `over` set: AGENT_DEFAULTS' budgets, no default
  * provider, local_only off and no keep_days or keep_results (the product reads each of these
  * with `??`, so a config that leaves them out works the same).
- * @param {Partial<AgentConfig>} over
- * @returns {AgentConfig}
  */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -107,31 +103,28 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 /** Whether the element with `id` is there and shown. */
-const shown = (/** @type {string} */ id) => {
+const shown = (id: string) => {
   const el = $(id);
   return !!el && !el.hidden;
 };
 /** The chat window, once it has been made. */
 const box = () => found($("vimma-agent-chat"));
 const isOpen = () => shown("vimma-agent-chat");
-const input = () => /** @type {HTMLTextAreaElement} */ ($("vimma-agent-chat-input"));
+const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 const log = () => $("vimma-agent-chat-log");
 const logText = () => log()?.textContent ?? "";
 const rows = () => [...(log()?.querySelectorAll(".vimma-agent-chat-row") ?? [])];
 /** The window's chat: VimmaHost has started this window. */
 const chat = () => found(VimmaHost._state(window)).agentChat;
 /** The open conversation's id: the window is on one whenever this is read. */
-const openId = () => /** @type {number} */ (chat().conversation);
+const openId = () => chat().conversation as number;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
 
-/**
- * A stored conversation's record, decrypted: its transcript's entries and its provider.
- * @typedef {{ entries: { kind: string, text: string }[], provider: AgentProviderConfig }}
- *   StoredRecord
- */
+/** A stored conversation's record, decrypted: its transcript's entries and its provider. */
+type StoredRecord = { entries: { kind: string; text: string }[]; provider: AgentProviderConfig };
 
 /** The conversation files there are. */
 async function storedFiles() {
@@ -139,8 +132,8 @@ async function storedFiles() {
   return (await IOUtils.getChildren(AgentStore.dir)).filter((p) => p.endsWith(".conv"));
 }
 
-/** A stored file's record, decrypted as the store does. @param {string} uid */
-async function decrypted(uid) {
+/** A stored file's record, decrypted as the store does. */
+async function decrypted(uid: string) {
   const cipher = await IOUtils.readUTF8(PathUtils.join(AgentStore.dir, `${uid}.conv`));
   const bytes = await OSKeyStore.decrypt(cipher, "test");
   // OSKeyStore decrypts to UTF-8 bytes, one character a byte.
@@ -187,7 +180,7 @@ async function tidy() {
   for (const release of held.values()) release();
   held.clear();
   // Every window of these tests has its workspaces, main among them.
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
@@ -195,8 +188,7 @@ async function tidy() {
   requests.length = 0;
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
@@ -249,8 +241,7 @@ addTidyTask(async function test_stored_file_is_encrypted_and_holds_no_tool_outpu
   Assert.ok(!cipher.includes("Serde") && !cipher.includes("SCRIPT"), "nothing in clear");
   Assert.equal((await IOUtils.stat(files[0])).permissions, 0o600, "readable by the user only");
   Assert.equal((await IOUtils.stat(AgentStore.dir)).permissions, 0o700, "in a 0700 folder");
-  /** @type {StoredRecord} */
-  const record = JSON.parse(plain);
+  const record: StoredRecord = JSON.parse(plain);
   Assert.deepEqual(
     record.entries.map((e) => e.kind),
     ["user", "agent", "summary"],
@@ -447,8 +438,7 @@ addTidyTask(async function test_a_checkpoint_answered_is_recorded_and_shown_when
   await AgentChat.flush();
   const { uid } = AgentChat.get(c.id);
   const { plain } = await decrypted(uid);
-  /** @type {StoredRecord} */
-  const record = JSON.parse(plain);
+  const record: StoredRecord = JSON.parse(plain);
   Assert.deepEqual(
     record.entries.map((e) => `${e.kind}: ${e.kind === "user" ? "…" : e.text}`),
     [
@@ -505,8 +495,7 @@ addTidyTask(async function test_covered_writes_are_one_line_and_leave_room_for_a
   await AgentChat.done(c.id);
   await AgentChat.flush();
   const { uid } = AgentChat.get(c.id);
-  /** @type {StoredRecord} */
-  const record = JSON.parse((await decrypted(uid)).plain);
+  const record: StoredRecord = JSON.parse((await decrypted(uid)).plain);
   Assert.deepEqual(
     record.entries.filter((e) => e.kind === "record").map((e) => e.text),
     [
@@ -548,9 +537,8 @@ const PET = { name: "Rexterrier", note: "a very good dog" };
 /**
  * A config folder of the test's own whose apis/ holds the fixture service, in force with agent
  * APIs on for `task`.
- * @param {() => Promise<void>} task
  */
-async function withFixtureApi(task) {
+async function withFixtureApi(task: () => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-store-apis");
   const path = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(path, "schema = 2\n");
@@ -604,8 +592,7 @@ addTidyTask(async function test_an_api_write_is_recorded_with_its_status_and_sho
     const line = `POST example.com${path} → 200`;
     const { uid } = AgentChat.get(c.id);
     const { plain } = await decrypted(uid);
-    /** @type {StoredRecord} */
-    const record = JSON.parse(plain);
+    const record: StoredRecord = JSON.parse(plain);
     Assert.deepEqual(
       record.entries.slice(2).map((e) => `${e.kind}: ${e.text}`),
       ["summary: task done · 1 step · 220 tokens · hosts: example.com", `record: ${line}`],
@@ -672,13 +659,12 @@ addTidyTask(async function test_each_write_of_a_batch_is_recorded_with_its_statu
   });
 });
 
-/** The stored entries of conversation `id`, as `kind: text`, once saved. @param {number} id */
-async function storedLines(id) {
+/** The stored entries of conversation `id`, as `kind: text`, once saved. */
+async function storedLines(id: number) {
   await AgentChat.flush();
   const { uid } = AgentChat.get(id);
   if (!(await IOUtils.exists(PathUtils.join(AgentStore.dir, `${uid}.conv`)))) return [];
-  /** @type {StoredRecord} */
-  const record = JSON.parse((await decrypted(uid)).plain);
+  const record: StoredRecord = JSON.parse((await decrypted(uid)).plain);
   return record.entries.map((e) => `${e.kind}: ${e.text}`);
 }
 
@@ -857,8 +843,7 @@ addTidyTask(async function test_a_form_run_under_the_grant_is_a_step_and_the_tas
     "the click is a step run under the grant, with no checkpoint line",
   );
   await AgentChat.flush();
-  /** @type {StoredRecord} */
-  const record = JSON.parse((await decrypted(c.uid)).plain);
+  const record: StoredRecord = JSON.parse((await decrypted(c.uid)).plain);
   Assert.deepEqual(
     record.entries.filter((e) => e.kind !== "user").map((e) => `${e.kind}: ${e.text}`),
     ["agent: Added.", "summary: task done · 2 steps · 330 tokens · hosts: example.com"],
@@ -947,7 +932,7 @@ addTidyTask(async function test_only_the_final_reply_is_stored_and_temp_files_go
   await AgentChat.flush();
   const { plain } = await decrypted(AgentChat.get(c.id).uid);
   Assert.deepEqual(
-    /** @type {StoredRecord} */ (JSON.parse(plain)).entries.map((e) => e.kind),
+    (JSON.parse(plain) as StoredRecord).entries.map((e) => e.kind),
     ["user", "agent", "summary"],
     "the message, the final reply and the summary",
   );
@@ -1074,7 +1059,7 @@ addTidyTask(async function test_setup_writes_the_provider_and_default_to_config(
     chat().close();
     await AgentChat.forgetAll();
     // The provider is set up, so create() makes a conversation.
-    const fresh = /** @type {number} */ (chat().create());
+    const fresh = chat().create() as number;
     Assert.equal(AgentChat.get(fresh).provider.name, name, "a new conversation uses it");
   } finally {
     await AgentKeys.delete(name);
@@ -1101,7 +1086,7 @@ addTidyTask(async function test_setup_creates_a_missing_config_with_the_provider
 });
 
 /** The models view's row with `text`, selected from wherever the selection starts. */
-function selectRow(/** @type {string} */ text) {
+function selectRow(text: string) {
   const all = rows();
   const at = all.findIndex((r) => r.textContent.includes(text));
   Assert.ok(at >= 0, `the picker lists ${text}: ${all.map((r) => r.textContent).join(" | ")}`);
@@ -1110,7 +1095,7 @@ function selectRow(/** @type {string} */ text) {
 }
 
 /** A config.toml of the test's own, read, and removed after `task`. */
-async function withConfig(/** @type {(path: string) => Promise<void>} */ task) {
+async function withConfig(task: (path: string) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-config");
   const path = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(path, "schema = 2\n# mine\n");
@@ -1163,7 +1148,7 @@ addTidyTask(async function test_the_picker_switches_the_model_for_this_session_o
     const back = AgentChat.list().find((c) => c.uid === uid);
     Assert.equal(back?.provider.model, "scripted-2", "after a restart the conversation keeps it");
     Assert.equal(
-      AgentChat.get(/** @type {number} */ (chat().create())).provider.model,
+      AgentChat.get(chat().create() as number).provider.model,
       "scripted",
       "and a new one after a restart uses [agent] default again",
     );
@@ -1225,8 +1210,7 @@ addTidyTask(async function test_a_send_while_a_task_starts_starts_no_second_task
 // The session's choice is dropped when [agent]'s providers change, so a provider the user
 // removed or changed in config.toml is not used for new conversations.
 addTidyTask(async function test_the_session_choice_ends_when_the_providers_change() {
-  /** @type {AgentProviderConfig} */
-  const other = { ...PROVIDER, model: "scripted-2" };
+  const other: AgentProviderConfig = { ...PROVIDER, model: "scripted-2" };
   AgentChat.choose(other);
   McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
   Assert.equal(AgentChat.chosen, other, "a read with the same providers keeps it");
@@ -1237,8 +1221,7 @@ addTidyTask(async function test_the_session_choice_ends_when_the_providers_chang
 // Behaviour 7: a conversation whose model its server no longer lists asks for another before
 // the task starts, instead of failing in its middle.
 addTidyTask(async function test_a_model_no_longer_there_asks_for_another() {
-  /** @type {AgentProviderConfig} */
-  const gone = { ...PROVIDER, name: "gone", model: "removed-model" };
+  const gone: AgentProviderConfig = { ...PROVIDER, name: "gone", model: "removed-model" };
   McpHost.configureAgent(agentConfig({ default: "gone", providers: [gone, PROVIDER] }));
   await openPage();
   await runCommandLine("agent");

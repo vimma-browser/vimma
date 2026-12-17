@@ -58,17 +58,17 @@ const PAGE = `${getRootDirectory(gTestPath).replace(
 
 /** The window the host built for this browser window. */
 const hostChat = () =>
-  /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (VimmaHost._state(window))
-    .agentChat;
-/** @param {{ view?: "chat" | "models" | "list" }} [opts] */
-const openChat = (opts = {}) =>
+  (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>).agentChat;
+const openChat = (opts: { view?: "chat" | "models" | "list" } = {}) =>
   new Promise((resolve) => hostChat().open({ ...opts, then: () => resolve(undefined) }));
 // `[agent]` without localOnly, keepDays and keepResults, which every reader of them (AgentChat,
 // the chat window's ui/agent-chat.mts) takes as false, null and null when they are left out.
 const SCRIPTED_ONLY = () =>
-  McpHost.configureAgent(
-    /** @type {AgentConfig} */ ({ ...AGENT_DEFAULTS, default: "scripted", providers: [PROVIDER] }),
-  );
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "scripted",
+    providers: [PROVIDER],
+  } as AgentConfig);
 
 /** Closes the host's chat window and forgets every conversation and the session's choice. */
 function tidyChat() {
@@ -81,9 +81,11 @@ add_setup(async () => {
   OSKeyStoreTestUtils.setup();
   registerCleanupFunction(() => OSKeyStoreTestUtils.cleanup());
   const saved = McpHost.agentConfig;
-  McpHost.configureAgent(
-    /** @type {AgentConfig} */ ({ ...AGENT_DEFAULTS, default: "scripted", providers: [PROVIDER] }),
-  );
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "scripted",
+    providers: [PROVIDER],
+  } as AgentConfig);
   registerCleanupFunction(() => {
     for (const c of AgentChat.list()) AgentChat.delete(c.id);
     McpHost.configureAgent(saved);
@@ -93,21 +95,20 @@ add_setup(async () => {
 add_task(async function test_give_hands_over_an_agent_tab_but_never_anothers() {
   const id = AgentChat.create({ provider: PROVIDER }).id;
   const other = AgentChat.create({ provider: PROVIDER }).id;
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   const home = ww.model.active;
   ww.switchTo({ id: agent.id });
   try {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
     Assert.equal(tab.userContextId, agent.userContextId, "a tab of the agent workspace");
-    /** @type {string[]} */
-    const said = [];
-    const give = (/** @type {number} */ to) =>
+    const said: string[] = [];
+    const give = (to: number) =>
       giveSelectedTab(
         window,
         to,
         () => Assert.ok(false, "a tab already in the agent workspace is given without a question"),
-        (/** @type {string} */ text) => said.push(text),
+        (text: string) => said.push(text),
       );
     give(id);
     // Reopened in the conversation's own container (agent-chat-v2 Behaviour 38).
@@ -139,10 +140,9 @@ add_task(async function test_give_hands_over_an_agent_tab_but_never_anothers() {
 add_task(async function test_each_windows_status_bar_follows_the_conversations_until_it_closes() {
   const id = AgentChat.create({ provider: PROVIDER }).id;
   const second = await BrowserTestUtils.openNewBrowserWindow();
-  /** @type {Set<Window>} */
-  const told = new Set();
+  const told: Set<Window> = new Set();
   const emit = VimmaHost._emit;
-  VimmaHost._emit = function (/** @type {Parameters<VimmaHostApi["_emit"]>[0]} */ state) {
+  VimmaHost._emit = function (state: Parameters<VimmaHostApi["_emit"]>[0]) {
     told.add(state.win);
     return emit.call(this, state);
   };
@@ -163,25 +163,23 @@ add_task(async function test_each_windows_status_bar_follows_the_conversations_u
 add_task(async function test_a_new_conversation_takes_the_agent_default_then_the_sessions_pick() {
   tidyChat();
   const second = { ...PROVIDER, name: "second" };
-  McpHost.configureAgent(
-    /** @type {AgentConfig} */ ({
-      ...AGENT_DEFAULTS,
-      default: "second",
-      providers: [PROVIDER, second],
-    }),
-  );
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "second",
+    providers: [PROVIDER, second],
+  } as AgentConfig);
   try {
     await openChat();
     const chat = hostChat();
     Assert.equal(
-      AgentChat.get(/** @type {number} */ (chat.conversation)).provider.name,
+      AgentChat.get(chat.conversation as number).provider.name,
       "second",
       "the provider [agent] default names, not the first listed (Behaviour 7)",
     );
     AgentChat.choose(PROVIDER);
     chat.newConversation();
     Assert.equal(
-      AgentChat.get(/** @type {number} */ (chat.conversation)).provider.name,
+      AgentChat.get(chat.conversation as number).provider.name,
       "scripted",
       "the model picked this session comes before [agent] default",
     );
@@ -194,14 +192,12 @@ add_task(async function test_a_new_conversation_takes_the_agent_default_then_the
 add_task(async function test_the_picker_offers_agent_clis_only_while_they_are_on() {
   tidyChat();
   const offersCli = () =>
-    hostChat().rows.some((/** @type {{ label: string }} */ r) =>
-      r.label.startsWith("add: agent CLI"),
-    );
+    hostChat().rows.some((r: { label: string }) => r.label.startsWith("add: agent CLI"));
   await SpecialPowers.pushPrefEnv({ set: [["vimma.agent.cli.enabled", false]] });
   try {
     await openChat({ view: "models" });
     Assert.ok(
-      hostChat().rows.some((/** @type {{ label: string }} */ r) => r.label.startsWith("scripted")),
+      hostChat().rows.some((r: { label: string }) => r.label.startsWith("scripted")),
       "the picker lists the configured provider",
     );
     Assert.ok(!offersCli(), "but no agent CLI while vimma.agent.cli.enabled is false");
@@ -218,8 +214,7 @@ add_task(async function test_the_picker_offers_agent_clis_only_while_they_are_on
 
 add_task(async function test_the_picker_shows_a_keys_end_and_x_deletes_it_after_y() {
   tidyChat();
-  /** @type {AgentProviderConfig} */
-  const hosted = {
+  const hosted: AgentProviderConfig = {
     name: "hosted",
     kind: "openai",
     endpoint: "https://example.com/v1",
@@ -227,16 +222,14 @@ add_task(async function test_the_picker_shows_a_keys_end_and_x_deletes_it_after_
     vision: false,
   };
   await AgentKeys.set(hosted.name, "sk-test-0000a1b2", hosted.endpoint);
-  McpHost.configureAgent(
-    /** @type {AgentConfig} */ ({
-      ...AGENT_DEFAULTS,
-      default: "scripted",
-      providers: [PROVIDER, hosted],
-    }),
-  );
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "scripted",
+    providers: [PROVIDER, hosted],
+  } as AgentConfig);
   const row = () =>
     hostChat().rows.findIndex(
-      (/** @type {{ provider?: { name: string } }} */ r) => r.provider?.name === "hosted",
+      (r: { provider?: { name: string } }) => r.provider?.name === "hosted",
     );
   try {
     await openChat({ view: "models" });
@@ -265,13 +258,11 @@ add_task(async function test_the_picker_shows_a_keys_end_and_x_deletes_it_after_
 add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
   // A window built with services of the test's own: everything it says comes from them, and
   // from no module it would reach by itself.
-  McpHost.configureAgent(
-    /** @type {AgentConfig} */ ({
-      ...AGENT_DEFAULTS,
-      default: /** @type {string | null} */ (null),
-      providers: /** @type {AgentProviderConfig[]} */ ([]),
-    }),
-  );
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: null as string | null,
+    providers: [] as AgentProviderConfig[],
+  } as AgentConfig);
   // A file of its own, in case a write went past the services to config.toml.
   const file = PathUtils.join(PathUtils.tempDir, "vimma-agent-chat-services.toml");
   await SpecialPowers.pushPrefEnv({
@@ -280,18 +271,15 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
       ["vimma.config.path", file],
     ],
   });
-  /** @type {AgentProviderConfig} */
-  const hosted = {
+  const hosted: AgentProviderConfig = {
     name: "fake-hosted",
     kind: "openai",
     endpoint: "https://example.com/v1",
     model: "big",
     vision: false,
   };
-  /** @type {string[]} */
-  const calls = [];
-  /** @type {[string, boolean][]} */
-  const said = [];
+  const calls: string[] = [];
+  const said: [string, boolean][] = [];
   const services = {
     chat: {
       chosen: null,
@@ -304,11 +292,11 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
       noneFound: () => "the test's CLIs are none",
     },
     keys: {
-      hint: async (/** @type {string} */ name) => {
+      hint: async (name: string) => {
         calls.push(`hint ${name}`);
         return "key stored · ends …fake";
       },
-      delete: async (/** @type {string} */ name) => {
+      delete: async (name: string) => {
         calls.push(`delete ${name}`);
         return true;
       },
@@ -317,19 +305,15 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
       errors: [{ line: 3, path: "agent", message: "refused by the test" }],
       file: "fake.toml",
     }),
-    addAgentProvider: async (
-      /** @type {{ name: string }} */ provider,
-      /** @type {{ makeDefault: boolean }} */ opts,
-    ) => {
+    addAgentProvider: async (provider: { name: string }, opts: { makeDefault: boolean }) => {
       calls.push(`add ${provider.name} ${opts.makeDefault}`);
       return { error: "the test keeps config.toml" };
     },
     agentConfig: () => ({ ...AGENT_DEFAULTS, default: null, providers: [hosted] }),
   };
   const host = {
-    ask: (/** @type {string} */ _question, /** @type {() => void} */ yes) => yes(),
-    say: (/** @type {string} */ text, /** @type {boolean | undefined} */ error) =>
-      said.push([text, !!error]),
+    ask: (_question: string, yes: () => void) => yes(),
+    say: (text: string, error: boolean | undefined) => said.push([text, !!error]),
     give() {},
     tab() {},
     release() {},
@@ -343,7 +327,7 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
     window,
     host,
     // A fake of the services this test reaches.
-    /** @type {AgentChatServices} */ (/** @type {unknown} */ (services)),
+    services as unknown as AgentChatServices,
   );
   try {
     services.agentConfig = () => ({ ...AGENT_DEFAULTS, default: null, providers: [] });
@@ -384,7 +368,7 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
       "by the host's AgentCli",
     );
     Assert.ok(
-      chat.rows.some((/** @type {{ label: string }} */ r) => r.label.startsWith("add: agent CLI")),
+      chat.rows.some((r: { label: string }) => r.label.startsWith("add: agent CLI")),
       "which says they are on",
     );
     await waitUntil(

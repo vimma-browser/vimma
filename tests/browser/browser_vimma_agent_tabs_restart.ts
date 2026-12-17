@@ -6,7 +6,7 @@
 // owns carries the conversation's stored id in the session (`vimma-agent-conversation`), so that
 // after a restart, when the conversation is first opened, the prompt line offers the restored
 // tabs back. `y` gives them; `n` leaves them owned by none, removes the mark and is not asked
-// again. A restart is simulated as browser_vimma_agent_store.js does: the conversations leave
+// again. A restart is simulated as browser_vimma_agent_store.ts does: the conversations leave
 // memory with their claim on the tabs (AgentChat.reset), the tabs and their session values stay,
 // and the files are read again.
 
@@ -61,15 +61,13 @@ const KEY = "vimma-agent-conversation";
 
 /**
  * A value the test's own lookup found.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
-/** `[agent]` with only `over` set. @param {Partial<AgentConfig>} over @returns {AgentConfig} */
-const agentConfig = (over) => ({
+/** `[agent]` with only `over` set. */
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -79,8 +77,8 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
-const shown = (/** @type {string} */ id) => {
+const $ = (id: string) => document.getElementById(id);
+const shown = (id: string) => {
   const el = $(id);
   return !!el && !el.hidden;
 };
@@ -89,11 +87,11 @@ const chat = () => found(VimmaHost._state(window)).agentChat;
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
-/** The conversation id a tab carries in the session, or "". @param {MozTabbrowserTab} tab */
-const mark = (tab) => SessionStore.getCustomTabValue(tab, KEY) || "";
+/** The conversation id a tab carries in the session, or "". */
+const mark = (tab: MozTabbrowserTab) => SessionStore.getCustomTabValue(tab, KEY) || "";
 
 /** A conversation whose task opened `urls`, each in its own agent tab, and its saves done. */
-async function ranTask(/** @type {string[]} */ urls) {
+async function ranTask(urls: string[]) {
   const c = AgentChat.create({ provider: PROVIDER });
   const steps = urls.map((url) => ({ call: "vimma_open", args: { url, elements: true } }));
   const sent = await AgentChat.send(c.id, script([...steps, { reply: "Opened." }]));
@@ -138,8 +136,8 @@ async function offered() {
   return shownPromptText();
 }
 
-/** The URLs the conversation's model is shown by vimma_tabs. @param {number} id */
-async function listed(id) {
+/** The URLs the conversation's model is shown by vimma_tabs. */
+async function listed(id: number) {
   requests.length = 0;
   await AgentChat.send(id, script([{ call: "vimma_tabs", args: {} }, { reply: "Listed." }]));
   await AgentChat.done(id);
@@ -157,15 +155,14 @@ async function tidy() {
   AgentGate.revoke();
   for (const release of held.values()) release();
   held.clear();
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
   requests.length = 0;
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.askTimeoutMs", 20000]] });
@@ -245,7 +242,7 @@ addTidyTask(async function test_n_leaves_the_tabs_to_no_one_and_removes_the_mark
 addTidyTask(async function test_a_tab_moved_out_of_the_agent_workspace_is_not_offered() {
   await ranTask([PAGE]);
   const [tab] = agentTabs();
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   const main = found(ww.model.workspaces.find((w) => w.name === "main"));
   Assert.equal(ww.moveTab(tab, { id: main.id }), null, "the user moves the tab to main");
   const moved = found(gBrowser.tabs.find((t) => t.linkedBrowser.currentURI.spec === PAGE));

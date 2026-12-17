@@ -92,7 +92,7 @@ can delete containers.
   [`a_deleted_workspaces_closed_tab_cannot_be_reopened`](../../tests/browser/browser_vimma_workspace_store.js),
   [`a_page_that_asks_before_leaving_does_not_hold_the_deletion`](../../tests/browser/browser_vimma_workspace_store.js),
   [`a_last_update_that_never_comes_holds_the_deletion_only_so_long`](../../tests/browser/browser_vimma_workspace_store.js),
-  [`test_deleting_a_conversation_deletes_its_container`](../../tests/browser/browser_vimma_agent_containers.js)
+  [`test_deleting_a_conversation_deletes_its_container`](../../tests/browser/browser_vimma_agent_containers.ts)
 - W11. A temporary container a crash or a quit left **must** be deleted at the next start (W9's
   check first), and a tab session restore brings back in it is closed, its data deleted once more
   after its browser is gone (a selected one loaded its page meanwhile), and not left in the

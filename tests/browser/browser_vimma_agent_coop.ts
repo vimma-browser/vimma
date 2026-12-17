@@ -41,7 +41,7 @@ const COOP = `${DIR}file_vimma_agent_coop.sjs`;
 const SANDBOXED_AUXILIARY_NAVIGATION = 0x2;
 
 /** The agent workspace, with its container (containers are on in the browser tests). */
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
@@ -49,15 +49,13 @@ const agentTabs = () =>
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** The tab an open just named. */
-const tabById = (/** @type {string} */ id) =>
+const tabById = (id: string) =>
   found(gBrowser.tabs.find((t) => String(t.linkedBrowser.browserId) === id));
 
 add_task(async function setup() {
@@ -73,9 +71,8 @@ add_task(async function setup() {
 /**
  * What the tab shows once it has loaded `url`: its document's URI and title, and whether
  * window.open opened anything.
- * @param {MozTabbrowserTab} tab @param {string} url
  */
-async function shown(tab, url) {
+async function shown(tab: MozTabbrowserTab, url: string) {
   await waitUntil(
     () =>
       !tab.hasAttribute("busy") &&
@@ -98,8 +95,11 @@ async function shown(tab, url) {
   });
 }
 
-/** @param {MozTabbrowserTab} tab @param {string} policy @param {string} [url] */
-async function assertLoaded(tab, policy, url = `${COOP}?${policy.split(",")[0]}`) {
+async function assertLoaded(
+  tab: MozTabbrowserTab,
+  policy: string,
+  url: string = `${COOP}?${policy.split(",")[0]}`,
+) {
   const page = await shown(tab, url);
   Assert.ok(!page.uri.startsWith("about:neterror"), `${policy}: no network error (${page.uri})`);
   Assert.equal(page.title, "COOP page", `${policy}: the page loaded`);
@@ -112,8 +112,7 @@ async function assertLoaded(tab, policy, url = `${COOP}?${policy.split(",")[0]}`
 
 add_task(async function test_builtin_agent_opens_coop_pages() {
   const conn = "builtin:coop-test";
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: "COOP test" });
   // A conversation's stored id names its container (agent-chat-v2 V22), as AgentChat sets it.
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
@@ -169,7 +168,7 @@ add_task(async function test_builtin_agent_opens_coop_pages() {
 });
 
 add_task(async function test_mcp_agent_opens_coop_pages() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "coop-agent" }, via: "example" });
   const id = c.request("agent-open", { url: `${COOP}?same-origin`, elements: true });
@@ -185,7 +184,7 @@ add_task(async function test_mcp_agent_opens_coop_pages() {
 
 add_task(async function test_another_workspace_keeps_the_policy() {
   const url = `${COOP}?same-origin&coep`;
-  const isolated = (/** @type {MozTabbrowserTab} */ tab) =>
+  const isolated = (tab: MozTabbrowserTab) =>
     SpecialPowers.spawn(tab.linkedBrowser, [], () => content.crossOriginIsolated);
   const mine = BrowserTestUtils.addTab(gBrowser, url);
   await BrowserTestUtils.browserLoaded(mine.linkedBrowser, false, url);
