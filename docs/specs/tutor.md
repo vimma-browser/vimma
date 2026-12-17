@@ -1,7 +1,7 @@
 # Spec: tutor
 
-Status: draft (sub-PRs 1 to 4 of 6 built: the lessons, the key fill, the checks and the progress
-value in core; the page, `:tutor` and lessons 1 to 6 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+Status: accepted (sub-PRs 1 to 5 of 6 built: the lessons, the key fill, the checks and the
+progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -117,16 +117,16 @@ line on the setup page (behaviour 7).
 The keys are the defaults; the page shows the keys in force (behaviour 10). "Done when" is what
 the checks observe (behaviour 11).
 
-| #   | Lesson                          | Keys taught (action)                                                                                                                                                                                                                                         | Done when                                                                                                                     |
-| --- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Move                            | `j` `k` (`scroll_down`, `scroll_up`), `d` `u` (`scroll_half_down`, `scroll_half_up`), `G` (`scroll_bottom`), `gg` (`scroll_top`), a count (`3j`)                                                                                                             | The page reached its bottom marker and came back to the top.                                                                  |
-| 2   | Follow a link                   | `f` and a label (`follow_link`), `esc` (`hint_cancel`), `H` (`history_back`), `L` (`history_forward`)                                                                                                                                                        | A practice link was followed and the page went back.                                                                          |
-| 3   | Type, and get unstuck           | `gi` (`focus_input`) or `f` into the field, `esc` (`normal_mode`), `i` (`insert_mode`); the mode in the status bar                                                                                                                                           | A word is in the practice field and the tab is in normal mode again.                                                          |
-| 4   | Go somewhere                    | `I` or `ctrl+l` (`focus_urlbar`) and one `esc` back; `:` (`command_line`), `tab` to complete, `:open`                                                                                                                                                        | The address bar had the focus and the page has it again, and `:tutor 5` was run from the command line.                        |
-| 5   | The prefix, and every other key | `ctrl+b ?` (`show_keybinds`), `/` (`help_filter`), `q` or `esc` (`help_close`); `esc` cancels a prefix                                                                                                                                                       | The key list was opened, filtered and closed.                                                                                 |
-| 6   | Tabs, as tmux windows           | `ctrl+b c` (`new_tab`), `ctrl+b p` (`previous_tab`), `ctrl+b n` (`next_tab`), `ctrl+b 1` to `9` (`select_tab_1` to `select_tab_9`), `ctrl+b shift+x` (`close_tab`); names `t`, `gt`, `gT` and `x`                                                            | A tab was opened, left, visited again and closed.                                                                             |
-| 7   | Panes                           | `ctrl+b enter` (`new_pane`) first; then `ctrl+b v` (`split_vertical`) and `ctrl+b -` (`split_horizontal`); `ctrl+b h` `j` `k` `l` (`focus_pane_left` and its three siblings), `ctrl+b z` (`zoom`), `ctrl+b space` (`next_layout`), `ctrl+b x` (`close_pane`) | Three panes existed, the layout changed, a pane was zoomed and unzoomed, and one pane is left with no practice tab behind it. |
-| 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n` (`new_workspace`), `ctrl+^` (`last_workspace`), `ctrl+b )` and `ctrl+b (` (`next_workspace`, `previous_workspace`), `ctrl+b w` (`workspace_picker`); `:wsdelete`                                                                            | A workspace was made, left and entered again, the picker was opened and closed, and the workspace made is closed.             |
+| #   | Lesson                          | Keys taught (action)                                                                                                                                                                                                                                                                         | Done when                                                                                                                     |
+| --- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Move                            | `j` `k` (`scroll_down`, `scroll_up`), `d` `u` (`scroll_half_down`, `scroll_half_up`), `G` (`scroll_bottom`), `gg` (`scroll_top`), a count (`3j`)                                                                                                                                             | The page reached its bottom marker and came back to the top.                                                                  |
+| 2   | Follow a link                   | `f` and a label (`follow_link`), `esc` (`hint_cancel`), `H` (`history_back`), `L` (`history_forward`)                                                                                                                                                                                        | A practice link was followed and the page went back.                                                                          |
+| 3   | Type, and get unstuck           | `gi` (`focus_input`) or `f` into the field, `esc` (`normal_mode`), `i` (`insert_mode`); the mode in the status bar                                                                                                                                                                           | A word is in the practice field and the tab is in normal mode again.                                                          |
+| 4   | Go somewhere                    | `I` or `ctrl+l` (`focus_urlbar`) and one `esc` back; `:` (`command_line`), `tab` to complete, `:open`                                                                                                                                                                                        | The address bar had the focus and the page has it again, and `:tutor 5` was run from the command line.                        |
+| 5   | The prefix, and every other key | `ctrl+b ?` (`show_keybinds`), `/` (`help_filter`), `q` or `esc` (`help_close`); `esc` cancels a prefix                                                                                                                                                                                       | The key list was opened, filtered and closed.                                                                                 |
+| 6   | Tabs, as tmux windows           | `ctrl+b c` (`new_tab`), `ctrl+b p` (`previous_tab`), `ctrl+b n` (`next_tab`), `ctrl+b 1` to `9` (`select_tab_1` to `select_tab_9`), `ctrl+b shift+x` (`close_tab`); names `t`, `gt`, `gT` and `x`                                                                                            | A tab was opened, left, visited again and closed.                                                                             |
+| 7   | Panes                           | `ctrl+b enter` (`new_pane`) first; then `ctrl+b v` (`split_vertical`) and `ctrl+b -` (`split_horizontal`); `ctrl+b h` `j` `k` `l` (`focus_pane_left` and its three siblings), `ctrl+b z` (`zoom`), `ctrl+b space` (`next_layout`), `ctrl+b shift+x` (`close_tab`), `ctrl+b x` (`close_pane`) | Three panes existed, the layout changed, a pane was zoomed and unzoomed, and one pane is left with no practice tab behind it. |
+| 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n` (`new_workspace`), `ctrl+^` (`last_workspace`), `ctrl+b )` and `ctrl+b (` (`next_workspace`, `previous_workspace`), `ctrl+b w` (`workspace_picker`); `:wsdelete`                                                                                                            | A workspace was made, left and entered again, the picker was opened and closed, and the workspace made is closed.             |
 
 18. **Lesson 1, move.** The lesson's text is long enough to scroll. It says that `d` and `u`
     scroll half a page and do not delete or undo, for a reader coming from Vim.
@@ -159,8 +159,9 @@ the checks observe (behaviour 11).
       back.
     - `ctrl+b space` moves the panes into the next preset; the page says that its text may now
       be narrower or lower and that the key goes on through the presets.
-    - Last, the practice panes and their tabs are closed (open question 1 settles with which
-      keys).
+    - Last, the practice panes and their tabs are closed: `ctrl+b shift+x` in each practice
+      pane closes its tab and the pane with it, and a pane that shows one of the reader's own
+      tabs is named on the page with `ctrl+b x` (decision 25).
 
     The sentence about the longer side shows only while `[panes] layout` is `"dwindle"`; with
     `"manual"` the page says that `ctrl+b enter` splits right. The lesson says that `ctrl+b x`
@@ -170,7 +171,8 @@ the checks observe (behaviour 11).
 25. **Lesson 8, workspaces.** `ctrl+b shift+n` opens the command line with `:wsnew ` typed; the
     reader types a name (the lesson suggests `practice`) and lands on the start page of the new
     workspace. Before that step the lesson states the one key to remember, `ctrl+^`, which
-    returns to the tutorial. From the tutorial, `ctrl+b )` and `ctrl+b (` go and come back,
+    returns to the tutorial. From the tutorial, `ctrl+b )` and `ctrl+b (` go through the
+    workspaces to the one made and back,
     `ctrl+b w` opens the picker and `esc` closes it, and `:wsdelete` with the name of the
     workspace made, answered with `y`, closes it without leaving the tutorial. The lesson says
     what the question says: closing a workspace deletes its container, here an empty one. The
@@ -260,9 +262,11 @@ the checks observe (behaviour 11).
   another pane, the focused pane closes and the focus goes to the neighbour's pane. When the
   neighbour is not shown in any pane, the focused pane stays and shows it. So
   `ctrl+b shift+x` in a pane removes the pane only when the next tab is already in the split.
-  Where a split's new tab lands in the workspace's tab order, and what the host adds with
-  `gBrowser.setSuccessor` (m4-split-panes, "Close tab in a pane"), were **not run** (open
-  question 1).
+  (Since changed: run in a build in Delivery 5, `ctrl+b shift+x` in a pane of a split takes the
+  pane with its tab whatever the tab order: the host makes the tab of the pane that absorbs it
+  the successor (`PaneView.successorOf`, issue #1426), so the focus goes to that pane. The
+  split's tabs sit together in the tab line in reading order after the tab that was split, with
+  no other tab, a tab to the left and a tab to the right of the tutorial; decision 25.)
 - `[panes] new_tab` is `"alone"` by default: a new tab opened while a split shows is shown
   alone and the split waits ([new-tab-in-split](new-tab-in-split.md)).
 - `ctrl+b shift+n` opens the command line with `wsnew ` typed (`host/runners.mts`).
@@ -447,7 +451,29 @@ the checks observe (behaviour 11).
     tab line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, because
     a tab closed or moved need not change the host's state. Lesson 6's check counts a tab that
     appears unselected as there only once it is selected, since the tab line says a tab opened
-    before it says the tab is selected.
+    before it says the tab is selected. The one text read is the shown workspace's name, for
+    lesson 8 (decision 25).
+25. **Lesson 7 closes each practice pane with its tab.** The last step asks for `ctrl+b shift+x`
+    in each practice pane and never in the tutorial's, because red tests in Delivery 5 showed
+    that with no other tab, with a tab to the left and with a tab to the right of the tutorial
+    the pane goes with its tab and the focus moves to the pane beside it (Research, "Closing a
+    tab"), so the tutorial stays in view and no practice tab is left. While a pane of the split
+    shows a tab the reader had before the lesson, as when the lesson began in a split, the page
+    adds one line that names `ctrl+b x` for that pane, which closes the pane and keeps the tab;
+    the lesson never asks for `ctrl+b x` while one pane is left. This answers open question 1
+    with its option A, whose second shape turned out to arise only from a split the reader
+    already had. Rejected: closing the panes with `ctrl+b x` and then the practice tabs from the
+    tab line (option B), because the reader would leave the tutorial twice in the lesson that
+    promises it stays in view; ticking the lesson with practice tabs left (option C), because it
+    breaks behaviour 12. The window is read for it as decision 24 reads it: the split the
+    tutorial is in as its tabs' browser ids, its last preset's name, a zoom flag and the
+    direction of the focus key back to the tutorial (`VimmaHost.splitOf`), which the page names
+    once the new pane opens (behaviour 24). Lesson 8 reads the window's workspaces by id and the
+    shown one's name (`VimmaHost.workspaceList`), the one text decision 24 lets in, because the
+    page must name the workspace made for deletion. A workspace counts as made only when it is
+    shown straight from the tutorial and its id is new, because one the reader had, renamed or
+    made from another tab while the page was open, must never be named; the name stays on the
+    page, set as text, and `state.tutor` carries only step ids.
 
 ## Security and privacy
 
@@ -493,8 +519,8 @@ Written first and seen to fail.
   address; with the agent workspace active the page opens in the workspace
   that was active before it; in a private window the page opens and no pref is written; the
   page requests nothing; a tick is announced once.
-- **Mochitest, per lesson (`browser_vimma_tutor_lessons.js`, and `_window.js` for lessons 5 to
-  8):** the keys of each lesson, sent as a user would, tick its steps and set the progress
+- **Mochitest, per lesson (`browser_vimma_tutor_lessons.js`; `_window.js` for lessons 5 and 6,
+  `_panes.js` for 7 and `_workspaces.js` for 8):** the keys of each lesson, sent as a user would, tick its steps and set the progress
   pref; the same lesson passes with a remapped key and with the typed command; lesson 7 ends
   with one pane and no practice tab, in a workspace with other tabs on each side of the
   tutorial, and never sends `ctrl+b x` with one pane; lesson 8 ends with the workspaces the
@@ -567,6 +593,16 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    window, where Firefox gives the page a new browser element.
 5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1, the
    sentence of behaviour 24 that follows `[panes] layout`, and screenshots of the split with the tutorial in its left pane.
+   Built as follows (decision 25). `Tutor.sys.mts` reads the split and the workspaces beside
+   the tabs; core's `window` observation is split into `panes`, read while the tutorial's tab
+   is shown, and `workspaces`, read whichever workspace is shown, since lesson 8 leaves the
+   tutorial's. A note with `{if:dwindle}` or `{if:manual}` shows only under that
+   `[panes] layout`, which the page reads at each draw. The host module reads the window once
+   the change in hand is over, because a pane's new tab says `TabOpen` before its split is set.
+   Lesson 8 counts a workspace that appears while the tutorial is selected as not yet the
+   reader's, because the window lists a new workspace before it shows it, and the
+   step that goes and comes back with `ctrl+b )` and `ctrl+b (` says to repeat the key, since
+   the reader's own workspaces may lie between.
 6. **Turned on.** The lines on the setup page, the start page item, the `about:vimma` link, the
    guide section and "Features at a glance", the e2e scenarios with their baselines, the pref
    and its reads removed, the changelog line, and this spec `implemented`. It stops at ready
@@ -577,21 +613,4 @@ lessons 12 to 14 (decision 21).
 
 ## Open questions
 
-1. **How does the panes lesson close its practice panes?** `ctrl+b shift+x` in a practice pane
-   removes the pane only when the tab that becomes active is already shown in the split;
-   otherwise the pane stays and shows another of the workspace's tabs (Research, "Closing a
-   tab"; **not run** in a build). A user who opens the tutorial beside other tabs can therefore
-   end the step with their own tabs in the practice panes.
-   - A. Close each practice tab with `ctrl+b shift+x`; where a pane then shows another tab,
-     the page says so and asks for `ctrl+b x`, which closes that pane and keeps the tab. The
-     page shows the extra sentence only when it observes that case. No tab is left behind and
-     the reader is not sent away from the tutorial; the step has two shapes to test.
-   - B. Close the panes with `ctrl+b x`, then visit and close the two start page tabs left
-     behind with `ctrl+b n` and `ctrl+b shift+x`. One shape; the reader leaves the tutorial
-     twice in the lesson that promises it stays in view.
-   - C. Tick the lesson on one pane left, and name the start page tabs that stay. Simplest;
-     breaks behaviour 12.
-
-   Recommendation: **A**, written against a red test in Delivery 5 that runs the step with no
-   other tab, with a tab to the left and with a tab to the right of the tutorial, because it
-   is the only option that keeps both the tutorial in view and nothing left behind.
+None.
