@@ -91,12 +91,16 @@ async function lessonEight(name: string, meanwhile: () => unknown = () => {}) {
     Assert.ok(!madeLine(doc).includes(`:wsdelete ${had}`), `and never ${had}, which was there`);
   }
 
-  // ctrl+^ comes back to the tutorial's workspace, wherever the new one has the focus.
+  // ctrl+^ comes back to the tutorial's workspace. It is a normal-mode key, unlike the prefix:
+  // the reader presses it on the start page once it has the focus, which on macOS arrives
+  // after the workspace shows.
   await waitUntil(
     () =>
       gBrowser.selectedBrowser.currentURI.spec.startsWith("chrome://browser/content/vimma/start/"),
     "the new workspace opens on its start page",
   );
+  await focusContent(gBrowser.selectedBrowser);
+  await waitForMode(gBrowser.selectedBrowser, "normal");
   EventUtils.synthesizeKey("^", { ctrlKey: true, shiftKey: true, code: "Digit6" });
   await waitUntil(() => shown() === "main", "ctrl+^: back to the tutorial's workspace");
   await waitUntil(() => gBrowser.selectedTab === tab, "on the tutorial");
