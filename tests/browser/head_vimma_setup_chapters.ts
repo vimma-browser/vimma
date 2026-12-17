@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Setup v2's shared mochitest helpers (docs/specs/setup-v2.md), loaded with
-// Services.scriptloader.loadSubScript by each browser_vimma_setup_v2_*.js file, one file per
+// Services.scriptloader.loadSubScript by each browser_vimma_setup_v2_*.ts file, one file per
 // chapter so each stays well inside the harness's time limit for a file and a failure names its
 // chapter. The page's offering and its config.toml file checks are in browser_vimma_setup.ts.
 // AMO is pointed at a closed local port, so the content blocker shows the curated list offline
