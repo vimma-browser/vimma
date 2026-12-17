@@ -3,8 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // What's new after an update (docs/specs/whats-new.md): whether to open the release notes page
-// once after an update (behaviour 11), what the seen version becomes, and how `:whatsnew` groups the bundled releases. Pure
-// rules (decision 6); the host brings the prefs, the windows and the bundled notes.
+// once after an update (behaviour 11), what the seen version becomes, and how `:whatsnew` groups
+// the bundled releases. Pure rules (decision 6); the host brings the prefs, the windows and the
+// bundled notes.
 
 import { compareVersions } from "../control/ctl-version.ts";
 import type { InstallType } from "./updates.ts";

@@ -4,8 +4,8 @@
 
 // What's new after an update (docs/specs/whats-new.md): the seen version and the bundled notes, for
 // `:whatsnew` and the page opened after an update (host/whats-new-ops.mjs, host/update-ui.mts),
-// and the page itself (about/whats-new.mjs). The rules are core's (core/whats-new.mjs, decision 6); this brings
-// the prefs, the setting and the build's files. The notes come from the build (tools/whats-new),
+// and the page itself (about/whats-new.mjs). The rules are core's (core/whats-new.mjs,
+// decision 6); this brings the prefs, the setting and the build's files. The notes come from the build (tools/whats-new),
 // never from the network (decision 3).
 
 import { SEEN_PREF, whatsNewPage, whatsNewStart } from "../core/whats-new.mjs";

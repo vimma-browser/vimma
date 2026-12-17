@@ -459,17 +459,47 @@ add_task(async function it_waits_over_a_page_in_dom_full_screen() {
 });
 
 add_task(async function with_the_setup_selected_it_opens_last_without_the_selection() {
-  const setup = BrowserTestUtils.addTab(gBrowser, SETUP);
-  await BrowserTestUtils.browserLoaded(setup.linkedBrowser, false, SETUP);
-  gBrowser.selectedTab = setup;
   const after = BrowserTestUtils.addTab(gBrowser, "about:blank");
+  // Selected as SetupHost.offer does, and not waited for: the offer comes at the window's delayed
+  // startup, so the page may be due while the setup still loads.
+  const setup = BrowserTestUtils.addTab(gBrowser, SETUP);
+  gBrowser.selectedTab = setup;
   try {
     await startWith({ seen: "0.2.7" });
     const tab = await pageOpens("decision 26: the page opens");
-    Assert.equal(gBrowser.visibleTabs.at(-1), tab, "as the last tab");
+    Assert.deepEqual(
+      [...gBrowser.visibleTabs].slice(-3),
+      [after, setup, tab],
+      "as the last tab, after the tabs that were there",
+    );
     Assert.equal(gBrowser.selectedTab, setup, "and the setup stays selected");
-    Assert.ok(after, "after the tabs that were there");
   } finally {
     closePages();
   }
+});
+
+add_task(async function a_popup_gets_no_page_and_it_waits_for_a_window_with_tabs() {
+  // A window without a tab strip, as a page's window.open with popup features gives.
+  await SpecialPowers.pushPrefEnv({ set: [["dom.disable_open_during_load", false]] });
+  const tab = BrowserTestUtils.addTab(gBrowser, "https://example.com/");
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
+  const opened = BrowserTestUtils.waitForNewWindow();
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.open("https://example.com/", "_blank", "popup,width=400,height=300");
+  });
+  const popup = (await opened) as BrowserWindow;
+  try {
+    Assert.ok(!popup.toolbar.visible, "the window has no tab strip");
+    await SimpleTest.promiseFocus(popup);
+    await startWith({ seen: "0.2.7" });
+    await nothingOpens("decision 23: no page in a popup");
+    Assert.equal(Services.prefs.getStringPref(SEEN), "0.2.7", "nothing recorded yet");
+  } finally {
+    await BrowserTestUtils.closeWindow(popup);
+    BrowserTestUtils.removeTab(tab);
+    await SpecialPowers.popPrefEnv();
+  }
+  await SimpleTest.promiseFocus(window);
+  await pageOpens("it opens in the normal window in front");
+  closePages();
 });

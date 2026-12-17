@@ -4,8 +4,8 @@
 
 // Spec: docs/specs/whats-new.md, Delivery 3, 5, 6 and 7: `:whatsnew` and about:vimma-whatsnew, on
 // with the default prefs and whatever `[updates] release_notes` says (the page opened after an
-// update is browser_vimma_whats_new_message.ts). The notes and the running version are the test's own,
-// so that the page does not change with every release.
+// update is browser_vimma_whats_new_message.ts). The notes and the running version are the
+// test's own, so that the page does not change with every release.
 
 "use strict";
 

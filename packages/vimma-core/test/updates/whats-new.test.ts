@@ -324,7 +324,7 @@ describe("pageMayOpen", () => {
     expect(pageMayOpen(ok)).toBe(true);
   });
 
-  test("waits in a private window, a popup, the agent workspace and DOM full screen (decision 23)", () => {
+  test("waits in a private window, a popup, the agent workspace or full screen (decision 23)", () => {
     for (const k of ["privateWindow", "popup", "agentWorkspace", "fullscreen"] as const) {
       expect(pageMayOpen({ ...ok, [k]: true })).toBe(false);
     }

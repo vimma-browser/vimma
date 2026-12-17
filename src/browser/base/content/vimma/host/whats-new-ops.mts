@@ -62,11 +62,19 @@ export function leaveAgentWorkspace(win: BrowserWindow, command = ":whatsnew"): 
     : null;
 }
 
+/**
+ * Whether `tab` shows `url`, or is loading it: until a new tab's load commits, its currentURI is
+ * still about:blank and the address it was opened with is its browser's userTypedValue.
+ */
+function shows(tab: MozTabbrowserTab | undefined, url: string): boolean {
+  const browser = tab?.linkedBrowser as
+    { currentURI?: nsIURI; userTypedValue?: string } | undefined;
+  return browser?.currentURI?.spec === url || browser?.userTypedValue === url;
+}
+
 /** The window's tab of the workspace shown that has the page, if any: the others' are hidden. */
 function openPage(win: BrowserWindow): MozTabbrowserTab | undefined {
-  return win.gBrowser.visibleTabs.find(
-    (t: MozTabbrowserTab) => t.linkedBrowser?.currentURI?.spec === WHATS_NEW_URL,
-  );
+  return win.gBrowser.visibleTabs.find((t: MozTabbrowserTab) => shows(t, WHATS_NEW_URL));
 }
 
 /**
@@ -81,7 +89,9 @@ function openPage(win: BrowserWindow): MozTabbrowserTab | undefined {
 export function openAfterUpdate(win: BrowserWindow): void {
   const gBrowser = win.gBrowser;
   const before = gBrowser.selectedTab;
-  const setup = before?.linkedBrowser?.currentURI?.spec === SETUP_URL;
+  // The setup is offered at the first window's delayed startup, about when the restore ends, so
+  // it may still be loading here.
+  const setup = shows(before, SETUP_URL);
   const open = openPage(win);
   if (open) {
     if (!setup) gBrowser.selectedTab = open;

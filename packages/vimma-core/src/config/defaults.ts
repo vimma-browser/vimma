@@ -95,7 +95,7 @@ export type UserConfig = {
   scroll?: { step?: number };
   /** where the private workspace is shown (docs/specs/private-swap.md) */
   private?: { placement?: "swap" | "window" };
-  /** update checks (docs/specs/m6a-updater.md) and the message after an update
+  /** update checks (docs/specs/m6a-updater.md) and the release notes page after an update
    * (docs/specs/whats-new.md) */
   updates?: {
     check?: boolean;
