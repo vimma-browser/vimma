@@ -362,6 +362,10 @@ describe("behaviour 8's phrases across the names a request carries", () => {
     expect(excludedBy(gql(batch as never), SITE)).toBe("operation");
   });
 
+  test("the labels of a host that is not the site's are not read", () => {
+    expect(excludedBy(obs({ url: "https://pay.elsewhere.example/api/items" }), SITE)).toBeNull();
+  });
+
   test("the host's labels left of the site are read right before the path", () => {
     const o = obs({ method: "POST", url: "https://check.shop.example/out", pageHost: "" });
     expect(excludedBy(o, SITE)).toBe("path");
