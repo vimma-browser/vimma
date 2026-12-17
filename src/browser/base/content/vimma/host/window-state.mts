@@ -747,6 +747,7 @@ export function newWindowState(
       // docs/specs/side-panel-unsplit.md: the split's panes start marked.
       split: () => shownSplit(win),
       alone: (tabId) => showAlone(win, tabId),
+      clicked: () => host._emit(state),
     }),
     outline: new OutlinePanel(win, {
       effect: (browser, effect) => {
@@ -760,6 +761,7 @@ export function newWindowState(
       observe: observeBookmarks,
       effect: (effect) => runBookmarkEffect(bookmarkContext(state), effect),
       bookmarklets: bookmarkletsSetting,
+      clicked: () => host._emit(state),
     }),
     agentChat: new AgentChatWindow(
       win,

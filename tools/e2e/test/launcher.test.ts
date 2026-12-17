@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { compareVersions } from "../../../packages/vimma-core/src/control/ctl-version.ts";
 import {
   chmodSync,
   existsSync,
@@ -178,6 +179,9 @@ describe("profile", () => {
     expect(prefs["vimma.control.enabled"]).toBe(true);
     // The first-run setup tab would add a tab every scenario counts (first-run-setup decision 1).
     expect(prefs["vimma.setup.offered"]).toBe(true);
+    // Nor the release notes page after an update (docs/specs/whats-new.md, Tests): a seen
+    // version newer than every build is a downgrade at each start, which opens nothing.
+    expect(compareVersions(String(prefs["vimma.whatsnew.seen"]), "999.999.999")).toBeGreaterThan(0);
     // The start page's `:tutor` item would sit in every baseline that shows a start page.
     expect(prefs["vimma.tutor.opened"]).toBe(true);
     expect(prefs["browser.shell.checkDefaultBrowser"]).toBe(false);

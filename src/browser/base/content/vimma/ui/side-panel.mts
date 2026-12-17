@@ -74,6 +74,11 @@ export function rowsShown(list: HTMLElement | null) {
 }
 
 interface SidePanelHost {
+  /**
+   * a click into the page closed it, after the page took focus: the mode shown is read again
+   * (#2459)
+   */
+  clicked?: () => void;
   /** the window's workspaces, tabs in window order */
   model: () => Workspaces | null;
   info: (tabId: string) => PanelTabInfo | undefined;
@@ -134,6 +139,8 @@ export class SidePanel {
   declare onTabEvent: () => void;
   declare onSwitchDone: () => void;
   declare onFocusIn: () => void;
+  /** stops closePageClicks' listeners, while open */
+  declare unwatchClicks: (() => void) | null;
 
   /**
    * @param win  a browser window
@@ -146,6 +153,7 @@ export class SidePanel {
     this.count = null;
     this.state = null;
     this.opener = null;
+    this.unwatchClicks = null;
     this.onTabEvent = () => this.refresh();
     // Firefox moves focus to the page at the end of every tab switch (Tabbrowser.sys.mjs
     // _adjustFocusBeforeTabSwitch blurs chrome, AsyncTabSwitcher then focuses the browser), so a
@@ -177,6 +185,10 @@ export class SidePanel {
     for (const type of TAB_EVENTS) tabs?.addEventListener(type, this.onTabEvent);
     this.win.addEventListener("TabSwitchDone", this.onSwitchDone);
     this.win.addEventListener("focusin", this.onFocusIn);
+    this.unwatchClicks = closeOnPageClick(this.win, () => {
+      this.close();
+      this.host.clicked?.();
+    });
     // The list, which carries aria-activedescendant (m7-a11y).
     (this.list as HTMLElement).focus();
     return true;
@@ -198,6 +210,8 @@ export class SidePanel {
     for (const type of TAB_EVENTS) tabs?.removeEventListener(type, this.onTabEvent);
     this.win.removeEventListener("TabSwitchDone", this.onSwitchDone);
     this.win.removeEventListener("focusin", this.onFocusIn);
+    this.unwatchClicks?.();
+    this.unwatchClicks = null;
     const box = this.box as HTMLElement;
     // Focus first, then hide: hiding the focused list would drop focus to the body.
     giveFocusBack(this.win, box, this.opener);
@@ -441,6 +455,47 @@ export function rememberFocus(win: BrowserWindow): Opener {
 export function addressBarFocused(win: BrowserWindow) {
   const urlbar = (win as unknown as { gURLBar?: { focused: boolean } }).gURLBar;
   return !!urlbar?.focused;
+}
+
+/** Whether `e` is the user's, on a tab's <browser>: the chrome window sees it before the page. */
+function onPage(e: MouseEvent, win: BrowserWindow) {
+  if (!e.isTrusted) return false;
+  const target = e.target as Node | null;
+  if ((target as Element | null)?.localName === "browser") return true;
+  // A page loaded in this process (about:preferences, about:vimma-tutor) is a document of its
+  // own here, and the chrome window sees the click on its node, not on the <browser>. This module
+  // has no `Node` global (it is loaded as a system module), hence the document's node type, 9.
+  const doc = target?.nodeType === 9 ? (target as Document) : target?.ownerDocument;
+  const top = doc?.defaultView?.browsingContext?.top as CanonicalBrowsingContext | undefined;
+  const browser = top?.embedderElement;
+  return browser?.localName === "browser" && browser.ownerDocument === win.document;
+}
+
+/**
+ * Calls `close` when the user clicks into a page: a panel open then closes (#2459), so the field
+ * clicked gets the keys typed next, not the modal `panel` mode (`x` closed the highlighted tab).
+ * Only the click: focus also moves to the page after every tab switch (one made from the panel
+ * included) and when its own script asks, and the panel stays open for those. After the button's
+ * release has gone to the page, not at its press or in the release's own listener: the page
+ * widens as the panel goes, and a release forwarded after that (the chrome window sees it first)
+ * landed elsewhere on the page, so a centred link was not followed.
+ * @returns a function that stops listening
+ */
+export function closeOnPageClick(win: BrowserWindow, close: () => void): () => void {
+  let pressed = false;
+  const down = (e: MouseEvent) => {
+    pressed = onPage(e, win);
+  };
+  const up = (e: MouseEvent) => {
+    if (pressed && onPage(e, win)) win.setTimeout(close, 0);
+    pressed = false;
+  };
+  win.addEventListener("mousedown", down, true);
+  win.addEventListener("mouseup", up, true);
+  return () => {
+    win.removeEventListener("mousedown", down, true);
+    win.removeEventListener("mouseup", up, true);
+  };
 }
 
 /**

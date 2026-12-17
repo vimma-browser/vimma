@@ -14,7 +14,9 @@
 // the control socket's `state` makes, which changes nothing), whether the key list is open and
 // filtered (VimmaHost's keyList, two flags), the tabs of the tutorial's workspace by id, the split
 // it is shown in by id (VimmaHost's splitOf) and the window's workspaces by id, with the shown
-// one's name (VimmaHost's workspaceList), and write the two progress prefs, never in a private window.
+// one's name (VimmaHost's workspaceList), and which of the side panel and the bookmarks panel is
+// open (VimmaHost's panels, two flags), and write the two progress prefs, never in a private
+// window.
 
 import { DONE_PREF, OPENED_PREF, TUTOR_SHOW_TOPIC, formatDone, parseDone } from "../core/tutor.mjs";
 import { compileKeymap } from "../core/keymap.mjs";
@@ -181,6 +183,16 @@ function keyListOf(top: BrowserWindow): TutorObservation[] {
   return [{ kind: "keylist", open, filtered }];
 }
 
+/**
+ * Lesson 11: which of the window's two panels is open, as two flags; never their rows
+ * (decision 28). Opening or closing either changes the mode, so the host's change callback says
+ * so, a click into the page's close included.
+ */
+function panelsOf(top: BrowserWindow): TutorObservation[] {
+  const { side, bookmarks } = VimmaHost.panels(top);
+  return [{ kind: "panel", side, bookmarks }];
+}
+
 /** The tab line's events that change which tabs the tutorial's workspace has, or which shows. */
 const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];
 
@@ -223,10 +235,10 @@ export const Tutor = {
   },
 
   /**
-   * Lessons 3 to 8 (decision 10): `see` is given the page's focus and mode, the key list's state,
-   * the tabs and the split of the tutorial's workspace and the window's workspaces each time the
-   * host's state, the window's focus or its tab line changes, until the page unloads. Each is
-   * said once per change.
+   * Lessons 3 to 8 and 11 (decision 10): `see` is given the page's focus and mode, the key list's
+   * state, the tabs and the split of the tutorial's workspace, the window's workspaces and which
+   * of its panels is open each time the host's state, the window's focus or its tab line
+   * changes, until the page unloads. Each is said once per change.
    */
   watch(win: Window, see: (obs: TutorObservation) => void): void {
     const last = new Map<string, string>();
@@ -246,6 +258,7 @@ export const Tutor = {
         ...tabsOf(win, top),
         ...panesOf(win, top),
         ...workspacesOf(win, top),
+        ...panelsOf(top),
       ];
       for (const obs of all) {
         const text = JSON.stringify(obs);

@@ -636,3 +636,110 @@ add_task(async function a_new_tab_from_the_panel_types_in_its_url_bar() {
     if (tabs) BrowserTestUtils.removeTab(gBrowser.selectedTab);
   }
 });
+
+/**
+ * Puts a text field at the top of `browser`'s page; resolves to its centre, in the page's
+ * coordinates, for a click from the chrome window.
+ */
+async function addField(browser: MozBrowser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    const field = content.document.createElement("input");
+    field.id = "vimma-test-field";
+    content.document.body.prepend(field);
+    const b = field.getBoundingClientRect();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  });
+}
+
+/** The value of addField's field. */
+function fieldValue(browser: MozBrowser): Promise<string> {
+  return SpecialPowers.spawn(
+    browser,
+    [],
+    () => (content.document.getElementById("vimma-test-field") as HTMLInputElement).value,
+  );
+}
+
+// #2459: the user's click into the page closes the panel, so what they type goes to the field
+// they clicked, not to the panel's keys (x would close the highlighted tab). Focus that moves to
+// the page by other means keeps it open: a tab switch (Firefox focuses the page after each) and
+// the page's own script.
+add_task(async function a_click_into_the_page_closes_the_panel() {
+  const other = await openPage("other");
+  const tab = await openPage("field");
+  const browser = tab.linkedBrowser;
+  const at = await addField(browser);
+  await openPanel();
+  gBrowser.selectedTab = other;
+  await waitUntil(() => shownPanel().contains(document.activeElement), "focus back in the panel");
+  gBrowser.selectedTab = tab;
+  await waitUntil(() => shownPanel().contains(document.activeElement), "and again");
+  await SpecialPowers.spawn(browser, [], () => {
+    (content.document.getElementById("vimma-test-field") as HTMLInputElement).focus();
+  });
+  Assert.ok(isOpen(), "tab switches and the page's own focus keep the panel open");
+
+  const n = gBrowser.tabs.length;
+  EventUtils.synthesizeMouse(browser, at.x, at.y, {}, window);
+  await waitUntil(() => !isOpen(), "the click closes the panel");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "the field types");
+  EventUtils.sendString("xjk");
+  await waitUntil(async () => (await fieldValue(browser)) === "xjk", "the field has the keys");
+  Assert.equal(gBrowser.tabs.length, n, "x closed no tab");
+  BrowserTestUtils.removeTab(tab);
+  BrowserTestUtils.removeTab(other);
+});
+
+// #2459: the panel closes once the click is done, not at its press. Closed at the press, the page
+// widened under the pointer before the button came up, so a click near a centred link's end
+// lifted elsewhere and the link was never followed.
+add_task(async function a_click_on_a_link_with_the_panel_open_follows_it() {
+  const tab = await openPage("link");
+  const browser = tab.linkedBrowser;
+  const at = await SpecialPowers.spawn(browser, [], () => {
+    const doc = content.document;
+    const link = doc.createElement("a");
+    link.href = "#followed";
+    link.textContent = "a link";
+    link.style.cssText = "display:block;width:120px;margin:40px auto";
+    doc.body.prepend(link);
+    const b = link.getBoundingClientRect();
+    return { x: b.right - 4, y: b.y + b.height / 2 };
+  });
+  await openPanel();
+  // A click on nothing in particular: the status bar says the page's mode at once, though focus
+  // came to the page at the press, while the panel was still open.
+  EventUtils.synthesizeMouse(browser, 4, 300, {}, window);
+  await waitUntil(() => !isOpen(), "a click on the page closes the panel");
+  const mode = () =>
+    document.querySelector('#vimma-statusbar [data-segment="mode"]')?.textContent?.trim();
+  // The bar draws at the next frame after a change (statusbar.mts schedule).
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  Assert.equal(mode(), "NORMAL", "and the status bar shows normal mode");
+  await openPanel();
+  // The link is where the open panel leaves it, once the page has its new width.
+  const linkEnd = () =>
+    SpecialPowers.spawn(browser, [], () => {
+      const b = (content.document.querySelector("a") as Element).getBoundingClientRect();
+      return [b.right - 4, b.y + b.height / 2];
+    });
+  await waitUntil(async () => (await linkEnd())[0] !== at.x, "the open panel moves the link");
+  const [x, y] = await linkEnd();
+  EventUtils.synthesizeMouse(browser, x, y, {}, window);
+  await waitUntil(() => !isOpen(), "the click closes the panel");
+  await waitUntil(() => browser.currentURI.spec.endsWith("#followed"), "and the link is followed");
+  BrowserTestUtils.removeTab(tab);
+});
+
+// A page loaded in this process (about:vimma-whatsnew, the tutorial, about:preferences) is a
+// document of its own here: the chrome window sees the click on the page's node, not on the
+// <browser>, and the panel closes as it does over any page.
+add_task(async function a_click_into_a_page_of_this_process_closes_the_panel() {
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma-whatsnew");
+  const browser = tab.linkedBrowser;
+  Assert.ok(!browser.isRemoteBrowser, "the page loads in the parent process");
+  await openPanel();
+  EventUtils.synthesizeMouse(browser, 4, 300, {}, window);
+  await waitUntil(() => !isOpen(), "a click on the page closes the panel");
+  BrowserTestUtils.removeTab(tab);
+});

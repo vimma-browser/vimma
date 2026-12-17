@@ -193,7 +193,8 @@ export function staleBuildErrors(jar: string, chrome: string): string[] {
 /**
  * What `npm start`, `npm run mochitest` and `npm run e2e` run before they launch a build: sync-core
  * and sync-browser in the checkout at `root`, the dangling links under engine/ removed, with
- * `tests` the mochitests' erasure (tools/sync-tests.ts; only `npm run mochitest` loads them), then,
+ * `tests` the mochitests' erasure and links (tools/sync-tests.ts; only `npm run mochitest` loads
+ * them), then,
  * given the build's binary, the stale-build check. Throws with the message to print.
  * @param root  the checkout
  * @param binary  the binary about to run, when its chrome files can be checked

@@ -38,6 +38,15 @@ describe("a value of the wrong type", () => {
       "purpose is 1 to 120 printable characters on one line: what the service is for",
     );
   });
+
+  test(":api set gives only the key's own problem, never another the file would have", () => {
+    // A base left out is the file's problem (base is required), at no key, so not base's; a
+    // removed base is refused when the edited file is read again.
+    expect(serviceValueProblem("base", undefined)).toBeNull();
+    expect(serviceValueProblem("base", "http://a.example")).toBe(
+      "base must start with https:// (in lower case)",
+    );
+  });
 });
 
 describe("names", () => {

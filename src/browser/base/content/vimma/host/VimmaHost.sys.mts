@@ -46,7 +46,7 @@ import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectableTabs } from "./tab-ops.mjs";
-import { workspaceHoldsMessage } from "./whats-new-ops.mjs";
+import { workspaceHoldsPage } from "./whats-new-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { PINNED_TEXT } from "../core/sidepanel.mjs";
 import { selectedTabId, tabById } from "./goto.mjs";
@@ -1043,7 +1043,7 @@ export const VimmaHost = {
       hideNotice: (text) => {
         if (state.notice.el?.textContent === text) state.notice.hide();
       },
-      agentWorkspace: () => workspaceHoldsMessage(win),
+      agentWorkspace: () => workspaceHoldsPage(win),
       openSteps: () => openOrSay(state, "about:vimma#updates", "tab"),
       restart: (confirmed) => {
         if (confirmed) restartOrSay(state);
@@ -1311,6 +1311,16 @@ export const VimmaHost = {
   keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {
     const help = states.get(win)?.help;
     return { open: !!help?.isOpen, filtered: !!help?.filtered };
+  },
+
+  /**
+   * Whether the side panel and whether the bookmarks panel is open, for the tutorial's lesson 11
+   * (docs/specs/tutor.md, decision 28): flags only, never their rows, and nothing is changed by
+   * the read.
+   */
+  panels(win: BrowserWindow): { side: boolean; bookmarks: boolean } {
+    const state = states.get(win);
+    return { side: !!state?.panel.isOpen, bookmarks: !!state?.bookmarks.isOpen };
   },
 
   /**

@@ -6,7 +6,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Added
 
-- `:tutor` teaches Vimma's keys in eight short lessons, about ten minutes, by having you press them on the page, with the keys as your config.toml binds them.
+- `:tutor` teaches Vimma's keys in fourteen short lessons by having you press them on the page, with the keys as your config.toml binds them: the first eight, about ten minutes, are the first steps, three more teach find, copy and the side panel, and the last three are to read.
+
+### Changed
+
+- After an update with changes written for users, Vimma opens its release notes once, as a new tab at the end of the workspace you are in, instead of a message above the status bar. Closing the tab at once returns to the tab you were on. `release_notes = false` under `[updates]` in config.toml stops it, and `:whatsnew` opens the notes at any time.
 
 ## [0.1.34](https://github.com/vimma-browser/vimma/compare/v0.1.33...v0.1.34) · Firefox 162.0.1 (2026-12-16)
 

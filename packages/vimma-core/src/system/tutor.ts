@@ -45,11 +45,33 @@ export const OPENED_PREF = "vimma.tutor.opened";
  */
 export const TUTOR_SHOW_TOPIC = "vimma-tutor-show";
 
-/** The two halves of the contents list (behaviour 8), keyed by `TutorLesson.half`. */
+/**
+ * The parts of the contents list, keyed by `TutorLesson.half`: the two halves of the first
+ * version (behaviour 8), then the first day's lessons after them (behaviour 27, decision 26),
+ * then the lessons to read (behaviour 28, decision 29).
+ */
 export const HALVES = Object.freeze({
   page: "On the page: Vim-style keys",
   window: "In the window: tmux-style keys",
+  day: "Every day: find, copy, the side panel and bookmarks",
+  reading: "To read: your keys, colours and where next",
 });
+
+/**
+ * The guide, the page's one address out of the browser (behaviour 17): `docs/guide.md` as the
+ * repository shows it, the text the tutorial's lessons are a first step into.
+ */
+export const GUIDE_URL = "https://github.com/vimma-browser/vimma/blob/main/docs/guide.md";
+
+/**
+ * Lesson 12's `[keys]` example, shown as a block of text: the prefix moved and a second key for
+ * the side panel, as the guide's "Every key is yours" writes them. The page never writes it
+ * anywhere (behaviour 12); the Vitest test loads it as a config.toml.
+ */
+export const KEYS_EXAMPLE =
+  "[keys]\n" +
+  'prefix = "ctrl+a"                           # the prefix, ctrl+b by default\n' +
+  'toggle_sidebar = ["prefix+b", "<leader>n"]  # the side panel: also space n\n';
 
 export type TutorKey = {
   action: string;
@@ -62,9 +84,10 @@ export type TutorKey = {
 export type TutorStep = { id: string; text: string };
 
 /**
- * What the page and its host module observe (decision 10). The page reads the first six from
- * its own document and the tab it is in; `keylist`, `tabs`, `panes` and `workspaces` are read
- * from the tutorial's own window, as flags, ids and the names of its workspaces (decision 24).
+ * What the page and its host module observe (decision 10). The page reads the first six and
+ * `selection` and `paste` from its own document and the tab it is in; `keylist`, `tabs`,
+ * `panes`, `workspaces` and `panel` are read from the tutorial's own window, as flags, ids and
+ * the names of its workspaces (decision 24).
  */
 export type TutorObservation =
   /** the page is scrolled to its top; its bottom marker is in view */
@@ -127,7 +150,19 @@ export type TutorObservation =
       picker: boolean;
       /** the tutorial's tab is the selected one in its window */
       tutorial: boolean;
-    };
+    }
+  /**
+   * lesson 9: the page's own selection; `match` is which occurrence of FIND_WORD on the page,
+   * counted from 0 at its top, the selection is exactly on, null when it is on anything else
+   */
+  | { kind: "selection"; match: number | null; empty: boolean }
+  /** lesson 10's practice field's text, where the reader pastes what was copied */
+  | { kind: "paste"; text: string }
+  /**
+   * lesson 11: which of the window's two panels in the side panel's place is open, as two flags,
+   * never their rows (decision 28)
+   */
+  | { kind: "panel"; side: boolean; bookmarks: boolean };
 
 /** A lesson's check state: plain data, so that the page can keep and compare it. */
 export type TutorCheck = {
@@ -147,6 +182,8 @@ export type TutorCheck = {
   started: boolean;
   /** the workspace picker was seen open and not yet closed (lesson 8) */
   open: boolean;
+  /** the matches the selection was on, in order, none twice in a row (lesson 9) */
+  matches: readonly number[];
 };
 
 export const NO_CHECK: TutorCheck = Object.freeze({
@@ -158,6 +195,7 @@ export const NO_CHECK: TutorCheck = Object.freeze({
   layout: null,
   started: false,
   open: false,
+  matches: Object.freeze([]),
 });
 
 export type TutorLesson = {
@@ -320,6 +358,63 @@ function checkWorkspaces(s: TutorCheck, obs: TutorObservation): TutorCheck {
   return has(s, "leave") ? tick(s, "enter") : s;
 }
 
+/**
+ * Lesson 9's practice word: on the page a few times, and nowhere else in the lesson table but
+ * lesson 9's own text, which counts as a match too.
+ */
+export const FIND_WORD = "marmot";
+/** Lesson 10's practice paragraph, copied whole with element focus. */
+export const COPY_BLOCK =
+  "Element focus copies a whole block of text, such as this paragraph, in one go, with no " +
+  "selection to make.";
+/** Lesson 10's word, copied alone with copy mode. */
+export const COPY_WORD = "lantern";
+
+/**
+ * Lesson 9: a match selected is a find; the selection on another match and then on one seen
+ * before is `n` and `N`, or `n` round the end of the page; nothing selected after that is a
+ * search cancelled. Matches are counted on the page, so the word in the lesson's own text counts
+ * too, as the find itself takes it.
+ */
+function checkFind(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "selection") return s;
+  const { match } = obs;
+  if (match === null) return obs.empty && has(s, "next") ? tick(s, "clear") : s;
+  s = tick(s, "find");
+  if (s.matches.at(-1) === match) return s;
+  const back = s.matches.includes(match);
+  s = { ...s, matches: [...s.matches, match] };
+  return back ? tick(s, "next") : s;
+}
+
+/**
+ * Lesson 10: what the reader pasted into the practice field, so that the page never reads the
+ * clipboard (behaviour 27). The address, the paragraph and the word may be pasted in any order
+ * and together; spacing is the field's, not the paragraph's.
+ */
+function checkCopy(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "paste") return s;
+  const text = obs.text.replace(/\s+/g, " ");
+  if (new RegExp(`\\b${COPY_WORD}\\b`, "i").test(text)) s = tick(s, "word");
+  if (text.includes(COPY_BLOCK)) s = tick(s, "block");
+  return text.includes(TUTOR_URL) ? tick(s, "url") : s;
+}
+
+/** Lessons 12 to 14 are read: no step, so nothing to tick (decision 29). */
+const checkNothing = (s: TutorCheck): TutorCheck => s;
+
+/**
+ * Lesson 11: each panel seen open, then seen closed, whichever way it closed: its own key, `esc`,
+ * `enter` on a row, the other panel taking its place, or a click into the page (decision 28).
+ */
+function checkPanel(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "panel") return s;
+  if (obs.side) s = tick(s, "side");
+  else if (has(s, "side")) s = tick(s, "side-close");
+  if (obs.bookmarks) return tick(s, "bookmarks");
+  return has(s, "bookmarks") ? tick(s, "bookmarks-close") : s;
+}
+
 /** Freezes the table to its leaves; the check functions are left as they are. */
 const freeze = <T>(value: T): T => {
   if (value && typeof value === "object") {
@@ -329,7 +424,10 @@ const freeze = <T>(value: T): T => {
   return value;
 };
 
-/** The lessons of the first version, in the spec's table's order (behaviours 18 to 26). */
+/**
+ * The lessons in the spec's order: the first version's (behaviours 18 to 26), then the first
+ * day's (behaviour 27).
+ */
 export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
   {
     n: 1,
@@ -678,10 +776,251 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     },
     check: checkWorkspaces,
   },
+  {
+    n: 9,
+    half: "day",
+    title: "Find",
+    goal: "Find a word on the page, go from match to match, and cancel a search.",
+    keys: [
+      normal("find_forward", "/"),
+      normal("find_next", "n"),
+      normal("find_previous", "N"),
+      normal("find_backward", "?"),
+      normal("live_grep", "prefix+f g"),
+    ],
+    commands: [],
+    steps: [
+      {
+        id: "find",
+        text:
+          `Press {keys:find_forward}, type <code>${FIND_WORD}</code> and press <kbd>enter</kbd>: ` +
+          "the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        id: "next",
+        text:
+          "Press {keys:find_next} to go to the next match and {keys:find_previous} to come back " +
+          "to the one before; past the last match, they go round to the first.",
+      },
+      {
+        id: "clear",
+        text:
+          "Press {keys:find_forward} again, type a few letters and press <kbd>esc</kbd>: the " +
+          "search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    notes: [
+      "{keys:find_backward} searches backwards, and after it {keys:find_next} goes on " +
+        "backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "{keys:live_grep} searches the text of every tab in the workspace at once.",
+    ],
+    tmux: null,
+    check: checkFind,
+  },
+  {
+    n: 10,
+    half: "day",
+    title: "Copy",
+    goal: "Copy the page's address, a paragraph or a single word, without the mouse.",
+    keys: [
+      normal("yank_url", "yy"),
+      normal("follow_link", "f"),
+      inMode("insert", "normal_mode", "esc"),
+      normal("focus_element", "F"),
+      inMode("element", "element_yank", "y"),
+      normal("copy_mode", "v"),
+      inMode("visual", "caret_down", "j"),
+      inMode("visual", "caret_line_start", "0"),
+      inMode("visual", "select_inner_word", "iw"),
+      inMode("visual", "yank_selection", "y"),
+    ],
+    commands: [],
+    steps: [
+      // Behaviour 27: each copy is pasted into the practice field, so that the page never reads
+      // the clipboard. The paste key is the system's and is not named, and the field is reached
+      // with a label, since `gi` takes the first field on the page, lesson 3's (decision 27).
+      {
+        id: "url",
+        text:
+          "Press {keys:yank_url} to copy this page's address. Press {keys:follow_link} and the " +
+          "label of the practice field below to put the cursor in it, paste the address there, " +
+          "and press {keys:normal_mode} to give the keys back to the page.",
+      },
+      {
+        id: "block",
+        text:
+          "Press {keys:focus_element}: a label appears on every block of text. Type the label " +
+          "of the practice paragraph below, and press {keys:element_yank} to copy it. Paste it " +
+          "into the field as before.",
+      },
+      {
+        id: "word",
+        text:
+          "Press {keys:copy_mode}: a caret appears at the first text in view, and the status " +
+          "bar shows visual mode. Move it down with {keys:caret_down} to the line below that " +
+          `starts with <code>${COPY_WORD}</code>, and to the start of the line with ` +
+          "{keys:caret_line_start}; press {keys:select_inner_word} to select the word and " +
+          "{keys:yank_selection} to copy it. Paste it into the field.",
+      },
+    ],
+    notes: [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: {key:yank_url:yy} copies the page's address, not a line.",
+      "After a find, {key:copy_mode:v} starts copy mode on the match, so " +
+        "{key:yank_selection:y} copies it.",
+    ],
+    tmux: null,
+    check: checkCopy,
+  },
+  {
+    n: 11,
+    half: "day",
+    title: "The side panel and bookmarks",
+    goal: "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    keys: [
+      normal("toggle_sidebar", "prefix+b"),
+      inMode("panel", "panel_down", "j"),
+      inMode("panel", "panel_up", "k"),
+      inMode("panel", "panel_open", "enter"),
+      inMode("panel", "panel_close", "esc"),
+      normal("toggle_bookmarks", "prefix+shift+b"),
+      inMode("panel", "bookmarks_expand", "l"),
+      inMode("panel", "bookmarks_collapse", "h"),
+      normal("add_bookmark", "prefix+a"),
+    ],
+    commands: [],
+    steps: [
+      // Behaviour 27 and decision 28: the panels are opened and closed, and bookmarking is only
+      // described, so that the lesson leaves no bookmark behind.
+      {
+        id: "side",
+        text:
+          "Press {keys:toggle_sidebar}: the side panel opens on the left with this workspace's " +
+          "tabs, this one highlighted, and the status bar shows panel mode: the plain keys are " +
+          "the panel's while it is open.",
+      },
+      {
+        id: "side-close",
+        text:
+          "Move the highlight with {keys:panel_down} and {keys:panel_up}. Bring it back to this " +
+          "tab and press {keys:panel_open}, which goes to the highlighted tab and closes the " +
+          "panel, or press {keys:panel_close} to close it where you are.",
+      },
+      {
+        id: "bookmarks",
+        text:
+          "Press {keys:toggle_bookmarks}: the bookmarks panel opens in the same place, with the " +
+          "bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        id: "bookmarks-close",
+        text: "Press {keys:panel_close} to close it, and the keys are the page's again.",
+      },
+    ],
+    notes: [
+      "{keys:add_bookmark} bookmarks the page you are on, from anywhere: a line at the foot of " +
+        "the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and " +
+        "<kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, {keys:bookmarks_expand} opens a folder, or a bookmark in this " +
+        "tab, and {keys:bookmarks_collapse} closes the folder.",
+      "One of the two panels shows at a time. While one is open, {prefix} keys and " +
+        "<code>:</code> commands still work, and a click into the page closes it, so what you " +
+        "type goes where you clicked.",
+    ],
+    tmux: null,
+    check: checkPanel,
+  },
+  // Behaviour 28 and decision 29: lessons to read, with no steps. They describe and ask for no
+  // change: the tutorial writes no config.toml and sets no theme (behaviour 12).
+  {
+    n: 12,
+    half: "reading",
+    title: "Your keys",
+    goal: "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    keys: [normal("edit_config"), normal("show_keybinds", "prefix+?"), normal("reload_config")],
+    commands: [],
+    steps: [],
+    notes: [
+      "Every key on this page is yours to change, the prefix {prefix} and the leader too, in " +
+        "<code>~/.config/vimma/config.toml</code>. {keys:edit_config} opens it in a tab, and " +
+        "writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, " +
+        "{keys:show_keybinds}, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a " +
+        "second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and {keys:reload_config} " +
+        "reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep " +
+        "working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    tmux: null,
+    check: checkNothing,
+  },
+  {
+    n: 13,
+    half: "reading",
+    title: "Colours",
+    goal: "Choose dark or light, or take your colours from Omarchy.",
+    keys: [normal("theme_appearance")],
+    commands: ["theme"],
+    steps: [],
+    notes: [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's " +
+        "toolbar share one theme: Vimma's own palette, dark or light as your system is, or on " +
+        "Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever " +
+        "the system says, and <code>:theme system</code> follows the system again, as it does " +
+        "by default; {keys:theme_appearance} alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does " +
+        "the same, and the file then wins over <code>:theme</code>. The font and its size are " +
+        "there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within " +
+        "2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    tmux: null,
+    check: checkNothing,
+  },
+  {
+    n: 14,
+    half: "reading",
+    title: "Where next",
+    goal: "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    keys: [
+      normal("setup"),
+      normal("whats_new"),
+      normal("check_updates"),
+      normal("login_fill", "gl"),
+      normal("downloads_picker", "prefix+d"),
+      normal("mcp_command"),
+      normal("agent_chat", "prefix+i"),
+    ],
+    commands: [],
+    steps: [],
+    notes: [
+      "{keys:setup} runs the first-run setup again: add-ons and the search engine.",
+      "{keys:whats_new} shows what changed since the version you last ran, and " +
+        "{keys:check_updates} checks for a newer Vimma and says how to update it.",
+      "{keys:login_fill} fills a page's login form from your password manager.",
+      "{keys:downloads_picker} lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own " +
+        "cookies and logins; {keys:mcp_command} shows whether agents may ask to use it.",
+      "{keys:agent_chat} opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    tmux: null,
+    check: checkNothing,
+  },
 ]);
 
 /** The last lesson's number. */
 const LAST = LESSONS.length;
+/**
+ * The lessons that can be finished: those with steps. A reading lesson is never finished, so it
+ * is never stored as done (decision 29).
+ */
+const PRACTICE = new Set(LESSONS.filter((l) => l.steps.length > 0).map((l) => l.n));
 
 /**
  * The keys of `action` that run it in `mode`, as the key list shows them without their mode:
@@ -855,35 +1194,39 @@ export function checkLesson(
   return lessonDone(lesson, state) ? state : lesson.check(state, obs);
 }
 
-/** Every step of the lesson is ticked. */
+/** Every step of the lesson is ticked; a lesson with none, to read, is never done. */
 export function lessonDone(lesson: TutorLesson, state: TutorCheck): boolean {
-  return lesson.steps.every((s) => state.ticked.includes(s.id));
+  return lesson.steps.length > 0 && lesson.steps.every((s) => state.ticked.includes(s.id));
 }
 
 const isLesson = (n: number) => Number.isInteger(n) && n >= 1 && n <= LAST;
+/** A lesson that can be finished, and so stored in the progress pref. */
+export const isPractice = (n: number) => PRACTICE.has(n);
 
 /**
  * `vimma.tutor.done`: the finished lessons' numbers, ascending, comma-separated (`"1,2,5"`).
  * Anything else reads as nothing finished; a number this version has no lesson for is left out,
- * so a profile used by a later version with more lessons keeps working.
+ * so a profile used by a later version with more lessons keeps working, and so is a lesson to
+ * read, which is never finished.
  */
 export function parseDone(text: unknown): number[] {
   if (typeof text !== "string" || !/^(?:\d+(?:,\d+)*)?$/.test(text)) return [];
   const nums = text ? text.split(",").map(Number) : [];
-  return [...new Set(nums.filter(isLesson))].sort((a, b) => a - b);
+  return [...new Set(nums.filter(isPractice))].sort((a, b) => a - b);
 }
 
 export function formatDone(done: readonly number[]): string {
-  return [...new Set(done.filter(isLesson))].sort((a, b) => a - b).join(",");
+  return [...new Set(done.filter(isPractice))].sort((a, b) => a - b).join(",");
 }
 
 /**
- * Where `:tutor` opens (behaviour 1, decision 13): the lesson after the highest
- * finished one, lesson 1 when none is, and the contents list (null) past the last lesson.
+ * Where `:tutor` opens (behaviour 1, decisions 13 and 29): the lesson after the highest
+ * finished one, lesson 1 when none is, and the contents list (null) past the last lesson that
+ * can be finished, since the lessons to read after it never are.
  */
 export function startLesson(done: readonly number[]): number | null {
   const next = Math.max(0, ...done) + 1;
-  return next > LAST ? null : next;
+  return next > Math.max(...PRACTICE) ? null : next;
 }
 
 /**

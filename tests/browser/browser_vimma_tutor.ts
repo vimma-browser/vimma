@@ -106,13 +106,18 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
     Assert.equal(doc.title, "Vimma tutorial", "the page's title");
     Assert.deepEqual(
       [...doc.querySelectorAll("#tutor-contents h2")].map((h) => h.textContent),
-      ["On the page: Vim-style keys", "In the window: tmux-style keys"],
-      "behaviour 8: the contents list in two halves",
+      [
+        "On the page: Vim-style keys",
+        "In the window: tmux-style keys",
+        "Every day: find, copy, the side panel and bookmarks",
+        "To read: your keys, colours and where next",
+      ],
+      "behaviour 8: the contents list in two halves, and the later lessons' parts (26 and 29)",
     );
     Assert.equal(
       doc.querySelectorAll("#tutor-contents li[data-lesson]").length,
-      8,
-      "it names the eight lessons",
+      14,
+      "it names the fourteen lessons",
     );
     // Behaviour 8: a line between the halves, and one after lesson 8 that links to the guide,
     // the page's only link out of the browser (behaviour 17).
@@ -153,8 +158,8 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
     Assert.equal(pageTabs().length, 1, "one tutorial tab");
 
     // A lesson out of range is an error that names the range, and opens nothing.
-    await runCommandLine("tutor 9");
-    await waitForNotice(':tutor: no lesson "9": the lessons are 1 to 8');
+    await runCommandLine("tutor 15");
+    await waitForNotice(':tutor: no lesson "15": the lessons are 1 to 14');
     Assert.equal(pageTabs().length, 1, "still one tutorial tab");
   } finally {
     tidy();
@@ -244,9 +249,21 @@ add_task(async function progress_is_kept_across_a_reopen() {
     await waitUntil(() => lessonInView(doc) === "2", "it opens at the lesson after it");
     await runCommandLine("tutor 1");
     await waitUntil(() => lessonInView(doc) === "1", ":tutor 1 scrolls to lesson 1");
-    // Past the last lesson: the contents list (behaviour 1).
+    // Past the first version's lessons, the first day's (behaviour 27).
     tidy();
     Services.prefs.setStringPref(DONE, "1,8");
+    const ninth = await openTutor();
+    await waitUntil(() => lessonInView(ninth.doc) === "9", "past lesson 8, it opens at lesson 9");
+    // Past the last lesson: the contents list (behaviour 1).
+    tidy();
+    Services.prefs.setStringPref(DONE, "1,10");
+    const eleventh = await openTutor();
+    await waitUntil(
+      () => lessonInView(eleventh.doc) === "11",
+      "past lesson 10, it opens lesson 11",
+    );
+    tidy();
+    Services.prefs.setStringPref(DONE, "1,11");
     const later = await openTutor();
     await waitUntil(() => lessonInView(later.doc) === "contents", "it opens at the contents list");
     // An unreadable value reads as nothing finished.

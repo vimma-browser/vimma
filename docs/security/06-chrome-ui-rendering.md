@@ -300,8 +300,9 @@ text that pages, add-ons and bookmarks choose.
   workspace. The page's script and its host module (`tutor/`) **must not** import a host
   operation or run an action, **must not** add a key listener, and write no pref but the two
   progress prefs, `vimma.tutor.done` and `vimma.tutor.opened`, and those never from a private
-  window. They read the keymap in force, the page's own scroll position, address fragment and
-  practice field, and the lesson `:tutor` asks for, which the host hands over through an observer
+  window. They read the keymap in force, the page's own scroll position, address fragment,
+  selection and practice fields, and the lesson `:tutor` asks for, which the host hands over
+  through an observer
   topic rather than an import. Of the host they read only the tab's mode, through
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
   S9) and its change callback, and whether the key list is open and its filter holds more than
@@ -310,7 +311,10 @@ text that pages, add-ons and bookmarks choose.
   tutorial is shown in, through `VimmaHost.splitOf`: its tabs as their browsers' ids, the name of
   its last preset, whether a pane is zoomed and the direction of the focus key back to the
   tutorial; and the window's workspaces, through `VimmaHost.workspaceList`: their ids, the
-  shown one's id and name, the agent workspace's id and whether the workspace picker is open.
+  shown one's id and name, the agent workspace's id and whether the workspace picker is open;
+  and whether the side panel and whether the bookmarks panel is open, through
+  `VimmaHost.panels`: two flags, **never** their rows, so no tab title, address or bookmark
+  reaches the page (decision 28).
   A workspace counts as made in the lesson only when it is shown straight from the tutorial and
   its id was neither there when the lesson began nor made while another tab was selected, so a
   workspace the reader had, renamed or not, is never named for deletion (decision 12); the name
@@ -323,17 +327,26 @@ text that pages, add-ons and bookmarks choose.
   line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, which carry no
   page content; a page removes the window's when it unloads, and moves them to the window its tab
   is moved to at the next focus, state or tab-line event there. The page listens for `scroll`,
-  `popstate` and `input` (the practice field's text, read for its check and never stored or
-  sent); it marks its own history entries with
+  `popstate`, `input` (the practice fields' text, read for their checks and never stored or
+  sent) and `selectionchange`, of which it keeps only which occurrence of lesson 9's practice
+  word the selection is exactly on (decision 27). It **neither reads nor writes the clipboard**:
+  lesson 10 ticks on what the reader pastes into its own field (behaviour 27); it marks its own
+  history entries with
   `history.replaceState` to tell going back from following a link. Every part of a lesson's text
   is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
-  from the lesson table only (S9). The page's one link out of the browser goes to the guide on
-  GitHub: an ordinary link that only the reader follows, with nothing requested before. The
-  setup's welcome and last screens and the start page name the page without opening it;
-  about:vimma links to it, which only a privileged page can do; the start page reads
-  `vimma.tutor.opened` to hide its item and writes nothing.
+  from the lesson table only (S9). Lessons 12 to 14 are read and add no read of their own: they
+  describe `config.toml` and `:theme`, and the page writes no `config.toml` and sets no theme
+  (decision 29). Its one address out of the browser is the guide on GitHub, linked from the
+  line after lesson 8 and from lesson 14: an ordinary navigation the reader makes, and nothing is
+  requested before it (behaviour 17). The setup's welcome and last screens and the start page
+  name the page without opening it; about:vimma links to it, which only a privileged page can
+  do; the start page reads `vimma.tutor.opened` to hide its item and writes nothing.
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
   [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
+  [`the_address_a_paragraph_and_a_word_pasted_tick_lesson_ten`](../../tests/browser/browser_vimma_tutor_find_copy.ts),
+  [`the_side_panel_and_the_bookmarks_panel_tick_lesson_eleven`](../../tests/browser/browser_vimma_tutor_panels.ts),
+  [`the_reading_lessons_are_read_and_never_ticked`](../../tests/browser/browser_vimma_tutor_reading.ts),
+  [`a_bound_command_shows_as_its_key_and_the_file_is_untouched`](../../tests/browser/browser_vimma_tutor_reading.ts),
   [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),
   [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.ts),
   [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),

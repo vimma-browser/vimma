@@ -6,14 +6,16 @@
 // the system principal (Tutor.sys.mjs), so every part of a lesson's text goes in through
 // textContent, split by core's textParts; no element is made from the text.
 //
-// The page only observes (decision 9): it adds no key listener, imports no host operation and
-// runs no action. It reads its own scroll position, address fragment and practice field, the
-// keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode,
-// whether the address bar or the page has the focus, whether the key list is open and filtered,
-// the ids of its workspace's tabs and of the split it is in, and the window's workspaces by
-// name; it feeds what it sees through core's checks
-// (decision 10), and writes its progress through Tutor.sys.mjs, which writes nothing in a private
-// window (behaviour 14). The practice field's text is read for its check and never kept.
+// The page only observes (decision 9): it adds no key listener, imports no host operation and runs
+// no action. It reads its own scroll position, address fragment, selection and practice fields, the
+// keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode, whether
+// the address bar or the page has the focus, whether the key list is open and filtered, the ids of
+// its workspace's tabs and of the split it is in, the window's workspaces by name, and which of its
+// two panels is open; it feeds what it sees through core's checks (decision 10), and writes its
+// progress through Tutor.sys.mjs, which writes nothing in a private window (behaviour 14). The
+// practice fields' text is read for its checks and never kept, and the selection only for whether
+// it is on lesson 9's practice word. For lessons 12 to 14, which are read, it observes nothing
+// (decision 29).
 
 import type { TutorCheck, TutorLesson, TutorObservation } from "../core/tutor.mjs";
 
@@ -21,7 +23,12 @@ type PanesSeen = Extract<TutorObservation, { kind: "panes" }>;
 
 const { Tutor } = ChromeUtils.importESModule("chrome://browser/content/vimma/tutor/Tutor.sys.mjs");
 const {
+  COPY_BLOCK,
+  COPY_WORD,
+  FIND_WORD,
+  GUIDE_URL,
   HALVES,
+  KEYS_EXAMPLE,
   LESSONS,
   NO_CHECK,
   PRACTICE_TARGET,
@@ -107,6 +114,24 @@ const targetId = (name: string) => `${PRACTICE_TARGET.slice(1)}${name}`;
 
 /** Lesson 3's practice field, whose text is read for the check and never stored. */
 const FIELD_ID = "tutor-field";
+/** Lesson 10's practice field, where the reader pastes; read the same way. */
+const PASTE_ID = "tutor-paste";
+
+/** A labelled practice field (lessons 3 and 10). */
+const field = (id: string, label: string) =>
+  el(
+    "p",
+    { class: "tutor-field" },
+    el("label", { for: id }, label),
+    el("input", { id, type: "text", autocomplete: "off", spellcheck: "false" }),
+  );
+
+/** Lesson 9's practice lines, with room between them so that `n` visibly moves the page. */
+const MATCHES = [
+  `A ${FIND_WORD} lives high in the mountains.`,
+  `A ${FIND_WORD} whistles when it sees a hawk.`,
+  `A ${FIND_WORD} sleeps through the winter.`,
+];
 
 /**
  * Lines a lesson shows from what the window shows: lesson 7's focus key back to the tutorial
@@ -157,17 +182,39 @@ function practiceOf(lesson: TutorLesson): Node[] {
         ),
       ];
     case 3:
+      return [field(FIELD_ID, "Practice field ")];
+    case 9:
+      return [
+        el(
+          "div",
+          { class: "tutor-matches" },
+          ...MATCHES.map((line) => el("p", { class: "tutor-match" }, line)),
+        ),
+      ];
+    // The paragraph and the word to copy, then the field to paste into.
+    case 10:
+      return [
+        el("p", { class: "tutor-practice" }, COPY_BLOCK),
+        el(
+          "p",
+          { class: "tutor-practice" },
+          `${COPY_WORD}: one word to take from this line with copy mode.`,
+        ),
+        field(PASTE_ID, "Paste here "),
+      ];
+    // Lesson 12's [keys] example, as text to read or copy: the page never writes it anywhere.
+    case 12:
+      return [el("pre", { class: "tutor-example" }, KEYS_EXAMPLE)];
+    // Lesson 14: the guide, the page's one address out of the browser (behaviour 17), an
+    // ordinary link the reader follows or not.
+    case 14:
       return [
         el(
           "p",
-          { class: "tutor-field" },
-          el("label", { for: FIELD_ID }, "Practice field "),
-          el("input", {
-            id: FIELD_ID,
-            type: "text",
-            autocomplete: "off",
-            spellcheck: "false",
-          }),
+          { class: "tutor-guide" },
+          "The rest is in ",
+          el("a", { href: GUIDE_URL }, "the guide"),
+          ".",
         ),
       ];
     case 7:
@@ -182,24 +229,30 @@ function practiceOf(lesson: TutorLesson): Node[] {
 function drawLesson(lesson: TutorLesson): HTMLElement {
   const text = lessonText(lesson, Tutor.keymap(), Tutor.textOptions(window));
   const id = `lesson-${lesson.n}`;
+  const reading = lesson.steps.length === 0;
   return el(
     "section",
     { id, "data-lesson": String(lesson.n), "aria-labelledby": `${id}-title` },
     el("h2", { id: `${id}-title` }, `Lesson ${lesson.n}: ${lesson.title} `, doneMark()),
     el("p", { class: "tutor-goal" }, ...parts(text.goal)),
     ...text.tmux.map((line: string) => el("p", { class: "tutor-tmux" }, ...parts(line))),
-    el(
-      "ol",
-      { class: "tutor-steps" },
-      ...text.steps.map((s: { id: string; text: string }) =>
-        el("li", { "data-step": s.id }, ...parts(s.text), " ", doneMark()),
-      ),
-    ),
+    // A lesson to read has no steps and says so (decision 29); its notes are its text.
+    ...(reading
+      ? [el("p", { class: "hint" }, "A lesson to read: there is nothing to tick.")]
+      : [
+          el(
+            "ol",
+            { class: "tutor-steps" },
+            ...text.steps.map((s: { id: string; text: string }) =>
+              el("li", { "data-step": s.id }, ...parts(s.text), " ", doneMark()),
+            ),
+          ),
+        ]),
     ...(text.notes.length
       ? [
           el(
             "ul",
-            { class: "tutor-notes" },
+            { class: reading ? "tutor-notes tutor-read" : "tutor-notes" },
             ...text.notes.map((n: string) => el("li", {}, ...parts(n))),
           ),
         ]
@@ -276,12 +329,6 @@ function drawLive(): void {
   );
 }
 
-/**
- * The guide, the page's one link out of the browser (behaviour 17): an ordinary link, followed
- * only when the reader asks, and nothing is requested before.
- */
-const GUIDE_URL = "https://github.com/vimma-browser/vimma/blob/main/docs/guide.md";
-
 /** Behaviour 8: the line between the halves, after the last lesson of the first. */
 const halfWay = () =>
   el(
@@ -291,13 +338,16 @@ const halfWay = () =>
       "tabs, panes and workspaces, after the prefix.",
   );
 
-/** Behaviour 8: the line after the last lesson, with the link to the guide. */
+/**
+ * Behaviour 8: the line after the second half, lesson 8, with the link to the guide, the page's
+ * one address out of the browser (behaviour 17), as lesson 14's is.
+ */
 const theRest = () =>
   el(
     "p",
     { class: "tutor-bridge" },
-    "The first steps are done. The rest is there when you want it: find, copying, the " +
-      "side panel, bookmarks, your own keys and colours, in ",
+    "The first steps are done. The rest is there when you want it: the lessons below on " +
+      "finding, copying, the side panel and bookmarks, your own keys and colours, and ",
     el("a", { href: GUIDE_URL }, "the guide"),
     ".",
   );
@@ -305,12 +355,14 @@ const theRest = () =>
 /** Draws the page for the keymap in force; config.toml read again draws it again (behaviour 10). */
 function draw(): void {
   drawContents();
-  const lastOfFirst = lessons.filter((l) => l.half === "page").at(-1)?.n;
+  const lastOf = (half: TutorLesson["half"]) => lessons.filter((l) => l.half === half).at(-1)?.n;
+  const lastOfFirst = lastOf("page");
+  const lastOfSecond = lastOf("window");
   (document.getElementById("tutor-lessons") as HTMLElement).replaceChildren(
     ...lessons.flatMap((l) => [
       drawLesson(l),
       ...(l.n === lastOfFirst ? [halfWay()] : []),
-      ...(l === lessons.at(-1) ? [theRest()] : []),
+      ...(l.n === lastOfSecond ? [theRest()] : []),
     ]),
   );
   drawTicks();
@@ -373,10 +425,33 @@ function moved(): void {
   observe({ kind: "hash", hash: location.hash, traversal });
 }
 
-/** Lesson 3's check on the practice field's text. */
+/** Lesson 3's check on its practice field's text, and lesson 10's on what was pasted. */
 function typed(e: Event): void {
-  if ((e.target as Element | null)?.id !== FIELD_ID) return;
-  observe({ kind: "field", text: (e.target as HTMLInputElement).value });
+  const target = e.target as HTMLInputElement | null;
+  if (target?.id === FIELD_ID) observe({ kind: "field", text: target.value });
+  else if (target?.id === PASTE_ID) observe({ kind: "paste", text: target.value });
+}
+
+/**
+ * Lesson 9's checks: whether the page's selection is exactly on the practice word, and which
+ * occurrence of it from the page's top, wherever it is on the page; a find selects its match.
+ * Of the selection only that is kept.
+ */
+function selected(): void {
+  const sel = document.getSelection();
+  const text = sel?.toString() ?? "";
+  const empty = !sel || sel.isCollapsed || !text;
+  let match: number | null = null;
+  // A selection inside a text field is the field's own, not on the page's text.
+  const onPage = !!sel?.anchorNode && document.body.contains(sel.anchorNode);
+  if (sel && onPage && !empty && sel.rangeCount && text.toLowerCase() === FIND_WORD) {
+    const range = sel.getRangeAt(0);
+    const before = document.createRange();
+    before.setStart(document.body, 0);
+    before.setEnd(range.startContainer, range.startOffset);
+    match = before.toString().toLowerCase().split(FIND_WORD).length - 1;
+  }
+  observe({ kind: "selection", match, empty });
 }
 
 /** Scrolls to the lesson `:tutor` asked for, or to the contents list (behaviour 1). */
@@ -397,7 +472,8 @@ window.addEventListener("scroll", scrolled, { passive: true });
 window.addEventListener("popstate", moved);
 // On the document, so that a redraw's new field is read too.
 document.addEventListener("input", typed);
-// Lessons 3 to 8: the tab's mode, where the window's focus is, the key list, the tabs, the split
-// and the workspaces, as the host has them.
+document.addEventListener("selectionchange", selected);
+// Lessons 3 to 8 and 11: the tab's mode, where the window's focus is, the key list, the tabs, the
+// split, the workspaces and which panel is open, as the host has them.
 Tutor.watch(window, observe);
 document.documentElement.dataset.ready = "true";

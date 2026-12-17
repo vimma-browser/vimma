@@ -10,6 +10,7 @@
  */
 import { closest } from "../keys/actions.ts";
 import { tomlTypeName } from "./toml.ts";
+import { C0_C1_CONTROLS } from "../text/unsafe-chars.ts";
 
 import type { Path } from "./toml.ts";
 
@@ -64,8 +65,7 @@ const TEMPLATE_CONTROL_MESSAGE =
   "a template is one line without control characters (a line break, a tab)";
 const NAME_MESSAGE = "an engine name is 1 to 100 characters without control characters";
 const MAX_NAME = 100;
-// eslint-disable-next-line no-control-regex -- control characters are what it looks for
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const CONTROL = new RegExp(C0_C1_CONTROLS);
 /** A value that means to be a URL (a scheme, `://` or `%s`) is checked as a template. */
 const URL_LIKE = /:\/\/|%s|^[a-z][a-z0-9+.-]*:\S/i;
 

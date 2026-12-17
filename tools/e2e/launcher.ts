@@ -87,6 +87,11 @@ export const PROFILE_PREFS: ReadonlyArray<Pref> = Object.freeze([
   // The browser runs outside a test harness here, so the first-run setup would open a tab of
   // its own in every scenario (docs/specs/first-run-setup.md decision 1).
   ["vimma.setup.offered", true],
+  // Nor the release notes page after an update (docs/specs/whats-new.md, Tests), which a profile
+  // with a milestone and no seen version gets in a packaged build (the site suite's tarball, the
+  // macOS e2e's app). A seen version newer than any build makes each start a downgrade, which
+  // opens nothing whatever version runs; user.js sets it again at each start.
+  ["vimma.whatsnew.seen", "1000.0.0"],
   // The start page offers `:tutor` until the tutorial was opened (docs/specs/tutor.md, behaviour
   // 5): every scenario would show the item; the tutor scenarios turn it back on.
   ["vimma.tutor.opened", true],

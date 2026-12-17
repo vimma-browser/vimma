@@ -17,6 +17,7 @@ import { DEFAULT_HINT_CHARS, hintLabels, orderTargets } from "../page/hints.ts";
 import { compileKeymap } from "../keys/keymap.ts";
 import { formatKey, parseBinding, parseKey } from "../keys/keys.ts";
 import { readerOriginalUrl } from "../page/pageurl.ts";
+import { asParsedUrl } from "../text/unsafe-chars.ts";
 
 import type { Chord, BindingElement } from "../keys/keys.ts";
 import type { Action } from "../keys/dispatcher.ts";
@@ -531,13 +532,6 @@ const NESTED_SCHEMES = new Set(["view-source", "jar", "blob"]);
 const NESTED_MAX = 4;
 
 /**
- * `text` as a URL parser reads it: without tabs and line breaks anywhere, and without the C0
- * controls and spaces it starts with.
- */
-// eslint-disable-next-line no-control-regex -- leading C0 controls are what the parser strips
-const asParsed = (text: string) => text.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
-
-/**
  * How much more query text one call may read closely for user names and passwords (`left`, in
  * code units of the parameters that the quick check lets through, counted at every level of
  * nesting and in each pass). Decoding and normalising every parameter of every nested query costs
@@ -565,7 +559,7 @@ function withoutUserinfo(
   work: QueryWork,
   path = true,
 ): string {
-  const s = asParsed(text);
+  const s = asParsedUrl(text);
   const m = URL_SCHEME.exec(s);
   if (!m) return s;
   const name = m[1]!.toLowerCase();
@@ -778,7 +772,7 @@ function paramWithoutUserinfo(raw: string, cut: boolean, depth: number, work: Qu
   const stripped = ascii
     ? anywhereWithoutUserinfo(value, cut, depth, work)
     : bothPasses(value, cut, depth, work, shown, anywhereWithoutUserinfo);
-  if (stripped !== (ascii ? value : asParsed(shown(asParsed(value))))) {
+  if (stripped !== (ascii ? value : asParsedUrl(shown(asParsedUrl(value))))) {
     return encodedParam(stripped);
   }
   // A value encoded once more, a redirect inside a redirect, is an encoded parameter itself.

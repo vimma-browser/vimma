@@ -829,8 +829,11 @@ function scanDocument(doc: string) {
       }
       // Stryker disable next-line StringLiteral: last is compared only with `@` and `$`
       last = '"';
-      // Stryker disable next-line StringLiteral: a minus before a digit is a literal either way, since the digit is one
-    } else if (/[0-9]/.test(c) || (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))) {
+    } else if (
+      /[0-9]/.test(c) ||
+      // Stryker disable next-line StringLiteral: a minus before a digit is a literal either way, since the digit is one; the fallback for a final minus is no digit either way
+      (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))
+    ) {
       literal = true;
       i++;
       while (i < n && /[\w.+-]/.test(doc[i]!)) i++;
@@ -846,8 +849,11 @@ function scanDocument(doc: string) {
           pending = ["query", "mutation", "subscription", "fragment"].includes(word)
             ? { type: word, name: null }
             : { type: "other", name: null };
+        } else if (
+          pending.name === null &&
           // Stryker disable next-line StringLiteral: the name of a stray definition is never read, and the stray name refuses the document
-        } else if (pending.name === null && pending.type !== "other") {
+          pending.type !== "other"
+        ) {
           pending.name = word;
         }
         if (pending.type === "other") stray = true;
@@ -1245,6 +1251,7 @@ function exclusion(r: NonNullable<ReturnType<typeof readObservation>>) {
     return "operation";
   }
   if (readsAsPaying(graphqls.flatMap((g) => g.words).join(" / "))) return "operation";
+  // Stryker disable next-line ArrayDeclaration: the mutant's entry reads as the words stryker, was and here, none of behaviour 8's, and none starts one of its phrases
   const fields: string[] = [];
   for (const b of r.sent) if (isRecord(b)) fields.push(...Object.keys(b as object));
   // A read's variables choose what to read (`order: "desc"` sorts a listing); a write's may
@@ -1868,6 +1875,7 @@ function combine(a: Held, b: Held): Held {
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
+    // Stryker disable next-line LogicalOperator: a REST key holds one path, which is a basket in every request or in none, and only the merge of literals reads basket, for REST alone
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
     shown: a.segments.map((_, i) => Boolean(a.shown[i] || b.shown[i])),
@@ -2386,6 +2394,7 @@ export class RecordingShapes {
       headers: scriptHeaders(r, h),
       params,
       counts,
+      // Stryker disable next-line LogicalOperator: an op is given only with counts (#compare)
       ...(counts && op !== undefined ? { op } : {}),
     });
   }

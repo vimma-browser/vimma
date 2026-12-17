@@ -46,6 +46,22 @@ section[data-lesson]:last-of-type {
   color: var(--vimma-fg-dim, #9197b2);
 }
 
+/* the notes of a lesson to read (lessons 12 to 14) are its text, so they are not dimmed */
+.tutor-notes.tutor-read {
+  color: var(--vimma-fg, #c2d6d3);
+}
+
+/* lesson 12's [keys] example */
+.tutor-example {
+  padding: 0.4rem 0.6rem;
+  color: var(--vimma-fg-bright, #c0caf5);
+  background: var(--vimma-bg-dark, #16161e);
+  border: 1px solid var(--vimma-muted, #565f89);
+  border-radius: var(--vimma-radius, 0);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .tutor-done {
   color: var(--vimma-text-accent, #2cf5d2);
   font-weight: bold;
@@ -71,7 +87,23 @@ section[data-lesson]:last-of-type {
   color: var(--vimma-text-accent, #2cf5d2);
 }
 
-/* lesson 3's practice field */
+/* lesson 9's practice lines, with room between them so that `n` moves the page */
+.tutor-matches {
+  border-inline-start: 2px solid var(--vimma-muted, #565f89);
+  padding-inline-start: 1rem;
+}
+
+.tutor-match + .tutor-match {
+  margin-top: 60vh;
+}
+
+/* lesson 10's paragraph and line to copy */
+.tutor-practice {
+  border-inline-start: 2px solid var(--vimma-muted, #565f89);
+  padding-inline-start: 1rem;
+}
+
+/* the practice fields: lesson 3's, and lesson 10's to paste into */
 .tutor-field input {
   font: inherit;
   color: var(--vimma-fg-bright, #c0caf5);

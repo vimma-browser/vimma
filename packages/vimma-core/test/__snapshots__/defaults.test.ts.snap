@@ -472,7 +472,7 @@ fill_command = ""      # the add-on's command the key runs; empty: the known one
 # channel and the platform.
 [updates]
 check = true            # false stops every update check, even when this file has a mistake
-release_notes = true    # false: no message after an update; :whatsnew still shows what changed
+release_notes = true    # false: no release notes page after an update; :whatsnew still opens it
 
 # AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
 [mcp]

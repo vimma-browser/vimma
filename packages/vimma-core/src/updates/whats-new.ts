@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// What's new after an update (docs/specs/whats-new.md): whether to say once that Vimma is a new
-// version, what the seen version becomes, and how `:whatsnew` groups the bundled releases. Pure
-// rules (decision 6); the host brings the prefs, the windows and the bundled notes.
+// What's new after an update (docs/specs/whats-new.md): whether to open the release notes page
+// once after an update (behaviour 11), what the seen version becomes, and how `:whatsnew` groups
+// the bundled releases. Pure rules (decision 6); the host brings the prefs, the windows and the
+// bundled notes.
 
 import { compareVersions } from "../control/ctl-version.ts";
 import type { InstallType } from "./updates.ts";
@@ -42,9 +43,9 @@ export type BundledNotes = {
 export type Start = {
   /** The version to write to SEEN_PREF now, or null to leave it as it is. */
   record: string | null;
-  /** The message to show once a window may show it, then record the running version; `count`
-   * is null for a profile from before the feature (behaviour 10). */
-  announce: { count: number | null; text: string } | null;
+  /** Whether the page opens once a window may show it; opening it records the running version
+   * (behaviour 11), so a start at which it could not open tries again at the next one. */
+  open: boolean;
 };
 
 /** Whether `v` is a version that compares with others. */
@@ -78,20 +79,14 @@ function notCarried(seen: string, newestFirst: readonly Release[]): number | nul
   return Number(o[2]) - Number(s[2]) - (seen.includes("-") ? 0 : 1);
 }
 
-/** The notice-area line (behaviour 3); the count shows from two releases on. */
-export function whatsNewMessage(running: string, count: number | null): string {
-  const releases = (count ?? 1) > 1 ? ` in ${count} releases` : "";
-  return `Vimma ${running} · :whatsnew shows what changed${releases}`;
-}
-
 /**
  * What the first start of `running` does. A new profile records it silently (behaviour 2); one
- * with no seen version, or one that cannot be parsed, is told once without a count
- * (behaviour 10); an older seen version is told when the releases since it hold a hand-written
- * line, and kept otherwise so the next message counts those releases too (decision 10); a
- * downgrade records silently and an equal version does nothing (behaviour 6). With the setting
- * off or in a source build, a message that was due is recorded instead of shown (behaviours 7
- * and 8), so turning it back on does not replay old releases.
+ * with no seen version, or one that cannot be parsed, gets the page once (behaviour 10); an older
+ * seen version gets it when the releases since it hold a hand-written line, and is kept otherwise
+ * so that the page's first group holds those releases too (decision 10); a downgrade records
+ * silently and an equal version does nothing (behaviour 6). With the setting off or in a source
+ * build, a page that was due is recorded instead of opened (behaviours 8 and 14), so turning it
+ * back on does not replay old releases. The rule is the one the message had (decision 22).
  * @param input
  *   `seen`: SEEN_PREF, "" when unset; `newProfile`: Firefox's first-run signal
  *   (nsIBrowserHandler.firstRunProfile, decision 15); `enabled`: `[updates] release_notes`
@@ -111,21 +106,17 @@ export function whatsNewStart({
   enabled?: boolean;
   releases: readonly Release[];
 }): Start {
-  if (!isVersion(running)) return { record: null, announce: null };
-  let count: number | null = null;
+  if (!isVersion(running)) return { record: null, open: false };
   if (isVersion(seen)) {
-    if (compareVersions(running, seen) < 0) return { record: running, announce: null };
-    // An equal version has no unseen release, so it ends below with nothing to do.
+    if (compareVersions(running, seen) < 0) return { record: running, open: false };
+    // An equal version has no unseen release, so it ends here with nothing to do.
     const page = whatsNewPage({ running, seen, releases });
-    if (!page.unseen.some((r) => r.highlights.length > 0)) return { record: null, announce: null };
-    // An unknown number of releases the build does not carry leaves the message without a count
-    // rather than with one that is too low.
-    count = page.notShown === null ? null : page.unseen.length + page.notShown;
+    if (!page.unseen.some((r) => r.highlights.length > 0)) return { record: null, open: false };
   } else if (newProfile) {
-    return { record: running, announce: null };
+    return { record: running, open: false };
   }
-  if (!enabled || installType === "source") return { record: running, announce: null };
-  return { record: null, announce: { count, text: whatsNewMessage(running, count) } };
+  if (!enabled || installType === "source") return { record: running, open: false };
+  return { record: null, open: true };
 }
 
 /**
@@ -164,18 +155,24 @@ export function whatsNewPage<R extends Release>({
 }
 
 /**
- * Whether a window may show the message now (decisions 8 and 14): never in a private window,
- * and not while the agent workspace is active, where an agent's screenshots would hold it.
- * The host also waits, as for the update message, for a focused window out of DOM full screen.
+ * Whether the page after an update may open in the focused window now (behaviour 13,
+ * decision 23): never in a private window, which shows nothing of the profile's history, nor
+ * in a popup, which has no tab strip; and not while the window shows the agent workspace, whose
+ * tabs an agent lists and closes, or a page in DOM full screen, under which the tab would be
+ * selected unseen. The host also waits for a focused window and the startup restore.
  */
-export function messageMayShow({
+export function pageMayOpen({
   privateWindow,
+  popup,
   agentWorkspace,
+  fullscreen,
 }: {
   privateWindow: boolean;
+  popup: boolean;
   agentWorkspace: boolean;
+  fullscreen: boolean;
 }): boolean {
-  return !privateWindow && !agentWorkspace;
+  return !privateWindow && !popup && !agentWorkspace && !fullscreen;
 }
 
 /** The project on GitHub: the page's only links go there (behaviour 5, decision 7). */

@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// `:whatsnew` (docs/specs/whats-new.md, behaviour 4 and decision 14): about:vimma-whatsnew in a tab
+// `:whatsnew` (docs/specs/whats-new.md, behaviour 4 and decision 14), and the same page opened once
+// after an update (behaviours 11 to 13, decisions 19 to 23 and 26): about:vimma-whatsnew in a tab
 // of the current workspace, or that tab selected when it is open there; never in the agent
 // workspace, whose tabs an agent lists, reads and closes.
 
@@ -23,15 +24,18 @@ export function inAgentWorkspace(win: BrowserWindow): boolean {
   return !!agent && WindowWorkspaces.get(win)?.model?.active === agent.id;
 }
 
+/** The first-run setup's page (SetupHost), named here so this module does not load the setup. */
+const SETUP_URL = "about:vimma-setup";
+
 /** The windows whose workspaces were built, or found to have none. */
 const built = new WeakSet<object>();
 
 /**
- * Whether the message after an update waits in `win` because of its workspaces (decision 14):
+ * Whether the page after an update waits in `win` because of its workspaces (decision 23):
  * it shows the agent workspace, or may yet, while its workspaces are not built or a session
  * restore into it is under way, which can bring the agent workspace back as the one shown.
  */
-export function workspaceHoldsMessage(win: BrowserWindow): boolean {
+export function workspaceHoldsPage(win: BrowserWindow): boolean {
   const ww = WindowWorkspaces.get(win);
   // None: the window's workspaces failed to start (VimmaHost.init), so it has no agent workspace.
   if (!ww) return false;
@@ -59,6 +63,50 @@ export function leaveAgentWorkspace(win: BrowserWindow, command = ":whatsnew"): 
 }
 
 /**
+ * Whether `tab` shows `url`, or is loading it: until a new tab's load commits, its currentURI is
+ * still about:blank and the address it was opened with is its browser's userTypedValue.
+ */
+function shows(tab: MozTabbrowserTab | undefined, url: string): boolean {
+  const browser = tab?.linkedBrowser as
+    { currentURI?: nsIURI; userTypedValue?: string } | undefined;
+  return browser?.currentURI?.spec === url || browser?.userTypedValue === url;
+}
+
+/** The window's tab of the workspace shown that has the page, if any: the others' are hidden. */
+function openPage(win: BrowserWindow): MozTabbrowserTab | undefined {
+  return win.gBrowser.visibleTabs.find((t: MozTabbrowserTab) => shows(t, WHATS_NEW_URL));
+}
+
+/**
+ * The page after an update (behaviour 12), in `win`, which UpdateUi found focused, normal and
+ * showing a user workspace: selects the tab of the workspace shown that has it, or opens one
+ * after that workspace's last tab, selected and owned by the tab selected before, so that the
+ * restored tabs keep their positions and closing the page at once returns to where the restore
+ * left the user (decision 20). Over the first-run setup it opens without the selection, since the
+ * setup asks for answers and the notes can wait a tab away (decision 26). Either way the notes
+ * count as seen.
+ */
+export function openAfterUpdate(win: BrowserWindow): void {
+  const gBrowser = win.gBrowser;
+  const before = gBrowser.selectedTab;
+  // The setup is offered at the first window's delayed startup, about when the restore ends, so
+  // it may still be loading here.
+  const setup = shows(before, SETUP_URL);
+  const open = openPage(win);
+  if (open) {
+    if (!setup) gBrowser.selectedTab = open;
+  } else {
+    const last = gBrowser.visibleTabs.at(-1);
+    gBrowser.addTrustedTab(WHATS_NEW_URL, {
+      inBackground: setup,
+      ...(setup ? {} : { ownerTab: before }),
+      ...(last ? { tabIndex: gBrowser.tabs.indexOf(last) + 1 } : {}),
+    });
+  }
+  WhatsNew.opened();
+}
+
+/**
  * Opens or selects the page and records the running version as seen (behaviour 1), except in a
  * private window, where the page shows nothing of the profile's history (decision 8).
  * @returns the notice's text, or null
@@ -70,10 +118,7 @@ export function openWhatsNew(s: WindowState): string | null {
     if (refused) return refused;
   }
   const gBrowser = win.gBrowser;
-  // The workspace's tabs are the visible ones: the others' are hidden.
-  const open = gBrowser.visibleTabs.find(
-    (t: MozTabbrowserTab) => t.linkedBrowser?.currentURI?.spec === WHATS_NEW_URL,
-  );
+  const open = openPage(win);
   if (open) gBrowser.selectedTab = open;
   else gBrowser.selectedTab = gBrowser.addTrustedTab(WHATS_NEW_URL);
   if (!lazy.PrivateBrowsingUtils.isWindowPrivate(win)) WhatsNew.record();

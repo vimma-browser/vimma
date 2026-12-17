@@ -1,11 +1,11 @@
 # Spec: tutor
 
-Status: implemented (lessons 1 to 8, on with no pref since Delivery 6; lessons 9 to 14 come as
-later pull requests, decision 21) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+Status: implemented (sub-PRs 1 to 6 and the later lessons 9 to 14; on with no pref since
+Delivery 6) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
-runner and the state the page reads), `setup/`, `start/`, `about/about.html`, `jar.mn`,
+runner and the state the page reads), `ui/side-panel.mts`, `setup/`, `start/`, `about/about.html`, `jar.mn`,
 `src/browser/branding/vimma/pref/firefox-branding.js`; `docs/guide.md`, `docs/bindings.md`,
 `docs/security/06-chrome-ui-rendering.md`, `ARCHITECTURE.md` · Upstream patches: none · ADR: none
 
@@ -25,7 +25,8 @@ build is marked **not run**.
 `:tutor` opens a local page that teaches Vimma's keys by having the user press them: eight short
 lessons, about ten minutes, in two halves that follow the guide's two layers. The first half is
 the Vim-style keys that act on the page, the second the tmux-style keys that act on the window
-after the prefix. The page shows the keys in force, so a remapped key, prefix or leader shows as
+after the prefix. Six later lessons follow on the same page: three for every day (find, copy, the
+side panel and bookmarks) and three to read (decisions 21, 26 and 29). The page shows the keys in force, so a remapped key, prefix or leader shows as
 the user bound it, and a lesson is ticked when its result is there, whichever key produced it.
 The tutorial is offered and never starts by itself.
 
@@ -58,8 +59,8 @@ behaviour holds in every profile and behaviour 7 no longer applies.)
 
 1. **`:tutor`.** The command opens the page `about:vimma-tutor` in a tab of the current
    workspace, or selects that tab when it is already open, and scrolls to the lesson after the
-   highest finished one (lesson 1 when none is finished, the contents list past lesson 8;
-   decision 13).
+   highest finished one (lesson 1 when none is finished, the contents list past the last lesson
+   that can be finished; decisions 13 and 29).
    `:tutor N` opens lesson N; a number that names no lesson is an error on the command line that
    names the range. `:tutorial` is the same command.
 2. **The action.** `tutor` is an action with no default key. The key list and
@@ -68,8 +69,8 @@ behaviour holds in every profile and behaviour 7 no longer applies.)
    link of behaviour 6. No start of Vimma, no end of the setup and no update opens it or shows
    anything that has to be dismissed.
 4. **The setup page.** The setup's welcome screen and its last stop screen ("The setup is
-   done") each carry one line that names `:tutor` and says that it teaches the keys in about
-   ten minutes. The setup **must not** open the tutorial.
+   done") each carry one line that names `:tutor` and says that it teaches the first steps in
+   about ten minutes, the time of the first eight lessons. The setup **must not** open the tutorial.
 5. **The start page.** The start page's hint line has one more item, `:tutor` first steps, until
    the tutorial has been opened once in the profile. After that the item is not shown.
 6. **`about:vimma`.** The page links to `about:vimma-tutor` beside its link to the setup.
@@ -80,9 +81,11 @@ behaviour holds in every profile and behaviour 7 no longer applies.)
 
 8. **One page, a section per lesson.** The page starts with a contents list in two halves
    ("On the page: Vim-style keys", "In the window: tmux-style keys") that links to every lesson
-   and shows which are done. Each lesson has a goal in one sentence, its keys, a practice area
-   and its checks. After lesson 4 one line says that the reader can now read and follow pages,
-   and that the second half is the window. After lesson 8 one line says that the rest is there
+   and shows which are done; the later lessons follow in parts of their own (decisions 26 and
+   29).
+   Each lesson has a goal in one sentence, its keys, a practice area and its checks. After
+   lesson 4 one line says that the reader can now read and follow pages, and that the second
+   half is the window. After lesson 8 one line says that the rest is there
    when wanted and links to the guide.
 9. **An ordinary page to the dispatcher.** The page takes no keys of its own: `j` scrolls it,
    `f` labels its links and the key that closes a tab closes it, because they do so on every
@@ -196,10 +199,46 @@ the checks observe (behaviour 11).
     copy (`yy`; `F` then `y`; `v`, motions, `y`), and the side panel and bookmarks (`ctrl+b b`,
     `ctrl+b a`, `ctrl+b shift+b`). The copy lesson's check is the copied text pasted into a
     practice field, so the page never reads the clipboard. Bookmarking is described, not
-    practised, so that the tutorial leaves no bookmark behind.
+    practised, so that the tutorial leaves no bookmark behind. Lessons 9 to 11 are built as
+    follows (decisions 27 and 28):
+
+    | #   | Lesson                       | Keys taught (action)                                                                                                                                                                                                                                                      | Done when                                                                                                         |
+    | --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+    | 9   | Find                         | `/` (`find_forward`), `enter`, `n` (`find_next`), `N` (`find_previous`), `esc`; names `?` (`find_backward`) and `ctrl+b f g` (`live_grep`)                                                                                                                                | The practice word was selected, the selection went to another match and came back, and then nothing was selected. |
+    | 10  | Copy                         | `yy` (`yank_url`); `F` (`focus_element`) then `y` (`element_yank`); `v` (`copy_mode`), `j` and `0` (`caret_down`, `caret_line_start`), `iw` (`select_inner_word`), `y` (`yank_selection`); `f` and a label (`follow_link`) into the practice field, `esc` (`normal_mode`) | The practice field holds the page's address, the practice paragraph and the practice word, in any order.          |
+    | 11  | The side panel and bookmarks | `ctrl+b b` (`toggle_sidebar`), `j` `k` (`panel_down`, `panel_up`), `enter` (`panel_open`), `esc` (`panel_close`); `ctrl+b shift+b` (`toggle_bookmarks`); names `l` and `h` (`bookmarks_expand`, `bookmarks_collapse`) and `ctrl+b a` (`add_bookmark`)                     | The side panel was open and then closed, and the bookmarks panel was open and then closed, in either order.       |
+
+    Lesson 9's practice word, `marmot`, stands in three lines with a view's room between them, so
+    that `n` visibly moves the page; the word in the lesson's own text is a match too, as the
+    find takes it. Lesson 10 has a practice paragraph, a line that starts with the word `lantern`,
+    so that `0` and `iw` take it, and a field to paste into, and says in one line that the page never reads the clipboard and in another
+    that after a find `v` starts copy mode on the match, so `y` copies it.
+
+    Lesson 11 has no practice area: the panels open beside the page. Its notes say that
+    `ctrl+b a` bookmarks the page from anywhere and that the lesson asks for no bookmark, that
+    `l` in the bookmarks panel opens a folder, or a bookmark in the same tab, and `h` closes the
+    folder, and that one of the two panels shows at a time, that prefix keys and `:` commands
+    work while one is open, and that a click into the page closes it.
+
 28. **Reading (lessons 12 to 14).** Your keys (`:config`, a `[keys]` example, `:source`), colours
     (`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
-    agents in two lines, the guide). They have no checks.
+    agents in two lines, the guide). They have no checks. Lessons 12 to 14 are built as follows
+    (decision 29):
+
+    | #   | Lesson     | Keys and commands named (action)                                                                                                                                                    | Done when                |
+    | --- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+    | 12  | Your keys  | `:config` (`edit_config`), `ctrl+b ?` (`show_keybinds`), `:source` (`reload_config`); a `[keys]` example                                                                            | Never: a lesson to read. |
+    | 13  | Colours    | `:theme` (`theme_appearance`), `:theme dark`, `:theme light`, `:theme system`; `[theme] appearance`                                                                                 | Never: a lesson to read. |
+    | 14  | Where next | `:setup` (`setup`), `:whatsnew` (`whats_new`), `:update` (`check_updates`), `gl` (`login_fill`), `ctrl+b d` (`downloads_picker`), `:mcp` (`mcp_command`), `ctrl+b i` (`agent_chat`) | Never: a lesson to read. |
+
+    They are listed under "To read: your keys, colours and where next", after the first day's
+    part. Each says in one line that it has nothing to tick, and its notes are its text. Lesson
+    12 shows its `[keys]` example as a block of text, the prefix moved to `ctrl+a` and a second
+    key for the side panel, as the guide's "Every key is yours" writes them, and says that the
+    page never changes the file. Lesson 13 says that `:theme system` follows the system again
+    and that the page changes no colour. Lesson 14 gives agents the two lines of decision 14
+    and links to the guide, the page's one address out of the browser (behaviour 17). A command
+    a reader has bound to a key shows as that key (behaviour 10).
 
 ## Research
 
@@ -479,6 +518,66 @@ the checks observe (behaviour 11).
     made from another tab while the page was open, must never be named; the name stays on the
     page, set as text, and `state.tutor` carries only step ids.
 
+26. **The later lessons are a third part of the contents list.** Lessons 9 and 10 are listed
+    under "Every day: find and copy", after the two halves, because they are neither the first
+    sitting's Vim half nor its tmux half, and a reader who finished the first version sees at a
+    glance what is new. Lesson 11 adds its subject to the part's title. Rejected: listing them in
+    the first half, because its numbering would break and the halves are the first version's
+    ten minutes; a page of their own, because `:tutor` already opens the lesson after the last
+    finished one, so the new lessons are found where the reader left off.
+27. **Lessons 9 and 10 check what the page itself holds.** Lesson 9 reads the page's own
+    selection, since a find selects its match on the page and `esc` takes the selection away,
+    and passes on only which occurrence of the practice word, counted from the page's top, the
+    selection is exactly on, or that it is on something else or on nothing; so `n` and `N` are
+    told from one match staying selected, and a remapped key or a find typed some other way
+    passes too. Lesson 10 ticks on what the reader pastes into its practice field: the page's
+    address, the practice paragraph and the word, each wherever the field holds it, so that the
+    page never reads the clipboard (behaviour 27). The paste key is not named, because it is the
+    system's own, which every reader knows, and naming it would make the macOS text differ from
+    Linux's (decision 15). The field is reached with `f` and its label, not `gi`, because `gi`
+    focuses the first field in the page's order, lesson 3's, and would scroll the reader away.
+    Rejected: reading the find's state from the host (the status bar's match count), because a
+    count says nothing about which match is selected and the page's selection is already its
+    own; a check on the clipboard, because the page must not read it.
+
+28. **Lesson 11 opens and closes both panels and reads two flags.** The lesson's steps open
+    the side panel and close it, then the bookmarks panel and close it, and tick on whether each
+    is open, read from the host as two flags (`VimmaHost.panels`), never as its rows, because the
+    rows hold the reader's tab titles, addresses and bookmarks, which the check has no need of;
+    the key list is read the same way (decision 24). A panel counts as closed once it was seen
+    open and then not, whichever way it closed: its own key, `esc`, `enter` on a row, the other
+    panel taking its place or a click into the page, so a remapped key and the mouse pass too
+    (behaviour 11). The step that closes the side panel teaches `j`, `k` and `enter` by asking
+    for the highlight to be brought back to the tutorial's row, and the move itself is not
+    checked, because a workspace with only the tutorial's tab has no row to move to, and reading
+    the highlight would bring the rows' text in. `ctrl+b a` and the bookmarks panel's `l` are
+    named in notes and asked for by no step, because a bookmark saved is the reader's to delete
+    (behaviour 12) and `l` on a bookmark leaves the tutorial. The third part of the contents list
+    becomes "Every day: find, copy, the side panel and bookmarks" (decision 26). A red test in
+    this lesson showed that a click into a page loaded in the parent process, as the tutorial
+    is, left either panel open, because the chrome window sees that click on the page's own node
+    and not on its `<browser>`; the panels now close on it as on any page, so the note holds on
+    the tutorial itself. Rejected: saving a bookmark in the lesson and deleting it in the panel
+    with `d`, because a reader who stops between the two keeps it, against behaviour 12; a check
+    on the highlighted row, for the reasons above.
+
+29. **Lessons 12 to 14 are read, never ticked, and change nothing.** A reading lesson has no
+    steps and no check, so it is never finished: `vimma.tutor.done` and `state.tutor.done` hold
+    only lessons with steps, and its heading and its contents entry carry no done mark. `:tutor`
+    opens the lesson after the highest finished one and the contents list past lesson 11, the
+    last that can be finished, because a reader who finished every practice lesson would
+    otherwise be sent to lesson 12 at every `:tutor`, and the contents list shows the lessons to
+    read beside the ticks. The lessons describe `config.toml` and `:theme` and ask for no change:
+    the page writes no `config.toml` and sets no theme (behaviour 12), and a reader who edits the
+    file or runs `:theme` does so by their own command, with the way back named beside it
+    (`:theme system`). No window state is read for them, so the host module's reads stay those
+    of decisions 24 and 28. Rejected: finishing a reading lesson once its end is in view, because
+    lesson 1's `G` scrolls past every lesson and would finish lesson 14 before lesson 2; ticking
+    it when `:tutor` opens it, because the tick would then say nothing about what was read; a
+    check that the reader changed a key or the theme, because the lesson would ask for a change
+    the tutorial must not leave behind, and reading the reader's file is the kind of read
+    decision 24 keeps out.
+
 ## Security and privacy
 
 - **A privileged page that cannot be reached from the web.** The registration is
@@ -492,8 +591,12 @@ the checks observe (behaviour 11).
   `config.toml`. No `config.toml` write, no install, no bookmark, and the page neither reads nor writes
   the clipboard.
 - **No key listener.** The page adds no key event listener (behaviour 9), so it does not see
-  what the user types outside its own practice field, and the practice field's text is not
-  stored.
+  what the user types outside its own practice fields, and the practice fields' text is not
+  stored. Lesson 10's field holds what the reader pasted, read for its check only. Of the page's
+  own selection, lesson 9 keeps only which occurrence of its practice word it is on (decision
+  27). Of the side panel and the bookmarks panel, lesson 11 reads only whether each is open
+  (decision 28). Lessons 12 to 14 read nothing, and the page writes no `config.toml` and sets
+  no theme (decision 29).
 - **Two prefs.** `vimma.tutor.done` and `vimma.tutor.opened` hold lesson numbers and a boolean.
   They leave the machine only as any pref does, and are not touched in a private window.
 - **No request.** Text and images are in the build; the policy allows `chrome:` sources only.
@@ -531,14 +634,27 @@ Written first and seen to fail.
   with one pane and no practice tab, in a workspace with other tabs on each side of the
   tutorial, and never sends `ctrl+b x` with one pane; lesson 8 ends with the workspaces the
   window had before, and the page names for deletion only the workspace made in the lesson.
+- **Mochitest (`browser_vimma_tutor_find_copy.ts`):** lesson 9 by `/`, `enter`, `n`, `N` and
+  `esc` ticks its steps, and a find of another word ticks nothing; lesson 10 by `yy`, `F` and
+  `y`, and a find, `v` and `y`, each pasted into the field, ticks its steps, and part of the
+  paragraph typed by hand ticks nothing.
+- **Mochitest (`browser_vimma_tutor_panels.ts`):** lesson 11 by `ctrl+b b`, `k`, `j`, `enter`,
+  `ctrl+b shift+b` and `esc` ticks its steps and leaves no bookmark; the bookmarks panel opened
+  in the side panel's place and a click into the page tick too; a remapped `toggle_sidebar` shows
+  and ticks. `browser_vimma_side_panel.ts` checks that a click into a page of the parent process
+  closes the panel.
+- **Mochitest (`browser_vimma_tutor_reading.ts`):** lessons 12 to 14 open by `:tutor N`, list
+  under their own part, have no step and tick nothing, and leave the progress and the theme pref
+  as they were; past lesson 11, `:tutor` shows the contents list; a command bound to a key shows
+  as that key, and `config.toml` is unchanged; every link out goes to the guide.
 - **Mochitest (`browser_vimma_start_page.js`, `browser_vimma_setup*.js`):** the start page item
   shows until the tutorial was opened and not after; the setup's welcome and last stop screens name `:tutor` and neither opens it.
-- **e2e (`tests/e2e/scenarios/tutor.json` and `tutor-omarchy.json`):** one scenario walks the
-  eight lessons by keys, waiting on `state.tutor`, with baselines in the built-in palette and
+- **e2e (`tests/e2e/scenarios/issue-2436-tutor.json` and `issue-2436-tutor-omarchy.json`):** one
+  scenario walks lessons 1 to 11, the lessons with steps, by keys, waiting on `state.tutor`, with baselines in the built-in palette and
   in Omarchy: the contents list, a lesson with ticks, the split with the tutorial in its left
   pane, and the finished contents list.
 - **`tools/test/feature-prefs.test.ts`** already fails if the pref's default is not `false`.
-- **Manual:** one pass of the eight lessons on macOS before Delivery 6, and one with a screen
+- **Manual:** one pass of the lessons on macOS before Delivery 6, and one with a screen
   reader (Orca).
 
 ## Docs and changelog
@@ -617,11 +733,15 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    and follows `vimma.tutor.opened` while the page is open. The e2e harness's profile sets
    `vimma.tutor.opened`, so the item shows only in the scenarios that turn it back off and no
    other baseline changes. The two lines of behaviour 8, between the halves and after lesson 8,
-   are drawn with the lessons; the second links to `docs/guide.md` on GitHub, the guide this
-   spec names, in the same tab, so `H` comes back.
+   are drawn with the lessons; the second names the lessons below it, which were finished before
+   this sub-PR, and links to `docs/guide.md` on GitHub, the guide this spec names, as lesson 14
+   does, in the same tab, so `H` comes back. The setup's lines say the first steps take about ten minutes,
+   because the first eight lessons do and the fourteen take longer.
 
 After the first version, each as one finished pull request: lessons 9 and 10, lesson 11, then
-lessons 12 to 14 (decision 21).
+lessons 12 to 14 (decision 21). Lessons 9 and 10 were finished before Delivery 6 and are shown with
+the rest of the page while `vimma.feature.tutor` is on; they add no pref of their own. Lesson 11
+and lessons 12 to 14 were finished the same way.
 
 ## Open questions
 
