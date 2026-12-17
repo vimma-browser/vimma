@@ -102,9 +102,12 @@ async function filesIn() {
 /**
  * A throwaway config folder with `apis` as files of apis/, in force for `task` with the feature
  * and MCP on and the agent download folder set; emptied afterwards.
- * @param {string} apis @param {() => Promise<void>} task
  */
-async function withApis(apis, task, { downloadDir = quarantine } = {}) {
+async function withApis(
+  apis: string,
+  task: () => Promise<void>,
+  { downloadDir = quarantine } = {},
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-save-pages");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, apis);
@@ -151,12 +154,12 @@ async function withApis(apis, task, { downloadDir = quarantine } = {}) {
 /** How many operation requests the fixture got. */
 async function served() {
   const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
 /** An agent connection after its hello. */
 async function agentClient() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
@@ -165,27 +168,23 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/** @param {AskedQuestion} q */
-const lineText = (q) =>
+const lineText = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
-    .parts.map((/** @type {{ text: string }} */ p) => p.text)
+    .parts.map((p: { text: string }) => p.text)
     .join("");
 
-/**
- * Sends a read of the fixture's `case` with `save_as`; the caller answers its questions.
- * @param {Client} c @param {string} kind @param {string} [name] @param {string} [status]
- */
-function savePages(c, kind, name = "pets.csv", status = "") {
+/** Sends a read of the fixture's `case` with `save_as`; the caller answers its questions. */
+function savePages(c: Client, kind: string, name: string = "pets.csv", status: string = "") {
   return c.request("agent-api-call", {
     service: "petstore",
     operation: "listPets",
@@ -196,14 +195,14 @@ function savePages(c, kind, name = "pets.csv", status = "") {
 }
 
 /** The pets of pages `from` to `to` as the CSV file holds them. */
-const petsCsv = (/** @type {number} */ to) =>
+const petsCsv = (to: number) =>
   '"id","name"\r\n' +
   Array.from({ length: 2 * to }, (_, i) => `${i + 1},"pet ${i + 1}"\r\n`).join("");
 
 /** The fixture's counts. */
 async function seen() {
   const r = await fetch(`${SERVICE}?seen`, { cache: "no-store" });
-  return /** @type {{ elsewhere: number, authorization: string }} */ (await r.json());
+  return (await r.json()) as { elsewhere: number; authorization: string };
 }
 
 add_task(async function the_next_pages_under_base_are_saved_as_one_file_after_one_question() {
@@ -244,7 +243,7 @@ add_task(async function the_next_pages_under_base_are_saved_as_one_file_after_on
     Assert.equal((await c.response(j)).result?.status, 200);
     const items = JSON.parse(await IOUtils.readUTF8(PathUtils.join(quarantine, "pets.json")));
     Assert.deepEqual(
-      items.map((/** @type {{ id: number }} */ p) => p.id),
+      items.map((p: { id: number }) => p.id),
       [1, 2, 3, 4, 5, 6],
     );
     c.close();
@@ -323,7 +322,7 @@ add_task(async function a_page_that_fails_saves_nothing_and_asks_nothing() {
 
 add_task(async function each_page_carries_the_token_and_is_scrubbed_of_it() {
   await withApis(TOKEN_ENTRY, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("petstore"));
+    const s = ApiHost.service("petstore") as { origin: string };
     const said = await ApiHost.storeToken("petstore", TOKEN, s.origin);
     Assert.ok(!said.error, said.text);
     const c = await agentClient();
@@ -352,10 +351,9 @@ add_task(async function each_page_counts_against_the_rates_and_the_back_off() {
     await grant(c);
     // Behaviour 47: the service takes 30 reads in 10 s from every agent; 25 from another leave
     // room for the first page and four more, so the sixth page is refused by the rate.
-    const service =
-      /** @type {import("../../src/browser/base/content/vimma/core/apis-file.mjs").ApiService} */ (
-        ApiHost.service("petstore")
-      );
+    const service = ApiHost.service(
+      "petstore",
+    ) as import("../../src/browser/base/content/vimma/core/apis-file.mjs").ApiService;
     for (let i = 0; i < 25; i++) ApiHost.rates.take("read", "another", service, Date.now(), 120);
     const busy = await c.response(savePages(c, "pages30"));
     Assert.equal(busy.error?.reason, "busy", `over the rate: ${busy.error?.message}`);
@@ -408,7 +406,7 @@ add_task(async function a_failed_page_is_the_last_reply_of_the_run_of_failures()
 // so the old token is not sent on to the next pages.
 add_task(async function a_token_changed_while_following_ends_it() {
   await withApis(TOKEN_ENTRY, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("petstore"));
+    const s = ApiHost.service("petstore") as { origin: string };
     Assert.ok(!(await ApiHost.storeToken("petstore", TOKEN, s.origin)).error);
     const c = await agentClient();
     const id = savePages(c, "pagesslow");

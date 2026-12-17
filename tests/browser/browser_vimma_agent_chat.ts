@@ -72,10 +72,8 @@ const ARMING = "security.dialog_enable_delay";
  * `[agent]` as config.toml resolves it with only `over` set: AGENT_DEFAULTS' budgets, no default
  * provider, local_only off and no keep_days or keep_results (the product reads each of these
  * with `??`, so a config that leaves them out works the same).
- * @param {Partial<AgentConfig>} over
- * @returns {AgentConfig}
  */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -88,23 +86,21 @@ const agentConfig = (over) => ({
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 /** Whether the element with `id` is there and shown. */
-const shown = (/** @type {string} */ id) => {
+const shown = (id: string) => {
   const el = $(id);
   return !!el && !el.hidden;
 };
 /** The chat window, once it has been made. */
 const box = () => found($("vimma-agent-chat"));
 const isOpen = () => shown("vimma-agent-chat");
-const input = () => /** @type {HTMLTextAreaElement} */ ($("vimma-agent-chat-input"));
+const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 /** The prompt slot, once the window has been made. */
 const slot = () => found($("vimma-agent-chat-slot"));
 const slotOpen = () => shown("vimma-agent-chat-slot");
@@ -113,7 +109,7 @@ const header = () =>
 /** The transcript, once the window has been made. */
 const log = () => found($("vimma-agent-chat-log"));
 const logText = () => $("vimma-agent-chat-log")?.textContent ?? "";
-const statusText = (/** @type {string} */ id) =>
+const statusText = (id: string) =>
   $("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)?.textContent ?? "";
 /** The window's state: VimmaHost has started this window. */
 const hostState = () => found(VimmaHost._state(window));
@@ -138,7 +134,7 @@ async function openChat() {
 }
 
 /** Types `text` into the input and sends it with `key` (Enter, or ctrl+Enter with `ask`). */
-function send(/** @type {string} */ text, { ask = false } = {}) {
+function send(text: string, { ask = false } = {}) {
   EventUtils.sendString(text);
   EventUtils.synthesizeKey("KEY_Enter", ask ? { ctrlKey: true } : {});
 }
@@ -156,10 +152,9 @@ async function finished() {
 }
 
 /** The open conversation's id. */
-const openId = () => /** @type {number} */ (hostState().agentChat.conversation);
+const openId = () => hostState().agentChat.conversation as number;
 
-/** @type {AgentConfig | null} */
-let savedConfig = null;
+let savedConfig: AgentConfig | null = null;
 
 async function tidy() {
   const chat = hostState().agentChat;
@@ -175,15 +170,14 @@ async function tidy() {
   for (const release of held.values()) release();
   held.clear();
   // Every window of these tests has its workspaces, main among them.
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
   requests.length = 0;
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
@@ -362,7 +356,7 @@ addTidyTask(async function test_state_reports_the_window_and_the_notice_as_drawn
     Assert.ok(v.valid, `the state follows the protocol: ${v.errors.join("; ")}`);
     return result;
   };
-  const drawn = (/** @type {string} */ cls) => log().querySelectorAll(`:scope > .${cls}`).length;
+  const drawn = (cls: string) => log().querySelectorAll(`:scope > .${cls}`).length;
   await openPage();
   Assert.strictEqual(state().chat, null, "no chat window: chat is null");
 
@@ -544,8 +538,7 @@ addTidyTask(async function test_reply_markdown_drawn_from_text_and_fixed_element
   const entry = found(
     log().querySelector(".vimma-agent-chat-md")?.closest(".vimma-agent-chat-entry"),
   );
-  const cellsOf = (/** @type {string} */ sel) =>
-    [...entry.querySelectorAll(sel)].map((c) => c.textContent);
+  const cellsOf = (sel: string) => [...entry.querySelectorAll(sel)].map((c) => c.textContent);
   Assert.deepEqual(cellsOf("th"), ["Field", "Value"], "the table's header");
   Assert.deepEqual(cellsOf("td"), ["id", "101", "title", "Hello there"], "and its cells");
   Assert.equal(entry.querySelector("td code")?.textContent, "id", "with its code");
@@ -652,7 +645,7 @@ addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
   for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
   chat.render();
   await waitUntil(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
-  const inView = (/** @type {number} */ i) => {
+  const inView = (i: number) => {
     const entry = log().querySelectorAll(".vimma-agent-chat-entry")[i];
     if (!entry) return false;
     const r = entry.getBoundingClientRect();
@@ -866,8 +859,11 @@ addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conv
 });
 
 addTidyTask(async function test_external_provider_notice_before_first_task() {
-  /** @type {AgentProviderConfig} */
-  const external = { ...PROVIDER, name: "far", endpoint: "https://example.com/v1" };
+  const external: AgentProviderConfig = {
+    ...PROVIDER,
+    name: "far",
+    endpoint: "https://example.com/v1",
+  };
   McpHost.configureAgent(agentConfig({ default: "far", providers: [external] }));
   // A hosted provider asks for its key first; this one has one.
   await AgentKeys.set("far", "sk-test-far", external.endpoint);
@@ -897,7 +893,7 @@ addTidyTask(async function test_external_provider_notice_before_first_task() {
 const SECRET = "sk-test-SECRET-9f3a";
 
 /** The key field: masked, in the window, never the transcript. */
-const keyField = () => /** @type {HTMLInputElement} */ ($("vimma-agent-chat-key"));
+const keyField = () => $("vimma-agent-chat-key") as HTMLInputElement;
 const keyOpen = () => !!keyField() && !found(keyField().parentElement).hidden;
 
 /** Nothing Vimma shows or keeps outside login storage holds the key (Behaviour 3, M40). */
@@ -979,13 +975,12 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
   const path = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(path, "schema = 2\n");
   await SpecialPowers.pushPrefEnv({ set: [["vimma.config.path", path]] });
-  const rename = () => /** @type {HTMLInputElement} */ ($("vimma-rename-input"));
+  const rename = () => $("vimma-rename-input") as HTMLInputElement;
   /**
    * add: Anthropic from the picker, with `model` in place of the suggested one when given, up
    * to the price question.
-   * @param {string} [model]
    */
-  const addAnthropic = async (model) => {
+  const addAnthropic = async (model?: string) => {
     if (isOpen()) {
       // The window, back in its transcript after the first flow: Esc, then m.
       EventUtils.synthesizeKey("KEY_Escape");
@@ -1083,8 +1078,7 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
 });
 
 addTidyTask(async function test_hosted_anthropic_provider_asks_for_its_key_before_the_task() {
-  /** @type {AgentProviderConfig} */
-  const anthropic = {
+  const anthropic: AgentProviderConfig = {
     name: "mock-anthropic",
     kind: "anthropic",
     endpoint: `http://127.0.0.1:${PORT}/anthropic`,
@@ -1139,8 +1133,7 @@ addTidyTask(async function test_hosted_anthropic_provider_asks_for_its_key_befor
 });
 
 addTidyTask(async function test_a_key_typed_and_left_is_dropped_and_no_task_goes_keyless() {
-  /** @type {AgentProviderConfig} */
-  const anthropic = {
+  const anthropic: AgentProviderConfig = {
     name: "mock-anthropic",
     kind: "anthropic",
     endpoint: `http://127.0.0.1:${PORT}/anthropic`,
@@ -1167,8 +1160,7 @@ addTidyTask(async function test_a_key_typed_and_left_is_dropped_and_no_task_goes
 });
 
 addTidyTask(async function test_an_entered_key_is_never_shown_again_nor_copied_out() {
-  /** @type {AgentProviderConfig} */
-  const anthropic = {
+  const anthropic: AgentProviderConfig = {
     name: "mock-anthropic",
     kind: "anthropic",
     endpoint: `http://127.0.0.1:${PORT}/anthropic`,
@@ -1186,11 +1178,9 @@ addTidyTask(async function test_an_entered_key_is_never_shown_again_nor_copied_o
     // Chrome documents always get the password field's eye button (TextControlElement::
     // CreateButton); the key field must not draw it.
     // Its children are elements and text; only an element has a localName.
-    const eye = /** @type {Element | undefined} */ (
-      InspectorUtils.getChildrenForNode(field, true, false).find(
-        (n) => "localName" in n && n.localName === "button",
-      )
-    );
+    const eye = InspectorUtils.getChildrenForNode(field, true, false).find(
+      (n) => "localName" in n && n.localName === "button",
+    ) as Element | undefined;
     Assert.ok(!eye?.checkVisibility(), "no reveal button");
     field.revealPassword = true;
     Assert.ok(!field.revealPassword, "nothing reveals the key, the context menu's item included");
@@ -1200,7 +1190,7 @@ addTidyTask(async function test_an_entered_key_is_never_shown_again_nor_copied_o
     field.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     document.removeEventListener("popupshowing", counted);
     // The text box context menu: a <menupopup> (editMenuOverlay.js).
-    /** @type {XULPopupElement | null} */ ($("textbox-contextmenu"))?.hidePopup();
+    ($("textbox-contextmenu") as XULPopupElement | null)?.hidePopup();
     Assert.equal(menus, 0, "no context menu over the field");
     SpecialPowers.clipboardCopyString("unchanged");
     field.focus();
@@ -1281,11 +1271,11 @@ addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_que
 // sent again; the wait shows as a step line, which leaves when the turn is answered, and stopping
 // the task during the wait ends it at once.
 /** The `Retry-After` of each 429 still to send, first first; then the provider answers. */
-const limitedQueue = /** @type {string[]} */ ([]);
+const limitedQueue = [] as string[];
 let limitedRequests = 0;
 server.registerPathHandler(
   "/limited/v1/chat/completions",
-  (/** @type {nsIHttpRequest} */ req, /** @type {nsIHttpResponse} */ res) => {
+  (req: nsIHttpRequest, res: nsIHttpResponse) => {
     limitedRequests++;
     const retryAfter = limitedQueue.shift();
     if (retryAfter !== undefined) {
@@ -1421,16 +1411,15 @@ addTidyTask(async function test_ctrl_j_k_n_p_move_in_the_models_and_the_conversa
   const chat = hostState().agentChat;
   const rows = () => [...log().querySelectorAll(".vimma-agent-chat-row")];
   const selected = () => rows().findIndex((r) => r.getAttribute("aria-selected") === "true");
-  /** @param {string} letter @param {number} want @param {string} msg */
-  const press = (letter, want, msg) => {
+  const press = (letter: string, want: number, msg: string) => {
     EventUtils.synthesizeKey(letter, { ctrlKey: true });
     Assert.equal(selected(), want, msg);
     Assert.ok(chat.focused, `${msg}, and the window keeps the key`);
   };
-  for (const [key, view] of /** @type {const} */ ([
+  for (const [key, view] of [
     ["c", "list"],
     ["m", "models"],
-  ])) {
+  ] as const) {
     EventUtils.synthesizeKey("KEY_Escape");
     EventUtils.synthesizeKey(key);
     await waitUntil(() => chat.view === view && rows().length >= 3, `${key} opens the ${view}`);
@@ -1569,9 +1558,10 @@ addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() 
   await waitUntil(() => hints() === 2, "the hints show");
   // The transcript changes under them, as a clear from the keymap would.
   // The window's view of it is read-only; the test changes it as the conversation would.
-  const transcript = /** @type {{ entries: { kind: string, text: string }[], version: number }} */ (
-    /** @type {unknown} */ (AgentChat.transcript(openId()))
-  );
+  const transcript = AgentChat.transcript(openId()) as unknown as {
+    entries: { kind: string; text: string }[];
+    version: number;
+  };
   const at = transcript.entries.findLastIndex((e) => e.kind === "agent");
   transcript.entries.splice(at, 1, {
     kind: "agent",

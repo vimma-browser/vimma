@@ -254,7 +254,7 @@ payment steps, `vimma_show` and the downloads that always ask still ask under it
 client cannot pass as a conversation: `mcpClientName` adds ` (mcp)` to any client name that
 starts with `built-in`, or as an agent CLI conversation's label does (`claude-code · …`)
 (M38). Test: `test_enter_grants_and_the_transcript_shows_each_step` in
-[browser_vimma_agent_chat.js](../../tests/browser/browser_vimma_agent_chat.js).
+[browser_vimma_agent_chat.ts](../../tests/browser/browser_vimma_agent_chat.ts).
 
 An agent CLI that the built-in agent runs ([builtin-agent-cli](../specs/builtin-agent-cli.md))
 comes back in through steps 1 to 3 with a one-time ticket instead of the token:

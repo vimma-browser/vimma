@@ -76,18 +76,17 @@ add_setup(async () => {
   });
 });
 
-const fieldBox = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
-const dateLine = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token-date-row"));
+const fieldBox = () => document.getElementById("vimma-api-token") as HTMLElement | null;
+const dateLine = () => document.getElementById("vimma-api-token-date-row") as HTMLElement | null;
 
 /**
  * A throwaway config folder with `files` (name → text) in apis/, in force for `task` with the
  * feature on; every try, token and cached index ends before and after, as at a restart.
- * @param {Record<string, string>} files
- * @param {(paths: { folder: string }) => Promise<void>} task
  */
-async function withApis(files, task) {
+async function withApis(
+  files: Record<string, string>,
+  task: (paths: { folder: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-commands");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, "");
@@ -121,11 +120,11 @@ async function withApis(files, task) {
   }
 }
 
-/** An agent connection after its hello, with MCP on. @param {string} [name] */
-async function agentClient(name = "commands-agent") {
+/** An agent connection after its hello, with MCP on. */
+async function agentClient(name: string = "commands-agent") {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -134,25 +133,24 @@ async function agentClient(name = "commands-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/** The text of `pets.toml` in `folder`. @param {string} folder */
-const petsFile = (folder) => IOUtils.readUTF8(PathUtils.join(folder, "pets.toml"));
+/** The text of `pets.toml` in `folder`. */
+const petsFile = (folder: string) => IOUtils.readUTF8(PathUtils.join(folder, "pets.toml"));
 
 /**
  * Types `token` in the open field, skips its date, and waits for the notice that says what
  * happened.
- * @param {string} token @param {string} said
  */
-async function typeToken(token, said) {
+async function typeToken(token: string, said: string) {
   await waitUntil(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
   EventUtils.sendString(token);
   EventUtils.synthesizeKey("KEY_Enter");
@@ -161,11 +159,8 @@ async function typeToken(token, said) {
   await waitUntil(() => shownNoticeText().includes(said), said);
 }
 
-/**
- * `:api add` of the fixture's description, answered `key`, with its question's text.
- * @param {string} key @param {string} [name]
- */
-async function apiAdd(key, name = "pets") {
+/** `:api add` of the fixture's description, answered `key`, with its question's text. */
+async function apiAdd(key: string, name: string = "pets") {
   await runCommandLine(`api add ${SPEC} ${name}`);
   await waitUntil(() => shownPromptText().includes(`add API "${name}"`), "it asks");
   const text = shownPromptText();
@@ -455,7 +450,7 @@ add_task(async function a_service_tried_from_a_proposal_still_refuses_the_token_
   await withApis({}, async () => {
     const c = await agentClient();
     const id = c.request("agent-api-propose", PROPOSAL);
-    const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    const asked = (await proposalQuestion(c, id)) as AskedQuestion;
     AgentGate.answer(asked.id, { kind: "once", choice: "try" });
     Assert.equal((await c.response(id)).result?.tried, "pets");
     await runCommandLine("api token pets");
@@ -518,7 +513,7 @@ add_task(async function api_add_shows_how_the_description_signs_in_and_keeps_it(
     // An agent's proposal of the same description is read-only and without a token.
     const c = await agentClient();
     const id = c.request("agent-api-propose", { ...PROPOSAL, name: "proposed" });
-    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    const q = (await proposalQuestion(c, id)) as AskedQuestion;
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });
     await c.response(id);
     const file = await IOUtils.readUTF8(PathUtils.join(folder, "proposed.toml"));
@@ -532,14 +527,12 @@ add_task(async function api_add_shows_how_the_description_signs_in_and_keeps_it(
 // sets, keeps or adds a service, and agent keys never reach the command line.
 add_task(async function no_agent_command_runs_confirm_set_or_keep() {
   Assert.ok(
-    AGENT_COMMANDS.every(
-      (/** @type {string} */ c) => !/confirm|keep|api-set|api-add|token/i.test(c),
-    ),
+    AGENT_COMMANDS.every((c: string) => !/confirm|keep|api-set|api-add|token/i.test(c)),
     "no agent command confirms, sets, keeps or adds",
   );
   await withApis({ "pets.toml": PROPOSED }, async ({ folder }) => {
     const c = await agentClient();
-    const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+    const agent = WorkspaceStore.agent as ContainedWorkspace;
     const tab = gBrowser.addTab(SPEC, {
       userContextId: agent.userContextId,
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),

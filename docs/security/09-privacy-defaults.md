@@ -136,19 +136,19 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   behaviour 56); a service's entry goes when its file leaves `apis/`.
   Not yet covered: a `spec` file path must name a local regular file, since a read that blocks
   (a FIFO swapped in, a hung network mount) holds IOUtils' queue past the 60 s limit.
-  [`without_service_files_nothing_is_in_force_or_downloaded`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`service_files_are_read_and_an_error_puts_only_its_own_out_of_force`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_local_spec_address_is_refused_before_any_request`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_description_on_a_name_of_a_local_address_is_not_downloaded`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`the_index_worker_converts_bytes_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_failed_refresh_keeps_the_index_and_marks_the_row`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
-  [`api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
-  [`a_broken_description_file_keeps_no_index_and_says_so`](../../tests/browser/browser_vimma_agent_apis_refresh.js),
-  [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.js)
+  [`without_service_files_nothing_is_in_force_or_downloaded`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`service_files_are_read_and_an_error_puts_only_its_own_out_of_force`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`refresh_downloads_converts_and_caches_the_index`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_description_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_local_spec_address_is_refused_before_any_request`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_description_on_a_name_of_a_local_address_is_not_downloaded`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`the_index_worker_converts_bytes_and_makes_no_request`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_failed_refresh_keeps_the_index_and_marks_the_row`](../../tests/browser/browser_vimma_agent_apis_refresh.ts),
+  [`api_refresh_without_a_name_refreshes_all_and_each_ends_in_a_notice`](../../tests/browser/browser_vimma_agent_apis_refresh.ts),
+  [`a_broken_description_file_keeps_no_index_and_says_so`](../../tests/browser/browser_vimma_agent_apis_refresh.ts),
+  [`a_removed_service_leaves_no_cached_index`](../../tests/browser/browser_vimma_agent_apis.ts)
 - P13. A recording ([recorded-apis](../specs/recorded-apis.md) behaviours 7 to 14, 33 and 50;
   23-recorded-apis.md) reads the requests and replies, bodies included, that pages of the agent
   containers (the agent workspace's own and each conversation's own, whoever started it) make

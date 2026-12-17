@@ -67,10 +67,8 @@ registerCleanupFunction(async () => {
 /**
  * A throwaway config folder with the services of `apis` as files of apis/, in force for `task`
  * with the feature on; every try ends before and after, as at a restart.
- * @param {string | null} apis
- * @param {(paths: { folder: string }) => Promise<void>} task
  */
-async function withApis(apis, task) {
+async function withApis(apis: string | null, task: (paths: { folder: string }) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-try");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   if (apis !== null) await writeApis(dir, apis);
@@ -103,17 +101,17 @@ async function withApis(apis, task) {
 /** How many times the proposed description was fetched. */
 async function descriptions() {
   const r = await fetch(`${SPEC}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
 /** How many requests reached the service's operations. */
 async function serviceCalls() {
   const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
-/** The names of the `.toml` files of the folder. @param {string} folder */
-async function tomlFiles(folder) {
+/** The names of the `.toml` files of the folder. */
+async function tomlFiles(folder: string) {
   const children = await IOUtils.getChildren(folder).catch(() => []);
   return children.map((p) => PathUtils.filename(p)).filter((n) => n.endsWith(".toml"));
 }
@@ -123,11 +121,11 @@ async function cacheFiles() {
   return IOUtils.getChildren(ApiHost.cacheDir).catch(() => []);
 }
 
-/** An agent connection after its hello, with MCP on. @param {string} [name] */
-async function agentClient(name = "try-agent") {
+/** An agent connection after its hello, with MCP on. */
+async function agentClient(name: string = "try-agent") {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -136,11 +134,11 @@ async function agentClient(name = "try-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
@@ -149,9 +147,12 @@ async function grant(c) {
 /**
  * Proposes `args` on `c` and answers its question `choice`, after a yes to the question an agent
  * without a grant is asked first (decision 31); the response.
- * @param {Client} c @param {"try" | "keep"} choice @param {Record<string, unknown>} [args]
  */
-async function propose(c, choice, args = PROPOSAL) {
+async function propose(
+  c: Client,
+  choice: "try" | "keep",
+  args: Record<string, unknown> = PROPOSAL,
+) {
   const id = c.request("agent-api-propose", args);
   const q = await proposalQuestion(c, id);
   Assert.ok(q, "the proposal is asked");
@@ -159,8 +160,8 @@ async function propose(c, choice, args = PROPOSAL) {
   return c.response(id);
 }
 
-/** The services `c` lists. @param {Client} c */
-async function listed(c) {
+/** The services `c` lists. */
+async function listed(c: Client) {
   const r = await c.call("agent-api-find", {});
   return r.result && "services" in r.result ? r.result.services : [];
 }
@@ -171,14 +172,13 @@ async function listed(c) {
  * from it before then are an earlier list's, and an Escape sent then reaches the page instead.
  */
 const listRows = () => {
-  const list = /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
+  const list = document.getElementById("vimma-api-list") as HTMLDialogElement | null;
   return list?.open
     ? [...list.querySelectorAll(".vimma-picker-row")].map((r) => r.textContent ?? "")
     : [];
 };
 
-/** @param {AskedQuestion} q */
-const textOf = (q) =>
+const textOf = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
     .parts.map((p) => p.text)
     .join("");
@@ -203,8 +203,7 @@ add_task(async function t_tries_the_service_for_the_proposing_agent_only_and_wri
       "t try until this agent quits · k keep · n no",
       "the hint names the try's lifetime (behaviour 55)",
     );
-    /** @type {Parameters<typeof AgentGate.answer>[1][]} */
-    const noAnswers = [
+    const noAnswers: Parameters<typeof AgentGate.answer>[1][] = [
       { kind: "once" },
       { kind: "grant", minutes: null },
       { kind: "grant", minutes: 5 },
@@ -375,9 +374,9 @@ add_task(async function api_keep_writes_the_tried_service_after_the_try_ended() 
     // A try that starts while another proposal of its name waits is never shadowed by a `k`.
     const e = await agentClient("e");
     const keepId = e.request("agent-api-propose", { ...PROPOSAL, name: "owls" });
-    const keepQ = /** @type {AskedQuestion} */ (await proposalQuestion(e, keepId));
+    const keepQ = (await proposalQuestion(e, keepId)) as AskedQuestion;
     const tryId = d.request("agent-api-propose", { ...PROPOSAL, name: "owls" });
-    const tryQ = /** @type {AskedQuestion} */ (await proposalQuestion(d, tryId, [keepQ.id]));
+    const tryQ = (await proposalQuestion(d, tryId, [keepQ.id])) as AskedQuestion;
     Assert.equal(AgentGate.waiting.length, 2, "both proposals wait");
     AgentGate.answer(tryQ.id, { kind: "once", choice: "try" });
     Assert.equal((await d.response(tryId)).result?.tried, "owls");

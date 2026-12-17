@@ -70,10 +70,11 @@ registerCleanupFunction(async () => {
 /**
  * A throwaway config folder, with the services of `apis` as files of apis/ when it is not null,
  * in force for `task` with the feature on. `pets`: the file a proposal of "pets" creates.
- * @param {{ apis: string | null, config?: string, mode?: number }} files
- * @param {(paths: { folder: string, pets: string }) => Promise<void>} task
  */
-async function withApis({ apis, config = "", mode }, task) {
+async function withApis(
+  { apis, config = "", mode }: { apis: string | null; config?: string; mode?: number },
+  task: (paths: { folder: string; pets: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-propose");
   const folder = apisFolder(dir);
   const paths = { folder, pets: PathUtils.join(folder, "pets.toml") };
@@ -106,31 +107,26 @@ async function withApis({ apis, config = "", mode }, task) {
 /** How many times the proposed description was fetched. */
 async function descriptions() {
   const r = await fetch(`${SPEC}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
-/** A file's text, or null when it does not exist. @param {string} path */
-const fileText = (path) => IOUtils.readUTF8(path).catch(() => null);
+/** A file's text, or null when it does not exist. */
+const fileText = (path: string) => IOUtils.readUTF8(path).catch(() => null);
 
-/**
- * The `.toml` files of the folder and their texts, by name.
- * @param {{ folder: string }} paths
- * @returns {Promise<Record<string, string>>}
- */
-async function folderTexts({ folder }) {
-  /** @type {Record<string, string>} */
-  const texts = {};
+/** The `.toml` files of the folder and their texts, by name. */
+async function folderTexts({ folder }: { folder: string }): Promise<Record<string, string>> {
+  const texts: Record<string, string> = {};
   for (const path of await IOUtils.getChildren(folder).catch(() => [])) {
     if (path.endsWith(".toml")) texts[PathUtils.filename(path)] = await IOUtils.readUTF8(path);
   }
   return texts;
 }
 
-/** An agent connection after its hello, with MCP on. @param {string} [name] */
-async function agentClient(name = "api-agent") {
+/** An agent connection after its hello, with MCP on. */
+async function agentClient(name: string = "api-agent") {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -139,20 +135,18 @@ async function agentClient(name = "api-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/** @param {AskedQuestion} q */
-const lineOf = (q) => questionLine(q, { grantMinutes: 0 });
-/** @param {AskedQuestion} q */
-const textOf = (q) =>
+const lineOf = (q: AskedQuestion) => questionLine(q, { grantMinutes: 0 });
+const textOf = (q: AskedQuestion) =>
   lineOf(q)
     .parts.map((p) => p.text)
     .join("");
@@ -160,10 +154,12 @@ const textOf = (q) =>
 /**
  * Proposes `args` on `c` and answers its question `answer`, after a yes to the question an agent
  * without a grant is asked first (decision 31); the response.
- * @param {Client} c @param {Record<string, unknown>} args
- * @param {Parameters<typeof AgentGate.answer>[1]} [answer]
  */
-async function propose(c, args, answer = { kind: "once", choice: "keep" }) {
+async function propose(
+  c: Client,
+  args: Record<string, unknown>,
+  answer: Parameters<typeof AgentGate.answer>[1] = { kind: "once", choice: "keep" },
+) {
   const id = c.request("agent-api-propose", args);
   const q = await proposalQuestion(c, id);
   if (q) AgentGate.answer(q.id, answer);
@@ -177,7 +173,7 @@ add_task(async function a_proposal_asks_with_t_k_and_n_and_a_no_writes_nothing()
     const id = c.request("agent-api-propose", PROPOSAL);
     // The description's site is new to the task, which asks once before the download
     // (docs/specs/agent-task-sites.md T5); proposalQuestion answers that yes.
-    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    const q = (await proposalQuestion(c, id)) as AskedQuestion;
     Assert.equal(q.tool, "vimma_api_propose", "asked under the grant");
     Assert.equal(
       textOf(q),
@@ -220,9 +216,9 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
     const c = await agentClient();
     await grant(c);
     // `a` or a count is no answer to a proposal: its write outlasts the connection, so only `k`
-    // adds it (`t` tries it, browser_vimma_agent_apis_try.js). The question still waits.
+    // adds it (`t` tries it, browser_vimma_agent_apis_try.ts). The question still waits.
     const id = c.request("agent-api-propose", PROPOSAL);
-    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    const q = (await proposalQuestion(c, id)) as AskedQuestion;
     Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: null }), null);
     Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 5 }), null);
     Assert.equal(AgentGate.waiting[0]?.id, q.id, "a and a count leave the question waiting");
@@ -257,7 +253,7 @@ add_task(async function the_yes_writes_a_private_read_only_entry_marked_proposed
     Assert.equal(AgentGate.waiting.length, 0, "and was not asked");
     Assert.equal(await descriptions(), 1, "the description was fetched once, then cached");
     const row = AgentGate.log.find(
-      (/** @type {GateLogRow} */ e) => e.tool === "vimma_api_propose" && e.outcome === "added",
+      (e: GateLogRow) => e.tool === "vimma_api_propose" && e.outcome === "added",
     );
     Assert.ok(row, ":mcp log has the proposal added");
     c.close();
@@ -291,7 +287,7 @@ add_task(async function a_proposal_never_changes_an_existing_entry() {
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     // A name taken while the question waits is not written over.
     const id = c.request("agent-api-propose", PROPOSAL);
-    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    const q = (await proposalQuestion(c, id)) as AskedQuestion;
     const mine = `spec = "mine.json"\nbase = "https://pets.example"\n`;
     await IOUtils.writeUTF8(paths.pets, mine);
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });

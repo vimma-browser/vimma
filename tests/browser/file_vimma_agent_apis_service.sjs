@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_apis.js's agent commands: a service whose description
+// Fixture for browser_vimma_agent_apis.ts's agent commands: a service whose description
 // (`?description`) has its operations on this file's own path, since the test server maps a path
 // to one file. Its base is this folder, so `/file_vimma_agent_apis_service.sjs` is an operation's
 // path. The query's `case` says how to answer:
@@ -13,24 +13,24 @@
 // - `slow`: answers after 3 s; `status`: the status in `code`, with a JSON error and Retry-After
 //   (an image with `as=png`);
 // - `spent`: three pets, with rate headers that say no request is left for 45 s
-//   (browser_vimma_agent_apis_rate.js); with `as`, in another service's form: `openai`
+//   (browser_vimma_agent_apis_rate.ts); with `as`, in another service's form: `openai`
 //   (a duration), `sentry` (its own names), `discord` (a reset with a fraction) or `jira` (an
 //   ISO 8601 reset, on a 429 without Retry-After);
 // - `forged`: a reply that tries to close the untrusted-content delimiters;
 // - `png`: an image;
 // - `echo`: the request's Authorization and X-Api-Key headers and its `key` query parameter back,
 //   plain and percent-encoded, in a JSON body, a Link to the next page and as text, with a basic
-//   authentication's pair and password decoded (browser_vimma_agent_apis_token.js);
+//   authentication's pair and password decoded (browser_vimma_agent_apis_token.ts);
 // - `away`: 302 to `?case=elsewhere` of this file on example.org, which counts its requests
 //   (`elsewhere`), so a followed redirect would show;
-// - `pages…` (browser_vimma_agent_apis_save_pages.js, agent-export Delivery 4): page `page` (1
+// - `pages…` (browser_vimma_agent_apis_save_pages.ts, agent-export Delivery 4): page `page` (1
 //   when absent) of three, two pets each, with a Link to the next page: `pages30` has thirty,
 //   `pagesaway` names a next page on example.org (its `elsewhere`), `pageshttp` one over http,
 //   `pagesout` one on this origin outside the base, `pagesfail` answers page 2 with 500,
 //   `pagestoken` puts the request's Authorization header in page 2's rows, `pagesspent` says
 //   on page 1 that no request is left for 45 s, and `pagesslow` answers page 2 after 3 s.
 // The default answer's next page, `?page=2`, is an empty last page without a Link.
-// A request whose method is not GET (a write, browser_vimma_agent_apis_write.js) gets back its
+// A request whose method is not GET (a write, browser_vimma_agent_apis_write.ts) gets back its
 // method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
 // A write whose body holds the word `slow` answers so after 3 s (browser_vimma_agent_store.js).
 // `count` answers with how many operation requests came, `reset` zeroes it; `seen` answers with

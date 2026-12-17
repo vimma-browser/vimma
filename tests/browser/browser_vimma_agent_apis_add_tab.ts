@@ -56,9 +56,8 @@ registerCleanupFunction(async () => {
  * A throwaway config folder with no service, in force for `task` with the feature on; every try
  * ends before and after, as at a restart. The config poll is held off, so that it cannot read
  * the folder while a task's keep writes in it.
- * @param {(paths: { folder: string }) => Promise<void>} task
  */
-async function withApis(task) {
+async function withApis(task: (paths: { folder: string }) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-add-tab");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await SpecialPowers.pushPrefEnv({
@@ -89,17 +88,17 @@ async function withApis(task) {
 /** How many times the description was fetched, by a tab or by Vimma. */
 async function descriptions() {
   const r = await fetch(`${SPEC}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
-/** The names of the `.toml` files of the folder. @param {string} folder */
-async function tomlFiles(folder) {
+/** The names of the `.toml` files of the folder. */
+async function tomlFiles(folder: string) {
   const children = await IOUtils.getChildren(folder).catch(() => []);
   return children.map((p) => PathUtils.filename(p)).filter((n) => n.endsWith(".toml"));
 }
 
-/** A selected tab on `url`, loaded. @param {string} url */
-function openTab(url) {
+/** A selected tab on `url`, loaded. */
+function openTab(url: string) {
   return BrowserTestUtils.openNewForegroundTab(gBrowser, url);
 }
 
@@ -215,7 +214,7 @@ add_task(async function api_add_without_an_address_refuses_an_agent_tab_and_a_pr
   await withApis(async ({ folder }) => {
     Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
     await VimmaControl.settled();
-    const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+    const agent = WorkspaceStore.agent as ContainedWorkspace;
     const tab = BrowserTestUtils.addTab(gBrowser, SPEC, {
       userContextId: agent.userContextId,
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -230,8 +229,7 @@ add_task(async function api_add_without_an_address_refuses_an_agent_tab_and_a_pr
     });
     await BrowserTestUtils.browserLoaded(chatTab.linkedBrowser, false, SPEC);
     const before = gBrowser.selectedTab;
-    /** @type {string[]} */
-    const said = [];
+    const said: string[] = [];
     let asked = false;
     for (const t of [tab, chatTab]) {
       gBrowser.selectedTab = t;

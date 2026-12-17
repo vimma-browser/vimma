@@ -47,11 +47,8 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const DISCOVERY = PathUtils.join(PathUtils.profileDir, "vimma-control.json");
-/**
- * A provider no test sends a task to: the CLI, not a model, takes the steps here.
- * @type {AgentProviderConfig}
- */
-const PROVIDER = {
+/** A provider no test sends a task to: the CLI, not a model, takes the steps here. */
+const PROVIDER: AgentProviderConfig = {
   name: "claude",
   kind: "openai",
   endpoint: "http://127.0.0.1:9/v1",
@@ -64,11 +61,9 @@ const SESSION = "5e".repeat(16);
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
@@ -81,7 +76,7 @@ async function tidy() {
   for (const q of AgentGate.waiting) AgentGate.answer(q.id, { kind: "deny" });
   AgentGate.revoke();
   // Every window of these tests has its workspaces, main among them.
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
@@ -90,8 +85,7 @@ async function tidy() {
   await VimmaControl.settled();
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   OSKeyStoreTestUtils.setup();
@@ -105,9 +99,8 @@ add_setup(async () => {
  * The handshake as vimma-ctl does it with a ticket (S4 with the ticket as the key): the hello
  * names the ticket by its id, the server proves it knows the ticket, then the auth carries it.
  * Resolves to the welcome, or to the error the server answered with.
- * @param {Client} client @param {string} ticket
  */
-async function ticketHandshake(client, ticket) {
+async function ticketHandshake(client: Client, ticket: string) {
   const id = await hmacHex(ticket, "vimma-ticket\0");
   client.send({ type: "hello", protocol: 2, nonce: NONCE, role: "agent", ticket: id });
   const challenge = await client.take();
@@ -121,11 +114,8 @@ async function ticketHandshake(client, ticket) {
   return client.take();
 }
 
-/**
- * A connection with `ticket` that said its agent-hello, as `vimma-ctl mcp` opens it.
- * @param {number} port @param {string} ticket @param {string} [session]
- */
-async function connect(port, ticket, session = SESSION) {
+/** A connection with `ticket` that said its agent-hello, as `vimma-ctl mcp` opens it. */
+async function connect(port: number, ticket: string, session: string = SESSION) {
   const client = new Client(port);
   const welcome = await ticketHandshake(client, ticket);
   Assert.equal(welcome?.type, "welcome", "the ticket is welcomed");
@@ -135,12 +125,10 @@ async function connect(port, ticket, session = SESSION) {
   return client;
 }
 
-/** The notices the gate sends while `task` runs. @param {() => Promise<void>} task */
-async function noticesDuring(task) {
-  /** @type {string[]} */
-  const notices = [];
-  /** @type {Parameters<typeof AgentGate.addListener>[0]} */
-  const onGate = (e) => {
+/** The notices the gate sends while `task` runs. */
+async function noticesDuring(task: () => Promise<void>) {
+  const notices: string[] = [];
+  const onGate: Parameters<typeof AgentGate.addListener>[0] = (e) => {
     if (e?.kind === "notice") notices.push(e.text);
   };
   AgentGate.addListener(onGate);
@@ -189,7 +177,7 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
   const listed = await client.call("agent-tabs");
   Assert.ok(listed.ok, "the conversation's grant covers the ticket's steps (B18)");
   Assert.deepEqual(
-    listed.result.tabs.map((/** @type {{ id: string }} */ t) => t.id),
+    listed.result.tabs.map((t: { id: string }) => t.id),
     [opened.result.tab],
     "it sees the conversation's tabs only",
   );
@@ -214,8 +202,7 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
 // 30 s; a ping is no step, or a checkpoint that waits an hour would use up max_steps.
 addTidyTask(async function test_a_tickets_keep_alive_is_not_a_step() {
   const c = AgentChat.create({ provider: PROVIDER });
-  /** @type {string[]} */
-  const counted = [];
+  const counted: string[] = [];
   const { ticket, port } = await VimmaControl.issueTicket({
     conn: c.conn,
     // The conversation's own state has said its agent-hello in the browser.
@@ -307,11 +294,10 @@ addTidyTask(async function test_ticket_listener_with_mcp_off_takes_only_tickets(
 addTidyTask(async function test_mcp_agents_cannot_keep_out_a_ticket() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  /** @type {Client[]} */
-  const agents = [];
+  const agents: Client[] = [];
   const join = async () => {
     // Listening: MCP is on and settled.
-    const a = new Client(/** @type {number} */ (VimmaControl.port));
+    const a = new Client(VimmaControl.port as number);
     agents.push(a);
     return (await a.handshake({ protocol: 2, role: "agent" }))?.type ?? "closed";
   };
@@ -460,8 +446,7 @@ addTidyTask(async function test_ticket_never_in_prefs_files_notices_or_log() {
     .filter((name) => Services.prefs.getStringPref(name, "").includes(ticket));
   Assert.deepEqual(prefs, [], "not in a pref");
   Assert.ok(!(await IOUtils.exists(DISCOVERY)), "no discovery file was written");
-  /** @type {string[]} */
-  const files = [];
+  const files: string[] = [];
   for (const child of await IOUtils.getChildren(PathUtils.profileDir)) {
     // The profile's lock is a dangling symlink: stat fails on it.
     const info = await IOUtils.stat(child).catch(() => null);
@@ -481,7 +466,7 @@ addTidyTask(async function test_full_control_asks_while_an_agent_ticket_is_live(
   await VimmaControl.settled();
   /** A full connection's handshake, up to the welcome or its refusal. */
   const full = (auth = {}) => {
-    const client = new Client(/** @type {number} */ (VimmaControl.port));
+    const client = new Client(VimmaControl.port as number);
     return { client, reply: client.handshake({ protocol: 2, role: "full" }, auth) };
   };
   const fullQuestion = () => AgentGate.waiting.find((q) => q.tool === "full_control");

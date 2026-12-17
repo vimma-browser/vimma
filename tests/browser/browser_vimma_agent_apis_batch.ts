@@ -85,10 +85,8 @@ add_setup(async () => {
 /**
  * A throwaway config folder with `apis` as files of apis/, in force for `task` with the feature
  * on.
- * @param {string} apis
- * @param {(dir: string) => Promise<void>} task
  */
-async function withApis(apis, task) {
+async function withApis(apis: string, task: (dir: string) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-batch");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, apis);
@@ -115,11 +113,10 @@ async function withApis(apis, task) {
   }
 }
 
-/**
- * The writes the fixture got, in the order they came.
- * @returns {Promise<{ n: number, method: string, body: string, key: string, at: number }[]>}
- */
-async function served() {
+/** The writes the fixture got, in the order they came. */
+async function served(): Promise<
+  { n: number; method: string; body: string; key: string; at: number }[]
+> {
   const r = await fetch(`${SERVICE}?log`, { cache: "no-store" });
   return r.json();
 }
@@ -136,10 +133,8 @@ async function served() {
  * show here; ApiHost.call adds none.
  */
 function sendTimes() {
-  /** @type {number[]} */
-  const times = [];
-  /** @param {nsISupports} subject */
-  const opened = (subject) => {
+  const times: number[] = [];
+  const opened = (subject: nsISupports) => {
     const url = subject.QueryInterface(Ci.nsIChannel).URI.spec;
     if (url.startsWith(`${SERVICE}?n=`)) times.push(ChromeUtils.now());
   };
@@ -159,7 +154,7 @@ function sendTimes() {
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
@@ -168,32 +163,30 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/** @param {number} n @param {string} [label] @param {string} [operation] */
-const item = (n, label = "triage", operation = "addLabel") => ({
+const item = (n: number, label: string = "triage", operation: string = "addLabel") => ({
   operation,
   args: { n },
   body: { labels: [label] },
 });
-/** @param {...[number, string?, string?]} items */
-const batch = (...items) => ({
+const batch = (...items: [number, string?, string?][]) => ({
   service: "fixture",
   calls: items.map(([n, label, operation]) => item(n, label, operation)),
 });
-/** @param {{ items?: { header: string }[] }} [result] */
-const headers = (result) => (result?.items ?? []).map((i) => i.header.replace(/ → .*$/, ""));
-const lineText = (/** @type {AskedQuestion} */ q) =>
+const headers = (result?: { items?: { header: string }[] }) =>
+  (result?.items ?? []).map((i) => i.header.replace(/ → .*$/, ""));
+const lineText = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
-    .parts.map((/** @type {{ text: string }} */ p) => p.text)
+    .parts.map((p: { text: string }) => p.text)
     .join("");
 
 add_task(async function a_batch_asks_once_under_a_grant_and_sends_every_request_in_order() {
@@ -232,7 +225,7 @@ add_task(async function a_batch_asks_once_under_a_grant_and_sends_every_request_
     );
     // Each request is a log row with the batch it belongs to.
     const rows = AgentGate.log.filter(
-      (/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call" && e.outcome === "replied",
+      (e: GateLogRow) => e.tool === "vimma_api_call" && e.outcome === "replied",
     );
     Assert.equal(rows.length, 3);
     for (const [i, row] of [...rows].reverse().entries()) {
@@ -284,9 +277,8 @@ add_task(async function a_late_turn_still_leaves_a_second_before_the_next() {
     // rather than from a poll of the fixture's log, so that the block covers the turn (due a
     // second after request 1) with room on both sides.
     const held = new Promise((resolve) => {
-      /** @param {nsISupports} subject */
-      const opened = (subject) => {
-        const url = /** @type {nsIChannel} */ (subject).URI?.spec ?? "";
+      const opened = (subject: nsISupports) => {
+        const url = (subject as nsIChannel).URI?.spec ?? "";
         if (!url.startsWith(`${SERVICE}?n=`)) return;
         Services.obs.removeObserver(opened, "http-on-modify-request");
         const first = Date.now();
@@ -318,10 +310,8 @@ add_task(async function a_late_turn_still_leaves_a_second_before_the_next() {
 add_task(async function a_channel_held_at_its_open_still_leaves_a_second_before_the_next() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    /** @type {number[]} */
-    const at = [];
-    /** @param {nsISupports} subject */
-    const opening = (subject) => {
+    const at: number[] = [];
+    const opening = (subject: nsISupports) => {
       if (!subject.QueryInterface(Ci.nsIChannel).URI.spec.startsWith(`${SERVICE}?n=`)) return;
       if (at.length === 0) {
         const until = ChromeUtils.now() + 100;
@@ -341,7 +331,7 @@ add_task(async function a_channel_held_at_its_open_still_leaves_a_second_before_
     }
     Assert.equal(at.length, 2);
     Assert.greaterOrEqual(
-      /** @type {number} */ (at[1]) - /** @type {number} */ (at[0]),
+      (at[1] as number) - (at[0] as number),
       1000,
       "request 2 a whole second after request 1's channel opened",
     );
@@ -351,8 +341,7 @@ add_task(async function a_channel_held_at_its_open_still_leaves_a_second_before_
 
 add_task(async function mcp_request_shows_every_body_of_the_batch() {
   await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
-  const view = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
+  const view = () => document.getElementById("vimma-request-view") as HTMLElement | null;
   const viewOpen = () => view()?.hidden === false;
   await withApis(ENTRY, async () => {
     const c = await agentClient();
@@ -361,7 +350,7 @@ add_task(async function mcp_request_shows_every_body_of_the_batch() {
     AgentUi.answer(window);
     // Behaviour 51: a batch that is not summed up opens the list with its question.
     await waitUntil(viewOpen, "the list opens with the question");
-    const shown = /** @type {HTMLElement} */ (view());
+    const shown = view() as HTMLElement;
     Assert.equal(
       shown.querySelector(".vimma-request-view-title")?.textContent,
       "▲ api-agent wants to send 2 requests: fixture",
@@ -380,7 +369,7 @@ add_task(async function mcp_request_shows_every_body_of_the_batch() {
     // Its keys are its own: y does not answer the question behind it.
     EventUtils.synthesizeKey("y");
     Assert.deepEqual(
-      AgentGate.waiting.map((/** @type {AskedQuestion} */ w) => w.id),
+      AgentGate.waiting.map((w: AskedQuestion) => w.id),
       [q.id],
       "the question still waits",
     );
@@ -449,7 +438,7 @@ add_task(async function a_changed_file_or_token_while_the_batch_waits_sends_noth
     c.close();
   });
   await withApis(TOKEN_ENTRY, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
+    const s = ApiHost.service("fixture") as { origin: string };
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
     const c = await agentClient();
     const id = c.request("agent-api-call", batch([1], [2]));
@@ -473,7 +462,7 @@ add_task(async function a_changed_file_or_token_while_the_batch_waits_sends_noth
 // says so once, as a single call does.
 add_task(async function a_401_in_a_batch_marks_the_token_refused_with_its_notice() {
   await withApis(TOKEN_ENTRY, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
+    const s = ApiHost.service("fixture") as { origin: string };
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
     vimmaStateOf(window).notice.hide();
     const c = await agentClient();
@@ -542,7 +531,7 @@ add_task(async function the_batch_stops_at_the_first_failed_request() {
       "the rest are not sent",
     );
     const row = AgentGate.log.find(
-      (/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call" && e.why === "not sent",
+      (e: GateLogRow) => e.tool === "vimma_api_call" && e.why === "not sent",
     );
     Assert.stringMatches(row?.detail ?? "", /^batch \d+, 3 of 3: /, "the unsent one is logged");
     Assert.equal(row?.outcome, "stopped");
@@ -588,7 +577,7 @@ add_task(async function a_timeout_is_reported_as_outcome_unknown() {
 add_task(async function n_sends_nothing_and_counts_once_towards_the_mute() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    const deny = async (/** @type {object} */ args) => {
+    const deny = async (args: object) => {
       const id = c.request("agent-api-call", args);
       AgentGate.answer((await question()).id, { kind: "deny" });
       return c.response(id);
@@ -607,7 +596,7 @@ add_task(async function n_sends_nothing_and_counts_once_towards_the_mute() {
 add_task(async function a_batch_over_the_write_rate_is_refused_before_asking() {
   await withApis(ENTRY, async () => {
     const c = await agentClient();
-    const twenty = Array.from({ length: 20 }, (_, i) => /** @type {[number]} */ ([i + 1]));
+    const twenty = Array.from({ length: 20 }, (_, i) => [i + 1] as [number]);
     const id = c.request("agent-api-call", batch(...twenty));
     AgentGate.answer((await question()).id, { kind: "deny" });
     await c.response(id);
@@ -710,8 +699,7 @@ add_task(async function a_batch_of_one_operation_is_summed_up() {
     AgentGate.answer(q.id, { kind: "deny" });
     await c.response(id);
     const row = AgentGate.log.find(
-      (/** @type {GateLogRow} */ e) =>
-        e.tool === "vimma_api_call" && /^batch \d+: /.test(e.detail ?? ""),
+      (e: GateLogRow) => e.tool === "vimma_api_call" && /^batch \d+: /.test(e.detail ?? ""),
     );
     Assert.stringMatches(row?.detail ?? "", /^batch \d+: fixture 4 requests: 4× POST /);
     // Labels that differ are listed, in order.
@@ -749,8 +737,7 @@ add_task(async function a_429_with_a_short_wait_is_waited_out_and_the_request_se
 });
 
 add_task(async function a_long_wait_or_a_second_refusal_stops_the_batch() {
-  /** @type {[string, number[], string][]} */
-  const cases = [
+  const cases: [string, number[], string][] = [
     ["busy", [1, 2, 2], `2. failed after a wait of 1 s (429): POST ${SERVICE_URL}?n=2`],
     ["busy-long", [1, 2], `2. failed: POST ${SERVICE_URL}?n=2`],
     ["busy-unnamed", [1, 2], `2. failed: POST ${SERVICE_URL}?n=2`],
@@ -786,8 +773,7 @@ add_task(async function an_idempotency_key_is_sent_where_the_operation_declares_
   try {
     await withApis(ENTRY, async () => {
       const c = await agentClient();
-      /** @param {object} args */
-      const write = async (args) => {
+      const write = async (args: object) => {
         const id = c.request("agent-api-call", { service: "fixture", ...args });
         AgentGate.answer((await question()).id, { kind: "once" });
         return c.response(id);

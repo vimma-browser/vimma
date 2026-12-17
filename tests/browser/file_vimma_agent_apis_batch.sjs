@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_apis_batch.js and browser_vimma_agent_apis_allowance.js: a
+// Fixture for browser_vimma_agent_apis_batch.ts and browser_vimma_agent_apis_allowance.ts: a
 // service with two writes, `addLabel`, a POST to
 // this file's own path with the issue's number in the query (`n`), since the test server maps a
 // path to one file, and `setLabels`, a PUT to the same address. `addLabel` declares an

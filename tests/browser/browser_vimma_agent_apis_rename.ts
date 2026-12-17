@@ -58,8 +58,7 @@ const TOKEN = "vimma-rename-test-token-5c1e";
 /** Every name a task stores a token under, forgotten after each. */
 const TOKEN_NAMES = ["github", "gh", "hub", "free", "one", "two", "pets", "cats"];
 
-/** @param {string} name @param {string} [more] */
-const service = (name, more = "") =>
+const service = (name: string, more: string = "") =>
   `[api.${name}]\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n${more}`;
 
 registerCleanupFunction(async () => {
@@ -70,25 +69,25 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
-/** @param {string} path */
-const exists = (path) => IOUtils.exists(path);
-/** The names of the folder's files, sorted. @param {string} folder */
-const filesOf = async (folder) =>
+const exists = (path: string) => IOUtils.exists(path);
+/** The names of the folder's files, sorted. */
+const filesOf = async (folder: string) =>
   (await IOUtils.getChildren(folder)).map((p) => PathUtils.filename(p)).sort();
 /** The logins of the API tokens, by service name, without decrypting any. */
 const tokenNames = async () =>
   (await Services.logins.searchLoginsAsync({ origin: TOKEN_ORIGIN }))
-    .map((/** @type {nsILoginInfo} */ l) => l.username)
+    .map((l: nsILoginInfo) => l.username)
     .sort();
 
 /**
  * A throwaway config folder with the services of `apis` (as `[api.<name>]` tables, written one
  * file each), in force for `task` with the feature on and a test key store; the cache, the
  * memory and the tokens are emptied before and after.
- * @param {string | null} apis
- * @param {(paths: { dir: string, folder: string }) => Promise<void>} task
  */
-async function withApis(apis, task) {
+async function withApis(
+  apis: string | null,
+  task: (paths: { dir: string; folder: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-rename");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   if (apis !== null) await writeApis(dir, apis);
@@ -123,7 +122,7 @@ async function withApis(apis, task) {
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "rename-agent" } });
   return c;
@@ -132,11 +131,9 @@ async function agentClient() {
 /**
  * Every new-file notice (decision 61) ConfigHost takes from ApiHost while `task` runs, with what
  * is left after it.
- * @param {() => Promise<void>} task
  */
-async function newFileNotices(task) {
-  /** @type {string[]} */
-  const said = [];
+async function newFileNotices(task: () => Promise<void>) {
+  const said: string[] = [];
   const real = ApiHost.takeNewFilesNotice;
   ApiHost.takeNewFilesNotice = () => {
     const text = real.call(ApiHost);
@@ -155,7 +152,7 @@ async function newFileNotices(task) {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 // Behaviour 75: the file moves as it is, `proposed` with it; the token moves with its origin and
@@ -236,8 +233,7 @@ add_task(async function a_poll_during_the_move_does_not_say_the_renamed_file() {
   await withApis(`${service("github")}${service("two")}`, async ({ folder }) => {
     ApiHost.takeNewFilesNotice(); // said once already when the folder was first read
     const before = await readApisFolder(folder);
-    /** @type {Promise<void>[]} */
-    const polls = [];
+    const polls: Promise<void>[] = [];
     ApiHost._duringRenameForTests = () => {
       ApiHost._duringRenameForTests = null;
       polls.push(ApiHost.folderRead(before));
@@ -293,8 +289,7 @@ add_task(async function a_file_that_takes_the_new_name_during_the_rename_is_said
     const before = await readApisFolder(folder);
     const path = PathUtils.join(folder, "gh.toml");
     const made = service("gh").split("\n").slice(1).join("\n");
-    /** @type {Promise<void>[]} */
-    const polls = [];
+    const polls: Promise<void>[] = [];
     ApiHost._duringRenameForTests = () => {
       ApiHost._duringRenameForTests = null;
       // Synchronous, as a sync or an editor making the file between Vimma's check and its move.
@@ -414,8 +409,7 @@ add_task(async function rename_is_refused_for_a_taken_name_a_bad_name_an_unknown
       await ApiKeys.set("github", TOKEN, ORIGIN);
       await ApiKeys.set("free", TOKEN, ORIGIN);
       const before = await filesOf(folder);
-      /** @param {string} line @param {string} said */
-      const refused = async (line, said) => {
+      const refused = async (line: string, said: string) => {
         await runCommandLine(line);
         await waitUntil(() => shownNoticeText().includes(said), `${line}: ${said}`);
         Assert.deepEqual(await filesOf(folder), before, `${line}: nothing moved`);
@@ -446,7 +440,7 @@ add_task(async function rename_is_refused_for_a_taken_name_a_bad_name_an_unknown
         base: BASE,
         purpose: "list the pets",
       });
-      const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      const asked = (await proposalQuestion(c, id)) as AskedQuestion;
       AgentGate.answer(asked.id, { kind: "once", choice: "try" });
       Assert.equal((await c.response(id)).result?.tried, "pets", "pets is tried");
       await refused(
@@ -550,13 +544,13 @@ add_task(async function a_link_moves_as_a_link_and_one_at_the_new_name_is_never_
     const target = PathUtils.join(dir, "elsewhere.toml");
     await IOUtils.makeDirectory(folder, { ignoreExisting: true });
     await IOUtils.writeUTF8(target, `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`);
-    const linked = (/** @type {string} */ at) => {
+    const linked = (at: string) => {
       const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
       f.initWithPath(at);
       return f.isSymlink();
     };
     // IOUtils makes no links: the system's `ln`, run without a shell.
-    const ln = (/** @type {string} */ to, /** @type {string} */ at) => {
+    const ln = (to: string, at: string) => {
       const exe = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
       exe.initWithPath("/bin/ln");
       const p = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);

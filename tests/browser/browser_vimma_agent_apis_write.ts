@@ -62,10 +62,11 @@ registerCleanupFunction(async () => {
 /**
  * A throwaway config folder with the services of `apis` as files of apis/, in force for `task`
  * with the feature on.
- * @param {string} apis
- * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
-async function withApis(apis, task) {
+async function withApis(
+  apis: string,
+  task: (paths: { dir: string; apis: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-write");
   const paths = { dir, apis: apisFolder(dir) };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
@@ -95,14 +96,14 @@ async function withApis(apis, task) {
 /** The fixture service's operation requests so far. */
 async function calls() {
   const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
 /** An agent connection after its hello, with MCP on. */
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
@@ -111,31 +112,26 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * A grant for `c`, made on a find answered `a`.
- * @param {Client} c
- */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
   Assert.equal(AgentGate.grants().length, 1, "the connection has a grant");
 }
 
-/** @param {AskedQuestion} q */
-const lineOf = (q) => questionLine(q, { grantMinutes: 0 });
+const lineOf = (q: AskedQuestion) => questionLine(q, { grantMinutes: 0 });
 
 /** What the fixture echoes of a write. */
-/** @typedef {{ method: string, body: string, contentType: string, origin: string, cookie: string }} Echo */
+type Echo = { method: string; body: string; contentType: string; origin: string; cookie: string };
 
-/** @param {{ body?: string }} result */
-const echoOf = (result) => {
+const echoOf = (result: { body?: string }) => {
   const body = String(result.body ?? "");
   const json = body.slice(body.indexOf("\n") + 1, body.lastIndexOf("\n"));
-  return /** @type {Echo} */ (JSON.parse(json));
+  return JSON.parse(json) as Echo;
 };
 
 const ADD = { service: "fixture", operation: "addPet", body: { name: "Rex", note: "a good dog" } };
@@ -155,7 +151,7 @@ add_task(async function a_write_asks_under_a_grant_with_method_address_and_body(
       "the question shows the method, the whole address and each field",
     );
     // Delivery 13 (behaviour 50): under a grant the question also offers `m`, the standing
-    // allowance of browser_vimma_agent_apis_allowance.js; no other key sends it.
+    // allowance of browser_vimma_agent_apis_allowance.ts; no other key sends it.
     Assert.equal(
       line.hint,
       "y send it · m this and 10 more addPet · n stop · :mcp request shows it whole",
@@ -195,14 +191,14 @@ add_task(async function its_yes_makes_no_grant_and_the_body_shown_is_the_body_se
     const r = await c.response(id);
     Assert.equal(r.result?.status, 200);
     Assert.equal(AgentGate.grants().length, 0, "the yes made no grant");
-    const echo = echoOf(/** @type {{ body?: string }} */ (r.result));
+    const echo = echoOf(r.result as { body?: string });
     Assert.equal(echo.method, "POST");
     Assert.equal(echo.body, JSON.stringify(ADD.body), "the body sent is the body asked about");
     Assert.equal(echo.contentType, "application/json");
     Assert.equal(echo.origin, REQUEST_ORIGIN, "a write carries Vimma's own request origin");
     Assert.equal(echo.cookie, "", "and no cookie");
     const row = AgentGate.log.find(
-      (/** @type {GateLogRow} */ e) => e.tool === "vimma_api_call" && e.outcome !== "replied",
+      (e: GateLogRow) => e.tool === "vimma_api_call" && e.outcome !== "replied",
     );
     Assert.equal(
       row?.detail,
@@ -301,7 +297,7 @@ add_task(async function x_and_a_on_a_write_change_no_grant_or_mute() {
   await withApis(SERVICE_ENTRY, async () => {
     const c = await agentClient();
     await grant(c);
-    const before = AgentGate.grants().map((/** @type {{ until: number }} */ g) => g.until);
+    const before = AgentGate.grants().map((g: { until: number }) => g.until);
     const xId = c.request("agent-api-call", ADD);
     AgentGate.answer((await question()).id, { kind: "mute" });
     Assert.equal((await c.response(xId)).error?.reason, "user", "x is a plain no");
@@ -309,7 +305,7 @@ add_task(async function x_and_a_on_a_write_change_no_grant_or_mute() {
     AgentGate.answer((await question()).id, { kind: "grant", minutes: 600 });
     Assert.equal((await c.response(aId)).result?.status, 200, "a sends that one write");
     Assert.deepEqual(
-      AgentGate.grants().map((/** @type {{ until: number }} */ g) => g.until),
+      AgentGate.grants().map((g: { until: number }) => g.until),
       before,
       "the grant is as it was",
     );
@@ -338,10 +334,8 @@ add_task(async function a_body_with_more_fields_than_the_question_shows_is_refus
 // opens the command line for it. Neither answers the question, and keys in the view are its own.
 add_task(async function mcp_request_shows_the_waiting_write_whole() {
   await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
-  const line = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
-  const view = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
+  const line = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
+  const view = () => document.getElementById("vimma-request-view") as HTMLElement | null;
   const viewOpen = () => view()?.hidden === false;
   await withApis(SERVICE_ENTRY, async () => {
     await runCommandLine("mcp request");
@@ -368,7 +362,7 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
     EventUtils.sendString("mcp request");
     EventUtils.synthesizeKey("KEY_Enter");
     await waitUntil(viewOpen, "the request opens");
-    const shown = /** @type {HTMLElement} */ (view());
+    const shown = view() as HTMLElement;
     Assert.equal(
       shown.querySelector(".vimma-request-view-title")?.textContent,
       `▲ api-agent wants to send a request: fixture → POST ${SERVICE_URL}`,
@@ -392,7 +386,7 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
     // The view's keys are its own: y does not answer, j scrolls, q closes.
     for (const key of ["y", "a", "j"]) EventUtils.synthesizeKey(key);
     Assert.deepEqual(
-      AgentGate.waiting.map((/** @type {AskedQuestion} */ w) => w.id),
+      AgentGate.waiting.map((w: AskedQuestion) => w.id),
       [q.id],
       "the question still waits, unanswered",
     );
@@ -411,8 +405,7 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
 // waits: once that question is answered, withdrawn or timed out the view closes and says so, so
 // a new question with other values never sits behind an old body. Not in a private window.
 add_task(async function the_request_view_follows_its_question_and_stays_out_of_private_windows() {
-  const view = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
+  const view = () => document.getElementById("vimma-request-view") as HTMLElement | null;
   const viewOpen = () => view()?.hidden === false;
   await withApis(SERVICE_ENTRY, async () => {
     const c = await agentClient();
