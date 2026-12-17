@@ -68,8 +68,9 @@ export type TutorStep = { id: string; text: string };
 
 /**
  * What the page and its host module observe (decision 10). The page reads the first six and
- * the last two from its own document and the tab it is in; `keylist`, `tabs`, `panes` and `workspaces` are read
- * from the tutorial's own window, as flags, ids and the names of its workspaces (decision 24).
+ * the last two from its own document and the tab it is in; `keylist`, `tabs`, `panes` and
+ * `workspaces` are read from the tutorial's own window, as flags, ids and the names of its
+ * workspaces (decision 24).
  */
 export type TutorObservation =
   /** the page is scrolled to its top; its bottom marker is in view */

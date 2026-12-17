@@ -480,7 +480,7 @@ describe("chrome code", () => {
       expect(text, `${file} notifies no topic`).not.toMatch(/notifyObservers/);
       // Lesson 10 ticks on what the reader pastes into its field (spec behaviour 27).
       expect(text, `${file} neither reads nor writes the clipboard`).not.toMatch(
-        /nsIClipboard|clipboardhelper|navigator\.clipboard|execCommand|cmd_paste|cmd_copy/i,
+        /nsIClipboard|widget\/clipboard|nsITransferable|clipboardhelper|clipboardData|navigator\.clipboard|execCommand|goDoCommand|cmd_(paste|copy|cut)/i,
       );
       if (file !== "Tutor.sys.mts") {
         expect(text, `${file} reads no pref, config or chrome window`).not.toMatch(

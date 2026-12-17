@@ -300,7 +300,8 @@ text that pages, add-ons and bookmarks choose.
   operation or run an action, **must not** add a key listener, and write no pref but the two
   progress prefs, `vimma.tutor.done` and `vimma.tutor.opened`, and those never from a private
   window. They read the keymap in force, the page's own scroll position, address fragment,
-  selection and practice fields, and the lesson `:tutor` asks for, which the host hands over through an observer
+  selection and practice fields, and the lesson `:tutor` asks for, which the host hands over
+  through an observer
   topic rather than an import. Of the host they read only the tab's mode, through
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
   S9) and its change callback, and whether the key list is open and its filter holds more than
@@ -325,7 +326,8 @@ text that pages, add-ons and bookmarks choose.
   `popstate`, `input` (the practice fields' text, read for their checks and never stored or
   sent) and `selectionchange`, of which it keeps only which occurrence of lesson 9's practice
   word the selection is exactly on (decision 27). It **neither reads nor writes the clipboard**:
-  lesson 10 ticks on what the reader pastes into its own field (behaviour 27); it marks its own history entries with
+  lesson 10 ticks on what the reader pastes into its own field (behaviour 27); it marks its own
+  history entries with
   `history.replaceState` to tell going back from following a link. Every part of a lesson's text
   is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
   from the lesson table only (S9).
