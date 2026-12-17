@@ -50,8 +50,8 @@ Limits:
 - **Artifact builds only.** Specs that change build config, `moz.configure`, compiled-in
   defines or C++ (ADR-010 "Known gaps", `skip-if = ["artifact"]` tests) need the main
   checkout's full build; do them there, one at a time.
-- **One lane per worktree** (its `engine/`). After changing `src/` or `tests/` paths, rerun
-  `npm run import` there; after a Firefox bump, `npm run lane:setup -- --force` from a source
+- **One lane per worktree** (its `engine/`). After changing `src/` paths, or `tests/` paths
+  outside `tests/browser/` (which `npm run mochitest` links itself), rerun `npm run import` there; after a Firefox bump, `npm run lane:setup -- --force` from a source
   checkout on the new release.
 - **After a Firefox bump, update the source checkout once.** Lanes copy the primary checkout's
   `engine/`, so after an `upstream: firefox X.Y.Z` merge (by hand or by auto-merge) every lane's

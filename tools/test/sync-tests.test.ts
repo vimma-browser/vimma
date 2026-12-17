@@ -12,6 +12,7 @@ import {
   readFileSync,
   readdirSync,
   readlinkSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -134,6 +135,74 @@ describe("sync-tests", () => {
     });
     expect(entries(f.engine)).toEqual(["browser_vimma_back.js link", "file_vimma_page.html file"]);
     expect(readFileSync(join(f.engine, "browser_vimma_back.js"), "utf8")).toBe("back();\n");
+  });
+
+  it("links a source file that has no entry in the engine, as `surfer import` would", () => {
+    // A commit in between that lacked the file removed its link as dangling; back on a commit
+    // that has it, the harness would find no test there (#2443).
+    const f = folders({
+      "browser_vimma_back.js": "back();\n",
+      "file_vimma_page.html": "<p>p</p>\n",
+    });
+    const result = syncTests(f.tests, f.engine);
+    expect(result).toEqual({
+      written: [],
+      removed: [],
+      relinked: ["browser_vimma_back.js", "file_vimma_page.html"],
+    });
+    expect(entries(f.engine)).toEqual(["browser_vimma_back.js link", "file_vimma_page.html link"]);
+    expect(readlinkSync(join(f.engine, "browser_vimma_back.js"))).toBe(
+      join(f.tests, "browser_vimma_back.js"),
+    );
+    expect(readFileSync(join(f.engine, "file_vimma_page.html"), "utf8")).toBe("<p>p</p>\n");
+  });
+
+  it("re-points a link that leads elsewhere, and replaces a real file over a source", () => {
+    const f = folders(
+      { "browser_vimma_a.js": "a();\n", "file_vimma_page.html": "<p>new</p>\n" },
+      { "file_vimma_page.html": "<p>stale copy</p>\n" },
+    );
+    const other = join(f.root, "other-checkout/browser_vimma_a.js");
+    mkdirSync(dirname(other), { recursive: true });
+    writeFileSync(other, "another checkout's a();\n");
+    symlinkSync(other, join(f.engine, "browser_vimma_a.js"));
+    const result = syncTests(f.tests, f.engine);
+    expect(result.relinked).toEqual(["browser_vimma_a.js", "file_vimma_page.html"]);
+    expect(readFileSync(join(f.engine, "browser_vimma_a.js"), "utf8")).toBe("a();\n");
+    expect(readFileSync(join(f.engine, "file_vimma_page.html"), "utf8")).toBe("<p>new</p>\n");
+    expect(readFileSync(other, "utf8")).toBe("another checkout's a();\n");
+  });
+
+  it("follows a test through checkouts: .js, .ts, removed, .js again, with no import", () => {
+    const f = folders(
+      { "browser_vimma_t.js": "js();\n" },
+      { "browser_vimma_t.js": { link: "../../../tests/browser/browser_vimma_t.js" } },
+    );
+    const js = join(f.tests, "browser_vimma_t.js");
+    const ts = join(f.tests, "browser_vimma_t.ts");
+    const at = join(f.engine, "browser_vimma_t.js");
+    const checkout = (files: { js?: boolean; ts?: boolean }) => {
+      rmSync(js, { force: true });
+      rmSync(ts, { force: true });
+      if (files.js) writeFileSync(js, "js();\n");
+      if (files.ts) writeFileSync(ts, TEST);
+      syncTests(f.tests, f.engine);
+    };
+    checkout({ ts: true });
+    expect(entries(f.engine)).toEqual(["browser_vimma_t.js file"]);
+    expect(readFileSync(at, "utf8")).toContain("test_size");
+    checkout({ js: true });
+    expect(entries(f.engine)).toEqual(["browser_vimma_t.js link"]);
+    expect(readFileSync(at, "utf8")).toBe("js();\n");
+    checkout({});
+    expect(entries(f.engine)).toEqual([]);
+    checkout({ js: true });
+    expect(entries(f.engine)).toEqual(["browser_vimma_t.js link"]);
+    expect(readFileSync(at, "utf8")).toBe("js();\n");
+    checkout({ ts: true });
+    checkout({});
+    checkout({ ts: true });
+    expect(entries(f.engine)).toEqual(["browser_vimma_t.js file"]);
   });
 
   it("does nothing with no .ts source", () => {
