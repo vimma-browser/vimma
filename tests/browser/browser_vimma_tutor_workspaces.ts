@@ -181,3 +181,60 @@ add_task(async function the_page_names_the_workspace_made_whatever_its_name_and_
     await SpecialPowers.popPrefEnv();
   }
 });
+
+// While lesson 6 is unfinished, a workspace made or shown is no tab opened in the tutorial's
+// workspace, not even for the moment its tab is selected and the tutorial's not yet hidden.
+add_task(async function a_workspace_shown_during_lesson_six_ticks_none_of_it() {
+  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
+  let watch: MutationObserver | null = null;
+  try {
+    const { tab, doc } = await openTutor("tutor 6");
+    await waitUntil(() => lessonInView(doc) === "6", "behaviour 1: :tutor 6 opens lesson 6");
+    await waitForMode(tab.linkedBrowser, "normal");
+    // Every value the page published, those it replaced within one task included.
+    const seen = new Set<string>();
+    const note = (records: MutationRecord[] = []) => {
+      for (const r of records) for (const t of (r.oldValue ?? "").split(" ")) seen.add(t);
+      for (const t of ticked(doc)) seen.add(t);
+    };
+    watch = new (doc.defaultView as Window & typeof globalThis).MutationObserver(note);
+    watch.observe(doc.documentElement, {
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ["data-ticked"],
+    });
+
+    // A workspace made from the tutorial, and the way back.
+    await runCommandLine("wsnew practice");
+    await waitUntil(() => shown() === "practice", "practice is shown");
+    await waitUntil(
+      () =>
+        gBrowser.selectedBrowser.currentURI.spec.startsWith(
+          "chrome://browser/content/vimma/start/",
+        ),
+      "the new workspace opens on its start page",
+    );
+    await runCommandLine("wsprev");
+    await waitUntil(() => gBrowser.selectedTab === tab, "back on the tutorial");
+    await TestUtils.waitForTick();
+    // A workspace that has a tab, shown and left again.
+    await focusContent(tab.linkedBrowser);
+    await waitForMode(tab.linkedBrowser, "normal");
+    prefixed(")", { shiftKey: true });
+    await waitUntil(() => shown() === "practice", "ctrl+b ): practice again");
+    await runCommandLine("wsprev");
+    await waitUntil(() => gBrowser.selectedTab === tab, "back on the tutorial again");
+    await TestUtils.waitForTick();
+    note();
+
+    Assert.deepEqual(
+      [...seen].filter((t) => t.startsWith("6.")),
+      [],
+      "no step of lesson 6 was ticked, even for a moment",
+    );
+  } finally {
+    watch?.disconnect();
+    await fresh(["practice"]);
+    await SpecialPowers.popPrefEnv();
+  }
+});

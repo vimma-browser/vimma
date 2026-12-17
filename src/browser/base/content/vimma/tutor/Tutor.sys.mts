@@ -130,20 +130,22 @@ function focusOf(win: Window, top: BrowserWindow): TutorObservation[] {
 
 /**
  * Lesson 6 (open question 2): the tabs of the tutorial's workspace, in the tab line's order and
- * by the browser's id, and the one selected. Read only while the tutorial's tab is shown in the
- * tab line: a workspace hides the others' tabs, and while another is shown the tutorial's own
- * cannot change by the lesson's keys.
+ * by the browser's id, the one selected, and the tabs of the split the tutorial is shown in, since
+ * a tab selected there is a pane's (lesson 7) and leaves the tutorial in view. Read only while
+ * the tutorial's tab is shown in the tab line: a workspace hides the others' tabs, and while
+ * another is shown the tutorial's own cannot change by the lesson's keys.
  */
 function tabsOf(win: Window, top: BrowserWindow): TutorObservation[] {
-  const browser = browserOf(win);
-  const tab = browser ? top.gBrowser.getTabForBrowser(browser as MozBrowser) : null;
-  if (!tab || tab.hidden) return [];
+  const browser = browserOf(win) as MozBrowser | null;
+  const tab = browser ? top.gBrowser.getTabForBrowser(browser) : null;
+  if (!browser || !tab || tab.hidden) return [];
   const id = (b: MozBrowser) => String(b.browserId);
   return [
     {
       kind: "tabs",
       tabs: top.gBrowser.visibleTabs.map((t: MozTabbrowserTab) => id(t.linkedBrowser)),
       selected: id(top.gBrowser.selectedBrowser),
+      shown: VimmaHost.splitOf(top, browser).shown,
     },
   ];
 }

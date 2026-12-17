@@ -630,6 +630,7 @@ describe("chrome code", () => {
       );
     }
     expect(code).toContain("const { shown, layout, zoomed, back } = VimmaHost.splitOf(top, b);");
+    expect(code).toContain("shown: VimmaHost.splitOf(top, browser).shown,");
     expect(code).toContain("const { ids, shown, agent, picker } = list;");
     expect(host, "Services.prefs is never kept under another name").not.toMatch(
       /=\s*Services\.prefs\b(?!\.)/,

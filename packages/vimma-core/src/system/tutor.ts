@@ -91,10 +91,11 @@ export type TutorObservation =
    */
   | { kind: "keylist"; open: boolean; filtered: boolean }
   /**
-   * the tabs of the tutorial's workspace by an id of the host's, in the tab line's order, and the
-   * one selected; read only while the tutorial's workspace is shown in its window (lesson 6)
+   * the tabs of the tutorial's workspace by an id of the host's, in the tab line's order, the
+   * one selected, and the tabs of the split the tutorial is shown in, in reading order ([]
+   * without one); read only while the tutorial's workspace is shown in its window (lesson 6)
    */
-  | { kind: "tabs"; tabs: readonly string[]; selected: string }
+  | { kind: "tabs"; tabs: readonly string[]; selected: string; shown: readonly string[] }
   /**
    * lesson 7: the tabs of the tutorial's workspace as `tabs` has them, the tutorial's own id, and
    * the tabs of the split the tutorial is shown in, in reading order ([] without one); read only
@@ -230,19 +231,24 @@ function checkKeyList(s: TutorCheck, obs: TutorObservation): TutorCheck {
 }
 
 /**
- * Lesson 6: the practice tab is a tab that is selected and had not been seen selected or there
- * before it, as a tab opened by `new_tab` is. A tab that appears unselected is not counted as
- * there until it is selected, since the tab line says a tab opened before it says the tab is
- * selected. Closed before it was visited again, the lesson starts over, so that the steps always
- * follow one tab.
+ * Lesson 6: the practice tab is a tab that is selected in place of the tutorial and had not been
+ * seen selected or there before it, as a tab opened by `new_tab` is. A tab that appears
+ * unselected is not counted as there until it is selected, since the tab line says a tab opened
+ * before it says the tab is selected. A tab shown beside the tutorial, in its split, is a pane's
+ * (lesson 7): the tutorial stays in view, so it is counted as the reader's and never as the
+ * practice tab, selected or not. Closed before it was visited again, the lesson starts over, so that the steps
+ * always follow one tab.
  */
 function checkTabs(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (obs.kind !== "tabs") return s;
-  const { tabs, selected } = obs;
+  const { tabs, selected, shown } = obs;
   if (s.practice === null) {
     const before = s.before;
-    const opened = before !== null && !before.includes(selected) && tabs.includes(selected);
-    const known = before === null ? tabs : tabs.filter((t) => before.includes(t));
+    const beside = shown.includes(selected);
+    const fresh = before !== null && !before.includes(selected) && tabs.includes(selected);
+    const opened = fresh && !beside;
+    const known =
+      before === null ? tabs : tabs.filter((t) => before.includes(t) || shown.includes(t));
     s = { ...s, before: [...known] };
     return opened ? tick({ ...s, practice: selected }, "open") : s;
   }
