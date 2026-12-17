@@ -33,22 +33,21 @@ const { VimmaControl: ShopControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
 );
 
-/**
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
- *   .SeenRecording} ShopSeenRecording
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
- *   .StopReason} ShopStopReason
- * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
- *   .RecordedDescription} ShopRecordedDescription
- * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
- *   .RecordedOperation} ShopRecordedOperation
- */
+type ShopSeenRecording =
+  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").SeenRecording;
+type ShopStopReason =
+  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").StopReason;
+type ShopRecordedDescription =
+  import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedDescription;
+type ShopRecordedOperation =
+  import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedOperation;
 
-/**
- * What the helpers leave behind until tidyShop: tabs, signed-in containers and seeded lists.
- * @type {{ tabs: Set<MozTabbrowserTab>, signedIn: Set<number>, seen: Set<string> }}
- */
-const shopLeftovers = { tabs: new Set(), signedIn: new Set(), seen: new Set() };
+/** What the helpers leave behind until tidyShop: tabs, signed-in containers and seeded lists. */
+const shopLeftovers: {
+  tabs: Set<MozTabbrowserTab>;
+  signedIn: Set<number>;
+  seen: Set<string>;
+} = { tabs: new Set(), signedIn: new Set(), seen: new Set() };
 // A task that fails before its tidyShop leaves nothing to the next file.
 registerCleanupFunction(() => tidyShop());
 
@@ -70,27 +69,20 @@ const SHOP_HASHES = Object.freeze({
   SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327",
 });
 
-/**
- * The shop's .sjs for one case, with `params` in its query.
- * @param {string} kind @param {Record<string, string>} [params]
- */
-function shopUrl(kind, params = {}) {
+/** The shop's .sjs for one case, with `params` in its query. */
+function shopUrl(kind: string, params: Record<string, string> = {}) {
   return `${SHOP_SJS}?${new URLSearchParams({ case: kind, ...params })}`;
 }
 
-/**
- * An address of the shop's API, `/api/...` or `/graphql`, on one of its hosts.
- * @param {string} path @param {string} [host]
- */
-function shopApi(path, host = "example.com") {
+/** An address of the shop's API, `/api/...` or `/graphql`, on one of its hosts. */
+function shopApi(path: string, host: string = "example.com") {
   return `https://${host}${path}`;
 }
 
 /**
  * Fetches a case of the .sjs from chrome, outside every container, so that no recording sees it.
- * @param {string} kind @param {Record<string, string>} [params]
  */
-async function shopCase(kind, params = {}) {
+async function shopCase(kind: string, params: Record<string, string> = {}) {
   const r = await fetch(shopUrl(kind, params), { cache: "no-store" });
   Assert.equal(r.status, 200, `the shop answers ${kind}`);
   return r.json();
@@ -107,32 +99,40 @@ async function installShop() {
 /**
  * The requests the shop's API received since installShop, oldest first: what came with each
  * (the session's user, the anti-forgery headers, Origin, Referer, Sec-Fetch-Site and the body).
- * @returns {Promise<ShopLogEntry[]>}
  */
-async function shopLog() {
+async function shopLog(): Promise<ShopLogEntry[]> {
   return (await shopCase("log")).requests;
 }
 
-/**
- * @typedef {object} ShopLogEntry
- * @property {number} at  the server's clock when the request came in
- * @property {string} method
- * @property {string} host
- * @property {string} path
- * @property {string} query
- * @property {string | null} user  the session cookie's user, null without one
- * @property {string} csrf  the X-CSRF-Token header
- * @property {string} token  the X-Session-Token header
- * @property {string} origin
- * @property {string} referer
- * @property {string} fetchSite  Sec-Fetch-Site
- * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
- * @property {string} accept  the Accept header
- * @property {string} build  the X-Shop-Build header
- * @property {string} contentType
- * @property {string} body  the request body's text, cut at 2,000 characters
- * @property {number} status  what the shop answered
- */
+type ShopLogEntry = {
+  /** the server's clock when the request came in */
+  at: number;
+  method: string;
+  host: string;
+  path: string;
+  query: string;
+  /** the session cookie's user, null without one */
+  user: string | null;
+  /** the X-CSRF-Token header */
+  csrf: string;
+  /** the X-Session-Token header */
+  token: string;
+  origin: string;
+  referer: string;
+  /** Sec-Fetch-Site */
+  fetchSite: string;
+  /** the If-None-Match header, which the browser's cache sends */
+  ifNoneMatch: string;
+  /** the Accept header */
+  accept: string;
+  /** the X-Shop-Build header */
+  build: string;
+  contentType: string;
+  /** the request body's text, cut at 2,000 characters */
+  body: string;
+  /** what the shop answered */
+  status: number;
+};
 
 /**
  * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
@@ -143,12 +143,12 @@ async function shopLog() {
  * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
  * `off`: as recorded. `path` limits it to paths that start with it; `said` makes `status`'s reply
  * `{ "error": { "message": said } }`, or `{}` for "".
- * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
- * @param {{ code?: number, retry?: number, path?: string, said?: string }} [options]
  */
-async function setShopDrift(mode, { code, retry, path, said } = {}) {
-  /** @type {Record<string, string>} */
-  const params = { drift: mode };
+async function setShopDrift(
+  mode: "status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off",
+  { code, retry, path, said }: { code?: number; retry?: number; path?: string; said?: string } = {},
+) {
+  const params: Record<string, string> = { drift: mode };
   if (code !== undefined) params.code = String(code);
   if (retry !== undefined) params.retry = String(retry);
   if (path !== undefined) params.path = path;
@@ -159,17 +159,13 @@ async function setShopDrift(mode, { code, retry, path, said } = {}) {
 /**
  * Holds the shop's replies to `path` from now on, as a slow server's: each request is logged as
  * it comes in, and its reply waits until holdShopReplies("") lets every held one go.
- * @param {string} path
  */
-async function holdShopReplies(path) {
+async function holdShopReplies(path: string) {
   await shopCase("hold", { path });
 }
 
-/**
- * The agent workspace's container, which every test of this folder has.
- * @returns {number}
- */
-function shopAgentContainer() {
+/** The agent workspace's container, which every test of this folder has. */
+function shopAgentContainer(): number {
   const id = ShopWorkspaces.agent?.userContextId ?? 0;
   Assert.greater(id, 0, "the agent workspace has its container");
   return id;
@@ -178,22 +174,19 @@ function shopAgentContainer() {
 /**
  * The container of a workspace of the user's own, made for the test and deleted after it: a
  * second sign-in, as a conversation's own container is.
- * @param {string} name
- * @returns {number}
  */
-function shopOtherContainer(name) {
-  const w = /** @type {ContainedWorkspace} */ (
-    ShopWorkspaces.addWorkspace({ name, color: "green", icon: "tree" })
-  );
+function shopOtherContainer(name: string): number {
+  const w = ShopWorkspaces.addWorkspace({
+    name,
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   registerCleanupFunction(() => ShopWorkspaces.deleteWorkspace(w.id, { confirmed: true }));
   return w.userContextId;
 }
 
-/**
- * Opens `url` in a background tab of the container `userContextId` and waits for its load.
- * @param {number} userContextId @param {string} url
- */
-async function loadShopTab(userContextId, url) {
+/** Opens `url` in a background tab of the container `userContextId` and waits for its load. */
+async function loadShopTab(userContextId: number, url: string) {
   const tab = gBrowser.addTab(url, {
     userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -202,19 +195,15 @@ async function loadShopTab(userContextId, url) {
   return tab;
 }
 
-/** @param {number} userContextId */
-function signOutShop(userContextId) {
+function signOutShop(userContextId: number) {
   Services.cookies.removeCookiesWithOriginAttributes(
     JSON.stringify({ userContextId }),
     "example.com",
   );
 }
 
-/**
- * The shop's session cookie in the container `userContextId`: its user, or null.
- * @param {number} userContextId
- */
-function shopSessionCookie(userContextId) {
+/** The shop's session cookie in the container `userContextId`: its user, or null. */
+function shopSessionCookie(userContextId: number) {
   const c = Services.cookies
     .getCookiesFromHost("example.com", { userContextId })
     .find((x) => x.name === "shop_session");
@@ -225,9 +214,9 @@ function shopSessionCookie(userContextId) {
  * Signs `user` in to the shop in the container `userContextId`, as a person does: the shop's
  * sign-in page sets its session cookie (HttpOnly) and its anti-forgery cookie for every host of
  * example.com. A document load, so that no recording observes it. Signed out by tidyShop.
- * @param {number} userContextId @param {string} user  letters, digits and `-`
+ * @param user  letters, digits and `-`
  */
-async function signInShop(userContextId, user) {
+async function signInShop(userContextId: number, user: string) {
   signOutShop(userContextId);
   const tab = await loadShopTab(userContextId, shopUrl("signin", { user }));
   BrowserTestUtils.removeTab(tab);
@@ -240,9 +229,11 @@ async function signInShop(userContextId, user) {
  * and waits until the agent workspace hides it behind the window's current workspace. `query`:
  * `api=<host>` sends the page's API calls to another host of the shop, `pay=1` shows its card
  * field from the start. tidyShop closes the tab.
- * @param {{ userContextId?: number, query?: string }} [options]
  */
-async function openShop({ userContextId = shopAgentContainer(), query = "" } = {}) {
+async function openShop({
+  userContextId = shopAgentContainer(),
+  query = "",
+}: { userContextId?: number; query?: string } = {}) {
   const tab = await loadShopTab(userContextId, query ? `${SHOP_PAGE}?${query}` : SHOP_PAGE);
   if (userContextId === shopAgentContainer()) {
     await TestUtils.waitForCondition(() => tab.hidden, "the shop's tab is in the agent workspace");
@@ -254,10 +245,12 @@ async function openShop({ userContextId = shopAgentContainer(), query = "" } = {
 /**
  * Calls the shop page's function `name` in `tab` with `args`, as the page's own script would,
  * and returns what it received: the status and the reply's text.
- * @param {MozTabbrowserTab} tab @param {string} name @param {unknown[]} [args]
- * @returns {Promise<{ status: number, text: string, type: string }>}
  */
-function shopCall(tab, name, args = []) {
+function shopCall(
+  tab: MozTabbrowserTab,
+  name: string,
+  args: unknown[] = [],
+): Promise<{ status: number; text: string; type: string }> {
   return SpecialPowers.spawn(tab.linkedBrowser, [name, args], async (fn, list) => {
     // The arguments go into the page's own compartment, where its script can read them.
     const r = await content.wrappedJSObject[fn](...Cu.cloneInto(list, content));
@@ -271,15 +264,15 @@ function shopCall(tab, name, args = []) {
  * that a test can look for it. `list` adds the shopping list's writes, which need no value the
  * site derives: `post-api-list-items`, `patch-api-list-items-p1` and the GraphQL mutation
  * `mutation-AddToList` (of unknown type, sent as its hash alone, with `unknown`).
- * @param {{ marker?: string, list?: boolean, unknown?: boolean }} [options]
- * @returns {ShopRecordedDescription}
  */
-function shopDescription({ marker, list = false, unknown = false } = {}) {
-  /**
-   * @param {Partial<ShopRecordedOperation> & { id: string, method: string, path: string }} op
-   * @returns {ShopRecordedOperation}
-   */
-  const rest = (op) => ({
+function shopDescription({
+  marker,
+  list = false,
+  unknown = false,
+}: { marker?: string; list?: boolean; unknown?: boolean } = {}): ShopRecordedDescription {
+  const rest = (
+    op: Partial<ShopRecordedOperation> & { id: string; method: string; path: string },
+  ): ShopRecordedOperation => ({
     kind: "rest",
     read: op.method === "GET",
     callable: true,
@@ -296,8 +289,7 @@ function shopDescription({ marker, list = false, unknown = false } = {}) {
     derived: [],
     ...op,
   });
-  /** @type {ShopRecordedOperation["reply"]} */
-  const product = {
+  const product: ShopRecordedOperation["reply"] = {
     id: "number",
     name: "string",
     price: { amount: "number", currency: "string" },
@@ -415,13 +407,12 @@ function shopDescription({ marker, list = false, unknown = false } = {}) {
 
 /**
  * The shopping list's writes of shopDescription's `list`, each made as its `rest` makes one.
- * @param {{ unknown: boolean }} options
- * @returns {ShopRecordedOperation[]}
  */
-function shopListOperations({ unknown }) {
-  /** @param {Partial<ShopRecordedOperation> & { id: string, method: string, path: string }} op */
-  const rest = (op) => ({
-    kind: /** @type {const} */ ("rest"),
+function shopListOperations({ unknown }: { unknown: boolean }): ShopRecordedOperation[] {
+  const rest = (
+    op: Partial<ShopRecordedOperation> & { id: string; method: string; path: string },
+  ) => ({
+    kind: "rest" as const,
     read: false,
     callable: true,
     host: "example.com",
@@ -430,7 +421,7 @@ function shopListOperations({ unknown }) {
     headers: [],
     body: null,
     status: 200,
-    replyTop: /** @type {const} */ ("object"),
+    replyTop: "object" as const,
     reply: {},
     replyAlways: [],
     seen: 1,
@@ -476,16 +467,20 @@ function shopListOperations({ unknown }) {
 /**
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.
- * @param {string} [name] @param {ShopRecordedDescription} [description]
- * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   more: number }} [constants]  the values the recording kept; none by default
- * @param {{ stoppedAt?: number }} [options]  when it stopped; now by default
+ * @param constants  the values the recording kept; none by default
+ * @param options  when it stopped; now by default
  */
 function seedShopSeen(
-  name = "shop",
-  description = shopDescription(),
-  constants = undefined,
-  options = {},
+  name: string = "shop",
+  description: ShopRecordedDescription = shopDescription(),
+  constants:
+    | {
+        headers: [string, string][];
+        defaults: [string, string | number | boolean][];
+        more: number;
+      }
+    | undefined = undefined,
+  options: { stoppedAt?: number } = {},
 ) {
   ShopRecorder.setSeenForTests(name, description, constants, options);
   shopLeftovers.seen.add(name);
@@ -505,11 +500,8 @@ function tidyShop() {
   shopLeftovers.seen.clear();
 }
 
-/**
- * `task` for add_task, with tidyShop after it however it ends; the task keeps its name.
- * @param {() => Promise<void>} task
- */
-function shopTask(task) {
+/** `task` for add_task, with tidyShop after it however it ends; the task keeps its name. */
+function shopTask(task: () => Promise<void>) {
   const tidy = async () => {
     try {
       await task();
@@ -527,14 +519,15 @@ function shopTask(task) {
  * Afterwards a recording left running is stopped, every seen list is forgotten, and each window
  * shows the workspace it showed before.
  * `back` shows that workspace again, behind which openShop's agent tabs are hidden.
- * @param {string} config
- * @param {(paths: { dir: string, file: string, back: () => void }) => Promise<void>} task
  */
-async function withShopRecording(config, task) {
+async function withShopRecording(
+  config: string,
+  task: (paths: { dir: string; file: string; back: () => void }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-api-record");
   const file = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(file, `schema = 2\n${config}`);
-  const ww = /** @type {LiveWorkspaces} */ (ShopWindowWorkspaces.get(window));
+  const ww = ShopWindowWorkspaces.get(window) as LiveWorkspaces;
   const shown = ww.model.active;
   const tabsBefore = new Set(gBrowser.tabs);
   await SpecialPowers.pushPrefEnv({
@@ -564,49 +557,36 @@ async function withShopRecording(config, task) {
   }
 }
 
-/**
- * Shows `tab`'s workspace in its window with `tab` selected, as the user does to record it.
- * @param {MozTabbrowserTab} tab
- */
-async function showShopTab(tab) {
-  const win = /** @type {BrowserWindow} */ (tab.ownerDocument.defaultView);
+/** Shows `tab`'s workspace in its window with `tab` selected, as the user does to record it. */
+async function showShopTab(tab: MozTabbrowserTab) {
+  const win = tab.ownerDocument.defaultView as BrowserWindow;
   const why = ShopWindowWorkspaces.get(win)?.showTab(tab);
   Assert.equal(why, null, "the tab's workspace is shown");
   await TestUtils.waitForCondition(() => win.gBrowser.selectedTab === tab, "the tab is selected");
 }
 
-/**
- * Shows `tab` and starts a recording `name` of its site, as the user's `y` does.
- * @param {MozTabbrowserTab} tab @param {string} [name]
- */
-async function startShopRecording(tab, name = "shop") {
+/** Shows `tab` and starts a recording `name` of its site, as the user's `y` does. */
+async function startShopRecording(tab: MozTabbrowserTab, name: string = "shop") {
   await showShopTab(tab);
-  const win = /** @type {BrowserWindow} */ (tab.ownerDocument.defaultView);
+  const win = tab.ownerDocument.defaultView as BrowserWindow;
   const started = ShopRecorder.start(win, name);
   Assert.deepEqual(started, { ok: true, site: "example.com" }, `recording ${name} started`);
 }
 
-/** The status bar's text in `win`. @param {Window} [win] */
-function shopStatusText(win = window) {
+/** The status bar's text in `win`. */
+function shopStatusText(win: Window = window) {
   return win.document.getElementById("vimma-statusbar")?.textContent ?? "";
 }
 
-/**
- * Waits for the recording to stop, then returns its seen list.
- * @param {string} [name]
- * @returns {Promise<ShopSeenRecording>}
- */
-async function untilShopStopped(name = "shop") {
+/** Waits for the recording to stop, then returns its seen list. */
+async function untilShopStopped(name: string = "shop"): Promise<ShopSeenRecording> {
   await TestUtils.waitForCondition(() => !ShopRecorder.running, `recording ${name} stopped`);
   const seen = ShopRecorder.seen(name);
   Assert.ok(seen, `${name} left a seen list`);
-  return /** @type {ShopSeenRecording} */ (seen);
+  return seen as ShopSeenRecording;
 }
 
-/**
- * add_task(shopTask(task)), under a name docs/security/'s link check reads as a task's.
- * @param {() => Promise<void>} task
- */
-function addShopTask(task) {
+/** add_task(shopTask(task)), under a name docs/security/'s link check reads as a task's. */
+function addShopTask(task: () => Promise<void>) {
   add_task(shopTask(task));
 }

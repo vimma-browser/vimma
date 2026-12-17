@@ -15,7 +15,7 @@
 //   script, SameSite=Strict), both for every host of example.com; and, readable by the page's
 //   script, the store the page shows, `shop_store` (`<u>-store-k204`), and the form key its
 //   basket's form sends, `shop_form` (`<u>-form-key-7Q`), as Magento's pages copy theirs;
-// - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
+// - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.ts);
 // - `drift&drift=status|field|fewer|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`:
 //   how the API answers from now on, as a site that changed does (spec behaviour 29), or as one
 //   that sends fewer fields than its pages got (`fewer`);

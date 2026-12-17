@@ -12,23 +12,17 @@
 
 /* exported apisFolder, apiFileTexts, proposalQuestion, readApisFolder, writeApis */
 
-/**
- * The folder of service files beside config.toml in `dir`.
- * @param {string} dir
- */
-function apisFolder(dir) {
+/** The folder of service files beside config.toml in `dir`. */
+function apisFolder(dir: string) {
   return PathUtils.join(dir, "apis");
 }
 
 /**
  * `toml`'s `[api.<name>]` tables as the texts of their files, by file name: each table's lines,
  * up to the next table, without its header.
- * @param {string} toml
- * @returns {Record<string, string>}
  */
-function apiFileTexts(toml) {
-  /** @type {Record<string, string>} */
-  const files = {};
+function apiFileTexts(toml: string): Record<string, string> {
+  const files: Record<string, string> = {};
   let current = null;
   for (const line of toml.split("\n")) {
     const m = /^\[api\.([^\]]+)\]\s*$/.exec(line);
@@ -44,12 +38,10 @@ function apiFileTexts(toml) {
 
 /**
  * Writes `toml`'s tables as the service files of `dir`'s folder apis/, in place of the `.toml`
- * files there; returns the folder's path.
- * @param {string} dir  the folder that holds config.toml
- * @param {string} toml
- * @param {{ mode?: number }} [options]  each file's permissions
+ * files there; returns the folder's path. `mode`, when given, is each file's permissions.
+ * @param dir  the folder that holds config.toml
  */
-async function writeApis(dir, toml, { mode } = {}) {
+async function writeApis(dir: string, toml: string, { mode }: { mode?: number } = {}) {
   const folder = apisFolder(dir);
   await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
   for (const path of await IOUtils.getChildren(folder)) {
@@ -66,11 +58,13 @@ async function writeApis(dir, toml, { mode } = {}) {
 /**
  * The folder apis/ in `folder` as a poll of ConfigHost reads it now, to hand to
  * ApiHost.folderRead later: a poll whose read lands in the middle of one of Vimma's writes.
- * @param {string} folder
- * @returns {Promise<{ dir: string, names: string[], over: string[],
- *   files: { fileName: string, path: string, text: string }[] }>}
  */
-async function readApisFolder(folder) {
+async function readApisFolder(folder: string): Promise<{
+  dir: string;
+  names: string[];
+  over: string[];
+  files: { fileName: string; path: string; text: string }[];
+}> {
   const names = (await IOUtils.getChildren(folder)).map((p) => PathUtils.filename(p)).sort();
   const files = [];
   for (const fileName of names.filter((n) => n.endsWith(".toml") && !n.startsWith("."))) {
@@ -85,18 +79,19 @@ async function readApisFolder(folder) {
  * answered without one (docs/specs/agent-apis.md decision 31). Vimma reads the description before
  * a proposal's own question, and an agent without a grant is first asked as for any command; that
  * question is answered yes here.
- * @param {{ messages: { type?: unknown, id?: unknown }[] }} client  a head_vimma_control.js Client
- * @param {number} id
- * @param {readonly number[]} [besides]  the ids of other connections' questions that wait
- * @returns {Promise<AskedQuestion | null>}
+ * @param client  a head_vimma_control.ts Client
+ * @param besides  the ids of other connections' questions that wait
  */
-async function proposalQuestion(client, id, besides = []) {
+async function proposalQuestion(
+  client: { messages: { type?: unknown; id?: unknown }[] },
+  id: number,
+  besides: readonly number[] = [],
+): Promise<AskedQuestion | null> {
   const { AgentGate } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
   );
   const answered = () => client.messages.some((m) => m.type === "response" && m.id === id);
-  /** @param {number} [not] */
-  const asked = (not) =>
+  const asked = (not?: number) =>
     AgentGate.waiting.find(
       (q) => q.tool === "vimma_api_propose" && q.id !== not && !besides.includes(q.id),
     );
