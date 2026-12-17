@@ -10,7 +10,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode, focusContent, runCommandLine, shownPromptText -- from head.js */
-/* global FEATURE, DONE, isPage, ticked, lessonInView, tidy, openTutor -- from
+/* global FEATURE, DONE, isPage, state, ticked, lessonInView, tidy, openTutor -- from
    head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -56,9 +56,13 @@ async function fresh(made: string[] = []) {
   tidy();
 }
 
-/** Lesson 8 by keys, making a workspace named `name`. */
-async function lessonEight(name: string) {
+/**
+ * Lesson 8 by keys, making a workspace named `name`; `meanwhile` runs once the page is open,
+ * before the lesson's first key.
+ */
+async function lessonEight(name: string, meanwhile: () => unknown = () => {}) {
   const { tab, doc } = await openTutor("tutor 8");
+  await meanwhile();
   await waitUntil(() => lessonInView(doc) === "8", "behaviour 1: :tutor 8 opens lesson 8");
   await waitForMode(tab.linkedBrowser, "normal");
   const before = names();
@@ -78,6 +82,11 @@ async function lessonEight(name: string) {
     `:wsdelete ${name}`,
     "decision 12: the page names the workspace made for deletion",
   );
+  Assert.equal(
+    doc.querySelector("#tutor-workspace-made")?.querySelectorAll(":not(code)").length,
+    0,
+    "the name goes in as text, never as markup",
+  );
   for (const had of before) {
     Assert.ok(!madeLine(doc).includes(`:wsdelete ${had}`), `and never ${had}, which was there`);
   }
@@ -92,6 +101,8 @@ async function lessonEight(name: string) {
   await waitUntil(() => shown() === "main", "ctrl+^: back to the tutorial's workspace");
   await waitUntil(() => gBrowser.selectedTab === tab, "on the tutorial");
   await waitUntil(() => eights(doc).includes("8.leave"), "the workspace left: ticked");
+  await waitUntil(() => state().tutor !== null, "state.tutor while the tutorial shows");
+  Assert.ok(!JSON.stringify(state().tutor).includes(name), "state.tutor never carries the name");
 
   await focusContent(tab.linkedBrowser);
   await waitForMode(tab.linkedBrowser, "normal");
@@ -149,10 +160,20 @@ add_task(async function the_page_names_the_workspace_made_whatever_its_name_and_
     await runCommandLine("wsnew work");
     await waitUntil(() => shown() === "work", "work is shown");
     await fresh();
-    await lessonEight("mine");
-    Assert.ok(names().includes("work"), "the reader's workspace is still there");
+    // Renamed while the page is open, it is still the reader's (by its id), and a name with
+    // markup in it is set as text.
+    const { WorkspaceStore } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+    );
+    const work = () =>
+      WorkspaceStore.definitions.workspaces.find((w: { name: string }) => w.name === "work");
+    await lessonEight("<b>mine</b>", async () => {
+      WorkspaceStore.renameWorkspace(work()?.id ?? "", "renamed");
+      await waitUntil(() => names().includes("renamed"), "work renamed");
+    });
+    Assert.ok(names().includes("renamed"), "the reader's workspace is still there");
   } finally {
-    await fresh(["mine", "work"]);
+    await fresh(["<b>mine</b>", "work", "renamed"]);
     await SpecialPowers.popPrefEnv();
   }
 });

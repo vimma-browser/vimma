@@ -111,15 +111,22 @@ export type TutorObservation =
       /** the focus key's direction from the focused pane to the tutorial's, null from its own */
       back: Direction | null;
     }
-  /** lesson 8: the window's workspaces by name, the one shown, the agent workspace's name */
+  /**
+   * lesson 8: the window's workspaces by the host's ids, the one shown with its name, the agent
+   * workspace's id; ids, so that a workspace renamed is never taken for one made
+   */
   | {
       kind: "workspaces";
       workspaces: readonly string[];
       workspace: string;
-      /** the agent workspace's name, which is never the one a lesson made, or null */
+      /** the shown workspace's name, kept only for the workspace made (decision 12) */
+      name: string;
+      /** the agent workspace's id, which is never the one a lesson made, or null */
       agent: string | null;
       /** the workspace picker is open */
       picker: boolean;
+      /** the tutorial's tab is the selected one in its window */
+      tutorial: boolean;
     };
 
 /** A lesson's check state: plain data, so that the page can keep and compare it. */
@@ -128,8 +135,12 @@ export type TutorCheck = {
   ticked: readonly string[];
   /** the tabs (lessons 6 and 7) or workspaces (lesson 8) there were before the practice */
   before: readonly string[] | null;
-  /** the practice tab's id (lesson 6) or the name of the workspace made (lesson 8) */
+  /** the practice tab's id (lesson 6) or the id of the workspace made (lesson 8) */
   practice: string | null;
+  /** the name of the workspace made, as it was last shown (lesson 8) */
+  name: string | null;
+  /** the tutorial's tab was selected at the last observation (lesson 8) */
+  from: boolean;
   /** the layout last observed (lesson 7) */
   layout: string | null;
   /** lesson 7 has seen a split, so the tabs before it are fixed */
@@ -142,6 +153,8 @@ export const NO_CHECK: TutorCheck = Object.freeze({
   ticked: Object.freeze([]),
   before: null,
   practice: null,
+  name: null,
+  from: false,
   layout: null,
   started: false,
   open: false,
@@ -265,28 +278,39 @@ function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
 }
 
 /**
- * Lesson 8: the workspace made is one that was not there when the lesson began and is shown, as
- * `:wsnew` switches to it, and never the agent workspace; only it is named for deletion
- * (decision 12). The window may say a workspace exists before it says it is shown, so the
- * workspaces of the first observation are kept, not those of the last. Deleted before it was
- * entered again, the lesson starts over.
+ * Lesson 8: the workspace made is one shown straight from the tutorial, as `:wsnew` run there
+ * switches to it, that the reader did not have: not there when the lesson began, nor made while
+ * another tab was selected, and never the agent workspace. Only it is named for deletion
+ * (decision 12). Workspaces are compared by id, so one renamed is still the reader's. The
+ * window may list a new workspace before it shows it, so a workspace that appears while the
+ * tutorial is selected is not yet counted as the reader's. Deleted before it was entered again,
+ * the lesson starts over.
  */
 function checkWorkspaces(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (obs.kind !== "workspaces") return s;
-  const { workspaces, workspace, picker } = obs;
+  const { workspaces, workspace, picker, tutorial } = obs;
   if (picker) s = { ...s, open: true };
   else if (s.open) s = tick({ ...s, open: false }, "picker");
   if (s.practice === null) {
-    if (s.before === null) return { ...s, before: [...workspaces] };
+    const before = s.before;
+    if (before === null) return { ...s, before: [...workspaces], from: tutorial };
     const made =
-      !s.before.includes(workspace) && workspaces.includes(workspace) && workspace !== obs.agent;
-    return made ? tick({ ...s, practice: workspace }, "make") : s;
+      s.from &&
+      !before.includes(workspace) &&
+      workspaces.includes(workspace) &&
+      workspace !== obs.agent;
+    if (made) return tick({ ...s, practice: workspace, name: obs.name, from: tutorial }, "make");
+    const theirs = tutorial
+      ? before
+      : [...before, ...workspaces.filter((w) => !before.includes(w))];
+    return { ...s, before: theirs, from: tutorial };
   }
   if (!workspaces.includes(s.practice)) {
     if (has(s, "enter")) return tick(s, "delete");
     const keep = s.ticked.filter((id) => id === "picker");
-    return { ...NO_CHECK, ticked: keep, before: [...workspaces], open: s.open };
+    return { ...NO_CHECK, ticked: keep, before: [...workspaces], open: s.open, from: tutorial };
   }
+  s = { ...s, from: tutorial, name: workspace === s.practice ? obs.name : s.name };
   if (workspace !== s.practice) return tick(s, "leave");
   return has(s, "leave") ? tick(s, "enter") : s;
 }

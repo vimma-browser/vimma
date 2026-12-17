@@ -91,14 +91,19 @@ const pane = ({ panes = 1, ...over }: Partial<PanesObs> & { panes?: number } = {
     ...over,
   }) as const satisfies TutorObservation;
 
-/** A workspaces observation: the window has `workspaces`, `workspace` shown, no picker. */
+/**
+ * A workspaces observation by id: the window has `workspaces`, `workspace` shown under its id as
+ * its name, no picker, and the tutorial selected while `main` shows.
+ */
 const ws = (over: Partial<Extract<TutorObservation, { kind: "workspaces" }>> = {}) =>
   ({
     kind: "workspaces",
     workspaces: ["main"],
-    workspace: "main",
+    workspace: over.workspace ?? "main",
+    name: over.workspace ?? "main",
     picker: false,
     agent: null,
+    tutorial: (over.workspace ?? "main") === "main",
     ...over,
   }) as const satisfies TutorObservation;
 
@@ -764,6 +769,39 @@ describe("the checks (decision 10, behaviour 11)", () => {
     const end = run(8, obs);
     expect(end.practice).toBe("practice");
     expect(end.ticked).toEqual(["make"]);
+  });
+
+  test("lesson 8: a workspace renamed is the reader's, by its id", () => {
+    const obs = [
+      ws({ workspaces: ["main", "w1"] }),
+      ws({ workspaces: ["main", "w1"], workspace: "w1", name: "renamed" }),
+    ];
+    expect(run(8, obs).practice).toBeNull();
+  });
+
+  test("lesson 8: a workspace made away from the tutorial is the reader's", () => {
+    const obs = [
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main"], tutorial: false }),
+      ws({ workspaces: ["main", "work"], workspace: "work" }),
+      ws({ workspaces: ["main", "work"] }),
+      ws({ workspaces: ["main", "work"], workspace: "work" }),
+    ];
+    const end = run(8, obs);
+    expect(end.practice).toBeNull();
+    expect(end.ticked).toEqual([]);
+  });
+
+  test("lesson 8: the name kept is the one the workspace made shows", () => {
+    const obs = [
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main", "w2"], workspace: "w2", name: "practice" }),
+      ws({ workspaces: ["main", "w2"] }),
+      ws({ workspaces: ["main", "w2"], workspace: "w2", name: "renamed" }),
+    ];
+    const end = run(8, obs);
+    expect(end.practice).toBe("w2");
+    expect(end.name).toBe("renamed");
   });
 
   test("lesson 8: the agent workspace is never the one made", () => {

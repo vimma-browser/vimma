@@ -1350,23 +1350,25 @@ export const VimmaHost = {
   },
 
   /**
-   * The window's workspaces by name and the one shown, the agent workspace's name and whether
-   * the workspace picker is open, for the tutorial's lesson 8 (docs/specs/tutor.md, decision
-   * 24); null in a window without workspaces (a private one). Nothing is changed by the read.
+   * The window's workspaces by id, the one shown with its name, the agent workspace's id and
+   * whether the workspace picker is open, for the tutorial's lesson 8 (docs/specs/tutor.md,
+   * decisions 24 and 25): ids, so a workspace renamed is never taken for a new one, and the
+   * shown one's name, which the page names for deletion only when the lesson made it; null in a
+   * window without workspaces (a private one). Nothing is changed by the read.
    */
   workspaceList(win: BrowserWindow): {
-    names: string[];
-    shown: string | null;
+    ids: string[];
+    shown: { id: string; name: string } | null;
     agent: string | null;
     picker: boolean;
   } | null {
-    const ww = WindowWorkspaces.get(win);
-    const model = ww?.model;
-    if (!ww || !model) return null;
+    const model = WindowWorkspaces.get(win)?.model;
+    if (!model) return null;
+    const active = model.workspaces.find((w) => w.id === model.active);
     return {
-      names: model.workspaces.map((w) => w.name),
-      shown: ww.status()?.name ?? null,
-      agent: WorkspaceStore.agent?.name ?? null,
+      ids: model.workspaces.map((w) => w.id),
+      shown: active ? { id: active.id, name: active.name } : null,
+      agent: WorkspaceStore.agent?.id ?? null,
       picker: !!states.get(win)?.wsPicker.isOpen,
     };
   },

@@ -566,25 +566,71 @@ describe("chrome code", () => {
     );
     expect(vimmaHost).toContain("return { open: !!help?.isOpen, filtered: !!help?.filtered };");
     // VimmaHost.splitOf hands over browser ids, a preset's name, a flag and a direction, and
-    // VimmaHost.workspaceList the workspaces' names and a flag; the module passes on only those.
+    // VimmaHost.workspaceList workspace ids, the shown one's name and a flag. Each is held whole,
+    // signature and body, so that no field and no read is added to either without this test.
     const member = (name: string) => {
-      const at = vimmaHost.indexOf(`  ${name}(`);
+      const at = vimmaHost.indexOf(`\n  ${name}(`);
       expect(at, `VimmaHost.${name}`).toBeGreaterThan(-1);
-      return vimmaHost.slice(at, vimmaHost.indexOf("\n  },\n", at));
+      return vimmaHost.slice(at + 1, vimmaHost.indexOf("\n  },\n", at) + "\n  },".length);
     };
-    const splitOf = member("splitOf");
-    expect(splitOf).toContain(
-      "return t?.linkedBrowser ? [String(t.linkedBrowser.browserId)] : [];",
+    expect(member("splitOf")).toBe(
+      [
+        "  splitOf(",
+        "    win: BrowserWindow,",
+        "    browser: MozBrowser,",
+        "  ): {",
+        "    shown: string[];",
+        "    layout: string;",
+        "    zoomed: boolean;",
+        "    back: Direction | null;",
+        '    newPane: "dwindle" | "manual";',
+        "  } {",
+        "    const view = PaneViews.get(win);",
+        '    const newPane = view?.mode ?? "dwindle";',
+        "    const panes = view?.panes;",
+        "    const tab = win.gBrowser?.getTabForBrowser(browser);",
+        "    const own =",
+        "      panes && !view.hidden && tab?.linkedPanel ? paneOfTab(panes, tab.linkedPanel) : undefined;",
+        '    if (!panes || !own) return { shown: [], layout: "", zoomed: false, back: null, newPane };',
+        "    const shown = leaves(panes).flatMap((l) => {",
+        "      const t = view.tabOf(l.tab);",
+        "      return t?.linkedBrowser ? [String(t.linkedBrowser.browserId)] : [];",
+        "    });",
+        "    const back =",
+        "      panes.focus === own",
+        "        ? null",
+        "        : (DIRECTIONS.find((d) => focusToward(panes, d).focus === own) ?? null);",
+        '    return { shown, layout: panes.layout ?? "", zoomed: panes.zoom !== null, back, newPane };',
+        "  },",
+      ].join("\n"),
     );
-    expect(splitOf).toContain(
-      'return { shown, layout: panes.layout ?? "", zoomed: panes.zoom !== null, back, newPane };',
+    expect(member("workspaceList")).toBe(
+      [
+        "  workspaceList(win: BrowserWindow): {",
+        "    ids: string[];",
+        "    shown: { id: string; name: string } | null;",
+        "    agent: string | null;",
+        "    picker: boolean;",
+        "  } | null {",
+        "    const model = WindowWorkspaces.get(win)?.model;",
+        "    if (!model) return null;",
+        "    const active = model.workspaces.find((w) => w.id === model.active);",
+        "    return {",
+        "      ids: model.workspaces.map((w) => w.id),",
+        "      shown: active ? { id: active.id, name: active.name } : null,",
+        "      agent: WorkspaceStore.agent?.id ?? null,",
+        "      picker: !!states.get(win)?.wsPicker.isOpen,",
+        "    };",
+        "  },",
+      ].join("\n"),
     );
-    expect(splitOf, "splitOf reads no page").not.toMatch(/currentURI|contentTitle|\.label\b/);
-    const workspaceList = member("workspaceList");
-    expect(workspaceList).toContain("names: model.workspaces.map((w) => w.name),");
-    expect(workspaceList, "workspaceList reads no page").not.toMatch(/currentURI|contentTitle/);
+    for (const name of ["splitOf", "workspaceList"]) {
+      expect(member(name), `${name} reads no page`).not.toMatch(
+        /currentURI|URI\b|[tT]itle|label|contentDocument|contentPrincipal|documentURI/,
+      );
+    }
     expect(code).toContain("const { shown, layout, zoomed, back } = VimmaHost.splitOf(top, b);");
-    expect(code).toContain("const { names, shown, agent, picker } = list;");
+    expect(code).toContain("const { ids, shown, agent, picker } = list;");
     expect(host, "Services.prefs is never kept under another name").not.toMatch(
       /=\s*Services\.prefs\b(?!\.)/,
     );

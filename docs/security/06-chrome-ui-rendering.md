@@ -308,10 +308,12 @@ text that pages, add-ons and bookmarks choose.
   reader types in the window's own surfaces reaches the page (decision 24); the split the
   tutorial is shown in, through `VimmaHost.splitOf`: its tabs as their browsers' ids, the name of
   its last preset, whether a pane is zoomed and the direction of the focus key back to the
-  tutorial; and the window's workspaces, through `VimmaHost.workspaceList`: their names, the one
-  shown, the agent workspace's name and whether the workspace picker is open. The names are the
-  reader's own and stay on the page: it names for deletion only the workspace made in the lesson
-  (decision 12), sets it as text, and `state.tutor` never carries it. Of the window they
+  tutorial; and the window's workspaces, through `VimmaHost.workspaceList`: their ids, the
+  shown one's id and name, the agent workspace's id and whether the workspace picker is open.
+  A workspace counts as made in the lesson only when it is shown straight from the tutorial and
+  its id was neither there when the lesson began nor made while another tab was selected, so a
+  workspace the reader had, renamed or not, is never named for deletion (decision 12); the name
+  is set as text and `state.tutor` never carries it. Of the window they
   read only whether its address bar or the tutorial's page has the focus
   (`document.activeElement`, `gURLBar.focused`, `gBrowser.selectedBrowser`), and, while the
   tutorial's tab is shown, the tab line's tabs as their browsers' ids and the selected one

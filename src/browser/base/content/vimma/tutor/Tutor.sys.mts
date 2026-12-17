@@ -13,8 +13,8 @@
 // the lesson `:tutor` asks for, the tab's mode and focus (VimmaHost's socketStatus, the read
 // the control socket's `state` makes, which changes nothing), whether the key list is open and
 // filtered (VimmaHost's keyList, two flags), the tabs of the tutorial's workspace by id, the split
-// it is shown in by id (VimmaHost's splitOf) and the window's workspaces by name (VimmaHost's
-// workspaceList), and write the two progress prefs, never in a private window.
+// it is shown in by id (VimmaHost's splitOf) and the window's workspaces by id, with the shown
+// one's name (VimmaHost's workspaceList), and write the two progress prefs, never in a private window.
 
 import {
   DONE_PREF,
@@ -164,15 +164,27 @@ function panesOf(win: Window, top: BrowserWindow): TutorObservation[] {
 }
 
 /**
- * Lesson 8: the window's workspaces by name, the one shown and the agent workspace's name, and
- * whether the picker is open; read whichever workspace is shown, since the lesson leaves the
- * tutorial's. None in a window without workspaces.
+ * Lesson 8: the window's workspaces by id, the one shown with its name, the agent workspace's id,
+ * whether the picker is open and whether the tutorial's tab is the selected one; read whichever
+ * workspace is shown, since the lesson leaves the tutorial's. None in a window without
+ * workspaces.
  */
-function workspacesOf(top: BrowserWindow): TutorObservation[] {
+function workspacesOf(win: Window, top: BrowserWindow): TutorObservation[] {
   const list = VimmaHost.workspaceList(top);
   if (!list?.shown) return [];
-  const { names, shown, agent, picker } = list;
-  return [{ kind: "workspaces", workspaces: names, workspace: shown, agent, picker }];
+  const { ids, shown, agent, picker } = list;
+  const tutorial = top.gBrowser.selectedBrowser === browserOf(win);
+  return [
+    {
+      kind: "workspaces",
+      workspaces: ids,
+      workspace: shown.id,
+      name: shown.name,
+      agent,
+      picker,
+      tutorial,
+    },
+  ];
 }
 
 /** Lesson 5: the window's key list, as two flags; never the filter's text (decision 24). */
@@ -246,7 +258,7 @@ export const Tutor = {
         ...keyListOf(top),
         ...tabsOf(win, top),
         ...panesOf(win, top),
-        ...workspacesOf(top),
+        ...workspacesOf(win, top),
       ];
       for (const obs of all) {
         const text = JSON.stringify(obs);

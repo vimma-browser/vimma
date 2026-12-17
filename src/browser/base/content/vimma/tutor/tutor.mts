@@ -259,8 +259,9 @@ function drawLive(): void {
   setLine(BACK_ID, inSplit && back ? parts(backLine(keymap, back)) : null);
   const stray = !!split && !lessonDone(seven, panes) && strayPane(panes, split);
   setLine(STRAY_ID, stray ? parts(strayLine(keymap)) : null);
-  const made = (checks.get(8) ?? NO_CHECK).practice;
-  const showMade = made !== null && !lessonDone(eight, checks.get(8) ?? NO_CHECK);
+  const workspaces = checks.get(8) ?? NO_CHECK;
+  const made = workspaces.practice !== null ? workspaces.name : null;
+  const showMade = made !== null && !lessonDone(eight, workspaces);
   setLine(
     MADE_ID,
     showMade

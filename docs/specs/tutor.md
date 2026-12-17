@@ -451,7 +451,8 @@ the checks observe (behaviour 11).
     tab line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, because
     a tab closed or moved need not change the host's state. Lesson 6's check counts a tab that
     appears unselected as there only once it is selected, since the tab line says a tab opened
-    before it says the tab is selected.
+    before it says the tab is selected. The one text read is the shown workspace's name, for
+    lesson 8 (decision 25).
 25. **Lesson 7 closes each practice pane with its tab.** The last step asks for `ctrl+b shift+x`
     in each practice pane and never in the tutorial's, because red tests in Delivery 5 showed
     that with no other tab, with a tab to the left and with a tab to the right of the tutorial
@@ -467,9 +468,12 @@ the checks observe (behaviour 11).
     breaks behaviour 12. The window is read for it as decision 24 reads it: the split the
     tutorial is in as its tabs' browser ids, its last preset's name, a zoom flag and the
     direction of the focus key back to the tutorial (`VimmaHost.splitOf`), which the page names
-    once the new pane opens (behaviour 24). Lesson 8 reads the window's workspaces by name
-    (`VimmaHost.workspaceList`), because the page must name the workspace made for deletion;
-    a name stays on the page, set as text, and `state.tutor` carries only step ids.
+    once the new pane opens (behaviour 24). Lesson 8 reads the window's workspaces by id and the
+    shown one's name (`VimmaHost.workspaceList`), the one text decision 24 lets in, because the
+    page must name the workspace made for deletion. A workspace counts as made only when it is
+    shown straight from the tutorial and its id is new, because one the reader had, renamed or
+    made from another tab while the page was open, must never be named; the name stays on the
+    page, set as text, and `state.tutor` carries only step ids.
 
 ## Security and privacy
 
@@ -593,8 +597,10 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    the tabs; core's `window` observation is split into `panes`, read while the tutorial's tab
    is shown, and `workspaces`, read whichever workspace is shown, since lesson 8 leaves the
    tutorial's. A note with `{if:dwindle}` or `{if:manual}` shows only under that
-   `[panes] layout`, which the page reads at each draw. Lesson 8 keeps the workspaces of its
-   first observation, because the window lists a new workspace before it shows it, and the
+   `[panes] layout`, which the page reads at each draw. The host module reads the window once
+   the change in hand is over, because a pane's new tab says `TabOpen` before its split is set.
+   Lesson 8 counts a workspace that appears while the tutorial is selected as not yet the
+   reader's, because the window lists a new workspace before it shows it, and the
    step that goes and comes back with `ctrl+b )` and `ctrl+b (` says to repeat the key, since
    the reader's own workspaces may lie between.
 6. **Turned on.** The lines on the setup page, the start page item, the `about:vimma` link, the
