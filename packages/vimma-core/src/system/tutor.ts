@@ -234,9 +234,9 @@ function checkKeyList(s: TutorCheck, obs: TutorObservation): TutorCheck {
  * Lesson 6: the practice tab is a tab that is selected in place of the tutorial and had not been
  * seen selected or there before it, as a tab opened by `new_tab` is. A tab that appears
  * unselected is not counted as there until it is selected, since the tab line says a tab opened
- * before it says the tab is selected. A tab selected beside the tutorial, in its split, is a
- * pane's (lesson 7): the tutorial stays in view, so it is counted as the reader's and never as
- * the practice tab. Closed before it was visited again, the lesson starts over, so that the steps
+ * before it says the tab is selected. A tab shown beside the tutorial, in its split, is a pane's
+ * (lesson 7): the tutorial stays in view, so it is counted as the reader's and never as the
+ * practice tab, selected or not. Closed before it was visited again, the lesson starts over, so that the steps
  * always follow one tab.
  */
 function checkTabs(s: TutorCheck, obs: TutorObservation): TutorCheck {
@@ -248,7 +248,7 @@ function checkTabs(s: TutorCheck, obs: TutorObservation): TutorCheck {
     const fresh = before !== null && !before.includes(selected) && tabs.includes(selected);
     const opened = fresh && !beside;
     const known =
-      before === null ? tabs : tabs.filter((t) => before.includes(t) || (t === selected && beside));
+      before === null ? tabs : tabs.filter((t) => before.includes(t) || shown.includes(t));
     s = { ...s, before: [...known] };
     return opened ? tick({ ...s, practice: selected }, "open") : s;
   }

@@ -676,6 +676,16 @@ describe("the checks (decision 10, behaviour 11)", () => {
     expect(run(6, obs).ticked).toEqual([]);
   });
 
+  test("lesson 6: a pane's tab never selected in its split is still the reader's", () => {
+    const obs = [
+      tabs(["tutor"]),
+      tabs(["tutor", "p1"], "tutor", ["tutor", "p1"]),
+      tabs(["tutor", "p1"]),
+      tabs(["tutor", "p1"], "p1"),
+    ];
+    expect(run(6, obs).ticked).toEqual([]);
+  });
+
   test("lesson 6 says where a new tab opens and which tab shows after a close", () => {
     const text = lessonText(lesson(6), linux)
       .steps.map((s) => s.text)
