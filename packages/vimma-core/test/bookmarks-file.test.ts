@@ -1675,7 +1675,7 @@ describe("bookmarks.toml: the plan at its edges", () => {
     expect(p.ops).toEqual([{ op: "remove", guid: "o1" }]);
   });
 
-  test("keep reaches only a mirrored folder: a table gone from the file loses a kept bookmark", () => {
+  test("a bookmark named in keep still goes when its table is gone from the file", () => {
     const tree = places({ toolbar: [folder("fo", "old", [bm("o1", "p", UB)])] });
     const base = baseOf({ name: "old", folder: "fo", entries: [be(["p"], UB, "o1")] });
     const p = plan({ tables: [], places: tree, base, keep: ["o1"] });
