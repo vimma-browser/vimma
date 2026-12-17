@@ -42,15 +42,12 @@ const configFile = PathUtils.join(dir, "config.toml");
 
 /** @typedef {MozTabbrowserTab} Tab */
 
-const view = () => /** @type {PaneView} */ (PaneViews.get(window));
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-/** @param {Tab} t */
-const asleep = (t) => !t.linkedPanel || t.hasAttribute("pending");
-/** @param {Tab} t */
-const marked = (t) => t.hasAttribute("undiscardable");
+const view = () => ((PaneViews.get(window)) as PaneView);
+const agent = () => ((WorkspaceStore.agent) as ContainedWorkspace);
+const asleep = (t: Tab) => !t.linkedPanel || t.hasAttribute("pending");
+const marked = (t: Tab) => t.hasAttribute("undiscardable");
 
-/** @type {Tab[]} */
-const opened = [];
+const opened: Tab[] = [];
 
 registerCleanupFunction(async () => {
   AgentGate.disconnect(CONN);
@@ -60,8 +57,8 @@ registerCleanupFunction(async () => {
   await ConfigHost.reload();
 });
 
-/** Writes config.toml and waits until it is in force. @param {string} text */
-async function config(text) {
+/** Writes config.toml and waits until it is in force. */
+async function config(text: string) {
   await IOUtils.writeUTF8(configFile, text);
   await ConfigHost.reload();
 }
@@ -80,18 +77,16 @@ async function background(url, userContextId = 0) {
 
 /**
  * Past the unloader's ten minutes (browser.tabs.min_inactive_duration_before_unload).
- * @param {Tab[]} tabs
  */
-function makeOld(tabs) {
+function makeOld(tabs: Tab[]) {
   for (const t of tabs) t.updateLastAccessed(Date.now() - HOUR);
 }
 
 /**
  * Resolves after `n` polls of the memory watcher; the poller tells them only to a watcher in
  * testing mode (setPSIPathForTesting).
- * @param {number} n
  */
-function polls(n) {
+function polls(n: number) {
   let left = n;
   return TestUtils.topicObserved("memory-poller-sync", () => --left === 0);
 }
@@ -105,7 +100,7 @@ add_task(async function setup() {
     clear: [[UNLOAD_PREF]],
   });
   await config("");
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
+  await ((WindowWorkspaces.get(window)) as WindowWorkspacesImpl).ready;
 });
 
 add_task(async function sleep_on_low_memory_turns_firefoxs_unloader_on_and_off() {
@@ -131,7 +126,7 @@ add_task(async function low_memory_unloads_other_tabs_but_never_a_shown_pane_or_
   const d = await background(AGENT_PAGE, agent().userContextId);
   await BrowserTestUtils.switchTab(gBrowser, a);
   Assert.ok(
-    view().showTabs(/** @type {SplitTab[]} */ ([a, b]), /** @type {SplitTab} */ (a)).ok,
+    view().showTabs((([a, b]) as SplitTab[]), ((a) as SplitTab)).ok,
     "a | b",
   );
   await waitUntil(() => view().panes && !view().hidden, "the split shows");
@@ -145,9 +140,8 @@ add_task(async function low_memory_unloads_other_tabs_but_never_a_shown_pane_or_
   );
   watcher.setPSIPathForTesting("/proc/pressure/memory");
   // PaneView gives a discarded pane its browser back at once, so the discards are counted.
-  /** @type {Tab[]} */
-  const discarded = [];
-  const onDiscard = (/** @type {Event} */ e) => discarded.push(/** @type {Tab} */ (e.target));
+  const discarded: Tab[] = [];
+  const onDiscard = (e: Event) => discarded.push(((e.target) as Tab));
   window.addEventListener("TabBrowserDiscarded", onDiscard);
   await SpecialPowers.pushPrefEnv({ set: [["browser.low_commit_space_threshold_percent", 100]] });
   Services.obs.notifyObservers(null, "user-interaction-active");
@@ -164,7 +158,7 @@ add_task(async function low_memory_unloads_other_tabs_but_never_a_shown_pane_or_
 });
 
 add_task(async function the_mark_follows_the_split_the_agent_and_the_config() {
-  const [a, b, , d] = /** @type {Tab[]} */ (opened);
+  const [a, b, , d] = ((opened) as Tab[]);
   const other = await background(`${PAGE}?other`);
   // What an add-on's `autoDiscardable: false` sets (ext-tabs.js): Vimma leaves it alone.
   other.undiscardable = true;
@@ -174,34 +168,34 @@ add_task(async function the_mark_follows_the_split_the_agent_and_the_config() {
   await BrowserTestUtils.switchTab(gBrowser, other);
   await waitUntil(() => view().hidden, "the split is hidden");
   Assert.ok(
-    !marked(/** @type {Tab} */ (a)) && !marked(/** @type {Tab} */ (b)),
+    !marked(((a) as Tab)) && !marked(((b) as Tab)),
     "a hidden split's tabs are not marked",
   );
   AgentGate.disconnect(CONN);
   await waitUntil(
-    () => !marked(/** @type {Tab} */ (d)),
+    () => !marked(((d) as Tab)),
     "with no agent connected, its tabs lose the mark",
   );
   Assert.ok(!marked(e), "every one of them");
   Assert.ok(marked(other), "an add-on's mark stays");
 
-  gBrowser.selectedTab = /** @type {Tab} */ (a);
+  gBrowser.selectedTab = ((a) as Tab);
   await waitUntil(
-    () => !view().hidden && marked(/** @type {Tab} */ (b)),
+    () => !view().hidden && marked(((b) as Tab)),
     "the split shows: b is marked",
   );
   await config("[tabs]\nsleep_on_low_memory = false\n");
-  Assert.ok(!marked(/** @type {Tab} */ (b)), "with the unloader off, nothing is marked");
+  Assert.ok(!marked(((b) as Tab)), "with the unloader off, nothing is marked");
   // A value set in about:config beats the config (decision 21): the marks follow the unloader
   // that runs, not the config key.
   Services.prefs.setBoolPref(UNLOAD_PREF, true);
-  Assert.ok(marked(/** @type {Tab} */ (b)), "turned on in about:config: marked");
+  Assert.ok(marked(((b) as Tab)), "turned on in about:config: marked");
   Services.prefs.clearUserPref(UNLOAD_PREF);
-  Assert.ok(!marked(/** @type {Tab} */ (b)), "the about:config value gone: not marked");
+  Assert.ok(!marked(((b) as Tab)), "the about:config value gone: not marked");
   await config("");
-  Assert.ok(marked(/** @type {Tab} */ (b)), "on again: marked again");
+  Assert.ok(marked(((b) as Tab)), "on again: marked again");
   await config("[tabs]\nsleep_on_low_memory = false\n");
-  Assert.ok(!marked(/** @type {Tab} */ (b)), "off again: nothing is marked");
+  Assert.ok(!marked(((b) as Tab)), "off again: nothing is marked");
   Assert.ok(marked(other), "an add-on's mark stays throughout");
   await config("");
 });

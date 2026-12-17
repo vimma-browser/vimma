@@ -21,39 +21,36 @@ const PICKER_ID = "vimma-picker";
 const TITLES = ["Asetukset", "Kalenteri", "Käyttäjät"];
 
 registerCleanupFunction(() => {
-  const picker = /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
+  const picker = ((document.getElementById(PICKER_ID)) as HTMLDialogElement | null);
   if (picker?.open) EventUtils.synthesizeKey("KEY_Escape");
   while (gBrowser.tabs.length > 1)
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
 });
 
-const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
+const picker = () => ((document.getElementById(PICKER_ID)) as HTMLDialogElement | null);
 /** The picker, which a test reads once it opened it (a missing one fails the read). */
-const shown = () => /** @type {HTMLDialogElement} */ (picker());
+const shown = () => ((picker()) as HTMLDialogElement);
 const isOpen = () => !!picker()?.open;
 const rows = () => [...(picker()?.querySelectorAll("[role=option]") ?? [])];
-const rowTitle = (/** @type {Element} */ row) =>
-  /** @type {Element} */ (row.querySelector(".vimma-picker-title")).textContent;
+const rowTitle = (row: Element) =>
+  ((row.querySelector(".vimma-picker-title")) as Element).textContent;
 const titles = () => rows().map(rowTitle);
 const selected = () =>
-  /** @type {Element} */ (shown().querySelector("[role=option][aria-selected=true]"));
+  ((shown().querySelector("[role=option][aria-selected=true]")) as Element);
 
 /**
  * Selects `tab`; BrowserTestUtils.switchTab never resolves for the tab already selected.
- * @param {MozTabbrowserTab} tab
  */
-async function select(tab) {
+async function select(tab: MozTabbrowserTab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
 }
 
 /**
  * One example.org tab per title, each recording its keys; the first focused, normal mode. The
  * tabs earlier tasks closed are forgotten first: tab search lists recently closed tabs too.
- * @param {string[]} [list]
  */
-async function openTitled(list = TITLES) {
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+async function openTitled(list: string[] = TITLES) {
+  const tabs: MozTabbrowserTab[] = [];
   for (const [i, title] of list.entries()) {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?tab=${i}`);
     const browser = tab.linkedBrowser;
@@ -73,8 +70,7 @@ async function openTitled(list = TITLES) {
   return tabs;
 }
 
-/** @param {MozTabbrowserTab[]} tabs */
-function closeTabs(tabs) {
+function closeTabs(tabs: MozTabbrowserTab[]) {
   for (const tab of tabs) if (!tab.closing && tab.isConnected) BrowserTestUtils.removeTab(tab);
 }
 
@@ -83,8 +79,8 @@ function openPicker() {
   EventUtils.synthesizeKey("g");
 }
 
-/** Keys as formatKey writes them: "/" and letters, one synthesizeKey each. @param {string} text */
-function type(text) {
+/** Keys as formatKey writes them: "/" and letters, one synthesizeKey each. */
+function type(text: string) {
   for (const ch of text) EventUtils.synthesizeKey(ch);
 }
 
@@ -99,12 +95,12 @@ add_task(async function prefix_g_lists_every_tab_with_number_label_and_host() {
   const row = rows()[visible.indexOf(tabs[2])];
   Assert.equal(rowTitle(row), "Käyttäjät", "the row shows the title");
   Assert.equal(
-    /** @type {Element} */ (row.querySelector(".vimma-picker-index")).textContent,
+    ((row.querySelector(".vimma-picker-index")) as Element).textContent,
     String(visible.indexOf(tabs[2]) + 1),
     "and the tab number",
   );
   Assert.equal(
-    /** @type {Element} */ (row.querySelector(".vimma-picker-host")).textContent,
+    ((row.querySelector(".vimma-picker-host")) as Element).textContent,
     "example.org",
     "and host",
   );
@@ -129,7 +125,7 @@ add_task(async function arrows_and_ctrl_n_p_move_the_selection_and_j_types() {
   Assert.equal(at(), start, "ctrl+p moves up");
   EventUtils.synthesizeKey("j");
   Assert.equal(
-    /** @type {Element} */ (shown().querySelector(".vimma-picker-query")).textContent,
+    ((shown().querySelector(".vimma-picker-query")) as Element).textContent,
     "/j",
     "j types: the picker opens typing (tab-search decision 2)",
   );
@@ -143,7 +139,7 @@ add_task(async function finnish_letters_rank_exact_first_and_enter_selects() {
   openPicker();
   type("kä");
   Assert.equal(
-    /** @type {Element} */ (shown().querySelector(".vimma-picker-query")).textContent,
+    ((shown().querySelector(".vimma-picker-query")) as Element).textContent,
     "/kä",
     "the query shows",
   );
@@ -183,7 +179,7 @@ add_task(async function esc_closes_and_restores_focus_without_page_keys() {
   openPicker();
   type("jk/xq"); // every letter types, q too
   Assert.equal(
-    /** @type {Element} */ (shown().querySelector(".vimma-picker-query")).textContent,
+    ((shown().querySelector(".vimma-picker-query")) as Element).textContent,
     "/jk/xq",
     "typed",
   );

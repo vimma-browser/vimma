@@ -70,10 +70,9 @@ const BUDGETS =
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
  * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found(value: T | null | undefined) {
+  return ((value) as T);
 }
 
 // The window's workspaces and pane view, which Vimma made when it started this window.
@@ -81,8 +80,7 @@ const ww = () => found(WindowWorkspaces.get(window));
 const view = () => found(PaneViews.get(window));
 /** The window's workspace model, which it has once its workspaces are set up. */
 const workspaceModel = () => found(ww().model);
-/** @type {string[]} */
-const created = [];
+const created: string[] = [];
 
 registerCleanupFunction(async () => {
   while (view().panes) view().close();
@@ -90,7 +88,7 @@ registerCleanupFunction(async () => {
   if (main) ww().switchTo({ id: main.id });
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
   }
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
 });
@@ -99,9 +97,8 @@ registerCleanupFunction(async () => {
  * Not head.js's waitUntil: timePress polls with it inside the timed window, and its timer runs on
  * the main thread that handles the key and paints, so another rate could shift the numbers
  * against earlier runs.
- * @param {() => boolean} cond @param {string} msg
  */
-function until(cond, msg) {
+function until(cond: () => boolean, msg: string) {
   return TestUtils.waitForCondition(cond, msg, 20, 250);
 }
 
@@ -117,14 +114,11 @@ async function settle() {
  * One timed press. `action`: from just before the key to when the synchronous key handling
  * returns. `paint`: from just before the key to the first MozAfterPaint of this window after
  * which `done()` holds (the paint that can show the result).
- * @param {() => void} press
- * @param {() => boolean} done
- * @param {{ paint?: boolean }} [options] paint: false when the press changes nothing on screen
- */
-async function timePress(press, done, { paint: waitPaint = true } = {}) {
+ * @param options paint: false when the press changes nothing on screen
+*/
+async function timePress(press: () => void, done: () => boolean, { paint: waitPaint = true }: { paint?: boolean } = {}) {
   await settle();
-  /** @type {(t: number) => void} */
-  let painted = () => {};
+  let painted: (t: number) => void = () => {};
   const paint = new Promise((r) => (painted = r));
   const onPaint = () => {
     if (done()) painted(performance.now());
@@ -146,22 +140,16 @@ async function timePress(press, done, { paint: waitPaint = true } = {}) {
   }
 }
 
-/** @param {number[]} xs @param {number} q */
-function quantile(xs, q) {
+function quantile(xs: number[], q: number) {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
 }
 
-/**
- * @param {string} name
- * @param {Array<{ action: number, paint: number }>} samples
- */
-function report(name, samples) {
-  /** @param {"action" | "paint"} k */
-  const stats = (k) => {
+function report(name: string, samples: Array<{ action: number, paint: number }>) {
+  const stats = (k: "action" | "paint") => {
     const xs = samples.map((s) => s[k]).filter(Number.isFinite);
     if (xs.length === 0) return null;
-    const r = (/** @type {number} */ x) => Math.round(x * 100) / 100;
+    const r = (x: number) => Math.round(x * 100) / 100;
     return { median: r(quantile(xs, 0.5)), p90: r(quantile(xs, 0.9)), max: r(Math.max(...xs)) };
   };
   const result = {
@@ -176,7 +164,7 @@ function report(name, samples) {
     `${name}: every press was followed by a paint`,
   );
   const budget = BUDGETS[name];
-  for (const k of /** @type {const} */ (["action", "paint"])) {
+  for (const k of ((["action", "paint"]) as const)) {
     const limit = budget?.[k];
     if (limit === null || limit === undefined) continue;
     Assert.lessOrEqual(
@@ -190,10 +178,8 @@ function report(name, samples) {
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -202,7 +188,7 @@ function prefix(key, mods = {}) {
 // Key-to-paint can only be read against it: the refresh driver paints on its own clock, so even
 // a change that costs nothing waits for the next tick.
 add_task(async function paint_floor_without_a_key() {
-  const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
+  const bar = ((document.getElementById("vimma-statusbar")) as HTMLElement);
   const samples = [];
   let on = false;
   for (let i = 0; i < SAMPLES; i++) {
@@ -245,9 +231,9 @@ add_task(async function key_floor_prefix_then_escape() {
 
 add_task(async function key_to_paint_pane_focus_across_two_live_panes() {
   const a = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?a`);
-  const b = /** @type {SplitTab} */ (
+  const b = ((
     await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?b`)
-  );
+  ) as SplitTab);
   await BrowserTestUtils.switchTab(gBrowser, a);
   Assert.ok(view().split("vertical", { tab: b }).ok, "split a | b");
   view().focus("left");

@@ -15,8 +15,7 @@ const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppC
 const defaults = Services.prefs.getDefaultBranch("");
 const AS = "browser.newtabpage.activity-stream.";
 
-/** @type {Array<[string, boolean]>} */
-const OFF_BOOL_PREFS = [
+const OFF_BOOL_PREFS: Array<[string, boolean]> = [
   ["app.normandy.enabled", false],
   ["app.shield.optoutstudies.enabled", false],
   ["nimbus.rollouts.enabled", false],
@@ -52,11 +51,7 @@ const KEPT_BOOL_PREFS = [
   "extensions.update.enabled",
 ];
 
-/**
- * @param {string} name
- * @returns {boolean | undefined}
- */
-function defaultBool(name) {
+function defaultBool(name: string): boolean | undefined {
   return Services.prefs.prefHasDefaultValue(name) ? defaults.getBoolPref(name) : undefined;
 }
 
@@ -141,9 +136,8 @@ add_task(async function test_sponsored_suggestions_survive_suggest_migrations() 
  * Whether the app ships the file behind a resource URL, without loading it: under the test
  * harness, loading a missing one crashes the browser on purpose ("Missing chrome or
  * resource URLs", CheckForBrokenChromeURL in netwerk/base/nsNetUtil.cpp).
- * @param {string} url
  */
-function shipsFile(url) {
+function shipsFile(url: string) {
   const handler = Cc["@mozilla.org/network/protocol;1?name=resource"].getService(
     Ci.nsIResProtocolHandler,
   );

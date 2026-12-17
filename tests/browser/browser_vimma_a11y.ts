@@ -30,25 +30,23 @@ const PAGE = "https://example.com/";
 const START = "chrome://browser/content/vimma/start/start.html";
 const { nsIAccessibleRole: Role, nsIAccessibleStates: States } = Ci;
 
-/** @type {nsIAccessibilityService | null} null once the cleanup lets the service go */
-let accService = Cc["@mozilla.org/accessibilityService;1"].getService(Ci.nsIAccessibilityService);
+/** null once the cleanup lets the service go */
+let accService: nsIAccessibilityService | null = Cc["@mozilla.org/accessibilityService;1"].getService(Ci.nsIAccessibilityService);
 /** The service, which every task runs with: the cleanup drops it after the last one. */
-const service = () => /** @type {nsIAccessibilityService} */ (accService);
+const service = () => ((accService) as nsIAccessibilityService);
 
 /**
  * A <dialog> of Vimma's by id (help-overlay.mts and picker.mts make one), or null.
- * @param {string} id
  */
-const dialogById = (id) => /** @type {HTMLDialogElement | null} */ (document.getElementById(id));
+const dialogById = (id: string) => ((document.getElementById(id)) as HTMLDialogElement | null);
 
 /**
  * A node the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, and accOf() of a missing one times out, as they did before.
  * @template T
- * @param {T | null} node
  */
-function found(node) {
-  return /** @type {T} */ (node);
+function found(node: T | null) {
+  return ((node) as T);
 }
 
 registerCleanupFunction(async () => {
@@ -67,7 +65,7 @@ registerCleanupFunction(async () => {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
   }
   // Let the accessibility service shut down, so later test files run without it.
   accService = null;
@@ -77,48 +75,39 @@ registerCleanupFunction(async () => {
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
 
 /**
  * The accessible of `node`, once the tree has one.
- * @param {Node | null} node
- * @param {string} what
  */
-async function accOf(node, what) {
+async function accOf(node: Node | null, what: string) {
   const acc = await waitUntil(
     () => node && service().getAccessibleFor(node),
     `${what} is accessible`,
   );
   // The wait resolves with the accessible it found.
-  return /** @type {nsIAccessible} */ (acc);
+  return ((acc) as nsIAccessible);
 }
 
-/** @param {nsIAccessible} acc */
-function stateOf(acc) {
-  /** @type {{ value?: number }} */
-  const state = {};
-  /** @type {{ value?: number }} */
-  const extra = {};
+function stateOf(acc: nsIAccessible) {
+  const state: { value?: number } = {};
+  const extra: { value?: number } = {};
   acc.getState(state, extra);
   // XPConnect sets `value` on the object of each out parameter.
   return {
-    state: /** @type {number} */ (state.value),
-    extra: /** @type {number} */ (extra.value),
+    state: ((state.value) as number),
+    extra: ((extra.value) as number),
   };
 }
 
 /**
  * An object attribute (`xml-roles`, `live`, `level`), or null.
- * @param {nsIAccessible} acc
- * @param {string} name
  */
-function attr(acc, name) {
+function attr(acc: nsIAccessible, name: string) {
   try {
     return acc.attributes.getStringProperty(name);
   } catch {
@@ -127,12 +116,10 @@ function attr(acc, name) {
 }
 
 /**
- * @param {nsIAccessible} acc
- * @param {number} role an nsIAccessibleRole constant
- * @param {string | undefined} name the accessible's name, undefined to leave it unchecked
- * @param {string} what
+ * @param role an nsIAccessibleRole constant
+ * @param name the accessible's name, undefined to leave it unchecked
  */
-function expectRole(acc, role, name, what) {
+function expectRole(acc: nsIAccessible, role: number, name: string | undefined, what: string) {
   Assert.equal(acc.role, role, `${what}: role`);
   if (name !== undefined) Assert.equal(acc.name, name, `${what}: name`);
 }
@@ -147,21 +134,17 @@ async function openPage(url = PAGE) {
 
 /**
  * Waits for focus to be back on `browser`, the element focused before the overlay opened.
- * @param {XULBrowserElement} browser
- * @param {string} what
  */
-function focusBackOn(browser, what) {
+function focusBackOn(browser: XULBrowserElement, what: string) {
   return waitUntil(() => document.activeElement === browser, `${what}: focus returns to the page`);
 }
 
 /**
  * A list (listbox or tree) with aria-activedescendant: the list itself has focus, so the
  * active row is the accessible's focused child, selected and focused.
- * @param {Element} list
- * @param {number} rowRole an nsIAccessibleRole constant
- * @param {string} what
+ * @param rowRole an nsIAccessibleRole constant
  */
-async function expectActiveRow(list, rowRole, what) {
+async function expectActiveRow(list: Element, rowRole: number, what: string) {
   Assert.equal(document.activeElement, list, `${what}: the list has focus`);
   const id = list.getAttribute("aria-activedescendant");
   Assert.ok(id, `${what}: aria-activedescendant is set`);
@@ -195,8 +178,7 @@ add_task(async function status_bar_is_a_named_status_bar_read_on_demand() {
 add_task(async function mode_is_announced_only_where_no_focused_ui_says_it() {
   const tab = await openPage();
   await waitUntil(() => modeLive().textContent === "normal mode", "normal mode");
-  /** @type {string[]} */
-  const changes = [];
+  const changes: string[] = [];
   const observer = new MutationObserver(() => changes.push(modeLive().textContent));
   observer.observe(modeLive(), { childList: true, characterData: true, subtree: true });
 
@@ -240,9 +222,9 @@ add_task(async function hint_labels_stay_out_of_the_accessible_tree() {
   const tab = await openPage();
   EventUtils.synthesizeKey("f");
   // The wait resolves with the layer it found.
-  const layer = /** @type {HTMLElement} */ (
+  const layer = ((
     await waitUntil(() => document.getElementById("vimma-hints"), "hint labels are drawn")
-  );
+  ) as HTMLElement);
   Assert.equal(layer.getAttribute("aria-hidden"), "true", "the labels are hidden from AT");
   Assert.strictEqual(service().getAccessibleFor(layer), null, "so no accessible for the layer");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -292,12 +274,12 @@ add_task(async function help_overlay_is_a_named_modal_dialog_that_returns_focus(
   const tab = await openPage();
   prefix("?", { shiftKey: true });
   // The wait resolves with the open dialog.
-  const dialog = /** @type {HTMLDialogElement} */ (
+  const dialog = ((
     await waitUntil(() => {
       const d = dialogById("vimma-help");
       return d?.open && d;
     }, "the overlay opens")
-  );
+  ) as HTMLDialogElement);
   Assert.equal(dialog.getAttribute("aria-modal"), "true", "aria-modal");
   const acc = await accOf(dialog, "the overlay");
   expectRole(acc, Role.ROLE_DIALOG, "Key bindings", "help overlay");
@@ -312,18 +294,15 @@ add_task(async function help_overlay_is_a_named_modal_dialog_that_returns_focus(
 
 /**
  * Checks an open picker dialog: a named modal dialog around a named, focused listbox.
- * @param {string} id
- * @param {string} title
- * @param {string} listName
  */
-async function expectPicker(id, title, listName) {
+async function expectPicker(id: string, title: string, listName: string) {
   // The wait resolves with the open dialog.
-  const dialog = /** @type {HTMLDialogElement} */ (
+  const dialog = ((
     await waitUntil(() => {
       const d = dialogById(id);
       return d?.open && d;
     }, `${title} opens`)
-  );
+  ) as HTMLDialogElement);
   Assert.equal(dialog.getAttribute("aria-modal"), "true", `${title}: aria-modal`);
   const acc = await accOf(dialog, title);
   expectRole(acc, Role.ROLE_DIALOG, title, title);
@@ -346,8 +325,8 @@ add_task(async function tab_search_is_a_listbox_whose_focus_follows_ctrl_n_and_c
   const lastAcc = await accOf(last, "the active option");
   // The test window has workspaces, one of them active; without either, a read below throws,
   // as before.
-  const model = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).model;
-  const main = /** @type {WorkspaceState} */ (model.workspaces.find((w) => w.id === model.active));
+  const model = ((WindowWorkspaces.get(window)) as LiveWorkspaces).model;
+  const main = ((model.workspaces.find((w) => w.id === model.active)) as WorkspaceState);
   Assert.ok(lastAcc.name, "the active option has a name");
   Assert.stringContains(lastAcc.name, `, ${main.name}`, "an option's name says its workspace");
   for (const heading of dialog.querySelectorAll(".vimma-picker-heading")) {
@@ -414,12 +393,12 @@ add_task(async function side_panel_is_a_named_region_around_a_focused_listbox() 
   const tab = await openPage();
   prefix("b");
   // The wait resolves with the shown panel.
-  const panel = /** @type {HTMLElement} */ (
+  const panel = ((
     await waitUntil(() => {
       const p = document.getElementById("vimma-panel");
       return p && !p.hidden && p;
     }, "the side panel opens")
-  );
+  ) as HTMLElement);
   const acc = await accOf(panel, "the side panel");
   expectRole(acc, Role.ROLE_REGION, "Side panel", "side panel");
   const list = found(panel.querySelector("[role=listbox]"));
@@ -449,8 +428,8 @@ add_task(async function bookmarks_panel_is_a_tree_with_levels_and_expanded_state
   // give it a folder to show.
   // The test window has workspaces, one of them active; without either, these reads throw,
   // as before.
-  const model = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).model;
-  const active = /** @type {WorkspaceState} */ (model.workspaces.find((w) => w.id === model.active))
+  const model = ((WindowWorkspaces.get(window)) as LiveWorkspaces).model;
+  const active = ((model.workspaces.find((w) => w.id === model.active)) as WorkspaceState)
     .name;
   const folder0 = await PlacesUtils.bookmarks
     .insertTree({
@@ -470,12 +449,12 @@ add_task(async function bookmarks_panel_is_a_tree_with_levels_and_expanded_state
   const tab = await openPage();
   prefix("B", { shiftKey: true });
   // The wait resolves with the shown panel.
-  const panel = /** @type {HTMLElement} */ (
+  const panel = ((
     await waitUntil(() => {
       const p = document.getElementById("vimma-bookmarks");
       return p && !p.hidden && p;
     }, "the bookmarks panel opens")
-  );
+  ) as HTMLElement);
   const acc = await accOf(panel, "the bookmarks panel");
   expectRole(acc, Role.ROLE_REGION, "Bookmarks", "bookmarks panel");
   const tree = panel.querySelector("[role=tree]");
@@ -510,7 +489,7 @@ add_task(async function command_line_is_a_combobox_with_completions_and_an_alert
   EventUtils.synthesizeKey(":", { shiftKey: true });
   // cmdline.mts makes an <input>; without it the wait below times out, as before.
   const input = found(
-    /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-cmdline-input")),
+    ((document.getElementById("vimma-cmdline-input")) as HTMLInputElement | null),
   );
   await waitUntil(() => document.activeElement === input, "the command line takes focus");
   const inputAcc = await accOf(input, "the command line");
@@ -531,9 +510,9 @@ add_task(async function command_line_is_a_combobox_with_completions_and_an_alert
   EventUtils.sendString("nosuchcommand");
   EventUtils.synthesizeKey("KEY_Enter");
   const error = found(
-    /** @type {HTMLElement | null} */ (
+    ((
       document.querySelector("#vimma-cmdline .vimma-cmdline-error")
-    ),
+    ) as HTMLElement | null),
   );
   await waitUntil(() => !error.hidden, "the error shows");
   expectRole(await accOf(error, "the error"), Role.ROLE_ALERT, undefined, "command error");
@@ -631,16 +610,14 @@ add_task(async function agent_question_is_a_named_alertdialog_that_takes_no_focu
 
 /**
  * Role, name and the landmarks of the page in `browser`, read in its own process.
- * @param {XULBrowserElement} browser
  */
-function pageAccessibles(browser) {
+function pageAccessibles(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], async () => {
     const service = Cc["@mozilla.org/accessibilityService;1"].getService(
       Ci.nsIAccessibilityService,
     );
     const doc = content.document;
-    /** @param {Element | null} node */
-    const of = (node) => (node ? service.getAccessibleFor(node) : null);
+    const of = (node: Element | null) => (node ? service.getAccessibleFor(node) : null);
     await ContentTaskUtils.waitForCondition(() => of(doc.querySelector("main")), "tree built");
     const main = of(doc.querySelector("main"));
     const regions = [...doc.querySelectorAll("section")].map((s) => {

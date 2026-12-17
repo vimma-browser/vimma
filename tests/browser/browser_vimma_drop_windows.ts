@@ -26,17 +26,15 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
 
 const { WorkspaceStore, def, ww, openAt, runIn, nextTab, countOpens, loadedUrl } = DropTest;
 
-/** @param {Record<string, string>[]} rules */
-const route = (rules) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
+const route = (rules: Record<string, string>[]) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
 
-/** @type {ContainedWorkspace} */
-let work;
+let work: ContainedWorkspace;
 
 add_task(async function setup() {
   await ww().ready;
-  work = /** @type {ContainedWorkspace} */ (
+  work = ((
     WorkspaceStore.addWorkspace({ name: "drw-work", color: "blue", icon: "briefcase" })
-  );
+  ) as ContainedWorkspace);
   await waitUntil(
     () => ww().model.workspaces.some((w) => w.name === "drw-work"),
     "drw-work is in the window",
@@ -45,7 +43,7 @@ add_task(async function setup() {
     route([]);
     ww().switchTo({ id: def("main").id });
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
     }
     await WorkspaceStore.deleteWorkspace(work.id, { confirmed: true });
     await SimpleTest.promiseFocus(window);
@@ -57,7 +55,7 @@ function tidy() {
   route([]);
   ww().switchTo({ id: def("main").id });
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
   }
 }
 

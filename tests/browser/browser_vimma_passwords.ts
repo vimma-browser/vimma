@@ -32,8 +32,8 @@ const LOGIN = `${getRootDirectory(gTestPath).replace("chrome://mochitests/conten
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-passwords-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 
-/** Writes config.toml and waits until it is in force. @param {string} text */
-async function config(text) {
+/** Writes config.toml and waits until it is in force. */
+async function config(text: string) {
   await IOUtils.writeUTF8(configFile, text);
   await ConfigHost.reload();
 }
@@ -41,7 +41,7 @@ async function config(text) {
 /** Resolves with the next form Firefox's password manager processed. */
 function formProcessed() {
   return new Promise((resolve) => {
-    LoginManagerParent.setListenerForTests((/** @type {string} */ msg) => {
+    LoginManagerParent.setListenerForTests((msg: string) => {
       if (msg !== "FormProcessed") return;
       LoginManagerParent.setListenerForTests(null);
       resolve(undefined);
@@ -49,13 +49,13 @@ function formProcessed() {
   });
 }
 
-/** @param {MozBrowser} browser @returns {Promise<[string, string]>} the form's two fields */
-function fields(browser) {
+/** @returns the form's two fields */
+function fields(browser: MozBrowser): Promise<[string, string]> {
   return SpecialPowers.spawn(browser, [], () => {
     const doc = content.document;
     return [
-      /** @type {HTMLInputElement} */ (doc.getElementById("user")).value,
-      /** @type {HTMLInputElement} */ (doc.getElementById("pass")).value,
+      ((doc.getElementById("user")) as HTMLInputElement).value,
+      ((doc.getElementById("pass")) as HTMLInputElement).value,
     ];
   });
 }
@@ -145,11 +145,11 @@ add_task(async function fill_on_load_false_leaves_a_saved_login_unfilled_until_i
   const browser = tab.linkedBrowser;
   Assert.deepEqual(await fields(browser), ["", ""], "nothing is filled as the page loads");
 
-  const popup = /** @type {Element} */ (document.getElementById("PopupAutoComplete"));
+  const popup = ((document.getElementById("PopupAutoComplete")) as Element);
   const shown = BrowserTestUtils.waitForEvent(popup, "popupshown");
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("user")).focus(),
+    ((content.document.getElementById("user")) as HTMLElement).focus(),
   );
   await shown;
   Assert.deepEqual(await fields(browser), ["", ""], "the list opens, and still nothing is filled");
@@ -182,13 +182,13 @@ add_task(async function save_false_neither_fills_nor_lists_a_saved_login() {
   const browser = tab.linkedBrowser;
   // No FormProcessed: with saving off Firefox does not look at the form at all
   // (LoginManagerChild.sys.mjs, #fetchLoginsFromParentAndFillForm).
-  const popup = /** @type {Element} */ (document.getElementById("PopupAutoComplete"));
+  const popup = ((document.getElementById("PopupAutoComplete")) as Element);
   let shown = false;
   const onShown = () => (shown = true);
   popup.addEventListener("popupshown", onShown);
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("user")).focus(),
+    ((content.document.getElementById("user")) as HTMLElement).focus(),
   );
   // A round trip to the content process and back after the focus, by which the list would show.
   await SpecialPowers.spawn(

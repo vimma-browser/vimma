@@ -39,8 +39,7 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
 
 /** This file, which the tests' own registries take as the one caller that may fill them. */
 const HERE = Components.stack.filename;
-/** @type {HostServiceName[]} */
-const ALL = [
+const ALL: HostServiceName[] = [
   "agentChat",
   "isAgentDownload",
   "addRoute",
@@ -73,9 +72,8 @@ const FAKES = {
 /**
  * Whether `served` is `original` narrowed: a frozen object whose every member is one of the
  * original's, read through (a property) or called through (a method).
- * @param {object} served @param {object} original
  */
-function servesThrough(served, original) {
+function servesThrough(served: object, original: object) {
   return (
     served !== original &&
     Object.isFrozen(served) &&
@@ -139,7 +137,7 @@ add_task(function test_only_vimma_js_provides_and_nothing_swaps_a_service() {
   );
   Assert.throws(
     () => {
-      /** @type {Record<string, unknown>} */ (HostServices).isAgentDownload = mine;
+      ((HostServices) as Record<string, unknown>).isAgentDownload = mine;
     },
     TypeError,
     "nor assign one",
@@ -158,7 +156,7 @@ add_task(function test_code_named_vimma_js_still_cannot_replace_a_service() {
   const sandbox = Cu.Sandbox(Services.scriptSecurityManager.getSystemPrincipal());
   sandbox.HostServices = HostServices;
   sandbox.same = AgentDownloads.isAgentDownload;
-  const run = (/** @type {string} */ code) =>
+  const run = (code: string) =>
     Cu.evalInSandbox(code, sandbox, "latest", "chrome://browser/content/vimma/vimma.js", 1);
   run("HostServices.provide({ isAgentDownload: same });");
   Assert.ok(true, "code named vimma.js passes the caller check");
@@ -244,12 +242,12 @@ add_task(function test_the_conversations_service_is_agentchat_without_tickets_or
     );
   }
   // No model: chosen is only read back, never sent to.
-  const provider = /** @type {AgentProviderConfig} */ ({
+  const provider = (({
     name: "host-services-chosen",
     kind: "openai",
     endpoint: "",
     vision: false,
-  });
+  }) as AgentProviderConfig);
   try {
     AgentChat.choose(provider);
     Assert.equal(chat.chosen, provider, "chosen is read when asked");
@@ -333,12 +331,12 @@ add_task(async function test_before_it_is_provided_each_service_does_the_least()
     // No model: the call refuses before it reads the provider.
     () =>
       chat.create({
-        provider: /** @type {AgentProviderConfig} */ ({
+        provider: (({
           name: "p",
           kind: "openai",
           endpoint: "",
           vision: false,
-        }),
+        }) as AgentProviderConfig),
       }),
     () => chat.transcript(1),
   ]) {
@@ -359,12 +357,12 @@ add_task(async function test_before_it_is_provided_each_service_does_the_least()
     // No model: the call refuses before it reads the provider.
     chat.setProvider(
       1,
-      /** @type {AgentProviderConfig} */ ({
+      (({
         name: "p",
         kind: "openai",
         endpoint: "",
         vision: false,
-      }),
+      }) as AgentProviderConfig),
     ),
     "the built-in agent is not started",
     "no model switched",
@@ -405,7 +403,7 @@ add_task(async function test_before_it_is_provided_each_service_does_the_least()
   const refused = services.configRefused();
   Assert.equal(refused.file, "config.toml", "the refusal is about config.toml");
   Assert.deepEqual(
-    refused.errors.map((/** @type {{ message: string }} */ e) => e.message),
+    refused.errors.map((e: { message: string }) => e.message),
     ["not read yet: Vimma has not started"],
     "which counts as refused, so the window offers no setup and names no [agent] provider",
   );
@@ -429,9 +427,8 @@ add_task(function test_each_service_is_provided_once() {
   /**
    * Lets a test pass `provide` a shape its type refuses, as an unchecked caller could, so the
    * run-time check is what refuses it.
-   * @param {unknown} value
    */
-  const wrongShape = (value) => /** @type {Parameters<typeof services.provide>[0]} */ (value);
+  const wrongShape = (value: unknown) => ((value) as Parameters<typeof services.provide>[0]);
   const first = () => true;
   const second = () => false;
   services.provide({ isAgentDownload: first });
@@ -489,8 +486,8 @@ add_task(function test_each_service_is_provided_once() {
   );
   // Each member the unprovided services have is one a provided service must have: the two are
   // one list, so a member added to the type and its default is asked for at provide.
-  for (const name of /** @type {const} */ (["agentChat", "agentCli", "agentKeys"])) {
-    const whole = /** @type {Record<string, unknown>} */ ({ ...services[name] });
+  for (const name of ((["agentChat", "agentCli", "agentKeys"]) as const)) {
+    const whole = (({ ...services[name] }) as Record<string, unknown>);
     for (const member of Object.keys(whole)) {
       const rest = { ...whole };
       delete rest[member];
