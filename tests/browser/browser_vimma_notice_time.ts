@@ -23,16 +23,14 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-notice-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 
 const notice = () =>
-  /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (VimmaHost._state(window)).notice;
+  (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>).notice;
 const toastOpen = () => !!document.getElementById("vimma-notice")?.matches(":popover-open");
-const messages = () =>
-  /** @type {HTMLDialogElement | null} */ (document.getElementById(MESSAGES_ID));
+const messages = () => document.getElementById(MESSAGES_ID) as HTMLDialogElement | null;
 const rows = () =>
   [...(messages()?.querySelectorAll("[role=option]") ?? [])].map((r) =>
     [...r.children].map((c) => c.textContent),
   );
-/** @param {number} ms */
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 registerCleanupFunction(async () => {
   if (messages()?.open) EventUtils.synthesizeKey("KEY_Escape");

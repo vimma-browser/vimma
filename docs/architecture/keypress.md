@@ -180,7 +180,7 @@ is pressed. With no list open the field keeps its key
 and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
 [browser_vimma_browser_keys.ts](../../tests/browser/browser_vimma_browser_keys.ts);
 `the_caret_stays_where_it_was_in_an_open_list` in
-[browser_vimma_page_suggestions.js](../../tests/browser/browser_vimma_page_suggestions.js);
+[browser_vimma_page_suggestions.ts](../../tests/browser/browser_vimma_page_suggestions.ts);
 [page-first.test.ts](../../packages/vimma-core/test/page-first.test.ts).
 
 ## 5. The runner
@@ -269,4 +269,4 @@ security.md §13, among them `only_the_focused_frame_may_report` and
 The time from key to action is gated twice: core's dispatch by the bench in `ci.yml` (under 50 µs a
 key, and no regression over 10 % against the baseline commit; docs/runbook/ci-bench-baseline.md,
 "Bench baseline"), and key-to-paint in a real window by
-[browser_vimma_perf.js](../../tests/browser/browser_vimma_perf.js). See [Testing](testing.md).
+[browser_vimma_perf.ts](../../tests/browser/browser_vimma_perf.ts). See [Testing](testing.md).

@@ -40,11 +40,11 @@ registerCleanupFunction(async () => {
 add_task(async function state_leaves_a_stale_resize_mode_as_it_found_it() {
   Services.prefs.setBoolPref(ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   Assert.equal((await c.handshake({ protocol: 1 }))?.type, "welcome", "a full connection");
   Assert.ok(!PaneViews.get(window)?.panes, "one pane");
 
-  const state = /** @type {{ resize: boolean }} */ (VimmaHost._state(window));
+  const state = VimmaHost._state(window) as { resize: boolean };
   // What a missed reset would leave: the flag on with no panes to resize.
   state.resize = true;
   try {
@@ -70,14 +70,14 @@ add_task(async function state_lists_asleep_true_for_a_sleeping_tab_and_does_not_
   const tab = BrowserTestUtils.addTab(gBrowser, url);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   await TestUtils.waitForCondition(() => !tab.hasAttribute("busy"), "the tab is done loading");
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   try {
     Assert.equal((await c.handshake({ protocol: 1 }))?.type, "welcome", "a full connection");
-    /** @returns {Promise<{ url: string | null, asleep?: boolean }[]>} */
-    const tabs = async () => (await c.call("state")).result.tabs;
+    const tabs = async (): Promise<{ url: string | null; asleep?: boolean }[]> =>
+      (await c.call("state")).result.tabs;
     const awake = (await tabs()).find((t) => t.url === url);
     Assert.ok(awake, "the tab is listed");
-    Assert.ok(!("asleep" in /** @type {object} */ (awake)), "an awake tab has no asleep field");
+    Assert.ok(!("asleep" in (awake as object)), "an awake tab has no asleep field");
 
     await gBrowser.prepareDiscardBrowser(tab);
     Assert.ok(gBrowser.discardBrowser(tab, false), "Firefox discards the tab");
@@ -154,9 +154,8 @@ add_task(async function state_lists_a_restored_tab_stopped_after_its_page_came_a
 
 /**
  * A new window, focused, restoring one tab on `url` in main's container.
- * @param {string} url
  */
-async function openRestoredWindow(url) {
+async function openRestoredWindow(url: string) {
   const main = WorkspaceStore.definitions.workspaces.find((d) => d.name === "main");
   const win = await BrowserTestUtils.openNewBrowserWindow();
   await WindowWorkspaces.get(win)?.ready;
@@ -170,9 +169,8 @@ async function openRestoredWindow(url) {
 /**
  * The window's selected tab from the turn SessionStore starts its restore, a few turns after
  * setWindowState.
- * @param {BrowserWindow} win
  */
-async function restoreStarted(win) {
+async function restoreStarted(win: BrowserWindow) {
   const restoring = () => {
     const t = win.gBrowser.selectedTab;
     return SessionStore.isTabRestoring(t) && !t.hasAttribute("pending") ? t : null;
@@ -182,33 +180,28 @@ async function restoreStarted(win) {
   }
   const tab = restoring();
   Assert.ok(tab, "SessionStore restores the window's tab");
-  return /** @type {MozTabbrowserTab} */ (tab);
+  return tab as MozTabbrowserTab;
 }
 
 /**
  * Whether `browser`'s page has committed: it has left its initial document and about:blank.
- * @param {MozBrowser} browser
  */
-const pageThere = (browser) =>
+const pageThere = (browser: MozBrowser) =>
   browser.currentURI?.spec !== "about:blank" &&
   browser.browsingContext?.currentWindowGlobal?.isInitialDocument === false;
 
 /**
  * `tab` as `state` lists it, found by its browser's id (the state is the top window's).
- * @param {MozTabbrowserTab} tab
- * @returns {{ loading: boolean, asleep?: boolean } | undefined}
  */
-const listedIn = (tab) =>
+const listedIn = (tab: MozTabbrowserTab): { loading: boolean; asleep?: boolean } | undefined =>
   VimmaControl._commands.state().tabs.find((t) => t.id === String(tab.linkedBrowser.browserId));
 
 /**
  * Reads `state` in every turn from now, the turn `tab`'s restore started, until its page has
  * committed: each read must list it loading. Then, once SessionStore has restored it, not.
- * @param {MozTabbrowserTab} tab @param {string} url
  */
-async function readsLoadingUntilThere(tab, url) {
-  /** @type {string[]} */
-  const wrong = [];
+async function readsLoadingUntilThere(tab: MozTabbrowserTab, url: string) {
+  const wrong: string[] = [];
   let reads = 0;
   while (!pageThere(tab.linkedBrowser)) {
     const t = listedIn(tab);

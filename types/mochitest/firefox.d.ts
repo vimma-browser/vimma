@@ -121,7 +121,7 @@ interface XPCOMClasses {
   "@mozilla.org/network/protocol;1?name=resource": nsIJSCID;
   "@mozilla.org/libjar/zip-reader;1": nsIJSCID;
 }
-// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.js):
+// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.ts):
 // engine/netwerk/protocol/res/nsIResProtocolHandler.idl (via nsISubstitutingProtocolHandler),
 // engine/netwerk/base/nsIFileURL.idl, engine/modules/libjar/nsIJARURI.idl and nsIZipReader.idl.
 interface XPCOMInterfaces {

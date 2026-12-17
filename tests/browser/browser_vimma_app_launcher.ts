@@ -20,23 +20,15 @@ const OWN = "/usr/lib/vimma/vimma-open";
 
 /**
  * A stand-in for nsIEnvironment that keeps every value set, in order.
- *
- * @param {Record<string, string>} vars
  */
-function fakeEnv(vars = {}) {
+function fakeEnv(vars: Record<string, string> = {}) {
   return {
     vars,
-    /** @type {string[]} */
-    log: [],
-    /** @param {string} name */
-    get(name) {
+    log: [] as string[],
+    get(name: string) {
       return this.vars[name] ?? "";
     },
-    /**
-     * @param {string} name
-     * @param {string} value
-     */
-    set(name, value) {
+    set(name: string, value: string) {
       this.vars[name] = value;
       this.log.push(`${name}=${value}`);
     },
@@ -45,18 +37,27 @@ function fakeEnv(vars = {}) {
 
 /**
  * Runs init with a fake environment and records what the shell service would have read.
- *
- * @param {{ vars?: Record<string, string>, platform?: string, exists?: boolean, marker?: string, running?: boolean }} options
  */
-function run({ vars = {}, platform = "linux", exists = true, marker = "", running = false } = {}) {
+function run({
+  vars = {},
+  platform = "linux",
+  exists = true,
+  marker = "",
+  running = false,
+}: {
+  vars?: Record<string, string>;
+  platform?: string;
+  exists?: boolean;
+  marker?: string;
+  running?: boolean;
+} = {}) {
   const env = fakeEnv({ ...vars });
-  /** @type {string[]} */
-  const seen = [];
+  const seen: string[] = [];
   const started = AppLauncher.init({
     platform,
     env,
     exeDir: DIR,
-    exists: (/** @type {string} */ path) => exists && path === OWN,
+    exists: (path: string) => exists && path === OWN,
     marker,
     running: () => running,
     startShellService: () => seen.push(env.get("MOZ_APP_LAUNCHER")),
@@ -178,12 +179,12 @@ add_task(async function test_the_launcher_is_named_before_the_command_line_runs(
 
 add_task(async function test_the_shell_service_s_own_command_is_recorded() {
   const exePath = "/usr/lib/vimma/vimma";
-  const probe = (/** @type {Parameters<typeof AppLauncher.probe>[0]} */ deps) =>
+  const probe = (deps: Parameters<typeof AppLauncher.probe>[0]) =>
     AppLauncher.probe({
       platform: "linux",
       exeDir: DIR,
       exePath,
-      exists: (/** @type {string} */ path) => path === OWN,
+      exists: (path: string) => path === OWN,
       marker: "",
       running: () => false,
       startShellService: () => {},
@@ -221,8 +222,7 @@ add_task(async function test_the_shell_service_s_own_command_is_recorded() {
 
 const ROUTER_LIST =
   "[Default Applications]\nx-scheme-handler/http=omarchy-browser.desktop\nx-scheme-handler/https=omarchy-browser.desktop\n";
-/** @param {string} id */
-const browserList = (id) =>
+const browserList = (id: string) =>
   `[Default Applications]\nx-scheme-handler/http=${id}\nx-scheme-handler/https=${id}\n`;
 
 const ENTRIES = {
@@ -230,9 +230,6 @@ const ENTRIES = {
   "/usr/share/applications/firefox.desktop": "[Desktop Entry]\nExec=/usr/lib/firefox/firefox %u\n",
 };
 
-/**
- * @param {{ files?: Record<string, string>, router?: string, vars?: Record<string, string>, appPath?: string }} options
- */
 function throughRouter({
   files = {
     "/home/u/.config/hyprland-mimeapps.list": ROUTER_LIST,
@@ -241,20 +238,23 @@ function throughRouter({
   router = "omarchy-browser.desktop",
   vars = { HOME: "/home/u", XDG_CURRENT_DESKTOP: "Hyprland" },
   appPath = OWN,
+}: {
+  files?: Record<string, string>;
+  router?: string;
+  vars?: Record<string, string>;
+  appPath?: string;
 } = {}) {
-  /** @type {string[]} */
-  const read = [];
-  /** @type {Record<string, string>} */
-  const all = { ...ENTRIES, ...files };
+  const read: string[] = [];
+  const all: Record<string, string> = { ...ENTRIES, ...files };
   const result = AppLauncher.isDefaultThroughRouter({
     env: fakeEnv(vars),
     appPath,
-    readFile: (/** @type {string} */ path) => {
+    readFile: (path: string) => {
       read.push(path);
       return all[path] ?? null;
     },
     defaultFor: () => router,
-    resolves: (/** @type {string} */ program) =>
+    resolves: (program: string) =>
       [OWN, "/usr/lib/firefox/firefox", "/usr/lib/vimma/vimma"].includes(program),
   });
   return { result, read };
@@ -323,16 +323,15 @@ add_task(async function test_without_omarchy_s_router_nothing_is_read() {
 });
 
 add_task(async function test_the_wrapped_check_keeps_firefox_s_answer_and_side_effects() {
-  /** @type {unknown[][]} */
-  const calls = [];
+  const calls: unknown[][] = [];
   let native = false;
   let routed = true;
   const target = {
-    isDefaultBrowser(/** @type {unknown[]} */ ...args) {
+    isDefaultBrowser(...args: unknown[]) {
       calls.push(args);
       return native;
     },
-    async isDefaultBrowserAsync(/** @type {unknown[]} */ ...args) {
+    async isDefaultBrowserAsync(...args: unknown[]) {
       calls.push(args);
       return native;
     },
@@ -401,7 +400,7 @@ add_task(async function test_an_empty_entry_on_disk_hides_the_copies_after_it() 
         }),
         appPath: OWN,
         defaultFor: () => "omarchy-browser.desktop",
-        resolves: (/** @type {string} */ program) => program === OWN,
+        resolves: (program: string) => program === OWN,
       });
     Assert.ok(check(), "the system's entry, read from disk");
     await IOUtils.writeUTF8(PathUtils.join(userApps, "vimma-vimma.desktop"), "");
@@ -417,13 +416,13 @@ add_task(async function test_an_empty_entry_on_disk_hides_the_copies_after_it() 
 // vimma-open, would never count as the default.
 
 add_task(async function test_a_late_shell_service_is_told_vimma_open_s_path() {
-  const probe = (/** @type {boolean} */ late) =>
+  const probe = (late: boolean) =>
     AppLauncher.probe({
       platform: "linux",
       env: fakeEnv(),
       exeDir: DIR,
       exePath: "/usr/lib/vimma/vimma",
-      exists: (/** @type {string} */ path) => path === OWN,
+      exists: (path: string) => path === OWN,
       marker: "",
       running: () => late,
       startShellService: () => {},
@@ -434,22 +433,19 @@ add_task(async function test_a_late_shell_service_is_told_vimma_open_s_path() {
 
 /**
  * A stand-in for nsIGIOService whose only installed entry runs `installed`.
- *
- * @param {string} installed
  */
-function fakeGio(installed) {
-  /** @type {string[]} */
-  const calls = [];
+function fakeGio(installed: string) {
+  const calls: string[] = [];
   const app = {
     id: "vimma-vimma.desktop",
-    setAsDefaultForURIScheme: (/** @type {string} */ s) => calls.push(`scheme ${s}`),
-    setAsDefaultForMimeType: (/** @type {string} */ t) => calls.push(`type ${t}`),
-    setAsDefaultForFileExtensions: (/** @type {string} */ e) => calls.push(`ext ${e}`),
+    setAsDefaultForURIScheme: (s: string) => calls.push(`scheme ${s}`),
+    setAsDefaultForMimeType: (t: string) => calls.push(`type ${t}`),
+    setAsDefaultForFileExtensions: (e: string) => calls.push(`ext ${e}`),
   };
   return {
     calls,
     isRunningUnderFlatpak: false,
-    findAppFromCommand(/** @type {string} */ command) {
+    findAppFromCommand(command: string) {
       calls.push(`find ${command}`);
       if (command !== installed) {
         throw new Error("NS_ERROR_NOT_AVAILABLE");
@@ -459,26 +455,25 @@ function fakeGio(installed) {
   };
 }
 
-/**
- * @param {{ installed?: string, allowed?: boolean, flatpak?: boolean }} options
- */
-async function setDefaultLate({ installed = OWN, allowed = true, flatpak = false } = {}) {
-  /** @type {unknown[][]} */
-  const original = [];
-  /** @type {Record<string, unknown>} */
-  const prefs = {};
+async function setDefaultLate({
+  installed = OWN,
+  allowed = true,
+  flatpak = false,
+}: { installed?: string; allowed?: boolean; flatpak?: boolean } = {}) {
+  const original: unknown[][] = [];
+  const prefs: Record<string, unknown> = {};
   const target = {
     _attemptedSetDefaultThisSession: false,
-    async setDefaultBrowser(/** @type {unknown[]} */ ...args) {
+    async setDefaultBrowser(...args: unknown[]) {
       original.push(args);
     },
   };
   const gio = fakeGio(installed);
   gio.isRunningUnderFlatpak = flatpak;
   AppLauncher.wrapSetDefault(target, OWN, {
-    gio: () => /** @type {nsIGIOService} */ (/** @type {unknown} */ (gio)),
+    gio: () => gio as unknown as nsIGIOService,
     allowed: () => allowed,
-    setPref: (/** @type {string} */ name, /** @type {unknown} */ value) => {
+    setPref: (name: string, value: unknown) => {
       prefs[name] = value;
     },
   });
@@ -530,11 +525,11 @@ add_task(async function test_under_flatpak_make_default_is_left_to_firefox() {
 });
 
 add_task(async function test_a_late_start_counts_the_package_entry_as_the_default() {
-  const handlers = (/** @type {Record<string, string>} */ commands) =>
+  const handlers = (commands: Record<string, string>) =>
     AppLauncher.handlersRunOwn({
       own: OWN,
-      commandFor: (/** @type {string} */ scheme) => commands[scheme] ?? "",
-      which: (/** @type {string} */ program) => (program === OWN ? OWN : ""),
+      commandFor: (scheme: string) => commands[scheme] ?? "",
+      which: (program: string) => (program === OWN ? OWN : ""),
     });
   Assert.ok(handlers({ http: `${OWN} %u`, https: `${OWN} %u` }), "GIO names the package entry");
   Assert.ok(!handlers({ http: `${OWN} %u`, https: "/usr/lib/vimma/vimma %u" }), "only one scheme");
@@ -542,7 +537,7 @@ add_task(async function test_a_late_start_counts_the_package_entry_as_the_defaul
     !AppLauncher.handlersRunOwn({
       own: "",
       commandFor: () => `${OWN} %u`,
-      which: (/** @type {string} */ program) => program,
+      which: (program: string) => program,
     }),
     "on time, Firefox's own check is the whole answer",
   );

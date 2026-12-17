@@ -248,7 +248,7 @@ add_task(async function an_unknown_agent_cli_skips_its_provider_and_the_file_app
 // A repeating timer leaves the timer list while it fires and comes back after its callback.
 // browser-test.js lists the repeating timers once, as the run starts, and reports any timer
 // not in that list after each file: a poll firing at that moment was reported as left by the
-// first file (browser_vimma_a11y.js on the macOS runner). The poll is a one-shot timer, set
+// first file (browser_vimma_a11y.ts on the macOS runner). The poll is a one-shot timer, set
 // again at each tick, so the list never depends on that moment.
 add_task(async function the_poll_is_not_a_repeating_timer_a_test_could_be_blamed_for() {
   const repeating = () =>

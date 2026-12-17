@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Live grep's mochitest helpers (docs/specs/live-grep.md), shared by browser_vimma_live_grep.js
-// and browser_vimma_live_grep_windows.js, which split the suite to keep each file under the
+// Live grep's mochitest helpers (docs/specs/live-grep.md), shared by browser_vimma_live_grep.ts
+// and browser_vimma_live_grep_windows.ts, which split the suite to keep each file under the
 // harness's time limit. Loaded with Services.scriptloader.loadSubScript into the test's scope.
 
 "use strict";

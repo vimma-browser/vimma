@@ -24,30 +24,25 @@ const LINE = "Tab buttons · Esc close";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
-/** @param {number} ms */
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const box = () => gBrowser.getNotificationBox(gBrowser.selectedBrowser);
 const bar = () => box().getNotificationWithValue(VALUE);
 /** The keys line inside the bar, the permission prompt's (host/prompt-keys.mts). */
 const line = () => bar()?.querySelector(".vimma-prompt-keys") ?? null;
-/** The line says `text` and shows: armed, and visible. @param {string} text */
-const lineShows = (text) =>
+/** The line says `text` and shows: armed, and visible. */
+const lineShows = (text: string) =>
   line()?.textContent === text &&
   found(line()).hasAttribute("armed") &&
   getComputedStyle(found(line())).visibility === "visible";
 /** The bar's buttons: XUL `<button>`s up to Firefox 161, `<moz-button>`s from 162. */
 const buttons = () => [
-  .../** @type {NodeListOf<HTMLButtonElement>} */ (
-    bar()?.querySelectorAll(".notification-button") ?? []
-  ),
+  ...((bar()?.querySelectorAll(".notification-button") ?? []) as NodeListOf<HTMLButtonElement>),
 ];
 
 /**
@@ -55,24 +50,21 @@ const buttons = () => [
  * then also sends "removed" and "disconnected", at once when it closes the bar without its slide
  * (prefers-reduced-motion, as on the macOS CI runners) and after the slide otherwise
  * (notificationbox.js, _showNotification), so the check leaves those two out.
- * @param {string[]} ran
  */
-const dismissedOnly = (ran) => ran.filter((e) => e !== "removed" && e !== "disconnected");
+const dismissedOnly = (ran: string[]) => ran.filter((e) => e !== "removed" && e !== "disconnected");
 
 /**
  * Shows a bar such as Firefox's "Site looks broken?" (ReducedProtectionNotification) over the
  * selected page, and records which of its buttons ran and whether it was dismissed.
- * @param {{ dismissable?: boolean }} [options]
  */
-async function showBar({ dismissable = true } = {}) {
-  /** @type {string[]} */
-  const ran = [];
+async function showBar({ dismissable = true }: { dismissable?: boolean } = {}) {
+  const ran: string[] = [];
   await box().appendNotification(
     VALUE,
     {
       label: "Site looks broken? Reload the page.",
       priority: box().PRIORITY_INFO_LOW,
-      eventCallback: (/** @type {string} */ event) => ran.push(event),
+      eventCallback: (event: string) => ran.push(event),
     },
     [
       { label: "Don’t show again", callback: () => void ran.push("never") },
@@ -102,7 +94,7 @@ add_task(async function setup() {
   });
   registerCleanupFunction(() => {
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
 });
@@ -179,7 +171,7 @@ add_task(async function keys_typed_in_a_field_are_the_fields() {
       input.id = id;
       content.document.body.append(input);
     }
-    /** @type {HTMLInputElement} */ (content.document.getElementById("a")).focus();
+    (content.document.getElementById("a") as HTMLInputElement).focus();
   });
   await showBar();
   await waitUntil(
@@ -189,8 +181,7 @@ add_task(async function keys_typed_in_a_field_are_the_fields() {
   EventUtils.synthesizeKey("KEY_Tab");
   // The page's process can run the spawn's read before the Tab: it handles input events in a
   // queue of their own (input event prioritization), so the read waits for the key to land.
-  /** @type {string | undefined} */
-  let focused;
+  let focused: string | undefined;
   await TestUtils.waitForCondition(
     async () => {
       focused = await SpecialPowers.spawn(
@@ -253,7 +244,7 @@ add_task(async function tab_waits_while_firefox_restarts_the_bars_own_delay() {
   await waitUntil(() => !buttons()[0].disabled, "Firefox's delay ends");
   gBrowser.selectedBrowser.focus();
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    /** @type {HTMLElement} */ (content.document.activeElement).blur();
+    (content.document.activeElement as HTMLElement).blur();
   });
   await wait(DELAY + 100);
   EventUtils.synthesizeKey("KEY_Tab");

@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/live-grep.md decisions 5 and 6, a long line in a narrow list: each row and
 // the preview keep the match in view, with some of the line before it (#1274). The rest of
-// live grep is in browser_vimma_live_grep.js; the helpers are in head_vimma_grep.js.
+// live grep is in browser_vimma_live_grep.ts; the helpers are in head_vimma_grep.ts.
 
 "use strict";
 
@@ -33,14 +33,12 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
   shownDialog().style.width = "930px";
   type("needle");
   await resultsSettle(6);
-  const preview = /** @type {HTMLElement} */ (shownDialog().querySelector(".vimma-grep-preview"));
+  const preview = shownDialog().querySelector(".vimma-grep-preview") as HTMLElement;
   Assert.ok(BrowserTestUtils.isVisible(preview), "the preview is shown at this width");
   /**
    * Whether `mark` lies wholly inside `box`, with at least three characters of `box` before it.
-   * @param {Element} box
-   * @param {Element | null} mark
    */
-  const inView = (box, mark) => {
+  const inView = (box: Element, mark: Element | null) => {
     if (!mark?.textContent) return false;
     const b = box.getBoundingClientRect();
     const m = mark.getBoundingClientRect();
@@ -50,10 +48,7 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
   await waitUntil(
     () =>
       rows().every((row) =>
-        inView(
-          /** @type {Element} */ (row.querySelector(".vimma-grep-where")),
-          row.querySelector("mark"),
-        ),
+        inView(row.querySelector(".vimma-grep-where") as Element, row.querySelector("mark")),
       ),
     "every row shows its match, with some of the line before it",
   );
@@ -61,17 +56,14 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
     Assert.equal(row.querySelector("mark")?.textContent, "needle", `row ${i} marks its match`);
     Assert.ok(textOf(row).includes(`needle${i}`), `row ${i} shows its own line`);
   }
-  const body = /** @type {Element} */ (preview.querySelector(".vimma-grep-preview-body"));
+  const body = preview.querySelector(".vimma-grep-preview-body") as Element;
   await waitUntil(
     () => inView(body, preview.querySelector(".vimma-grep-preview-match mark")),
     "the preview shows the match, with some of the line before it",
   );
   const rowsInView = () =>
     rows().every((row) =>
-      inView(
-        /** @type {Element} */ (row.querySelector(".vimma-grep-where")),
-        row.querySelector("mark"),
-      ),
+      inView(row.querySelector(".vimma-grep-where") as Element, row.querySelector("mark")),
     );
   // Wider, then narrow again: the lines are fitted again to the new width each time.
   const narrow = rows().map(textOf);
