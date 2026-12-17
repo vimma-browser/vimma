@@ -294,8 +294,9 @@ for the user.
 
 - M42. The chat window **must** set every value as text: no Markdown, HTML, image or link the
   model or a page wrote becomes markup, a request or a link; C0, C1 and bidi control characters
-  are removed from the user's and the model's text, and the model's lines sit indented under the
-  `agent` label, never at the window's edge where Vimma's own lines start. A step's line is built
+  are removed from the user's and the model's text (the class `UNSAFE_IN_LINES` of
+  `packages/vimma-core/src/text/unsafe-chars.ts`, which the agent CLI's notices share), and the
+  model's lines sit indented under the `agent` label, never at the window's edge where Vimma's own lines start. A step's line is built
   from the loop's and the gate's events, never from a tool's result, so no page text a result
   carries reaches the window, and a tool name the model made up is shown on one line, cut.
   A reply's Markdown is drawn (builtin-agent Behaviour 13) only through core's parser, which reads

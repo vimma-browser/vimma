@@ -12,6 +12,7 @@
 
 import { FILL_INVISIBLE } from "./agent-act.ts";
 import { truncate } from "../ui/statusbar.ts";
+import { C0_C1_CONTROLS } from "../text/unsafe-chars.ts";
 
 /**
  * Words on a button that may pay (C6), in English, Finnish, Swedish, German, French and Spanish,
@@ -157,8 +158,7 @@ const NUMBER = "\\d{1,3}(?:[ .,']\\d{3})*(?:[.,]\\d{1,2})?(?:[.,]-)?|\\d+(?:[.,]
 const MONEY = new RegExp(`${CURRENCY}\\s?(?:${NUMBER})|(?:${NUMBER})\\s?${CURRENCY}|\\d+:-`, "iu");
 
 /** Control characters, which draw nothing or break the line. */
-// eslint-disable-next-line no-control-regex -- the control characters are what it removes
-const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
+const CONTROL = new RegExp(C0_C1_CONTROLS, "g");
 /** Characters that draw nothing (agent-act FILL_INVISIBLE), bidirectional controls among them. */
 const INVISIBLE = new RegExp(
   `[${FILL_INVISIBLE.map(([a, b]) => `\\u{${a.toString(16)}}-\\u{${b.toString(16)}}`).join("")}]`,
