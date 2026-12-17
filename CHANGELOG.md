@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+
+- After an update with changes written for users, Vimma opens its release notes once, as a new tab at the end of the workspace you are in, instead of a message above the status bar. Closing the tab at once returns to the tab you were on. `release_notes = false` under `[updates]` in config.toml stops it, and `:whatsnew` opens the notes at any time.
+
 ## [0.1.34](https://github.com/vimma-browser/vimma/compare/v0.1.33...v0.1.34) · Firefox 162.0.1 (2026-12-16)
 
 

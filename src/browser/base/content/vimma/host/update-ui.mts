@@ -13,9 +13,9 @@
 // dialogs), so a key a page made the user press as it appeared never answers it. Once a security
 // update is installed (an AppImage that replaced its file), the same line asks instead
 // `Restart now? Tabs come back. (y/N)` (m6a-updater Behaviour 6): once per session, and again
-// 24 hours after an answer in a session that runs on; `y` restarts. After an update, the message
-// that names `:whatsnew` (docs/specs/whats-new.md, behaviour 3) waits the same way, and also for a
-// window that is not private and does not show the agent workspace.
+// 24 hours after an answer in a session that runs on; `y` restarts. After an update, the release
+// notes page (docs/specs/whats-new.md, behaviours 11 to 13) opens once in the focused window, and
+// waits while that window is private, a popup, in DOM full screen or showing the agent workspace.
 
 import { mayOpenByItself } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
@@ -30,10 +30,11 @@ import {
   shouldAsk,
   shouldAskRestart,
 } from "../core/update-notices.mjs";
-import { messageMayShow } from "../core/whats-new.mjs";
+import { pageMayOpen } from "../core/whats-new.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { WhatsNew } from "../updates/WhatsNew.sys.mjs";
 import { openOrSay } from "./tab-ops.mjs";
+import { openAfterUpdate } from "./whats-new-ops.mjs";
 
 import type { WindowState } from "./VimmaHost.sys.mjs";
 import type { AgentPrompt } from "../ui/agent-prompt.mjs";
@@ -74,7 +75,7 @@ interface UpdateWindow {
   hideNotice: (text: string) => void;
   /**
    * the window shows the agent workspace, or may yet (its workspaces not built, a restore under
-   * way): the message after an update waits (whats-new decision 14)
+   * way): the page after an update waits (whats-new decision 23)
    */
   agentWorkspace: () => boolean;
   /** what `:update` opens: about:vimma's Updates section */
@@ -141,10 +142,6 @@ function offerState() {
 
 /** The last message shown, so the question hides that one and no other notice. */
 let lastMessage = "";
-/** When the update message, and the message after an update, were last shown: each waits until
- * the other is gone, since the notice area holds one at a time. */
-let announcedAt = 0;
-let whatsNewAt = 0;
 
 /** The message for a version not announced yet, in the focused window; true while one waits. */
 function announce() {
@@ -153,34 +150,34 @@ function announce() {
   const announced = Services.prefs.getStringPref(ANNOUNCED_PREF, "");
   const text = announcement({ enabled, installType, offer, announced, stage });
   if (!text) return false;
-  if (Date.now() - whatsNewAt < ANNOUNCE_MS) return true;
   const win = focusedWindow();
   const w = win && windows.get(win);
   if (!w || !w.notice(text)) return true;
   lastMessage = text;
-  announcedAt = Date.now();
   Services.prefs.setStringPref(ANNOUNCED_PREF, offer.displayVersion);
   return false;
 }
 
 /**
- * The message after an update (whats-new behaviour 3), once, in the focused window when it is
- * not private and does not show the agent workspace (decisions 8 and 14), after the update
- * message; true while one waits.
+ * The release notes page after an update (whats-new behaviour 11), once, in the focused window
+ * when it may open there (behaviour 13, decision 23); true while it waits. It does not use the
+ * notice area, so it does not wait for the update message (decision 21).
  */
-function whatsNew() {
-  const text = WhatsNew.message();
-  if (!text) return false;
-  if (Date.now() - announcedAt < ANNOUNCE_MS) return true;
+function releaseNotes() {
+  if (!WhatsNew.due()) return false;
   const win = focusedWindow();
   const w = win && windows.get(win);
   if (!w) return true;
-  if (!messageMayShow({ privateWindow: isPrivate(win), agentWorkspace: w.agentWorkspace() })) {
-    return true;
-  }
-  if (!w.notice(text)) return true;
-  whatsNewAt = Date.now();
-  WhatsNew.shown();
+  const may = pageMayOpen({
+    privateWindow: isPrivate(win),
+    // A window opened without a tab strip, which Firefox passes over for a new tab too
+    // (BrowserWindowTracker.getTopWindow).
+    popup: !win.toolbar.visible,
+    agentWorkspace: w.agentWorkspace(),
+    fullscreen: isFullscreen(win),
+  });
+  if (!may) return true;
+  openAfterUpdate(win);
   return false;
 }
 
@@ -258,7 +255,7 @@ function ask() {
 function sync() {
   let waiting = false;
   try {
-    waiting = [announce(), whatsNew(), ask()].some(Boolean);
+    waiting = [announce(), releaseNotes(), ask()].some(Boolean);
   } catch (e) {
     // A pref of the wrong type (an about:config edit) must not break the window it runs in.
     console.error("vimma: update notices", e);
@@ -409,8 +406,6 @@ export const UpdateUi = {
   _reset() {
     close();
     asked = [];
-    announcedAt = 0;
-    whatsNewAt = 0;
     dismissed = {};
     lazy.clearTimeout(reask);
     reask = null;
