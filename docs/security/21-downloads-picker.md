@@ -79,7 +79,7 @@ referring pages are chosen by the sites the files came from.
   [`test_only_vimma_js_provides_and_nothing_swaps_a_service`](../../tests/browser/browser_vimma_host_services.js),
   [`test_code_named_vimma_js_still_cannot_replace_a_service`](../../tests/browser/browser_vimma_host_services.js),
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.js),
-  [`test_the_question_then_yes_saves_to_the_quarantine_0600_unopened`](../../tests/browser/browser_vimma_mcp_downloads.js),
+  [`test_the_question_then_yes_saves_to_the_quarantine_0600_unopened`](../../tests/browser/browser_vimma_mcp_downloads.ts),
   [`test_u_opens_the_referring_page`](../../tests/browser/browser_vimma_downloads.js),
   [`an agent download refuses o, shift+o, u, r and !`](../../packages/vimma-core/test/downloads.test.ts),
   [`the keys that apply follow isCommandEnabled for each state`](../../packages/vimma-core/test/downloads.test.ts)

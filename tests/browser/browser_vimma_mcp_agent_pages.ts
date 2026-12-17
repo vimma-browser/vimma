@@ -50,8 +50,8 @@ add_task(async function setup() {
   registerCleanupFunction(() => Services.perms.removeAll());
 });
 
-/** A tab in `userContextId`, loaded with `url`. @param {number} userContextId */
-async function tabIn(userContextId, url = PAGE) {
+/** A tab in `userContextId`, loaded with `url`. */
+async function tabIn(userContextId: number, url = PAGE) {
   const tab = gBrowser.addTab(url, {
     userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -60,13 +60,10 @@ async function tabIn(userContextId, url = PAGE) {
   return tab;
 }
 
-/**
- * What a page gets when it asks for each permission, without a user answering.
- * @param {MozBrowser} browser
- */
-function ask(browser) {
+/** What a page gets when it asks for each permission, without a user answering. */
+function ask(browser: MozBrowser) {
   return SpecialPowers.spawn(browser, [], async () => {
-    const settle = (/** @type {Promise<string>} */ p) =>
+    const settle = (p: Promise<string>) =>
       Promise.race([p, new Promise((r) => content.setTimeout(() => r("pending"), 1500))]);
     const geo = await settle(
       new Promise((resolve) =>
@@ -78,7 +75,7 @@ function ask(browser) {
     );
     // From the page's own script: SpecialPowers' sandbox is privileged, and MediaManager does
     // not ask a privileged caller.
-    const fromPage = (/** @type {string} */ constraints) =>
+    const fromPage = (constraints: string) =>
       settle(
         new Promise((resolve) => {
           const key = `gum${Math.random()}`.replace(".", "");
@@ -109,11 +106,10 @@ function ask(browser) {
 }
 
 add_task(async function test_the_agent_container_asks_for_nothing() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const tab = await tabIn(agent.userContextId);
-  /** @type {string[]} */
-  const shown = [];
-  const onShown = (/** @type {Event} */ e) => shown.push(/** @type {Element} */ (e.target).id);
+  const shown: string[] = [];
+  const onShown = (e: Event) => shown.push((e.target as Element).id);
   PopupNotifications.panel.addEventListener("popupshowing", onShown);
   const got = await ask(tab.linkedBrowser);
   PopupNotifications.panel.removeEventListener("popupshowing", onShown);
@@ -175,7 +171,7 @@ add_task(async function test_another_workspace_still_asks() {
 });
 
 add_task(async function test_agent_tabs_open_no_popups() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const tab = await tabIn(agent.userContextId);
   Assert.ok(
     contextOf(tab.linkedBrowser).sandboxFlags & SANDBOXED_AUXILIARY_NAVIGATION,
@@ -190,7 +186,7 @@ add_task(async function test_agent_tabs_open_no_popups() {
     try {
       w = content.open("https://example.com/", "_blank");
     } catch (e) {
-      if (/** @type {DOMException} */ (e).name !== "InvalidAccessError") throw e;
+      if ((e as DOMException).name !== "InvalidAccessError") throw e;
     }
     const a = content.document.createElement("a");
     a.href = "https://example.org/";
@@ -235,9 +231,8 @@ add_task(async function test_a_conversations_container_asks_for_nothing_and_open
   const own = WorkspaceStore.createConversationContainer(uid);
   try {
     const tab = await tabIn(own);
-    /** @type {string[]} */
-    const shown = [];
-    const onShown = (/** @type {Event} */ e) => shown.push(/** @type {Element} */ (e.target).id);
+    const shown: string[] = [];
+    const onShown = (e: Event) => shown.push((e.target as Element).id);
     PopupNotifications.panel.addEventListener("popupshowing", onShown);
     const got = await ask(tab.linkedBrowser);
     PopupNotifications.panel.removeEventListener("popupshowing", onShown);
@@ -265,7 +260,7 @@ add_task(async function test_a_conversations_container_asks_for_nothing_and_open
       try {
         w = content.open("https://example.com/", "_blank");
       } catch (e) {
-        if (/** @type {DOMException} */ (e).name !== "InvalidAccessError") throw e;
+        if ((e as DOMException).name !== "InvalidAccessError") throw e;
       }
       return w !== null;
     });
@@ -300,7 +295,7 @@ add_task(async function test_site_permissions_are_per_workspace() {
       Services.perms.addFromPrincipal(principal, type, Services.perms.ALLOW_ACTION);
     }
   }
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const agentTab = await tabIn(agent.userContextId);
   const there = await ask(agentTab.linkedBrowser);
   Assert.equal(there.geo, "denied", "the default and work ALLOWs do not reach an agent tab");
@@ -308,7 +303,7 @@ add_task(async function test_site_permissions_are_per_workspace() {
   BrowserTestUtils.removeTab(agentTab);
 
   // work's own ALLOW stays work's: read with each container's principal.
-  const of = (/** @type {number} */ userContextId) =>
+  const of = (userContextId: number) =>
     Services.perms.testPermissionFromPrincipal(
       Services.scriptSecurityManager.createContentPrincipal(uri, { userContextId }),
       "geo",
@@ -328,7 +323,7 @@ add_task(async function test_a_page_from_a_service_worker_is_denied_too() {
       ["dom.serviceWorkers.testing.enabled", true],
     ],
   });
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const tab = await tabIn(agent.userContextId, `${DIR}file_vimma_agent_sw.html`);
   await TestUtils.waitForCondition(
     () => tab.linkedBrowser.contentTitle === "sw ready",
@@ -365,7 +360,7 @@ add_task(async function test_a_page_from_a_service_worker_is_denied_too() {
 // workspace changes (a sweep), an agent tab that loaded without the flag is reloaded, so the
 // flag applies to the page in it, not only to its next navigation.
 add_task(async function test_a_sweep_reloads_agent_tabs_that_loaded_unsandboxed() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const tab = await tabIn(agent.userContextId);
   const bc = contextOf(tab.linkedBrowser);
   bc.sandboxFlags &= ~SANDBOXED_AUXILIARY_NAVIGATION;
@@ -393,17 +388,15 @@ add_task(async function test_a_sweep_reloads_agent_tabs_that_loaded_unsandboxed(
 
 // security.md M10: an agent page cannot launch another app through an external protocol
 // (zoommtg:, mailto: …; Firefox's "always open" choice is shared across containers). Its
-// downloads are asked and quarantined: browser_vimma_mcp_downloads.js.
+// downloads are asked and quarantined: browser_vimma_mcp_downloads.ts.
 add_task(async function test_agent_pages_launch_no_app() {
   const { AgentPages } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/ctl/AgentPages.sys.mjs",
   );
-  /** @type {string[]} */
-  const launched = [];
+  const launched: string[] = [];
   AgentPages._chooserForTests = {
     QueryInterface: ChromeUtils.generateQI(["nsIContentDispatchChooser"]),
-    /** @param {unknown} _handler @param {nsIURI} uri */
-    handleURI(_handler, uri) {
+    handleURI(_handler: unknown, uri: nsIURI) {
       launched.push(uri.spec);
     },
   };
@@ -421,7 +414,7 @@ add_task(async function test_agent_pages_launch_no_app() {
   info.possibleApplicationHandlers.appendElement(web);
   handlerSvc.store(info);
   registerCleanupFunction(() => handlerSvc.remove(info));
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const agentTab = await tabIn(agent.userContextId);
   await SpecialPowers.spawn(agentTab.linkedBrowser, [], () => {
     content.document.notifyUserGestureActivation();
@@ -452,15 +445,13 @@ const accel = AppConstants.platform === "macosx" ? { metaKey: true } : { ctrlKey
  * Resolves once ClickHandlerParent handled the next click in a browser. It tells its listeners
  * right after contentAreaClick, which opens the tab synchronously: once a listener heard the
  * click, any tab it opens is in gBrowser.tabs.
- * @returns {(browser: MozBrowser) => Promise<void>}
  */
-function clickWatcher() {
+function clickWatcher(): (browser: MozBrowser) => Promise<void> {
   const { ClickHandlerParent } = ChromeUtils.importESModule(
     "resource:///actors/ClickHandlerParent.sys.mjs",
   );
-  /** @type {MozBrowser[]} */
-  const seen = [];
-  const listener = { onContentClick: (/** @type {MozBrowser} */ b) => seen.push(b) };
+  const seen: MozBrowser[] = [];
+  const listener = { onContentClick: (b: MozBrowser) => seen.push(b) };
   ClickHandlerParent.addContentClickListener(listener);
   registerCleanupFunction(() => ClickHandlerParent.removeContentClickListener(listener));
   return async (browser) => {
@@ -472,11 +463,8 @@ function clickWatcher() {
   };
 }
 
-/**
- * A link the page's (or a frame's) script clicks, with the user's activation.
- * @param {MozBrowser | BrowsingContext} target @param {MouseEventInit} init
- */
-function scripted(target, init) {
+/** A link the page's (or a frame's) script clicks, with the user's activation. */
+function scripted(target: MozBrowser | BrowsingContext, init: MouseEventInit) {
   return SpecialPowers.spawn(target, [init], (opts) => {
     const a = content.document.createElement("a");
     a.href = "https://example.org/browser/?scripted";
@@ -496,7 +484,7 @@ function scripted(target, init) {
 add_task(async function test_agent_tabs_open_nothing_on_modified_clicks() {
   const handled = clickWatcher();
 
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const tab = await tabIn(agent.userContextId);
   const previous = gBrowser.selectedTab;
   gBrowser.selectedTab = tab;
@@ -504,7 +492,7 @@ add_task(async function test_agent_tabs_open_nothing_on_modified_clicks() {
   // openWindow notifies domwindowopened synchronously, inside contentAreaClick; the window
   // tracker would count the window only once it has loaded.
   let windowsOpened = 0;
-  const onWindow = (/** @type {unknown} */ _subject, /** @type {string} */ topic) => {
+  const onWindow = (_subject: unknown, topic: string) => {
     if (topic === "domwindowopened") windowsOpened++;
   };
   Services.ww.registerNotification(onWindow);
@@ -524,7 +512,7 @@ add_task(async function test_agent_tabs_open_nothing_on_modified_clicks() {
     content.document.body.append(frame);
     await loaded;
   });
-  const frameBC = /** @type {BrowsingContext} */ (contextOf(tab.linkedBrowser).children[0]);
+  const frameBC = contextOf(tab.linkedBrowser).children[0] as BrowsingContext;
   const frameDone = handled(tab.linkedBrowser);
   await scripted(frameBC, accel);
   await frameDone;
@@ -575,8 +563,7 @@ add_task(async function test_a_dropped_modified_click_shows_one_notice_per_tab()
   );
   const text = droppedClickNotice(VimmaHost.baseKeymap());
   Assert.ok(text.includes("gF"), "sanity: the default key is named");
-  /** @type {{ win: ChromeWindow, text: string }[]} */
-  const said = [];
+  const said: { win: ChromeWindow; text: string }[] = [];
   const say = VimmaHost.say;
   VimmaHost.say = function (win, t, options) {
     said.push({ win, text: t });
@@ -586,7 +573,7 @@ add_task(async function test_a_dropped_modified_click_shows_one_notice_per_tab()
   const notices = () => said.filter((s) => s.text === text);
   const handled = clickWatcher();
 
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const previous = gBrowser.selectedTab;
   const tab = await tabIn(agent.userContextId);
   gBrowser.selectedTab = tab;
@@ -642,12 +629,10 @@ add_task(async function test_a_dropped_modified_click_shows_one_notice_per_tab()
  * page's. Headless Firefox has no drag service, so there the source goes through AgentPages'
  * test hook instead; a headed run (`npm run mochitest -- --headed`) takes the real session.
  * Returns whether the dragover was cancelled, that is whether the target takes the drop.
- * @param {MozBrowser} source @param {Element} target @param {string} url
  */
-function dragLink(source, target, url) {
-  const context = /** @type {WindowGlobalParent} */ (source.browsingContext?.currentWindowGlobal);
-  /** @type {nsIDragSession | null} */
-  let session = null;
+function dragLink(source: MozBrowser, target: Element, url: string) {
+  const context = source.browsingContext?.currentWindowGlobal as WindowGlobalParent;
+  let session: nsIDragSession | null = null;
   // The production read (AgentPages' dragSource) needs this attribute, headless or not: without
   // it the guard would fail open while the hook below kept this test green.
   Assert.ok("dragSession" in window.windowUtils, "sanity: windowUtils has dragSession");
@@ -683,25 +668,26 @@ function dragLink(source, target, url) {
 }
 
 add_task(async function test_links_dragged_from_agent_tabs_open_no_tab() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const previous = gBrowser.selectedTab;
   const tab = await tabIn(agent.userContextId);
   const mine = await tabIn(previous.userContextId);
   gBrowser.selectedTab = tab;
   const strip = gBrowser.tabContainer;
-  const newTabButton = /** @type {Element} */ (
-    [document.getElementById("tabs-newtab-button"), document.getElementById("new-tab-button")]
-      .filter((b) => b && b.getBoundingClientRect().width > 0)
-      .at(0)
-  );
+  const newTabButton = [
+    document.getElementById("tabs-newtab-button"),
+    document.getElementById("new-tab-button"),
+  ]
+    .filter((b) => b && b.getBoundingClientRect().width > 0)
+    .at(0) as Element;
   Assert.ok(newTabButton, "sanity: a new-tab button is shown");
   const before = gBrowser.tabs.length;
   const url = "https://example.org/browser/?dragged";
-  for (const [name, target] of /** @type {const} */ ([
+  for (const [name, target] of [
     ["the tab strip", strip],
     ["the new-tab button", newTabButton],
     ["another tab", mine],
-  ])) {
+  ] as const) {
     Assert.ok(!dragLink(tab.linkedBrowser, target, url), `${name} refuses an agent tab's link`);
   }
   // Dropped on another workspace's page, the link reaches that page as data, but Firefox loads

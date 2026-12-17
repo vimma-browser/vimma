@@ -65,20 +65,17 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const activeName = () =>
-  ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
+  ww().model.workspaces.find((w: WorkspaceState) => w.id === ww().model.active)?.name;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -94,8 +91,8 @@ async function openAgentTab(url = CLICK) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -109,12 +106,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   // As vimma-ctl of this Vimma's version says it in its hello: a rate refusal's retryAfter
@@ -129,18 +126,17 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** The list's elements by what they say. @param {Client} c @param {MozTabbrowserTab} tab */
-async function labels(c, tab) {
+/** The list's elements by what they say. */
+async function labels(c: Client, tab: MozTabbrowserTab) {
   const id = c.request("agent-elements", { tab: idOf(tab) });
   // Under a grant the list runs unasked (mcp-grants G1).
   if (!AgentGate.grants().length) AgentGate.answer((await question()).id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -148,11 +144,13 @@ async function labels(c, tab) {
   return by;
 }
 
-/**
- * `agent-activate` on `tab`, answered with `answer` (null: not asked, a grant runs it).
- * @param {Client} c @param {MozTabbrowserTab} tab @param {string} label @param {GateAnswer | null} [answer]
- */
-async function activate(c, tab, label, answer = { kind: "once" }) {
+/** `agent-activate` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
+async function activate(
+  c: Client,
+  tab: MozTabbrowserTab,
+  label: string,
+  answer: GateAnswer | null = { kind: "once" },
+) {
   const id = c.request("agent-activate", { tab: idOf(tab), label });
   if (answer) {
     const q = await question();
@@ -167,8 +165,7 @@ async function activate(c, tab, label, answer = { kind: "once" }) {
   return r;
 }
 
-/** @param {MozTabbrowserTab} tab */
-const seen = (tab) =>
+const seen = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
     items: content.document.querySelectorAll("#list li").length,
     seen: JSON.parse(JSON.stringify(content.wrappedJSObject.seen ?? [])),
@@ -248,12 +245,14 @@ addTidyTask(async function test_activate_gives_the_page_no_user_activation() {
   await mcp(false);
 });
 
-/** What the press fixture's elements got, in order. @param {MozTabbrowserTab} tab */
-const pressEvents = (tab) =>
+/** What the press fixture's elements got, in order. */
+const pressEvents = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
-    events: /** @type {{ id: string, type: string, trusted: boolean }[]} */ (
-      JSON.parse(JSON.stringify(content.wrappedJSObject.events))
-    ),
+    events: JSON.parse(JSON.stringify(content.wrappedJSObject.events)) as {
+      id: string;
+      type: string;
+      trusted: boolean;
+    }[],
     focused: content.document.activeElement?.id ?? "",
   }));
 
@@ -433,7 +432,7 @@ addTidyTask(async function test_element_labels_last_while_their_element_is_there
   Assert.ok(r.ok, `a label of the same page and element still clicks: ${r.error?.message}`);
   // What ends a label is its element leaving the page (F4), not the time.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("ask")).remove(),
+    (content.document.getElementById("ask") as HTMLElement).remove(),
   );
   const gone = await activate(c, tab, by.Remove, null);
   Assert.equal(gone.error?.message, "that element is gone: call vimma_elements again");
@@ -447,10 +446,8 @@ addTidyTask(async function test_element_labels_last_while_their_element_is_there
     content.document.body.append(frame);
     await ready;
     // A same-origin srcdoc frame, loaded: it has its document.
-    const doc = /** @type {Document} */ (frame.contentDocument);
-    doc.body.append(
-      doc.adoptNode(/** @type {HTMLElement} */ (content.document.getElementById("add"))),
-    );
+    const doc = frame.contentDocument as Document;
+    doc.body.append(doc.adoptNode(content.document.getElementById("add") as HTMLElement));
   });
   const moved = await activate(c, tab, by["Add to list"], null);
   Assert.equal(
@@ -578,27 +575,22 @@ add_task(async function the_agent_page_helper_acts_on_the_document_it_is_given()
       button.textContent = "Go";
       const field = doc.createElement("input");
       doc.body.append(button, field);
-      /** @type {{ name: string, data: { step?: unknown } }[]} */
-      const sent = [];
-      const actor = /** @type {JSWindowActorChild} */ (
-        /** @type {unknown} */ ({
-          document: doc,
-          contentWindow: content,
-          docShell: content.docShell,
-          manager: {
-            isCurrentGlobal: true,
-            innerWindowId: content.windowGlobalChild?.innerWindowId,
-          },
-          sendAsyncMessage: (/** @type {string} */ name, /** @type {{ step?: unknown }} */ data) =>
-            sent.push({ name, data }),
-        })
-      );
-      /** @type {boolean[]} */
-      const pressed = [];
+      const sent: { name: string; data: { step?: unknown } }[] = [];
+      const actor = {
+        document: doc,
+        contentWindow: content,
+        docShell: content.docShell,
+        manager: {
+          isCurrentGlobal: true,
+          innerWindowId: content.windowGlobalChild?.innerWindowId,
+        },
+        sendAsyncMessage: (name: string, data: { step?: unknown }) => sent.push({ name, data }),
+      } as unknown as JSWindowActorChild;
+      const pressed: boolean[] = [];
       const agent = new AgentPage(actor, {
-        onPage: /** @type {(el: Element | null | undefined) => el is Element} */ (
-          (el) => !!el?.isConnected && el.ownerDocument === doc
-        ),
+        onPage: ((el) => !!el?.isConnected && el.ownerDocument === doc) as (
+          el: Element | null | undefined,
+        ) => el is Element,
         press: (_el, still = () => true) => {
           const ok = still();
           pressed.push(ok);
@@ -613,8 +605,13 @@ add_task(async function the_agent_page_helper_acts_on_the_document_it_is_given()
       const tick = () =>
         new Promise((resolve) => Services.tm.dispatchToMainThread(() => resolve(null)));
       const until = Date.now() + 30000;
-      /** @type {{ op: string, gen: number, id: number, href: string | null, until: number }} */
-      const click = { op: "activate", gen: 4, id: 0, href: null, until };
+      const click: { op: string; gen: number; id: number; href: string | null; until: number } = {
+        op: "activate",
+        gen: 4,
+        id: 0,
+        href: null,
+        until,
+      };
       const outcome = () => agent.element({ op: "outcome", gen: 4, id: 0 });
       const unknown = agent.element({ op: "alive", gen: 3, id: 0 });
       const alive = agent.element({ op: "alive", gen: 4, id: 0 });
@@ -632,9 +629,12 @@ add_task(async function the_agent_page_helper_acts_on_the_document_it_is_given()
       agent.pageHidden();
       await tick();
       const hidden = outcome();
-      const target = /** @type {FillTargetRaw} */ (
-        agent.element({ op: "inspect-fill", gen: 4, id: 1, value: "hi" })
-      );
+      const target = agent.element({
+        op: "inspect-fill",
+        gen: 4,
+        id: 1,
+        value: "hi",
+      }) as FillTargetRaw;
       const expect = { field: target.field, type: target.type };
       const fill = agent.element({ op: "fill", gen: 4, id: 1, value: "hi", expect, until });
       await tick();

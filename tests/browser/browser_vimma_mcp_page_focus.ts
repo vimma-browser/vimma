@@ -43,33 +43,28 @@ const DIALOG = `${DIR}file_vimma_agent_dialog.html`;
 /** Firefox's delay before a question's buttons count (security.md M4), short for these tests. */
 const ARMING = "security.dialog_enable_delay";
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
 /** Whether the agent's question line is open with its keys hint: y and n count. */
 const armed = () => {
   const line = document.getElementById("vimma-agent-prompt");
-  const hint = /** @type {HTMLElement | null | undefined} */ (
-    line?.querySelector(".vimma-agent-prompt-hint")
-  );
+  const hint = line?.querySelector(".vimma-agent-prompt-hint") as HTMLElement | null | undefined;
   return !!line && !line.hidden && !!hint && !hint.hidden && hint.textContent !== "";
 };
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -87,8 +82,8 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
 });
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /**
  * The dialog fixture in an agent tab, shown to the user as vimma_show shows it (the window on
@@ -101,14 +96,14 @@ async function shownAgentTab({ grant = true } = {}) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, DIALOG);
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "claude-code" } });
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
   AgentGate.answer(
-    /** @type {AskedQuestion} */ (AgentGate.waiting[0]).id,
+    (AgentGate.waiting[0] as AskedQuestion).id,
     grant ? { kind: "grant", minutes: 12 } : { kind: "once" },
   );
   Assert.ok((await c.response(id)).ok, "vimma_elements runs");
@@ -119,19 +114,18 @@ async function shownAgentTab({ grant = true } = {}) {
   return { tab, c };
 }
 
-/** The list's elements by what they say. @param {Client} c @param {MozTabbrowserTab} tab */
-async function labels(c, tab) {
+/** The list's elements by what they say. */
+async function labels(c: Client, tab: MozTabbrowserTab) {
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   // Without a grant the list asks; in a field its question waits behind the status bar, so it
   // is answered here, not with keys.
   if (!AgentGate.grants().length) {
     await waitUntil(() => AgentGate.waiting.length > 0, "vimma_elements asks");
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
   }
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -139,20 +133,19 @@ async function labels(c, tab) {
   return by;
 }
 
-/** @param {MozTabbrowserTab} tab */
-const dialog = (tab) =>
+const dialog = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const d = content.document;
     return {
-      open: /** @type {HTMLDialogElement} */ (d.getElementById("dialog")).open,
+      open: (d.getElementById("dialog") as HTMLDialogElement).open,
       focused: d.activeElement?.id ?? "",
-      name: /** @type {HTMLInputElement} */ (d.getElementById("name")).value,
-      note: /** @type {HTMLTextAreaElement} */ (d.getElementById("note")).value,
+      name: (d.getElementById("name") as HTMLInputElement).value,
+      note: (d.getElementById("note") as HTMLTextAreaElement).value,
     };
   });
 
 /** The agent's click on New channel opens the dialog, whose field takes focus by itself. */
-async function agentOpensTheDialog(/** @type {Client} */ c, /** @type {MozTabbrowserTab} */ tab) {
+async function agentOpensTheDialog(c: Client, tab: MozTabbrowserTab) {
   const by = await labels(c, tab);
   const r = await c.call("agent-activate", { tab: idOf(tab), label: by["New channel"] });
   Assert.ok(r.ok, `the agent's click runs: ${JSON.stringify(r.error ?? null)}`);
@@ -167,8 +160,8 @@ async function agentOpensTheDialog(/** @type {Client} */ c, /** @type {MozTabbro
   );
 }
 
-/** vimma_fill of the dialog's field. @param {Client} c @param {MozTabbrowserTab} tab */
-async function fillName(c, tab) {
+/** vimma_fill of the dialog's field. */
+async function fillName(c: Client, tab: MozTabbrowserTab) {
   const by = await labels(c, tab);
   Assert.ok(by["Channel name"], "the dialog's field is in the list");
   return c.call("agent-fill", {
@@ -265,17 +258,15 @@ addTidyTask(async function test_a_page_focus_just_after_the_users_hint_click_is_
   EventUtils.synthesizeKey("f");
   await waitUntil(() => VimmaHost._hints(window)?.hints.length, "hints are collected");
   const at = await SpecialPowers.spawn(browser, [], () => {
-    const r = /** @type {Element} */ (
-      content.document.getElementById("later")
-    ).getBoundingClientRect();
+    const r = (content.document.getElementById("later") as Element).getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
-  const label = /** @type {HostHints} */ (VimmaHost._hints(window)).hints.find(
+  const label = (VimmaHost._hints(window) as HostHints).hints.find(
     ({ target: { rect: r } }) =>
       at.x >= r.x && at.x <= r.x + r.width && at.y >= r.y && at.y <= r.y + r.height,
   )?.label;
   Assert.ok(label, "the button has a label");
-  for (const k of /** @type {string} */ (label)) EventUtils.synthesizeKey(k);
+  for (const k of label as string) EventUtils.synthesizeKey(k);
   await waitUntil(
     async () => (await dialog(tab)).focused === "name",
     "the dialog's field has focus",
@@ -293,7 +284,7 @@ addTidyTask(async function test_vimmas_own_key_before_a_page_focus_is_not_the_us
   // page's script focuses a field by itself.
   EventUtils.synthesizeKey("j");
   await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
-    /** @type {HTMLDialogElement} */ (content.document.getElementById("dialog")).showModal(),
+    (content.document.getElementById("dialog") as HTMLDialogElement).showModal(),
   );
   await waitUntil(
     () => VimmaHost._browserMode(tab.linkedBrowser) === "insert",
@@ -336,7 +327,7 @@ addTidyTask(async function test_the_users_insert_stays_theirs_when_the_page_move
   await waitUntil(() => VimmaHost.inUse(browser), "the user's click makes the tab in use");
   // At once: the page moves focus to its next field.
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("topic")).focus(),
+    (content.document.getElementById("topic") as HTMLElement).focus(),
   );
   await waitUntil(async () => (await dialog(tab)).focused === "topic", "the page moved focus");
   Assert.ok(VimmaHost.inUse(browser), "the tab stays the user's");
@@ -344,7 +335,7 @@ addTidyTask(async function test_the_users_insert_stays_theirs_when_the_page_move
   // focuses it again, as a page that re-renders its field does.
   VimmaHost._forgetUserInputTimeForTests(browser);
   await SpecialPowers.spawn(browser, [], () => {
-    const topic = /** @type {HTMLElement} */ (content.document.getElementById("topic"));
+    const topic = content.document.getElementById("topic") as HTMLElement;
     topic.blur();
   });
   await waitUntil(
@@ -352,7 +343,7 @@ addTidyTask(async function test_the_users_insert_stays_theirs_when_the_page_move
     "the page's blur left insert",
   );
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("topic")).focus(),
+    (content.document.getElementById("topic") as HTMLElement).focus(),
   );
   await waitUntil(() => VimmaHost._browserMode(browser) === "insert", "the page's focus is insert");
   Assert.ok(VimmaHost.inUse(browser), "the document's fields stay the user's");

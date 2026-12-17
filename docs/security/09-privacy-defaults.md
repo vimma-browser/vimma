@@ -24,7 +24,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   per workspace (`permissions.isolateBy.userContext`;
   [vimma-mcp](../specs/vimma-mcp.md) decision 30): one given in one workspace never applies to the
   same site in another, the agent workspace included.
-  [`test_site_permissions_are_per_workspace`](../../tests/browser/browser_vimma_mcp_agent_pages.js)
+  [`test_site_permissions_are_per_workspace`](../../tests/browser/browser_vimma_mcp_agent_pages.ts)
 - P8. A shipped build **must** have release Firefox's developer-tools defaults, although
   `MOZILLA_OFFICIAL` is unset (it would turn telemetry upload on, P1): no chrome-privileged
   Browser Console or Browser Toolbox (`devtools.chrome.enabled`), no remote debugging

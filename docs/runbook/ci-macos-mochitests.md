@@ -126,7 +126,7 @@ Two changes follow from it:
 - Agent commands raise the content process of the tab they work on to foreground priority while
   they run (`raisePriority` in `ctl/agent-waits.mts`, through `nsIRemoteTab.priorityHint`, as the
   tab switcher does for a tab about to be shown), so an agent on a real Mac is not slowed by
-  this either. `browser_vimma_mcp_agent.js` checks it on every platform.
+  this either. `browser_vimma_mcp_agent.ts` checks it on every platform.
 - The job runs the mochitests with
   `--setpref=threads.lower_mainthread_priority_in_background.enabled=false`, because a test's own
   loads and page scripts in hidden tabs measure the runner's scheduler rather than Vimma.

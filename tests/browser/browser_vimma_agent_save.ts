@@ -81,7 +81,7 @@ function configure(extra: Partial<McpConfig> = {}) {
 }
 
 /**
- * A fake `clamscan`, as browser_vimma_mcp_downloads.js makes it: `clean` exits 0, `infected` 1
+ * A fake `clamscan`, as browser_vimma_mcp_downloads.ts makes it: `clean` exits 0, `infected` 1
  * with a signature, `error` 2; `missing` leaves none.
  */
 async function fakeClam(mode: "clean" | "infected" | "error" | "missing") {

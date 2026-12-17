@@ -53,14 +53,11 @@ registerCleanupFunction(async () => {
 });
 
 /** The line, or null while there is none. */
-const line = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
-const lineOpen = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+const line = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
+const lineOpen = () => !!line() && !(line() as HTMLElement).hidden;
 const lineText = () => line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
 const hintShown = () => {
-  const hint = /** @type {HTMLElement | null | undefined} */ (
-    line()?.querySelector(".vimma-agent-prompt-hint")
-  );
+  const hint = line()?.querySelector(".vimma-agent-prompt-hint") as HTMLElement | null | undefined;
   return !!hint && !hint.hidden && hint.textContent !== "";
 };
 const segment = () =>
@@ -74,7 +71,7 @@ async function setSwitches({ control = false, mcp = false }) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   const welcome = await c.handshake({ protocol: 2, role: "agent" });
   Assert.equal(welcome?.role, "agent", "an agent connection");
   await c.call("agent-hello", { client: { name }, via: "example" });
@@ -100,12 +97,10 @@ add_task(async function setup() {
 
 add_task(async function test_a_window_not_in_front_gets_attention_and_a_notification() {
   await setSwitches({ mcp: true });
-  /** @type {string[]} */
-  const alerts = [];
+  const alerts: string[] = [];
   const cid = MockRegistrar.register("@mozilla.org/alerts-service;1", {
     QueryInterface: ChromeUtils.generateQI(["nsIAlertsService"]),
-    /** @param {{ title: string, text: string, actions?: unknown[] }} alert */
-    showAlert(alert) {
+    showAlert(alert: { title: string; text: string; actions?: unknown[] }) {
       alerts.push(`${alert.title}\n${alert.text}\n${alert.actions?.length ?? 0}`);
     },
     showAlertNotification() {},
@@ -120,7 +115,7 @@ add_task(async function test_a_window_not_in_front_gets_attention_and_a_notifica
   try {
     const c = await agentClient();
     const tab = gBrowser.addTab(PAGE, {
-      userContextId: /** @type {ContainedWorkspace} */ (WorkspaceStore.agent).userContextId,
+      userContextId: (WorkspaceStore.agent as ContainedWorkspace).userContextId,
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
     });
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
@@ -149,7 +144,7 @@ add_task(async function test_a_window_not_in_front_gets_attention_and_a_notifica
 
 /** A full connection's handshake, up to the welcome or its refusal. */
 async function fullHandshake(auth = {}) {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   const reply = c.handshake({ protocol: 2, role: "full" }, auth);
   return { c, reply };
 }
@@ -160,7 +155,7 @@ add_task(async function test_full_control_asks_while_mcp_is_on() {
   const quiet = await fullHandshake();
   Assert.equal((await quiet.reply)?.type, "welcome", "MCP off: a full connection is welcomed");
   Assert.equal(AgentGate.waiting.length, 0, "without a question");
-  const v1 = new Client(/** @type {number} */ (VimmaControl.port));
+  const v1 = new Client(VimmaControl.port as number);
   Assert.equal((await v1.handshake({ protocol: 1 }))?.type, "welcome", "v1 too");
   v1.close();
 
@@ -177,19 +172,13 @@ add_task(async function test_full_control_asks_while_mcp_is_on() {
     "MCP on: it asks, with the client's code and what it reaches",
   );
   Assert.equal(
-    /** @type {HTMLElement} */ (line()).getAttribute("aria-label"),
+    (line() as HTMLElement).getAttribute("aria-label"),
     lineText(),
     "and its accessible name says it too",
   );
+  Assert.equal((line() as HTMLElement).querySelector("b")?.textContent, "7F3K", "the code in bold");
   Assert.equal(
-    /** @type {HTMLElement} */ (line()).querySelector("b")?.textContent,
-    "7F3K",
-    "the code in bold",
-  );
-  Assert.equal(
-    /** @type {Element} */ (
-      /** @type {HTMLElement} */ (line()).querySelector(".vimma-agent-prompt-hint")
-    ).textContent,
+    ((line() as HTMLElement).querySelector(".vimma-agent-prompt-hint") as Element).textContent,
     "y if the code is the one vimma-ctl printed · n deny",
     "with no grant",
   );

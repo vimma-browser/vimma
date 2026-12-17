@@ -135,7 +135,7 @@ link targets for hints, which chrome must treat as untrusted.
   [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.js),
   [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
   [`test_server_checks_the_scheme_itself`](../../tests/browser/browser_vimma_control.js),
-  [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_follow_refuses_javascript_and_data_hrefs`](../../tests/browser/browser_vimma_mcp_follow.js),
+  [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`test_follow_refuses_javascript_and_data_hrefs`](../../tests/browser/browser_vimma_mcp_follow.ts),
   [`another value is an error, with the nearest name when one is close`](../../packages/vimma-core/test/bookmarklets.test.ts),
   [`defaults to "none"`](../../packages/vimma-core/test/bookmarklets.test.ts)

@@ -366,7 +366,7 @@ add_task(async function a_click_outside_the_prompt_closes_it_as_esc_does() {
     Assert.equal(findStatus()?.query, "word", "the new query is the search");
 
     // A click on Vimma's chrome (the status bar) closes it too. Not a tab: a press on the tab
-    // strip left the page a pixel shorter for later files (browser_vimma_mcp_screenshot.js).
+    // strip left the page a pixel shorter for later files (browser_vimma_mcp_screenshot.ts).
     type("/delta");
     await TestUtils.waitForCondition(
       () => document.activeElement === findbar._findField,

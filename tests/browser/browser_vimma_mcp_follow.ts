@@ -71,20 +71,17 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const activeName = () =>
-  ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
+  ww().model.workspaces.find((w: WorkspaceState) => w.id === ww().model.active)?.name;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -104,9 +101,8 @@ async function openAgentTab(url = LINKS) {
  * Why the last collection of this tab's page was what it was, and whether the tab was ready to
  * answer, for a failure message: this test fails only on the macOS runner and an empty list has
  * four look-alike causes (#605).
- * @param {MozTabbrowserTab} tab
  */
-function collectState(tab) {
+function collectState(tab: MozTabbrowserTab) {
   const browser = tab.linkedBrowser;
   const bc = browser.browsingContext;
   const wg = bc?.currentWindowGlobal;
@@ -130,7 +126,7 @@ function collectState(tab) {
 const CHILD = "chrome://browser/content/vimma/actors/VimmaChild.sys.mjs";
 
 /** How many hint collections in `tab`'s process wait for their page's size (a test hook). */
-const sizeWaits = (/** @type {MozTabbrowserTab} */ tab) =>
+const sizeWaits = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(
     tab.linkedBrowser,
     [CHILD],
@@ -140,15 +136,14 @@ const sizeWaits = (/** @type {MozTabbrowserTab} */ tab) =>
 /**
  * How often, in ms, a collection in `tab`'s process that waits for its page's size looks again
  * (a test hook; null: the default).
- * @param {MozTabbrowserTab} tab @param {number | null} ms
  */
-const sizePoll = (tab, ms) =>
+const sizePoll = (tab: MozTabbrowserTab, ms: number | null) =>
   SpecialPowers.spawn(tab.linkedBrowser, [CHILD, ms], (url, v) => {
     ChromeUtils.importESModule(url).VimmaChild._sizePollMsForTests = v;
   });
 
-/** Whether `tab`'s page has a viewport size. @param {MozTabbrowserTab} tab */
-const sized = (tab) =>
+/** Whether `tab`'s page has a viewport size. */
+const sized = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(
     tab.linkedBrowser,
     [],
@@ -157,7 +152,7 @@ const sized = (tab) =>
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -166,14 +161,16 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * `agent-keys` on `tab`, answered with `answer` (null: not asked, a grant runs it).
- * @param {Client} c @param {MozTabbrowserTab} tab @param {string} keys @param {GateAnswer | null} [answer]
- */
-async function keys(c, tab, keys, answer = { kind: "once" }) {
+/** `agent-keys` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
+async function keys(
+  c: Client,
+  tab: MozTabbrowserTab,
+  keys: string,
+  answer: GateAnswer | null = { kind: "once" },
+) {
   const id = c.request("agent-keys", { tab: idOf(tab), keys });
   if (answer) {
     const q = await question();
@@ -188,8 +185,8 @@ async function keys(c, tab, keys, answer = { kind: "once" }) {
   return r;
 }
 
-/** The link list's lines, between the delimiters. @param {string} links */
-const lines = (links) => links.split("\n").slice(1, -1);
+/** The link list's lines, between the delimiters. */
+const lines = (links: string) => links.split("\n").slice(1, -1);
 
 add_task(async function test_f_lists_links_with_labels_marked_untrusted() {
   await mcp(true);
@@ -396,7 +393,7 @@ add_task(async function test_agent_hints_leave_the_users_hint_mode_alone() {
   const users = await VimmaActors.collectHints(mine.linkedBrowser, "hint.follow");
   await VimmaActors.collectHints(mine.linkedBrowser, "hint.follow", { agent: true });
   const same = users.find((t) => t.href === `${PAGE}?same`);
-  VimmaActors.activateHint(/** @type {HintTarget} */ (same));
+  VimmaActors.activateHint(same as HintTarget);
   await BrowserTestUtils.browserLoaded(mine.linkedBrowser, false, `${PAGE}?same`);
   Assert.ok(true, "the user's target still follows after an agent's collection there");
   c.close();
@@ -581,7 +578,7 @@ add_task(async function test_cross_site_follow_asks_as_vimma_open() {
     () => shownNoticeText().startsWith('claude-code followed a link to test1.example.com in "'),
     "its notice names the host it loaded (D14)",
   );
-  const row = AgentGate.log.find((/** @type {GateLogRow} */ e) => e.outcome === "followed");
+  const row = AgentGate.log.find((e: GateLogRow) => e.outcome === "followed");
   Assert.equal(row?.detail, `f${LABEL.sub} → ${SUB}`, ":mcp log names the URL it loaded (M23)");
   Assert.equal(row?.tool, "vimma_keys", "as a vimma_keys row");
   // Under the grant, a follow to another site runs unasked too: the grant covers vimma_open
@@ -592,9 +589,7 @@ add_task(async function test_cross_site_follow_asks_as_vimma_open() {
   r = await keys(c, tab, `f${LABEL.other}`, null);
   Assert.equal(r.result.url, OTHER, "a cross-site follow runs under the grant");
   Assert.ok(
-    AgentGate.log.some(
-      (/** @type {GateLogRow} */ e) => e.outcome === "followed" && e.detail.endsWith(OTHER),
-    ),
+    AgentGate.log.some((e: GateLogRow) => e.outcome === "followed" && e.detail.endsWith(OTHER)),
     "and the log names the other site",
   );
 

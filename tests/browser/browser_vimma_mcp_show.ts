@@ -60,32 +60,26 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-const agentTabs = (/** @type {BrowserWindow} */ win = window) =>
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
+const agentTabs = (win: BrowserWindow = window) =>
   win.gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = (/** @type {BrowserWindow} */ win = window) =>
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-const activeName = (/** @type {BrowserWindow} */ win = window) =>
-  ww(win).model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww(win).model.active)
-    ?.name;
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
+const activeName = (win: BrowserWindow = window) =>
+  ww(win).model.workspaces.find((w: WorkspaceState) => w.id === ww(win).model.active)?.name;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 /** The line, or null while there is none. */
-const line = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
-const lineOpen = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+const line = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
+const lineOpen = () => !!line() && !(line() as HTMLElement).hidden;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
 /** A tab in the agent workspace of `win`, loaded, hidden while the window shows `main`. */
-async function openAgentTab(/** @type {BrowserWindow} */ win = window, url = PAGE) {
+async function openAgentTab(win: BrowserWindow = window, url = PAGE) {
   const tab = win.gBrowser.addTab(url, {
     userContextId: agent().userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -97,7 +91,7 @@ async function openAgentTab(/** @type {BrowserWindow} */ win = window, url = PAG
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -106,14 +100,11 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * `agent-show` of `tab`, answered with `answer` through the gate.
- * @param {Client} c @param {MozTabbrowserTab} tab @param {GateAnswer} [answer]
- */
-async function show(c, tab, answer = { kind: "once" }) {
+/** `agent-show` of `tab`, answered with `answer` through the gate. */
+async function show(c: Client, tab: MozTabbrowserTab, answer: GateAnswer = { kind: "once" }) {
   const id = c.request("agent-show", { tab: idOf(tab) });
   const q = await question();
   Assert.equal(q.tool, "vimma_show", "agent-show asks as vimma_show");
@@ -149,7 +140,7 @@ add_task(async function test_show_switches_to_the_agent_tab_and_ctrl_caret_retur
   const page = gBrowser.selectedTab;
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("v");
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   await waitUntil(() => view.panes && leaves(view.panes).length === 2, "main has two panes");
   const pane = gBrowser.selectedTab;
   Assert.notEqual(pane, page, "the new pane has focus");
@@ -216,7 +207,7 @@ add_task(async function test_show_always_asks_even_under_a_grant() {
   Assert.equal(r.error?.reason, "user", "x is a plain no");
   Assert.equal(activeName(), "main", "and nothing was shown");
   Assert.deepEqual(
-    AgentGate.grants().map((/** @type {GateGrant} */ g) => g.until),
+    AgentGate.grants().map((g: GateGrant) => g.until),
     [granted.until],
     "and the grant is the one given before, unchanged",
   );
@@ -258,7 +249,7 @@ add_task(async function test_show_waits_while_the_user_types() {
 
   // Out of the field: the line opens on ctrl+b shift+a, and its keys are its own.
   await SpecialPowers.spawn(gBrowser.selectedBrowser, [], () => {
-    /** @type {HTMLElement} */ (content.document.activeElement).blur();
+    (content.document.activeElement as HTMLElement).blur();
   });
   await calmPage();
   EventUtils.synthesizeKey("b", { ctrlKey: true });
@@ -267,14 +258,11 @@ add_task(async function test_show_waits_while_the_user_types() {
   // The hint is set when the line opens and shown once it is armed; a key before that only
   // arms it again (security.md M4).
   await waitUntil(
-    () =>
-      !!(
-        /** @type {HTMLElement} */ (line()).querySelector(".vimma-agent-prompt-hint:not([hidden])")
-      ),
+    () => !!(line() as HTMLElement).querySelector(".vimma-agent-prompt-hint:not([hidden])"),
     "armed",
   );
   Assert.ok(
-    /** @type {HTMLElement} */ (line()).textContent.includes("y show it · n deny"),
+    (line() as HTMLElement).textContent.includes("y show it · n deny"),
     "the question offers y and n only",
   );
   EventUtils.synthesizeKey("y");
@@ -349,7 +337,7 @@ add_task(async function test_show_a_pane_of_an_agent_split_in_a_window_behind() 
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("v");
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   await waitUntil(
     () => view.panes && leaves(view.panes).length === 2,
     "the agent split has two panes",

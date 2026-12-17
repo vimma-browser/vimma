@@ -627,7 +627,7 @@ reason; the Rust client's tests decode the v2 server-direction fixtures, and `sr
 checks that the agent commands `vimma-ctl mcp` sends and decodes match the v2 fixtures. The
 property tests in `tools/vimma-ctl/tests/protocol_props.rs` fuzz the JSON parser and every
 decoder ([m7-fuzzing](m7-fuzzing.md)). The server's side is in
-`tests/browser/browser_vimma_control.js` and `browser_vimma_mcp_agent.js`.
+`tests/browser/browser_vimma_control.js` and `browser_vimma_mcp_agent.ts`.
 
 All of it was written first and seen to fail: the client's first run had every function a
 `todo!()` stub (unit "1 passed; 43 failed", integration "1 passed; 16 failed"), and the

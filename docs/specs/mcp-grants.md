@@ -286,19 +286,19 @@ under a grant or makes a grant from one`.
 
 ### Mochitests (`tests/browser/`)
 
-- `browser_vimma_mcp_agent_grants.js`: `test_one_grant_covers_every_tool_of_its_connection` (replaces
+- `browser_vimma_mcp_agent_grants.ts`: `test_one_grant_covers_every_tool_of_its_connection` (replaces
   `test_grants_per_connection_and_tool`): a read granted for 15 minutes lets the tab list and
   an open of that connection run with log rows, while a second connection asks;
   `test_queued_calls_a_grant_releases_show_as_granted`: a waiting open released by a grant given
   to a read is a `:mcp log` row run under the grant, and the grant's notice counts it.
-- `browser_vimma_mcp_prompt.js`: the hint's wording; in
+- `browser_vimma_mcp_prompt.ts`: the hint's wording; in
   `test_a_count_and_a_grant_minutes_shown_in_the_status_bar`, the grant's notice and
   `ctrl+b shift+a` ending the grant at once.
-- `browser_vimma_mcp_follow.js`: `test_cross_site_follow_asks_as_vimma_open`: under a grant a
+- `browser_vimma_mcp_follow.ts`: `test_cross_site_follow_asks_as_vimma_open`: under a grant a
   follow to another site runs unasked; without one it asks as `vimma_open`.
-- `browser_vimma_mcp_submit.js`, `browser_vimma_mcp_fill.js`: a submission asks under a grant.
-- `browser_vimma_mcp_show.js`: a show asks under a grant and leaves it unchanged.
-- `browser_vimma_mcp_downloads.js`: under a grant the agent's opens and downloads run unasked; a
+- `browser_vimma_mcp_submit.ts`, `browser_vimma_mcp_fill.ts`: a submission asks under a grant.
+- `browser_vimma_mcp_show.ts`: a show asks under a grant and leaves it unchanged.
+- `browser_vimma_mcp_downloads.ts`: under a grant the agent's opens and downloads run unasked; a
   dangerous download still asks.
 - The keys, elements, screenshot and console tests: their grant now covers the other tools.
 

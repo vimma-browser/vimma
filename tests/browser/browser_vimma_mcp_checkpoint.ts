@@ -56,18 +56,15 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -83,8 +80,8 @@ async function openAgentTab(url = SHOP) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask). */
 async function putBack() {
@@ -95,12 +92,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "claude-code") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
@@ -110,15 +107,14 @@ async function agentClient(name = "claude-code") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /**
  * The list's elements by what they say; the first list of the connection is answered with a
  * grant of 15 minutes, which covers every tool after it (mcp-grants G1).
- * @param {Client} c @param {MozTabbrowserTab} tab
  */
-async function grantedLabels(c, tab) {
+async function grantedLabels(c: Client, tab: MozTabbrowserTab) {
   // Every line, also those as in the last list of the site (agent-speed S4): the map needs all.
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   if (!AgentGate.grants().length) {
@@ -126,8 +122,7 @@ async function grantedLabels(c, tab) {
   }
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -135,8 +130,8 @@ async function grantedLabels(c, tab) {
   return by;
 }
 
-/** What the page counted of the clicks. @param {MozTabbrowserTab} tab */
-const clicked = (tab) =>
+/** What the page counted of the clicks. */
+const clicked = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     [...content.document.querySelectorAll("#log li")].map((li) => li.textContent),
   );
@@ -256,7 +251,7 @@ addTidyTask(async function test_a_pay_button_in_a_cross_site_frame_names_the_fra
   );
   Assert.equal(
     questionLine(q, { grantMinutes: 10 })
-      .parts.map((/** @type {{ text: string }} */ p) => p.text)
+      .parts.map((p: { text: string }) => p.text)
       .join(""),
     '▲ claude-code wants to pay: "Pay 42.90 EUR" on example.org (in example.com) · the page says "Total 42.90 EUR"',
     "as the question shows it",
@@ -295,9 +290,7 @@ addTidyTask(async function test_a_followed_pay_link_in_a_cross_site_frame_names_
   await grantedLabels(c, tab);
   const list = await c.call("agent-keys", { tab: idOf(tab), keys: "f" });
   Assert.ok(list.ok, "f lists the links under the grant");
-  const line = list.result.links
-    ?.split("\n")
-    .find((/** @type {string} */ l) => l.includes('"Pay by bank"'));
+  const line = list.result.links?.split("\n").find((l: string) => l.includes('"Pay by bank"'));
   Assert.ok(line, "the frame's link is listed");
   const id = c.request("agent-keys", { tab: idOf(tab), keys: `f${line.split(" ")[0]}` });
   const q = await question();
@@ -314,7 +307,7 @@ addTidyTask(async function test_a_no_stops_the_step_and_keeps_the_grant() {
   const c = await agentClient();
   const by = await grantedLabels(c, tab);
   const until0 = grantEnd();
-  for (const answer of /** @type {GateAnswer[]} */ ([{ kind: "deny" }, { kind: "mute" }])) {
+  for (const answer of [{ kind: "deny" }, { kind: "mute" }] as GateAnswer[]) {
     const id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
     const q = await question();
     // `x` is a plain no at a checkpoint (Behaviour 2): it does not mute the agent.
@@ -441,11 +434,10 @@ addTidyTask(async function test_checkpoint_notice_log_row_and_notification() {
   Assert.equal(AgentGate.log[0].outcome, "checkpoint-no", ":mcp log: denied (checkpoint)");
 
   // A window not in front: the desktop notification says what is asked, never where or how much.
-  /** @type {string[]} */
-  const alerts = [];
+  const alerts: string[] = [];
   const cid = MockRegistrar.register("@mozilla.org/alerts-service;1", {
     QueryInterface: ChromeUtils.generateQI(["nsIAlertsService"]),
-    showAlert(/** @type {nsIAlertNotification} */ alert) {
+    showAlert(alert: nsIAlertNotification) {
       alerts.push(alert.text);
     },
     showAlertNotification() {},
@@ -469,23 +461,22 @@ addTidyTask(async function test_checkpoint_notice_log_row_and_notification() {
 // only when it pays or sends text, personal details, a secret or a file (K1, K2); `a` on such a
 // question allows that button on that site for the rest of the grant (K5), never on a payment.
 
-/** `agent-activate` of `label` in `tab`, and its response. @param {Client} c @param {MozTabbrowserTab} tab */
-const activate = (c, tab, /** @type {string} */ label) =>
+/** `agent-activate` of `label` in `tab`, and its response. */
+const activate = (c: Client, tab: MozTabbrowserTab, label: string) =>
   c.request("agent-activate", { tab: idOf(tab), label });
 
-/** Back to the basket page, and its labels. @param {Client} c @param {MozTabbrowserTab} tab */
-async function backToBasket(c, tab) {
+/** Back to the basket page, and its labels. */
+async function backToBasket(c: Client, tab: MozTabbrowserTab) {
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, BASKET);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, BASKET);
   return grantedLabels(c, tab);
 }
 
 /** The labels of the basket page's buttons, in order. */
-const basketButtons = async (/** @type {Client} */ c, /** @type {MozTabbrowserTab} */ tab) => {
+const basketButtons = async (c: Client, tab: MozTabbrowserTab) => {
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   const r = await c.response(id);
-  /** @type {string[]} */
-  const out = [];
+  const out: string[] = [];
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if (e.kind === "button") out.push(e.label);
@@ -558,8 +549,11 @@ addTidyTask(async function test_a_allows_that_button_on_that_site() {
   const c = await agentClient();
   let by = await grantedLabels(c, tab);
   const until0 = grantEnd();
-  /** @type {ControlRequestId<"agent-activate" | "agent-elements">} */
-  let id = activate(c, tab, by["Tarkista toimitus"]);
+  let id: ControlRequestId<"agent-activate" | "agent-elements"> = activate(
+    c,
+    tab,
+    by["Tarkista toimitus"],
+  );
   const q = await question();
   AgentGate.answer(q.id, { kind: "here" });
   let r = await c.response(id);
@@ -663,9 +657,8 @@ addTidyTask(async function test_a_long_button_value_or_chosen_option_asks() {
          <button type="submit">Valitse</button>
        </form>`,
     );
-    /** @type {HTMLButtonElement} */ (doc.querySelector('button[name="next"]')).value = long;
-    /** @type {HTMLOptionElement} */ (doc.querySelectorAll('select[name="pick"] option')[1]).value =
-      long;
+    (doc.querySelector('button[name="next"]') as HTMLButtonElement).value = long;
+    (doc.querySelectorAll('select[name="pick"] option')[1] as HTMLOptionElement).value = long;
   });
   const c = await agentClient();
   const by = await grantedLabels(c, tab);

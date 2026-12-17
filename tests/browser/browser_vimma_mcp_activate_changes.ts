@@ -6,7 +6,7 @@
 // in place (docs/specs/mcp-forms.md F11; security.md M26): the clicked element, the other listed
 // elements, the frame's text outside scripts and styles, a dialog of the page, the tab's title
 // and address (#1791); or that nothing did. Fixed words only, never the page's text. A file of
-// its own: its clicks use the real waits, which would push browser_vimma_mcp_activate.js past the
+// its own: its clicks use the real waits, which would push browser_vimma_mcp_activate.ts past the
 // harness's time limit.
 
 "use strict";
@@ -47,24 +47,21 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const BASKET = `${DIR}file_vimma_agent_basket.html`;
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -78,8 +75,8 @@ async function putBack() {
 
 registerCleanupFunction(putBack);
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** A tab in the agent workspace, loaded with `url`, hidden while the window shows `main`. */
 async function openAgentTab(url = BASKET) {
@@ -94,7 +91,7 @@ async function openAgentTab(url = BASKET) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
@@ -104,17 +101,16 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** The list's elements by what they say. @param {Client} c @param {MozTabbrowserTab} tab */
-async function labels(c, tab) {
+/** The list's elements by what they say. */
+async function labels(c: Client, tab: MozTabbrowserTab) {
   const id = c.request("agent-elements", { tab: idOf(tab) });
   AgentGate.answer((await question()).id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   // A list that repeats every element of the last one has no line of its own (`repeated`).
   for (const line of r.result.elements.split("\n").slice(1, -1).filter(Boolean)) {
     const e = JSON.parse(line);
@@ -123,8 +119,8 @@ async function labels(c, tab) {
   return by;
 }
 
-/** `agent-activate` on `tab`, answered once. @param {Client} c @param {MozTabbrowserTab} tab @param {string} label */
-async function activate(c, tab, label) {
+/** `agent-activate` on `tab`, answered once. */
+async function activate(c: Client, tab: MozTabbrowserTab, label: string) {
   const id = c.request("agent-activate", { tab: idOf(tab), label });
   AgentGate.answer((await question()).id, { kind: "once" });
   const r = await c.response(id);
@@ -140,8 +136,7 @@ addTidyTask(async function test_activate_says_what_changed_in_place() {
   const tab = await openAgentTab();
   const c = await agentClient();
   const by = await labels(c, tab);
-  /** @param {string} text */
-  const changedBy = async (text) => {
+  const changedBy = async (text: string) => {
     Assert.ok(by[text], `"${text}" is listed`);
     const r = await activate(c, tab, by[text]);
     Assert.ok(r.ok, `"${text}" was clicked`);
@@ -166,8 +161,7 @@ addTidyTask(async function test_activate_counts_a_new_title_or_address() {
   const tab = await openAgentTab();
   const c = await agentClient();
   const by = await labels(c, tab);
-  /** @param {string} text */
-  const click = async (text) => {
+  const click = async (text: string) => {
     Assert.ok(by[text], `"${text}" is listed`);
     const r = await activate(c, tab, by[text]);
     Assert.ok(r.ok, `"${text}" was clicked`);
@@ -213,10 +207,10 @@ addTidyTask(async function test_activate_waits_for_a_view_rendered_after_a_new_a
 // what changed rather than what that process claims.
 addTidyTask(async function test_a_frame_cannot_name_the_title_or_the_address() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, BASKET);
-  const bc = /** @type {CanonicalBrowsingContext} */ (tab.linkedBrowser.browsingContext);
-  const wg = /** @type {WindowGlobalParent} */ (bc.currentWindowGlobal);
+  const bc = tab.linkedBrowser.browsingContext as CanonicalBrowsingContext;
+  const wg = bc.currentWindowGlobal as WindowGlobalParent;
   const actor = wg.getActor(NAME);
-  const target = /** @type {HintTarget} */ (/** @type {unknown} */ ({ bc, wg, gen: 1, id: 0 }));
+  const target = { bc, wg, gen: 1, id: 0 } as unknown as HintTarget;
   const stub = sinon.stub(actor, "sendQuery");
   try {
     for (const word of ["title", "url"]) {

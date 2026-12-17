@@ -63,18 +63,15 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -90,8 +87,8 @@ async function openAgentTab(url = CLICK) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -103,12 +100,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
@@ -118,19 +115,18 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** The list's elements by what they say. @param {Client} c @param {MozTabbrowserTab} tab */
-async function labels(c, tab) {
+/** The list's elements by what they say. */
+async function labels(c: Client, tab: MozTabbrowserTab) {
   // Every line, also those as in the last list of the site (agent-speed S4): the map needs all.
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   // Under a grant the list runs unasked (mcp-grants G1).
   if (!AgentGate.grants().length) AgentGate.answer((await question()).id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -138,11 +134,13 @@ async function labels(c, tab) {
   return by;
 }
 
-/**
- * `agent-activate` on `tab`, answered with `answer` (null: not asked, a grant runs it).
- * @param {Client} c @param {MozTabbrowserTab} tab @param {string} label @param {GateAnswer | null} [answer]
- */
-async function activate(c, tab, label, answer = { kind: "once" }) {
+/** `agent-activate` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
+async function activate(
+  c: Client,
+  tab: MozTabbrowserTab,
+  label: string,
+  answer: GateAnswer | null = { kind: "once" },
+) {
   const id = c.request("agent-activate", { tab: idOf(tab), label });
   if (answer) {
     const q = await question();
@@ -160,12 +158,10 @@ async function activate(c, tab, label, answer = { kind: "once" }) {
 /**
  * The status of the next request to a URL starting with `prefix`, once every observer of it
  * has run: NS_BINDING_ABORTED when Vimma cancelled it.
- * @param {string} prefix
- * @returns {Promise<number>}
  */
-function requestStatus(prefix) {
+function requestStatus(prefix: string): Promise<number> {
   return new Promise((resolve) => {
-    const observe = (/** @type {nsISupports} */ subject) => {
+    const observe = (subject: nsISupports) => {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       if (!channel.URI.spec.startsWith(prefix)) return;
       Services.obs.removeObserver(observe, "http-on-opening-request");
@@ -198,7 +194,7 @@ addTidyTask(async function test_submit_asks_under_a_grant() {
   Assert.equal(r.result.url, `${PAGE}?q=cats&from=fixture`, "to its destination");
   Assert.ok(!("blocked" in r.result), "the submission the user allowed was not stopped");
   Assert.ok(
-    AgentGate.grants().every((/** @type {GateGrant} */ g) => g.until < Date.now() + 13 * 60_000),
+    AgentGate.grants().every((g: GateGrant) => g.until < Date.now() + 13 * 60_000),
     "the yes to a submit made no grant of 60 min",
   );
   Assert.ok(
@@ -249,7 +245,7 @@ addTidyTask(
     const by = await labels(c, tab);
     const press = AgentActors.agentActivate;
     /** The status of the page's submission's request as it was opened. */
-    const pageStatus = { code: /** @type {number | null} */ (null) };
+    const pageStatus = { code: null as number | null };
     AgentActors.agentActivate = async (...args) => {
       const opened = requestStatus(`${PAGE}?page=`);
       await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
@@ -446,7 +442,7 @@ addTidyTask(async function test_a_page_submitting_with_no_agent_step_is_untouche
   const tab = await openAgentTab();
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${PAGE}?draft`);
   await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
-    /** @type {HTMLFormElement} */ (content.document.getElementById("draft")).submit(),
+    (content.document.getElementById("draft") as HTMLFormElement).submit(),
   );
   await loaded;
   Assert.ok(true, "a page's own submission, with no agent step, went through");
@@ -462,8 +458,10 @@ addTidyTask(async function test_submit_question_lists_the_fields_it_sends() {
   const tab = await openAgentTab(SIGNUP);
   const c = await agentClient("claude-code");
   const by = await labels(c, tab);
-  /** @type {ControlRequestId<"agent-activate" | "agent-fill">} */
-  let id = c.request("agent-activate", { tab: idOf(tab), label: by.Join });
+  let id: ControlRequestId<"agent-activate" | "agent-fill"> = c.request("agent-activate", {
+    tab: idOf(tab),
+    label: by.Join,
+  });
   let q = await question();
   Assert.deepEqual(
     q.what.sent,
@@ -502,7 +500,7 @@ addTidyTask(async function test_submit_question_lists_the_fields_it_sends() {
     submit: true,
   });
   q = await question();
-  const sent = /** @type {{ name: string }[]} */ (q.what.sent?.fields);
+  const sent = q.what.sent?.fields as { name: string }[];
   Assert.ok(
     !sent.some((f) => f.name === "email"),
     "a fill's question lists the field it fills once, with its new value",

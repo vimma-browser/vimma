@@ -55,18 +55,15 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -82,8 +79,8 @@ async function openAgentTab(url = CLICK) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask). */
 async function putBack() {
@@ -94,12 +91,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "claude-code") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
@@ -109,24 +106,22 @@ async function agentClient(name = "claude-code") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /**
  * The list's elements by what they say, with every line; `grant` answers it with a grant of
  * 15 minutes, which covers every tool after it (mcp-grants G1), and otherwise once.
- * @param {Client} c @param {MozTabbrowserTab} tab
  */
-async function labels(c, tab, grant = true) {
+async function labels(c: Client, tab: MozTabbrowserTab, grant = true) {
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   if (!AgentGate.grants().length) {
     const answer = grant ? { kind: "grant", minutes: 15 } : { kind: "once" };
-    AgentGate.answer((await question()).id, /** @type {GateAnswer} */ (answer));
+    AgentGate.answer((await question()).id, answer as GateAnswer);
   }
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -134,35 +129,42 @@ async function labels(c, tab, grant = true) {
   return by;
 }
 
-/**
- * A step's reply as these tests read it: the fields of its read beside the step's own.
- * @typedef {{ ok: boolean, error?: { reason?: string, message?: string },
- *   result: { tab: string, url?: string, title?: string, elements?: string,
- *     navigated?: boolean, filled?: number, unread?: string,
- *     read?: { url: string, text: string, part?: { kind: string } } } }} StepReply
- */
+/** A step's reply as these tests read it: the fields of its read beside the step's own. */
+type StepReply = {
+  ok: boolean;
+  error?: { reason?: string; message?: string };
+  result: {
+    tab: string;
+    url?: string;
+    title?: string;
+    elements?: string;
+    navigated?: boolean;
+    filled?: number;
+    unread?: string;
+    read?: { url: string; text: string; part?: { kind: string } };
+  };
+};
 
-/**
- * The response to `id`, checked as the protocol's validator checks `command`'s result.
- * @template {string} C
- * @param {Client} c @param {ControlRequestId<C>} id @param {C} command
- * @returns {Promise<StepReply>}
- */
-async function checked(c, id, command) {
+/** The response to `id`, checked as the protocol's validator checks `command`'s result. */
+async function checked<C extends string>(
+  c: Client,
+  id: ControlRequestId<C>,
+  command: C,
+): Promise<StepReply> {
   const r = await c.response(id);
   if (r.ok) Assert.deepEqual(validateMessage(r, { command }).errors, [], `a valid ${command}`);
-  return /** @type {StepReply} */ (/** @type {unknown} */ (r));
+  return r as unknown as StepReply;
 }
 
-/** The overview's text between the delimiters. @param {{ text: string } | undefined} read */
-const inside = (read) => {
+/** The overview's text between the delimiters. */
+const inside = (read: { text: string } | undefined) => {
   const text = read?.text ?? "";
   Assert.ok(text.startsWith("<untrusted-web-content>\n"), "inside the delimiters");
   return text.slice("<untrusted-web-content>\n".length, -"\n</untrusted-web-content>".length);
 };
 
-/** The log's rows of `tool`, newest first. @param {string} tool */
-const rows = (tool) => AgentGate.log.filter((/** @type {{ tool: string }} */ r) => r.tool === tool);
+/** The log's rows of `tool`, newest first. */
+const rows = (tool: string) => AgentGate.log.filter((r: { tool: string }) => r.tool === tool);
 
 addTidyTask(async function test_open_with_read_gives_the_overview_of_the_page_it_loaded() {
   await mcp(true);
@@ -333,13 +335,13 @@ addTidyTask(async function test_read_is_a_boolean_of_the_steps_that_change_a_pag
   await mcp(true);
   const tab = await openAgentTab();
   const c = await agentClient();
-  for (const [command, args] of /** @type {[string, Record<string, unknown>][]} */ ([
+  for (const [command, args] of [
     ["agent-open", { url: OUTLINE, read: "yes" }],
     ["agent-activate", { tab: idOf(tab), label: "a", read: 1 }],
     ["agent-hover", { tab: idOf(tab), label: "a", read: true }],
     ["agent-elements", { tab: idOf(tab), read: true }],
     ["agent-open", { url: OUTLINE, read: true, hrefs: false }],
-  ])) {
+  ] as [string, Record<string, unknown>][]) {
     const r = await c.call(command, args);
     Assert.equal(r.ok, false, `${command} ${JSON.stringify(args)} is refused`);
     Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");

@@ -361,7 +361,7 @@ In existing files:
 - `browser_vimma_agent_outside_opens.js`:
   `a_routes_toml_rule_naming_the_agent_workspace_is_not_followed_from_outside` (02 R8, 12 M24),
   `a_routes_toml_default_workspace_naming_the_agent_workspace_is_passed_over` (02 R9).
-- `browser_vimma_mcp.js`: `mcp_off_survives_a_route_add_to_either_file` (12 M64).
+- `browser_vimma_mcp.ts`: `mcp_off_survives_a_route_add_to_either_file` (12 M64).
 - `browser_vimma_security_invariants.js` and `browser_vimma_workspace_routes.js`: the existing
   `:route add` tasks expect the result `{ added: "config.toml" }`.
 

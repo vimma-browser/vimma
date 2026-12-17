@@ -21,7 +21,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   take only a hello that names a live ticket, write no discovery file, and stop when the last
   ticket ends.
   [`test_pref_starts_and_stops_the_server`](../../tests/browser/browser_vimma_control.js),
-  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.ts),
   [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S2. It **must** listen on 127.0.0.1 only, never on another interface.
   [`test_pref_starts_and_stops_the_server`](../../tests/browser/browser_vimma_control.js)
@@ -46,7 +46,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   connection at a time (M51).
   [`test_limits`](../../tests/browser/browser_vimma_control.js),
   [`test_vimma_ctl_end_to_end`](../../tests/browser/browser_vimma_control.js),
-  [`test_agents_cannot_take_every_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
+  [`test_agents_cannot_take_every_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.ts),
   [`test_mcp_agents_cannot_keep_out_a_ticket`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S6. A token file left by a crash **must** be removed at start; a symlink or directory in its
   place is never followed. [`test_stale_discovery_file_removed_at_start`](../../tests/browser/browser_vimma_control.js)
@@ -55,7 +55,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`test_handshake`](../../tests/browser/browser_vimma_control.js),
   [`protocol version 1 with the commands of ADR-007`](../../packages/vimma-core/test/control.test.ts),
   [`protocols 1 and 2, two roles, the agent commands apart from v1's`](../../packages/vimma-core/test/control-v2.test.ts),
-  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.js)
+  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.ts)
 - S8. `reload-theme` **never** takes an argument; it reads only the theme folder Vimma's own
   prefs name. [`test_reload_theme`](../../tests/browser/browser_vimma_control.js),
   [`takes no args`](../../packages/vimma-core/test/control.test.ts)
@@ -119,7 +119,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`test_state_reports_the_window_and_the_notice_as_drawn`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_state_names_each_top_level_field`](../../tests/browser/browser_vimma_control.js),
   [`agent.armed is a flag, and downloads a word from a closed list or null`](../../packages/vimma-core/test/control.test.ts),
-  [`test_state_reports_the_line_armed_as_drawn`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
+  [`test_state_reports_the_line_armed_as_drawn`](../../tests/browser/browser_vimma_mcp_prompt_guards.ts),
   [`test_state_reports_the_segment_as_drawn`](../../tests/browser/browser_vimma_downloads.js),
   [`grep and urlbar are one flag each, or null`](../../packages/vimma-core/test/control.test.ts),
   [`test_state_reports_live_grep_as_drawn`](../../tests/browser/browser_vimma_state_waits.js),
@@ -166,8 +166,8 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   switch off closes that role's connections. An agent connection **never** reaches `send-keys`,
   `state` or protocol 1's `open`. A ticket's connection is the agent role whatever the
   switches say, is not closed by a switch, and ends with its ticket (M51-M54).
-  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.ts),
   [`says_the_control_socket_is_off_when_only_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
   [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S13. While MCP is on, or while an agent CLI's one-time ticket is live (M51), a new `full`
@@ -187,13 +187,13 @@ full control`; a client without one is "a client with no code"), so a racing cli
   `:control on <minutes>` **must** turn full control off when its time is up, also across a
   restart, and **must** fail closed: an end time that is not a time ahead within 1441 minutes
   turns it off.
-  [`test_full_control_asks_while_mcp_is_on`](../../tests/browser/browser_vimma_mcp_control.js),
+  [`test_full_control_asks_while_mcp_is_on`](../../tests/browser/browser_vimma_mcp_control.ts),
   [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`prints_and_sends_a_code_while_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
   [`sends_a_code_and_waits_when_the_file_says_full_control_asks`](../../tools/vimma-ctl/tests/cli.rs),
   [`the_code_is_shown_only_after_its_auth_was_sent`](../../tools/vimma-ctl/src/client.rs),
   [`a time ahead, within 1440 minutes and a minute: control stays on until then`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`test_control_on_minutes_turns_itself_off`](../../tests/browser/browser_vimma_mcp_control.js),
+  [`test_control_on_minutes_turns_itself_off`](../../tests/browser/browser_vimma_mcp_control.ts),
   [`waits_for_the_users_answer_while_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
   [`reports_refused_full_control_with_exit_4`](../../tools/vimma-ctl/tests/cli.rs)
 - S14. Without `--profile` or `VIMMA_PROFILE`, `vimma-ctl` **must** read the discovery file only

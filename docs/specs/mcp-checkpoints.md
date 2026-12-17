@@ -251,11 +251,11 @@ and n only, and x is a plain no`; the new grant hint and notice.
 
 ### Mochitests (`tests/browser/`)
 
-- `browser_vimma_mcp_checkpoint.js` (new): `test_card_fields_in_a_cross_site_frame_make_a_pay_step`,
+- `browser_vimma_mcp_checkpoint.ts` (new): `test_card_fields_in_a_cross_site_frame_make_a_pay_step`,
   `test_pay_button_outside_a_form_asks_under_a_grant`, `test_basket_button_does_not_ask`,
   `test_a_no_stops_the_step_and_keeps_the_grant`, `test_the_stated_total_is_quoted`,
   `test_checkpoint_notice_log_row_and_notification`.
-- `browser_vimma_mcp_submit.js`: `test_submit_question_lists_the_fields_it_sends` (hidden fields
+- `browser_vimma_mcp_submit.ts`: `test_submit_question_lists_the_fields_it_sends` (hidden fields
   counted, values cleaned).
 
 ### e2e (`tools/e2e`, under Xvfb)

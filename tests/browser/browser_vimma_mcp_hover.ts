@@ -55,24 +55,21 @@ const DIR = getRootDirectory(gTestPath).replace(
 const PAGE = `${DIR}file_vimma_hover.html`;
 const OTHER = `${DIR}file_vimma_hover_other.html`;
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -86,8 +83,8 @@ async function putBack() {
 
 registerCleanupFunction(putBack);
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** A tab in the agent workspace, loaded with `url`, hidden while the window shows `main`. */
 async function openAgentTab(url = PAGE) {
@@ -102,7 +99,7 @@ async function openAgentTab(url = PAGE) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
@@ -112,16 +109,16 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * A request, its question answered with `answer` (none: it must not ask), then its response.
- * @template {string} C
- * @param {Client} c @param {C} command @param {Record<string, unknown>} args
- * @param {Parameters<typeof AgentGate.answer>[1] | null} [answer]
- */
-async function call(c, command, args, answer = null) {
+/** A request, its question answered with `answer` (none: it must not ask), then its response. */
+async function call<C extends string>(
+  c: Client,
+  command: C,
+  args: Record<string, unknown>,
+  answer: Parameters<typeof AgentGate.answer>[1] | null = null,
+) {
   const id = c.request(command, args);
   if (answer) AgentGate.answer((await question()).id, answer);
   const r = await c.response(id);
@@ -132,10 +129,9 @@ async function call(c, command, args, answer = null) {
   return r;
 }
 
-/** An element list's labels by what the elements say. @param {string} list */
-function byText(list) {
-  /** @type {Record<string, { label: string, kind: string }>} */
-  const by = {};
+/** An element list's labels by what the elements say. */
+function byText(list: string) {
+  const by: Record<string, { label: string; kind: string }> = {};
   for (const line of list.split("\n").slice(1, -1)) {
     if (!line) continue;
     const e = JSON.parse(line);
@@ -147,10 +143,12 @@ function byText(list) {
 /**
  * The tab's hover-only targets and buttons by their text, the first call's question answered
  * with `answer`.
- * @param {Client} c @param {MozTabbrowserTab} tab
- * @param {Parameters<typeof AgentGate.answer>[1] | null} [answer]
  */
-async function listed(c, tab, answer = null) {
+async function listed(
+  c: Client,
+  tab: MozTabbrowserTab,
+  answer: Parameters<typeof AgentGate.answer>[1] | null = null,
+) {
   const r = await call(
     c,
     "agent-elements",
@@ -161,13 +159,12 @@ async function listed(c, tab, answer = null) {
   return byText(r.result.elements);
 }
 
-/** @type {Parameters<typeof AgentGate.answer>[1]} */
-const GRANT = { kind: "grant", minutes: 15 };
+const GRANT: Parameters<typeof AgentGate.answer>[1] = { kind: "grant", minutes: 15 };
 
 /** Whether `id` matches `:hover` in the tab, and whether Vimma holds a lock on it. */
-async function hovered(/** @type {MozTabbrowserTab} */ tab, /** @type {string} */ id) {
+async function hovered(tab: MozTabbrowserTab, id: string) {
   return SpecialPowers.spawn(tab.linkedBrowser, [id], (elId) => {
-    const el = /** @type {Element} */ (content.document.getElementById(elId));
+    const el = content.document.getElementById(elId) as Element;
     return {
       matches: el.matches(":hover"),
       locked: InspectorUtils.hasPseudoClassLock(el, ":hover"),
@@ -175,16 +172,11 @@ async function hovered(/** @type {MozTabbrowserTab} */ tab, /** @type {string} *
   });
 }
 
-/**
- * @typedef {{ type: string, id: string, trusted: boolean }} HoverEvent  one the page logged
- */
+/** One the page logged. */
+type HoverEvent = { type: string; id: string; trusted: boolean };
 
-/**
- * The page's hover event log, emptied.
- * @param {MozTabbrowserTab} tab
- * @returns {Promise<HoverEvent[]>}
- */
-async function takeLog(tab) {
+/** The page's hover event log, emptied. */
+async function takeLog(tab: MozTabbrowserTab): Promise<HoverEvent[]> {
   return SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const log = content.wrappedJSObject.vimmaLog;
     const out = JSON.parse(JSON.stringify(log));
@@ -211,9 +203,7 @@ addTidyTask(async function test_agent_hover_reveals_and_lists() {
   });
   Assert.ok(r.ok, `vimma_hover runs: ${JSON.stringify(r.error)}`);
   Assert.equal(AgentGate.waiting.length, 0, "a grant covers it: nothing was asked");
-  const result = /** @type {{ hovered?: boolean, navigated?: boolean, elements?: string }} */ (
-    r.result
-  );
+  const result = r.result as { hovered?: boolean; navigated?: boolean; elements?: string };
   Assert.equal(result.hovered, true, "the hover holds");
   Assert.equal(result.navigated, false, "no page loaded");
   const after = byText(result.elements ?? "");
@@ -330,7 +320,7 @@ addTidyTask(async function test_agent_hover_is_a_separate_message() {
   Assert.equal((await hovered(tab, "row1")).locked, false, "nothing else of the top page is");
   const inner = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     SpecialPowers.spawn(content.document.getElementById("frame"), [], () =>
-      /** @type {Element} */ (content.document.getElementById("frow")).matches(":hover"),
+      (content.document.getElementById("frow") as Element).matches(":hover"),
     ),
   );
   Assert.ok(inner, "the framed row is hovered");
@@ -497,9 +487,7 @@ addTidyTask(async function test_agent_hover_leaves_the_users_hover() {
   const by = await listed(c, tab, GRANT);
   const targets = await VimmaActors.collectHints(tab.linkedBrowser, "hint.hover");
   const row = await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const r = /** @type {Element} */ (
-      content.document.getElementById("name2")
-    ).getBoundingClientRect();
+    const r = (content.document.getElementById("name2") as Element).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
   const target = targets.find(
@@ -510,7 +498,7 @@ addTidyTask(async function test_agent_hover_leaves_the_users_hover() {
       row.y <= t.rect.y + t.rect.height,
   );
   Assert.ok(target, "the user's hint for the second row");
-  await HoverOps.hover(tab.linkedBrowser, /** @type {HintTarget} */ (target));
+  await HoverOps.hover(tab.linkedBrowser, target as HintTarget);
   Assert.equal(HoverOps.status(tab.linkedBrowser)?.agent, false, "the user holds a hover");
   const r = await c.call("agent-hover", { tab: idOf(tab), label: by.General.label });
   Assert.equal(r.error?.reason, "in-use", "an agent's hover is denied while the user hovers");

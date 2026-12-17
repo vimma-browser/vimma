@@ -743,7 +743,7 @@ Written first; red pasted, then green.
   `dispatchAsPage` (test 10 fails), the `pagehide` release off (test 6 fails), the
   synthesized-move filter off (test 4 fails).
 
-- **Mochitests, agent** (`tests/browser/browser_vimma_mcp_hover.js`):
+- **Mochitests, agent** (`tests/browser/browser_vimma_mcp_hover.ts`):
   1. `test_agent_hover_reveals_and_lists`: `agent-hover` with `elements: true` on a background
      agent tab returns `changed` and a list holding the revealed gear; `agent-activate` clicks it.
   2. `test_agent_hover_events_are_untrusted`: the page sees every hover and leave event

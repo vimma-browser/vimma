@@ -8,7 +8,7 @@
 // `:mcp revoke` and by the connection closing (20-22), kept across a reconnect of the same
 // session (mcp-session-grants); the rate and connection limits; and the notice an older
 // vimma-ctl gets (ship-vimma-ctl). Roles, confinement and reads are in
-// browser_vimma_mcp_agent.js, split from this file so that each runs well inside the per-file
+// browser_vimma_mcp_agent.ts, split from this file so that each runs well inside the per-file
 // time limit (#1135); the helpers below are its own, kept alike (a shared head_*.js would
 // declare names such as PAGE that head_vimma_grep.js declares too). Here the tests
 // answer through AgentGate, as the question line does.
@@ -53,10 +53,10 @@ registerCleanupFunction(async () => {
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 
 async function setSwitches({ control = false, mcp = false }) {
   Services.prefs.setBoolPref(CONTROL, control);
@@ -77,10 +77,13 @@ async function openAgentTab(url = PAGE) {
 
 /**
  * An agent connection, after its agent-hello.
- * @param {string} [name] @param {string} [session]  the vimma-ctl mcp process's id
+ * @param session  the vimma-ctl mcp process's id
  */
-async function agentClient(name = "example-agent", session = undefined) {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+async function agentClient(
+  name: string = "example-agent",
+  session: string | undefined = undefined,
+) {
+  const c = new Client(VimmaControl.port as number);
   const welcome = await c.handshake({ protocol: 2, role: "agent" });
   Assert.equal(welcome?.type, "welcome", "an agent connection is welcomed");
   Assert.equal(welcome?.role, "agent", "as the agent role");
@@ -97,11 +100,11 @@ async function agentClient(name = "example-agent", session = undefined) {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** Answer the oldest question. @param {GateAnswer} answer */
-async function answer(answer) {
+/** Answer the oldest question. */
+async function answer(answer: GateAnswer) {
   const q = await question();
   AgentGate.answer(q.id, answer);
   return q;
@@ -115,8 +118,7 @@ add_task(async function test_denials_timeouts_queue_and_mute() {
 
   let id = read();
   await answer({ kind: "deny" });
-  /** @type {ControlReply<"agent-read" | "agent-tabs">} */
-  let r = await c.response(id);
+  let r: ControlReply<"agent-read" | "agent-tabs"> = await c.response(id);
   Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "user"], "n denies");
 
   Services.prefs.setIntPref(ASK_TIMEOUT, 300);
@@ -155,7 +157,7 @@ add_task(async function test_denials_timeouts_queue_and_mute() {
 
   // A vimma-ctl older than Vimma does not know `ignored`, and its strict parser would reject the
   // reply: it is told `muted`, as before (ship-vimma-ctl decision 6).
-  const old = new Client(/** @type {number} */ (VimmaControl.port));
+  const old = new Client(VimmaControl.port as number);
   await old.handshake({ protocol: 2, role: "agent" });
   await old.call("agent-hello", { client: { name: "old-agent" }, via: "example" });
   id = old.request("agent-read", { tab: idOf(tab) });
@@ -182,11 +184,11 @@ add_task(async function test_agent_cancel_withdraws_one_waiting_question() {
 
   let r = await c.call("agent-cancel", { id: ids[0] });
   Assert.deepEqual(r.result, { cancelled: true }, "the waiting question is withdrawn");
-  r = await c.response(/** @type {number} */ (ids[0]));
+  r = await c.response(ids[0] as number);
   Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "cancelled"], "its call ends");
   Assert.equal(AgentGate.waiting.length, 3, "three still wait");
   Assert.ok(
-    !AgentGate.waiting.some((/** @type {GateQuestion} */ q) => q.id === first),
+    !AgentGate.waiting.some((q: GateQuestion) => q.id === first),
     "the cancelled one is off the line",
   );
 
@@ -220,16 +222,14 @@ add_task(async function test_one_grant_covers_every_tool_of_its_connection() {
   Assert.equal((await c.response(id)).ok, true, "15a allows the read");
   Assert.deepEqual(
     // A grant covers its connection, not one tool: `tool` is read to check that it has none.
-    AgentGate.grants().map((/** @type {GateGrant & { tool?: string }} */ g) => [
-      g.conn !== undefined,
-      g.tool,
-    ]),
+    AgentGate.grants().map((g: GateGrant & { tool?: string }) => [g.conn !== undefined, g.tool]),
     [[true, undefined]],
     "and makes one grant of the connection, for no one tool",
   );
 
-  /** @type {ControlReply<"agent-read" | "agent-tabs" | "agent-open">} */
-  let r = await c.call("agent-read", { tab: idOf(tab) });
+  let r: ControlReply<"agent-read" | "agent-tabs" | "agent-open"> = await c.call("agent-read", {
+    tab: idOf(tab),
+  });
   Assert.equal(r.ok, true, "the next read runs unasked");
   r = await c.call("agent-tabs");
   Assert.equal(r.ok, true, "so does another tool");
@@ -237,9 +237,7 @@ add_task(async function test_one_grant_covers_every_tool_of_its_connection() {
   Assert.equal(r.ok, true, "an open too");
   Assert.equal(AgentGate.waiting.length, 0, "with no question");
   Assert.ok(
-    AgentGate.log.some(
-      (/** @type {GateLogRow} */ e) => e.tool === "vimma_open" && e.outcome === "grant",
-    ),
+    AgentGate.log.some((e: GateLogRow) => e.tool === "vimma_open" && e.outcome === "grant"),
     "and the open is in :mcp log as run under the grant",
   );
 
@@ -252,12 +250,12 @@ add_task(async function test_one_grant_covers_every_tool_of_its_connection() {
 
   Assert.ok(
     // revoke asks nothing, so it returns its notice.
-    /** @type {string} */ (
+    (
       McpHost.run(
         "revoke",
         () => {},
         () => {},
-      )
+      ) as string
     ).includes("1"),
     ":mcp revoke says it ended 1",
   );
@@ -283,7 +281,7 @@ add_task(async function test_a_reconnect_of_the_same_session_keeps_its_grant() {
   await answer({ kind: "grant", minutes: null });
   Assert.equal((await c.response(id)).ok, true, "a bare a allows the read");
   Assert.deepEqual(
-    AgentGate.grants().map((/** @type {GateGrant} */ g) => g.until),
+    AgentGate.grants().map((g: GateGrant) => g.until),
     [Infinity],
     "and grants the whole connection, with no end",
   );
@@ -324,9 +322,8 @@ add_task(async function test_queued_calls_a_grant_releases_show_as_granted() {
   await setSwitches({ mcp: true });
   const tab = await openAgentTab();
   const c = await agentClient();
-  /** @type {GateEvent[]} */
-  const events = [];
-  const listener = (/** @type {GateEvent | undefined} */ e) => e && events.push(e);
+  const events: GateEvent[] = [];
+  const listener = (e: GateEvent | undefined) => e && events.push(e);
   AgentGate.addListener(listener);
   const read = c.request("agent-read", { tab: idOf(tab) });
   const open = c.request("agent-open", { url: `${PAGE}?queued` });
@@ -335,7 +332,7 @@ add_task(async function test_queued_calls_a_grant_releases_show_as_granted() {
   Assert.equal((await c.response(read)).ok, true, "the read the user answered runs");
   Assert.equal((await c.response(open)).ok, true, "the waiting open runs under the grant");
   AgentGate.removeListener(listener);
-  const row = AgentGate.log.find((/** @type {GateLogRow} */ e) => e.tool === "vimma_open");
+  const row = AgentGate.log.find((e: GateLogRow) => e.tool === "vimma_open");
   Assert.equal(row?.outcome, "grant", "logged as run under the grant, not as answered");
   // One notice: a separate one for the released call would replace the grant's at once.
   Assert.deepEqual(
@@ -495,10 +492,10 @@ add_task(async function test_agents_cannot_take_every_connection() {
   await setSwitches({ control: true, mcp: true });
   const agents = [];
   for (let i = 0; i < 4; i++) agents.push(await agentClient(`agent-${i}`));
-  const fifth = new Client(/** @type {number} */ (VimmaControl.port));
+  const fifth = new Client(VimmaControl.port as number);
   const refused = await fifth.handshake({ protocol: 2, role: "agent" });
   Assert.equal(refused?.error?.code, "busy", "a 5th agent connection is busy");
-  const full = new Client(/** @type {number} */ (VimmaControl.port));
+  const full = new Client(VimmaControl.port as number);
   // While MCP is on, a full connection asks first (decision 29 C): say yes.
   const welcomed = full.handshake({ protocol: 2, role: "full" });
   await answer({ kind: "once" });
@@ -514,18 +511,16 @@ add_task(async function test_agents_cannot_take_every_connection() {
 add_task(async function test_an_older_vimma_ctl_gets_a_notice_and_still_works() {
   await setSwitches({ mcp: true });
   Assert.equal((await discovery()).version, VIMMA_VERSION, "the discovery file names the version");
-  /** @type {string[]} */
-  const notices = [];
-  /** @param {GateEvent | undefined} e */
-  const collect = (e) => {
+  const notices: string[] = [];
+  const collect = (e: GateEvent | undefined) => {
     if (e?.kind === "notice") notices.push(e.text);
   };
   AgentGate.addListener(collect);
   try {
     // Names no other test uses: the notice is once per client name and version a session, and
     // the suite's other files connect as example-agent with no version.
-    const hello = async (/** @type {string} */ name, /** @type {object} */ args) => {
-      const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const hello = async (name: string, args: object) => {
+      const c = new Client(VimmaControl.port as number);
       await c.handshake({ protocol: 2, role: "agent" });
       const hi = await c.call("agent-hello", { client: { name }, ...args });
       Assert.equal(hi.ok, true, `${JSON.stringify(args)}: welcomed all the same`);
@@ -553,7 +548,7 @@ add_task(async function test_an_older_vimma_ctl_gets_a_notice_and_still_works() 
     // Four agent connections at most: close these before the fifth.
     for (const c of [current, older, unnamed, newer]) c.close();
     await waitUntil(() => [current, older, unnamed, newer].every((c) => c.closed), "all closed");
-    const bad = new Client(/** @type {number} */ (VimmaControl.port));
+    const bad = new Client(VimmaControl.port as number);
     await bad.handshake({ protocol: 2, role: "agent" });
     const refused = await bad.call("agent-hello", { client: { name: "x" }, ctl: "v1" });
     Assert.equal(refused?.error?.code, "invalid-args", "a ctl that is not a version is refused");
@@ -579,7 +574,7 @@ add_task(async function test_the_older_client_notice_waits_for_the_question_line
   // then covered within the second still counts.
   const notice = document.getElementById("vimma-notice");
   if (notice) notice.textContent = "";
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "held-agent" }, ctl: "0.0.1" });
   const tabs = c.call("agent-tabs");
