@@ -28,9 +28,10 @@ take part.
     ([#1059](https://github.com/vimma-browser/vimma/issues/1059)), closing the active tab from
     insert mode and the side panel ([#1223](https://github.com/vimma-browser/vimma/issues/1223)), a
     new tab from the side panel entering insert mode
-    ([#1481](https://github.com/vimma-browser/vimma/issues/1481)), moving a tab to a set position
-    ([#2356](https://github.com/vimma-browser/vimma/issues/2356)), and loading sleeping tabs
-    ([#2357](https://github.com/vimma-browser/vimma/issues/2357)).
+    ([#1481](https://github.com/vimma-browser/vimma/issues/1481)), a click into the page closing
+    the side panel ([#2459](https://github.com/vimma-browser/vimma/issues/2459)), moving a tab to a
+    set position ([#2356](https://github.com/vimma-browser/vimma/issues/2356)), and loading
+    sleeping tabs ([#2357](https://github.com/vimma-browser/vimma/issues/2357)).
   - Tab search: closing the selected tab without switching to it
     ([#2332](https://github.com/vimma-browser/vimma/issues/2332)), and a setting to list open tabs
     before closed ones ([#2333](https://github.com/vimma-browser/vimma/issues/2333)).
