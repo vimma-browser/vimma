@@ -12,11 +12,12 @@ The `build` job follows the release build's steps ("Full builds" above), with
 (`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches the macOS SDK, clang and the
 disk-image tools from Mozilla. After `./mach package`, `tools/package/macos-dmg.sh` unpacks the
 `.dmg`, ad hoc signs `Vimma.app` with rcodesign (`tools/package/fetch-rcodesign.sh`, pinned by
-SHA-256), with `tools/package/vimma-open.sh` copied in as `Contents/Resources/vimma-open`, and
-packs it again. The run's artifact is
+SHA-256), with `tools/package/vimma-open.sh` copied in as `Contents/Resources/vimma-open` and
+`tools/package/macos-vimma.sh` as `Contents/Resources/bin/vimma` (the `vimma` the Homebrew cask
+links onto `PATH`, #2461), and packs it again. The run's artifact is
 `vimma-<vimma>-firefox-<firefox>-macos-aarch64`, kept 90 days. The `smoke` job mounts it on a
 Mac, runs `codesign --verify --deep --strict`, checks the binary is arm64 and the version line,
-and renders a page headless; it then builds `vimma-ctl` (the weekly `.dmg` ships none) and runs
+the same line through a link to `Contents/Resources/bin/vimma` as the cask makes one, and renders a page headless; it then builds `vimma-ctl` (the weekly `.dmg` ships none) and runs
 the e2e smoke scenarios `m0-happy-path` and `m0-content-actor` headless through it
 (`npm run e2e -- --headless`, "End-to-end tests" above); `tools/package/macos-app-check.sh` checks its `Assets.car` has
 Vimma's `AppIcon` and none of Firefox's, and that its bundle identifier is `surfer.json`'s

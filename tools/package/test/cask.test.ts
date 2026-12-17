@@ -42,7 +42,10 @@ describe("cask", () => {
     expect(text).toContain("  depends_on arch: :arm64\n");
     expect(text).toContain("  depends_on macos: :sequoia\n");
     expect(text).toContain('  app "Vimma.app"\n');
-    expect(text).toContain('  binary "#{appdir}/Vimma.app/Contents/MacOS/vimma"\n');
+    // the bundle's wrapper, not its binary: started through a link from outside the bundle,
+    // Firefox's launcher finds no XPCOM (#2461)
+    expect(text).toContain('  binary "#{appdir}/Vimma.app/Contents/Resources/bin/vimma"\n');
+    expect(text).not.toContain('binary "#{appdir}/Vimma.app/Contents/MacOS/vimma"\n');
     // vimma-ctl ships inside the app (spec ship-vimma-ctl) and goes on the PATH beside vimma
     expect(text).toContain('  binary "#{appdir}/Vimma.app/Contents/MacOS/vimma-ctl"\n');
     // vimma-open lives in the bundle's Resources (app-routes, Delivery item 4), so that
@@ -146,10 +149,10 @@ describe("cask-check.sh", () => {
     expect(script).toContain('cache=$(brew --cache --cask "$TAP/vimma")');
     expect(script).toContain('brew install --cask "$TAP/vimma"');
     expect(script).toContain('brew uninstall --zap --cask "$TAP/vimma"');
-    // the installed app keeps its signature, and `vimma` on the PATH is its binary
+    // the installed app keeps its signature, and `vimma` on the PATH is its wrapper (#2461)
     expect(script).toContain('codesign --verify --deep --strict "$APP"');
     expect(script).toContain(
-      '[ "$(readlink "$(brew --prefix)/bin/vimma")" = "$APP/Contents/MacOS/vimma" ]',
+      '[ "$(readlink "$(brew --prefix)/bin/vimma")" = "$APP/Contents/Resources/bin/vimma" ]',
     );
     expect(script).toContain(
       '[ "$(readlink "$(brew --prefix)/bin/vimma-ctl")" = "$APP/Contents/MacOS/vimma-ctl" ]',
@@ -158,6 +161,16 @@ describe("cask-check.sh", () => {
       '[ "$(readlink "$(brew --prefix)/bin/vimma-open")" = "$APP/Contents/Resources/vimma-open" ]',
     );
     expect(script).toContain('[ ! -e "$(brew --prefix)/bin/vimma-open" ]');
+  });
+
+  // #2461: the stub app's vimma fails as Firefox's launcher does when started through a link, so
+  // the install check fails on a cask that links the binary itself.
+  it("runs vimma --version through the installed link and compares it with the app's binary", () => {
+    expect(script).toContain('direct=$("$APP/Contents/MacOS/vimma" --version)');
+    expect(script).toContain('linked=$("$(brew --prefix)/bin/vimma" --version)');
+    expect(script).toContain('[ "$linked" = "$direct" ]');
+    expect(script).toContain('*) echo "Couldn\'t load XPCOM." >&2; exit 1 ;;');
+    expect(script).toContain('cp "$here/macos-vimma.sh" "$app/Contents/Resources/bin/vimma"');
   });
 
   // --zap deletes ~/Library/Application Support/Vimma: on a developer's Mac, that is their profile.

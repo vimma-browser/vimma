@@ -33,6 +33,7 @@ they are. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to take part.
     of the completion list (#2355), chaining several commands under one name (#2360), and the
     `:whatsnew` command missing after an update (#2364).
   - Workspaces and packaging: containers interfering with an extension's sign-in (#1221), and
-    broken automated Homebrew updates (#1063).
+    broken automated Homebrew updates (#1063), and `vimma` failing from a terminal on a Homebrew
+    install (#2461).
 - [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on
   digit keys, which still started a count, and tested the fix (#1612).
