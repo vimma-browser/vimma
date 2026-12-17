@@ -272,8 +272,8 @@ This spec builds on [macos-build](macos-build.md) and opens nothing before its r
    `--zap` removes the profiles too, as `zen` and `firefox` do, because that is what users expect
    from it and keeping them would leave the largest data behind; it runs only when the user types
    `--zap`, and the guide says what it deletes. Rejected: zapping caches and state only.
-   (Since changed: the cask's `vimma` is `binary "#{appdir}/Vimma.app/Contents/Resources/bin/vimma"`,
-   a POSIX `sh` wrapper that `macos-dmg.sh` puts in the app before signing it
+   (Since changed: the cask's `vimma` is
+   `binary "#{appdir}/Vimma.app/Contents/Resources/bin/vimma"`, a POSIX `sh` wrapper that `macos-dmg.sh` puts in the app before signing it
    (`tools/package/macos-vimma.sh`), because Firefox's launcher finds its libraries through the
    bundle macOS takes from the path it was started by, without resolving links: through
    Homebrew's link to `Contents/MacOS/vimma` every `vimma` command printed "Couldn't load XPCOM."

@@ -475,11 +475,12 @@ of the same commit read it too, so a tree without it could not be released anywa
   `~/.config/vimma`. The `vimma` it links onto `PATH` is `Contents/Resources/bin/vimma`
   (`tools/package/macos-vimma.sh`), not the binary, because Firefox's launcher started through a
   link from outside the bundle finds no XPCOM (#2461). The wrapper is part of the app that
-  `macos-dmg.sh` signs, so the signature (and notarisation, B14) seals it as a resource and
-  `macos-notarise` compares it through the app's manifest; it **must** only resolve its own real
-  path, refuse to run anywhere but `Vimma.app/Contents/Resources/bin/vimma`, and `exec` the
-  bundle's `Contents/MacOS/vimma` by that path with its arguments unchanged, reading no
-  environment variable, so it gives a caller nothing that running the binary directly does not.
+  `macos-dmg.sh` signs, so the signature (and notarisation, B14) seals it as a resource, and for
+  a Developer ID release `macos-notarise` compares it through the app's manifest. It **must**
+  only resolve its own real path (with `/usr/bin/readlink`, by its path), refuse to run anywhere
+  but a bundle's `Contents/Resources/bin/vimma`, and `exec` that bundle's `Contents/MacOS/vimma`
+  with its arguments unchanged, reading no environment variable, so it gives a caller nothing
+  that running the binary beside it directly does not.
   `macos-smoke` runs `brew style`, an offline `brew audit --cask --strict`, and
   installs the `.dmg` through the cask before anything is signed, running `vimma --version`
   through the installed link; `pkgbuild.yml` does the same with

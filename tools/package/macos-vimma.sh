@@ -12,13 +12,14 @@
 # path and runs the bundle's binary by that path, with the same arguments. It sits in a folder of
 # its own so that vimma-open, which looks for a vimma beside itself first, still finds the
 # binary. `/usr/bin/readlink -f` is in macOS 12.3 and later (the cask asks for macOS 15); it is
-# named by its path so that PATH picks no other.
+# named by its path so that PATH picks no other. Run as `sh vimma` with a name found on PATH,
+# `$0` names a file in the current folder instead, and the script refuses to run.
 
-self=$(/usr/bin/readlink -f "$0") || exit 1
+self=$(/usr/bin/readlink -f -- "$0") || exit 1
 case $self in
   */Contents/Resources/bin/vimma) ;;
   *)
-    echo "vimma: this script runs only as Vimma.app/Contents/Resources/bin/vimma, not $self" >&2
+    echo "vimma: this script runs only as an app's Contents/Resources/bin/vimma, not $self" >&2
     exit 1
     ;;
 esac

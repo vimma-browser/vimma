@@ -163,13 +163,20 @@ describe("cask-check.sh", () => {
     expect(script).toContain('[ ! -e "$(brew --prefix)/bin/vimma-open" ]');
   });
 
-  // #2461: the stub app's vimma fails as Firefox's launcher does when started through a link, so
-  // the install check fails on a cask that links the binary itself.
+  // #2461: the stub app's vimma, compiled, finds its bundle as Firefox's launcher does and fails
+  // as it does when started through a link, so the install check fails on a cask that links the
+  // binary itself.
   it("runs vimma --version through the installed link and compares it with the app's binary", () => {
     expect(script).toContain('direct=$("$APP/Contents/MacOS/vimma" --version)');
     expect(script).toContain('linked=$("$(brew --prefix)/bin/vimma" --version)');
     expect(script).toContain('[ "$linked" = "$direct" ]');
-    expect(script).toContain('*) echo "Couldn\'t load XPCOM." >&2; exit 1 ;;');
+    expect(script).toContain('|| die "$APP/Contents/MacOS/vimma --version failed"');
+    expect(script).toContain(
+      'cc -O2 -Wall -Werror -o "$app/Contents/MacOS/vimma" "$here/test/xpcom-stub.c"',
+    );
+    const stub = readFileSync(join(repo, "tools/package/test/xpcom-stub.c"), "utf8");
+    expect(stub).toContain("CFBundleGetMainBundle()");
+    expect(stub).toContain('fputs("Couldn\'t load XPCOM.\\n", stderr);');
     expect(script).toContain('cp "$here/macos-vimma.sh" "$app/Contents/Resources/bin/vimma"');
   });
 

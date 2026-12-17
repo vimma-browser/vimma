@@ -17,8 +17,8 @@
 #       runs this on the release's dmg before anything is signed. GitHub Actions only: --zap
 #       deletes ~/Library/Application Support/Vimma, which on a developer's Mac is their profile.
 #   tools/package/cask-check.sh --stub
-#       renders a cask for a stub app (shell scripts for `vimma` and `vimma-ctl`, the bundle's
-#       `vimma` wrapper and `vimma-open`) in a dmg made here, then runs
+#       renders a cask for a stub app (`vimma` compiled from test/xpcom-stub.c, a shell script
+#       for `vimma-ctl`, the bundle's `vimma` wrapper and `vimma-open`) in a dmg made here, then runs
 #       the install check; pkgbuild.yml runs this on pull requests, so a broken cask fails before
 #       a release.
 set -euo pipefail
@@ -67,15 +67,10 @@ id=$(node -p 'require(process.argv[1]).appId' "$repo/surfer.json")
 if [ "${1:-}" = "--stub" ]; then
   app="$work/stage/Vimma.app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-  # Like Firefox's launcher, the stub vimma works only when started by its path in the bundle:
-  # through a link from elsewhere, macOS finds no bundle and Firefox prints this (#2461).
-  cat > "$app/Contents/MacOS/vimma" << 'STUB'
-#!/bin/sh
-case $0 in
-  *Vimma.app/Contents/MacOS/vimma) echo stub ;;
-  *) echo "Couldn't load XPCOM." >&2; exit 1 ;;
-esac
-STUB
+  # A compiled vimma that finds its bundle as Firefox's launcher does, so that it fails, as
+  # Firefox does, when started through a link from outside the bundle (#2461).
+  cc -O2 -Wall -Werror -o "$app/Contents/MacOS/vimma" "$here/test/xpcom-stub.c" \
+    -framework CoreFoundation
   printf '#!/bin/sh\necho stub\n' > "$app/Contents/MacOS/vimma-ctl"
   cp "$here/vimma-open.sh" "$app/Contents/Resources/vimma-open"
   mkdir -p "$app/Contents/Resources/bin"
@@ -134,7 +129,10 @@ installed=$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")
 [ "$(readlink "$(brew --prefix)/bin/vimma-open")" = "$APP/Contents/Resources/vimma-open" ] \
   || die "$(brew --prefix)/bin/vimma-open does not link to $APP/Contents/Resources/vimma-open"
 # What a user types: vimma from the PATH answers as the app's own binary does (#2461).
-direct=$("$APP/Contents/MacOS/vimma" --version)
+# The quarantine flag Homebrew may set, for the log: a quarantined app that Gatekeeper refuses
+# fails here as it would for a user who has not chosen Open Anyway.
+xattr -p com.apple.quarantine "$APP" 2> /dev/null || echo "cask-check: $APP has no quarantine flag"
+direct=$("$APP/Contents/MacOS/vimma" --version) || die "$APP/Contents/MacOS/vimma --version failed"
 linked=$("$(brew --prefix)/bin/vimma" --version) \
   || die "$(brew --prefix)/bin/vimma --version failed"
 [ "$linked" = "$direct" ] \
