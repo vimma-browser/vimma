@@ -6087,6 +6087,7 @@ highlighted and its number coloured; a tab playing sound shows `♪`, one from a
 
 A new tab (`ctrl+t`, `ctrl+b c` or the `+` button) closes the panel and you type in its
 address bar, as does a click into the address bar; the bookmarks panel does the same.
+A click into the page closes either panel too, so what you type goes to the field you clicked.
 
 A window with workspaces has no pinned tabs: they are unpinned at once
 ([Managing workspaces](#managing-workspaces)). A private window keeps them: the panel lists them,

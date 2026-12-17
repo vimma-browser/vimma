@@ -895,3 +895,50 @@ add_task(async function a_new_tab_from_the_panel_types_in_its_url_bar() {
   gURLBar.handleRevert();
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });
+
+// #2459, as the side panel: the user's click into the page closes the bookmarks panel, so what
+// they type goes to the field they clicked; a tab switch and the page's own focus keep it open.
+add_task(async function a_click_into_the_page_closes_the_panel() {
+  const other = await openPage("other");
+  const tab = await openPage("field");
+  const browser = tab.linkedBrowser;
+  const at = await SpecialPowers.spawn(browser, [], () => {
+    const field = content.document.createElement("input");
+    field.id = "vimma-test-field";
+    content.document.body.prepend(field);
+    const b = field.getBoundingClientRect();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  });
+  await openPanel();
+  gBrowser.selectedTab = other;
+  await waitUntil(() => shownPanel().contains(document.activeElement), "focus back in the panel");
+  gBrowser.selectedTab = tab;
+  await waitUntil(() => shownPanel().contains(document.activeElement), "and again");
+  await SpecialPowers.spawn(browser, [], () => {
+    (content.document.getElementById("vimma-test-field") as HTMLInputElement).focus();
+  });
+  Assert.ok(isOpen(), "tab switches and the page's own focus keep the panel open");
+
+  const n = await PlacesUtils.bookmarks.fetch({ parentGuid: toolbarGuid, index: 0 });
+  EventUtils.synthesizeMouse(browser, at.x, at.y, {}, window);
+  await waitUntil(() => !isOpen(), "the click closes the panel");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "the field types");
+  EventUtils.sendString("ajk");
+  await waitUntil(
+    async () =>
+      (await SpecialPowers.spawn(
+        browser,
+        [],
+        () => (content.document.getElementById("vimma-test-field") as HTMLInputElement).value,
+      )) === "ajk",
+    "the field has the keys",
+  );
+  Assert.ok(!promptOpen(), "a opened no add prompt");
+  Assert.deepEqual(
+    await PlacesUtils.bookmarks.fetch({ parentGuid: toolbarGuid, index: 0 }),
+    n,
+    "the toolbar is as it was",
+  );
+  BrowserTestUtils.removeTab(tab);
+  BrowserTestUtils.removeTab(other);
+});

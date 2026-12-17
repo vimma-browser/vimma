@@ -1051,6 +1051,13 @@ dependency for 4b, 5 and parts of 4a.
   `prefix+c`, the `+` button, all of which focus the new tab page's address bar) and a click into
   the address bar type there instead of running panel keys; the bookmarks panel does the same,
   issue #1481.)
+  (Since changed: the user's click into a page closes the panel too, so the field clicked gets
+  the keys typed next instead of the panel's (`x` closed the highlighted tab). Only the click,
+  which the chrome window sees on the tab's `<browser>`: focus also moves to the page after every
+  tab switch and when the page's script asks, and the panel stays open for those. It closes at
+  the button's release, because the page widens as the panel goes and a release after a close at
+  the press landed elsewhere (a centred link was not followed). The bookmarks panel does the
+  same, issue #2459.)
 - **Not-yet examples:** with `ctrl+b b` built, no default binding under the prefix and no `:`
   command is unbuilt. `head.js` `bindUnbuiltPrefixKey()` binds `history_back` to `ctrl+b o` for
   the notice tests in `browser_vimma_tab_keys.js`, `_statusbar.js`, `_cmdline.js` and
