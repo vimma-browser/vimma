@@ -551,8 +551,8 @@ function countBoxBlurs(browser: XULBrowserElement) {
 /**
  * Waits until the find has put its match in the search box, and checks the box let the focus
  * go and the tab stayed in normal mode (#164).
- * @param how focused: the find focused the box (countBoxBlurs before
- *   it), so the wait is for the box to lose that focus again; else for the match's selection
+ * @param how focused: the find focused the box (countBoxBlurs before it), so the wait is for
+ *   the box to lose that focus again; else for the match's selection
  */
 async function assertMatchInBox(
   browser: XULBrowserElement,
@@ -647,8 +647,7 @@ const SITE_FIELDS_PAGE = ROOT + "file_vimma_find_site_fields.html";
 /**
  * The fixture's field `id` (`inner` is in #host's shadow root): whether it has the focus, and
  * its blurs counted from zero since `count` was last true.
- * @param what count: start counting blurs; focus: the
- *   page's script focuses the field
+ * @param what count: start counting blurs; focus: the page's script focuses the field
  */
 function siteField(
   browser: XULBrowserElement,
