@@ -57,9 +57,8 @@ const file = PathUtils.join(dir, "config.toml");
 let writes = 0;
 /**
  * Writes config.toml with a size of its own, so the poll always sees the change.
- * @param {string[]} lines
  */
-async function writeConfig(...lines) {
+async function writeConfig(...lines: string[]) {
   writes++;
   await IOUtils.writeUTF8(file, `${lines.join("\n")}\n${"#".repeat(writes)}\n`);
 }
@@ -67,11 +66,10 @@ async function writeConfig(...lines) {
 /** The state Vimma recorded, once the apply after a write has run. */
 const applied = () => JSON.parse(Services.prefs.getStringPref(STATE_PREF, "null"));
 
-const engineByAlias = (/** @type {string} */ alias) => SearchService.getEngineByAlias(alias);
+const engineByAlias = (alias: string) => SearchService.getEngineByAlias(alias);
 
-/** @param {Window} [win] */
-const input = (win = window) =>
-  /** @type {HTMLInputElement | null} */ (win.document.getElementById("vimma-cmdline-input"));
+const input = (win: Window = window) =>
+  win.document.getElementById("vimma-cmdline-input") as HTMLInputElement | null;
 
 function errorSegment() {
   return (
@@ -90,11 +88,8 @@ async function openPage() {
 
 /**
  * `:line` in `tab`, and the URL its browser then loads.
- * @param {MozTabbrowserTab} tab
- * @param {string} line
- * @param {string} url
  */
-async function openFrom(tab, line, url) {
+async function openFrom(tab: MozTabbrowserTab, line: string, url: string) {
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   await runCommandLine(line);
   await loaded;
@@ -111,11 +106,8 @@ const postEcho = () =>
 
 /**
  * Bookmarks `url` under `keyword` (with `postData`, if any) until the file ends.
- * @param {string} name
- * @param {string} url
- * @param {string} [postData]
  */
-async function keyword(name, url, postData) {
+async function keyword(name: string, url: string, postData?: string) {
   const bookmark = await PlacesUtils.bookmarks.insert({
     parentGuid: PlacesUtils.bookmarks.unfiledGuid,
     url,
@@ -128,16 +120,14 @@ async function keyword(name, url, postData) {
 }
 
 /** The text of `tab`'s page. */
-const pageText = (/** @type {MozTabbrowserTab} */ tab) =>
+const pageText = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.body?.textContent.trim());
 
 /** The default engine: there is one, as Vimma ships engines (SearchService's is null without). */
-const defaultEngine = () => /** @type {SearchEngine} */ (SearchService.defaultEngine);
+const defaultEngine = () => SearchService.defaultEngine as SearchEngine;
 
-/** @type {SearchEngine} */
-let installed;
-/** @type {SearchEngine} */
-let originalDefault;
+let installed: SearchEngine;
+let originalDefault: SearchEngine;
 
 add_task(async function setup() {
   await IOUtils.makeDirectory(dir, { createAncestors: true });
@@ -166,8 +156,7 @@ add_task(async function setup() {
     ],
   });
   registerCleanupFunction(async () => {
-    while (gBrowser.tabs.length > 1)
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
     await ConfigHost.reload();
     await waitUntil(() => applied() === null, "removing the file undoes everything Vimma did");
@@ -197,11 +186,9 @@ add_task(async function a_default_chosen_in_settings_since_is_kept() {
   await writeConfig("[search]", `default = "${INSTALLED}"`);
   await waitUntil(() => defaultEngine().name === INSTALLED, "the default is set");
   // Another of the engines Vimma ships.
-  const other = /** @type {SearchEngine} */ (
-    (await SearchService.getVisibleEngines()).find(
-      (e) => e.name !== INSTALLED && e.id !== originalDefault.id,
-    )
-  );
+  const other = (await SearchService.getVisibleEngines()).find(
+    (e) => e.name !== INSTALLED && e.id !== originalDefault.id,
+  ) as SearchEngine;
   // Settings changes it once Vimma is done: a reconcile still due (engines added in setup)
   // would set the file's default again, as it should.
   await SearchHost.settled();
@@ -216,7 +203,7 @@ add_task(async function a_default_chosen_in_settings_since_is_kept() {
 add_task(async function aliases_make_an_engine_and_alias_an_installed_one() {
   await writeConfig("[search.aliases]", `t = "${TEMPLATE}"`, `w = "${INSTALLED}"`);
   await waitUntil(() => engineByAlias("@t"), "the template's engine is made");
-  const t = /** @type {TestSearchEngine} */ (await engineByAlias("@t"));
+  const t = (await engineByAlias("@t")) as TestSearchEngine;
   Assert.equal(t.name, "example.com", "named after its host");
   Assert.ok(!t.supportsResponseType("application/x-suggestions+json"), "it has no suggestion URL");
   await waitUntil(() => installed.alias === "@w", "the installed engine gets @w");
@@ -275,7 +262,7 @@ add_task(async function open_and_tabnew_resolve_aliases() {
   EventUtils.sendString("open @t");
   await waitUntil(() => {
     EventUtils.synthesizeKey("KEY_Tab");
-    return /** @type {HTMLInputElement} */ (input()).value === "open @t ";
+    return (input() as HTMLInputElement).value === "open @t ";
   }, "Tab completes @t");
   EventUtils.synthesizeKey("KEY_Escape");
 
@@ -463,11 +450,10 @@ add_task(async function a_private_window_opens_aliases_too() {
  */
 function holdLookup() {
   const original = UrlbarUtils.getShortcutOrURIAndPostData;
-  /** @type {(value?: unknown) => void} */
-  let release;
+  let release: (value?: unknown) => void;
   const held = new Promise((resolve) => (release = resolve));
   let started = false;
-  UrlbarUtils.getShortcutOrURIAndPostData = async function (/** @type {string} */ text) {
+  UrlbarUtils.getShortcutOrURIAndPostData = async function (text: string) {
     started = true;
     await held;
     return original.call(this, text);
@@ -485,10 +471,10 @@ function holdLookup() {
 add_task(async function a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed() {
   await writeConfig("[search.aliases]", `t = "${TEMPLATE}"`);
   await waitUntil(() => engineByAlias("@t"), "the template's engine is made");
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
-  const byName = (/** @type {string} */ name) =>
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
+  const byName = (name: string) =>
     WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
-  const agent = /** @type {ContainedWorkspace | undefined} */ (byName("agent"));
+  const agent = byName("agent") as ContainedWorkspace | undefined;
   Assert.ok(agent, "sanity: the agent workspace exists");
   const tab = await openPage();
   const typedIn = tab.userContextId;
@@ -514,7 +500,7 @@ add_task(async function a_workspace_switch_during_the_lookup_keeps_the_query_whe
   );
 
   // :tabnew: the new tab takes the container it was typed in.
-  ww.switchTo({ id: /** @type {WorkspaceDefinition} */ (byName("main")).id });
+  ww.switchTo({ id: (byName("main") as WorkspaceDefinition).id });
   await waitUntil(() => gBrowser.selectedTab === tab, "back in the first workspace");
   await focusContent(tab.linkedBrowser);
   hold = holdLookup();
@@ -524,11 +510,11 @@ add_task(async function a_workspace_switch_during_the_lookup_keeps_the_query_whe
   await waitUntil(() => gBrowser.selectedTab !== tab, "the agent workspace is shown");
   const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
   hold.release();
-  const newTab = /** @type {MozTabbrowserTab} */ ((await opened).target);
+  const newTab = (await opened).target as MozTabbrowserTab;
   Assert.equal(newTab.userContextId, typedIn, "in the container :tabnew was typed in");
   Assert.notEqual(newTab.userContextId, agent.userContextId, "never the agent workspace's");
 
-  ww.switchTo({ id: /** @type {WorkspaceDefinition} */ (byName("main")).id });
+  ww.switchTo({ id: (byName("main") as WorkspaceDefinition).id });
   BrowserTestUtils.removeTab(newTab);
   BrowserTestUtils.removeTab(tab);
   await writeConfig("[search]");

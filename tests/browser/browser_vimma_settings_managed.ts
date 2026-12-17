@@ -15,49 +15,52 @@
  * one that matches with nothing above it or on it that Firefox hides: `hidden` on a control whose
  * condition is unmet, `data-hidden-by-setting-group` on a group with no control left to show
  * (setting-group.mjs). A check on such an element would pass whatever Vimma's rules say.
- * @param {string} pane
- * @param {Array<[string, string]>} rows [selector, what it is]
- * @param {(el: HTMLElement, what: string) => void} check
+ * @param rows [selector, what it is]
  */
-async function inSettingsPane(pane, rows, check) {
+async function inSettingsPane(
+  pane: string,
+  rows: Array<[string, string]>,
+  check: (el: HTMLElement, what: string) => void,
+) {
   await BrowserTestUtils.withNewTab(`about:preferences#${pane}`, async (browser) => {
     // Settings loads in the parent process, so the browser has its document; a read through a
     // missing one throws, as it did before.
-    const doc = /** @type {Document} */ (browser.contentDocument);
+    const doc = browser.contentDocument as Document;
     for (const [selector, what] of rows) {
       const shownByFirefox = () =>
         [...doc.querySelectorAll(selector)].find(
           (el) => !el.closest("[hidden], [data-hidden-by-setting-group]"),
         );
       await TestUtils.waitForCondition(shownByFirefox, `Settings' ${pane} pane shows ${selector}`);
-      check(/** @type {HTMLElement} */ (shownByFirefox()), what);
+      check(shownByFirefox() as HTMLElement, what);
     }
   });
 }
 
 /**
- * @param {Array<[string, string, string]>} rows [pane, selector, what it is]
- * @param {(el: HTMLElement, what: string) => void} check
+ * @param rows [pane, selector, what it is]
  */
-async function eachPane(rows, check) {
+async function eachPane(
+  rows: Array<[string, string, string]>,
+  check: (el: HTMLElement, what: string) => void,
+) {
   for (const pane of new Set(rows.map(([p]) => p))) {
     const inPane = rows.filter(([p]) => p == pane).map(([, sel, what]) => [sel, what]);
-    await inSettingsPane(pane, /** @type {Array<[string, string]>} */ (inPane), check);
+    await inSettingsPane(pane, inPane as Array<[string, string]>, check);
   }
 }
 
 /**
  * Whether `el`, an element of the open Settings page, is laid out. Its document is shown, so it
  * has a window.
- * @param {Element} el
  */
-function shown(el) {
-  const win = /** @type {Window} */ (el.ownerDocument.defaultView);
+function shown(el: Element) {
+  const win = el.ownerDocument.defaultView as Window;
   return win.getComputedStyle(el).display !== "none";
 }
 
-/** @type {Array<[string, string, string]>} What Vimma manages itself: [pane, selector, what]. */
-const MANAGED = [
+/** What Vimma manages itself: [pane, selector, what]. */
+const MANAGED: Array<[string, string, string]> = [
   ["appearance", 'setting-group[groupid="browserTheme"]', "the Firefox theme group"],
   [
     "appearance",
@@ -88,8 +91,8 @@ const MANAGED = [
   ],
 ];
 
-/** @type {Array<[string, string, string]>} What works in Vimma and stays, near each hidden one. */
-const KEPT = [
+/** What works in Vimma and stays, near each hidden one. */
+const KEPT: Array<[string, string, string]> = [
   ["appearance", 'setting-group[groupid="appearance"]', "Website appearance"],
   ["appearance", 'setting-group[groupid="windowDensity"]', "window density"],
   ["appearance", "#setting-control-related-settings-accessibility-link", "the Accessibility link"],
@@ -101,8 +104,7 @@ const KEPT = [
   ["accessibility", 'setting-group[groupid="fonts"]', "fonts"],
 ];
 
-/** @param {string} label */
-async function settingsHideWhatVimmaManages(label) {
+async function settingsHideWhatVimmaManages(label: string) {
   await eachPane(MANAGED, (el, what) => {
     Assert.ok(!shown(el), `Settings does not show ${what}${label}`);
   });

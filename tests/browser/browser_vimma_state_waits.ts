@@ -51,20 +51,18 @@ function state() {
   return result;
 }
 
-/** @param {string} text @param {Window} [win] */
-function type(text, win = window) {
+function type(text: string, win: Window = window) {
   for (const ch of text) EventUtils.synthesizeKey(ch, {}, win);
 }
 
-/** Live grep's dialog (ui/grep.mts), once a window has made it. @param {Window} [win] */
-const grepDialog = (win = window) =>
-  /** @type {HTMLDialogElement | null} */ (win.document.getElementById("vimma-grep"));
+/** Live grep's dialog (ui/grep.mts), once a window has made it. */
+const grepDialog = (win: Window = window) =>
+  win.document.getElementById("vimma-grep") as HTMLDialogElement | null;
 
 /**
  * ctrl+b f g from the selected page of `win`; waits for the dialog.
- * @param {BrowserWindow} [win]
  */
-async function openGrep(win = window) {
+async function openGrep(win: BrowserWindow = window) {
   const browser = win.gBrowser.selectedBrowser;
   await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   if (win === window) await focusContent(browser);
@@ -75,8 +73,7 @@ async function openGrep(win = window) {
   await waitUntil(() => !!grepDialog(win)?.open, "ctrl+b f g opens live grep");
 }
 
-/** @param {Record<string, string>} params */
-async function openFixture(params) {
+async function openFixture(params: Record<string, string>) {
   const url = `${PAGE}?${new URLSearchParams(params)}`;
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await waitUntil(() => tab.linkedBrowser.contentTitle === params.title, "titled");
@@ -97,7 +94,7 @@ add_task(async function test_state_reports_live_grep_as_drawn() {
   // Read at once: each key reaches the picker as it is typed, and the search waits a debounce.
   Assert.deepEqual(state().grep, { busy: true }, "typed: the search is still to come");
   await waitUntil(() => state().grep?.busy === false, "the search and the preview are drawn");
-  const dialog = /** @type {Element} */ (grepDialog());
+  const dialog = grepDialog() as Element;
   Assert.equal(dialog.querySelectorAll("[role=option]").length, 3, "every match is listed");
   Assert.ok(!dialog.hasAttribute("busy"), "the list no longer says it is searching");
   Assert.ok(
@@ -218,9 +215,9 @@ add_task(async function test_a_query_under_way_is_not_settled_even_heard_late() 
 
   // Listening only from now on, as on a window that heard no focus.
   // Not null: the state above read the list from it.
-  const queries = /** @type {NonNullable<HostState["urlbarQueries"]>} */ (
-    /** @type {HostState} */ (VimmaHost._state(window)).urlbarQueries
-  );
+  const queries = (VimmaHost._state(window) as HostState).urlbarQueries as NonNullable<
+    HostState["urlbarQueries"]
+  >;
   queries.destroy();
   Assert.deepEqual(state().urlbar, { settled: false }, "heard late: still under way");
   await TestUtils.waitForTick();
@@ -239,35 +236,32 @@ add_task(async function test_a_query_under_way_is_not_settled_even_heard_late() 
 /**
  * Holds live grep's jumps until released: Enter's reply from the frame waits for `release`,
  * which can also stand in for a frame that has gone (null).
- * @param {BrowserWindow} [win]
  */
-function holdJumps(win = window) {
-  const session = /** @type {HostState} */ (VimmaHost._state(win)).grep;
+function holdJumps(win: BrowserWindow = window) {
+  const session = (VimmaHost._state(win) as HostState).grep;
   const ask = session.ask;
-  /** @type {((reply?: unknown) => void)[]} */
-  const waiting = [];
+  const waiting: ((reply?: unknown) => void)[] = [];
   session.ask = (
-    /** @type {Parameters<GrepSession["ask"]>[0]} */ bc,
-    /** @type {Parameters<GrepSession["ask"]>[1]} */ data,
-    /** @type {string} */ name,
+    bc: Parameters<GrepSession["ask"]>[0],
+    data: Parameters<GrepSession["ask"]>[1],
+    name: string,
   ) =>
     name === "Vimma:GrepJump"
-      ? new Promise((resolve) => waiting.push(resolve)).then((/** @type {unknown} */ reply) =>
+      ? new Promise((resolve) => waiting.push(resolve)).then((reply: unknown) =>
           reply === undefined ? ask.call(session, bc, data, name) : reply,
         )
       : ask.call(session, bc, data, name);
   return {
     held: () => waiting.length,
-    /** @param {unknown} [reply]  undefined: the frame's own reply */
-    release: (reply) => waiting.splice(0).forEach((resolve) => resolve(reply)),
+    /** @param reply undefined: the frame's own reply */
+    release: (reply?: unknown) => waiting.splice(0).forEach((resolve) => resolve(reply)),
     restore: () => {
       session.ask = ask;
     },
   };
 }
 
-/** @param {BrowserWindow} [win] */
-async function grepCredit(win = window) {
+async function grepCredit(win: BrowserWindow = window) {
   await openGrep(win);
   type("credit", win);
   if (win === window) await waitUntil(() => state().grep?.busy === false, "the results are drawn");
@@ -342,9 +336,8 @@ add_task(async function test_state_reports_a_grep_jump_until_it_has_drawn() {
 /**
  * The pages pdf.js shows in its view, and whether each has finished drawing, from the
  * viewer's own DOM.
- * @param {XULBrowserElement} browser
  */
-function pagesInView(browser) {
+function pagesInView(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     const view = content.document.getElementById("viewerContainer")?.getBoundingClientRect();
     if (!view) return [];
@@ -371,7 +364,7 @@ add_task(async function test_state_reports_the_pdf_viewer_as_drawn() {
   gBrowser.selectedTab = tab;
   const browser = tab.linkedBrowser;
   // The <browser> element, whose own width the test narrows (a XUL element: it has a style).
-  const box = /** @type {ElementCSSInlineStyle} */ (/** @type {unknown} */ (browser));
+  const box = browser as unknown as ElementCSSInlineStyle;
   try {
     BrowserTestUtils.startLoadingURIString(browser, PDF);
     await waitUntil(() => state().pdf?.drawn === true, "the first page is drawn");
@@ -436,14 +429,13 @@ add_task(async function test_state_reports_the_setup_screen() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma-setup");
   try {
     const browser = tab.linkedBrowser;
-    const doc = /** @type {Document} */ (browser.contentDocument);
+    const doc = browser.contentDocument as Document;
     await waitUntil(() => doc.documentElement.dataset.step === "welcome", "the welcome screen");
     await waitUntil(() => state().setup?.screen === "welcome", "named once painted");
     await focusContent(browser);
     // The content blocker's add-on list, held until the test lets it answer.
     const realCurated = SetupHost.curated;
-    /** @type {(v?: unknown) => void} */
-    let answer = () => {};
+    let answer: (v?: unknown) => void = () => {};
     const held = new Promise((resolve) => (answer = resolve));
     SetupHost.curated = async () => {
       await held;
@@ -460,7 +452,7 @@ add_task(async function test_state_reports_the_setup_screen() {
       SetupHost.curated = realCurated;
       SetupHost.stepView = realStepView;
     });
-    EventUtils.synthesizeKey("KEY_Enter", {}, /** @type {Window} */ (doc.defaultView));
+    EventUtils.synthesizeKey("KEY_Enter", {}, doc.defaultView as Window);
     await waitUntil(() => doc.documentElement.dataset.step === "content_blocker", "the step opens");
     await waitUntil(() => read, "its choices are read");
     await TestUtils.waitForTick();
@@ -469,7 +461,7 @@ add_task(async function test_state_reports_the_setup_screen() {
     SetupHost.curated = realCurated;
     SetupHost.stepView = realStepView;
     // The step's id is set as it opens, its choices once its view has loaded: `loading` until then.
-    const seen = new Set();
+    const seen = new Set<string>();
     // Sampled every 20 ms, not waitUntil's 50: each sample is a chance to see a wrong word.
     await TestUtils.waitForCondition(
       () => {
@@ -528,23 +520,19 @@ add_task(async function test_state_names_a_setup_screen_once_painted() {
     clear: [["vimma.setup.chapters"]],
   });
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma-setup");
-  /** @type {MutationObserver | undefined} */
-  let observer;
-  /** @type {((e: Event) => void) | undefined} */
-  let painted;
+  let observer: MutationObserver | undefined;
+  let painted: ((e: Event) => void) | undefined;
   try {
-    const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
-    const win = /** @type {Window} */ (doc.defaultView);
+    const doc = tab.linkedBrowser.contentDocument as Document;
+    const win = doc.defaultView as Window;
     const root = doc.documentElement;
-    /** @type {string[]} */
-    const early = [];
+    const early: string[] = [];
     // The newest transaction of the page that has reached the screen (MozAfterPaint, fired on
     // the page's chrome event handler, its browser), and the one that carries its last change.
     let composited = 0;
     let carries = 0;
-    /** @param {Event} e */
-    painted = (e) => {
-      const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
+    painted = (e: Event) => {
+      const id = (e as Event & { transactionId: number }).transactionId;
       if (e.isTrusted) composited = Math.max(composited, id);
     };
     tab.linkedBrowser.addEventListener("MozAfterPaint", painted);
@@ -595,8 +583,8 @@ add_task(async function test_a_setup_screen_waits_for_the_window_to_paint_it() {
   const utils = window.windowUtils;
   let held = false;
   try {
-    const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
-    const win = /** @type {Window} */ (doc.defaultView);
+    const doc = tab.linkedBrowser.contentDocument as Document;
+    const win = doc.defaultView as Window;
     await waitUntil(() => state().setup?.screen === "welcome", "the welcome screen");
     await focusContent(tab.linkedBrowser);
     EventUtils.synthesizeKey("KEY_Enter", {}, win);
@@ -626,7 +614,7 @@ add_task(async function test_a_setup_screen_waits_for_the_window_to_paint_it() {
 // "help"` is the e2e scenarios' wait for its rows, with `downloads: null` for the `↓` segment
 // that opening it clears, drawn at the bar's next frame.
 add_task(async function test_the_downloads_picker_opens_with_its_rows() {
-  const s = /** @type {HostState} */ (VimmaHost._state(window));
+  const s = VimmaHost._state(window) as HostState;
   // A download that failed: `↓ failed` stays until the picker opens, as an end that an earlier
   // test file left in this window does (#1756), so the clearing is always what is checked.
   const list = await Downloads.getList(Downloads.PUBLIC);
@@ -638,8 +626,7 @@ add_task(async function test_the_downloads_picker_opens_with_its_rows() {
   await failed.start().catch(() => {});
   await waitUntil(() => state().downloads === "failed", "the bar draws `↓ failed`");
   const open = s.downloadRows.open;
-  /** @type {PromiseWithResolvers<Awaited<ReturnType<typeof open>>>} */
-  const rows = Promise.withResolvers();
+  const rows: PromiseWithResolvers<Awaited<ReturnType<typeof open>>> = Promise.withResolvers();
   s.downloadRows.open = () => rows.promise;
   try {
     await focusContent(gBrowser.selectedBrowser);
@@ -663,7 +650,7 @@ add_task(async function test_the_downloads_picker_opens_with_its_rows() {
       },
     ]);
     await waitUntil(() => state().mode === "help", "the picker opens");
-    const picker = /** @type {Element} */ (document.getElementById("vimma-downloads-picker"));
+    const picker = document.getElementById("vimma-downloads-picker") as Element;
     Assert.ok(picker.textContent?.includes("report.txt"), "open in help mode: its row is drawn");
     Assert.strictEqual(s.downloads.segment(), null, "opening it cleared the segment's end");
     // `state.downloads` is the segment as drawn, and the bar draws at its next animation frame

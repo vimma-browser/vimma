@@ -29,9 +29,8 @@ const UNBOUND = "z";
 /**
  * Opens the fixture's source in a new tab with content focus, records the page's keydowns and
  * waits for normal mode, then runs `fn`.
- * @param {(browser: MozTabBrowser) => Promise<void>} fn
  */
-async function withSource(fn) {
+async function withSource(fn: (browser: MozTabBrowser) => Promise<void>) {
   await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   await BrowserTestUtils.withNewTab(SOURCE, async (browser) => {
     await recordPageKeys(browser);
@@ -49,30 +48,22 @@ async function withSource(fn) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function pageScrollY(browser) {
+function pageScrollY(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.scrollY);
 }
 
-/**
- * @param {XULBrowserElement} browser
- * @param {(y: number) => boolean} predicate
- * @param {string} msg
- */
-function waitForScroll(browser, predicate, msg) {
+function waitForScroll(browser: XULBrowserElement, predicate: (y: number) => boolean, msg: string) {
   return TestUtils.waitForCondition(async () => predicate(await pageScrollY(browser)), msg);
 }
 
-/** @param {string} text */
-function type(text) {
+function type(text: string) {
   for (const ch of text) EventUtils.synthesizeKey(ch, ch === "G" ? { shiftKey: true } : {});
 }
 
 /**
  * Presses the unbound key and returns every key the page has seen, which ends with it.
- * @param {XULBrowserElement} browser
  */
-async function pageKeysThenUnbound(browser) {
+async function pageKeysThenUnbound(browser: XULBrowserElement) {
   EventUtils.synthesizeKey(UNBOUND);
   Assert.ok(await waitForPageKey(browser, [UNBOUND]), `the page received ${UNBOUND}`);
   return pageKeys(browser);
@@ -83,9 +74,7 @@ function drawnLabels() {
   const overlay = document.getElementById("vimma-hints");
   if (!overlay) return [];
   return [
-    .../** @type {NodeListOf<HTMLElement>} */ (
-      overlay.querySelectorAll(".vimma-hint:not([hidden])")
-    ),
+    ...(overlay.querySelectorAll(".vimma-hint:not([hidden])") as NodeListOf<HTMLElement>),
   ].map((el) => el.dataset.label ?? "");
 }
 

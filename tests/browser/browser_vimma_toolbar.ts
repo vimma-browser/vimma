@@ -61,81 +61,56 @@ const configFile = PathUtils.join(dir, "config.toml");
 /**
  * What the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /**
  * ctrl+b, then `key`, in `win`.
- * @param {string} key
- * @param {Window} [win]
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, win = window, mods = {}) {
+function prefix(key: string, win: Window = window, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, mods, win);
 }
 
-/**
- * @param {string} id
- * @param {Window} [win]
- */
-const $ = (id, win = window) => win.document.getElementById(id);
+const $ = (id: string, win: Window = window) => win.document.getElementById(id);
 /**
  * An element every browser window has (#nav-bar, #urlbar-container, the status bar); a read
  * through a missing one throws, as it did before.
- * @param {string} id
  */
-const known = (id) => found($(id));
-/** @param {Element | null | undefined} el */
-const shows = (el) => !!el?.checkVisibility(VISIBLE);
-/** @param {Window} [win] */
-const root = (win = window) => win.document.documentElement;
-/** @param {Window} [win] */
-const barCollapsed = (win = window) => !shows($("nav-bar", win));
-/** @param {Window} [win] */
-const minimal = (win = window) => root(win).hasAttribute(MINIMAL);
+const known = (id: string) => found($(id));
+const shows = (el: Element | null | undefined) => !!el?.checkVisibility(VISIBLE);
+const root = (win: Window = window) => win.document.documentElement;
+const barCollapsed = (win: Window = window) => !shows($("nav-bar", win));
+const minimal = (win: Window = window) => root(win).hasAttribute(MINIMAL);
 /**
  * The URL field with the site's identity and the prompts' icons, still no buttons.
- * @param {Window} [win]
  */
-const promptSize = (win = window) => minimal(win) && root(win).hasAttribute(PROMPT);
-/** @param {Window} [win] */
-const revealedFull = (win = window) =>
+const promptSize = (win: Window = window) => minimal(win) && root(win).hasAttribute(PROMPT);
+const revealedFull = (win: Window = window) =>
   root(win).hasAttribute(REVEALED) && !root(win).hasAttribute(MINIMAL);
 /**
  * The text of the notice's polite live region, what a screen reader is given: another element
  * than the notice that shownNoticeText reads, so it stays local.
- * @param {Window} [win]
  */
-const politeRegionText = (win = window) => $("vimma-notice-live", win)?.textContent ?? "";
+const politeRegionText = (win: Window = window) => $("vimma-notice-live", win)?.textContent ?? "";
 /**
  * The window's Toolbar, which VimmaHost makes for each browser window; a read through a missing
  * state or toolbar throws, as it did before.
- * @param {BrowserWindow} [win]
  */
-const toolbarOf = (win = window) => found(found(VimmaHost._state(win)).toolbar);
-/**
- * @param {string} id
- * @param {Window} [win]
- */
-const segText = (id, win = window) =>
+const toolbarOf = (win: BrowserWindow = window) => found(found(VimmaHost._state(win)).toolbar);
+const segText = (id: string, win: Window = window) =>
   $("vimma-statusbar", win)?.querySelector(`[data-segment="${id}"]`)?.textContent ?? null;
 /** The notification panel (PopupNotifications.panel, a <panel>), for its anchor. */
-const promptPanel = () => /** @type {XULPopupElement} */ (PopupNotifications.panel);
+const promptPanel = () => PopupNotifications.panel as XULPopupElement;
 /** The prompt the notification panel shows; a read through a missing one throws, as before. */
-const promptEl = () =>
-  /** @type {MozPopupNotification} */ (PopupNotifications.panel.firstElementChild);
+const promptEl = () => PopupNotifications.panel.firstElementChild as MozPopupNotification;
 /**
  * A prompt's keys line (toolbar.mts adds it), null before the first.
- * @param {Element} n
  */
-const hintOf = (n) => n.querySelector(".vimma-prompt-keys");
-/** @param {number} ms */
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const hintOf = (n: Element) => n.querySelector(".vimma-prompt-keys");
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Hidden in every window, from the pref. */
 async function hide() {
@@ -179,9 +154,8 @@ const NOT_IN_MINIMAL = [
 
 /**
  * The minimal bar is up: only the URL field, no button and no identity chrome around it.
- * @param {string} what
  */
-function assertMinimal(what) {
+function assertMinimal(what: string) {
   Assert.ok(gURLBar.focused, `${what}: the URL bar has focus`);
   Assert.ok(shows(gURLBar.inputField), `${what}: the URL field is visible`);
   Assert.ok(minimal() && !promptSize(), `${what}: the bar is minimal`);
@@ -199,18 +173,17 @@ function assertMinimal(what) {
 
 /**
  * The colour painted at (x, y) of this window, page included: what shows, whatever set it.
- * @param {number} x
- * @param {number} y
  */
-async function pixel(x, y) {
+async function pixel(x: number, y: number) {
   const global = found(window.browsingContext.currentWindowGlobal);
   const bitmap = await global.drawSnapshot(new DOMRect(x, y, 1, 1), 1, "rgb(255, 0, 255)");
-  const canvas = /** @type {HTMLCanvasElement} */ (
-    document.createElementNS("http://www.w3.org/1999/xhtml", "canvas")
-  );
+  const canvas = document.createElementNS(
+    "http://www.w3.org/1999/xhtml",
+    "canvas",
+  ) as HTMLCanvasElement;
   canvas.width = 1;
   canvas.height = 1;
-  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
   ctx.drawImage(bitmap, 0, 0);
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
   return `rgb(${r}, ${g}, ${b})`;
@@ -222,17 +195,16 @@ const PAGE_COLOUR = "rgb(0, 128, 0)";
 /**
  * The revealed address bar is its field alone (issue #1446): beside the field, on its row, the
  * page shows and takes the pointer, at both ends of the row, as it does with nothing revealed.
- * @param {string} what
  */
-async function assertOnlyTheField(what) {
+async function assertOnlyTheField(what: string) {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const field = known("urlbar-container").getBoundingClientRect();
   const page = gBrowser.selectedBrowser;
   const y = Math.round(field.top + field.height / 2);
-  const sides = /** @type {const} */ ([
+  const sides = [
     ["left", Math.round(field.left / 2)],
     ["right", Math.round((field.right + window.innerWidth) / 2)],
-  ]);
+  ] as const;
   for (const [side, x] of sides) {
     Assert.ok(x < field.left || x > field.right, `${what}: ${side} of the field is off it`);
     Assert.equal(await pixel(x, y), PAGE_COLOUR, `${what}: the page shows ${side} of the field`);
@@ -266,7 +238,7 @@ add_task(async function setup() {
     const view = PaneViews.get(window);
     while (view?.panes) view.close();
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     await PlacesUtils.history.clear();
     await PlacesUtils.bookmarks.eraseEverything();
@@ -309,10 +281,10 @@ add_task(async function the_default_hidden_toolbar_keeps_the_security_cues() {
   Assert.ok(identity, "with the site's identity button");
   // The site's own panel: the trust panel, or the identity panel where it is off.
   const opened = BrowserTestUtils.waitForEvent(document, "popupshown", false, (e) =>
-    ["trustpanel-popup", "identity-popup"].includes(/** @type {Element} */ (e.target).id),
+    ["trustpanel-popup", "identity-popup"].includes((e.target as Element).id),
   );
   EventUtils.synthesizeMouseAtCenter(found(identity), {});
-  const panel = /** @type {XULPopupElement} */ ((await opened).target);
+  const panel = (await opened).target as XULPopupElement;
   Assert.equal(panel.state, "open", "its panel opens from it");
   PanelMultiView.hidePopup(panel);
   await waitUntil(() => panel.state === "closed", "the panel closes");
@@ -344,8 +316,9 @@ add_task(async function ctrl_b_u_hides_the_toolbar_in_every_window() {
     known("notifications-toolbar").checkVisibility(VISIBLE),
     "#notifications-toolbar is not hidden",
   );
-  /** @type {nsIAccessibilityService} */
-  const acc = Cc["@mozilla.org/accessibilityService;1"].getService(Ci.nsIAccessibilityService);
+  const acc: nsIAccessibilityService = Cc["@mozilla.org/accessibilityService;1"].getService(
+    Ci.nsIAccessibilityService,
+  );
   Assert.strictEqual(
     acc.getAccessibleFor(gURLBar.inputField),
     null,
@@ -383,8 +356,7 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
     return content.innerHeight;
   });
 
-  /** @type {Array<[string, () => void]>} */
-  const ways = [
+  const ways: Array<[string, () => void]> = [
     ["I", () => EventUtils.synthesizeKey("I", { shiftKey: true })],
     ["ctrl+l", () => EventUtils.synthesizeKey("l", { ctrlKey: true })],
     ["F6", () => EventUtils.synthesizeKey("KEY_F6")],
@@ -396,7 +368,7 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
     await waitUntil(() => gURLBar.focused, `${what} focuses the URL bar`);
     assertMinimal(what);
     const now = known("urlbar-container").getBoundingClientRect();
-    for (const k of /** @type {const} */ (["x", "y", "width", "height"])) {
+    for (const k of ["x", "y", "width", "height"] as const) {
       Assert.equal(now[k], container[k], `${what}: the URL field's ${k} is as with the toolbar`);
     }
     Assert.equal(
@@ -413,8 +385,7 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
   ]);
   Assert.deepEqual(after, [inner, 0], "the page saw no resize");
 
-  /** @type {Array<[string, () => void]>} */
-  const newTabKeys = [
+  const newTabKeys: Array<[string, () => void]> = [
     ["t", () => EventUtils.synthesizeKey("t")],
     ["ctrl+b c", () => prefix("c")],
   ];
@@ -660,8 +631,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
     browser,
     [],
     // The field this test added above.
-    () =>
-      /** @type {HTMLInputElement} */ (content.document.getElementById("vimma-prompt-field")).value,
+    () => (content.document.getElementById("vimma-prompt-field") as HTMLInputElement).value,
   );
   Assert.equal(typed, "yn", "they went into the field");
   Assert.equal(geo(), SitePermissions.UNKNOWN, "nothing decided");
@@ -669,7 +639,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
   // Tab from the page: focus on the prompt's first button, with a visible ring; Enter there.
   await SpecialPowers.spawn(browser, [], () =>
     // The field above has focus; with nothing focused this throws, as before.
-    /** @type {HTMLElement} */ (content.document.activeElement).blur(),
+    (content.document.activeElement as HTMLElement).blur(),
   );
   await focusContent(browser);
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
@@ -682,16 +652,16 @@ add_task(async function permission_prompts_answer_y_and_n() {
   /**
    * The shadow host of the tree `el` is in: undefined for no element, and for one in no shadow
    * tree (its root is the document, which has no `host`).
-   * @param {Element | null} el
    */
-  const hostOf = (el) => /** @type {Partial<ShadowRoot> | undefined} */ (el?.getRootNode())?.host;
+  const hostOf = (el: Element | null) =>
+    (el?.getRootNode() as Partial<ShadowRoot> | undefined)?.host;
   await waitUntil(() => n.contains(hostOf(focused()) ?? focused()), "Tab: in the prompt");
   // With nothing focused, the reads of `inner` below throw, as before.
   const inner = found(focused());
   // An element outside a shadow tree has no host, and a prompt without the button has none.
   Assert.ok(n.secondaryButton, "the prompt has a secondary button");
   Assert.strictEqual(
-    /** @type {Partial<ShadowRoot>} */ (inner.getRootNode()).host,
+    (inner.getRootNode() as Partial<ShadowRoot>).host,
     n.secondaryButton,
     "on its first button, the secondary one (Block)",
   );
@@ -747,7 +717,7 @@ add_task(async function prompt_keys_leave_live_grep_and_find_their_keys() {
   await waitUntil(() => shows(n.querySelector(".vimma-prompt-keys")), "the prompt is armed");
 
   // live-grep.mjs makes a <dialog>.
-  const grep = () => /** @type {HTMLDialogElement | null} */ ($("vimma-grep"));
+  const grep = () => $("vimma-grep") as HTMLDialogElement | null;
   prefix("f");
   EventUtils.synthesizeKey("g");
   await waitUntil(() => !!grep()?.open, "ctrl+b f g opens live grep");
@@ -835,10 +805,8 @@ add_task(async function prompt_keys_leave_hint_copy_and_element_mode_their_keys(
   };
   /**
    * In `what`, an armed prompt: y leaves it undecided, its keys line says Esc first.
-   * @param {MozPopupNotification} n
-   * @param {string} what
    */
-  const yKept = async (n, what) => {
+  const yKept = async (n: MozPopupNotification, what: string) => {
     Assert.ok(
       found(hintOf(n)).textContent.startsWith("Esc, then y allow"),
       `${what}: the keys line says to leave the mode first`,
@@ -850,10 +818,8 @@ add_task(async function prompt_keys_leave_hint_copy_and_element_mode_their_keys(
   };
   /**
    * Back in normal mode, y answers the prompt as usual.
-   * @param {MozPopupNotification} n
-   * @param {string} what
    */
-  const yAnswers = async (n, what) => {
+  const yAnswers = async (n: MozPopupNotification, what: string) => {
     await waitUntil(() => mode() === "normal", `${what}: back in normal mode`);
     await waitUntil(() => shows(n.querySelector(".vimma-prompt-keys")), "armed again");
     Assert.ok(found(hintOf(n)).textContent.startsWith("y allow"));
@@ -927,10 +893,8 @@ add_task(async function prompt_keys_arm_on_firefoxs_own_delay() {
   };
   /**
    * Resolves with the time the keys line shows, taken as it shows.
-   * @param {MozPopupNotification} n
-   * @returns {Promise<number>}
    */
-  const hintShows = (n) =>
+  const hintShows = (n: MozPopupNotification): Promise<number> =>
     new Promise((resolve) => {
       const observer = new MutationObserver(() => {
         const hint = n.querySelector(".vimma-prompt-keys");
@@ -941,12 +905,12 @@ add_task(async function prompt_keys_arm_on_firefoxs_own_delay() {
       observer.observe(n, { attributes: true, childList: true, subtree: true });
     });
   const frames = () =>
-    /** @type {Promise<void>} */ (
-      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
-    );
+    new Promise((r) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => r())),
+    ) as Promise<void>;
 
   // When Firefox's delay for a prompt started: null until the prompt shows, which fails here.
-  const shownAt = (/** @type {MozPopupNotification} */ prompt) => {
+  const shownAt = (prompt: MozPopupNotification) => {
     const shown = prompt.notification.timeShown;
     Assert.ok(shown !== null, "the prompt has shown, so Firefox's delay has a start");
     return shown;
@@ -1082,7 +1046,7 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
   });
   await ext.startup();
   // Installed by the startup above.
-  const addon = /** @type {TestAddon} */ (await AddonManager.getAddonByID(ID));
+  const addon = (await AddonManager.getAddonByID(ID)) as TestAddon;
   const widget = `${ID.replace(/[^a-z0-9_-]/g, "_")}-browser-action`;
   const area = () => CustomizableUI.getPlacementOfWidget(widget)?.area;
   const tab = await openPage();
@@ -1098,9 +1062,9 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
         "Firefox puts the new notice in the open panel",
       );
     }
-    const n = /** @type {MozAddonInstalledNotification} */ (
-      /** @type {Element | null} */ ($("appMenu-addon-installed-notification"))
-    );
+    const n = $(
+      "appMenu-addon-installed-notification",
+    ) as Element | null as MozAddonInstalledNotification;
     await waitUntil(() => shows(n.pinExtensionEl), "the notice offers to pin the add-on");
     return { n, done };
   };
@@ -1195,7 +1159,7 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
       tab.linkedBrowser,
       [],
       // The field this test focused above.
-      () => /** @type {HTMLInputElement} */ (content.document.activeElement).value,
+      () => (content.document.activeElement as HTMLInputElement).value,
     ),
     "py",
     "the field has both letters",
@@ -1268,9 +1232,7 @@ add_task(async function esc_closes_the_addon_installed_notice() {
     },
   });
   const notice = () =>
-    /** @type {MozPopupNotification} */ (
-      /** @type {Element | null} */ ($("appMenu-addon-installed-notification"))
-    );
+    $("appMenu-addon-installed-notification") as Element | null as MozPopupNotification;
   const installTab = await openPage();
 
   // Installed as a user does: the file opened in a tab, its prompt answered with y.
@@ -1299,7 +1261,7 @@ add_task(async function esc_closes_the_addon_installed_notice() {
   // In normal mode Esc closes it too, once armed, as y does.
   await focusContent(tab.linkedBrowser);
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
-  const addon = /** @type {TestAddon} */ (await AddonManager.getAddonByID(ID));
+  const addon = (await AddonManager.getAddonByID(ID)) as TestAddon;
   let open = BrowserTestUtils.waitForEvent(PanelUI.notificationPanel, "popupshown");
   let done = ExtensionsUI.showInstallNotification(tab.linkedBrowser, addon);
   await open;
@@ -1356,13 +1318,13 @@ add_task(async function the_identity_panel_shows_the_site_identity() {
   Assert.ok(button, "the site's identity button shows in it");
   const shown = BrowserTestUtils.waitForEvent(document, "popupshown", false, (e) => {
     // Only a popup fires popupshown.
-    const opened = /** @type {XULPopupElement} */ (e.target);
+    const opened = e.target as XULPopupElement;
     return !!opened.anchorNode?.closest?.("#urlbar") && opened !== PopupNotifications.panel;
   });
   // A click with the mouse: the press closes the prompt before the click lands, and the bar
   // must stay under the pointer meanwhile (reason h).
   EventUtils.synthesizeMouseAtCenter(button, {});
-  const popup = /** @type {XULPopupElement} */ ((await shown).target);
+  const popup = (await shown).target as XULPopupElement;
   Assert.ok(button.contains(popup.anchorNode) || popup.anchorNode === button, "anchored to it");
   Assert.ok(promptSize(), "the prompt bar shows while the panel is open, not in full");
   Assert.ok(!shows($("back-button")), "no buttons");
@@ -1406,18 +1368,15 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
 
   /**
    * Opens the popup with `open`, checks its anchor and the full bar, closes it with Esc.
-   * @param {string} what
-   * @param {() => unknown} open
-   * @param {string} anchorId
    */
-  async function check(what, open, anchorId) {
+  async function check(what: string, open: () => unknown, anchorId: string) {
     await focusContent(tab.linkedBrowser);
     await open();
     await ext.awaitMessage("popup-ready");
     // Firefox's <panel> for a widget's popup, made when the first one opens.
-    const made = /** @type {XULPopupElement | null} */ (
-      /** @type {Element | null} */ (document.getElementById("customizationui-widget-panel"))
-    );
+    const made = document.getElementById(
+      "customizationui-widget-panel",
+    ) as Element | null as XULPopupElement | null;
     await waitUntil(() => made?.state === "open", `${what}: the popup is open`);
     // The wait saw it open.
     const panel = found(made);
@@ -1437,7 +1396,7 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
   const pick = async () => {
     prefix("e");
     // picker.mts makes a <dialog>.
-    const pickerEl = () => /** @type {HTMLDialogElement | null} */ ($("vimma-addon-picker"));
+    const pickerEl = () => $("vimma-addon-picker") as HTMLDialogElement | null;
     await waitUntil(() => pickerEl()?.open, "the add-on picker");
     const picker = found(pickerEl());
     EventUtils.synthesizeKey("/");
@@ -1445,9 +1404,8 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
     EventUtils.synthesizeKey("KEY_Escape");
     await waitUntil(
       () =>
-        /** @type {HTMLElement | null} */ (
-          picker.querySelector("[role=option][aria-selected=true]")
-        )?.dataset.id === ID,
+        (picker.querySelector("[role=option][aria-selected=true]") as HTMLElement | null)?.dataset
+          .id === ID,
       "the add-on is selected",
     );
     EventUtils.synthesizeKey("KEY_Enter");
@@ -1580,9 +1538,8 @@ add_task(async function the_status_bar_says_not_secure_and_private() {
 // browser, not from the hidden address bar.
 /**
  * The host as the status bar shows it: the URL up to its path, without a cut's ellipses.
- * @param {string | null} url
  */
-function hostShown(url) {
+function hostShown(url: string | null) {
   if (!url) return null;
   return (
     url
@@ -1856,8 +1813,7 @@ add_task(async function config_sets_the_toolbar() {
     ],
   });
   let n = 0;
-  const write = (/** @type {string} */ text) =>
-    IOUtils.writeUTF8(configFile, `${text}\n${"#".repeat(++n)}\n`);
+  const write = (text: string) => IOUtils.writeUTF8(configFile, `${text}\n${"#".repeat(++n)}\n`);
 
   // The defaults in force say hidden (decision 3): "shown" first, so "hidden" is a change.
   await write(`[ui]\ntoolbar = "shown"`);
@@ -1898,8 +1854,7 @@ add_task(async function overlays_give_focus_back_to_the_hidden_address_bar() {
   const tab = await loaded;
   await waitUntil(() => gURLBar.focused, "the start page focuses the address bar");
 
-  /** @param {string} what @param {() => void} open @param {number} [escapes] */
-  async function roundTrip(what, open, escapes = 1) {
+  async function roundTrip(what: string, open: () => void, escapes: number = 1) {
     gURLBar.focus();
     await waitUntil(() => gURLBar.focused && minimal(), `${what}: the minimal bar has focus`);
     open();
@@ -1995,8 +1950,8 @@ add_task(async function revealing_keeps_the_overflow_menu() {
     await waitUntil(
       () =>
         // `=== false`: a toolbar without its overflow handling is not done with it either.
-        /** @type {OverflowableToolbarElement} */ (
-          /** @type {Element} */ ($("nav-bar"))
+        (
+          $("nav-bar") as Element as OverflowableToolbarElement
         ).overflowable?.isHandlingOverflow() === false,
       "the overflow check ends",
     );
@@ -2029,9 +1984,7 @@ add_task(async function mixed_sizes() {
   await hide();
   EventUtils.synthesizeKey("I", { shiftKey: true });
   await waitUntil(() => gURLBar.focused && minimal(), "minimal");
-  const panel = /** @type {XULPopupElement | null} */ (
-    /** @type {Element | null} */ ($("downloadsPanel") ?? null)
-  );
+  const panel = ($("downloadsPanel") ?? null) as Element | null as XULPopupElement | null;
   const t = toolbarOf();
   t.hold("downloads-test", "full");
   await waitUntil(() => revealedFull(), "a full reason as well: full");
@@ -2047,7 +2000,7 @@ add_task(async function mixed_sizes() {
 
 // 17: the account panel has no "Get Vimma for Android or iOS" row, shown or hidden.
 add_task(async function the_account_panel_has_no_mobile_promo() {
-  const node = (/** @type {string} */ id) => PanelMultiView.getViewNode(document, id);
+  const node = (id: string) => PanelMultiView.getViewNode(document, id);
   for (const hidden of [false, true]) {
     Services.prefs.setBoolPref(PREF, hidden);
     const what = hidden ? "toolbar hidden" : "toolbar shown";

@@ -34,27 +34,22 @@ const PICKER_ID = "vimma-permission-picker";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 // The pickers are modal <dialog>s in the chrome document (ui/picker.mts), their rows HTML
 // elements.
-/** @param {Document} doc @param {string} id */
-const dialogIn = (doc, id) => /** @type {HTMLDialogElement | null} */ (doc.getElementById(id));
-/** @param {HTMLDialogElement | null} dialog */
-const rowsOf = (dialog) =>
-  /** @type {HTMLElement[]} */ ([...(dialog?.querySelectorAll("[role=option]") ?? [])]);
+const dialogIn = (doc: Document, id: string) => doc.getElementById(id) as HTMLDialogElement | null;
+const rowsOf = (dialog: HTMLDialogElement | null) =>
+  [...(dialog?.querySelectorAll("[role=option]") ?? [])] as HTMLElement[];
 const picker = () => dialogIn(document, PICKER_ID);
 const isOpen = () => !!picker()?.open;
 const rows = () => rowsOf(picker());
 const ids = () => rows().map((r) => r.dataset.id);
 const selectedId = () => rows().find((r) => r.getAttribute("aria-selected") === "true")?.dataset.id;
-/** @param {string} id */
-const detail = (id) =>
+const detail = (id: string) =>
   rows()
     .find((r) => r.dataset.id === id)
     ?.querySelector(".vimma-picker-host")?.textContent ?? null;
@@ -67,37 +62,33 @@ async function openPicker() {
 
 /**
  * Moves the selection down to the row of `id`.
- * @param {string} id
  */
-function selectRow(id) {
+function selectRow(id: string) {
   for (let i = 0; i < rows().length && selectedId() !== id; i++) EventUtils.synthesizeKey("j");
   Assert.equal(selectedId(), id, `${id} is selected`);
 }
 
 // Vimma isolates permissions by container (permissions.isolateBy.userContext), and a
 // workspace's tab is in that workspace's container: the site's principal is the tab's.
-/** @param {string} url @param {MozTabbrowserTab} tab */
-const principalOf = (url, tab) =>
+const principalOf = (url: string, tab: MozTabbrowserTab) =>
   Services.scriptSecurityManager.createContentPrincipal(
     Services.io.newURI(url),
     contentPrincipalOf(tab.linkedBrowser).originAttributes,
   );
-/** @param {string} url @param {string} id @param {MozTabbrowserTab} tab */
-const stateOf = (url, id, tab) => SitePermissions.getForPrincipal(principalOf(url, tab), id).state;
-/** @param {string} id @param {number} state */
-const label = (id, state) => SitePermissions.getMultichoiceStateLabel(id, state);
+const stateOf = (url: string, id: string, tab: MozTabbrowserTab) =>
+  SitePermissions.getForPrincipal(principalOf(url, tab), id).state;
+const label = (id: string, state: number) => SitePermissions.getMultichoiceStateLabel(id, state);
 
 /** Page Info's list (pageinfo/permissions.js): labelled, not open-protocol-handler, by label. */
 function pageInfoList() {
   return SitePermissions.listPermissions()
     .filter(
-      (/** @type {string} */ id) =>
-        SitePermissions.getPermissionLabel(id) && id !== "open-protocol-handler",
+      (id: string) => SitePermissions.getPermissionLabel(id) && id !== "open-protocol-handler",
     )
-    .sort((/** @type {string} */ a, /** @type {string} */ b) =>
+    .sort((a: string, b: string) =>
       // Each has a label: the filter above keeps only those.
-      /** @type {string} */ (SitePermissions.getPermissionLabel(a)).localeCompare(
-        /** @type {string} */ (SitePermissions.getPermissionLabel(b)),
+      (SitePermissions.getPermissionLabel(a) as string).localeCompare(
+        SitePermissions.getPermissionLabel(b) as string,
       ),
     );
 }
@@ -126,7 +117,7 @@ add_task(async function setup() {
     // Vimma made the window's workspaces when it started this window.
     if (main) found(WindowWorkspaces.get(window)).switchTo({ id: main.id });
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
 });
@@ -241,20 +232,15 @@ add_task(async function test_popups_can_be_allowed_blocked_and_reset() {
 // undo cue follows a change made in `:site`.
 const POPUP_PICKER_ID = "vimma-popup-picker";
 const UNDO_CUE = "pop-ups blocked · :popups to allow";
-/** @param {Window} [win] */
-const popupCue = (win = window) =>
+const popupCue = (win: Window = window) =>
   win.document.querySelector('#vimma-statusbar [data-segment="popups"]')?.textContent ?? null;
-/** @param {Window} [win] */
-const popupRows = (win = window) => rowsOf(dialogIn(win.document, POPUP_PICKER_ID));
-/** @param {Window} [win] */
-const popupPickerOpen = (win = window) => !!dialogIn(win.document, POPUP_PICKER_ID)?.open;
+const popupRows = (win: Window = window) => rowsOf(dialogIn(win.document, POPUP_PICKER_ID));
+const popupPickerOpen = (win: Window = window) => !!dialogIn(win.document, POPUP_PICKER_ID)?.open;
 
 /**
  * Runs the `:popups` row `id`.
- * @param {string} id
- * @param {BrowserWindow} [win]
  */
-async function runPopupRow(id, win = window) {
+async function runPopupRow(id: string, win: BrowserWindow = window) {
   await runCommandLine("popups", win);
   await waitUntil(
     () => popupPickerOpen(win) && popupRows(win).some((r) => r.dataset.id === id),
@@ -422,8 +408,7 @@ add_task(async function test_the_agent_workspace_refuses_and_grants_nothing() {
   Assert.ok(agentContext && agentContext > 0, "the agent workspace has its container");
   // Every permission the agent's page has, but the WebRTC denies Vimma itself sets on each agent
   // tab (AgentPages, AGENT_DENIED_PERMISSIONS).
-  /** @param {MozTabbrowserTab} tab */
-  const agentPerms = (tab) =>
+  const agentPerms = (tab: MozTabbrowserTab) =>
     Services.perms
       .getAllForPrincipal(tab.linkedBrowser.contentPrincipal)
       .filter(

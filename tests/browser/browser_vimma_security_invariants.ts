@@ -51,7 +51,7 @@ add_task(async function control_state_is_read_only() {
     "sanity: it reports the window",
   );
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
 add_task(async function control_state_never_inserts_a_lazy_tab() {
@@ -84,7 +84,7 @@ add_task(async function page_titles_with_html_stay_text() {
   });
   await waitUntil(() => browser.contentTitle === HOSTILE_TITLE, "the page set its title");
 
-  const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
+  const bar = document.getElementById("vimma-statusbar") as HTMLElement;
   const title = () => bar.querySelector('[data-segment="title"]');
   await waitUntil(() => !!title()?.textContent.includes("<img"), "the status bar shows the title");
   Assert.equal(bar.querySelector("img, b"), null, "the status bar parsed no markup");
@@ -92,15 +92,14 @@ add_task(async function page_titles_with_html_stay_text() {
   await focusContent(browser);
   await runCommandLine("ls");
   /** The picker, or null while there is none. */
-  const picker = () =>
-    /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"));
+  const picker = () => document.getElementById("vimma-picker") as HTMLDialogElement | null;
   await waitUntil(() => !!picker()?.open, ":ls opens the tab picker");
   const rowTitles = [
-    .../** @type {HTMLDialogElement} */ (picker()).querySelectorAll(".vimma-picker-title"),
+    ...(picker() as HTMLDialogElement).querySelectorAll(".vimma-picker-title"),
   ].map((e) => e.textContent);
   Assert.ok(rowTitles.includes(HOSTILE_TITLE), "the picker shows the title as written");
   Assert.equal(
-    /** @type {HTMLDialogElement} */ (picker()).querySelector("img, b"),
+    (picker() as HTMLDialogElement).querySelector("img, b"),
     null,
     "the picker parsed no markup",
   );
@@ -119,7 +118,7 @@ add_task(async function route_add_creates_a_private_config_toml() {
   Assert.deepEqual(r, { added: "config.toml" }, "the rule is written");
   Assert.equal((await IOUtils.stat(file)).permissions, 0o600, "a new config.toml is 0600");
   Assert.equal(
-    (await IOUtils.stat(/** @type {string} */ (PathUtils.parent(file)))).permissions,
+    (await IOUtils.stat(PathUtils.parent(file) as string)).permissions,
     0o700,
     "its folder 0700",
   );
@@ -150,7 +149,7 @@ add_task(async function agent_keys_never_reach_the_prefix_the_command_line_or_mc
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
   // MCP is on, so the agent workspace exists, with its container.
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const tab = gBrowser.addTab(PAGE, {
     userContextId: agent.userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -158,7 +157,7 @@ add_task(async function agent_keys_never_reach_the_prefix_the_command_line_or_mc
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
   await focusContent(gBrowser.selectedBrowser);
   const before = snapshot();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "x" } });
   for (const keys of ["ctrl+b A", "<C-b>A", "prefix+shift+a", ":", ":mcp revoke<CR>", "ctrl+b"]) {
@@ -216,9 +215,9 @@ add_task(async function agent_clicks_never_synthesise_input_or_user_activation()
 // extension's frame (docs/security/13-page-modes.md K18).
 add_task(async function only_the_users_hints_give_user_activation() {
   const base = "chrome://browser/content/vimma/";
-  const strip = (/** @type {string} */ source) =>
+  const strip = (source: string) =>
     source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-  const read = async (/** @type {string} */ file) => strip(await (await fetch(base + file)).text());
+  const read = async (file: string) => strip(await (await fetch(base + file)).text());
   const gesture = await read("actors/user-gesture.mjs");
   Assert.ok(/\bsetHandlingUserInput\(true\)/.test(gesture), "user-gesture.mjs gives activation");
   for (const file of [
@@ -234,7 +233,7 @@ add_task(async function only_the_users_hints_give_user_activation() {
   const child = await read("actors/VimmaChild.sys.mjs");
   const imported = /import\s*\{\s*(\w+)\s*\}\s*from\s*"[^"]*user-gesture\.mjs"/.exec(child);
   Assert.ok(imported, "VimmaChild imports it by one name");
-  const { 0: line, 1: name, index: at } = /** @type {RegExpExecArray} */ (imported);
+  const { 0: line, 1: name, index: at } = imported as RegExpExecArray;
   // The module is TypeScript: its packaged copy has the parameter's type blanked to spaces.
   const start = child.search(/ {2}#activateHint\(data *\) \{/);
   const end = child.indexOf("\n  }\n", start);
@@ -272,11 +271,7 @@ add_task(async function only_the_users_hints_give_user_activation() {
   const frameChild = await read("actors/VimmaFrameHintsChild.sys.mjs");
   const frameImport = /import\s*\{\s*(\w+)\s*\}\s*from\s*"[^"]*user-gesture\.mjs"/.exec(frameChild);
   Assert.ok(frameImport, "VimmaFrameHintsChild imports it by one name");
-  const {
-    0: frameLine,
-    1: frameName,
-    index: frameAt,
-  } = /** @type {RegExpExecArray} */ (frameImport);
+  const { 0: frameLine, 1: frameName, index: frameAt } = frameImport as RegExpExecArray;
   // The module is TypeScript: its packaged copy has the parameter's type blanked to spaces.
   const pressStart = frameChild.search(/ {2}#press\(data\s*\)\s*\{/);
   const pressEnd = frameChild.indexOf("\n  }\n", pressStart);
@@ -337,8 +332,7 @@ add_task(async function agent_fills_never_set_a_file() {
     "actors/agent-fields.mjs",
   ];
   const forbidden = /\bmozSet\w*|\.files\s*=|\bmozFileOrDirectory\w*|\bDataTransfer\b/g;
-  /** @type {string[]} */
-  const setters = [];
+  const setters: string[] = [];
   for (const file of files) {
     const source = await (await fetch(base + file)).text();
     Assert.greater(source.length, 0, `${file} is read`);
@@ -453,7 +447,7 @@ add_task(async function the_parent_actors_url_is_checked_before_it_is_registered
   ];
   for (const uri of bad) {
     Assert.throws(
-      () => VimmaActors.register(/** @type {string} */ (uri)),
+      () => VimmaActors.register(uri as string),
       /parent actor/,
       `refused: ${JSON.stringify(uri)}`,
     );
@@ -476,8 +470,7 @@ add_task(async function an_agents_question_reaches_the_user_and_the_answer_reach
     "chrome://browser/content/vimma/host/mcp-ops.mjs",
   );
   const ARMING = "security.dialog_enable_delay";
-  /** @type {InstanceType<typeof Client> | null} */
-  let c = null;
+  let c: InstanceType<typeof Client> | null = null;
   // Also run when an assertion fails, so no later task inherits [mcp], the arming delay or the
   // connection.
   registerCleanupFunction(async () => {
@@ -489,17 +482,14 @@ add_task(async function an_agents_question_reaches_the_user_and_the_answer_reach
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   Services.prefs.setIntPref(ARMING, 100);
   await VimmaControl.settled();
-  const line = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
-  const lineOpen = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+  const line = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
+  const lineOpen = () => !!line() && !(line() as HTMLElement).hidden;
   const hint = () =>
-    /** @type {HTMLElement | null | undefined} */ (
-      line()?.querySelector(".vimma-agent-prompt-hint")
-    );
+    line()?.querySelector(".vimma-agent-prompt-hint") as HTMLElement | null | undefined;
   // Quiet keys and a focused page: the line opens by itself after 1,500 ms (vimma-mcp.md, 14).
   await focusContent(gBrowser.selectedBrowser);
   await new Promise((r) => setTimeout(r, 1600));
-  c = new Client(/** @type {number} */ (VimmaControl.port));
+  c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "gate-check" }, via: "example" });
   const id = c.request("agent-tabs");

@@ -21,7 +21,7 @@
 
 /**
  * start/StartPage.sys.mjs START_PAGE_URL; `host/` may not import `start/` (ADR-026), so
- * browser_vimma_start_commands.js checks that the two agree.
+ * browser_vimma_start_commands.ts checks that the two agree.
  */
 export const START_PAGE_URL = "chrome://browser/content/vimma/start/start.html";
 

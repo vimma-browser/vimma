@@ -42,7 +42,7 @@ the table. The split depends only on the manifest and the table. mach runs a sha
 the alphabetical order of their paths, not the manifest's order that a run of the whole
 directory follows, so a file can run after files that never precede it in a full run: a file that
 assumes nothing earlier left a row in the window fails only in some shard (`vimma-request-view`
-in `browser_vimma_statusbar.js`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
+in `browser_vimma_statusbar.ts`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
 With that table the three shards hold 856 to 857 s of tests each; mochitest's own
 `--total-chunks`, which cuts the manifest into runs of equal file counts, left two halves 13 %
 apart in November. When the shards drift apart by more than a few minutes, or the table

@@ -24,15 +24,14 @@ const INPUT_ID = "vimma-rename-input";
 registerCleanupFunction(() => {
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
-/** @param {string} id */
-const $ = (id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 /** The prompt's field (rename-prompt.mts makes an <input>), which a test reads while the prompt is open. */
-const input = () => /** @type {HTMLInputElement} */ ($(INPUT_ID));
-const promptOpen = () => !!$(PROMPT_ID) && !(/** @type {HTMLElement} */ ($(PROMPT_ID)).hidden);
+const input = () => $(INPUT_ID) as HTMLInputElement;
+const promptOpen = () => !!$(PROMPT_ID) && !($(PROMPT_ID) as HTMLElement).hidden;
 const titleSegment = () =>
   $("vimma-statusbar")?.querySelector('[data-segment="title"]')?.textContent ?? null;
 const storedLabel = (tab = gBrowser.selectedTab) => SessionStore.getCustomTabValue(tab, LABEL_KEY);
@@ -57,9 +56,8 @@ function renameKey() {
 
 /**
  * Replaces the prompt's text with `text` and presses Enter.
- * @param {string} text
  */
-function submit(text) {
+function submit(text: string) {
   input().select();
   EventUtils.synthesizeKey("KEY_Backspace");
   if (text) EventUtils.sendString(text);
@@ -83,12 +81,10 @@ add_task(async function prefix_shift_t_prompts_and_enter_sets_the_label() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("g");
   // picker.mts makes a <dialog>. A missing picker, row or title throws below, as before.
-  const picker = /** @type {HTMLDialogElement} */ ($("vimma-picker"));
+  const picker = $("vimma-picker") as HTMLDialogElement;
   Assert.ok(picker?.open, "the picker opens");
-  const row = /** @type {Element} */ (
-    picker.querySelector(`[role=option][data-tab-id="${tab.linkedPanel}"]`)
-  );
-  const title = /** @type {Element} */ (row.querySelector(".vimma-picker-title"));
+  const row = picker.querySelector(`[role=option][data-tab-id="${tab.linkedPanel}"]`) as Element;
+  const title = row.querySelector(".vimma-picker-title") as Element;
   Assert.equal(title.textContent, "Mail", "the picker shows it");
   EventUtils.synthesizeKey("KEY_Escape");
 
@@ -187,11 +183,9 @@ add_task(async function the_label_survives_a_session_restore() {
 // notice sits above it while it is open, as above the command line, never over its end, where
 // the question says `y/N`.
 add_task(async function a_notice_sits_above_a_y_n_question() {
-  const state = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
-    VimmaHost._state(window)
-  );
-  const toast = () => /** @type {HTMLElement} */ ($("vimma-notice"));
-  const bar = () => /** @type {HTMLElement} */ ($("vimma-statusbar")).getBoundingClientRect();
+  const state = VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>;
+  const toast = () => $("vimma-notice") as HTMLElement;
+  const bar = () => ($("vimma-statusbar") as HTMLElement).getBoundingClientRect();
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const tab = await openTitled();
   let answered = false;
@@ -202,11 +196,10 @@ add_task(async function a_notice_sits_above_a_y_n_question() {
       "the question opens",
     );
     let lineHeight = 0;
-    /** @param {string} when */
-    const clear = async (when) => {
+    const clear = async (when: string) => {
       await frames();
-      const panel = /** @type {Element} */ (
-        /** @type {HTMLElement} */ ($(PROMPT_ID)).querySelector(".vimma-cmdline-panel")
+      const panel = (
+        ($(PROMPT_ID) as HTMLElement).querySelector(".vimma-cmdline-panel") as Element
       ).getBoundingClientRect();
       lineHeight = panel.height;
       Assert.greater(panel.height, 0, `${when}: the question shows`);

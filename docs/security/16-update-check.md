@@ -188,7 +188,7 @@ _Pages_ and _extensions_ cannot reach it.
   (package-repositories decision 22). The test-only pref `vimma.update.testRepoRoot`, which moves these four paths
   under a test directory, is read **only** in automation (the module's `inAutomation()`,
   `Cu.isInAutomation`), as `vimma.update.installType` is.
-  [`the_update_checks_test_prefs_are_read_only_in_automation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`the_update_checks_test_prefs_are_read_only_in_automation`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`install type pacman from vimma-package=pacman`](../../packages/vimma-core/test/updates.test.ts),
   [`pacman on Omarchy: omarchy update, never pacman -Syu or the guard's bypass`](../../packages/vimma-core/test/updates.test.ts),
   [`Omarchy is told by the fixed path of its update command`](../../packages/vimma-core/test/updates.test.ts),

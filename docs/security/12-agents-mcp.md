@@ -301,7 +301,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`a grant covers every tool of its connection, not another connection's`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a grant lets the connection's queued calls of every tool run, not an always-ask one`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`test_queued_calls_a_grant_releases_show_as_granted`](../../tests/browser/browser_vimma_mcp_agent_grants.ts),
-  [`an_agents_question_reaches_the_user_and_the_answer_reaches_the_agent`](../../tests/browser/browser_vimma_security_invariants.js)
+  [`an_agents_question_reaches_the_user_and_the_answer_reaches_the_agent`](../../tests/browser/browser_vimma_security_invariants.ts)
 - M62. The agent gate **must** keep its own frozen copy of what a caller hands it (a
   connection's label, a request's `what`), taken when it is handed in, and hand out only frozen
   values: `connections`, `waiting`, `grants()`, `log` and every listener's event. So the question
@@ -435,7 +435,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_the_line_opens_arms_and_ignores_stray_keys`](../../tests/browser/browser_vimma_mcp_prompt.ts),
   [`test_a_notice_never_covers_the_question_or_its_hint`](../../tests/browser/browser_vimma_mcp_prompt.ts),
   [`test_in_a_narrow_window_the_hint_stays_inside_it`](../../tests/browser/browser_vimma_mcp_prompt.ts),
-  [`a_notice_sits_above_a_y_n_question`](../../tests/browser/browser_vimma_rename.js),
+  [`a_notice_sits_above_a_y_n_question`](../../tests/browser/browser_vimma_rename.ts),
   [`in_the_chat_window_colon_shows_the_text_and_y_saves_it`](../../tests/browser/browser_vimma_agent_save.ts),
   [`test_focus_changes_and_early_keys_rearm_the_line`](../../tests/browser/browser_vimma_mcp_prompt_guards.ts),
   [`test_other_ui_opened_over_the_line_gets_the_keys`](../../tests/browser/browser_vimma_mcp_prompt_guards.ts),
@@ -798,7 +798,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`keys_with_any_invisible_character_are_tool_errors`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a user keymap that binds j to tab.close does not change the agent's j (D10)`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`any text parses to whitelisted actions within the limits, or is refused`](../../packages/vimma-core/test/fuzz/agent-keys.fuzz.test.ts),
-  [`agent_keys_never_reach_the_prefix_the_command_line_or_mcp_answer`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`agent_keys_never_reach_the_prefix_the_command_line_or_mcp_answer`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`test_keys_scroll_a_background_tab_without_touching_the_window`](../../tests/browser/browser_vimma_mcp_keys.ts),
   [`test_a_find_never_focuses_a_field_of_the_tab_the_user_is_in`](../../tests/browser/browser_vimma_mcp_keys.ts)
 - M17. `agent-keys` **must** act only on an agent tab (M2), checked before the question, after
@@ -1206,8 +1206,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_activate_waits_for_a_view_rendered_after_a_new_address`](../../tests/browser/browser_vimma_mcp_activate_changes.ts),
   [`activate_says_what_changed_in_place`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`agent-activate: what changed in place, from a fixed list`](../../packages/vimma-core/test/control-v2.test.ts),
-  [`agent_clicks_never_synthesise_input_or_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`agent_clicks_never_synthesise_input_or_user_activation`](../../tests/browser/browser_vimma_security_invariants.ts),
+  [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`an_agent_click_on_the_same_button_gets_no_activation`](../../tests/browser/browser_vimma_hints_activation.ts),
   [`test_activate_reports_a_dialog`](../../tests/browser/browser_vimma_mcp_activate.ts),
   [`test_a_click_a_navigation_overtakes_is_skipped_and_said`](../../tests/browser/browser_vimma_agent_click_race.ts),
@@ -1252,7 +1252,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_a_fill_on_a_page_going_into_the_bfcache_sets_nothing`](../../tests/browser/browser_vimma_agent_click_race.ts),
   [`test_a_fill_a_navigation_overtakes_is_said_gone`](../../tests/browser/browser_vimma_agent_click_race.ts),
   [`test_fill_sets_values_and_fires_input_and_change`](../../tests/browser/browser_vimma_mcp_fill.ts),
-  [`agent_fills_never_set_a_file`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`agent_fills_never_set_a_file`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`password, payment card and one-time-code fields are never filled`](../../packages/vimma-core/test/agent-act.test.ts),
   [`file fields, rich text editors, hidden, disabled and read-only fields are refused`](../../packages/vimma-core/test/agent-act.test.ts),
   [`a value of the wrong kind, a line break in one line, a value that does not parse`](../../packages/vimma-core/test/agent-act.test.ts),
@@ -1452,7 +1452,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_a_skipped_submit_is_not_sent_and_allows_nothing_after_it`](../../tests/browser/browser_vimma_mcp_fill.ts),
   [`test_a_skipped_default_submit_is_not_sent_and_allows_nothing_after_it`](../../tests/browser/browser_vimma_mcp_fill.ts),
   [`test_page_script_submit_after_a_fill_is_cancelled`](../../tests/browser/browser_vimma_mcp_fill.ts),
-  [`the_submit_check_test_hook_is_read_only_in_automation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`the_submit_check_test_hook_is_read_only_in_automation`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`test_a_page_submit_during_a_fill_is_not_the_asked_one`](../../tests/browser/browser_vimma_mcp_fill.ts),
   [`test_a_page_submit_that_reaches_the_network_late_is_not_the_asked_one`](../../tests/browser/browser_vimma_mcp_fill.ts),
   [`test_a_page_submit_opened_before_the_asked_one_cannot_take_its_place`](../../tests/browser/browser_vimma_mcp_fill.ts),

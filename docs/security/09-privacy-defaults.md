@@ -18,8 +18,8 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   defaults. [`test_security_services_stay_on`](../../tests/browser/browser_vimma_mozilla_services.js)
 - P6. Safe Browsing **must** be on in a build with a Google key, and honestly off (Settings
   says so) in one without.
-  [`test_keyed_build_fetches_google_lists`](../../tests/browser/browser_vimma_safebrowsing.js),
-  [`test_keyless_build_is_honestly_off`](../../tests/browser/browser_vimma_safebrowsing.js)
+  [`test_keyed_build_fetches_google_lists`](../../tests/browser/browser_vimma_safebrowsing.ts),
+  [`test_keyless_build_is_honestly_off`](../../tests/browser/browser_vimma_safebrowsing.ts)
 - P7. Site permissions (camera, location, notifications …) **must** be kept per container, so
   per workspace (`permissions.isolateBy.userContext`;
   [vimma-mcp](../specs/vimma-mcp.md) decision 30): one given in one workspace never applies to the

@@ -349,7 +349,7 @@ add_task(async function unmarking_a_pane_keeps_the_others_shape_and_the_tab_afte
 
   await waitUntil(() => shape() === shape(want), `the rest keep their shape: ${shape(want)}`);
   Assert.deepEqual(ratios(panes().root), ratios(want.root), "and their sizes");
-  // The dwindle default stores no preset (browser_vimma_side_panel_marks.js checks it), so both
+  // The dwindle default stores no preset (browser_vimma_side_panel_marks.ts checks it), so both
   // are undefined here and this checks that the unmark stores none. strictEqual: a null layout
   // would not pass for undefined.
   Assert.strictEqual(panes().layout, before.layout, "the stored preset is kept");

@@ -32,47 +32,39 @@ const PAGE = "https://example.com/";
 const PANEL_ID = "vimma-panel";
 const NOTICE_ID = "vimma-notice";
 
-const def = (/** @type {string} */ name) =>
-  WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
+const def = (name: string) => WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 /**
  * The id of a workspace the test made (main, alpha); a missing one throws on `.id`, as before.
- * @param {string} name
  */
-const defId = (name) => /** @type {WorkspaceDefinition} */ (def(name)).id;
+const defId = (name: string) => (def(name) as WorkspaceDefinition).id;
 /** The window's workspaces: this window has them built. */
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const active = () => ww().model.active;
 /**
  * The tabs of a workspace the test made; a missing one throws on `.tabs`, as before.
- * @param {string} name
  */
-const tabsIn = (name) =>
-  /** @type {WorkspaceState} */ (ww().model.workspaces.find((w) => w.id === defId(name))).tabs;
+const tabsIn = (name: string) =>
+  (ww().model.workspaces.find((w) => w.id === defId(name)) as WorkspaceState).tabs;
 
-const panel = () => /** @type {HTMLElement | null} */ (document.getElementById(PANEL_ID));
+const panel = () => document.getElementById(PANEL_ID) as HTMLElement | null;
 /** The side panel, which a test reads while it is open. */
-const shownPanel = () => /** @type {HTMLElement} */ (panel());
+const shownPanel = () => panel() as HTMLElement;
 const isOpen = () => !!panel() && !shownPanel().hidden && BrowserTestUtils.isVisible(shownPanel());
 /** The panel's rows (side-panel.mts makes each an <li>). */
 const rows = () => [
-  .../** @type {NodeListOf<HTMLElement> | never[]} */ (
-    panel()?.querySelectorAll("[role=option]") ?? []
-  ),
+  ...((panel()?.querySelectorAll("[role=option]") ?? []) as NodeListOf<HTMLElement> | never[]),
 ];
-/**
- * @param {Element} el
- * @param {string} name
- */
-const text = (el, name) => el.querySelector(`.vimma-panel-${name}`)?.textContent ?? "";
+const text = (el: Element, name: string) =>
+  el.querySelector(`.vimma-panel-${name}`)?.textContent ?? "";
 const titles = () => rows().map((r) => text(r, "title"));
 /**
  * The highlighted row, which the open panel has. With none, text() and `.classList` throw and
  * indexOf gives -1, as before.
  */
 const selected = () =>
-  /** @type {HTMLElement} */ (shownPanel().querySelector("[role=option][aria-selected=true]"));
+  shownPanel().querySelector("[role=option][aria-selected=true]") as HTMLElement;
 /** The panel's header, which the open panel has; with none, text() throws, as before. */
-const header = () => /** @type {Element} */ (shownPanel().querySelector(".vimma-panel-header"));
+const header = () => shownPanel().querySelector(".vimma-panel-header") as Element;
 
 registerCleanupFunction(async () => {
   PanelNumbers.set("absolute");
@@ -84,16 +76,14 @@ registerCleanupFunction(async () => {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -119,9 +109,8 @@ async function openPanel() {
 
 /**
  * Opens `${PAGE}?<query>` in the shown workspace, selected, titled `query`.
- * @param {string} query
  */
-async function openPage(query) {
+async function openPage(query: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${query}`);
   await SpecialPowers.spawn(tab.linkedBrowser, [query], (t) => {
     content.document.title = t;
@@ -132,7 +121,7 @@ async function openPage(query) {
 
 /** Every visible child of #browser, left to right. */
 function browserBoxOrder() {
-  return [.../** @type {Element} */ (document.getElementById("browser")).children]
+  return [...(document.getElementById("browser") as Element).children]
     .filter((el) => BrowserTestUtils.isVisible(el) && el.getBoundingClientRect().width > 0)
     .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
 }
@@ -157,8 +146,7 @@ add_task(async function hidden_by_default_and_prefix_b_opens_it_on_the_left() {
   Assert.strictEqual(browserBoxOrder()[0], shownPanel(), "it is the leftmost box of the window");
   Assert.ok(
     shownPanel().getBoundingClientRect().right <=
-      /** @type {Element} */ (document.getElementById("tabbrowser-tabbox")).getBoundingClientRect()
-        .left,
+      (document.getElementById("tabbrowser-tabbox") as Element).getBoundingClientRect().left,
     "the pages sit to its right",
   );
   Assert.stringContains(text(header(), "name"), "1:main", "headed by the current workspace");
@@ -177,11 +165,7 @@ add_task(async function hidden_by_default_and_prefix_b_opens_it_on_the_left() {
     "numbered rows",
   );
   // The list has rows (above); a missing last one throws in text(), as before.
-  Assert.equal(
-    text(/** @type {HTMLElement} */ (rows().at(-1)), "host"),
-    "example.com",
-    "with the host",
-  );
+  Assert.equal(text(rows().at(-1) as HTMLElement, "host"), "example.com", "with the host");
   Assert.equal(text(selected(), "title"), "main-three", "the highlight starts on the active tab");
   Assert.ok(selected().classList.contains("vimma-panel-active"), "which is marked active");
   Assert.ok(shownPanel().contains(document.activeElement), "focus is in the panel");
@@ -380,8 +364,7 @@ add_task(async function it_stays_leftmost_when_firefox_moves_its_sidebar_right()
 
 // docs/specs/key-handling-batch.md § 4
 add_task(async function x_closes_the_selected_tab_and_the_panel_stays_open_on_the_next_row() {
-  /** @type {MozTabbrowserTab[]} */
-  const opened = [];
+  const opened: MozTabbrowserTab[] = [];
   for (const q of ["x-one", "x-two", "x-three", "x-four"]) opened.push(await openPage(q));
   // SessionStore caches a page's history on a 15 s timer. A tab closed before then is put on
   // the closed list only when its final state arrives from its content process, and those can
@@ -389,7 +372,7 @@ add_task(async function x_closes_the_selected_tab_and_the_panel_stays_open_on_th
   // at once, in the order of the x presses.
   await Promise.all(opened.map((t) => TabStateFlusher.flush(t.linkedBrowser)));
   await openPanel();
-  const at = (/** @type {string} */ t) => titles().indexOf(t);
+  const at = (t: string) => titles().indexOf(t);
   // From the active row (x-four, the last), up to x-two.
   EventUtils.synthesizeKey("k");
   EventUtils.synthesizeKey("k");
@@ -416,7 +399,7 @@ add_task(async function x_closes_the_selected_tab_and_the_panel_stays_open_on_th
   const restored = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "SSTabRestored");
   EventUtils.synthesizeKey("t", { ctrlKey: true, shiftKey: true });
   // SSTabRestored is fired at the tab that was restored.
-  const back = /** @type {MozTabbrowserTab} */ ((await restored).target);
+  const back = (await restored).target as MozTabbrowserTab;
   Assert.stringContains(back.linkedBrowser.currentURI.spec, "x-four", "x-four reopens");
   // Its title was set by the test's script before; the reloaded page has its own.
   await waitUntil(
@@ -436,19 +419,18 @@ add_task(async function x_closes_the_selected_tab_and_the_panel_stays_open_on_th
 const PICKER_ID = "vimma-workspace-picker";
 const PROMPT_ID = "vimma-rename";
 // ui/picker.mts makes each picker a <dialog>.
-const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
+const picker = () => document.getElementById(PICKER_ID) as HTMLDialogElement | null;
 const pickerOpen = () => !!picker()?.open;
 /** The workspace picker, which a test reads while it is open. */
-const shownPicker = () => /** @type {HTMLDialogElement} */ (picker());
+const shownPicker = () => picker() as HTMLDialogElement;
 const pickerSelected = () =>
   shownPicker().querySelector("[role=option][aria-selected=true] .vimma-picker-title")?.textContent;
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
 
 /**
  * m on the row titled `title`: the panel closes and the workspace picker opens.
- * @param {string} title
  */
-async function moveFromPanel(title) {
+async function moveFromPanel(title: string) {
   await openPanel();
   while (text(selected(), "title") !== title) {
     const before = text(selected(), "title");
@@ -459,7 +441,7 @@ async function moveFromPanel(title) {
   await waitUntil(pickerOpen, "m opens the workspace picker");
   Assert.ok(!isOpen(), "the side panel has closed");
   // The picker has its heading; a missing one throws, as before.
-  const heading = /** @type {Element} */ (shownPicker().querySelector("h1"));
+  const heading = shownPicker().querySelector("h1") as Element;
   Assert.stringContains(heading.textContent, title, "naming the tab");
 }
 
@@ -540,9 +522,9 @@ add_task(async function x_never_closes_a_pinned_tab() {
   Assert.ok(pinned.isConnected, "the pinned tab stays");
 
   // A row whose tab was pinned since the last render: refused with a notice, nothing closed.
-  const sidePanel = /** @type {HostState} */ (VimmaHost._state(window)).panel;
+  const sidePanel = (VimmaHost._state(window) as HostState).panel;
   // The open panel has rendered its state; without one, `.rows` throws, as before.
-  const shown = /** @type {NonNullable<typeof sidePanel.state>} */ (sidePanel.state);
+  const shown = sidePanel.state as NonNullable<typeof sidePanel.state>;
   sidePanel.state = {
     ...shown,
     rows: shown.rows.map((r) => ({ ...r, pinned: true })),
@@ -567,8 +549,7 @@ add_task(async function x_never_closes_a_pinned_tab() {
 add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   const names = ["Private one", "Private two", "Private three"];
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+  const tabs: MozTabbrowserTab[] = [];
   for (const name of names) {
     const tab = await BrowserTestUtils.openNewForegroundTab(
       priv.gBrowser,
@@ -586,15 +567,14 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
   await waitUntil(() => !tabs[1].linkedPanel && !tabs[2].linkedPanel, "two tabs unloaded");
   // focusContent checks this window's focus; the private window is another.
   await SimpleTest.promiseFocus(priv.gBrowser.selectedBrowser);
-  const privPanel = () =>
-    /** @type {HTMLElement | null} */ (priv.document.getElementById(PANEL_ID));
+  const privPanel = () => priv.document.getElementById(PANEL_ID) as HTMLElement | null;
   /** The private panel, read once it is open. */
-  const privShown = () => /** @type {HTMLElement} */ (privPanel());
+  const privShown = () => privPanel() as HTMLElement;
   EventUtils.synthesizeKey("b", { ctrlKey: true }, priv);
   EventUtils.synthesizeKey("b", {}, priv);
   await waitUntil(() => privPanel() && !privShown().hidden, "ctrl+b b opens the private panel");
   const privRows = () => [
-    .../** @type {NodeListOf<HTMLElement>} */ (privShown().querySelectorAll("[role=option]")),
+    ...(privShown().querySelectorAll("[role=option]") as NodeListOf<HTMLElement>),
   ];
   Assert.deepEqual(
     privRows()
@@ -607,7 +587,7 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
   Assert.equal(new Set(ids).size, ids.length, "every row names a tab of its own");
   // The highlighted row; with none, text() throws, as before.
   const privSelected = () =>
-    /** @type {Element} */ (privShown().querySelector("[role=option][aria-selected=true]"));
+    privShown().querySelector("[role=option][aria-selected=true]") as Element;
   Assert.equal(text(privSelected(), "title"), "Private one", "the highlight starts on it");
   for (let i = 0; i < 2; i++) EventUtils.synthesizeKey("j", {}, priv);
   Assert.equal(text(privSelected(), "title"), "Private three", "j reaches the third tab");
@@ -632,19 +612,16 @@ add_task(async function sidebar_command_opens_it() {
 // URL bar's, not the panel's keys (m would open the workspace picker): ctrl+t, Vimma's new tab
 // and the tab strip's + button (its command), and a click into the URL bar (no new tab).
 add_task(async function a_new_tab_from_the_panel_types_in_its_url_bar() {
-  for (const [open, tabs] of /** @type {[() => void, number][]} */ ([
+  for (const [open, tabs] of [
     [() => EventUtils.synthesizeKey("t", { ctrlKey: true }), 1],
     [() => prefix("c"), 1],
     [
       // A XUL <command>, which getElementById types as an HTML element.
-      () =>
-        /** @type {XULElement} */ (
-          /** @type {Element} */ (document.getElementById("cmd_newNavigatorTab"))
-        ).doCommand(),
+      () => (document.getElementById("cmd_newNavigatorTab") as Element as XULElement).doCommand(),
       1,
     ],
     [() => gURLBar.select(), 0],
-  ])) {
+  ] as [() => void, number][]) {
     await openPanel();
     const n = gBrowser.tabs.length;
     open();

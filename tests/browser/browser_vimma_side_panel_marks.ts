@@ -31,39 +31,35 @@ const WIDTH = 1280;
 const HEIGHT = 800;
 
 /** The window's split view, which VimmaHost made when it started the window. */
-const view = () => /** @type {PaneView} */ (PaneViews.get(window));
+const view = () => PaneViews.get(window) as PaneView;
 /**
  * The window's split tree, read while the test has a split. With none, every read of it below
  * (leaves, `.layout`, `.hidden`) throws, as before.
  */
-const panes = () => /** @type {Panes} */ (view().panes);
-const panel = () => /** @type {HTMLElement | null} */ (document.getElementById(PANEL_ID));
+const panes = () => view().panes as Panes;
+const panel = () => document.getElementById(PANEL_ID) as HTMLElement | null;
 /** The side panel, which a test reads while it is open. */
-const shownPanel = () => /** @type {HTMLElement} */ (panel());
+const shownPanel = () => panel() as HTMLElement;
 const isOpen = () => !!panel() && !shownPanel().hidden && BrowserTestUtils.isVisible(shownPanel());
 /** The panel's list, which the open panel has; with none, reading it throws, as before. */
-const list = () => /** @type {Element} */ (shownPanel().querySelector("[role=listbox]"));
+const list = () => shownPanel().querySelector("[role=listbox]") as Element;
 /** The panel's rows (side-panel.mts makes each an <li>). */
 const rows = () => [
-  .../** @type {NodeListOf<HTMLElement> | never[]} */ (
-    panel()?.querySelectorAll("[role=option]") ?? []
-  ),
+  ...((panel()?.querySelectorAll("[role=option]") ?? []) as NodeListOf<HTMLElement> | never[]),
 ];
-/** @param {Element} row */
-const titleOf = (row) => row.querySelector(".vimma-panel-title")?.textContent ?? "";
+const titleOf = (row: Element) => row.querySelector(".vimma-panel-title")?.textContent ?? "";
 /**
  * The listed row titled `name`; reading a missing one throws, as before.
- * @param {string} name
  */
-const listedRow = (name) => /** @type {HTMLElement} */ (rows().find((r) => titleOf(r) === name));
+const listedRow = (name: string) => rows().find((r) => titleOf(r) === name) as HTMLElement;
 /**
  * The highlighted row, which the open panel has. With none, titleOf and getAttribute throw and
  * indexOf gives -1, as before.
  */
 const selected = () =>
-  /** @type {HTMLElement} */ (shownPanel().querySelector("[role=option][aria-selected=true]"));
+  shownPanel().querySelector("[role=option][aria-selected=true]") as HTMLElement;
 /** The panel header's count, which the open panel has. */
-const count = () => /** @type {Element} */ (shownPanel().querySelector(".vimma-panel-count"));
+const count = () => shownPanel().querySelector(".vimma-panel-count") as Element;
 const markedTitles = () =>
   rows()
     .filter((r) => r.getAttribute("aria-checked") === "true")
@@ -78,27 +74,22 @@ function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
-/** @type {Map<string, SplitTab>} */
-const byName = new Map();
+const byName: Map<string, SplitTab> = new Map();
 /**
  * The tab a test named: page() names each tab it opens.
- * @param {string} name
  */
-const tab = (name) => /** @type {SplitTab} */ (byName.get(name));
-/** @param {MozTabbrowserTab} tab */
-const nameOf = (tab) => [...byName].find(([, t]) => t === tab)?.[0] ?? tab.label;
+const tab = (name: string) => byName.get(name) as SplitTab;
+const nameOf = (tab: MozTabbrowserTab) => [...byName].find(([, t]) => t === tab)?.[0] ?? tab.label;
 /**
  * The tab of a pane's panel. With none, nameOf reads `label` off undefined and throws, as before.
- * @param {string} panelId
  */
-const tabOf = (panelId) =>
-  /** @type {MozTabbrowserTab} */ (gBrowser.tabs.find((t) => t.linkedPanel === panelId));
+const tabOf = (panelId: string) =>
+  gBrowser.tabs.find((t) => t.linkedPanel === panelId) as MozTabbrowserTab;
 
 /** The shown tree with each leaf named by its tab: `x[a,y[b,c]]`; one pane: "". */
 function shape() {
   const p = view().panes;
-  /** @type {(n: Panes["root"]) => string} */
-  const walk = (n) =>
+  const walk: (n: Panes["root"]) => string = (n) =>
     n.type === "leaf" ? nameOf(tabOf(n.tab)) : `${n.axis}[${n.children.map(walk).join(",")}]`;
   return p ? walk(p.root) : "";
 }
@@ -106,17 +97,16 @@ function shape() {
 function focusedName() {
   const p = panes();
   // The focused pane is a leaf of the tree; a missing one throws on `.tab`, as before.
-  const focused = /** @type {PaneLeaf} */ (Panes.leaves(p).find((l) => l.pane === p.focus));
+  const focused = Panes.leaves(p).find((l) => l.pane === p.focus) as PaneLeaf;
   return nameOf(tabOf(focused.tab));
 }
 
 /**
  * A page titled `name` with a tall body, a text field, history of two, and a JS marker.
- * @param {string} name
  */
-async function page(name) {
+async function page(name: string) {
   // A loaded tab has its panel.
-  const tab = /** @type {SplitTab} */ (BrowserTestUtils.addTab(gBrowser, `${PAGE}?${name}`));
+  const tab = BrowserTestUtils.addTab(gBrowser, `${PAGE}?${name}`) as SplitTab;
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, `${PAGE}?${name}2`);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${PAGE}?${name}2`);
@@ -139,9 +129,8 @@ async function page(name) {
 
 /**
  * What a reload or a recreated page would change.
- * @param {SplitTab[]} tabs
  */
-function identity(tabs) {
+function identity(tabs: SplitTab[]) {
   return tabs.map((t) => {
     const b = t.linkedBrowser;
     return {
@@ -155,11 +144,12 @@ function identity(tabs) {
 
 /**
  * No page reloaded: same browser and document, history, marker, scroll and typed text.
- * @param {SplitTab[]} tabs
- * @param {ReturnType<typeof identity>} before
- * @param {string} what
  */
-async function assertNotReloaded(tabs, before, what) {
+async function assertNotReloaded(
+  tabs: SplitTab[],
+  before: ReturnType<typeof identity>,
+  what: string,
+) {
   const now = identity(tabs);
   for (const [i, tab] of tabs.entries()) {
     const n = nameOf(tab);
@@ -169,8 +159,7 @@ async function assertNotReloaded(tabs, before, what) {
     Assert.equal(now[i].history, before[i].history, `${what}: ${n}'s history length`);
     const state = await SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
       marker: content.wrappedJSObject.vimmaMarker,
-      field: /** @type {HTMLInputElement | null} */ (content.document.getElementById("field"))
-        ?.value,
+      field: (content.document.getElementById("field") as HTMLInputElement | null)?.value,
       scrolled: content.scrollY,
     }));
     Assert.equal(state.marker, n, `${what}: ${n}'s page state survives`);
@@ -181,9 +170,8 @@ async function assertNotReloaded(tabs, before, what) {
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
  */
-function prefix(key) {
+function prefix(key: string) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, {});
 }
@@ -198,9 +186,8 @@ async function openPanel() {
 
 /**
  * j / k until the highlight is on the row titled `name`.
- * @param {string} name
  */
-async function goTo(name) {
+async function goTo(name: string) {
   const at = rows().findIndex((r) => titleOf(r) === name);
   Assert.greaterOrEqual(at, 0, `${name} is listed`);
   for (let i = 0; i < 20 && rows().indexOf(selected()) !== at; i++) {
@@ -211,9 +198,8 @@ async function goTo(name) {
 
 /**
  * Marks each named row with space.
- * @param {...string} names
  */
-async function mark(...names) {
+async function mark(...names: string[]) {
   for (const n of names) {
     await goTo(n);
     EventUtils.synthesizeKey(" ", {});
@@ -240,10 +226,8 @@ async function enter() {
   await waitUntil(() => !isOpen(), "Enter closes the panel");
 }
 
-/** @type {SplitTab[]} */
-const opened = [];
-/** @type {[number, number]} */
-const startSize = [window.outerWidth, window.outerHeight];
+const opened: SplitTab[] = [];
+const startSize: [number, number] = [window.outerWidth, window.outerHeight];
 
 async function reset() {
   if (isOpen()) {
@@ -264,7 +248,7 @@ registerCleanupFunction(async () => {
 });
 
 add_task(async function setup_five_pages() {
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
   if (window.outerWidth !== WIDTH || window.outerHeight !== HEIGHT) {
     const resized = BrowserTestUtils.waitForEvent(window, "resize");
     window.resizeTo(WIDTH, HEIGHT);
@@ -299,7 +283,7 @@ add_task(async function space_marks_in_place_with_a_marker_not_only_colour() {
   Assert.equal(gutter?.textContent, "●", "a ● in the gutter, readable without colour");
   // Without a gutter the check above failed, and this one throws, as before.
   Assert.equal(
-    /** @type {Element} */ (gutter).getAttribute("aria-hidden"),
+    (gutter as Element).getAttribute("aria-hidden"),
     "true",
     "the glyph itself is not read",
   );
