@@ -82,9 +82,8 @@ registerCleanupFunction(clearDenies);
 /**
  * Whether the shop's origin in the container `userContextId` holds the deny of each LNA
  * permission (spec behaviour 23).
- * @param {number} userContextId
  */
-function deniedIn(userContextId) {
+function deniedIn(userContextId: number) {
   const principal = Services.scriptSecurityManager.createContentPrincipal(
     Services.io.newURI(SHOP_ORIGIN),
     { userContextId },
@@ -96,13 +95,16 @@ function deniedIn(userContextId) {
   );
 }
 
+type KeepOptions = { only?: string[]; write?: boolean; list?: boolean };
+
 /**
  * The kept shop's two files in `dir`'s apis/, as `k` on a proposal writes them; `list` keeps
  * the description with the shopping list's writes.
- * @param {string} dir @param {KeepOptions} [options]
- * @typedef {{ only?: string[], write?: boolean, list?: boolean }} KeepOptions
  */
-async function keepShop(dir, { only = READS, write = false, list = false } = {}) {
+async function keepShop(
+  dir: string,
+  { only = READS, write = false, list = false }: KeepOptions = {},
+) {
   const folder = apisFolder(dir);
   await IOUtils.makeDirectory(folder, { createAncestors: true, ignoreExisting: true });
   await IOUtils.writeUTF8(
@@ -121,10 +123,11 @@ async function keepShop(dir, { only = READS, write = false, list = false } = {})
 /**
  * The shop installed, recorded APIs and MCP on with `config` more of config.toml, the shop kept
  * with `keep`, for `task`; afterwards every grant and count is gone.
- * @param {{ config?: string, keep?: KeepOptions }} options
- * @param {(paths: { dir: string }) => Promise<void>} task
  */
-async function withKeptShop({ config = "", keep = {} }, task) {
+async function withKeptShop(
+  { config = "", keep = {} }: { config?: string; keep?: KeepOptions },
+  task: (paths: { dir: string }) => Promise<void>,
+) {
   await withShopRecording(config, async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -146,25 +149,24 @@ async function withKeptShop({ config = "", keep = {} }, task) {
 
 /** An agent connection after its hello. */
 async function agentClient() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   return c;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
   await c.response(id);
 }
 
-/** @param {AskedQuestion} q */
-const textOf = (q) =>
+const textOf = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
     .parts.map((p) => p.text)
     .join("");
@@ -172,13 +174,11 @@ const textOf = (q) =>
 /**
  * A conversation of the built-in agent with its own container, under a grant unless `granted`
  * is false; `close` forgets it and deletes its container.
- * @param {string} name @param {{ granted?: boolean }} [options]
  */
-function conversation(name, { granted = true } = {}) {
+function conversation(name: string, { granted = true }: { granted?: boolean } = {}) {
   const conn = `builtin:api-record-call-${name}`;
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: `built-in · ${name}` });
   AgentTabOwners.storedId(conn, uid);
   if (granted) AgentGate.grantConnection(conn);
@@ -187,8 +187,8 @@ function conversation(name, { granted = true } = {}) {
   return {
     conn,
     userContextId,
-    /** @param {Record<string, unknown>} args */
-    call: (args) => runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
+    call: (args: Record<string, unknown>) =>
+      runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
     async close() {
       AgentGate.disconnect(conn);
       forgetAgentConnection(conn);
@@ -231,7 +231,7 @@ addShopTask(async function without_a_grant_the_question_names_the_sign_in_and_th
     const c = await agentClient();
     const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
     await waitUntil(() => AgentGate.waiting.length > 0, "the read asks");
-    const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+    const q = AgentGate.waiting[0] as AskedQuestion;
     const text = textOf(q);
     Assert.stringContains(text, "with the agent workspace's sign-in on example.com");
     Assert.stringContains(text, "GET example.com/api/basket");
@@ -255,9 +255,7 @@ addShopTask(async function each_caller_reads_with_its_own_containers_session() {
     try {
       await signInShop(one.userContextId, "bob");
       await signInShop(two.userContextId, "cy");
-      const got = /** @type {{ status: number }} */ (
-        await one.call({ operation: "get-api-basket" })
-      );
+      const got = (await one.call({ operation: "get-api-basket" })) as { status: number };
       Assert.equal(got.status, 200);
       Assert.deepEqual(await usersSeen(), ["bob"], "the conversation's own sign-in");
       // Behaviour 23: the local-network deny is held in the call's container alone.
@@ -266,7 +264,7 @@ addShopTask(async function each_caller_reads_with_its_own_containers_session() {
       Assert.deepEqual(deniedIn(shopAgentContainer()), [false, false], "nor the agent's");
       const pending = two.call({ operation: "get-api-basket" });
       await waitUntil(() => AgentGate.waiting.some((q) => q.conn === two.conn), "two asks");
-      const q = /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => x.conn === two.conn));
+      const q = AgentGate.waiting.find((x) => x.conn === two.conn) as AskedQuestion;
       Assert.stringContains(textOf(q), "with this conversation's sign-in on example.com");
       AgentGate.answer(q.id, { kind: "once" });
       await pending;
@@ -291,10 +289,8 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
     await grant(c);
     const asked = AgentGate.waiting.length;
     // The user's notice says the call was not made, where, and why (behaviour 24).
-    /** @type {string[]} */
-    const ran = [];
-    /** @param {GateEvent | undefined} e */
-    const onGate = (e) => {
+    const ran: string[] = [];
+    const onGate = (e: GateEvent | undefined) => {
       if (e?.kind === "ran") ran.push(ranNotice(e, Infinity, 0));
     };
     AgentGate.addListener(onGate);
@@ -331,10 +327,8 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
 addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
   await withKeptShop({}, async () => {
     const c = await agentClient();
-    /** @type {string[]} */
-    const told = [];
-    /** @param {GateEvent | undefined} e */
-    const onGate = (e) => {
+    const told: string[] = [];
+    const onGate = (e: GateEvent | undefined) => {
       if (e?.kind === "notice") told.push(e.text);
     };
     AgentGate.addListener(onGate);
@@ -342,7 +336,7 @@ addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
       const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
       await waitUntil(() => AgentGate.waiting.length > 0, "M1's question");
       Assert.deepEqual(told, [], "nothing said before the answer");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       const r = await c.response(id);
       Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
       Assert.deepEqual(told, [
@@ -365,7 +359,7 @@ addShopTask(async function cookies_gone_while_the_question_waited_send_nothing()
     const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
     await waitUntil(() => AgentGate.waiting.length > 0, "the read asks");
     signOutShop(shopAgentContainer());
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
     Assert.deepEqual(await usersSeen(), [], "nothing was sent");
@@ -393,14 +387,14 @@ async function recordAndKeepReads() {
     purpose: "weekly groceries",
     only: ["get-api-search", "get-api-products-p1"],
   });
-  const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+  const q = (await proposalQuestion(c, id)) as AskedQuestion;
   AgentGate.answer(q.id, { kind: "once", choice: "keep" });
   Assert.equal((await c.response(id)).result?.added, "shop", "kept");
   return { c, description: seen.description };
 }
 
-/** The cookies the container `userContextId` holds for the shop's site. @param {number} id */
-const shopCookies = (id) =>
+/** The cookies the container `userContextId` holds for the shop's site. */
+const shopCookies = (id: number) =>
   Services.cookies.getCookiesFromHost("example.com", { userContextId: id }).length;
 
 // Decision 57: a site that sets no cookie (S-kaupat with only the necessary ones) is recorded
@@ -436,7 +430,7 @@ addShopTask(async function a_service_recorded_without_a_cookie_is_called_without
       const one = conversation("cookieless");
       try {
         const own = await one.call({ operation: "get-api-search", args: { q: "oat" } });
-        Assert.equal(/** @type {{ status?: number }} */ (own).status, 200, "the conversation's");
+        Assert.equal((own as { status?: number }).status, 200, "the conversation's");
         Assert.equal(AgentGate.waiting.length, 0, "no sign-in question");
         Assert.equal((await shopLog()).at(-1)?.user, null, "signed out");
       } finally {
@@ -509,8 +503,7 @@ addShopTask(async function over_the_days_cap_a_read_is_busy_before_anything_is_s
     Assert.stringContains(r.error?.message ?? "", "Use the site's pages meanwhile");
     Assert.equal((await shopLog()).length, 1, "the second read was not sent");
     // The count holds in the profile, times only.
-    /** @type {{ shop?: { reads: unknown[] } }} */
-    let kept = {};
+    let kept: { shop?: { reads: unknown[] } } = {};
     await waitUntil(async () => {
       kept = await IOUtils.readJSON(
         PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-calls.json"),
@@ -561,18 +554,17 @@ addShopTask(async function a_derived_values_source_field_reaches_no_agent() {
   });
 });
 
-/** A write of the list's `product`. @param {number} product @param {number} [quantity] */
-const listWrite = (product, quantity = 1) => ({
+/** A write of the list's `product`. */
+const listWrite = (product: number, quantity: number = 1) => ({
   operation: LIST_WRITE,
   body: { product, quantity },
 });
 
 /** The times the parent opened channels to the list's writes, on the monotonic clock. */
 function listOpens() {
-  /** @type {number[]} */
-  const times = [];
-  const observer = (/** @type {nsISupports} */ subject) => {
-    const channel = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel));
+  const times: number[] = [];
+  const observer = (subject: nsISupports) => {
+    const channel = subject.QueryInterface(Ci.nsIChannel) as nsIChannel;
     if (channel.URI.spec.startsWith("https://example.com/api/list/items")) {
       times.push(ChromeUtils.now());
     }
@@ -593,7 +585,7 @@ addShopTask(async function a_write_asks_without_a_grant_with_y_and_n_only() {
     const call = { service: "shop", ...listWrite(1, 2) };
     const first = c.request("agent-api-call", call);
     await waitUntil(() => AgentGate.waiting.length > 0, "the write asks");
-    const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+    const q = AgentGate.waiting[0] as AskedQuestion;
     Assert.equal(
       textOf(q),
       "▲ shop-agent wants to send a request with the agent workspace's sign-in on example.com: " +
@@ -610,7 +602,7 @@ addShopTask(async function a_write_asks_without_a_grant_with_y_and_n_only() {
     Assert.deepEqual(await usersSeen(), [], "a no sends nothing");
     const second = c.request("agent-api-call", call);
     await waitUntil(() => AgentGate.waiting.length > 0, "it asks again");
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
     const r = await c.response(second);
     Assert.equal(r.result?.status, 200);
     const [seen] = await shopLog();
@@ -634,7 +626,7 @@ addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_
       for (const product of [1, 2]) {
         const pending = one.call(listWrite(product));
         await waitUntil(() => AgentGate.waiting.some((q) => q.conn === one.conn), "the write asks");
-        const q = /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => x.conn === one.conn));
+        const q = AgentGate.waiting.find((x) => x.conn === one.conn) as AskedQuestion;
         const text = textOf(q);
         Assert.stringContains(
           text,
@@ -650,7 +642,7 @@ addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_
           "y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole",
         );
         AgentGate.answer(q.id, { kind: "once" });
-        Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);
+        Assert.equal(((await pending) as { status: number }).status, 200);
       }
       Assert.deepEqual(await usersSeen(), ["bob", "bob"], "the conversation's own sign-in");
       Assert.deepEqual(AgentGate.writeAllowances(), [], "a yes makes no allowance");
@@ -674,7 +666,7 @@ addShopTask(async function a_batch_asks_once_and_is_sent_one_request_a_second() 
         calls: [listWrite(1), listWrite(2), listWrite(3)],
       });
       await waitUntil(() => AgentGate.waiting.length > 0, "the batch asks");
-      const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+      const q = AgentGate.waiting[0] as AskedQuestion;
       Assert.equal(
         textOf(q),
         "▲ shop-agent wants to send 3 requests with the agent workspace's sign-in on " +
@@ -694,8 +686,7 @@ addShopTask(async function a_batch_asks_once_and_is_sent_one_request_a_second() 
       Assert.deepEqual(await usersSeen(), ["ann", "ann", "ann"]);
       Assert.equal(opens.times.length, 3, "three channels");
       for (let i = 1; i < opens.times.length; i++) {
-        const gap =
-          /** @type {number} */ (opens.times[i]) - /** @type {number} */ (opens.times[i - 1]);
+        const gap = (opens.times[i] as number) - (opens.times[i - 1] as number);
         // A timer may fire a millisecond early on some platforms; the pace is a second.
         Assert.greaterOrEqual(gap, 990, `request ${i + 1} opened a second after the one before`);
       }
@@ -739,7 +730,7 @@ addShopTask(async function the_days_cap_of_writes_refuses_before_anything_is_ask
 });
 
 // Behaviour 26: `write = false` refuses a write and a batch before anything is asked. A write
-// that needs a value the site derives is browser_vimma_api_record_derived.js's.
+// that needs a value the site derives is browser_vimma_api_record_derived.ts's.
 addShopTask(async function write_off_refuses_a_write_before_anything_is_asked() {
   await withKeptShop({ keep: { ...LIST, only: [...LIST.only, WRITE], write: false } }, async () => {
     await signInShop(shopAgentContainer(), "ann");
@@ -778,7 +769,7 @@ addShopTask(async function a_tried_service_refuses_a_write_and_a_batch() {
       });
       const q = await proposalQuestion(c, id);
       Assert.ok(q, "the proposal is asked");
-      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      AgentGate.answer((q as AskedQuestion).id, { kind: "once", choice: "try" });
       Assert.equal((await c.response(id)).result?.tried, "shop");
       const one = await c.call("agent-api-call", { service: "shop", ...listWrite(1) });
       Assert.equal(one.error?.code, "invalid-args");
@@ -818,15 +809,14 @@ addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
       });
       const q = await proposalQuestion(c, id);
       Assert.ok(q, "the widening is asked");
-      AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
+      AgentGate.answer((q as AskedQuestion).id, { kind: "once", choice: "try" });
       Assert.equal((await c.response(id)).result?.widened, "shop");
       const patch = { operation: LIST_PATCH, args: { p1: "1" }, body: { quantity: 2 } };
       // Requested, not awaited: a write that were asked would wait for an answer, and the task
       // would time out instead of failing here.
-      const refused = async (/** @type {Record<string, unknown>} */ call) => {
+      const refused = async (call: Record<string, unknown>) => {
         const rid = c.request("agent-api-call", { service: "shop", ...call });
-        /** @type {{ r: { error?: { code?: string, message?: string } } | null }} */
-        const got = { r: null };
+        const got: { r: { error?: { code?: string; message?: string } } | null } = { r: null };
         c.response(rid).then((x) => (got.r = x));
         await waitUntil(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
         Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
@@ -844,7 +834,7 @@ addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
       // The kept file's own write is as it was: asked, and sent after the yes.
       const kept = c.request("agent-api-call", { service: "shop", ...listWrite(1) });
       await waitUntil(() => AgentGate.waiting.length > 0, "the kept write asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       Assert.equal((await c.response(kept)).result?.status, 200);
       Assert.deepEqual(await usersSeen(), ["ann"], "the kept write was sent");
       c.close();
@@ -920,7 +910,7 @@ addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks()
         purpose: "weekly groceries",
         only: ["get-api-products-card", "post-checkout-cart-add"],
       });
-      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      const q = (await proposalQuestion(c, id)) as AskedQuestion;
       Assert.stringContains(
         textOf(q),
         "1 change, asked each time (POST /checkout/cart/add)",
@@ -945,10 +935,10 @@ addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks()
       });
       await waitUntil(() => AgentGate.waiting.length > 0, "the basket write asks");
       Assert.stringContains(
-        textOf(/** @type {AskedQuestion} */ (AgentGate.waiting[0])),
+        textOf(AgentGate.waiting[0] as AskedQuestion),
         "POST https://example.com/checkout/cart/add  product 3, qty 2",
       );
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       Assert.equal((await c.response(add)).result?.status, 200, "and is sent after the yes");
       const sent = (await shopLog()).slice(before);
       Assert.deepEqual(
@@ -1010,7 +1000,7 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         purpose: "weekly groceries",
         only: ["graphql-AddToList", "graphql-Category", "graphql-SearchProducts"],
       });
-      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      const q = (await proposalQuestion(c, id)) as AskedQuestion;
       Assert.stringContains(
         textOf(q),
         "1 change, asked each time (POST /graphql AddToList)",
@@ -1042,10 +1032,10 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
       });
       await waitUntil(() => AgentGate.waiting.length > 0, "the mutation asks");
       Assert.stringContains(
-        textOf(/** @type {AskedQuestion} */ (AgentGate.waiting[0])),
+        textOf(AgentGate.waiting[0] as AskedQuestion),
         "POST https://example.com/graphql  AddToList",
       );
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       Assert.equal((await c.response(add)).result?.status, 200, "and is sent after the yes");
       const sent = (await shopLog()).slice(before);
       Assert.deepEqual(
@@ -1075,12 +1065,12 @@ addShopTask(async function sibling_endpoints_with_list_replies_are_separate_oper
       await signInShop(shopAgentContainer(), "ann");
       const tab = await openShop();
       await startShopRecording(tab);
-      for (const [name, ids] of /** @type {const} */ ([
+      for (const [name, ids] of [
         ["prices", [1, 2]],
         ["stock", [1]],
         ["tags", [3]],
         ["prices", [4]],
-      ])) {
+      ] as const) {
         Assert.equal((await shopCall(tab, "productSibling", [name, ...ids])).status, 200, name);
       }
       await waitUntil(() => ApiRecorder.status()?.count === 3, "three operations seen");
@@ -1100,7 +1090,7 @@ addShopTask(async function sibling_endpoints_with_list_replies_are_separate_oper
       await grant(c);
       const only = ["get-api-products-prices", "get-api-products-stock"];
       const id = c.request("agent-api-propose", { name: "shop", purpose: "prices", only });
-      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      const q = (await proposalQuestion(c, id)) as AskedQuestion;
       AgentGate.answer(q.id, { kind: "once", choice: "keep" });
       Assert.equal((await c.response(id)).result?.added, "shop", "kept");
       const before = (await shopLog()).length;

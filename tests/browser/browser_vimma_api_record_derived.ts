@@ -79,13 +79,20 @@ registerCleanupFunction(clearDenies);
  * The shop kept with ONLY (or `only`), writes on, and `lines` more of its file, with `config`
  * more of config.toml, for `task`; afterwards every grant, allowance, count and mark is gone, and
  * the shop answers as recorded. `description`: the kept description, the fixture's by default.
- * @param {{ config?: string, lines?: string, only?: string[],
- *   description?: ReturnType<typeof shopDescription> }} options
- * @param {() => Promise<void>} task
  */
 async function withKeptShop(
-  { config = "", lines = "", only = ONLY, description = shopDescription() },
-  task,
+  {
+    config = "",
+    lines = "",
+    only = ONLY,
+    description = shopDescription(),
+  }: {
+    config?: string;
+    lines?: string;
+    only?: string[];
+    description?: ReturnType<typeof shopDescription>;
+  },
+  task: () => Promise<void>,
 ) {
   await withShopRecording(config, async ({ dir }) => {
     await installShop();
@@ -122,12 +129,12 @@ async function withKeptShop(
  * `call` resolves to the reply, with its result or its error.
  */
 async function grantedAgent() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
@@ -136,22 +143,20 @@ async function grantedAgent() {
   Assert.ok(g, "the agent holds a grant");
   return {
     c,
-    conn: /** @type {{ conn: number | string }} */ (g).conn,
-    /** @param {Record<string, unknown>} args */
-    call: (args) => c.response(c.request("agent-api-call", { service: "shop", ...args })),
+    conn: (g as { conn: number | string }).conn,
+    call: (args: Record<string, unknown>) =>
+      c.response(c.request("agent-api-call", { service: "shop", ...args })),
   };
 }
 
 /**
  * A conversation of the built-in agent with its own container, signed in to the shop as `user`
  * and under a grant; `call` resolves to its result or rejects with its error.
- * @param {string} name @param {string} user
  */
-async function conversation(name, user) {
+async function conversation(name: string, user: string) {
   const conn = `builtin:api-record-derived-${name}`;
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: `built-in · ${name}` });
   AgentTabOwners.storedId(conn, uid);
   AgentGate.grantConnection(conn);
@@ -161,11 +166,11 @@ async function conversation(name, user) {
   return {
     conn,
     userContextId,
-    /** @param {Record<string, unknown>} args */
-    call: (args) =>
-      /** @type {Promise<{ status: number, body: string }>} */ (
-        runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args })
-      ),
+    call: (args: Record<string, unknown>) =>
+      runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }) as Promise<{
+        status: number;
+        body: string;
+      }>,
     async close() {
       AgentGate.disconnect(conn);
       forgetAgentConnection(conn);
@@ -175,22 +180,21 @@ async function conversation(name, user) {
   };
 }
 
-/** The waiting question of `conn`, once there is one. @param {number | string} conn */
-async function questionOf(conn) {
+/** The waiting question of `conn`, once there is one. */
+async function questionOf(conn: number | string) {
   await waitUntil(() => AgentGate.waiting.some((q) => q.conn === conn), "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.conn === conn));
+  return AgentGate.waiting.find((q) => q.conn === conn) as AskedQuestion;
 }
 
-/** @param {AskedQuestion} q */
-const textOf = (q) =>
+const textOf = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
     .parts.map((p) => p.text)
     .join("");
 
-/** A write to the basket. @param {number} product */
-const basket = (product) => ({ operation: BASKET, body: { product, quantity: 1 } });
-/** A write to the favourites. @param {number} product */
-const favourite = (product) => ({ operation: FAVOURITE, body: { product } });
+/** A write to the basket. */
+const basket = (product: number) => ({ operation: BASKET, body: { product, quantity: 1 } });
+/** A write to the favourites. */
+const favourite = (product: number) => ({ operation: FAVOURITE, body: { product } });
 
 /** The shop's API requests so far as `METHOD path user header status`, oldest first. */
 async function seen() {
@@ -200,7 +204,7 @@ async function seen() {
 }
 
 /** The shop's anti-forgery cookie in the container `userContextId`, removed alone. */
-function removeCsrfCookie(/** @type {number} */ userContextId) {
+function removeCsrfCookie(userContextId: number) {
   for (const c of Services.cookies.getCookiesFromHost("example.com", { userContextId })) {
     if (c.name === "shop_csrf") {
       Services.cookies.remove(c.host, c.name, c.path, c.originAttributes);
@@ -216,18 +220,18 @@ addShopTask(async function a_recording_describes_where_each_derived_value_comes_
     await signInShop(shopAgentContainer(), "ann");
     const shop = await openShop();
     await startShopRecording(shop);
-    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+    for (const [fn, args] of [
       ["addToBasket", [1, 2]],
       ["addToBasket", [2, 1]],
       ["favourite", [3]],
       ["favourite", [4]],
-    ])) {
+    ] as [string, unknown[]][]) {
       Assert.equal((await shopCall(shop, fn, args)).status, 200, `the page's ${fn} is answered`);
     }
     ApiRecorder.stop();
     const { description } = await untilShopStopped();
-    const derivedOf = (/** @type {string} */ id) =>
-      description.operations.find((/** @type {{ id: string }} */ o) => o.id === id)?.derived;
+    const derivedOf = (id: string) =>
+      description.operations.find((o: { id: string }) => o.id === id)?.derived;
     Assert.deepEqual(derivedOf(BASKET), [
       { header: "X-CSRF-Token", from: { cookie: "shop_csrf" } },
     ]);
@@ -318,11 +322,11 @@ addShopTask(async function a_token_from_a_read_is_fetched_fresh_in_each_callers_
       Assert.ok(ApiHost.recordedOver("shop", "read", 3), "three reads counted");
       Assert.equal(ApiHost.recordedOver("shop", "read", 4), null, "and no more");
       const rows = AgentGate.log.filter(
-        (/** @type {GateLogRow} */ e) =>
+        (e: GateLogRow) =>
           e.at >= start && e.tool === "vimma_api_call" && e.detail.includes("Vimma's own"),
       );
       Assert.deepEqual(
-        rows.map((/** @type {GateLogRow} */ e) => [e.client, e.detail, e.outcome, e.why]),
+        rows.map((e: GateLogRow) => [e.client, e.detail, e.outcome, e.why]),
         [
           [
             "shop-agent",
@@ -537,7 +541,7 @@ const BOB_CART = "c0ffee00-b0b0-4b0b-8b0b-0000000b0b0b";
 /** The fixture's description with the basket's read and its line write, as a recording made it. */
 function cartDescription() {
   const d = shopDescription();
-  const base = /** @type {ShopRecordedOperation} */ (d.operations.find((o) => o.id === BASKET));
+  const base = d.operations.find((o) => o.id === BASKET) as ShopRecordedOperation;
   d.operations.push(
     {
       ...base,
@@ -575,8 +579,8 @@ function cartDescription() {
   return d;
 }
 
-/** A line for the basket, its id, store and form key left to Vimma. @param {number} product */
-const cartLine = (product) => ({ operation: LINES, body: { product, quantity: 1 } });
+/** A line for the basket, its id, store and form key left to Vimma. */
+const cartLine = (product: number) => ({ operation: LINES, body: { product, quantity: 1 } });
 
 /** The shop's API requests so far as `METHOD host path?query user status`, oldest first. */
 async function cartSeen() {
@@ -599,7 +603,7 @@ addShopTask(async function a_recording_derives_the_baskets_id_and_its_cookies() 
     }
     ApiRecorder.stop();
     const { description } = await untilShopStopped();
-    const lines = description.operations.find((/** @type {{ id: string }} */ o) => o.id === LINES);
+    const lines = description.operations.find((o: { id: string }) => o.id === LINES);
     Assert.equal(lines?.path, "/api/carts/{p1}/lines");
     Assert.deepEqual(lines?.derivedParams, [
       { in: "path", name: "p1", from: { operation: CART, field: "cartId" } },
@@ -673,13 +677,13 @@ addShopTask(async function under_a_grant_the_parameters_are_fetched_before_the_q
 addShopTask(async function without_a_grant_a_left_out_parameter_is_refused() {
   await withKeptShop({ only: [LINES], description: cartDescription() }, async () => {
     await signInShop(shopAgentContainer(), "ann");
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     try {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const pending = c.response(c.request("agent-api-call", { service: "shop", ...cartLine(1) }));
       await waitUntil(() => AgentGate.waiting.length > 0, "the command's question");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       const r = await pending;
       Assert.equal(r.error?.code, "invalid-args");
       Assert.equal(

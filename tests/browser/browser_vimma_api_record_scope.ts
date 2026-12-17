@@ -45,9 +45,12 @@ const stoppedIds = () => {
 
 /**
  * A tab in the container `userContextId` (0: none) of `win` on `url`, loaded.
- * @param {number} userContextId @param {string} url @param {BrowserWindow} [win]
  */
-async function tabIn(userContextId, url, win = /** @type {BrowserWindow} */ (window)) {
+async function tabIn(
+  userContextId: number,
+  url: string,
+  win: BrowserWindow = window as BrowserWindow,
+) {
   const tab = win.gBrowser.addTab(url, {
     userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -60,9 +63,8 @@ async function tabIn(userContextId, url, win = /** @type {BrowserWindow} */ (win
  * Vimma's own recorded call of `url` in the container `userContextId`, with the site's session
  * (services/api-net.mts, docs/specs/recorded-apis.md behaviour 24); its session-only denies of
  * the local network are taken off afterwards.
- * @param {string} url @param {number} userContextId
  */
-async function recordedCall(url, userContextId) {
+async function recordedCall(url: string, userContextId: number) {
   const r = await ApiNet.send({
     url,
     method: "GET",
@@ -88,9 +90,8 @@ async function recordedCall(url, userContextId) {
  * Sends a GET for `url` from the parent process in the container `userContextId` as a fetch
  * with a system loading principal and the site's origin as the triggering principal, as a
  * channel of Vimma's own could, and waits for its end.
- * @param {string} url @param {number} userContextId
  */
-function parentRequest(url, userContextId) {
+function parentRequest(url: string, userContextId: number) {
   const uri = Services.io.newURI(url);
   const channel = RecordNetUtil.newChannel({
     uri,
@@ -138,9 +139,7 @@ addShopTask(async function what_a_recording_does_not_observe() {
     await parentRequest(shopApi("/api/session"), agent);
     Assert.equal(await recordedCall(shopApi("/api/basket"), agent), "reply", "a recorded call");
     // A private window's tab on the site.
-    const priv = /** @type {BrowserWindow} */ (
-      await BrowserTestUtils.openNewBrowserWindow({ private: true })
-    );
+    const priv = (await BrowserTestUtils.openNewBrowserWindow({ private: true })) as BrowserWindow;
     const privTab = await tabIn(0, SHOP_PAGE, priv);
     Assert.equal((await shopCall(privTab, "search", ["oat"])).status, 200, "the search answered");
     await BrowserTestUtils.closeWindow(priv);
@@ -173,7 +172,7 @@ addShopTask(async function a_frame_of_another_site_and_a_large_upload_are_not_ob
       content.document.body.append(frame);
       return loaded;
     });
-    const frame = /** @type {BrowsingContext} */ (shop.linkedBrowser.browsingContext?.children[0]);
+    const frame = shop.linkedBrowser.browsingContext?.children[0] as BrowsingContext;
     await SpecialPowers.spawn(frame, [], async () => {
       try {
         await content.wrappedJSObject.session();
@@ -236,9 +235,8 @@ addShopTask(async function a_request_a_service_worker_passes_on_is_kept_once() {
 
 /**
  * A conversation's own container (M80), deleted after the task.
- * @returns {number}
  */
-function conversationContainer() {
+function conversationContainer(): number {
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
   const id = WorkspaceStore.createConversationContainer(uid);
   registerCleanupFunction(() => WorkspaceStore.deleteConversationContainer(uid));

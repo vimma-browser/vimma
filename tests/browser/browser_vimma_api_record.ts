@@ -52,9 +52,8 @@ const STARTED =
 
 /**
  * A tab of the agent workspace on `url`, loaded or failed to load, closed after the task.
- * @param {string} url
  */
-async function agentTabOn(url) {
+async function agentTabOn(url: string) {
   const tab = gBrowser.addTab(url, {
     userContextId: shopAgentContainer(),
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -71,14 +70,12 @@ async function agentTabOn(url) {
 
 /**
  * Why `:api record <name>` is refused in `win`, or "".
- * @param {BrowserWindow} win @param {string | null} [name]
  */
-const refusalIn = (win, name = /** @type {string | null} */ ("shop")) => {
+const refusalIn = (win: BrowserWindow, name: string | null = "shop") => {
   const r = ApiRecorder.check(win, name);
   return "error" in r ? r.error : "";
 };
-const refusal = (name = /** @type {string | null} */ ("shop")) =>
-  refusalIn(/** @type {BrowserWindow} */ (window), name);
+const refusal = (name: string | null = "shop") => refusalIn(window as BrowserWindow, name);
 
 // Behaviours 1 and 32: each refusal says why, before any question, and nothing is recorded.
 addShopTask(async function each_refusal_says_why_before_any_question() {
@@ -133,7 +130,7 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
     );
     await ConfigHost.reload();
     Assert.ok(
-      ApiHost.rows.some((/** @type {{ fileName: string }} */ r) => r.fileName === "shop.toml"),
+      ApiHost.rows.some((r: { fileName: string }) => r.fileName === "shop.toml"),
       "apis/shop.toml is read",
     );
     Assert.equal(
@@ -172,7 +169,7 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
 
     const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
     Assert.equal(
-      refusalIn(/** @type {BrowserWindow} */ (priv)),
+      refusalIn(priv as BrowserWindow),
       "a private window has no agent workspace to record",
       "a private window",
     );
@@ -344,11 +341,14 @@ addShopTask(async function no_name_records_under_the_sites_name() {
 
 /**
  * Starts a recording on a fresh shop tab, runs `stopIt`, and checks the stop's reason and notice.
- * @param {ShopStopReason} reason @param {string} words
- * @param {(tab: MozTabbrowserTab) => Promise<void>} stopIt
- * @param {() => void} back  shows the user's workspace, behind which openShop hides its tab
+ * @param back shows the user's workspace, behind which openShop hides its tab
  */
-async function stopsWith(reason, words, stopIt, back) {
+async function stopsWith(
+  reason: ShopStopReason,
+  words: string,
+  stopIt: (tab: MozTabbrowserTab) => Promise<void>,
+  back: () => void,
+) {
   back();
   const shop = await openShop();
   await startShopRecording(shop);
@@ -386,7 +386,7 @@ addShopTask(async function each_stop_names_its_reason() {
           userContextId: shopAgentContainer(),
           triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
         });
-        const agent = /** @type {{ id: string }} */ (WorkspaceStore.agent);
+        const agent = WorkspaceStore.agent as { id: string };
         await WorkspaceStore.closeWorkspace(agent.id, { confirmed: true });
       },
       back,
@@ -413,7 +413,7 @@ addShopTask(async function the_caps_stop_a_recording() {
     const shop = await openShop();
     await startShopRecording(shop);
     Assert.deepEqual(ApiRecorder.caps, { minutes: 30, requests: 1000 }, "the defaults");
-    const r = /** @type {NonNullable<typeof ApiRecorder.running>} */ (ApiRecorder.running);
+    const r = ApiRecorder.running as NonNullable<typeof ApiRecorder.running>;
     Assert.equal(r.endsAt - r.startedAt, 30 * 60_000, "it ends after 30 minutes");
     ApiRecorder.stop();
   });

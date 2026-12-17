@@ -26,10 +26,8 @@ Services.scriptloader.loadSubScript(
 const SHOP_PAGE = `${PROBE_ORIGIN}/shop/basket`;
 const BODY = JSON.stringify({ item: 7, quantity: 1 });
 
-/** @type {number} */
-let agent;
-/** @type {number} */
-let other;
+let agent: number;
+let other: number;
 
 add_setup(async function () {
   agent = agentContainer();
@@ -50,9 +48,8 @@ const token = () => probeCookies(agent).rs_csrf;
 
 /**
  * A POST to the guarded endpoint, and what the endpoint and the echo saw of it.
- * @param {Partial<ParentRequest>} options
  */
-async function write(options) {
+async function write(options: Partial<ParentRequest>) {
   const request = {
     method: "POST",
     body: BODY,

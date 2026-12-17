@@ -5,7 +5,7 @@
 // Spec: docs/specs/recorded-apis.md, behaviours 13 and 14, decision 67 and Delivery. The
 // recorder's seen lists: a stopped recording's shapes stay in the parent's memory until a keep,
 // `:api remove` or a new recording of the name, and of the profile folder and the folder of
-// config.toml only the list's own waiting file holds them (browser_vimma_api_record_waiting.js).
+// config.toml only the list's own waiting file holds them (browser_vimma_api_record_waiting.ts).
 // No pref turns the feature on or off: a recording needs MCP on and nothing else. The list here
 // is seeded as a recording of the fixture shop leaves it (head_vimma_api_record.js).
 
@@ -31,8 +31,8 @@ const { readDescription } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/recorded-description.mjs",
 );
 
-/** Turns MCP on or off, the one switch a recording needs. @param {boolean} mcp */
-async function setMcp(mcp) {
+/** Turns MCP on or off, the one switch a recording needs. */
+async function setMcp(mcp: boolean) {
   await SpecialPowers.pushPrefEnv({ set: [[MCP_ENABLED_PREF, mcp]] });
   await VimmaControl.settled();
 }
@@ -96,9 +96,8 @@ addShopTask(async function a_seeded_seen_list_is_listed_and_forgotten() {
     !("error" in readDescription(JSON.stringify(shopDescription()))),
     "the shop's list reads",
   );
-  /** @type {string[]} */
-  const told = [];
-  const remove = ApiRecorder.onChanged((/** @type {string} */ name) => told.push(name));
+  const told: string[] = [];
+  const remove = ApiRecorder.onChanged((name: string) => told.push(name));
   const before = Date.now();
   seedShopSeen("shop");
   Assert.deepEqual(ApiRecorder.seenNames, ["shop"], "listed by name");
@@ -157,15 +156,11 @@ addShopTask(async function a_seen_list_stays_in_view_with_mcp_off() {
 
 /**
  * Every file under `dir` whose bytes hold `marker`, by path; files over 64 MB are skipped.
- * @param {string} dir @param {string} marker
- * @returns {Promise<string[]>}
  */
-async function filesHolding(dir, marker) {
-  /** @type {string[]} */
-  const found = [];
+async function filesHolding(dir: string, marker: string): Promise<string[]> {
+  const found: string[] = [];
   const decoder = new TextDecoder("latin1");
-  /** @param {string} path */
-  const walk = async (path) => {
+  const walk = async (path: string) => {
     let info;
     try {
       info = await IOUtils.stat(path);

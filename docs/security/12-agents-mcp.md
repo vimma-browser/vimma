@@ -1882,13 +1882,13 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`property: a phrase of the list, with any text around it apart by a space, matches`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a payment checkpoint names the button, site and stated amount`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a payment checkpoint names the writes a standing allowance ran on its site`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`the_pay_question_counts_the_writes_run_under_m_on_its_site`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`a_write_while_the_pay_question_waits_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`a_covered_write_waiting_at_the_pace_is_held_by_a_pay_question`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`the_count_outlasts_the_grant_and_a_new_one`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`a_conversation_counts_the_writes_of_its_task`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`a_covered_write_not_sent_is_not_counted`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`the_count_is_kept_when_the_session_reconnects`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`the_pay_question_counts_the_writes_run_under_m_on_its_site`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`a_write_while_the_pay_question_waits_asks`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`a_covered_write_waiting_at_the_pace_is_held_by_a_pay_question`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`the_count_outlasts_the_grant_and_a_new_one`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`a_conversation_counts_the_writes_of_its_task`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`a_covered_write_not_sent_is_not_counted`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`the_count_is_kept_when_the_session_reconnects`](../../tests/browser/browser_vimma_api_record_allowance.ts),
   [`a checkpoint offers y and n only, and x is a plain no`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a checkpoint asks under a grant, its yes leaves the grant as it was`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`property: no answer to a checkpoint makes, lengthens or ends a grant`](../../packages/vimma-core/test/agent-gate.test.ts)
@@ -2260,7 +2260,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`names each service whose sites hold the page's host, once per connection`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a page result names the API set up for its site, under its header`](../../packages/vimma-core/test/agent-results.test.ts),
   [`the API tools are listed only while a service is in force`](../../packages/vimma-core/test/agent-tools.test.ts),
-  [`no_api_tool_without_a_seen_list_or_a_service`](../../tests/browser/browser_vimma_api_record_chat.js),
+  [`no_api_tool_without_a_seen_list_or_a_service`](../../tests/browser/browser_vimma_api_record_chat.ts),
   [`bad_api_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`bad_api_call_and_proposal_arguments_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a_page_result_names_the_api_set_up_for_its_site`](../../tools/vimma-ctl/src/mcp/render.rs),
@@ -3337,36 +3337,36 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`the sign-in question's two notices, and the notice when no question can be asked`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a container without a cookie for the site: the conversation's or the agent workspace's`](../../packages/vimma-core/test/api-agent.test.ts),
   the call:
-  [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`cookies_gone_while_the_question_waited_send_nothing`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`a_derived_values_source_field_reaches_no_agent`](../../tests/browser/browser_vimma_api_record_call.js),
+  [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`a_container_without_a_cookie_sends_nothing`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`cookies_gone_while_the_question_waited_send_nothing`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`a_derived_values_source_field_reaches_no_agent`](../../tests/browser/browser_vimma_api_record_call.ts),
   the channel:
-  [`a_session_request_carries_its_containers_cookies_as_the_sites_own`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`each_container_sends_only_its_own_cookies`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`a_guarded_write_passes_from_either_container`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`the_deny_is_held_in_the_calls_container_and_in_no_other`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`without_session_the_request_is_anonymous`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`a_session_request_without_a_container_or_off_https_sends_nothing`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`no_http_authentication_goes_with_a_session_request`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`the_lookup_reads_the_dns_entry_the_connection_reads`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`the_deny_alone_refuses_a_call_to_another_host_of_the_site`](../../tests/browser/browser_vimma_api_record_net.js),
-  [`a_loopback_peer_is_refused_before_a_byte_is_written`](../../tests/browser/browser_vimma_api_record_net.js),
+  [`a_session_request_carries_its_containers_cookies_as_the_sites_own`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`each_container_sends_only_its_own_cookies`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`a_guarded_write_passes_from_either_container`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`the_deny_is_held_in_the_calls_container_and_in_no_other`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`without_session_the_request_is_anonymous`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`a_session_request_without_a_container_or_off_https_sends_nothing`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`no_http_authentication_goes_with_a_session_request`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`a_session_request_follows_no_redirect`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`the_lookup_reads_the_dns_entry_the_connection_reads`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`the_deny_alone_refuses_a_call_to_another_host_of_the_site`](../../tests/browser/browser_vimma_api_record_net.ts),
+  [`a_loopback_peer_is_refused_before_a_byte_is_written`](../../tests/browser/browser_vimma_api_record_net.ts),
   the exception:
-  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`no_question_when_a_yes_would_change_nothing`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`one_question_for_two_calls_and_a_change_while_it_waits`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`api_set_shared_sign_in_with_its_notices`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`no_question_when_a_yes_would_change_nothing`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`one_question_for_two_calls_and_a_change_while_it_waits`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`api_set_shared_sign_in_with_its_notices`](../../tests/browser/browser_vimma_api_record_signin.ts),
   [`each task a conversation starts has a number of its own`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`set <name> shared_sign_in on and off`](../../packages/vimma-core/test/api-services.test.ts),
   [`the_instructions_say_never_to_ask_for_the_agent_workspaces_sign_in`](../../tools/vimma-ctl/src/mcp/instructions.rs).
   A write and a batch raise the question before their own (M89):
-  [`a_write_raises_the_question_before_its_own`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`a_batch_raises_the_question_once_and_a_no_sends_none_of_it`](../../tests/browser/browser_vimma_api_record_signin.js).
+  [`a_write_raises_the_question_before_its_own`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`a_batch_raises_the_question_once_and_a_no_sends_none_of_it`](../../tests/browser/browser_vimma_api_record_signin.ts).
   Beside its container's cookies, a recorded call carries the values its service kept
   (RA15 and RA16 of [23-recorded-apis.md](23-recorded-apis.md)): a script-set header's
   constant value, a parameter's default where the agent left the parameter out, and its
@@ -3378,11 +3378,11 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`goes with a call of an operation whose shape names it, in any case, and no other`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`fills a query parameter the agent left out, as its text`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`goes only to the operation's own host on the site, never to another`](../../packages/vimma-core/test/recorded-send.test.ts),
-  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.ts).
   The fetched parameter is built, its value read from the jar of the call's container or by
   Vimma's own read in it:
-  [`under_a_grant_the_parameters_are_fetched_before_the_question`](../../tests/browser/browser_vimma_api_record_derived.js),
-  [`without_a_grant_a_left_out_parameter_is_refused`](../../tests/browser/browser_vimma_api_record_derived.js).
+  [`under_a_grant_the_parameters_are_fetched_before_the_question`](../../tests/browser/browser_vimma_api_record_derived.ts),
+  [`without_a_grant_a_left_out_parameter_is_refused`](../../tests/browser/browser_vimma_api_record_derived.ts).
   **⚠ gap** ([#1716](https://github.com/vimma-browser/vimma/issues/1716)): the kept
   `Content-Type` is not built. Until it is, a JSON body goes under the content type RA9 gives
   it.
@@ -3409,9 +3409,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a read's question without a grant says whose sign-in the call uses`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a question names this conversation's or the agent workspace's sign-in by the call's container`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`an old description's first call says its age and the remedy (behaviour 31)`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`without_a_grant_the_question_names_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.js)
+  [`an_mcp_agents_read_carries_the_agent_workspaces_session`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`without_a_grant_the_question_names_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`each_caller_reads_with_its_own_containers_session`](../../tests/browser/browser_vimma_api_record_call.ts)
 - M89. A write of a recorded service **must** ask, showing the request as M72 does and naming
   whose sign-in it uses (that of the call's container, M87 and M88;
   [recorded-apis](../specs/recorded-apis.md) behaviours 24 and 25), unless a standing
@@ -3425,9 +3425,9 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   Such a write offers no `m`, and no allowance covers it, so each one asks (decision 48).
   [`a list body's write shows each field of every element, numbered (decision 53)`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a list body offers no m and fits no allowance: each such write asks (decision 48)`](../../packages/vimma-core/test/api-allowance.test.ts),
-  [`a_write_too_wide_to_show_is_refused_before_the_sign_in_question`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a_write_too_wide_to_show_is_refused_before_the_sign_in_question`](../../tests/browser/browser_vimma_api_record_signin.ts),
   [`every name that is the same as another once cut is shown whole, three or more too`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.js).
+  [`a_list_body_is_callable_and_asks_every_time`](../../tests/browser/browser_vimma_api_record_bodies.ts).
   A batch of writes asks once for the
   batch, as M85 does, with `y` and `n` only. `write` is `true` **only** by the user's act:
   `k` on a proposal whose question lists a write by its method and path under `changes, asked
@@ -3502,7 +3502,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
     [`a body whose field path mixes numbers or yes/no values with other kinds offers no m`](../../packages/vimma-core/test/api-allowance.test.ts),
     [`a covered write keeps the kind of each value of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
     [`a covered write keeps the booleans and small numbers of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
-    [`a_quantity_far_above_the_one_asked_asks`](../../tests/browser/browser_vimma_api_record_allowance.js)
+    [`a_quantity_far_above_the_one_asked_asks`](../../tests/browser/browser_vimma_api_record_allowance.ts)
     A covered write's own question **must** still
     offer `m`, read from its own path arguments and field names.
   - **The caller.** An allowance belongs to the connection that was asked, under its grant,
@@ -3548,20 +3548,20 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   a try, when the question that listed them has gone; `:api set <name> write off` turns
   them off. Mitigations: those of M86, the sign-in named in the question, RA7 with RA9's check of
   path arguments, RA10's cap, and the first write of each operation asked in each grant.
-  [`a_write_asks_without_a_grant_with_y_and_n_only`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`under_a_grant_each_write_asks_naming_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`a_batch_asks_once_and_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`write_off_refuses_a_write_before_anything_is_asked`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`a_tried_service_refuses_a_write_and_a_batch`](../../tests/browser/browser_vimma_api_record_call.js),
-  [`m_sends_the_write_and_the_next_writes_run_unasked`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`another_operation_shape_or_caller_asks`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`a_covered_write_that_fails_ends_the_allowance`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`a_stale_mark_made_by_another_caller_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`a_covered_write_waiting_for_its_turn_is_not_sent_once_it_ended`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`a_write_asks_without_a_grant_with_y_and_n_only`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`under_a_grant_each_write_asks_naming_the_sign_in_and_the_age`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`a_batch_asks_once_and_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`write_off_refuses_a_write_before_anything_is_asked`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`a_tried_service_refuses_a_write_and_a_batch`](../../tests/browser/browser_vimma_api_record_call.ts),
+  [`m_sends_the_write_and_the_next_writes_run_unasked`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`another_operation_shape_or_caller_asks`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`a_covered_write_that_fails_ends_the_allowance`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`a_stale_mark_made_by_another_caller_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`a_covered_write_waiting_for_its_turn_is_not_sent_once_it_ended`](../../tests/browser/browser_vimma_api_record_allowance.ts),
   [`a taken write is still held only while its allowance, grant and connection are`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`where_m_is_offered_and_a_change_of_the_file_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.js),
-  [`write_on_names_m_and_is_refused_for_a_proposed_file`](../../tests/browser/browser_vimma_api_record_allowance.js),
+  [`over_the_days_cap_a_covered_write_is_busy_and_the_allowance_stays`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`where_m_is_offered_and_a_change_of_the_file_ends_it`](../../tests/browser/browser_vimma_api_record_allowance.ts),
+  [`write_on_names_m_and_is_refused_for_a_proposed_file`](../../tests/browser/browser_vimma_api_record_allowance.ts),
   [`a status of 400 or above, another class, a reply that is not JSON or lacks a field`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a GraphQL reply whose top level holds errors, at status 200 too`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`its question names the call's sign-in and an old description's age`](../../packages/vimma-core/test/api-batch.test.ts),
@@ -3586,8 +3586,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`the notice after m names the sign-in`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`the log row of an m answer says 50 for a recorded write and 10 for a published one`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`write defaults to false and may be turned on; write_allowance defaults to true and false is kept`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
-  [`an_allowance_fetches_each_token_and_ends_when_it_cannot`](../../tests/browser/browser_vimma_api_record_derived.js).
+  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.ts),
+  [`an_allowance_fetches_each_token_and_ends_when_it_cannot`](../../tests/browser/browser_vimma_api_record_derived.ts).
   The question of a proposal of a recording gains one key, `r`, which keeps the
   proposed searches that are sent by `POST` as reads; Vimma picks them, the agent's proposal
   carries no label, and no agent command, agent key or page reaches the key (RA19). A
@@ -3599,7 +3599,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   ([recorded-apis](../specs/recorded-apis.md) behaviours 67, 68 and 70, decisions 45, 46
   and 48).
   `r` on a proposal labels a search sent by `POST` a read, and a basket write still asks:
-  [`r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_write_still_asks`](../../tests/browser/browser_vimma_api_record_keep.js).
+  [`r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_write_still_asks`](../../tests/browser/browser_vimma_api_record_keep.ts).
 
 - M90. Operation ids, field names, path templates and GraphQL names of a recording come from
   the site and are untrusted content: in tool results they are inside the untrusted-content
@@ -3628,7 +3628,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`a seen list lists every operation, approved: false, with no mark on a line`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a kept service lists every seen operation; those outside only end in not approved`](../../packages/vimma-core/test/api-agent.test.ts),
   [`an id a page made is escaped in the view`](../../packages/vimma-core/test/api-list.test.ts),
-  [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.js)
+  [`find_lists_the_seen_list_and_its_operations_not_approved`](../../tests/browser/browser_vimma_api_record_propose.ts)
   The names and values a recording kept (RA15, RA16) and the host names of what it did not
   cover (RA20) come from the site too: in a question and in `:api` each is cut and escaped
   as an id is, a host's name is inside the untrusted-content delimiters in a tool result,
@@ -3650,7 +3650,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`the signature marks a parameter with a default, and names no value and no header`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`the agent's address names a filled parameter without its value`](../../packages/vimma-core/test/recorded-send.test.ts),
   [`a call's result header holds none, for a reply, a redirect and a withheld body`](../../packages/vimma-core/test/recorded-send.test.ts),
-  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.ts).
 - M94. `agent-api-record` (`vimma_api_record`, [recorded-apis](../specs/recorded-apis.md)
   behaviours 46 to 55, decisions 29 to 36; RA14 of [23-recorded-apis.md](23-recorded-apis.md))
   asks the user to record a site's requests in the agents' tabs (every agent container, as
@@ -3692,11 +3692,11 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`it is :api record's two sentences with who asks in front, y and n only`](../../packages/vimma-core/test/record-ask.test.ts),
   [`y and n answer it; a count, a, m and x do not`](../../packages/vimma-core/test/record-ask.test.ts),
   [`the tool asks through the gate as vimma_api_record, and a stop is not always asked`](../../packages/vimma-core/test/record-ask.test.ts),
-  [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.js),
-  [`the_refusals_come_before_the_question`](../../tests/browser/browser_vimma_api_record_agent.js),
-  [`a_no_holds_for_the_site_and_starts_are_counted`](../../tests/browser/browser_vimma_api_record_agent.js),
-  [`how_an_agents_recording_ends`](../../tests/browser/browser_vimma_api_record_agent.js),
-  [`a_conversations_recording_ends_with_its_task`](../../tests/browser/browser_vimma_api_record_agent.js).
+  [`an_agents_start_asks_records_its_tabs_and_its_stop_asks_nothing`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`the_refusals_come_before_the_question`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`a_no_holds_for_the_site_and_starts_are_counted`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`how_an_agents_recording_ends`](../../tests/browser/browser_vimma_api_record_agent.ts),
+  [`a_conversations_recording_ends_with_its_task`](../../tests/browser/browser_vimma_api_record_agent.ts).
   That a conversation of the built-in agent with a model is offered the tool while a start
   could pass, with Enter and `ctrl+Enter` alike, and the API tools from the request after its
   own recording started and while that recording's seen list waits, never because of the
@@ -3711,11 +3711,11 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`a tool added during a task is offered from the next request and checked from then`](../../packages/vimma-core/test/agent-loop.test.ts),
   [`a tool added by an earlier call of the same turn is refused in that turn`](../../packages/vimma-core/test/agent-loop.test.ts),
   [`a tool taken away during a task is refused from then`](../../packages/vimma-core/test/agent-loop.test.ts),
-  [`a_conversation_records_finds_and_its_task_end_stops_it`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
-  [`the_users_stop_of_the_task_ends_its_recording_at_once`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
-  [`a_no_holds_for_the_task_and_deletion_ends_the_recording`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
-  [`a_start_the_login_wait_withholds_records_nothing`](../../tests/browser/browser_vimma_api_record_agent_chat.js),
-  [`the_tool_is_offered_while_a_start_could_pass`](../../tests/browser/browser_vimma_api_record_agent_chat.js).
+  [`a_conversation_records_finds_and_its_task_end_stops_it`](../../tests/browser/browser_vimma_api_record_agent_chat.ts),
+  [`the_users_stop_of_the_task_ends_its_recording_at_once`](../../tests/browser/browser_vimma_api_record_agent_chat.ts),
+  [`a_no_holds_for_the_task_and_deletion_ends_the_recording`](../../tests/browser/browser_vimma_api_record_agent_chat.ts),
+  [`a_start_the_login_wait_withholds_records_nothing`](../../tests/browser/browser_vimma_api_record_agent_chat.ts),
+  [`the_tool_is_offered_while_a_start_could_pass`](../../tests/browser/browser_vimma_api_record_agent_chat.ts).
 - M91. `login.fill`, `addons.commands`, `addons.run`, `:login` and `:addoncommands` are
   **never** an agent's (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 14): none
   is in `AGENT_KEY_ACTIONS`, so `vimma_keys` refuses them before anything is asked (M16, which

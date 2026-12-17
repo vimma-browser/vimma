@@ -85,9 +85,11 @@ registerCleanupFunction(clearDenies);
  * The shop kept with its reads, the agent workspace signed in, for `task` with an MCP agent
  * under a grant and the folder of the service files, with `extra` lines at the end of its file;
  * afterwards every grant, count and mark is gone.
- * @param {(c: Client, folder: string) => Promise<void>} task @param {string} [extra]
  */
-async function withStaleShop(task, extra = "") {
+async function withStaleShop(
+  task: (c: Client, folder: string) => Promise<void>,
+  extra: string = "",
+) {
   await withShopRecording("", async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -107,13 +109,13 @@ async function withStaleShop(task, extra = "") {
     );
     await ConfigHost.reload();
     await signInShop(shopAgentContainer(), "ann");
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     try {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const id = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
@@ -131,18 +133,16 @@ async function withStaleShop(task, extra = "") {
 
 /**
  * A read of the shop by `c`.
- * @param {Client} c @param {string} operation @param {Record<string, unknown>} [args]
  */
-const read = (c, operation, args = {}) =>
+const read = (c: Client, operation: string, args: Record<string, unknown> = {}) =>
   c.call("agent-api-call", { service: "shop", operation, args });
-const productRead = (/** @type {Client} */ c) => read(c, PRODUCT, { p1: "1" });
+const productRead = (c: Client) => read(c, PRODUCT, { p1: "1" });
 /**
  * A read of the shop by `c` with agent-apis' loop breakers (five failures in a row, the same
  * read four times in a minute) reset first, so that the stale count, which they leave as it is,
  * is what a test of it sees.
- * @param {Client} c @param {string} operation @param {Record<string, unknown>} [args]
  */
-const again = (c, operation, args = {}) => {
+const again = (c: Client, operation: string, args: Record<string, unknown> = {}) => {
   ApiHost.rates.clear();
   return read(c, operation, args);
 };
@@ -190,8 +190,7 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     Assert.stringContains(await shopRow(), "stale (3 operations)");
     // Kept in the profile across restarts: ids only, with the description they were made under.
     const ids = ["get-api-basket", PRODUCT, SEARCH].sort();
-    /** @type {{ shop?: { ids: string[], description: unknown } }} */
-    let kept = {};
+    let kept: { shop?: { ids: string[]; description: unknown } } = {};
     await waitUntil(async () => {
       kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
       return kept.shop?.ids.length === ids.length;
@@ -206,10 +205,9 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
 // is sent, and its notice says it was not called, where and why, never that it called.
 addShopTask(async function the_user_is_told_of_the_mark_and_of_each_refusal() {
   await withStaleShop(async (c) => {
-    /** @type {string[]} what the user was told: each notice, and each call's under the grant */
-    const told = [];
-    /** @param {GateEvent | undefined} e */
-    const onGate = (e) => {
+    /** What the user was told: each notice, and each call's under the grant */
+    const told: string[] = [];
+    const onGate = (e: GateEvent | undefined) => {
       if (e?.kind === "notice") told.push(e.text);
       if (e?.kind === "ran") told.push(ranNotice(e, Infinity, 0));
     };
@@ -241,10 +239,8 @@ addShopTask(async function the_user_is_told_of_the_mark_and_of_each_refusal() {
 // the user is told of the mark once.
 addShopTask(async function two_calls_that_find_the_drift_together_say_it_once() {
   await withStaleShop(async (c) => {
-    /** @type {string[]} */
-    const told = [];
-    /** @param {GateEvent | undefined} e */
-    const onGate = (e) => {
+    const told: string[] = [];
+    const onGate = (e: GateEvent | undefined) => {
       if (e?.kind === "notice") told.push(e.text);
     };
     AgentGate.addListener(onGate);
@@ -273,22 +269,19 @@ addShopTask(async function a_find_marks_a_stale_operation() {
     await setShopDrift("html", { path: "/api/products" });
     Assert.stringContains((await productRead(c)).error?.message ?? "", "no longer matches");
     const found = await c.call("agent-api-find", { service: "shop", query: "products search" });
-    const lines = String(
-      /** @type {{ operations?: string }} */ (found.result ?? {}).operations,
-    ).split("\n");
-    const line = (/** @type {string} */ id) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
+    const lines = String(((found.result ?? {}) as { operations?: string }).operations).split("\n");
+    const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
     const mark = "  stale: use the site's pages until the user records shop again";
     Assert.ok(line(PRODUCT).endsWith(mark), `the stale one is marked: ${line(PRODUCT)}`);
     Assert.ok(line("get-api-search").length > 0, "the fresh one is listed");
     Assert.ok(!line("get-api-search").includes("stale"), "the fresh one is not marked");
     const sig = await c.call("agent-api-find", { service: "shop", operation: PRODUCT });
-    const signature = String(/** @type {{ signature?: string }} */ (sig.result ?? {}).signature);
+    const signature = String(((sig.result ?? {}) as { signature?: string }).signature);
     Assert.stringContains(signature, mark, "its signature too");
     // The list of services counts the stale operations on the service's row.
     const list = await c.call("agent-api-find", {});
-    const rows = /** @type {{ services?: { name: string, stale?: number }[] }} */ (
-      list.result ?? {}
-    ).services;
+    const rows = ((list.result ?? {}) as { services?: { name: string; stale?: number }[] })
+      .services;
     Assert.equal(rows?.find((r) => r.name === "shop")?.stale, 1, "the row counts it");
 
     // After a restart the mark comes from the profile: a find with the service named is the
@@ -299,7 +292,7 @@ addShopTask(async function a_find_marks_a_stale_operation() {
     }, "the mark is written");
     await ApiHost.reloadRecordedForTests();
     const again = await c.call("agent-api-find", { service: "shop", query: "products search" });
-    const after = String(/** @type {{ operations?: string }} */ (again.result ?? {}).operations)
+    const after = String(((again.result ?? {}) as { operations?: string }).operations)
       .split("\n")
       .find((l) => l.startsWith(`${PRODUCT}  `));
     Assert.ok(after?.endsWith(mark), `still marked after a restart: ${after}`);
@@ -362,7 +355,7 @@ addShopTask(async function an_html_error_page_counts_towards_the_three() {
     Assert.stringContains(r.error?.message ?? "", "no longer matches the site", "the third does");
 
     // Another product each time, so that the loop breaker (the same read four times) stays out.
-    const nth = (/** @type {number} */ n) => again(c, PRODUCT, { p1: String(n) });
+    const nth = (n: number) => again(c, PRODUCT, { p1: String(n) });
     await setShopDrift("html-error", { code: 502, path: "/api/products" });
     for (const n of [4, 5]) await nth(n);
     Assert.stringContains(await shopRow(), "stale (1 operation)", "two 502s mark nothing");
@@ -459,8 +452,7 @@ addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
     // A conversation's call made in its own container says so.
     const conn = "builtin:api-record-stale";
     const uid = Services.uuid.generateUUID().toString().slice(1, -1);
-    /** @type {Parameters<typeof builtinHello>[1]} */
-    const state = {};
+    const state: Parameters<typeof builtinHello>[1] = {};
     builtinHello(conn, state, { client: "built-in · stale" });
     AgentTabOwners.storedId(conn, uid);
     AgentGate.grantConnection(conn);
@@ -483,17 +475,16 @@ addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
   });
 });
 
-const SHOP_TOML = (/** @type {string} */ folder) => PathUtils.join(folder, "shop.toml");
-const SHOP_JSON = (/** @type {string} */ folder) => PathUtils.join(folder, "shop.recorded.json");
+const SHOP_TOML = (folder: string) => PathUtils.join(folder, "shop.toml");
+const SHOP_JSON = (folder: string) => PathUtils.join(folder, "shop.recorded.json");
 const REPLACE = "shop was recorded again on example.com: ";
 
 /**
  * Records the shop again as the user does (`:api record shop`, `y`), with the page's own reads
  * of a product, a search and the session, in `tab` or a new shop tab, and hands back the tab;
  * the recording runs.
- * @param {MozTabbrowserTab | null} [tab]
  */
-async function recordShopAgain(tab = null) {
+async function recordShopAgain(tab: MozTabbrowserTab | null = null) {
   const shop = tab ?? (await openShop());
   await showShopTab(shop);
   await runCommandLine("api record shop");
@@ -510,8 +501,8 @@ async function recordShopAgain(tab = null) {
   return shop;
 }
 
-/** The kept shop's `only`, as its file reads now. @param {string} folder */
-async function keptOnly(folder) {
+/** The kept shop's `only`, as its file reads now. */
+async function keptOnly(folder: string) {
   const service = ApiHost.service("shop");
   Assert.ok(service, "the shop is in force");
   Assert.stringContains(await IOUtils.readUTF8(SHOP_TOML(folder)), "only = [");
@@ -571,13 +562,13 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     const replaced = JSON.parse(await IOUtils.readUTF8(SHOP_JSON(folder)));
     const keptIds = shopDescription().operations.map((op) => op.id);
     Assert.deepEqual(
-      replaced.operations.map((/** @type {{ id: string }} */ op) => op.id),
+      replaced.operations.map((op: { id: string }) => op.id),
       keptIds,
       "the description still holds every operation",
     );
     for (const op of seen.description.operations) {
       Assert.deepEqual(
-        replaced.operations.find((/** @type {{ id: string }} */ o) => o.id === op.id)?.seen,
+        replaced.operations.find((o: { id: string }) => o.id === op.id)?.seen,
         op.seen,
         `${op.id} is the new recording's`,
       );

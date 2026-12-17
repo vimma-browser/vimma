@@ -41,9 +41,9 @@ const { questionLine, isRecordAsk } = ChromeUtils.importESModule(
 
 const RUNS = "a recording already runs in Vimma: one runs at a time";
 
-/** An agent connection after its hello. @param {string} [name] */
-async function agentClient(name = "shop-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+/** An agent connection after its hello. */
+async function agentClient(name: string = "shop-agent") {
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -52,30 +52,29 @@ async function agentClient(name = "shop-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a list of its tabs answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a list of its tabs answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-tabs", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/** The question's text. @param {AskedQuestion} q */
-const textOf = (q) =>
+/** The question's text. */
+const textOf = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
     .parts.map((p) => p.text)
     .join("");
 
 /**
  * The id `c` knows `tab` by, from its list of tabs (under a grant).
- * @param {Client} c @param {MozTabbrowserTab} tab
  */
-async function idOf(c, tab) {
+async function idOf(c: Client, tab: MozTabbrowserTab) {
   const url = tab.linkedBrowser.currentURI.spec;
   const r = await c.call("agent-tabs", {});
-  const tabs = /** @type {{ id: string, url: string }[]} */ (r.result?.tabs ?? []);
+  const tabs = (r.result?.tabs ?? []) as { id: string; url: string }[];
   const found = tabs.filter((t) => t.url === url);
   Assert.ok(found.length, `the agent sees ${url}`);
   return found[found.length - 1].id;
@@ -83,19 +82,20 @@ async function idOf(c, tab) {
 
 /**
  * Sends a start of `name` on `tab` and returns its request id.
- * @param {Client} c @param {string} tab @param {string} [name]
  */
-const start = (c, tab, name = "shop") =>
+const start = (c: Client, tab: string, name: string = "shop") =>
   c.request("agent-api-record", { action: "start", name, tab });
 
 /** The waiting start's own question, once there is one. */
 async function startQuestion() {
   await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => isRecordAsk(q)));
+  return AgentGate.waiting.find((q) => isRecordAsk(q)) as AskedQuestion;
 }
 
-/** @param {{ result?: Record<string, unknown>, error?: { code: string, message: string } }} r */
-const errorOf = (r) => r.error?.message ?? "";
+const errorOf = (r: {
+  result?: Record<string, unknown>;
+  error?: { code: string; message: string };
+}) => r.error?.message ?? "";
 
 // Behaviours 46, 48, 50 to 53: the question with who asks, nothing observed before its `y`; the
 // mark and the notice; a second tab observed and the first one's close stopping nothing; the
@@ -175,7 +175,7 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
     Assert.ok(!found.error, `the same connection finds the seen list: ${errorOf(found)}`);
     const again = await c.call("agent-api-record", { action: "stop" });
     Assert.equal(
-      /** @type {{ reason?: string }} */ (again.result)?.reason,
+      (again.result as { reason?: string })?.reason,
       "agent",
       "a second stop says it had stopped already",
     );
@@ -227,20 +227,19 @@ addShopTask(
         );
         Assert.equal((await shopCall(first, "product", [2])).status, 200, "a read after the stop");
         await holdShopReplies("");
-        const stop = /** @type {{ operations?: number, excluded?: number }} */ (
-          (await c.response(stopping)).result
-        );
+        const stop = (await c.response(stopping)).result as {
+          operations?: number;
+          excluded?: number;
+        };
         Assert.equal(stop?.operations, 1, "the search is seen, and nothing sent after it");
         Assert.equal(stop?.excluded, 0, "and none of the searches is left out");
         Assert.strictEqual(ApiRecorder.running, null, "the recording stopped");
-        const second = /** @type {{ operations?: number, reason?: string }} */ (
-          (await c.response(twice)).result
-        );
+        const second = (await c.response(twice)).result as { operations?: number; reason?: string };
         Assert.equal(second?.reason, "agent", "the second stop says it had stopped already");
         Assert.equal(second?.operations, 1, "with the same counts");
         Assert.equal(recordRows(), rowsBefore + 1, "one row in the log for the two stops");
         Assert.deepEqual(
-          /** @type {{ constants: unknown }} */ (ApiRecorder.seen("shop")).constants,
+          (ApiRecorder.seen("shop") as { constants: unknown }).constants,
           { headers: [["X-Shop-Build", "25104"]], defaults: [["storeId", "K204"]], more: 0 },
           "the build header and the store, which each page sent as it loaded, are kept",
         );
@@ -264,9 +263,9 @@ addShopTask(
           async () => (await shopLog()).slice(before).some((e) => e.path === "/api/store/search"),
           "the search waits for its reply",
         );
-        const stop = /** @type {{ operations?: number }} */ (
-          (await d.call("agent-api-record", { action: "stop" })).result
-        );
+        const stop = (await d.call("agent-api-record", { action: "stop" })).result as {
+          operations?: number;
+        };
         Assert.equal(stop?.operations, 0, "the stop went ahead without the reply");
         Assert.strictEqual(ApiRecorder.running, null, "and the recording stopped");
         await holdShopReplies("");
@@ -380,14 +379,12 @@ addShopTask(async function the_refusals_come_before_the_question() {
     );
     const tabs2 = e.request("agent-tabs", {});
     AgentGate.answer((await question()).id, { kind: "once" });
-    const listed = /** @type {{ id: string, url: string }[]} */ (
-      (await e.response(tabs2)).result?.tabs ?? []
-    );
+    const listed = ((await e.response(tabs2)).result?.tabs ?? []) as { id: string; url: string }[];
     const plainId = listed.filter((t) => t.url.startsWith("http:")).pop()?.id;
     const http2 = await e.call("agent-api-record", {
       action: "start",
       name: "shop",
-      tab: /** @type {string} */ (plainId),
+      tab: plainId as string,
     });
     Assert.equal(errorOf(http2), "the page is not https: only https is recorded");
     Assert.equal(AgentGate.waiting.length, 0, "asked nothing, although a recording runs");
@@ -399,22 +396,20 @@ addShopTask(async function the_refusals_come_before_the_question() {
     const d = await agentClient("ungranted");
     const tabs = d.request("agent-tabs", {});
     AgentGate.answer((await question()).id, { kind: "once" });
-    const list = /** @type {{ id: string, url: string }[]} */ (
-      (await d.response(tabs)).result?.tabs
-    );
+    const list = (await d.response(tabs)).result?.tabs as { id: string; url: string }[];
     const shopId = list.filter((t) => t.url === shop.linkedBrowser.currentURI.spec).pop()?.id;
-    const first = start(d, /** @type {string} */ (shopId));
+    const first = start(d, shopId as string);
     const m1 = await question();
     Assert.ok(!isRecordAsk(m1), "the question of any command, not the start's own");
     AgentGate.answer(m1.id, { kind: "once" });
     Assert.equal(errorOf(await d.response(first)), RUNS, "said only after that question");
-    const second = start(d, /** @type {string} */ (shopId));
+    const second = start(d, shopId as string);
     AgentGate.answer((await question()).id, { kind: "deny" });
     Assert.equal((await d.response(second)).error?.reason, "user");
     const third = await d.call("agent-api-record", {
       action: "start",
       name: "shop",
-      tab: /** @type {string} */ (shopId),
+      tab: shopId as string,
     });
     Assert.equal(AgentGate.waiting.length, 0, "after that no, nothing is asked");
     Assert.ok(errorOf(third).startsWith("the user said no to recording example.com"));
@@ -453,8 +448,7 @@ addShopTask(async function a_tab_that_left_the_site_while_asked_records_nothing(
 addShopTask(async function how_an_agents_recording_ends() {
   await installShop();
   await withShopRecording("[mcp]\nrecord_max_minutes = 1\n", async () => {
-    /** @param {string} name */
-    const running = async (name) => {
+    const running = async (name: string) => {
       const c = await agentClient(name);
       await grant(c);
       const tab = await openShop();
@@ -481,7 +475,7 @@ addShopTask(async function how_an_agents_recording_ends() {
     ApiRecorder.stop("command");
     const told = await two.c.call("agent-api-record", { action: "stop" });
     Assert.equal(
-      /** @type {{ reason?: string }} */ (told.result)?.reason,
+      (told.result as { reason?: string })?.reason,
       "command",
       "the user's stop is told to the agent",
     );
@@ -493,7 +487,7 @@ addShopTask(async function how_an_agents_recording_ends() {
     await waitUntil(() => !ApiRecorder.running, "the time cap stops it");
     const capped = await three.c.call("agent-api-record", { action: "stop" });
     Assert.equal(
-      /** @type {{ reason?: string }} */ (capped.result)?.reason,
+      (capped.result as { reason?: string })?.reason,
       "time",
       "a stop after the cap gives the reason",
     );
@@ -508,8 +502,7 @@ addShopTask(async function a_conversations_recording_ends_with_its_task() {
   await withShopRecording("", async () => {
     const conn = "builtin:api-record-agent";
     const uid = Services.uuid.generateUUID().toString().slice(1, -1);
-    /** @type {Parameters<typeof builtinHello>[1]} */
-    const state = {};
+    const state: Parameters<typeof builtinHello>[1] = {};
     builtinHello(conn, state, { client: "built-in · groceries" });
     AgentTabOwners.storedId(conn, uid);
     AgentGate.grantConnection(conn);
@@ -518,8 +511,8 @@ addShopTask(async function a_conversations_recording_ends_with_its_task() {
     try {
       const tab = await openShop({ userContextId });
       AgentTabOwners.give(tab, conn);
-      const tabs = /** @type {{ tabs: { id: string }[] }} */ (
-        await runAgentCommand(conn, state, "agent-tabs", {})
+      const tabs = (
+        (await runAgentCommand(conn, state, "agent-tabs", {})) as { tabs: { id: string }[] }
       ).tabs;
       const asked = runAgentCommand(conn, state, "agent-api-record", {
         action: "start",
@@ -541,9 +534,9 @@ addShopTask(async function a_conversations_recording_ends_with_its_task() {
             "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
         "the task's end stops it",
       );
-      const told = /** @type {{ reason?: string }} */ (
-        await runAgentCommand(conn, state, "agent-api-record", { action: "stop" })
-      );
+      const told = (await runAgentCommand(conn, state, "agent-api-record", { action: "stop" })) as {
+        reason?: string;
+      };
       Assert.equal(told.reason, "task-ended");
     } finally {
       AgentGate.task(conn, false);

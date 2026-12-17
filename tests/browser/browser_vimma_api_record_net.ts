@@ -41,10 +41,8 @@ const BODY = JSON.stringify({ item: 7, quantity: 1 });
 /** The agent APIs' service fixture, whose `away` case answers 302 to example.org. */
 const SERVICE = getRootDirectory(gTestPath).replace("chrome://mochitests/content", PROBE_ORIGIN);
 
-/** @type {number} */
-let agent;
-/** @type {number} */
-let conversation;
+let agent: number;
+let conversation: number;
 
 /**
  * Every permission an origin of the test holds, in any container, is removed: the denies a
@@ -66,9 +64,8 @@ function clearDenies() {
 
 /**
  * Whether `origin` in the container `userContextId` holds the deny of each LNA permission.
- * @param {string} origin @param {number} userContextId
  */
-function denied(origin, userContextId) {
+function denied(origin: string, userContextId: number) {
   const principal = Services.scriptSecurityManager.createContentPrincipal(
     Services.io.newURI(origin),
     userContextId ? { userContextId } : {},
@@ -82,13 +79,18 @@ function denied(origin, userContextId) {
 
 /**
  * A request on the channel, with `session` when given, and what the fixture echoed of it.
- * @param {object} options
- * @param {number} options.userContextId
- * @param {{ origin: string, referrer: string }} [options.session]
- * @param {string} [options.method]
- * @param {string} [options.url]
  */
-async function echo({ userContextId, session, method = "POST", url = probeUrl("echo") }) {
+async function echo({
+  userContextId,
+  session,
+  method = "POST",
+  url = probeUrl("echo"),
+}: {
+  userContextId: number;
+  session?: { origin: string; referrer: string };
+  method?: string;
+  url?: string;
+}) {
   const r = await ApiNet.send({
     url,
     method,
@@ -102,8 +104,7 @@ async function echo({ userContextId, session, method = "POST", url = probeUrl("e
   Assert.equal(r.kind, "reply", `the ${method} was answered`);
   if (r.kind !== "reply") throw new Error(JSON.stringify(r));
   const sent = JSON.parse(new TextDecoder().decode(r.bytes));
-  /** @type {Record<string, string>} */
-  const cookies = {};
+  const cookies: Record<string, string> = {};
   for (const pair of String(sent.cookie ?? "").split(/;\s*/)) {
     const at = pair.indexOf("=");
     if (at > 0) cookies[pair.slice(0, at)] = pair.slice(at + 1);
@@ -165,10 +166,10 @@ add_task(async function each_container_sends_only_its_own_cookies() {
 add_task(async function a_guarded_write_passes_from_either_container() {
   // The fixture's guard checks the site's Origin, a Referer of the site and an anti-forgery
   // header equal to the container's cookie (phase 0's csrf probe, made here on the channel).
-  for (const [name, userContextId] of /** @type {[string, number][]} */ ([
+  for (const [name, userContextId] of [
     ["the agent workspace's container", agent],
     ["a conversation's container", conversation],
-  ])) {
+  ] as [string, number][]) {
     const r = await ApiNet.send({
       url: probeUrl("csrf"),
       method: "POST",
@@ -222,13 +223,13 @@ add_task(async function without_session_the_request_is_anonymous() {
 
 add_task(async function a_session_request_without_a_container_or_off_https_sends_nothing() {
   let opened = 0;
-  const observe = (/** @type {nsISupports} */ subject) => {
-    const uri = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI;
+  const observe = (subject: nsISupports) => {
+    const uri = (subject.QueryInterface(Ci.nsIChannel) as nsIChannel).URI;
     if (uri.spec.includes("case=echo")) opened++;
   };
   Services.obs.addObserver(observe, "http-on-opening-request");
   try {
-    for (const [name, request] of /** @type {[string, Record<string, unknown>][]} */ ([
+    for (const [name, request] of [
       // Container 0 is no caller's (M87): it holds the user's own sign-ins.
       ["no container", { userContextId: 0, session: SESSION }],
       // An id that is not a container's whole number would be cut or wrapped by XPCOM into
@@ -259,7 +260,7 @@ add_task(async function a_session_request_without_a_container_or_off_https_sends
         "a referrer of another origin",
         { session: { origin: PROBE_ORIGIN, referrer: "https://example.org/" } },
       ],
-    ])) {
+    ] as [string, Record<string, unknown>][]) {
       const r = await ApiNet.send({
         url: probeUrl("echo"),
         method: "GET",
@@ -280,8 +281,7 @@ add_task(async function no_http_authentication_goes_with_a_session_request() {
   registerCleanupFunction(() =>
     Cc["@mozilla.org/network/http-auth-manager;1"].getService(Ci.nsIHttpAuthManager).clearAll(),
   );
-  /** @returns {Promise<{ status: number, authorization: string }>} */
-  const call = async () => {
+  const call = async (): Promise<{ status: number; authorization: string }> => {
     const r = await ApiNet.send({
       url: probeUrl("basic"),
       method: "GET",
@@ -354,10 +354,9 @@ add_task(async function the_channel_opens_with_no_wait_after_readys_last_step() 
   // wait between ready's last step and the open. A runnable queued at that step must not have
   // run when the channel opens.
   const url = probeUrl("echo");
-  /** @type {{ ran: boolean, ranAtOpen: boolean | null }} */
-  const seen = { ran: false, ranAtOpen: null };
-  const observe = (/** @type {nsISupports} */ subject) => {
-    if (/** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI.spec === url) {
+  const seen: { ran: boolean; ranAtOpen: boolean | null } = { ran: false, ranAtOpen: null };
+  const observe = (subject: nsISupports) => {
+    if ((subject.QueryInterface(Ci.nsIChannel) as nsIChannel).URI.spec === url) {
       seen.ranAtOpen = seen.ran;
     }
   };
@@ -370,7 +369,7 @@ add_task(async function the_channel_opens_with_no_wait_after_readys_last_step() 
       timeoutMs: 10_000,
       userContextId: agent,
       session: SESSION,
-      ready: async (/** @type {() => Promise<boolean>} */ lookAgain) => {
+      ready: async (lookAgain: () => Promise<boolean>) => {
         if (!(await lookAgain())) return false;
         Services.tm.dispatchToMainThread(() => (seen.ran = true));
         return true;
@@ -396,15 +395,14 @@ function listen() {
   const server = Cc["@mozilla.org/network/server-socket;1"].createInstance(Ci.nsIServerSocket);
   server.init(-1, true, -1);
   const seen = { accepted: 0, bytes: 0, closed: 0 };
-  /** @type {nsISocketTransport[]} */
-  const transports = [];
+  const transports: nsISocketTransport[] = [];
   server.asyncListen({
     onSocketAccepted(_server, transport) {
       seen.accepted++;
       transports.push(transport);
-      const input = /** @type {nsIAsyncInputStream} */ (
-        transport.openInputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncInputStream)
-      );
+      const input = transport
+        .openInputStream(0, 0, 0)
+        .QueryInterface(Ci.nsIAsyncInputStream) as nsIAsyncInputStream;
       const reader = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
       reader.setInputStream(input);
       input.asyncWait(
@@ -433,9 +431,8 @@ function listen() {
 
 /**
  * Has the native resolver answer `name` with `address` from now on.
- * @param {string} name @param {string} address
  */
-function answer(name, address) {
+function answer(name: string, address: string) {
   const override = Cc["@mozilla.org/network/native-dns-override;1"].getService(
     Ci.nsINativeDNSResolverOverride,
   );
@@ -446,9 +443,8 @@ function answer(name, address) {
 
 /**
  * Looks `name` up with the origin attributes `attrs`, which fills the DNS cache entry of that key.
- * @param {string} name @param {object} attrs
  */
-function lookUp(name, attrs) {
+function lookUp(name: string, attrs: object) {
   return new Promise((resolve) => {
     Services.dns.asyncResolve(
       name,
@@ -458,9 +454,9 @@ function lookUp(name, attrs) {
       {
         QueryInterface: ChromeUtils.generateQI(["nsIDNSListener"]),
         onLookupComplete(_request, record) {
-          const addresses = /** @type {nsIDNSAddrRecord} */ (
-            /** @type {nsISupports} */ (record).QueryInterface(Ci.nsIDNSAddrRecord)
-          );
+          const addresses = (record as nsISupports).QueryInterface(
+            Ci.nsIDNSAddrRecord,
+          ) as nsIDNSAddrRecord;
           resolve(addresses.getNextAddrAsString());
         },
       },
@@ -528,8 +524,8 @@ add_task(async function the_deny_alone_refuses_a_call_to_another_host_of_the_sit
   Services.dns.clearCache(true);
   const server = listen();
   const origin = `https://${NAME}:${server.port}`;
-  const observe = (/** @type {nsISupports} */ subject) => {
-    const uri = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI;
+  const observe = (subject: nsISupports) => {
+    const uri = (subject.QueryInterface(Ci.nsIChannel) as nsIChannel).URI;
     if (uri.host !== OTHER_HOST) return;
     answer(OTHER_HOST, "127.0.0.1");
     Services.dns.clearCache(true);
@@ -633,7 +629,7 @@ add_task(async function a_name_that_turns_local_during_ready_is_refused_before_t
         timeoutMs: 10_000,
         userContextId: agent,
         session: { origin, referrer: `${origin}/` },
-        ready: async (/** @type {() => Promise<boolean>} */ lookAgain) => {
+        ready: async (lookAgain: () => Promise<boolean>) => {
           readied = true;
           answer(NAME, "127.0.0.1");
           Services.dns.clearCache(true);

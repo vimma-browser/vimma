@@ -7,7 +7,7 @@
 // of the fixture shop leaves it, head_vimma_api_record.js); Vimma refuses an id it did not
 // record before anything is asked, asks one question with t, k and n, and `k` writes the
 // service's two files, mode 0600, with `write = true` when it kept a write. The calls of a kept
-// recorded service are browser_vimma_api_record_call.js's.
+// recorded service are browser_vimma_api_record_call.ts's.
 
 "use strict";
 
@@ -63,10 +63,11 @@ registerCleanupFunction(async () => {
 /**
  * A throwaway config folder with `apis` as files of apis/ when it is not null, MCP on, and the
  * shop's seen list `shop` seeded, for `task`.
- * @param {{ apis?: string | null, seed?: boolean }} options
- * @param {(paths: { folder: string, toml: string, json: string }) => Promise<void>} task
  */
-async function withRecorded({ apis = null, seed = true }, task) {
+async function withRecorded(
+  { apis = null, seed = true }: { apis?: string | null; seed?: boolean },
+  task: (paths: { folder: string; toml: string; json: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-api-record-propose");
   const folder = apisFolder(dir);
   const paths = {
@@ -102,9 +103,9 @@ async function withRecorded({ apis = null, seed = true }, task) {
   }
 }
 
-/** An agent connection after its hello. @param {string} [name] */
-async function agentClient(name = "shop-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+/** An agent connection after its hello. */
+async function agentClient(name: string = "shop-agent") {
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -113,30 +114,31 @@ async function agentClient(name = "shop-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/** @param {AskedQuestion} q */
-const lineOf = (q) => questionLine(q, { grantMinutes: 0 });
-/** @param {AskedQuestion} q */
-const textOf = (q) =>
+const lineOf = (q: AskedQuestion) => questionLine(q, { grantMinutes: 0 });
+const textOf = (q: AskedQuestion) =>
   lineOf(q)
     .parts.map((p) => p.text)
     .join("");
 
 /**
  * Proposes `only` of the shop on `c` and answers its question `choice`; the response.
- * @param {Client} c @param {string[]} only @param {"try" | "keep" | "deny"} choice
- * @param {Record<string, unknown>} [more]
  */
-async function propose(c, only, choice, more = {}) {
+async function propose(
+  c: Client,
+  only: string[],
+  choice: "try" | "keep" | "deny",
+  more: Record<string, unknown> = {},
+) {
   const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only, ...more });
   const q = await proposalQuestion(c, id);
   Assert.ok(q, "the proposal is asked");
@@ -146,26 +148,25 @@ async function propose(c, only, choice, more = {}) {
   return c.response(id);
 }
 
-/** The services `c` lists. @param {Client} c */
-async function listed(c) {
+/** The services `c` lists. */
+async function listed(c: Client) {
   const r = await c.call("agent-api-find", {});
   return r.result && "services" in r.result ? r.result.services : [];
 }
 
 /**
  * A find's operation lines or signature, as the result of a find of a service holds them.
- * @param {{ result?: unknown }} r
  */
-const found = (r) =>
-  /** @type {{ approved?: boolean, operations?: string, signature?: string }} */ (r.result ?? {});
+const found = (r: { result?: unknown }) =>
+  (r.result ?? {}) as { approved?: boolean; operations?: string; signature?: string };
 
-/** A file's text, or null when it does not exist. @param {string} path */
-const fileText = (path) => IOUtils.readUTF8(path).catch(() => null);
-/** A file's mode, as octal text. @param {string} path */
-const modeOf = async (path) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
+/** A file's text, or null when it does not exist. */
+const fileText = (path: string) => IOUtils.readUTF8(path).catch(() => null);
+/** A file's mode, as octal text. */
+const modeOf = async (path: string) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
 
-/** The kept file `k` writes for `only`, reads first. @param {string[]} only @param {boolean} write */
-const keptToml = (only, write) =>
+/** The kept file `k` writes for `only`, reads first. */
+const keptToml = (only: string[], write: boolean) =>
   `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n` +
   `only = [${only.map((id) => `"${id}"`).join(", ")}]\nwrite = ${write}\n`;
 
@@ -295,7 +296,7 @@ add_task(async function k_keeps_both_files_and_turns_the_listed_writes_on() {
     Assert.equal(await modeOf(paths.toml), "600");
     Assert.equal(
       await fileText(paths.json),
-      descriptionText(/** @type {never} */ (ApiRecorder.seen("shop")?.description)),
+      descriptionText(ApiRecorder.seen("shop")?.description as never),
       "the description: every seen operation's shape",
     );
     Assert.equal(await modeOf(paths.json), "600");
@@ -327,7 +328,7 @@ add_task(async function k_keeps_both_files_and_turns_the_listed_writes_on() {
     Assert.ok(lines.some((l) => l.startsWith(`${READ}  `) && !l.endsWith("not approved")));
     Assert.ok(lines.some((l) => l.startsWith(`${WRITE2}  `) && l.endsWith("  not approved")));
     // Behaviour 24: with no sign-in in the agent workspace, a call sends nothing and says where
-    // to sign in (browser_vimma_api_record_call.js reads with one).
+    // to sign in (browser_vimma_api_record_call.ts reads with one).
     const call = await c.call("agent-api-call", { service: "shop", operation: READ });
     Assert.equal(call.error?.code, "failed");
     Assert.equal(call.error?.message, "sign in on the site's page in the agent workspace first");
@@ -393,8 +394,7 @@ add_task(async function t_tries_and_api_keep_writes_what_k_would_have() {
 add_task(async function with_mcp_off_a_conversations_proposal_of_a_recording_is_refused() {
   await withRecorded({}, async (paths) => {
     const conn = "builtin:api-record-propose-mcp-off";
-    /** @type {Parameters<typeof builtinHello>[1]} */
-    const state = {};
+    const state: Parameters<typeof builtinHello>[1] = {};
     builtinHello(conn, state, { client: "built-in · mcp off" });
     AgentGate.grantConnection(conn);
     await SpecialPowers.pushPrefEnv({ set: [[MCP_ENABLED_PREF, false]] });
@@ -408,7 +408,7 @@ add_task(async function with_mcp_off_a_conversations_proposal_of_a_recording_is_
         only: [READ],
       }).then(
         () => null,
-        (/** @type {{ code?: string, message?: string }} */ e) => e,
+        (e: { code?: string; message?: string }) => e,
       );
       Assert.equal(refused?.code, "invalid-args");
       Assert.equal(
@@ -418,9 +418,9 @@ add_task(async function with_mcp_off_a_conversations_proposal_of_a_recording_is_
       );
       Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
       Assert.equal(await fileText(paths.toml), null, "nothing was written");
-      const list = /** @type {{ services: { name: string }[] }} */ (
-        await runAgentCommand(conn, state, "agent-api-find", {})
-      );
+      const list = (await runAgentCommand(conn, state, "agent-api-find", {})) as {
+        services: { name: string }[];
+      };
       Assert.ok(!list.services.some((s) => s.name === "shop"), "the list names no seen list");
     } finally {
       await SpecialPowers.popPrefEnv();
@@ -521,12 +521,10 @@ add_task(async function k_keeps_a_widening_of_a_kept_service() {
       operation: WRITE,
       body: { product: 1, quantity: 1 },
     });
-    /** @type {{ r: { error?: { message?: string } } | null }} */
-    const got = { r: null };
+    const got: { r: { error?: { message?: string } } | null } = { r: null };
     c.response(call).then((x) => (got.r = x));
     await waitUntil(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
-    if (!got.r)
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "deny" });
+    if (!got.r) AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "deny" });
     await waitUntil(() => got.r, "the call's answer");
     Assert.ok(!(got.r?.error?.message ?? "").includes("reads only"), "not a tried widening's");
     c.close();
@@ -603,7 +601,7 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
   await withRecorded({}, async (paths) => {
     const view = await apiView("seen:shop");
     const lines = (view?.lines ?? []).map(
-      (/** @type {{ label: string, text: string }} */ l) => `${l.label} | ${l.text}`,
+      (l: { label: string; text: string }) => `${l.label} | ${l.text}`,
     );
     Assert.equal(lines[0], "state | recorded, not kept");
     Assert.ok(

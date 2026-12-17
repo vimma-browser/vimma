@@ -49,8 +49,8 @@ const SEARCH = "post-api-search";
 const BASKET = "post-api-basket-items";
 const DELETE = "delete-api-basket-items-p1";
 const READ = "get-api-basket";
-/** Each as the picker's rows and notices name it (decision 71). @type {Record<string, string>} */
-const ROUTE = {
+/** Each as the picker's rows and notices name it (decision 71). */
+const ROUTE: Record<string, string> = {
   [SEARCH]: "POST /api/search",
   [BASKET]: "POST /api/basket/items",
   [DELETE]: "DELETE /api/basket/items/{p1}",
@@ -71,11 +71,9 @@ function clearDenies() {
 }
 registerCleanupFunction(clearDenies);
 
-const promptInput = () =>
-  /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-rename-input"));
-const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
-const shown = (/** @type {Element | null | undefined} */ el) =>
-  !!el && !(/** @type {HTMLElement} */ (el).hidden);
+const promptInput = () => document.getElementById("vimma-rename-input") as HTMLInputElement | null;
+const list = () => document.getElementById(LIST_ID) as HTMLDialogElement | null;
+const shown = (el: Element | null | undefined) => !!el && !(el as HTMLElement).hidden;
 const view = () => list()?.querySelector(".vimma-api-view");
 const pickList = () => list()?.querySelector(".vimma-api-pick");
 const heading = () => list()?.querySelector("h1")?.textContent ?? "";
@@ -87,7 +85,7 @@ const hint = () => list()?.querySelector(".vimma-picker-hint")?.textContent ?? "
  */
 function pickRows() {
   return [...(pickList()?.querySelectorAll('[role="option"]') ?? [])].map((li) => ({
-    id: /** @type {HTMLElement} */ (li).dataset.id ?? "",
+    id: (li as HTMLElement).dataset.id ?? "",
     text: li.querySelector(".vimma-picker-title")?.textContent ?? "",
     kind: li.querySelector(".vimma-picker-host")?.textContent ?? "",
     marked: li.getAttribute("aria-checked") === "true",
@@ -95,15 +93,12 @@ function pickRows() {
     detail: li.querySelector(".vimma-api-pick-detail")?.textContent ?? null,
   }));
 }
-/** @param {string} id */
-const pickRow = (id) => pickRows().find((r) => r.id === id);
+const pickRow = (id: string) => pickRows().find((r) => r.id === id);
 
 /** The shop's seen list, with a search its page sends as a POST, sorted by id as a recording. */
 function seenShop() {
   const d = shopDescription();
-  const get = /** @type {ShopRecordedOperation} */ (
-    d.operations.find((o) => o.id === "get-api-search")
-  );
+  const get = d.operations.find((o) => o.id === "get-api-search") as ShopRecordedOperation;
   d.operations.push({
     ...get,
     id: SEARCH,
@@ -118,10 +113,13 @@ function seenShop() {
 
 /**
  * `:api`, the shop's row, Enter for its view, then `p` for the picker; or `p` on the row itself.
- * @param {{ kept?: boolean, fromRow?: boolean }} [options]  `kept`: the shop is a kept service
+ * @param options `kept`: the shop is a kept service
  *   (decision 63); `fromRow`: `p` on the list's row (decision 71)
  */
-async function openPicker({ kept = false, fromRow = false } = {}) {
+async function openPicker({
+  kept = false,
+  fromRow = false,
+}: { kept?: boolean; fromRow?: boolean } = {}) {
   await runCommandLine("api");
   await waitUntil(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
   const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
@@ -151,8 +149,8 @@ async function openPicker({ kept = false, fromRow = false } = {}) {
   await waitUntil(() => shown(pickList()), "p opens the picker");
 }
 
-/** Moves the picker's selection to the row of `id`. @param {string} id */
-async function selectPick(id) {
+/** Moves the picker's selection to the row of `id`. */
+async function selectPick(id: string) {
   const rows = pickRows();
   const at = rows.findIndex((r) => r.id === id);
   Assert.greater(at, -1, `the picker lists ${id}`);
@@ -164,12 +162,12 @@ async function selectPick(id) {
 
 /** An agent connection after its hello, with a grant made on a find answered `a`. */
 async function grantedAgent() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
@@ -180,9 +178,8 @@ async function grantedAgent() {
 /**
  * The shop's seen list seeded with the search sent as a POST, the shop installed, recorded APIs
  * and MCP on, for `task`.
- * @param {(paths: { toml: string, json: string }) => Promise<void>} task
  */
-async function withSeenShop(task) {
+async function withSeenShop(task: (paths: { toml: string; json: string }) => Promise<void>) {
   await withShopRecording("", async ({ dir }) => {
     await installShop();
     seedShopSeen("shop", seenShop());
@@ -337,10 +334,10 @@ addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list()
       "the hint names only the keys that act on a seen list",
     );
     // The step is on screen at the window's width: the row's text is not cut before it ends.
-    const cell = /** @type {HTMLElement} */ (selected()?.querySelector(".vimma-picker-host"));
+    const cell = selected()?.querySelector(".vimma-picker-host") as HTMLElement;
     const range = document.createRange();
-    range.setStart(/** @type {Node} */ (cell.firstChild), 0);
-    range.setEnd(/** @type {Node} */ (cell.firstChild), "p picks the operations to keep".length);
+    range.setStart(cell.firstChild as Node, 0);
+    range.setEnd(cell.firstChild as Node, "p picks the operations to keep".length);
     Assert.lessOrEqual(
       range.getBoundingClientRect().right,
       cell.getBoundingClientRect().right + 0.5,
@@ -414,7 +411,7 @@ addShopTask(async function enter_keeps_the_marked_and_a_relabelled_operation_run
     }
     const kept = JSON.parse(await IOUtils.readUTF8(json));
     Assert.deepEqual(
-      kept.operations.map((/** @type {{ id: string }} */ o) => o.id),
+      kept.operations.map((o: { id: string }) => o.id),
       seenShop().operations.map((o) => o.id),
       "the description is the seen list, every id as it was recorded",
     );
@@ -671,15 +668,14 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
         "the value is listed above the prompt",
       );
       Assert.ok(shown(above), "and shown");
-      const input = /** @type {HTMLInputElement} */ (promptInput());
+      const input = promptInput() as HTMLInputElement;
       Assert.equal(
         input.getAttribute("aria-describedby"),
         above?.id ?? null,
         "a screen reader says it with the prompt",
       );
       Assert.ok(
-        /** @type {Element} */ (above).getBoundingClientRect().bottom <=
-          input.getBoundingClientRect().top + 1,
+        (above as Element).getBoundingClientRect().bottom <= input.getBoundingClientRect().top + 1,
         "above the purpose's field",
       );
       Assert.equal(
@@ -727,9 +723,8 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
 // its first line and the field below it in view, and the label counts the values, which the seen
 // list's view lists too. A close takes the site's text off the line.
 addShopTask(async function the_most_values_a_keep_writes_stay_on_screen_above_the_prompt() {
-  const name = (/** @type {string} */ kind, /** @type {number} */ i) =>
-    `${kind}${String(i).padStart(2, "0")}${"n".repeat(60)}`;
-  const value = (/** @type {number} */ i) => `${i}~${"v".repeat(29)}`;
+  const name = (kind: string, i: number) => `${kind}${String(i).padStart(2, "0")}${"n".repeat(60)}`;
+  const value = (i: number) => `${i}~${"v".repeat(29)}`;
   await withSeenShop(async ({ toml }) => {
     seedShopSeen("shop", seenShop(), {
       headers: Array.from({ length: 8 }, (_, i) => [name("X-H", i), value(i)]),
@@ -746,13 +741,11 @@ addShopTask(async function the_most_values_a_keep_writes_stay_on_screen_above_th
       document.querySelector("#vimma-rename .vimma-cmdline-prompt")?.textContent,
       "keep shop (1 read · sends 24 fixed values) for: ",
     );
-    const above = /** @type {HTMLElement} */ (
-      document.querySelector("#vimma-rename .vimma-cmdline-above")
-    );
+    const above = document.querySelector("#vimma-rename .vimma-cmdline-above") as HTMLElement;
     Assert.stringContains(String(above.textContent), "always sends ");
     Assert.stringContains(String(above.textContent), value(15), "every one is listed");
     const box = above.getBoundingClientRect();
-    const input = /** @type {HTMLInputElement} */ (promptInput()).getBoundingClientRect();
+    const input = (promptInput() as HTMLInputElement).getBoundingClientRect();
     Assert.greaterOrEqual(box.top, 0, "the line's start is in the window");
     Assert.lessOrEqual(box.height, window.innerHeight / 2 + 1, "within half the window");
     // In a smaller window than the harness's, the line stops at half its height and scrolls.
@@ -772,7 +765,7 @@ addShopTask(async function the_most_values_a_keep_writes_stay_on_screen_above_th
 // A new recording that replaces the seen list while the user picks: the keep writes nothing.
 addShopTask(async function a_seen_list_replaced_while_picking_is_not_kept() {
   await withSeenShop(async ({ toml }) => {
-    const old = /** @type {ShopRecordedDescription} */ (ApiRecorder.seen("shop")?.description);
+    const old = ApiRecorder.seen("shop")?.description as ShopRecordedDescription;
     seedShopSeen("shop", seenShop());
     const r = await ApiHost.keepPicked(
       { name: "shop", purpose: PURPOSE, only: [READ], readOps: [] },
