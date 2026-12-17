@@ -50,8 +50,8 @@ link targets for hints, which chrome must treat as untrusted.
   lookup and opens it only as an http, https, file, about or moz-extension URL, and no keyword
   or alias is resolved, so its text never becomes a search ([drop](../specs/drop.md), decision
   14).
-  [`drop_refuses_javascript_and_data_urls`](../../tests/browser/browser_vimma_drop.js),
-  [`drop_never_searches_for_text`](../../tests/browser/browser_vimma_drop.js),
+  [`drop_refuses_javascript_and_data_urls`](../../tests/browser/browser_vimma_drop.ts),
+  [`drop_never_searches_for_text`](../../tests/browser/browser_vimma_drop.ts),
   [`javascript: and data: patterns are refused`](../../packages/vimma-core/test/drop.test.ts),
   [`only http, https, file, about and moz-extension URLs open, never a search`](../../packages/vimma-core/test/drop.test.ts)
 - U5. Every Vimma open of text with the system principal (`p`, `P`, `:open`, `:tabnew`, `:drop`) **must**

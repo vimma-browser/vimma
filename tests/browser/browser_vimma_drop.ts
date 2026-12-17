@@ -5,7 +5,7 @@
 // Spec: docs/specs/drop.md, delivery 1. `:drop <pattern> [url]` goes to the tab that shows a
 // site, in any workspace, or opens it in a new tab in front, routed by `[[routes]]`; a second
 // press steps to the next match; agent tabs never match. Other windows and the private
-// workspace are in browser_vimma_drop_windows.js, so that each file stays under the harness's
+// workspace are in browser_vimma_drop_windows.ts, so that each file stays under the harness's
 // time limit on two busy CPUs.
 
 "use strict";

@@ -182,7 +182,7 @@ function checkNimbusIsOff() {
   Assert.strictEqual(ExperimentAPI.rolloutsEnabled, false, "Nimbus rollouts are disabled");
 }
 
-// The crash-reporter flag is compiled into libxul: browser_vimma_crash_reporter.js, which artifact
+// The crash-reporter flag is compiled into libxul: browser_vimma_crash_reporter.ts, which artifact
 // builds skip (ADR-010).
 add_task(function test_no_telemetry_upload() {
   // A build with MOZILLA_OFFICIAL turns telemetry upload on; that must not slip in unnoticed.

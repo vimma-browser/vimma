@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/live-grep.md decisions 5 and 6, a long line in a narrow list: each row and
 // the preview keep the match in view, with some of the line before it (#1274). The rest of
-// live grep is in browser_vimma_live_grep.js; the helpers are in head_vimma_grep.js.
+// live grep is in browser_vimma_live_grep.ts; the helpers are in head_vimma_grep.js.
 
 "use strict";
 

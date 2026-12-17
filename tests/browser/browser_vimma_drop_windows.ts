@@ -5,7 +5,7 @@
 // Spec: docs/specs/drop.md, delivery 1: `:drop` across windows and the private line. A match in
 // this window wins over one in another window, which is raised only when this one has none; a
 // normal window never goes to a private tab, and the private workspace matches and opens only
-// its own, with no route applied. The tasks in one window are in browser_vimma_drop.js.
+// its own, with no route applied. The tasks in one window are in browser_vimma_drop.ts.
 
 "use strict";
 

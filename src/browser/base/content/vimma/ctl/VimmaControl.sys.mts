@@ -493,7 +493,7 @@ function tabLoading(win: BrowserWindow, tab: MozTabbrowserTab) {
   const browser = tab.linkedBrowser;
   // SessionStore takes `pending` away as it starts to restore a tab (one woken by selecting it,
   // or the selected tab of a restored window), and the tab turns busy only once its load has
-  // started, if at all (browser_vimma_control_state_read.js). Until its page commits, a
+  // started, if at all (browser_vimma_control_state_read.ts). Until its page commits, a
   // restoring browser sits on its initial document or about:blank (Tabbrowser.sys.mjs,
   // #uriForDuplicateCheck), and read as loaded there (#1863). After the commit the checks below
   // hold again, so a restore stopped then reads as stopped; one stopped before its page committed

@@ -6,16 +6,16 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
 [recorded-apis](../specs/recorded-apis.md), [keyboard-logins](../specs/keyboard-logins.md).
 
 - P1. Vimma **must** be built without telemetry reporting and upload nothing.
-  [`test_no_telemetry_upload`](../../tests/browser/browser_vimma_mozilla_services.js)
+  [`test_no_telemetry_upload`](../../tests/browser/browser_vimma_mozilla_services.ts)
 - P2. Studies and experiments (Normandy, Nimbus) **never** run.
-  [`test_normandy_and_nimbus_do_not_run`](../../tests/browser/browser_vimma_mozilla_services.js),
-  [`test_studies_crash_and_sponsored_defaults_are_off`](../../tests/browser/browser_vimma_mozilla_services.js)
+  [`test_normandy_and_nimbus_do_not_run`](../../tests/browser/browser_vimma_mozilla_services.ts),
+  [`test_studies_crash_and_sponsored_defaults_are_off`](../../tests/browser/browser_vimma_mozilla_services.ts)
 - P3. Sponsored content and suggestions are **never** shown by default.
-  [`test_no_sponsored_address_bar_suggestions`](../../tests/browser/browser_vimma_mozilla_services.js),
-  [`test_sponsored_suggestions_survive_suggest_migrations`](../../tests/browser/browser_vimma_mozilla_services.js)
-- P4. Crash reports are **never** sent. [`test_no_crash_reporter`](../../tests/browser/browser_vimma_crash_reporter.js)
+  [`test_no_sponsored_address_bar_suggestions`](../../tests/browser/browser_vimma_mozilla_services.ts),
+  [`test_sponsored_suggestions_survive_suggest_migrations`](../../tests/browser/browser_vimma_mozilla_services.ts)
+- P4. Crash reports are **never** sent. [`test_no_crash_reporter`](../../tests/browser/browser_vimma_crash_reporter.ts)
 - P5. Security services (add-on blocklist, CRLite, add-on updates) **must** keep Firefox's
-  defaults. [`test_security_services_stay_on`](../../tests/browser/browser_vimma_mozilla_services.js)
+  defaults. [`test_security_services_stay_on`](../../tests/browser/browser_vimma_mozilla_services.ts)
 - P6. Safe Browsing **must** be on in a build with a Google key, and honestly off (Settings
   says so) in one without.
   [`test_keyed_build_fetches_google_lists`](../../tests/browser/browser_vimma_safebrowsing.js),
@@ -36,7 +36,7 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   (`tools/sites`) chrome and remote debugging. A console opened while `devtools.chrome.enabled`
   is true writes `devtools.selfxss.count` = 5 as a user value (upstream), so the guide says to
   reset it after turning the tools off.
-  [`test_devtools_defaults_match_official_firefox`](../../tests/browser/browser_vimma_mozilla_services.js),
+  [`test_devtools_defaults_match_official_firefox`](../../tests/browser/browser_vimma_mozilla_services.ts),
   [`startPrefs`](../../tools/test/start.test.ts)
 - P9. Vimma opens Firefox's import wizard only from the setup page, as a dialog over the setup
   page's own tab, and **never** where the `DisableProfileImport` policy forbids it (spec
@@ -61,15 +61,15 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   Turning `save` off deletes no stored login.
   Accepted risk: with the default `fill_on_load = true`, a script on the page can read a login
   filled as the page loads (spec decision 8); the guide says so with the key that stops it.
-  [`save_false_sets_remember_signons_on_the_default_branch`](../../tests/browser/browser_vimma_passwords.js),
-  [`fill_on_load_false_leaves_a_saved_login_unfilled_until_it_is_picked`](../../tests/browser/browser_vimma_passwords.js),
-  [`fill_on_load_true_fills_a_saved_login_as_the_page_loads`](../../tests/browser/browser_vimma_passwords.js),
-  [`a_value_set_in_settings_wins_over_config_toml`](../../tests/browser/browser_vimma_passwords.js),
-  [`removing_the_key_restores_firefoxs_default`](../../tests/browser/browser_vimma_passwords.js),
-  [`a_config_change_applies_without_a_restart`](../../tests/browser/browser_vimma_passwords.js),
-  [`save_false_neither_fills_nor_lists_a_saved_login`](../../tests/browser/browser_vimma_passwords.js),
-  [`the_values_in_force_are_remembered_for_the_next_start`](../../tests/browser/browser_vimma_passwords.js),
-  [`configure_null_keeps_the_values_in_force`](../../tests/browser/browser_vimma_passwords.js),
+  [`save_false_sets_remember_signons_on_the_default_branch`](../../tests/browser/browser_vimma_passwords.ts),
+  [`fill_on_load_false_leaves_a_saved_login_unfilled_until_it_is_picked`](../../tests/browser/browser_vimma_passwords.ts),
+  [`fill_on_load_true_fills_a_saved_login_as_the_page_loads`](../../tests/browser/browser_vimma_passwords.ts),
+  [`a_value_set_in_settings_wins_over_config_toml`](../../tests/browser/browser_vimma_passwords.ts),
+  [`removing_the_key_restores_firefoxs_default`](../../tests/browser/browser_vimma_passwords.ts),
+  [`a_config_change_applies_without_a_restart`](../../tests/browser/browser_vimma_passwords.ts),
+  [`save_false_neither_fills_nor_lists_a_saved_login`](../../tests/browser/browser_vimma_passwords.ts),
+  [`the_values_in_force_are_remembered_for_the_next_start`](../../tests/browser/browser_vimma_passwords.ts),
+  [`configure_null_keeps_the_values_in_force`](../../tests/browser/browser_vimma_passwords.ts),
   [`save and fill_on_load default to true`](../../packages/vimma-core/test/config-passwords.test.ts)
 - P11. Vimma opens Firefox's primary password dialog (`changemp.xhtml`) only from the setup
   host, after `enter` on the saved passwords step's offer, as a dialog over the setup page's own

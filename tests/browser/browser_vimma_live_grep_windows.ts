@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/live-grep.md, the scopes past this workspace: private and agent tabs, other
 // windows, the scope box, and recently closed tabs and windows. The rest of live grep is in
-// browser_vimma_live_grep.js; the helpers are in head_vimma_grep.js.
+// browser_vimma_live_grep.ts; the helpers are in head_vimma_grep.js.
 
 "use strict";
 

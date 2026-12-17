@@ -173,7 +173,7 @@ text that pages, add-ons and bookmarks choose.
   [`prompt_keys_leave_hint_copy_and_element_mode_their_keys`](../../tests/browser/browser_vimma_toolbar.js),
   [`the_addon_install_prompt_answers_y_and_n`](../../tests/browser/browser_vimma_toolbar.js),
   [`the_addon_installed_notice_answers_p_and_y`](../../tests/browser/browser_vimma_toolbar.js),
-  [`the_prompts_own_fields_take_their_keys`](../../tests/browser/browser_vimma_password_prompt.js)
+  [`the_prompts_own_fields_take_their_keys`](../../tests/browser/browser_vimma_password_prompt.ts)
 - Firefox's pop-up blocked bar takes the same keys (`y` allows the site, `n` blocks it, `Esc`
   closes the bar; docs/specs/popup-blocked.md) under the same rules. They count only from the
   later of the moment Vimma first sees the bar and the last key pressed in the window, plus

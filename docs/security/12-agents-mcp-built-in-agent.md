@@ -433,9 +433,9 @@ for the user.
   for before it is provided, no key is known, stored or deleted.
   [`test_hosted_openai_compatible_provider_set_up_in_the_window`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_the_picker_shows_a_keys_end_and_x_deletes_it_after_y`](../../tests/browser/browser_vimma_agent_host.ts),
-  [`test_the_keys_service_is_agentkeys_without_a_way_to_read_a_key`](../../tests/browser/browser_vimma_host_services.js),
-  [`test_code_named_vimma_js_cannot_replace_the_chat_windows_services`](../../tests/browser/browser_vimma_host_services.js),
-  [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.js),
+  [`test_the_keys_service_is_agentkeys_without_a_way_to_read_a_key`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_code_named_vimma_js_cannot_replace_the_chat_windows_services`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_hosted_anthropic_provider_asks_for_its_key_before_the_task`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_a_key_typed_and_left_is_dropped_and_no_task_goes_keyless`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_an_entered_key_is_never_shown_again_nor_copied_out`](../../tests/browser/browser_vimma_agent_chat.ts),
@@ -803,8 +803,8 @@ own process, not a process group.
   the window nor any host module can start a CLI through the registry. The host and the window
   reach `AgentChat` there the same way, without `issueTicket` (M51), `reset` or `prune`.
   [`test_setup_lists_only_found_clis_and_stores_the_path`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_the_cli_service_is_agentcli_without_a_way_to_start_one`](../../tests/browser/browser_vimma_host_services.js),
-  [`test_the_conversations_service_is_agentchat_without_tickets_or_reset`](../../tests/browser/browser_vimma_host_services.js),
+  [`test_the_cli_service_is_agentcli_without_a_way_to_start_one`](../../tests/browser/browser_vimma_host_services.ts),
+  [`test_the_conversations_service_is_agentchat_without_tickets_or_reset`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_path_checks_refuse_a_file_others_can_write`](../../tests/browser/browser_vimma_agent_cli_run.js),
   [`test_a_shim_runs_as_the_cli_it_is_named_after`](../../tests/browser/browser_vimma_agent_cli_run.js),
   [`test_on_macos_setup_searches_the_login_shells_path`](../../tests/browser/browser_vimma_agent_cli_run.js),
