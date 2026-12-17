@@ -52,8 +52,10 @@ take part.
     and the `:whatsnew` command missing after an update
     ([#2364](https://github.com/vimma-browser/vimma/issues/2364)).
   - Workspaces and packaging: containers interfering with an extension's sign-in
-    ([#1221](https://github.com/vimma-browser/vimma/issues/1221)), and broken automated Homebrew
-    updates ([#1063](https://github.com/vimma-browser/vimma/issues/1063)).
+    ([#1221](https://github.com/vimma-browser/vimma/issues/1221)), broken automated Homebrew
+    updates ([#1063](https://github.com/vimma-browser/vimma/issues/1063)), and `vimma` failing
+    from a terminal on a Homebrew install
+    ([#2461](https://github.com/vimma-browser/vimma/issues/2461)).
   - Documentation: issue numbers on this page that did not link to their issues
     ([#2458](https://github.com/vimma-browser/vimma/issues/2458)).
 - [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on digit
