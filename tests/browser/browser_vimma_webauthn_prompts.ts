@@ -26,20 +26,18 @@ const PLAIN =
 
 const webauthn = Cc["@mozilla.org/webauthn/service;1"].getService(Ci.nsIWebAuthnService);
 
-const panel = () => /** @type {XULPopupElement} */ (PopupNotifications.panel);
+const panel = () => PopupNotifications.panel as XULPopupElement;
 /** The prompt the notification panel shows; a read through a missing one throws. */
-const promptEl = () => /** @type {MozPopupNotification} */ (panel().firstElementChild);
-/** @param {Element} n */
-const hintText = (n) => {
+const promptEl = () => panel().firstElementChild as MozPopupNotification;
+const hintText = (n: Element) => {
   const hint = n.querySelector(".vimma-prompt-keys");
   return hint?.hasAttribute("armed") ? (hint.textContent ?? "") : "";
 };
 
 /**
  * Waits for the prompt with `popupid` and for its keys line to arm; resolves with the prompt.
- * @param {string} popupid
  */
-async function armed(popupid) {
+async function armed(popupid: string) {
   await waitUntil(
     () => panel().state === "open" && promptEl().getAttribute("popupid") === popupid,
     `${popupid} shows`,
@@ -53,10 +51,9 @@ async function armed(popupid) {
  * Whether the prompt with `popupid` is still up for `browser`. A key's click runs its action and
  * removes the prompt within the keydown (PopupNotifications._onButtonEvent, _remove), so this is
  * read right after the key, with no wait: a key that answered has removed it by then.
- * @param {string} popupid
- * @param {XULBrowserElement} browser
  */
-const stillUp = (popupid, browser) => !!PopupNotifications.getNotification(popupid, browser);
+const stillUp = (popupid: string, browser: XULBrowserElement) =>
+  !!PopupNotifications.getNotification(popupid, browser);
 
 /** An example.com page, selected, focused, in normal mode. */
 async function openPage() {
@@ -71,12 +68,10 @@ async function openPage() {
 
 /**
  * The page asks for a new credential; resolves with "ok" or the error's name.
- * @param {XULBrowserElement} browser
  */
-function create(browser) {
+function create(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], async () => {
-    /** @type {PublicKeyCredentialCreationOptions} */
-    const publicKey = {
+    const publicKey: PublicKeyCredentialCreationOptions = {
       rp: { id: content.document.domain, name: "none" },
       user: { id: new Uint8Array(16), name: "none", displayName: "none" },
       pubKeyCredParams: [{ type: "public-key", alg: -7 }],
@@ -88,7 +83,7 @@ function create(browser) {
       await content.navigator.credentials.create({ publicKey });
       return "ok";
     } catch (e) {
-      return /** @type {Error} */ (e).name;
+      return (e as Error).name;
     }
   });
 }
@@ -96,9 +91,8 @@ function create(browser) {
 /**
  * The page asks for a passkey with no allow list, so every passkey for the site is offered;
  * resolves with the chosen passkey's user handle, as text, or the error's name.
- * @param {XULBrowserElement} browser
  */
-function signIn(browser) {
+function signIn(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], async () => {
     const publicKey = {
       challenge: content.crypto.getRandomValues(new Uint8Array(16)),
@@ -106,13 +100,11 @@ function signIn(browser) {
       allowCredentials: [],
     };
     try {
-      const cred = /** @type {PublicKeyCredential} */ (
-        await content.navigator.credentials.get({ publicKey })
-      );
-      const response = /** @type {AuthenticatorAssertionResponse} */ (cred.response);
+      const cred = (await content.navigator.credentials.get({ publicKey })) as PublicKeyCredential;
+      const response = cred.response as AuthenticatorAssertionResponse;
       return new TextDecoder().decode(response.userHandle ?? undefined);
     } catch (e) {
-      return /** @type {Error} */ (e).name;
+      return (e as Error).name;
     }
   });
 }
@@ -120,14 +112,12 @@ function signIn(browser) {
 /**
  * A discoverable passkey for example.com on `authenticator`, for the user `name` (also its user
  * handle); resolves with its id (base64url).
- * @param {string} authenticator
- * @param {string} name
  */
-async function addPasskey(authenticator, name) {
+async function addPasskey(authenticator: string, name: string) {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
     "sign",
   ]);
-  const b64url = (/** @type {Uint8Array} */ bytes) =>
+  const b64url = (bytes: Uint8Array) =>
     btoa(String.fromCharCode(...bytes))
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
@@ -186,7 +176,7 @@ add_task(async function touch_your_key_answers_n_and_not_y() {
 });
 
 /** Firefox's virtual authenticator, for the tasks below; removed after each. */
-async function withAuthenticator(/** @type {(id: string) => Promise<void>} */ body) {
+async function withAuthenticator(body: (id: string) => Promise<void>) {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["security.webauth.webauthn_enable_softtoken", true],
@@ -239,9 +229,7 @@ add_task(async function choosing_a_passkey_from_the_keyboard() {
     // The list: Tab onto the first passkey's button, ↓ opens the others, ↓ and Enter choose.
     result = signIn(browser);
     n = await armed("webauthn-prompt-select-sign-result");
-    const menu = /** @type {XULPopupElement} */ (
-      n.querySelector(".popup-notification-more-actions-popup")
-    );
+    const menu = n.querySelector(".popup-notification-more-actions-popup") as XULPopupElement;
     EventUtils.synthesizeKey("KEY_Tab");
     await waitUntil(
       () => n.secondaryButton.matches(":focus-within"),
@@ -311,12 +299,10 @@ add_task(async function the_passkey_notices_cancel_with_n() {
     const n = await armed(`webauthn-prompt-${id}`);
     // Cancel's own action (WebAuthnPromptHelper.buildCancelAction), seen when it runs: Esc's path
     // removes the prompt without it.
-    const notification = /** @type {{ mainAction: { callback: Function } }} */ (
-      /** @type {unknown} */ (n.notification)
-    );
+    const notification = n.notification as unknown as { mainAction: { callback: Function } };
     const cancel = notification.mainAction.callback;
     let cancelled = 0;
-    notification.mainAction.callback = (/** @type {unknown[]} */ ...args) => {
+    notification.mainAction.callback = (...args: unknown[]) => {
       cancelled++;
       return cancel(...args);
     };
@@ -357,19 +343,18 @@ add_task(async function the_attestation_question_answers_y_and_n() {
     const n = await armed("webauthn-prompt-register-direct");
     Assert.ok(hintText(n).startsWith("y allow · n block"), hintText(n));
     // The buttons' own actions (WebAuthnPromptHelper.attestation_consent), seen when they run.
-    const notification =
-      /** @type {{ mainAction: { callback: Function }, secondaryActions: { callback: Function }[] }} */ (
-        /** @type {unknown} */ (n.notification)
-      );
-    /** @type {string[]} */
-    const ran = [];
+    const notification = n.notification as unknown as {
+      mainAction: { callback: Function };
+      secondaryActions: { callback: Function }[];
+    };
+    const ran: string[] = [];
     const allow = notification.mainAction.callback;
     const block = notification.secondaryActions[0].callback;
-    notification.mainAction.callback = (/** @type {unknown[]} */ ...args) => {
+    notification.mainAction.callback = (...args: unknown[]) => {
       ran.push("allow");
       return allow(...args);
     };
-    notification.secondaryActions[0].callback = (/** @type {unknown[]} */ ...args) => {
+    notification.secondaryActions[0].callback = (...args: unknown[]) => {
       ran.push("block");
       return block(...args);
     };
@@ -398,8 +383,8 @@ add_task(async function the_pin_entry_keeps_its_letters() {
   const shown = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
   // prompt_for_password waits in a nested event loop until the dialog is answered.
   setTimeout(() => Services.obs.notifyObservers(null, "webauthn-prompt", data), 0);
-  const w = /** @type {Window} */ (await shown);
-  const field = /** @type {HTMLInputElement} */ (w.document.getElementById("password1Textbox"));
+  const w = (await shown) as Window;
+  const field = w.document.getElementById("password1Textbox") as HTMLInputElement;
   const line = () => w.document.querySelector(".vimma-prompt-keys");
   await waitUntil(() => line()?.hasAttribute("armed"), "the PIN entry's keys line arms");
   Assert.equal(

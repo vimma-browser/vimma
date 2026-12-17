@@ -13,11 +13,7 @@
  */
 const FIREFOX_TOKEN = `Firefox/${parseInt(Services.appinfo.platformVersion, 10)}.0`;
 
-/**
- * @param {string} ua
- * @param {string} where
- */
-function assertFirefoxUA(ua, where) {
+function assertFirefoxUA(ua: string, where: string) {
   info(`${where} UA: ${ua}`);
   Assert.ok(ua.includes(FIREFOX_TOKEN), `${where} UA contains ${FIREFOX_TOKEN}`);
   Assert.ok(!ua.includes("Vimma"), `${where} UA has no Vimma token`);

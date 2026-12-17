@@ -42,7 +42,7 @@ const OFF_BOOL_PREFS: Array<[string, boolean]> = [
 
 /**
  * Security-critical services that must keep Firefox's defaults. Safe Browsing's prefs depend on
- * the build's Google key: browser_vimma_safebrowsing.js checks them (spec m0-safebrowsing-key).
+ * the build's Google key: browser_vimma_safebrowsing.ts checks them (spec m0-safebrowsing-key).
  */
 const KEPT_BOOL_PREFS = [
   "security.remote_settings.crlite_filters.enabled",

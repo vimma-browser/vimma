@@ -31,10 +31,9 @@ const SUGGEST =
   "file_vimma_urlbar_suggest.sjs";
 
 /** Every URL the parent opened an http(s) channel for, while this file runs. */
-const requested = /** @type {string[]} */ ([]);
+const requested = [] as string[];
 const observer = {
-  /** @param {nsISupports} subject */
-  observe(subject) {
+  observe(subject: nsISupports) {
     requested.push(subject.QueryInterface(Ci.nsIChannel).URI.spec);
   },
 };
@@ -46,7 +45,7 @@ add_task(async function setup() {
   registerCleanupFunction(async () => {
     Services.obs.removeObserver(observer, "http-on-modify-request");
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     gURLBar.handleRevert();
     await SpecialPowers.popPrefEnv();
@@ -79,17 +78,16 @@ async function openStartTab() {
 
 /**
  * Types `text` into the focused address bar and waits for the drop-down's query to end.
- * @param {string} text
  */
-async function typeInBar(text) {
+async function typeInBar(text: string) {
   EventUtils.sendString(text);
   await gURLBar.lastQueryContextPromise;
   Assert.equal(gURLBar.value, text, "the text is in the address bar");
 }
 
-const cmdline = () => /** @type {HTMLElement | null} */ (document.getElementById(CMDLINE_ID));
-const cmdlineOpen = () => !!cmdline() && !(/** @type {HTMLElement} */ (cmdline()).hidden);
-const cmdlineText = () => /** @type {HTMLInputElement} */ (document.getElementById(INPUT_ID)).value;
+const cmdline = () => document.getElementById(CMDLINE_ID) as HTMLElement | null;
+const cmdlineOpen = () => !!cmdline() && !(cmdline() as HTMLElement).hidden;
+const cmdlineText = () => (document.getElementById(INPUT_ID) as HTMLInputElement).value;
 
 async function closeCmdline() {
   EventUtils.synthesizeKey("KEY_Escape");
@@ -99,7 +97,7 @@ async function closeCmdline() {
 /** Closes every tab but the first. */
 function closeOtherTabs() {
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
@@ -160,7 +158,7 @@ add_task(async function an_unknown_command_shows_its_error() {
   EventUtils.synthesizeKey("KEY_Enter");
   await TestUtils.waitForCondition(cmdlineOpen, "the command line opens with the line");
   Assert.equal(cmdlineText(), "tabnwe", "the line is on the command line, to fix");
-  const error = /** @type {HTMLElement} */ (cmdline()).querySelector(".vimma-cmdline-error");
+  const error = (cmdline() as HTMLElement).querySelector(".vimma-cmdline-error");
   Assert.stringContains(error?.textContent ?? "", "not a command", "its error shows");
   await closeCmdline();
   Assert.equal(tab.linkedBrowser.currentURI.spec, START, "the start page did not navigate");
@@ -226,7 +224,7 @@ add_task(async function other_enters_and_paste_and_go_only_fill_the_command_line
 add_task(async function a_line_left_open_is_replaced() {
   const tab = await openStartTab();
   const tabs = gBrowser.tabs.length;
-  const cmd = /** @type {HostState} */ (VimmaHost._state(window)).cmdline;
+  const cmd = (VimmaHost._state(window) as HostState).cmdline;
   // A line put on the command line and left open (the window lost focus, so it stayed).
   cmd.open("tabclose");
   Assert.ok(cmdlineOpen(), "a line is open");

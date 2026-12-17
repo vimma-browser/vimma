@@ -10,7 +10,7 @@
 // it, which the parent sends for a label typed in chrome, and VimmaFrameHintsChild's handler of
 // VimmaFrameHints:Press, the same label over an extension's frame (docs/security/13-page-modes.md
 // K18). An agent's click (docs/specs/mcp-forms.md F8; docs/security/12-agents-mcp.md M26) never
-// comes here; browser_vimma_security_invariants.js holds both.
+// comes here; browser_vimma_security_invariants.ts holds both.
 
 /**
  * Runs `fn` as the user's input in `win`: nsIDOMWindowUtils.setHandlingUserInput(true) calls

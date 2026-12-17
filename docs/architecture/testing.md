@@ -169,7 +169,7 @@ what hides it: a bare `display: none` check passes whatever Vimma's rules say on
 the element itself (`hidden`, a group's `data-hidden-by-setting-group`, a pane not shown).
 `browser_vimma_firefox_settings_hidden.ts` takes `firefox-pages.css` off the page, waits for
 Firefox to show the surface, then asserts `display: none` with the sheet back (#997);
-`browser_vimma_settings_managed.js` checks only an element with nothing on it or above it that
+`browser_vimma_settings_managed.ts` checks only an element with nothing on it or above it that
 Firefox hides.
 
 **Type checking.** `npm run typecheck` checks the mochitests and their helpers too, without a

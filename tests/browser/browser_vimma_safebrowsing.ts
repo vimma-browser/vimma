@@ -46,15 +46,12 @@ const defaults = Services.prefs.getDefaultBranch("");
 /**
  * A value the test's own lookup or wait found. It changes nothing at run time: a read through a
  * missing one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
-/** @param {string} name */
-function defaultBool(name) {
+function defaultBool(name: string) {
   return Services.prefs.prefHasDefaultValue(name) ? defaults.getBoolPref(name) : undefined;
 }
 
@@ -145,12 +142,10 @@ add_task(async function test_keyless_build_is_honestly_off() {
   await BrowserTestUtils.withNewTab("about:preferences#privacy", async (browser) => {
     // Settings runs in the parent process, so the tab's document is here.
     const doc = found(browser.contentDocument);
-    const box = /** @type {MozCheckboxElement} */ (
-      await TestUtils.waitForCondition(
-        () => doc.getElementById("enableSafeBrowsing"),
-        "the Safe Browsing checkbox is rendered",
-      )
-    );
+    const box = (await TestUtils.waitForCondition(
+      () => doc.getElementById("enableSafeBrowsing"),
+      "the Safe Browsing checkbox is rendered",
+    )) as MozCheckboxElement;
     await box.updateComplete;
     Assert.strictEqual(box.checked, false, "Settings shows Safe Browsing off");
   });
@@ -160,7 +155,7 @@ add_task(function test_defaults_follow_the_key() {
   const before = KEY_GATED_PREFS.map((name) => [name, defaultBool(name)]);
   registerCleanupFunction(() => {
     for (const [name, value] of before) {
-      defaults.setBoolPref(/** @type {string} */ (name), /** @type {boolean} */ (value));
+      defaults.setBoolPref(name as string, value as boolean);
     }
   });
 

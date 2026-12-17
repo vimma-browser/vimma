@@ -14,21 +14,14 @@ const { WakeLock: VimmaWakeLock } = ChromeUtils.importESModule(
 
 /**
  * A stand-in for nsIEnvironment, so the cases below never touch the real process environment.
- *
- * @param {Record<string, string | undefined>} vars
  */
-function fakeEnv(vars = {}) {
+function fakeEnv(vars: Record<string, string | undefined> = {}) {
   return {
     vars,
-    /** @param {string} name */
-    get(name) {
+    get(name: string) {
       return this.vars[name] ?? "";
     },
-    /**
-     * @param {string} name
-     * @param {string} value
-     */
-    set(name, value) {
+    set(name: string, value: string) {
       this.vars[name] = value;
     },
   };

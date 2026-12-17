@@ -6,7 +6,7 @@ $bin --version   # "Vimma 0.1.0 · Firefox 158.0" (node tools/release/version-li
 grep '^Version=' engine/obj-x86_64-pc-linux-gnu/dist/bin/application.ini
                  # "Version=158.0": appinfo.version is the Firefox version (spec m0-app-version)
 # navigator.userAgent stays Firefox's: "Mozilla/5.0 (X11; Linux x86_64; rv:158.0) Gecko/20100101
-# Firefox/158.0", no Vimma token (spec m0-user-agent; browser_vimma_user_agent.js checks it)
+# Firefox/158.0", no Vimma token (spec m0-user-agent; browser_vimma_user_agent.ts checks it)
 p=$(mktemp -d)
 timeout 20 $bin --headless --no-remote --profile "$p" about:blank || true   # first run: profile + bookmarks; timeout exits 124
 $bin --headless --no-remote --profile "$p" --screenshot /tmp/shot.png "data:text/html,<h1>ok</h1>"
