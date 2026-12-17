@@ -42,10 +42,10 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   page's own tab, and **never** where the `DisableProfileImport` policy forbids it (spec
   [setup-v2](../specs/setup-v2.md), behaviour 23). Vimma passes the wizard only its entry point;
   the wizard reads other browsers' profiles on this computer and sends nothing anywhere.
-  [`import_wizard_opens_over_the_setup_tab_and_resolves_when_it_closes`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`import_wizard_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`import_wizard_respects_the_policy`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`closing_the_setup_tab_resolves_the_wizard_and_a_new_one_opens`](../../tests/browser/browser_vimma_setup_moving_in.js),
+  [`import_wizard_opens_over_the_setup_tab_and_resolves_when_it_closes`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`import_wizard_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`import_wizard_respects_the_policy`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`closing_the_setup_tab_resolves_the_wizard_and_a_new_one_opens`](../../tests/browser/browser_vimma_setup_moving_in.ts),
   [`asks for Make default and the import wizard only from the setup host`](../../tools/security/test/chrome-source.test.ts)
 - P10. Saved passwords **must** keep Firefox's defaults (`signon.rememberSignons` and
   `signon.autofillForms` both `true`) unless `config.toml`'s `[passwords] save` or
@@ -81,11 +81,11 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   password is typed into Firefox's dialog only; Vimma reads back whether one is set, nothing
   else. The setup page takes the focus back only after the dialog's own "changed" alert is
   answered.
-  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`setting_a_primary_password_waits_for_its_alert_then_moves_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`the_primary_password_offer_is_absent_when_one_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`primary_password_dialog_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`setting_a_primary_password_waits_for_its_alert_then_moves_on`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`the_primary_password_offer_is_absent_when_one_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`primary_password_dialog_opens_only_over_the_setup_page`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`primary_password_offer_respects_the_policy`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
 - P12. A service's OpenAPI description, named by its file in `apis/`, is downloaded only when its service is
   first used, again with its `ETag` at most once a day while it is used (after a failed

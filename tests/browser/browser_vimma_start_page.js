@@ -45,7 +45,7 @@ async function openStartTab() {
 }
 
 /**
- * The logo in `browser`'s start page (its colours: browser_vimma_logo_theme.js).
+ * The logo in `browser`'s start page (its colours: browser_vimma_logo_theme.ts).
  * @param {XULBrowserElement} browser
  */
 function logoState(browser) {

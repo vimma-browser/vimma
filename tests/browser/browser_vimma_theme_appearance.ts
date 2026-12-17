@@ -30,7 +30,7 @@ const APPEARANCE_PREF = "vimma.theme.appearance";
 const VIMMA_DARK_BAR = "#050c0d";
 const VIMMA_LIGHT_BAR = "#e7ecea";
 const DEFAULT_THEME = {
-  source: /** @type {const} */ ("omarchy"),
+  source: "omarchy" as const,
   name: "vimma",
   font: "monospace",
   colors: {},
@@ -43,17 +43,16 @@ const omarchyHome = PathUtils.join(root, "omarchy");
 const realHome = Services.dirsvc.get("Home", Ci.nsIFile).path;
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 // The status bar is in every browser window; getComputedStyle throws without it.
 const barBackground = () =>
-  getComputedStyle(/** @type {Element} */ (document.getElementById("vimma-statusbar")))
-    .backgroundColor;
+  getComputedStyle(document.getElementById("vimma-statusbar") as Element).backgroundColor;
 
-function waitForBar(/** @type {string} */ hex, /** @type {string} */ msg) {
+function waitForBar(hex: string, msg: string) {
   return TestUtils.waitForCondition(() => barBackground() === rgb(hex), msg, 50, 100);
 }
 
@@ -83,7 +82,7 @@ add_task(async function setup() {
     ThemeHost.setConfig(DEFAULT_THEME);
     Services.prefs.clearUserPref(APPEARANCE_PREF);
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     // browser.toml's source=builtin first, so that looking under the real HOME reads no theme;
     // then every check of this file settles here rather than in the next test.
@@ -207,8 +206,7 @@ add_task(async function the_start_page_shows_the_tip_only_off_omarchy() {
     const loaded = BrowserTestUtils.waitForNewTab(gBrowser, START, true);
     BrowserCommands.openTab();
     const tab = await loaded;
-    /** @type {boolean | undefined} */
-    let shown;
+    let shown: boolean | undefined;
     await TestUtils.waitForCondition(async () => {
       shown = await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
         const el = content.document.getElementById("vimma-theme-tip");
@@ -235,7 +233,7 @@ add_task(async function about_vimma_says_built_in_and_how_to_change_it() {
       "about:vimma rendered",
     );
     // The wait above read the document; a read through a missing one throws.
-    const doc = /** @type {Document} */ (browser.contentDocument);
+    const doc = browser.contentDocument as Document;
     const text = doc.getElementById("theme")?.textContent ?? "";
     BrowserTestUtils.removeTab(tab);
     return text;

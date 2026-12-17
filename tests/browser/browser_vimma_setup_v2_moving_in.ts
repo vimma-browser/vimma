@@ -15,25 +15,22 @@ Services.scriptloader.loadSubScript(
   this,
 );
 
-/** @param {Partial<typeof shell>} state  for one task; the rest back to another default */
-function shellAnswers(state = {}) {
+/** @param state for one task; the rest back to another default */
+function shellAnswers(state: Partial<typeof shell> = {}) {
   Object.assign(shell, { isDefault: false, setFails: false, flatpak: false, calls: [] }, state);
 }
 
-/** @param {Document} doc @returns {string[]} the labels of the open step's choices */
-const choices = (doc) =>
+/** @returns the labels of the open step's choices */
+const choices = (doc: Document): string[] =>
   [...doc.querySelectorAll("#v2-choices li .name")].map((n) => n.textContent ?? "");
-/** @param {Document} doc */
-const statusLine = (doc) => found(doc.getElementById("v2-status"));
-/** @param {Document} doc */
-const keysText = (doc) => found(doc.getElementById("v2-keys")).textContent;
+const statusLine = (doc: Document) => found(doc.getElementById("v2-status"));
+const keysText = (doc: Document) => found(doc.getElementById("v2-keys")).textContent;
 
-/** @param {Document} doc */
-const footerText = (doc) =>
+const footerText = (doc: Document) =>
   `${found(doc.getElementById("v2-last")).textContent} | ${found(doc.getElementById("v2-saved")).textContent}`;
 
 /** From the welcome screen straight to Moving in (behaviour 3). */
-async function toDefaultBrowser(/** @type {Document} */ doc) {
+async function toDefaultBrowser(doc: Document) {
   await press(doc, "2");
   await atStep(doc, "default_browser");
 }
@@ -170,7 +167,7 @@ add_task(
     await press(doc, "s");
     await atStep(doc, "bring_your_data");
     // The wizard fills its list after it opens; closed before then, its actor writes to a dead
-    // window (browser_vimma_setup_moving_in.js).
+    // window (browser_vimma_setup_moving_in.ts).
     const ready = BrowserTestUtils.waitForEvent(window, "MigrationWizard:Ready");
     await press(doc, "KEY_Enter");
     const dialogs = () => gBrowser.getTabDialogBox(browser).getContentDialogManager().dialogs;

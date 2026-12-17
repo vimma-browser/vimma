@@ -9,17 +9,32 @@
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 
 const POLL_MS = 100;
-/** The built-in vimma palette's dark_background, dark and light (browser_vimma_theme.js). */
+/** The built-in vimma palette's dark_background, dark and light (browser_vimma_theme.ts). */
 const VIMMA_DARK_BG = "#050c0d";
 const VIMMA_LIGHT_BG = "#e7ecea";
 
 /**
  * A colors.toml in Omarchy 4's format (the theme test's fixture, trimmed to what the tokens
  * read). Each theme varies its surfaces, text and accent, so a stale colour is told apart.
- * @param {{ bg: string, darkBg: string, fg: string, accent: string, muted: string,
- *   selection?: string, mode?: string | null }} p  mode null: no mode key, light.mode decides
+ * `mode` null: no mode key, light.mode decides.
  */
-function colorsToml({ bg, darkBg, fg, accent, muted, selection = "#292e42", mode = "dark" }) {
+function colorsToml({
+  bg,
+  darkBg,
+  fg,
+  accent,
+  muted,
+  selection = "#292e42",
+  mode = "dark",
+}: {
+  bg: string;
+  darkBg: string;
+  fg: string;
+  accent: string;
+  muted: string;
+  selection?: string;
+  mode?: string | null;
+}) {
   return `${mode === null ? "" : `mode = "${mode}"\n`}
 accent = "${accent}"
 selection = "${selection}"
@@ -79,24 +94,23 @@ const LIGHT = {
 };
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
-const token = (/** @type {string} */ name) =>
+const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** The window of `el`'s document: every element checked here is in a document that shows. */
-const viewOf = (/** @type {Element} */ el) => /** @type {Window} */ (el.ownerDocument.defaultView);
+const viewOf = (el: Element) => el.ownerDocument.defaultView as Window;
 
 /**
  * A colour custom property as `el` sees it (inherited through shadow roots), resolved to the
  * rgb() form getComputedStyle reports.
- * @param {Element} el
- * @param {string} name  e.g. "--focus-outline-color"
+ * @param name e.g. "--focus-outline-color"
  */
-function colourVar(el, name) {
+function colourVar(el: Element, name: string) {
   const win = viewOf(el);
   const value = win.getComputedStyle(el).getPropertyValue(name).trim();
   // Without a value the probe would inherit the root's text colour, which a theme may match.
@@ -110,9 +124,8 @@ function colourVar(el, name) {
 }
 
 /** The colour that shows behind `el`: its own background or the first opaque ancestor's. */
-function backdrop(/** @type {Element} */ el) {
-  /** @type {Element | null} */
-  let node = el;
+function backdrop(el: Element) {
+  let node: Element | null = el;
   while (node) {
     const bg = viewOf(node).getComputedStyle(node).backgroundColor;
     if (bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") return bg;
@@ -121,8 +134,7 @@ function backdrop(/** @type {Element} */ el) {
   return "none";
 }
 
-/** @param {string} target @param {string} link */
-async function ln(target, link) {
+async function ln(target: string, link: string) {
   const command = await Subprocess.pathSearch("ln");
   const proc = await Subprocess.call({ command, arguments: ["-sfn", target, link] });
   const { exitCode } = await proc.wait();
@@ -133,21 +145,18 @@ async function ln(target, link) {
 let RENAME_GUID = "";
 
 const root = PathUtils.join(PathUtils.tempDir, `vimma-sidebar-theme-${Date.now()}`);
-const dir = (/** @type {string} */ name) => PathUtils.join(root, "themes", name);
+const dir = (name: string) => PathUtils.join(root, "themes", name);
 const currentTheme = PathUtils.join(root, "current", "theme");
 
 /** Waits until the window's tokens are the theme whose dark_background is `hex`. */
-function waitForTheme(/** @type {string} */ hex, /** @type {string} */ msg) {
+function waitForTheme(hex: string, msg: string) {
   return TestUtils.waitForCondition(() => token("--vimma-bg-dark") === hex, msg, 50, 100);
 }
 
 /**
  * The first element under `root` (shadow roots included) matching `selector`.
- * @param {Document | ShadowRoot} root
- * @param {string} selector
- * @returns {Element | null}
  */
-function deepQuery(root, selector) {
+function deepQuery(root: Document | ShadowRoot, selector: string): Element | null {
   const found = root.querySelector(selector);
   if (found) return found;
   for (const el of root.querySelectorAll("*")) {
@@ -161,9 +170,8 @@ function deepQuery(root, selector) {
  * The colour a focused element's ring is painted in: `outline: auto` (the UA's ring on a
  * focused <input>) is drawn by the non-native theme in the element's accent-color, any other
  * style in outline-color.
- * @param {Element} el
  */
-function ringColour(el) {
+function ringColour(el: Element) {
   const style = viewOf(el).getComputedStyle(el);
   if (style.outlineStyle === "none") return "no ring";
   return style.outlineStyle === "auto" ? style.accentColor : style.outlineColor;
@@ -181,8 +189,8 @@ function pressedLauncherButton() {
 
 /** The launcher's shadow root: <sidebar-main> is in every browser window (browser.xhtml). */
 function launcherRoot() {
-  const launcher = /** @type {Element} */ (document.querySelector("sidebar-main"));
-  return /** @type {ShadowRoot} */ (launcher.shadowRoot);
+  const launcher = document.querySelector("sidebar-main") as Element;
+  return launcher.shadowRoot as ShadowRoot;
 }
 
 /**
@@ -191,15 +199,15 @@ function launcherRoot() {
  * `view`, a PlacesTreeView of treeView.js) over the toolkit's <tree>
  * (engine/toolkit/content/widgets/tree.js: startEditing, stopEditing, and `columns`,
  * engine/dom/chrome-webidl/TreeColumns.webidl).
- * @typedef {Element & {
- *   selectItems(guids: string[], openContainers?: boolean): void,
- *   readonly selectedNode: object | null,
- *   readonly view: { treeIndexForNode(node: object | null): number },
- *   readonly columns: { getFirstColumn(): object | null },
- *   startEditing(row: number, column: object | null): boolean,
- *   stopEditing(accept: boolean): void,
- * }} PlacesTree
  */
+type PlacesTree = Element & {
+  selectItems(guids: string[], openContainers?: boolean): void;
+  readonly selectedNode: object | null;
+  readonly view: { treeIndexForNode(node: object | null): number };
+  readonly columns: { getFirstColumn(): object | null };
+  startEditing(row: number, column: object | null): boolean;
+  stopEditing(accept: boolean): void;
+};
 
 /**
  * Shows the launcher strip, whose theme the test checks. Up to Firefox 159 opening a panel showed
@@ -213,7 +221,7 @@ function showLauncher() {
 }
 
 /** Opens a Firefox sidebar panel and waits for its document to finish loading. */
-async function showSidebar(/** @type {string} */ command) {
+async function showSidebar(command: string) {
   showLauncher();
   await SidebarController.show(command);
   const browser = SidebarController.browser;
@@ -231,10 +239,10 @@ async function showSidebar(/** @type {string} */ command) {
 /**
  * Firefox's own sidebar, open on `command`, paints the current Vimma theme: the launcher strip,
  * the panel box and its browser, the panel document's text, colour scheme and focus ring.
- * @param {string} label  which theme, for the messages
- * @param {Document} doc  the open sidebar document
+ * @param label which theme, for the messages
+ * @param doc the open sidebar document
  */
-function assertSidebarFollowsTheTheme(label, doc) {
+function assertSidebarFollowsTheTheme(label: string, doc: Document) {
   const surface = rgb(token("--vimma-bg-dark"));
   const text = rgb(token("--vimma-fg"));
   const focus = rgb(token("--vimma-focus"));
@@ -244,8 +252,8 @@ function assertSidebarFollowsTheTheme(label, doc) {
     /^#[0-9a-f]{6}$/.test(token("--vimma-focus")),
     `${label}: the theme has a focus colour`,
   );
-  const $ = (/** @type {string} */ id) => /** @type {Element} */ (document.getElementById(id));
-  const style = (/** @type {Element} */ el) => viewOf(el).getComputedStyle(el);
+  const $ = (id: string) => document.getElementById(id) as Element;
+  const style = (el: Element) => viewOf(el).getComputedStyle(el);
 
   const launcher = $("sidebar-container");
   Assert.ok(BrowserTestUtils.isVisible(launcher), `${label}: the launcher strip shows`);
@@ -257,13 +265,11 @@ function assertSidebarFollowsTheTheme(label, doc) {
   Assert.equal(style(launcher).color, text, `${label}: the launcher's text is --vimma-fg`);
   Assert.equal(style(launcher).colorScheme, scheme, `${label}: the launcher's colour scheme`);
 
-  const button = /** @type {Element} */ (launcherRoot().querySelector("moz-button[view]"));
+  const button = launcherRoot().querySelector("moz-button[view]") as Element;
   Assert.equal(style(button).color, text, `${label}: a launcher button's text is --vimma-fg`);
   // The icon's fill is --button-icon-fill where moz-button paints it, on its face: Firefox 162's
   // sidebar-main.css sets it on the host, and Firefox 163's toolbar type sets it on the face.
-  const face = /** @type {Element} */ (
-    /** @type {ShadowRoot} */ (button.shadowRoot).querySelector(".button-background")
-  );
+  const face = (button.shadowRoot as ShadowRoot).querySelector(".button-background") as Element;
   Assert.equal(
     colourVar(face, "--button-icon-fill"),
     text,
@@ -293,9 +299,9 @@ function assertSidebarFollowsTheTheme(label, doc) {
   // selected row is --vimma-selection.
   const pressed = pressedLauncherButton();
   Assert.ok(pressed, `${label}: the open panel's launcher button is pressed`);
-  const pressedFace = /** @type {Element} */ (
-    /** @type {ShadowRoot} */ (pressed.shadowRoot).querySelector(".button-background")
-  );
+  const pressedFace = (pressed.shadowRoot as ShadowRoot).querySelector(
+    ".button-background",
+  ) as Element;
   Assert.equal(
     style(pressedFace).backgroundColor,
     rgb(token("--vimma-selection")),
@@ -336,12 +342,10 @@ function assertSidebarFollowsTheTheme(label, doc) {
 
   // The search box, focused: Firefox draws it on Field (grey #2b2a33 or white) with a ring in
   // the system accent (#0060df).
-  const search = /** @type {HTMLElement} */ (deepQuery(doc, "moz-input-search"));
+  const search = deepQuery(doc, "moz-input-search") as HTMLElement;
   Assert.ok(search, `${label}: ${doc.location.href} has a search box`);
   search.focus();
-  const field = /** @type {HTMLInputElement} */ (
-    /** @type {ShadowRoot} */ (search.shadowRoot).querySelector("input")
-  );
+  const field = (search.shadowRoot as ShadowRoot).querySelector("input") as HTMLInputElement;
   Assert.ok(field.matches(":focus"), `${label}: the search field has focus`);
   Assert.equal(
     ringColour(field),
@@ -363,12 +367,12 @@ function assertSidebarFollowsTheTheme(label, doc) {
   // The list's scrollbar: without a colour, the toolkit draws a white track on any theme. A XUL
   // tree (bookmarks) draws its own <scrollbar> element from its shadow root, which the UA sheet
   // resets to initial values (scrollbars.css): that element's colour is the one painted.
-  const tree = /** @type {PlacesTree | null} */ (doc.getElementById("bookmarks-view"));
-  const scroller = /** @type {Element} */ (
+  const tree = doc.getElementById("bookmarks-view") as PlacesTree | null;
+  const scroller = (
     tree
-      ? /** @type {ShadowRoot} */ (tree.shadowRoot).querySelector("scrollbar")
+      ? (tree.shadowRoot as ShadowRoot).querySelector("scrollbar")
       : deepQuery(doc, ".sidebar-panel-scrollable-content")
-  );
+  ) as Element;
   Assert.ok(scroller, `${label}: ${doc.location.href} has a scrolling list`);
   Assert.equal(
     style(scroller).scrollbarColor,
@@ -382,13 +386,12 @@ function assertSidebarFollowsTheTheme(label, doc) {
  * Renames a bookmark in place in the bookmarks tree and checks what its field paints: an
  * <input class="tree-input"> in the tree's shadow root, which no document sheet reaches and
  * which the UA fills with Field (grey #2b2a33 or white), its selected text in Highlight.
- * @param {string} label  which theme, for the messages
- * @param {PlacesTree} tree  the bookmarks sidebar's places tree
+ * @param label which theme, for the messages
+ * @param tree the bookmarks sidebar's places tree
  */
-function assertRenameFieldFollowsTheTheme(label, tree) {
-  const style = (/** @type {Element} */ el, /** @type {string} */ pseudo = "") =>
-    viewOf(el).getComputedStyle(el, pseudo);
-  const t = (/** @type {string} */ name) => rgb(token(name));
+function assertRenameFieldFollowsTheTheme(label: string, tree: PlacesTree) {
+  const style = (el: Element, pseudo: string = "") => viewOf(el).getComputedStyle(el, pseudo);
+  const t = (name: string) => rgb(token(name));
   // Firefox's bookmarks sidebar tree is not editable by default (editBookmark.js's folder tree
   // is): opt in for the test, the field and its styles are the same.
   tree.setAttribute("editable", "true");
@@ -396,9 +399,7 @@ function assertRenameFieldFollowsTheTheme(label, tree) {
   const row = tree.view.treeIndexForNode(tree.selectedNode);
   Assert.greater(row, -1, `${label}: the bookmark to rename shows`);
   Assert.ok(tree.startEditing(row, tree.columns.getFirstColumn()), `${label}: rename in place`);
-  const field = /** @type {HTMLInputElement} */ (
-    /** @type {ShadowRoot} */ (tree.shadowRoot).querySelector(".tree-input")
-  );
+  const field = (tree.shadowRoot as ShadowRoot).querySelector(".tree-input") as HTMLInputElement;
   Assert.ok(!field.hidden && field.matches(":focus"), `${label}: the rename field has focus`);
   Assert.equal(style(field).backgroundColor, t("--vimma-bg"), `${label}: rename field surface`);
   Assert.equal(style(field).color, t("--vimma-fg"), `${label}: rename field text`);
@@ -418,8 +419,7 @@ function assertRenameFieldFollowsTheTheme(label, tree) {
 }
 
 add_task(async function setup() {
-  /** @type {[string, Parameters<typeof colorsToml>[0]][]} */
-  const themes = [
+  const themes: [string, Parameters<typeof colorsToml>[0]][] = [
     ["one", DARK_ONE],
     ["two", DARK_TWO],
     ["light", LIGHT],

@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/update-notices.md. The check at startup when one is due, the one-time message
 // per new version, and the once-per-session question for a security update, against the local
-// update host of browser_vimma_update_check.js (file_vimma_update_manifest.sjs) with a test key
+// update host of browser_vimma_update_check.ts (file_vimma_update_manifest.sjs) with a test key
 // honoured only in automation (vimma.update.testKeys).
 
 "use strict";
@@ -47,15 +47,15 @@ const HOUR = 3_600_000;
 const ARM_MS = 600;
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-update-notices-${Date.now()}`);
-/** @typedef {{ pair: CryptoKeyPair, spki: string, id: string }} TestKey A signing key. */
-/** @type {TestKey} */
-let key;
+/** A signing key. */
+type TestKey = { pair: CryptoKeyPair; spki: string; id: string };
+let key: TestKey;
 let serial = Number(
   new Date(Date.now() + 6 * 3600 * 1000).toISOString().replace(/\D/g, "").slice(0, 14),
 );
 
-/** Lets timers run for `ms`: what a "nothing happens" check waits for. @param {number} ms */
-function pause(ms) {
+/** Lets timers run for `ms`: what a "nothing happens" check waits for. */
+function pause(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -90,8 +90,7 @@ async function manifest({ version = "9.9.9", urgent = false } = {}) {
   return body + signatureComment([{ key: key.id, sig: base64Encode(sig) }]);
 }
 
-/** @param {string} text */
-async function serve(text) {
+async function serve(text: string) {
   const r = await fetch(`${HOST}?set`, { method: "POST", body: text });
   Assert.equal(r.status, 200, "the test host took the manifest");
 }
@@ -102,10 +101,18 @@ async function requests() {
 
 /**
  * The saved result of an earlier session, as VimmaUpdates writes it.
- * @param {{ okAt?: number | null, checkedAt?: number | null, outcome?: string,
- *   offer?: object | null }} [o]
  */
-function saved({ okAt = null, checkedAt = okAt, outcome = "current", offer = null } = {}) {
+function saved({
+  okAt = null,
+  checkedAt = okAt,
+  outcome = "current",
+  offer = null,
+}: {
+  okAt?: number | null;
+  checkedAt?: number | null;
+  outcome?: string;
+  offer?: object | null;
+} = {}) {
   return JSON.stringify({
     checkedAt,
     okAt,
@@ -119,13 +126,13 @@ function saved({ okAt = null, checkedAt = okAt, outcome = "current", offer = nul
 }
 
 /** The notice, or null while there is none. */
-const notice = () => /** @type {HTMLElement | null} */ (document.getElementById("vimma-notice"));
+const notice = () => document.getElementById("vimma-notice") as HTMLElement | null;
 const noticeShown = () => !!notice()?.matches(":popover-open");
 /** The update question in `win`, or null while there is none. */
-const line = (/** @type {BrowserWindow} */ win = window) =>
-  /** @type {HTMLElement | null} */ (win.document.getElementById("vimma-update-prompt"));
-const lineShown = (/** @type {BrowserWindow} */ win = window) =>
-  !!line(win) && !(/** @type {HTMLElement} */ (line(win)).hidden);
+const line = (win: BrowserWindow = window) =>
+  win.document.getElementById("vimma-update-prompt") as HTMLElement | null;
+const lineShown = (win: BrowserWindow = window) =>
+  !!line(win) && !(line(win) as HTMLElement).hidden;
 const lineText = () => line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
 const armed = () => !!line()?.querySelector(".vimma-agent-prompt-hint:not([hidden])");
 
@@ -164,8 +171,7 @@ add_task(async function startup_checks_when_due_and_not_when_fresh() {
   // Hide the message this offer brings: this task is about the requests.
   Services.prefs.setStringPref(ANNOUNCED, "9.9.8");
   const now = Date.now();
-  /** @type {[string, string | null, number][]} */
-  const cases = [
+  const cases: [string, string | null, number][] = [
     ["checked an hour ago", saved({ okAt: now - HOUR }), 0],
     ["never checked", null, 1],
     ["checked 13 hours ago", saved({ okAt: now - 13 * HOUR }), 1],
@@ -197,7 +203,7 @@ add_task(async function startup_checks_when_due_and_not_when_fresh() {
     if (expected) {
       // A check that worked is remembered as the last good one.
       Assert.ok(
-        /** @type {VerifiedUpdate} */ (VimmaUpdates.status()).okAt >= now,
+        (VimmaUpdates.status() as VerifiedUpdate).okAt >= now,
         `${what}: the check counts as good`,
       );
     }
@@ -212,7 +218,7 @@ add_task(async function a_new_version_is_announced_once() {
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
     await waitUntil(noticeShown, "the message shows");
     Assert.equal(
-      /** @type {HTMLElement} */ (notice()).textContent,
+      (notice() as HTMLElement).textContent,
       "Vimma 9.9.9 is available · :update shows the command",
     );
     Assert.equal(Services.prefs.getStringPref(ANNOUNCED, ""), "9.9.9", "remembered");
@@ -237,7 +243,7 @@ add_task(async function a_new_version_is_announced_once() {
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
     await waitUntil(noticeShown, "the newer version is announced");
     Assert.equal(
-      /** @type {HTMLElement} */ (notice()).textContent,
+      (notice() as HTMLElement).textContent,
       "Vimma 9.9.10 is available · :update shows the command",
     );
   });
@@ -252,20 +258,18 @@ add_task(async function a_security_update_asks_once_per_session() {
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
     await waitUntil(noticeShown, "the message shows");
     Assert.equal(
-      /** @type {HTMLElement} */ (notice()).textContent,
+      (notice() as HTMLElement).textContent,
       "Vimma 9.9.9 fixes security issues · :update shows the command",
     );
     await waitUntil(lineShown, "the question shows once no key came for a moment");
     Assert.equal(lineText(), "Vimma 9.9.9 fixes security issues. Show the update command? (y/N)");
-    Assert.equal(/** @type {HTMLElement} */ (line()).getAttribute("role"), "alertdialog");
+    Assert.equal((line() as HTMLElement).getAttribute("role"), "alertdialog");
     Assert.ok(!noticeShown(), "the question replaces the message, which said the same");
     // Drawn as the command line is: just above the status bar, over the page's foot.
-    const panel = /** @type {Element} */ (
-      /** @type {HTMLElement} */ (line()).querySelector(".vimma-cmdline-panel")
+    const panel = (
+      (line() as HTMLElement).querySelector(".vimma-cmdline-panel") as Element
     ).getBoundingClientRect();
-    const bar = /** @type {HTMLElement} */ (
-      document.getElementById("vimma-statusbar")
-    ).getBoundingClientRect();
+    const bar = (document.getElementById("vimma-statusbar") as HTMLElement).getBoundingClientRect();
     Assert.greater(panel.height, 0, "the line has a height");
     Assert.lessOrEqual(Math.abs(panel.bottom - bar.top), 1, "it sits on the status bar");
     Assert.equal(document.activeElement, browser, "the question takes no focus");
@@ -308,8 +312,8 @@ add_task(async function y_shows_the_update_steps_and_esc_dismisses() {
       "drawn",
     );
     Assert.ok(
-      /** @type {Element} */ (
-        /** @type {Document} */ (steps.contentDocument).getElementById("updates")
+      (
+        (steps.contentDocument as Document).getElementById("updates") as Element
       ).textContent.includes("Vimma 9.9.9"),
       "the update steps",
     );
@@ -342,7 +346,7 @@ add_task(async function a_flatpak_is_told_to_run_flatpak_update() {
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
     await waitUntil(noticeShown, "the message shows");
     Assert.equal(
-      /** @type {HTMLElement} */ (notice()).textContent,
+      (notice() as HTMLElement).textContent,
       "Vimma 9.9.9 fixes security issues · run flatpak update dev.vimma.browser",
     );
     Assert.equal(VimmaUpdates.status().stage, "none", "nothing downloaded or replaced");
@@ -356,9 +360,8 @@ add_task(async function a_flatpak_is_told_to_run_flatpak_update() {
       () => steps.contentDocument?.documentElement?.dataset.ready === "true",
       "drawn",
     );
-    const text = /** @type {Element} */ (
-      /** @type {Document} */ (steps.contentDocument).getElementById("updates")
-    ).textContent;
+    const text = ((steps.contentDocument as Document).getElementById("updates") as Element)
+      .textContent;
     Assert.ok(text.includes("flatpak update dev.vimma.browser"), "the steps name the command");
     Assert.ok(!text.includes("curl "), "and no download");
     BrowserTestUtils.removeTab(tab);
@@ -387,18 +390,18 @@ add_task(async function the_question_waits_while_the_user_types() {
       SpecialPowers.spawn(
         browser,
         [],
-        () => /** @type {HTMLInputElement} */ (content.document.querySelector("input")).value,
+        () => (content.document.querySelector("input") as HTMLInputElement).value,
       );
     await waitUntil(async () => (await value()).length >= 3, "three keys reached the page");
     Assert.equal(await value(), "abc", "the keys went to the field");
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLElement} */ (content.document.activeElement).blur(),
+      (content.document.activeElement as HTMLElement).blur(),
     );
     await waitUntil(() => VimmaHostMode() === "normal", "normal mode");
     await waitUntil(lineShown, "asked once the user left insert mode");
     // Focus going into a field closes it again: what is typed there is the field's.
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLInputElement} */ (content.document.querySelector("input")).focus(),
+      (content.document.querySelector("input") as HTMLInputElement).focus(),
     );
     await waitUntil(() => !lineShown(), "back to waiting in insert mode");
   });
@@ -407,9 +410,8 @@ add_task(async function the_question_waits_while_the_user_types() {
 
 /**
  * An urgent offer in a fresh session, the question shown in this window; resolves at its show.
- * @param {MozBrowser} browser
  */
-async function askNow(browser) {
+async function askNow(browser: MozBrowser) {
   freshSession();
   Services.prefs.setStringPref(ANNOUNCED, "9.9.9");
   browser.focus();

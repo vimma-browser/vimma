@@ -336,7 +336,7 @@ tail -1 src/browser/config/vimma/version.txt          # → X.Y (Firefox)
 tail -1 src/browser/config/vimma/version_display.txt  # → 0.x.y (Vimma, unchanged)
 ```
 
-`browser_vimma_app_version.js` compares against `Services.appinfo.platformVersion`, so a bump
+`browser_vimma_app_version.ts` compares against `Services.appinfo.platformVersion`, so a bump
 needs no test edit. If it fails, the version files are stale (re-run the import), or Firefox's app
 and platform versions have diverged (never so far on release). **Stop and investigate**; do not
 edit the test.

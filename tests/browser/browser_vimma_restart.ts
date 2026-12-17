@@ -31,13 +31,10 @@ const appImage = PathUtils.join(dir, "vimma-0.1.0-x86_64.AppImage");
 const promptOpen = () => document.getElementById("vimma-rename")?.hidden === false;
 
 /** What the fake startup was asked, and what it answers. */
-/** @type {(number | string)[]} */
-let quits = [];
-/** @type {{ program: string, args: string[] }[]} */
-let spawned = [];
+let quits: (number | string)[] = [];
+let spawned: { program: string; args: string[] }[] = [];
 let refuse = false;
-/** @type {import("../../src/browser/base/content/vimma/host/restart.mjs").Startup} */
-const fakeStartup = {
+const fakeStartup: import("../../src/browser/base/content/vimma/host/restart.mjs").Startup = {
   quit(mode) {
     quits.push(mode);
   },
@@ -50,13 +47,13 @@ const fakeStartup = {
 };
 
 /** The restart requests other observers saw, by their data. */
-/** @type {(string | null)[]} */
-let requests = [];
-/** @param {nsISupports} _subject @param {string} _topic @param {string | null} data */
-const requestObserver = (_subject, _topic, data) => requests.push(data);
+let requests: (string | null)[] = [];
+const requestObserver = (_subject: nsISupports, _topic: string, data: string | null) =>
+  requests.push(data);
 
-/** @param {import("../../src/browser/base/content/vimma/core/updates.mjs").InstallType} type */
-async function install(type) {
+async function install(
+  type: import("../../src/browser/base/content/vimma/core/updates.mjs").InstallType,
+) {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.update.installType", type]] });
   VimmaUpdates._reset();
   await VimmaUpdates.describe();
@@ -159,7 +156,7 @@ add_task(async function a_refused_quit_starts_nothing_and_leaves_the_session_as_
 add_task(async function a_cancelled_request_quits_nothing() {
   fresh();
   await install("appimage");
-  const cancel = (/** @type {nsISupports} */ subject) => {
+  const cancel = (subject: nsISupports) => {
     subject.QueryInterface(Ci.nsISupportsPRBool).data = true;
   };
   Services.obs.addObserver(cancel, "quit-application-requested");

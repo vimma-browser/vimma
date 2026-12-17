@@ -19,7 +19,7 @@ const { VIMMA_DARK } = ChromeUtils.importESModule("chrome://browser/content/vimm
 const APPEARANCE_PREF = "vimma.theme.appearance";
 const CONTENT_OVERRIDE_PREF = "layout.css.prefers-color-scheme.content-override";
 const DEFAULT_THEME = {
-  source: /** @type {const} */ ("omarchy"),
+  source: "omarchy" as const,
   name: "vimma",
   font: "monospace",
   colors: {},
@@ -39,15 +39,14 @@ const omarchyDark = PathUtils.join(root, "omarchy-dark");
 const omarchyLight = PathUtils.join(root, "omarchy-light");
 const realHome = Services.dirsvc.get("Home", Ci.nsIFile).path;
 
-/** The page's tab, which the setup task opens. @type {MozTabbrowserTab | undefined} */
-let tab;
+/** The page's tab, which the setup task opens. */
+let tab: MozTabbrowserTab | undefined;
 
 /**
  * What the page in `browser` (the setup task's tab without one) reports for
  * prefers-color-scheme: "dark" or "light".
- * @param {XULBrowserElement} [browser]
  */
-function pageScheme(browser = /** @type {MozTabbrowserTab} */ (tab).linkedBrowser) {
+function pageScheme(browser: XULBrowserElement = (tab as MozTabbrowserTab).linkedBrowser) {
   return SpecialPowers.spawn(browser, [], () => {
     const dark = content.matchMedia("(prefers-color-scheme: dark)").matches;
     const bg = content.getComputedStyle(content.document.body).backgroundColor;
@@ -56,7 +55,7 @@ function pageScheme(browser = /** @type {MozTabbrowserTab} */ (tab).linkedBrowse
 }
 
 /** Waits until the page sees `scheme`, in matchMedia and in its own CSS. */
-async function expectPage(/** @type {"dark" | "light"} */ scheme, /** @type {string} */ msg) {
+async function expectPage(scheme: "dark" | "light", msg: string) {
   let seen = "";
   await TestUtils.waitForCondition(
     async () => (seen = await pageScheme()) === `${scheme}:${scheme}`,
@@ -68,7 +67,7 @@ async function expectPage(/** @type {"dark" | "light"} */ scheme, /** @type {str
 }
 
 /** Sets the system's colour scheme as Firefox sees it (no desktop portal under Xvfb). */
-async function system(/** @type {"dark" | "light"} */ scheme) {
+async function system(scheme: "dark" | "light") {
   await SpecialPowers.pushPrefEnv({ set: [["ui.systemUsesDarkTheme", scheme === "dark" ? 1 : 0]] });
 }
 
@@ -99,7 +98,7 @@ add_task(async function setup() {
     Services.prefs.clearUserPref(APPEARANCE_PREF);
     await ThemeHost.detectOmarchy(realHome);
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     await SpecialPowers.popPrefEnv();
     await IOUtils.remove(root, { recursive: true });

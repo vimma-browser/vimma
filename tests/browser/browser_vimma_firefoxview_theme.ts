@@ -46,28 +46,25 @@ color14 = "#6be4e6"
 color15 = "#fadad1"
 `;
 
-const style = (/** @type {Element} */ el) =>
-  /** @type {Window} */ (el.ownerDocument.defaultView).getComputedStyle(el);
-const token = (/** @type {string} */ name) =>
+const style = (el: Element) => (el.ownerDocument.defaultView as Window).getComputedStyle(el);
+const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 /** A token as a colour, in the form getComputedStyle reports. */
-const tokenColour = (/** @type {string} */ name) => rgb(token(name));
+const tokenColour = (name: string) => rgb(token(name));
 
 /**
  * The colour `value` gives an element placed under `parent` (in its tree, so that its custom
  * properties, colour scheme and currentColor are the ones `parent`'s children see).
- * @param {Element | ShadowRoot} parent
- * @param {string} value
  */
-function colourUnder(parent, value) {
-  const doc = /** @type {Document} */ (parent.ownerDocument);
+function colourUnder(parent: Element | ShadowRoot, value: string) {
+  const doc = parent.ownerDocument as Document;
   const probe = doc.createElementNS(XHTML, "div");
   probe.style.color = value;
   parent.append(probe);
@@ -78,16 +75,13 @@ function colourUnder(parent, value) {
 
 /**
  * The colour painted at (x, y) of a document, from a snapshot of it.
- * @param {WindowGlobalParent} global
- * @param {number} x
- * @param {number} y
  */
-async function pixel(global, x, y) {
+async function pixel(global: WindowGlobalParent, x: number, y: number) {
   const bitmap = await global.drawSnapshot(new DOMRect(x, y, 1, 1), 1, "rgb(255, 0, 255)");
-  const canvas = /** @type {HTMLCanvasElement} */ (document.createElementNS(XHTML, "canvas"));
+  const canvas = document.createElementNS(XHTML, "canvas") as HTMLCanvasElement;
   canvas.width = 1;
   canvas.height = 1;
-  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
   ctx.drawImage(bitmap, 0, 0);
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
   return `rgb(${r}, ${g}, ${b})`;
@@ -95,10 +89,9 @@ async function pixel(global, x, y) {
 
 /**
  * `actual` within 2 per channel of `expected` (both "rgb(r, g, b)"): a snapshot may round.
- * @param {string} actual @param {string} expected @param {string} msg
  */
-function nearly(actual, expected, msg) {
-  const parse = (/** @type {string} */ s) => (s.match(/\d+/g) ?? []).map(Number);
+function nearly(actual: string, expected: string, msg: string) {
+  const parse = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
   const a = parse(actual);
   const e = parse(expected);
   // Three channels on both sides: a token that is not set gives "rgb(NaN, NaN, NaN)", no number.
@@ -109,9 +102,8 @@ function nearly(actual, expected, msg) {
 /**
  * Waits for `cond` as `until` does, without failing on a timeout: the assertions that follow
  * then report the colours found.
- * @param {() => boolean} cond @param {string} msg
  */
-async function settled(cond, msg) {
+async function settled(cond: () => boolean, msg: string) {
   try {
     await waitUntil(cond, msg);
   } catch (e) {
@@ -122,17 +114,16 @@ async function settled(cond, msg) {
 /**
  * Tab Overview's navigation items: <moz-page-nav-button> elements, whose `selected` property
  * says which view shows (engine/toolkit/content/widgets/moz-page-nav/moz-page-nav.mjs).
- * @param {Document} doc
  */
-function navButtons(doc) {
+function navButtons(doc: Document) {
   const buttons = [...doc.querySelectorAll("moz-page-nav-button")];
-  return /** @type {(HTMLElement & { selected: boolean })[]} */ (buttons);
+  return buttons as (HTMLElement & { selected: boolean })[];
 }
 
 /** Opens Tab Overview in a tab of its own, as the `:firefox` command or its URL does. */
 async function openTabOverview() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:firefoxview");
-  const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+  const doc = tab.linkedBrowser.contentDocument as Document;
   await waitUntil(
     () =>
       navButtons(doc).some((b) => b.selected && b.shadowRoot?.querySelector("button[selected]")),
@@ -143,22 +134,22 @@ async function openTabOverview() {
 
 /**
  * The selected navigation item's <button>, in its shadow root.
- * @param {Document} doc
  */
-function selectedNavButton(doc) {
+function selectedNavButton(doc: Document) {
   const host = navButtons(doc).find((b) => b.selected);
-  return /** @type {Element} */ (host?.shadowRoot?.querySelector("button[selected]"));
+  return host?.shadowRoot?.querySelector("button[selected]") as Element;
 }
 
 /**
  * Tab Overview in the current theme: its scheme, its page painted, its cards, text and links,
  * and its selected navigation item.
- * @param {string} label
- * @param {{ tab: MozTabbrowserTab, doc: Document }} page
  */
-async function assertTabOverview(label, { tab, doc }) {
-  const root = /** @type {Element} */ (doc.documentElement);
-  const body = /** @type {Element} */ (doc.body);
+async function assertTabOverview(
+  label: string,
+  { tab, doc }: { tab: MozTabbrowserTab; doc: Document },
+) {
+  const root = doc.documentElement as Element;
+  const body = doc.body as Element;
   // The page follows a theme change once its token sheet is swapped: wait for its surface, and
   // let the assertions below say what is wrong if it never comes.
   await settled(
@@ -195,8 +186,7 @@ async function assertTabOverview(label, { tab, doc }) {
     tokenColour("--vimma-text-accent"),
     `${label}: its card links are --vimma-text-accent`,
   );
-  /** @type {Element | null | undefined} */
-  let card;
+  let card: Element | null | undefined;
   await waitUntil(() => {
     card = doc
       .querySelector("view-recentbrowsing view-opentabs")
@@ -206,7 +196,7 @@ async function assertTabOverview(label, { tab, doc }) {
     return !!card;
   }, `${label}: Recent browsing shows its open tabs card`);
   Assert.equal(
-    style(/** @type {Element} */ (card)).backgroundColor,
+    style(card as Element).backgroundColor,
     tokenColour("--vimma-bg-dark"),
     `${label}: the open tabs card is on --vimma-bg-dark`,
   );
@@ -233,7 +223,7 @@ async function assertTabOverview(label, { tab, doc }) {
     .find((b) => !b.selected && !b.hidden)
     ?.shadowRoot?.querySelector("button");
   Assert.equal(
-    style(/** @type {Element} */ (other)).color,
+    style(other as Element).color,
     tokenColour("--vimma-fg"),
     `${label}: the other navigation items' text is --vimma-fg`,
   );
@@ -250,7 +240,7 @@ async function assertTabOverview(label, { tab, doc }) {
   }
 }
 
-/** Shows the sidebar's launcher, as its toolbar button does (browser_vimma_sidebar_theme.js). */
+/** Shows the sidebar's launcher, as its toolbar button does (browser_vimma_sidebar_theme.ts). */
 function showLauncher() {
   const state = SidebarController._state;
   if ("userLauncherVisible" in state) state.userLauncherVisible = true;
@@ -261,8 +251,7 @@ async function openHistoryPromo() {
   showLauncher();
   await SidebarController.show("viewHistorySidebar");
   const browser = SidebarController.browser;
-  /** @type {Element | null | undefined} */
-  let container;
+  let container: Element | null | undefined;
   await waitUntil(() => {
     const doc = browser.contentDocument;
     const promo = doc
@@ -271,7 +260,7 @@ async function openHistoryPromo() {
     container = promo?.shadowRoot?.querySelector(".container");
     return doc?.readyState === "complete" && !!container;
   }, "the History sidebar shows its import promo");
-  return /** @type {Element} */ (container);
+  return container as Element;
 }
 
 function closeSidebar() {
@@ -284,10 +273,9 @@ function closeSidebar() {
 /**
  * The import promo in the current theme: a card on --vimma-bg, bordered --vimma-muted, with the
  * theme's text, instead of Firefox's violet.
- * @param {string} label
- * @param {Element} container  the promo's .container, in its shadow root
+ * @param container the promo's .container, in its shadow root
  */
-async function assertPromo(label, container) {
+async function assertPromo(label: string, container: Element) {
   await settled(
     () => style(container).color === tokenColour("--vimma-fg"),
     `${label}: the promo has the theme`,
@@ -311,9 +299,8 @@ async function assertPromo(label, container) {
 
 /**
  * Runs `check` in the built-in palette dark and light, then in a base-only Omarchy theme.
- * @param {(label: string) => Promise<void>} check
  */
-async function inEachTheme(check) {
+async function inEachTheme(check: (label: string) => Promise<void>) {
   for (const appearance of ["dark", "light"]) {
     Services.prefs.setStringPref(APPEARANCE_PREF, appearance);
     await waitUntil(
@@ -387,7 +374,7 @@ add_task(async function high_contrast_keeps_firefox_colours() {
   const { tab, doc } = await openTabOverview();
   try {
     await waitUntil(
-      () => /** @type {Window} */ (doc.defaultView).matchMedia("(prefers-contrast)").matches,
+      () => (doc.defaultView as Window).matchMedia("(prefers-contrast)").matches,
       "high contrast is on in the page",
     );
     // The two tokens the checks below compare with: a token that is not set equals no colour.
@@ -395,7 +382,7 @@ add_task(async function high_contrast_keeps_firefox_colours() {
       Assert.ok(/^#[0-9a-f]{6}$/i.test(token(name)), `${name} is a colour`);
     }
     Assert.notEqual(
-      style(/** @type {Element} */ (doc.body)).backgroundColor,
+      style(doc.body as Element).backgroundColor,
       tokenColour("--vimma-bg"),
       "Tab Overview keeps Firefox's high-contrast page",
     );

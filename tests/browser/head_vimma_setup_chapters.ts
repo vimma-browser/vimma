@@ -5,7 +5,7 @@
 // Setup v2's shared mochitest helpers (docs/specs/setup-v2.md), loaded with
 // Services.scriptloader.loadSubScript by each browser_vimma_setup_v2_*.js file, one file per
 // chapter so each stays well inside the harness's time limit for a file and a failure names its
-// chapter. The page's offering and its config.toml file checks are in browser_vimma_setup.js.
+// chapter. The page's offering and its config.toml file checks are in browser_vimma_setup.ts.
 // AMO is pointed at a closed local port, so the content blocker shows the curated list offline
 // and nothing leaves the machine; XDG_CONFIG_HOME is a temporary folder, so config.toml writes
 // never reach the real ~/.config.
@@ -81,7 +81,7 @@ const shell = {
 };
 
 // The shell service's two methods are replaced on its internal object, where AppLauncher's
-// wrapper also lives (browser_vimma_setup_moving_in.js), and the import wizard lists only
+// wrapper also lives (browser_vimma_setup_moving_in.ts), and the import wizard lists only
 // Firefox's test migrator, so it never reads the browsers installed on this machine.
 add_task(async () => {
   await SpecialPowers.pushPrefEnv({ set: [["browser.migrate.internal-testing.enabled", true]] });

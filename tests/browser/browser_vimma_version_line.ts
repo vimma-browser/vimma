@@ -12,9 +12,8 @@ const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subpro
 
 /**
  * Runs this app's binary with `args`: { exitCode, out } (stdout and stderr together).
- * @param {string[]} args
  */
-async function runApp(args) {
+async function runApp(args: string[]) {
   const bin = Services.dirsvc.get("XREExeF", Ci.nsIFile).path;
   const proc = await Subprocess.call({ command: bin, arguments: args, stderr: "stdout" });
   let out = "";

@@ -25,8 +25,8 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   about:addons, where Firefox asks about new permissions.
   [`u_reports_the_update_check`](../../tests/browser/browser_vimma_addons.ts),
   [`installs an add-on only from the setup page`](../../tools/security/test/chrome-source.test.ts),
-  [`content_blocker_installs_on_enter_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`the_password_manager_step_installs_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`content_blocker_installs_on_enter_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`the_password_manager_step_installs_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
   [`an AMO result off addons.mozilla.org or without a sha256 hash is dropped`](../../packages/vimma-core/test/setup.test.ts)
 - A2. Removal **must** ask y/N, and a y stands only for the add-on and version asked about.
   [`d_removes_after_yes_and_keeps_after_no`](../../tests/browser/browser_vimma_addons.ts),

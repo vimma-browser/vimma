@@ -15,7 +15,7 @@ const { ThemeHost } = ChromeUtils.importESModule(
 
 const START = "chrome://browser/content/vimma/start/start.html";
 const BASE = {
-  source: /** @type {const} */ ("omarchy"),
+  source: "omarchy" as const,
   name: "vimma",
   font: "monospace",
   colors: {},
@@ -34,7 +34,7 @@ const LIGHT = {
 const WHITE = "rgb(255, 255, 255)";
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
@@ -42,24 +42,23 @@ function rgb(/** @type {string} */ hex) {
 registerCleanupFunction(() => {
   ThemeHost.setConfig(BASE);
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
 /**
  * The logo's parts in `browser`'s page, with the page's own tokens to compare them with.
- * @param {MozBrowser} browser
  */
-function logoState(browser) {
+function logoState(browser: MozBrowser) {
   return SpecialPowers.spawn(browser, [], async () => {
     const doc = content.document;
     await ContentTaskUtils.waitForCondition(
       () => doc.querySelector(".vimma-logo"),
       "the page has the logo",
     );
-    const style = (/** @type {Element} */ el) => content.getComputedStyle(el);
+    const style = (el: Element) => content.getComputedStyle(el);
     // The wait above found it; a read through a missing one throws.
-    const logo = /** @type {Element} */ (doc.querySelector(".vimma-logo"));
+    const logo = doc.querySelector(".vimma-logo") as Element;
     const mark = logo.querySelector(".vimma-logo-mark");
     const wordmark = logo.querySelector(".vimma-logo-wordmark");
     // A probe resolves the tokens to rgb() the way the logo's colours compute.
@@ -89,28 +88,23 @@ function logoState(browser) {
 
 /**
  * Sets `theme` and waits until `browser`'s logo shows its colours.
- * @param {MozBrowser} browser
- * @param {typeof DARK} theme
- * @param {string} what
  */
-async function applyTheme(browser, theme, what) {
+async function applyTheme(browser: MozBrowser, theme: typeof DARK, what: string) {
   ThemeHost.setConfig(theme);
   const accent = rgb(theme.colors.accent);
-  /** @type {Awaited<ReturnType<typeof logoState>> | undefined} */
-  let state;
+  let state: Awaited<ReturnType<typeof logoState>> | undefined;
   await TestUtils.waitForCondition(async () => {
     state = await logoState(browser);
     return state.accent === accent && state.mark === accent;
   }, `${what}: the mark turns the accent`);
   // The wait resolved, so its condition set it.
-  return /** @type {Awaited<ReturnType<typeof logoState>>} */ (state);
+  return state as Awaited<ReturnType<typeof logoState>>;
 }
 
 /**
  * Checks a page's logo under the dark theme, then live under the light one.
- * @param {string} url
  */
-async function checkLogo(url) {
+async function checkLogo(url: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   const browser = tab.linkedBrowser;
 
@@ -160,7 +154,7 @@ add_task(async function forced_colours_paint_both_parts_in_the_text_colour() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, START);
   const state = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
     const doc = content.document;
-    const style = (/** @type {Element} */ el) => content.getComputedStyle(el);
+    const style = (el: Element) => content.getComputedStyle(el);
     const probe = doc.createElement("span");
     probe.style.color = "CanvasText";
     doc.body.append(probe);
@@ -168,9 +162,8 @@ add_task(async function forced_colours_paint_both_parts_in_the_text_colour() {
       forced: content.matchMedia("(forced-colors: active)").matches,
       text: style(probe).color,
       // getComputedStyle throws for a part the page does not have.
-      mark: style(/** @type {Element} */ (doc.querySelector(".vimma-logo-mark"))).backgroundColor,
-      wordmark: style(/** @type {Element} */ (doc.querySelector(".vimma-logo-wordmark")))
-        .backgroundColor,
+      mark: style(doc.querySelector(".vimma-logo-mark") as Element).backgroundColor,
+      wordmark: style(doc.querySelector(".vimma-logo-wordmark") as Element).backgroundColor,
     };
   });
   Assert.ok(state.forced, "forced colours are on");

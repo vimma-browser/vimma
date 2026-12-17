@@ -46,7 +46,7 @@ const aboutProcessRuns = () =>
  * Firefox keeps one alive after its last tab (dom.ipc.keepProcessesAlive.privilegedabout), and
  * lowering that pref later does not end it: only a tab leaving checks the pref
  * (ContentParent::MaybeBeginShutDown). An earlier test file in the same browser session leaves
- * one: browser_vimma_branding_files.js opens about:logins. releaseCachedProcesses ends idle
+ * one: browser_vimma_branding_files.ts opens about:logins. releaseCachedProcesses ends idle
  * processes whatever the pref. A process leaves getAllDOMProcesses as soon as it is marked dead,
  * before its ipc:content-shutdown, which is what clears the start page module's latch, so the
  * wait is for that notification too.

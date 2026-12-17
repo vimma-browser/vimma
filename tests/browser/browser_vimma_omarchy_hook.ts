@@ -15,7 +15,7 @@ const { OmarchyHook } = ChromeUtils.importESModule(
 
 const HOOK_PREF = "vimma.theme.omarchyHook";
 
-function colorsToml(/** @type {string} */ darkBackground) {
+function colorsToml(darkBackground: string) {
   const palette = { ...VIMMA_DARK, dark_background: darkBackground };
   return Object.entries(palette)
     .map(([key, value]) => `${key} = "${value}"`)
@@ -23,7 +23,7 @@ function colorsToml(/** @type {string} */ darkBackground) {
 }
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
@@ -37,9 +37,8 @@ function barBackground() {
 /**
  * What nsCommandLine::Run does with a command line from another process (it is not scriptable):
  * every command-line-handler in the order of its category entry, each given the same line.
- * @param {nsICommandLine} cmdLine
  */
-function runHandlers(cmdLine) {
+function runHandlers(cmdLine: nsICommandLine) {
   const entries = [...Services.catMan.enumerateCategory("command-line-handler")].sort((a, b) =>
     a.entry < b.entry ? -1 : 1,
   );
@@ -48,7 +47,7 @@ function runHandlers(cmdLine) {
       Cc[value].getService(Ci.nsICommandLineHandler).handle(cmdLine);
     } catch (e) {
       // An XPCOM exception has its nsresult; anything else thrown has none.
-      if (/** @type {{ result?: number }} */ (e).result === Cr.NS_ERROR_ABORT) throw e;
+      if ((e as { result?: number }).result === Cr.NS_ERROR_ABORT) throw e;
     }
   }
 }
@@ -79,14 +78,16 @@ add_task(async function test_remote_reload_theme() {
   const tabs = gBrowser.tabs.length;
   const changed = TestUtils.topicObserved("vimma-theme-changed");
   let opened = 0;
-  const onWindow = (/** @type {unknown} */ _w, /** @type {string} */ topic) => {
+  const onWindow = (_w: unknown, topic: string) => {
     if (topic === "domwindowopened") opened++;
   };
   Services.ww.registerNotification(onWindow);
   // An nsISupports in the IDL; the command line's class info gives it nsICommandLine.
-  const cmdLine = /** @type {nsICommandLine} */ (
-    Cu.createCommandLine(["-vimma-reload-theme"], null, Ci.nsICommandLine.STATE_REMOTE_AUTO)
-  );
+  const cmdLine = Cu.createCommandLine(
+    ["-vimma-reload-theme"],
+    null,
+    Ci.nsICommandLine.STATE_REMOTE_AUTO,
+  ) as nsICommandLine;
   runHandlers(cmdLine);
 
   Assert.equal(cmdLine.length, 0, "the flag is consumed");
@@ -107,7 +108,7 @@ add_task(async function test_remote_reload_theme() {
 });
 
 /** A temporary HOME; nothing here ever touches the real one. */
-async function tempHome(/** @type {boolean} */ omarchy) {
+async function tempHome(omarchy: boolean) {
   const home = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-hook-home");
   // Also when an assertion fails before the test removes it (#207).
   registerCleanupFunction(() => IOUtils.remove(home, { recursive: true, ignoreAbsent: true }));
@@ -115,7 +116,7 @@ async function tempHome(/** @type {boolean} */ omarchy) {
   return home;
 }
 
-const hookFile = (/** @type {string} */ home) =>
+const hookFile = (home: string) =>
   PathUtils.join(home, ".config", "omarchy", "hooks", "theme-set.d", "vimma-theme-reload.sh");
 
 add_task(async function test_installer() {

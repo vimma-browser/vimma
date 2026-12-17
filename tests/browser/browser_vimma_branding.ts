@@ -18,24 +18,20 @@ const BRAND = "Vimma";
 /**
  * Formats Fluent terms from the branding bundle through throw-away test messages.
  *
- * @param {string[]} terms term ids without the leading "-"
- * @returns {Record<string, string>}
+ * @param terms term ids without the leading "-"
  */
-function formatBrandTerms(terms) {
+function formatBrandTerms(terms: string[]): Record<string, string> {
   const bundles = L10nRegistry.getInstance().generateBundlesSync(["en-US"], ["branding/brand.ftl"]);
   const bundle = bundles.next().value;
   Assert.ok(bundle, "branding/brand.ftl is registered");
   const source = terms.map((t) => `vimma-test-${t} = { -${t} }`).join("\n");
   bundle.addResource(new FluentResource(source));
-  /** @type {Record<string, string>} */
-  const out = {};
+  const out: Record<string, string> = {};
   for (const t of terms) {
     // The message the test added above, with a value; formatPattern throws for a null one.
-    const msg = /** @type {FluentMessage} */ (bundle.getMessage(`vimma-test-${t}`));
+    const msg = bundle.getMessage(`vimma-test-${t}`) as FluentMessage;
     // Strip Unicode isolation marks Fluent wraps placeables in.
-    out[t] = bundle
-      .formatPattern(/** @type {FluentPattern} */ (msg.value))
-      .replace(/[\u2068\u2069]/g, "");
+    out[t] = bundle.formatPattern(msg.value as FluentPattern).replace(/[\u2068\u2069]/g, "");
   }
   return out;
 }
@@ -45,7 +41,7 @@ add_task(async function app_name_and_vendor_are_vimma() {
   Assert.equal(Services.appinfo.vendor, BRAND, "Services.appinfo.vendor");
   // surfer.json brands.vimma.release.displayVersion; Surfer falls back to 1.0.0 if it is lost.
   // 0.x until 1.0.0 (spec release-versioning). Vimma's product version is the display version;
-  // appinfo.version is the Firefox version (spec m0-app-version, browser_vimma_app_version.js).
+  // appinfo.version is the Firefox version (spec m0-app-version, browser_vimma_app_version.ts).
   const display = AppConstants.MOZ_APP_VERSION_DISPLAY;
   Assert.ok(/^0\.\d+\.\d+$/.test(display), `MOZ_APP_VERSION_DISPLAY ${display} is 0.x`);
 });
@@ -68,7 +64,7 @@ add_task(async function brand_strings_are_vimma() {
 
 add_task(async function window_title_names_vimma() {
   // A browser window's document is localized (browser.xhtml links its .ftl files).
-  const l10n = /** @type {DocumentL10n} */ (document.l10n);
+  const l10n = document.l10n as DocumentL10n;
   const defaultTitle = await l10n.formatValue("browser-main-window-default-title");
   Assert.equal(defaultTitle, BRAND, "default window title");
 
@@ -97,9 +93,8 @@ add_task(async function default_bookmarks_import_succeeds() {
   const { PlacesBrowserStartup } = ChromeUtils.importESModule(
     "moz-src:///browser/components/places/PlacesBrowserStartup.sys.mjs",
   );
-  /** @type {string[]} */
-  const seen = [];
-  const observer = (/** @type {unknown} */ _s, /** @type {string} */ topic) => seen.push(topic);
+  const seen: string[] = [];
+  const observer = (_s: unknown, topic: string) => seen.push(topic);
   const topics = ["bookmarks-restore-success", "bookmarks-restore-failed"];
   topics.forEach((t) => Services.obs.addObserver(observer, t));
   registerCleanupFunction(() => {
@@ -172,11 +167,9 @@ add_task(async function old_build_update_check_does_not_throw() {
 });
 
 add_task(async function about_home_and_newtab_render() {
-  /** @type {string[]} */
-  const errors = [];
+  const errors: string[] = [];
   const listener = {
-    /** @param {nsIConsoleMessage} msg */
-    observe(msg) {
+    observe(msg: nsIConsoleMessage) {
       if (msg.message.includes("AboutNewTabRedirector")) {
         errors.push(msg.message);
       }

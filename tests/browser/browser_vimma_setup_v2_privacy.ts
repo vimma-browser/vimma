@@ -43,7 +43,7 @@ const mcpOff = () =>
   );
 
 /** From the welcome screen to chapter 5's first step, by its digit. */
-async function toUpdates(/** @type {Document} */ doc) {
+async function toUpdates(doc: Document) {
   await press(doc, "5");
   await atStep(doc, "updates");
 }
@@ -198,8 +198,8 @@ add_task(async function an_mcp_off_after_the_step_was_drawn_wins_over_its_enter(
   await closeFlow(tab);
 });
 
-/** Resolves once the open step was drawn again after now. @param {Document} doc */
-function redrawn(doc) {
+/** Resolves once the open step was drawn again after now. */
+function redrawn(doc: Document) {
   const real = SetupHost.stepView;
   return new Promise((resolve) => {
     SetupHost.stepView = async (...args) => {
@@ -285,7 +285,7 @@ add_task(async function a_workspace_gone_during_the_write_holds_agents_off() {
     );
   } finally {
     ConfigHost.setConfigKeys = realSet;
-    delete (/** @type {{ agent?: unknown }} */ (WorkspaceStore).agent);
+    delete (WorkspaceStore as { agent?: unknown }).agent;
   }
   Assert.ok(
     notice(doc).textContent.includes("config.toml was written, agents stay off"),
@@ -310,8 +310,7 @@ add_task(async function a_redraw_during_the_load_after_a_refusal_keeps_the_curso
   mcpOff();
   // The load the refusal asks for waits; a config read's redraw arrives and finishes first.
   const real = SetupHost.stepView;
-  /** @type {() => void} */
-  let release = () => {};
+  let release: () => void = () => {};
   const held = new Promise((resolve) => (release = () => resolve(undefined)));
   let freshAsked = false;
   SetupHost.stepView = async (b, id, options) => {

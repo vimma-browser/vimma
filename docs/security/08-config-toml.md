@@ -42,24 +42,24 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   chord's canonical text, so the page can neither name another key nor put text of its own in
   the file. The keys pressed while the step waits for one stay in the page's memory: Vimma does
   not keep them among its recent keys, and only the chord saved reaches the host.
-  [`a_missing_folder_is_created_private`](../../tests/browser/browser_vimma_config_first_run.js),
-  [`an_existing_file_is_never_touched`](../../tests/browser/browser_vimma_config_first_run.js),
+  [`a_missing_folder_is_created_private`](../../tests/browser/browser_vimma_config_first_run.ts),
+  [`an_existing_file_is_never_touched`](../../tests/browser/browser_vimma_config_first_run.ts),
   [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.js),
   [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
-  [`a_step_creates_a_private_config_toml_when_absent`](../../tests/browser/browser_vimma_setup.js),
-  [`a_step_keeps_comments_and_mode_of_config_toml`](../../tests/browser/browser_vimma_setup.js),
+  [`a_step_creates_a_private_config_toml_when_absent`](../../tests/browser/browser_vimma_setup.ts),
+  [`a_step_keeps_comments_and_mode_of_config_toml`](../../tests/browser/browser_vimma_setup.ts),
   [`a_parse_error_writes_nothing_and_action_steps_still_work`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`an_edit_made_while_a_step_is_open_is_kept`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`a_symlinked_config_toml_stays_a_link`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`a_private_window_saves_nothing`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.js),
-  [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.js),
-  [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.js),
+  [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.ts),
+  [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.ts),
   [`the host reads only one chord in Vimma's notation`](../../packages/vimma-core/test/setup-steps.test.ts),
   [`the saved passwords step writes save = true to keep and save = false to turn off`](../../packages/vimma-core/test/setup-steps.test.ts),
-  [`the_saved_passwords_step_saves_its_choice_to_config_toml`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`the_saved_passwords_step_saves_its_choice_to_config_toml`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
   [`an edit the file would not load with is refused, with the reason`](../../packages/vimma-core/test/config-set-keys.test.ts),
   [`adds [theme] before [theme.colors] when only the sub-table exists`](../../packages/vimma-core/test/toml.test.ts),
   [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.ts)
@@ -126,10 +126,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   read it under the same limit. Accepted risk: a file swapped between the stat and the read or
   the hash (for a FIFO, or a link to a device) can still block or run long, on IOUtils' one
   background queue; only someone who can already write the config folder can do that.
-  [`a_file_over_1_mib_is_not_read`](../../tests/browser/browser_vimma_config_file_changes.js),
-  [`a_fifo_is_not_read_and_the_poll_goes_on`](../../tests/browser/browser_vimma_config_file_changes.js),
-  [`a_link_to_nothing_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.js),
-  [`a_file_that_is_not_utf8_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.js),
+  [`a_file_over_1_mib_is_not_read`](../../tests/browser/browser_vimma_config_file_changes.ts),
+  [`a_fifo_is_not_read_and_the_poll_goes_on`](../../tests/browser/browser_vimma_config_file_changes.ts),
+  [`a_link_to_nothing_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.ts),
+  [`a_file_that_is_not_utf8_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.ts),
   [`parseConfig never throws, on any text, and its result is well-formed`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`an accepted config holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`huge and deeply nested files are refused or read in bounded time`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),

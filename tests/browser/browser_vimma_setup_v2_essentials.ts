@@ -52,8 +52,7 @@ async function stubInstall(id = UBLOCK) {
   });
   registerCleanupFunction(() => IOUtils.remove(xpi.path, { ignoreAbsent: true }));
   const real = SetupHost.installFor;
-  /** @type {string[]} */
-  const asked = [];
+  const asked: string[] = [];
   SetupHost.installFor = async (entry) => {
     asked.push(entry.url);
     return AddonManager.getInstallForFile(xpi);
@@ -115,7 +114,7 @@ add_task(async function content_blocker_installs_on_enter_with_the_permission_pr
   );
   Assert.equal(step(doc), "content_blocker", "the step waits for the answer");
   found(
-    /** @type {MozPopupNotification | null} */ (window.PopupNotifications.panel.firstElementChild),
+    window.PopupNotifications.panel.firstElementChild as MozPopupNotification | null,
   ).secondaryButton.click();
   await atStep(doc, "password_manager");
   Assert.ok(
@@ -171,7 +170,7 @@ add_task(async function esc_in_the_search_field_leaves_the_field_first() {
   const field = found(doc.getElementById("v2-search"));
   Assert.equal(doc.activeElement, field, "/ focuses the search field");
   await press(doc, "q");
-  Assert.equal(/** @type {HTMLInputElement} */ (field).value, "q", "q is typed there");
+  Assert.equal((field as HTMLInputElement).value, "q", "q is typed there");
   await press(doc, "KEY_Escape");
   Assert.notEqual(doc.activeElement, field, "the first esc leaves the field");
   Assert.equal(step(doc), "content_blocker", "and keeps the page");
@@ -188,8 +187,8 @@ add_task(async function a_list_drawn_again_keeps_the_row_and_an_old_index_is_sta
   await toEngines(doc);
   const row = current(doc);
   Assert.ok(row, "the cursor is on an engine");
-  const before = /** @type {{ serial: number }} */ (
-    await SetupHost.stepView(tab.linkedBrowser, "search_engine")
+  const before = (
+    (await SetupHost.stepView(tab.linkedBrowser, "search_engine")) as { serial: number }
   ).serial;
   // Another program names an engine that is not installed: the list gains Keep, first.
   const gone = 'schema = 2\n[search]\ndefault = "Gone"\n';
@@ -226,12 +225,12 @@ add_task(async function an_engine_named_in_another_case_is_the_one_in_force() {
   await closeFlow(tab);
 });
 
-/** Presses a XUL dialog's accept button. @param {Element | null} dialog */
-const accept = (dialog) =>
-  /** @type {{ acceptDialog(): void }} */ (/** @type {unknown} */ (found(dialog))).acceptDialog();
+/** Presses a XUL dialog's accept button. */
+const accept = (dialog: Element | null) =>
+  (found(dialog) as unknown as { acceptDialog(): void }).acceptDialog();
 
 /** The saved passwords step's list, the cursor's row, and what the page says it writes. */
-const choiceNames = (/** @type {Document} */ doc) =>
+const choiceNames = (doc: Document) =>
   [...doc.querySelectorAll("#v2-choices .name")].map((n) => n.textContent);
 
 add_task(async function the_saved_passwords_step_saves_its_choice_to_config_toml() {
@@ -326,10 +325,10 @@ add_task(async function setting_a_primary_password_waits_for_its_alert_then_move
   registerCleanupFunction(() => LoginTestUtils.primaryPassword.disable());
   const { tab, doc } = await openFlow();
   const box = gBrowser.getTabDialogBox(tab.linkedBrowser);
-  /** @returns {SubDialog[]} every dialog open over the setup tab */
-  const open = () => [
+  /** @returns every dialog open over the setup tab */
+  const open = (): SubDialog[] => [
     ...box.getContentDialogManager().dialogs,
-    .../** @type {{ dialogs: SubDialog[] }} */ (box.getTabDialogManager()).dialogs,
+    ...(box.getTabDialogManager() as { dialogs: SubDialog[] }).dialogs,
   ];
   await toSavedPasswords(doc);
   await press(doc, "KEY_Enter");
@@ -346,14 +345,13 @@ add_task(async function setting_a_primary_password_waits_for_its_alert_then_move
   );
   const mp = found(dialog._frame.contentDocument);
   for (const id of ["pw1", "pw2"]) {
-    const field = /** @type {HTMLInputElement} */ (found(mp.getElementById(id)));
+    const field = found(mp.getElementById(id)) as HTMLInputElement;
     field.value = "omgsecret!";
     field.dispatchEvent(new Event("input"));
   }
   accept(mp.getElementById("changemp"));
   // The alert opens in a window of its own: the dialog's frame has no dialog box for it.
-  /** @returns {Window | undefined} */
-  const alertWindow = () =>
+  const alertWindow = (): Window | undefined =>
     [...Services.wm.getEnumerator(null)].find(
       (w) =>
         w.document?.documentURI === "chrome://global/content/commonDialog.xhtml" &&
@@ -428,7 +426,7 @@ add_task(async function the_password_manager_step_installs_with_the_permission_p
   );
   Assert.equal(step(doc), "password_manager", "the step waits for the answer");
   found(
-    /** @type {MozPopupNotification | null} */ (window.PopupNotifications.panel.firstElementChild),
+    window.PopupNotifications.panel.firstElementChild as MozPopupNotification | null,
   ).secondaryButton.click();
   await atStep(doc, "saved_passwords");
   Assert.ok(

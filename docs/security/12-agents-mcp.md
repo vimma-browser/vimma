@@ -1948,16 +1948,16 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`the notes say what the hold and an adopted workspace mean`](../../packages/vimma-core/test/setup-steps.test.ts),
   [`on without an agent workspace shows that it writes nothing: it is refused`](../../packages/vimma-core/test/setup-steps.test.ts),
   [`ends :mcp off's hold from a consent only in the setup host`](../../tools/security/test/chrome-source.test.ts),
-  [`agents_step_selects_off_first_and_writes_enabled_on_enter`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`agents_on_ends_mcp_off_as_mcp_on_does`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`an_mcp_off_after_the_step_was_drawn_wins_over_its_enter`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`an_mcp_off_the_page_hears_keeps_the_ticket_and_moves_the_cursor`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`a_config_read_redraw_keeps_the_ticket`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`a_workspace_gone_during_the_write_holds_agents_off`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`a_redraw_during_the_load_after_a_refusal_keeps_the_cursor_on_off`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
-  [`a_redraw_with_no_ticket_takes_none`](../../tests/browser/browser_vimma_setup_v2_privacy.js),
+  [`agents_step_selects_off_first_and_writes_enabled_on_enter`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`agents_on_ends_mcp_off_as_mcp_on_does`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`an_mcp_off_after_the_step_was_drawn_wins_over_its_enter`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`an_mcp_off_the_page_hears_keeps_the_ticket_and_moves_the_cursor`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`a_config_read_redraw_keeps_the_ticket`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`a_workspace_gone_during_the_write_holds_agents_off`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`a_redraw_during_the_load_after_a_refusal_keeps_the_cursor_on_off`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
+  [`a_redraw_with_no_ticket_takes_none`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
   [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.js),
-  [`agent_role_cannot_open_setup`](../../tests/browser/browser_vimma_setup.js)
+  [`agent_role_cannot_open_setup`](../../tests/browser/browser_vimma_setup.ts)
 - M66. Tab sleep ([tab-sleep](../specs/tab-sleep.md) decision 8) **must not** unload an agent
   workspace tab while an agent connection is open, so that a tab id an agent was given never
   vanishes between two of its calls; it looks again just before each discard, since an agent

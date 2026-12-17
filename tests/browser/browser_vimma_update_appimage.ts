@@ -47,15 +47,14 @@ async function partFiles() {
     .filter((n) => n.startsWith(".vimma-update-"));
 }
 
-/** @typedef {{ pair: CryptoKeyPair, spki: string, id: string }} TestKey A signing key. */
-/** @type {TestKey} */
-let key;
+/** A signing key. */
+type TestKey = { pair: CryptoKeyPair; spki: string; id: string };
+let key: TestKey;
 let serial = Number(
   new Date(Date.now() + 6 * 3600 * 1000).toISOString().replace(/\D/g, "").slice(0, 14),
 );
 
-/** @param {string} text */
-async function sha512(text) {
+async function sha512(text: string) {
   const bytes = new Uint8Array(
     await crypto.subtle.digest("SHA-512", new TextEncoder().encode(text)),
   );
@@ -64,9 +63,13 @@ async function sha512(text) {
 
 /**
  * A signed manifest offering 9.9.9 whose `<vimmaAppImage>` describes `file`.
- * @param {{ file?: string, size?: number, url?: string, urgency?: string }} [o]
  */
-async function manifest({ file = NEW, size, url = `${FILES}?file`, urgency = "normal" } = {}) {
+async function manifest({
+  file = NEW,
+  size,
+  url = `${FILES}?file`,
+  urgency = "normal",
+}: { file?: string; size?: number; url?: string; urgency?: string } = {}) {
   const body =
     '<?xml version="1.0"?>\n' +
     `<updates vimmaChannel="${CHANNEL}" vimmaTarget="${TARGET}" vimmaSerial="${++serial}">\n` +
@@ -79,14 +82,13 @@ async function manifest({ file = NEW, size, url = `${FILES}?file`, urgency = "no
   return body + signatureComment([{ key: key.id, sig: base64Encode(sig) }]);
 }
 
-/** The manifest and the AppImage the hosts serve next. @param {string} manifestText */
-async function serve(manifestText, file = NEW) {
+/** The manifest and the AppImage the hosts serve next. */
+async function serve(manifestText: string, file = NEW) {
   await fetch(`${HOST}?set`, { method: "POST", body: manifestText });
   await fetch(`${FILES}?set`, { method: "POST", body: file });
 }
 
-/** @returns {Promise<{ query: string, cookie: boolean, referer: boolean }[]>} */
-async function downloads() {
+async function downloads(): Promise<{ query: string; cookie: boolean; referer: boolean }[]> {
   return (await fetch(`${FILES}?log`)).json();
 }
 
@@ -111,9 +113,7 @@ async function checkAndReplace() {
 
 /** The status bar's update segment, or null when it shows none. */
 function segment() {
-  return /** @type {HTMLElement | null} */ (
-    document.querySelector('#vimma-statusbar [data-segment="update"]')
-  );
+  return document.querySelector('#vimma-statusbar [data-segment="update"]') as HTMLElement | null;
 }
 
 add_task(async function setup() {
@@ -170,7 +170,7 @@ add_task(async function a_newer_appimage_replaces_the_file() {
   Assert.deepEqual(await partFiles(), [], "no part file is left behind");
   Assert.equal(VimmaUpdates.status().stage, "staged");
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 on restart", "the status bar says so");
-  Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)");
+  Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-fg-dim)");
   const log = await downloads();
   Assert.deepEqual(
     log.map((l) => l.query),
@@ -199,9 +199,8 @@ add_task(async function a_replaced_security_update_asks_to_restart() {
   Restart._reset();
   Restart._setStartup(startup, () => {});
   /** The update question, or null while there is none. */
-  const line = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-update-prompt"));
-  const lineShown = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+  const line = () => document.getElementById("vimma-update-prompt") as HTMLElement | null;
+  const lineShown = () => !!line() && !(line() as HTMLElement).hidden;
   const lineText = () => line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
   const armed = () => !!line()?.querySelector(".vimma-agent-prompt-hint:not([hidden])");
   try {
@@ -212,7 +211,7 @@ add_task(async function a_replaced_security_update_asks_to_restart() {
         () => segment()?.textContent === "⇡ 9.9.9 security: :restart",
         "a security update in the error colour, naming :restart",
       );
-      Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-error)");
+      Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-text-error)");
       UpdateUi._sync();
       await waitUntil(
         () => Services.prefs.getStringPref("vimma.update.announced", "") === "9.9.9",
@@ -220,7 +219,7 @@ add_task(async function a_replaced_security_update_asks_to_restart() {
       );
       // Announced once the file is replaced, never earlier with a command to run.
       Assert.equal(
-        /** @type {HTMLElement} */ (document.getElementById("vimma-notice")).textContent,
+        (document.getElementById("vimma-notice") as HTMLElement).textContent,
         "Vimma 9.9.9 fixes security issues · restart Vimma to use it",
       );
       // The question is the restart, not the update command: the AppImage has none left to run.
@@ -248,7 +247,7 @@ add_task(async function a_replaced_security_update_asks_to_restart() {
       Assert.ok(!lineShown(), "answered");
       await waitUntil(
         () =>
-          /** @type {HTMLElement} */ (document.getElementById("vimma-notice")).textContent ===
+          (document.getElementById("vimma-notice") as HTMLElement).textContent ===
           "restart cancelled",
         "the fake refused the quit, and Vimma says so",
       );
@@ -278,9 +277,8 @@ add_task(async function the_restart_question_says_what_a_restart_loses() {
     () => {},
   );
   /** The update question, or null while there is none. */
-  const line = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-update-prompt"));
-  const lineShown = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+  const line = () => document.getElementById("vimma-update-prompt") as HTMLElement | null;
+  const lineShown = () => !!line() && !(line() as HTMLElement).hidden;
   const lineText = () => line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
   const armed = () => !!line()?.querySelector(".vimma-agent-prompt-hint:not([hidden])");
   const yN = () => document.getElementById("vimma-rename");
@@ -358,7 +356,7 @@ add_task(async function update_command_says_restart_once_replaced() {
   await freshInstall();
   await serve(await manifest());
   await checkAndReplace();
-  const info = /** @type {AppImageOffer} */ (await VimmaUpdates.describe());
+  const info = (await VimmaUpdates.describe()) as AppImageOffer;
   Assert.equal(info.appImage.stage, "staged");
   Assert.equal(info.offer.steps.commands.length, 0, "nothing left to run");
   Assert.ok(info.offer.steps.text.includes("Restart Vimma"), info.offer.steps.text);
@@ -368,9 +366,7 @@ add_task(async function update_command_says_restart_once_replaced() {
       "rendered",
     );
     // about:vimma loads in the parent process, so its browser has the document.
-    const row = /** @type {Element} */ (
-      /** @type {Document} */ (browser.contentDocument).getElementById("update-appimage")
-    );
+    const row = (browser.contentDocument as Document).getElementById("update-appimage") as Element;
     Assert.equal(row.textContent, "replaced: restart Vimma to run the new version");
   });
 });
@@ -386,7 +382,7 @@ add_task(async function a_wrong_hash_leaves_the_file_alone() {
   Assert.deepEqual(await partFiles(), [], "the part file is removed");
   const status = VimmaUpdates.status();
   Assert.equal(status.stage, "none");
-  const info = /** @type {AppImageRefusal} */ (await VimmaUpdates.describe());
+  const info = (await VimmaUpdates.describe()) as AppImageRefusal;
   Assert.equal(info.appImage.reason, "the AppImage's SHA-512 does not match the signed manifest");
   Assert.ok(info.offer.steps.commands[0].includes("sha512sum -c"), "the steps to do it by hand");
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "an offer, not staged");
@@ -398,7 +394,7 @@ add_task(async function a_larger_download_than_signed_is_refused() {
   await checkAndReplace();
   Assert.equal(await IOUtils.readUTF8(appImage), OLD, "the AppImage is unchanged");
   Assert.deepEqual(await partFiles(), [], "the part file is removed");
-  const info = /** @type {AppImageRefusal} */ (await VimmaUpdates.describe());
+  const info = (await VimmaUpdates.describe()) as AppImageRefusal;
   Assert.ok(/signed manifest says/.test(info.appImage.reason), info.appImage.reason);
 });
 
@@ -413,7 +409,7 @@ add_task(async function an_unwritable_directory_falls_back_to_the_steps() {
   }
   Assert.equal(await IOUtils.readUTF8(appImage), OLD, "the AppImage is unchanged");
   Assert.deepEqual(await downloads(), [], "nothing was downloaded");
-  const info = /** @type {AppImageRefusal} */ (await VimmaUpdates.describe());
+  const info = (await VimmaUpdates.describe()) as AppImageRefusal;
   Assert.ok(
     info.appImage.reason.startsWith("cannot write next to the AppImage"),
     info.appImage.reason,
@@ -505,7 +501,7 @@ add_task(async function a_symlinked_appimage_is_not_replaced() {
   }
   Assert.ok(file.isSymlink(), "the link is still a link");
   Assert.equal(await IOUtils.readUTF8(appImage), OLD, "the file it names is unchanged");
-  const info = /** @type {AppImageRefusal} */ (await VimmaUpdates.describe());
+  const info = (await VimmaUpdates.describe()) as AppImageRefusal;
   Assert.equal(info.appImage.reason, "cannot read $APPIMAGE: $APPIMAGE is a symbolic link");
   await IOUtils.remove(link);
 });

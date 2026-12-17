@@ -38,16 +38,13 @@ const TODAY = {
 /** The bars' height at the default. */
 const BAR_HEIGHT = 20;
 
-/** @param {Element | null} el */
-const px = (el) => parseFloat(getComputedStyle(/** @type {Element} */ (el)).fontSize);
-/** @param {string} id */
-const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
+const px = (el: Element | null) => parseFloat(getComputedStyle(el as Element).fontSize);
+const byId = (id: string) => document.getElementById(id) as HTMLElement;
 
 /**
  * Within Firefox's 1/60 px quantum of `expected` (Research, "Sizes are quantised").
- * @param {number} actual @param {number} expected @param {string} msg
  */
-function near(actual, expected, msg) {
+function near(actual: number, expected: number, msg: string) {
   Assert.lessOrEqual(Math.abs(actual - expected), 1 / 60 + 1e-6, `${msg}: ${actual} ≈ ${expected}`);
 }
 
@@ -56,10 +53,8 @@ let configPath = "";
 
 /**
  * config.toml with `font_size = size` (null: the key left out), read now.
- * @param {number | null} size
- * @param {string} [extra]
  */
-async function useSize(size, extra = "") {
+async function useSize(size: number | null, extra: string = "") {
   const line = size === null ? "" : `font_size = ${size}\n`;
   await IOUtils.writeUTF8(configPath, `[theme]\n${line}${extra}[ui]\ntabline = "always"\n`);
   await ConfigHost.poll();
@@ -70,8 +65,8 @@ async function useSize(size, extra = "") {
   );
 }
 
-/** ctrl+b, then `key`. @param {string} key @param {KeyEventOptions} [mods] */
-function prefix(key, mods = {}) {
+/** ctrl+b, then `key`. */
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -83,25 +78,23 @@ async function normalMode() {
 
 /**
  * Opens a surface with keys, measures it, closes it with Escape.
- * @template T
- * @param {() => void} open
- * @param {() => HTMLElement | null | false | undefined} find
- * @param {(el: HTMLElement) => T} measure
- * @param {string} what
- * @returns {Promise<T>}
  */
-async function opened(open, find, measure, what) {
+async function opened<T>(
+  open: () => void,
+  find: () => HTMLElement | null | false | undefined,
+  measure: (el: HTMLElement) => T,
+  what: string,
+): Promise<T> {
   await normalMode();
   open();
-  const el = /** @type {HTMLElement} */ (await waitUntil(find, `${what} opens`));
+  const el = (await waitUntil(find, `${what} opens`)) as HTMLElement;
   const result = measure(el);
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !find(), `${what} closes`);
   return result;
 }
 
-/** @param {HTMLElement} el */
-const box = (el) => ({
+const box = (el: HTMLElement) => ({
   size: px(el),
   rect: el.getBoundingClientRect(),
   maxHeight: parseFloat(getComputedStyle(el).maxHeight),
@@ -112,7 +105,7 @@ const picker = () =>
   opened(
     () => prefix("g"),
     () => {
-      const d = /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"));
+      const d = document.getElementById("vimma-picker") as HTMLDialogElement | null;
       return d?.open && d;
     },
     box,
@@ -124,7 +117,7 @@ const help = () =>
   opened(
     () => prefix("?", { shiftKey: true }),
     () => {
-      const d = /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
+      const d = document.getElementById("vimma-help") as HTMLDialogElement | null;
       return d?.open && d;
     },
     box,
@@ -148,9 +141,7 @@ const cmdline = () =>
   opened(
     () => EventUtils.synthesizeKey(":", { shiftKey: true }),
     () => {
-      const p = /** @type {HTMLElement | null} */ (
-        document.querySelector("#vimma-cmdline .vimma-cmdline-panel")
-      );
+      const p = document.querySelector("#vimma-cmdline .vimma-cmdline-panel") as HTMLElement | null;
       return p && p.checkVisibility() && p;
     },
     (el) => ({ ...box(el), bar: byId("vimma-statusbar").getBoundingClientRect() }),
@@ -161,7 +152,7 @@ const cmdline = () =>
 const hint = () =>
   opened(
     () => EventUtils.synthesizeKey("f"),
-    () => /** @type {HTMLElement | null} */ (document.querySelector("#vimma-hints .vimma-hint")),
+    () => document.querySelector("#vimma-hints .vimma-hint") as HTMLElement | null,
     px,
     "hint labels",
   );
@@ -176,15 +167,14 @@ async function notice() {
 
 /**
  * The root's and the body's font size of a page of Vimma's own, in a tab of its own.
- * @param {string} url
  */
-async function pageSizes(url) {
+async function pageSizes(url: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
-  const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+  const doc = tab.linkedBrowser.contentDocument as Document;
   // The theme's sheet reaches the page when it loads (theme-host attachPage).
-  const win = /** @type {Window} */ (doc.defaultView);
+  const win = doc.defaultView as Window;
   const root = parseFloat(win.getComputedStyle(doc.documentElement).fontSize);
-  const body = parseFloat(win.getComputedStyle(/** @type {HTMLElement} */ (doc.body)).fontSize);
+  const body = parseFloat(win.getComputedStyle(doc.body as HTMLElement).fontSize);
   BrowserTestUtils.removeTab(tab);
   return { root, body };
 }
@@ -240,7 +230,7 @@ add_task(async function unset_every_surface_has_todays_computed_size() {
   await useSize(null);
   const m = await measureAll();
   for (const [key, size] of Object.entries(TODAY)) {
-    Assert.equal(m[/** @type {keyof typeof TODAY} */ (key)], size, `${key} is ${size}px`);
+    Assert.equal(m[key as keyof typeof TODAY], size, `${key} is ${size}px`);
   }
   Assert.equal(m.statusbarHeight, BAR_HEIGHT, "the status bar is 20px high");
   Assert.equal(m.tablineHeight, BAR_HEIGHT, "the tab line is 20px high");
@@ -252,7 +242,7 @@ add_task(async function font_size_16_scales_every_surface() {
   await useSize(16);
   const m = await measureAll();
   for (const [key, size] of Object.entries(TODAY)) {
-    near(m[/** @type {keyof typeof TODAY} */ (key)], (size * 16) / 13, key);
+    near(m[key as keyof typeof TODAY], (size * 16) / 13, key);
   }
   Assert.equal(m.start.root, startDefault(), "the start page's root keeps its default");
   near(m.start.body, (startDefault() * 16) / 13, "the start page's text");
@@ -272,7 +262,7 @@ add_task(async function the_bars_height_follows_and_stays_whole() {
 });
 
 /** The rect of the text in `el`, by its font's ascent and descent rather than its line box. */
-function textRect(/** @type {Element} */ el) {
+function textRect(el: Element) {
   const range = document.createRange();
   range.selectNodeContents(el);
   return range.getBoundingClientRect();
@@ -316,19 +306,15 @@ add_task(async function a_picker_stays_inside_the_window_at_32() {
 add_task(async function a_saved_change_applies_without_a_restart() {
   await useSize(null);
   const start = await BrowserTestUtils.openNewForegroundTab(gBrowser, START);
-  const startDoc = /** @type {Document} */ (start.linkedBrowser.contentDocument);
+  const startDoc = start.linkedBrowser.contentDocument as Document;
   const startBody = () =>
     parseFloat(
-      /** @type {Window} */ (startDoc.defaultView).getComputedStyle(
-        /** @type {HTMLElement} */ (startDoc.body),
-      ).fontSize,
+      (startDoc.defaultView as Window).getComputedStyle(startDoc.body as HTMLElement).fontSize,
     );
   const other = await BrowserTestUtils.openNewBrowserWindow();
   const otherBar = () =>
     parseFloat(
-      other.getComputedStyle(
-        /** @type {Element} */ (other.document.getElementById("vimma-statusbar")),
-      ).fontSize,
+      other.getComputedStyle(other.document.getElementById("vimma-statusbar") as Element).fontSize,
     );
   Assert.equal(otherBar(), 12, "the other window starts at today's size");
 
@@ -432,10 +418,8 @@ add_task(async function web_page_text_and_firefox_settings_keep_their_sizes() {
     ]);
   const settings = async () => {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:preferences");
-    const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
-    const size = /** @type {Window} */ (doc.defaultView).getComputedStyle(
-      doc.documentElement,
-    ).fontSize;
+    const doc = tab.linkedBrowser.contentDocument as Document;
+    const size = (doc.defaultView as Window).getComputedStyle(doc.documentElement).fontSize;
     BrowserTestUtils.removeTab(tab);
     return size;
   };
@@ -488,13 +472,12 @@ add_task(async function the_request_view_scrolls_by_a_line_of_its_text() {
   const { RequestView } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/ui/request-view.mjs",
   );
-  /** @param {number | null} size */
-  async function step(size) {
+  async function step(size: number | null) {
     await useSize(size);
     const view = new RequestView(window);
     const text = Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n");
     view.open({ title: "font size", body: text }, () => true);
-    const body = /** @type {HTMLElement} */ (view.body);
+    const body = view.body as HTMLElement;
     await waitUntil(() => body.scrollHeight > body.clientHeight, "the body scrolls");
     view.key("j");
     const moved = body.scrollTop;
