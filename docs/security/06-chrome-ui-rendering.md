@@ -299,8 +299,8 @@ text that pages, add-ons and bookmarks choose.
   workspace. The page's script and its host module (`tutor/`) **must not** import a host
   operation or run an action, **must not** add a key listener, and write no pref but the two
   progress prefs, `vimma.tutor.done` and `vimma.tutor.opened`, and those never from a private
-  window. They read the keymap in force, the page's own scroll position, address fragment and
-  practice field, and the lesson `:tutor` asks for, which the host hands over through an observer
+  window. They read the keymap in force, the page's own scroll position, address fragment,
+  selection and practice fields, and the lesson `:tutor` asks for, which the host hands over through an observer
   topic rather than an import. Of the host they read only the tab's mode, through
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
   S9) and its change callback, and whether the key list is open and its filter holds more than
@@ -322,13 +322,16 @@ text that pages, add-ons and bookmarks choose.
   line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, which carry no
   page content; a page removes the window's when it unloads, and moves them to the window its tab
   is moved to at the next focus, state or tab-line event there. The page listens for `scroll`,
-  `popstate` and `input` (the practice field's text, read for its check and never stored or
-  sent); it marks its own history entries with
+  `popstate`, `input` (the practice fields' text, read for their checks and never stored or
+  sent) and `selectionchange`, of which it keeps only which occurrence of lesson 9's practice
+  word the selection is exactly on (decision 27). It **neither reads nor writes the clipboard**:
+  lesson 10 ticks on what the reader pastes into its own field (behaviour 27); it marks its own history entries with
   `history.replaceState` to tell going back from following a link. Every part of a lesson's text
   is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
   from the lesson table only (S9).
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
   [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
+  [`the_address_a_paragraph_and_a_word_pasted_tick_lesson_ten`](../../tests/browser/browser_vimma_tutor_find_copy.ts),
   [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),
   [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.ts),
   [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),

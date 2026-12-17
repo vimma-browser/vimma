@@ -46,10 +46,14 @@ export const OPENED_PREF = "vimma.tutor.opened";
  */
 export const TUTOR_SHOW_TOPIC = "vimma-tutor-show";
 
-/** The two halves of the contents list (behaviour 8), keyed by `TutorLesson.half`. */
+/**
+ * The parts of the contents list, keyed by `TutorLesson.half`: the two halves of the first
+ * version (behaviour 8), then the first day's lessons after them (behaviour 27, decision 26).
+ */
 export const HALVES = Object.freeze({
   page: "On the page: Vim-style keys",
   window: "In the window: tmux-style keys",
+  day: "Every day: find and copy",
 });
 
 export type TutorKey = {
@@ -63,8 +67,8 @@ export type TutorKey = {
 export type TutorStep = { id: string; text: string };
 
 /**
- * What the page and its host module observe (decision 10). The page reads the first six from
- * its own document and the tab it is in; `keylist`, `tabs`, `panes` and `workspaces` are read
+ * What the page and its host module observe (decision 10). The page reads the first six and
+ * the last two from its own document and the tab it is in; `keylist`, `tabs`, `panes` and `workspaces` are read
  * from the tutorial's own window, as flags, ids and the names of its workspaces (decision 24).
  */
 export type TutorObservation =
@@ -128,7 +132,14 @@ export type TutorObservation =
       picker: boolean;
       /** the tutorial's tab is the selected one in its window */
       tutorial: boolean;
-    };
+    }
+  /**
+   * lesson 9: the page's own selection; `match` is which occurrence of FIND_WORD on the page,
+   * counted from 0 at its top, the selection is exactly on, null when it is on anything else
+   */
+  | { kind: "selection"; match: number | null; empty: boolean }
+  /** lesson 10's practice field's text, where the reader pastes what was copied */
+  | { kind: "paste"; text: string };
 
 /** A lesson's check state: plain data, so that the page can keep and compare it. */
 export type TutorCheck = {
@@ -148,6 +159,8 @@ export type TutorCheck = {
   started: boolean;
   /** the workspace picker was seen open and not yet closed (lesson 8) */
   open: boolean;
+  /** the matches the selection was on, in order, none twice in a row (lesson 9) */
+  matches: readonly number[];
 };
 
 export const NO_CHECK: TutorCheck = Object.freeze({
@@ -159,6 +172,7 @@ export const NO_CHECK: TutorCheck = Object.freeze({
   layout: null,
   started: false,
   open: false,
+  matches: Object.freeze([]),
 });
 
 export type TutorLesson = {
@@ -321,6 +335,48 @@ function checkWorkspaces(s: TutorCheck, obs: TutorObservation): TutorCheck {
   return has(s, "leave") ? tick(s, "enter") : s;
 }
 
+/**
+ * Lesson 9's practice word: on the page a few times, and nowhere else in the lesson table but
+ * lesson 9's own text, which counts as a match too.
+ */
+export const FIND_WORD = "marmot";
+/** Lesson 10's practice paragraph, copied whole with element focus. */
+export const COPY_BLOCK =
+  "Element focus copies a whole block of text, such as this paragraph, in one go, with no " +
+  "selection to make.";
+/** Lesson 10's word, copied alone with copy mode. */
+export const COPY_WORD = "lantern";
+
+/**
+ * Lesson 9: a match selected is a find; the selection on another match and then on one seen
+ * before is `n` and `N`, or `n` round the end of the page; nothing selected after that is a
+ * search cancelled. Matches are counted on the page, so the word in the lesson's own text counts
+ * too, as the find itself takes it.
+ */
+function checkFind(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "selection") return s;
+  const { match } = obs;
+  if (match === null) return obs.empty && has(s, "next") ? tick(s, "clear") : s;
+  s = tick(s, "find");
+  if (s.matches.at(-1) === match) return s;
+  const back = s.matches.includes(match);
+  s = { ...s, matches: [...s.matches, match] };
+  return back ? tick(s, "next") : s;
+}
+
+/**
+ * Lesson 10: what the reader pasted into the practice field, so that the page never reads the
+ * clipboard (behaviour 27). The address, the paragraph and the word may be pasted in any order
+ * and together; spacing is the field's, not the paragraph's.
+ */
+function checkCopy(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "paste") return s;
+  const text = obs.text.replace(/\s+/g, " ");
+  if (new RegExp(`\\b${COPY_WORD}\\b`, "i").test(text)) s = tick(s, "word");
+  if (text.includes(COPY_BLOCK)) s = tick(s, "block");
+  return text.includes(TUTOR_URL) ? tick(s, "url") : s;
+}
+
 /** Freezes the table to its leaves; the check functions are left as they are. */
 const freeze = <T>(value: T): T => {
   if (value && typeof value === "object") {
@@ -330,7 +386,10 @@ const freeze = <T>(value: T): T => {
   return value;
 };
 
-/** The lessons of the first version, in the spec's table's order (behaviours 18 to 26). */
+/**
+ * The lessons in the spec's order: the first version's (behaviours 18 to 26), then the first
+ * day's (behaviour 27).
+ */
 export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
   {
     n: 1,
@@ -678,6 +737,103 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
         "set of windows.",
     },
     check: checkWorkspaces,
+  },
+  {
+    n: 9,
+    half: "day",
+    title: "Find",
+    goal: "Find a word on the page, go from match to match, and cancel a search.",
+    keys: [
+      normal("find_forward", "/"),
+      normal("find_next", "n"),
+      normal("find_previous", "N"),
+      normal("find_backward", "?"),
+      normal("live_grep", "prefix+f g"),
+    ],
+    commands: [],
+    steps: [
+      {
+        id: "find",
+        text:
+          `Press {keys:find_forward}, type <code>${FIND_WORD}</code> and press <kbd>enter</kbd>: ` +
+          "the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        id: "next",
+        text:
+          "Press {keys:find_next} to go to the next match and {keys:find_previous} to come back " +
+          "to the one before; past the last match, they go round to the first.",
+      },
+      {
+        id: "clear",
+        text:
+          "Press {keys:find_forward} again, type a few letters and press <kbd>esc</kbd>: the " +
+          "search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    notes: [
+      "{keys:find_backward} searches backwards, and after it {keys:find_next} goes on " +
+        "backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "{keys:live_grep} searches the text of every tab in the workspace at once.",
+    ],
+    tmux: null,
+    check: checkFind,
+  },
+  {
+    n: 10,
+    half: "day",
+    title: "Copy",
+    goal: "Copy the page's address, a paragraph or a single word, without the mouse.",
+    keys: [
+      normal("yank_url", "yy"),
+      normal("follow_link", "f"),
+      inMode("insert", "normal_mode", "esc"),
+      normal("focus_element", "F"),
+      inMode("element", "element_yank", "y"),
+      normal("copy_mode", "v"),
+      inMode("visual", "caret_down", "j"),
+      inMode("visual", "caret_line_start", "0"),
+      inMode("visual", "select_inner_word", "iw"),
+      inMode("visual", "yank_selection", "y"),
+    ],
+    commands: [],
+    steps: [
+      // Behaviour 27: each copy is pasted into the practice field, so that the page never reads
+      // the clipboard. The paste key is the system's and is not named, and the field is reached
+      // with a label, since `gi` takes the first field on the page, lesson 3's (decision 27).
+      {
+        id: "url",
+        text:
+          "Press {keys:yank_url} to copy this page's address. Press {keys:follow_link} and the " +
+          "label of the practice field below to put the cursor in it, paste the address there, " +
+          "and press {keys:normal_mode} to give the keys back to the page.",
+      },
+      {
+        id: "block",
+        text:
+          "Press {keys:focus_element}: a label appears on every block of text. Type the label " +
+          "of the practice paragraph below, and press {keys:element_yank} to copy it. Paste it " +
+          "into the field as before.",
+      },
+      {
+        id: "word",
+        text:
+          "Press {keys:copy_mode}: a caret appears at the first text in view, and the status " +
+          "bar shows visual mode. Move it down with {keys:caret_down} to the line below that " +
+          `starts with <code>${COPY_WORD}</code>, and to the start of the line with ` +
+          "{keys:caret_line_start}; press {keys:select_inner_word} to select the word and " +
+          "{keys:yank_selection} to copy it. Paste it into the field.",
+      },
+    ],
+    notes: [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: {key:yank_url:yy} copies the page's address, not a line.",
+      "After a find, {key:copy_mode:v} starts copy mode on the match, so " +
+        "{key:yank_selection:y} copies it.",
+    ],
+    tmux: null,
+    check: checkCopy,
   },
 ]);
 

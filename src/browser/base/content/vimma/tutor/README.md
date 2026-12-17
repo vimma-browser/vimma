@@ -6,11 +6,13 @@ while `vimma.feature.tutor` is on, hands it the lesson `:tutor` asks for, reads 
 force, the tab's mode and where the window's focus is, whether the key list is open and filtered,
 the ids of the tabs its tab line shows and of the split the tutorial is in, and the window's
 workspaces by id, with the shown one's name (read-only), and keeps the progress prefs;
-`tutor.mts` and `tutor.html` are the page, drawn from core's lesson table (`core/tutor.mjs`). The
+`tutor.mts` and `tutor.html` are the page, drawn from core's lesson table (`core/tutor.mjs`); the
+page reads its own scroll position, address fragment, selection and practice fields. The
 command itself is `host/tutor-ops.mts`, which reaches the page through an observer topic, not an
 import.
 
-The page only observes: it adds no key listener, imports no host operation and runs no action
+The page only observes: it adds no key listener, imports no host operation, runs no action and
+never reads or writes the clipboard
 ([security](../../../../../../docs/security/06-chrome-ui-rendering.md), C6).
 
 **Entry points:** `Tutor.init()`, called by `vimma.js`.
