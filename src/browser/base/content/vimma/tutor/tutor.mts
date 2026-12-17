@@ -14,7 +14,8 @@
 // two panels is open; it feeds what it sees through core's checks (decision 10), and writes its
 // progress through Tutor.sys.mjs, which writes nothing in a private window (behaviour 14). The
 // practice fields' text is read for its checks and never kept, and the selection only for whether
-// it is on lesson 9's practice word.
+// it is on lesson 9's practice word. For lessons 12 to 14, which are read, it observes nothing
+// (decision 29).
 
 import type { TutorCheck, TutorLesson, TutorObservation } from "../core/tutor.mjs";
 
@@ -25,7 +26,9 @@ const {
   COPY_BLOCK,
   COPY_WORD,
   FIND_WORD,
+  GUIDE_URL,
   HALVES,
+  KEYS_EXAMPLE,
   LESSONS,
   NO_CHECK,
   PRACTICE_TARGET,
@@ -199,6 +202,21 @@ function practiceOf(lesson: TutorLesson): Node[] {
         ),
         field(PASTE_ID, "Paste here "),
       ];
+    // Lesson 12's [keys] example, as text to read or copy: the page never writes it anywhere.
+    case 12:
+      return [el("pre", { class: "tutor-example" }, KEYS_EXAMPLE)];
+    // Lesson 14: the guide, the page's one address out of the browser (behaviour 17), an
+    // ordinary link the reader follows or not.
+    case 14:
+      return [
+        el(
+          "p",
+          { class: "tutor-guide" },
+          "The rest is in ",
+          el("a", { href: GUIDE_URL }, "the guide"),
+          ".",
+        ),
+      ];
     case 7:
       return [live(BACK_ID), live(STRAY_ID)];
     case 8:
@@ -211,24 +229,30 @@ function practiceOf(lesson: TutorLesson): Node[] {
 function drawLesson(lesson: TutorLesson): HTMLElement {
   const text = lessonText(lesson, Tutor.keymap(), Tutor.textOptions(window));
   const id = `lesson-${lesson.n}`;
+  const reading = lesson.steps.length === 0;
   return el(
     "section",
     { id, "data-lesson": String(lesson.n), "aria-labelledby": `${id}-title` },
     el("h2", { id: `${id}-title` }, `Lesson ${lesson.n}: ${lesson.title} `, doneMark()),
     el("p", { class: "tutor-goal" }, ...parts(text.goal)),
     ...text.tmux.map((line: string) => el("p", { class: "tutor-tmux" }, ...parts(line))),
-    el(
-      "ol",
-      { class: "tutor-steps" },
-      ...text.steps.map((s: { id: string; text: string }) =>
-        el("li", { "data-step": s.id }, ...parts(s.text), " ", doneMark()),
-      ),
-    ),
+    // A lesson to read has no steps and says so (decision 29); its notes are its text.
+    ...(reading
+      ? [el("p", { class: "hint" }, "A lesson to read: there is nothing to tick.")]
+      : [
+          el(
+            "ol",
+            { class: "tutor-steps" },
+            ...text.steps.map((s: { id: string; text: string }) =>
+              el("li", { "data-step": s.id }, ...parts(s.text), " ", doneMark()),
+            ),
+          ),
+        ]),
     ...(text.notes.length
       ? [
           el(
             "ul",
-            { class: "tutor-notes" },
+            { class: reading ? "tutor-notes tutor-read" : "tutor-notes" },
             ...text.notes.map((n: string) => el("li", {}, ...parts(n))),
           ),
         ]

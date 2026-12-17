@@ -1,4 +1,4 @@
-// docs/specs/tutor.md, Delivery 1 and the lessons after it: the lesson table of lessons 1 to 11, the keys its text names
+// docs/specs/tutor.md, Delivery 1 and the lessons after it: the lesson table of lessons 1 to 14, the keys its text names
 // filled per action and mode from the keymap in force (decision 6), the tmux lines shown only
 // while their keys are the defaults (behaviour 10), the checks as pure reducers over observed
 // state (decision 10), and the progress pref's value (decision 13).
@@ -7,7 +7,9 @@ import {
   COPY_BLOCK,
   COPY_WORD,
   FIND_WORD,
+  GUIDE_URL,
   HALVES,
+  KEYS_EXAMPLE,
   LESSONS,
   NO_CHECK,
   backLine,
@@ -30,6 +32,7 @@ import { compileKeymap } from "../src/keys/keymap.ts";
 import { getAction } from "../src/keys/actions.ts";
 import { COMMANDS } from "../src/keys/cmdline.ts";
 import { MODES } from "../src/keys/modes.ts";
+import { parseConfig } from "../src/config/config.ts";
 import { parseBinding } from "../src/keys/keys.ts";
 
 import type { Keymap } from "../src/keys/keymap.ts";
@@ -192,7 +195,7 @@ const WALKS: Record<number, TutorObservation[]> = {
 };
 
 describe("the lessons (Behaviour, the lessons of the first version)", () => {
-  test("eleven lessons in two halves and the first day's, numbered in order, as the spec's", () => {
+  test("fourteen lessons: two halves, the first day's and the reading, in the spec's order", () => {
     expect(LESSONS.map((l) => [l.n, l.half, l.title])).toEqual([
       [1, "page", "Move"],
       [2, "page", "Follow a link"],
@@ -205,11 +208,15 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       [9, "day", "Find"],
       [10, "day", "Copy"],
       [11, "day", "The side panel and bookmarks"],
+      [12, "reading", "Your keys"],
+      [13, "reading", "Colours"],
+      [14, "reading", "Where next"],
     ]);
     expect(HALVES).toEqual({
       page: "On the page: Vim-style keys",
       window: "In the window: tmux-style keys",
       day: "Every day: find, copy, the side panel and bookmarks",
+      reading: "To read: your keys, colours and where next",
     });
   });
 
@@ -295,6 +302,17 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
         "bookmarks_collapse [panel]",
         "add_bookmark [normal]",
       ],
+      ["edit_config [normal]", "show_keybinds [normal]", "reload_config [normal]"],
+      ["theme_appearance [normal]"],
+      [
+        "setup [normal]",
+        "whats_new [normal]",
+        "check_updates [normal]",
+        "login_fill [normal]",
+        "downloads_picker [normal]",
+        "mcp_command [normal]",
+        "agent_chat [normal]",
+      ],
     ]);
   });
 
@@ -328,7 +346,13 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
   test("every command a lesson names is a command of the command line", () => {
     const names = new Set(COMMANDS.map((c) => c.name));
     for (const l of LESSONS) for (const c of l.commands) expect(names, `${l.n}`).toContain(c);
-    expect(LESSONS.flatMap((l) => l.commands)).toEqual(["open", "tabnew", "wsnew", "wsdelete"]);
+    expect(LESSONS.flatMap((l) => l.commands)).toEqual([
+      "open",
+      "tabnew",
+      "wsnew",
+      "wsdelete",
+      "theme",
+    ]);
   });
 
   test("lessons 5 to 8 have a tmux line and a line for everyone else; the others have none", () => {
@@ -341,6 +365,9 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       true,
       true,
       true,
+      false,
+      false,
+      false,
       false,
       false,
       false,
@@ -381,6 +408,57 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
     expect(flat(11)).toMatch(/<kbd>ctrl\+b a<\/kbd> bookmarks the page/);
     expect(flat(11)).toMatch(/leaves none behind/);
     expect(flat(11)).toMatch(/a click into the page closes it/);
+    // Behaviour 28: the reading lessons, which describe and ask for no change (decision 29).
+    expect(flat(12)).toMatch(/<code>~\/\.config\/vimma\/config\.toml<\/code>/);
+    expect(flat(12)).toMatch(/<code>:config<\/code> opens it in a tab/);
+    expect(flat(12)).toMatch(/<code>\[keys\]<\/code>/);
+    expect(flat(12)).toMatch(/<code>:source<\/code> reads it at once/);
+    expect(flat(12)).toMatch(/<kbd>ctrl\+b \?<\/kbd>/);
+    expect(flat(12)).toMatch(/This page never changes the file/);
+    expect(flat(13)).toMatch(/<code>:theme dark<\/code>/);
+    expect(flat(13)).toMatch(/<code>:theme system<\/code> follows the system again/);
+    expect(flat(13)).toMatch(/<code>\[theme\]<\/code>/);
+    expect(flat(13)).toMatch(/Omarchy/);
+    expect(flat(13)).toMatch(/This page changes no colour/);
+    expect(flat(14)).toMatch(/<code>:setup<\/code>/);
+    expect(flat(14)).toMatch(/<code>:whatsnew<\/code>/);
+    expect(flat(14)).toMatch(/<code>:update<\/code>/);
+    expect(flat(14)).toMatch(/<kbd>gl<\/kbd> fills/);
+    expect(flat(14)).toMatch(/<kbd>ctrl\+b d<\/kbd> lists/);
+    expect(flat(14)).toMatch(/<code>:mcp<\/code>/);
+    expect(flat(14)).toMatch(/<kbd>ctrl\+b i<\/kbd>/);
+    expect(flat(14)).toMatch(/the guide/);
+  });
+
+  test("the reading lessons have no steps, so no check: they are read, never ticked", () => {
+    for (const n of [12, 13, 14]) {
+      expect(lesson(n).steps, `${n}`).toEqual([]);
+      expect(lessonText(lesson(n), linux).steps, `${n}`).toEqual([]);
+      expect(lessonDone(lesson(n), NO_CHECK), `${n}`).toBe(false);
+      const all = Object.values(WALKS).flat();
+      expect(run(n, all), `${n}`).toBe(NO_CHECK);
+    }
+  });
+
+  test("agents get two lines, in the last reading lesson only (decision 14)", () => {
+    const agents = (n: number) =>
+      lessonText(lesson(n), linux).notes.filter((t) => /agent/i.test(t));
+    expect(agents(14)).toHaveLength(2);
+    for (const n of [12, 13]) expect(agents(n), `${n}`).toEqual([]);
+  });
+
+  test("lesson 12's [keys] example is a config.toml that loads and binds what it says", () => {
+    const { keymap, errors, warnings } = parseConfig(KEYS_EXAMPLE);
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+    if (!keymap) return expect.unreachable();
+    expect(fillTutorText(lesson(12), "{prefix}", keymap)).toBe("<kbd>ctrl+a</kbd>");
+    expect(modeKeys(keymap, "toggle_sidebar", "normal")).toEqual(["ctrl+a b", "space n"]);
+    expect(KEYS_EXAMPLE).toMatch(/^\[keys\]\n/);
+  });
+
+  test("the guide is the page's one address out of the browser (behaviour 17)", () => {
+    expect(GUIDE_URL).toBe("https://github.com/vimma-browser/vimma/blob/main/docs/guide.md");
   });
 });
 
@@ -470,6 +548,19 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
     expect(taughtKeys(remapped, k(1, "scroll_down"))).not.toContain("j");
     expect(taughtKeys(remapped, k(6, "new_tab"))).toEqual(["ctrl+a c"]);
     expect(taughtKeys(remapped, k(8, "workspace_picker"))).toEqual([]);
+    expect(taughtKeys(linux, k(12, "edit_config"))).toEqual([]);
+    expect(taughtKeys(linux, k(14, "login_fill"))).toEqual(["gl"]);
+    expect(taughtKeys(linux, k(14, "downloads_picker"))).toEqual(["ctrl+b d"]);
+    expect(taughtKeys(remapped, k(14, "agent_chat"))).toEqual(["ctrl+a i"]);
+  });
+
+  test("the reading lessons' commands show as the key a reader binds to them", () => {
+    const own = compileKeymap({ keys: { edit_config: ["prefix+shift+e"] } });
+    expect(fillTutorText(lesson(12), "{keys:edit_config}", linux)).toBe("<code>:config</code>");
+    expect(fillTutorText(lesson(12), "{keys:edit_config}", own)).toBe("<kbd>ctrl+b shift+e</kbd>");
+    expect(lessonText(lesson(12), own).notes.join("\n")).toMatch(
+      /<kbd>ctrl\+b shift\+e<\/kbd> opens it in a tab/,
+    );
   });
 
   test.each(KEYMAPS)("every key resolves, in every lesson (%s)", (_, keymap) => {
@@ -1116,13 +1207,15 @@ describe("progress (decision 13)", () => {
     }
   });
 
-  test("a lesson this version does not have is left out", () => {
-    expect(parseDone("0,2,12,13")).toEqual([2]);
+  test("a lesson this version does not have is left out, and so is a reading lesson", () => {
+    expect(parseDone("0,2,15,16")).toEqual([2]);
     expect(parseDone("3,2,3")).toEqual([2, 3]);
+    expect(parseDone("11,12,14")).toEqual([11]);
   });
 
-  test("formatDone writes only lessons this version has", () => {
-    expect(formatDone([0, 2, 12, 1.5])).toBe("2");
+  test("formatDone writes only lessons this version has, and never a reading lesson", () => {
+    expect(formatDone([0, 2, 15, 1.5])).toBe("2");
+    expect(formatDone([11, 12, 13, 14])).toBe("11");
   });
 
   test(":tutor opens the lesson after the highest finished one", () => {
@@ -1135,6 +1228,8 @@ describe("progress (decision 13)", () => {
     // the first day's lessons follow the first version's
     expect(startLesson([2, 8])).toBe(9);
     expect(startLesson([2, 10])).toBe(11);
+    // past the last lesson with steps, the contents list: a reading lesson is never finished
+    // (decision 29), so :tutor does not open lesson 12 for ever after
     expect(startLesson([2, 11])).toBeNull();
     expect(startLesson([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])).toBeNull();
   });
@@ -1143,9 +1238,10 @@ describe("progress (decision 13)", () => {
     expect(tutorLesson("")).toEqual({ lesson: null });
     expect(tutorLesson(" 5 ")).toEqual({ lesson: 5 });
     expect(tutorLesson("11")).toEqual({ lesson: 11 });
-    for (const bad of ["0", "12", "-1", "2.5", "five", "5 6"]) {
+    expect(tutorLesson("14")).toEqual({ lesson: 14 });
+    for (const bad of ["0", "15", "-1", "2.5", "five", "5 6"]) {
       expect(tutorLesson(bad), bad).toEqual({
-        error: `:tutor: no lesson "${bad.trim()}": the lessons are 1 to 11`,
+        error: `:tutor: no lesson "${bad.trim()}": the lessons are 1 to 14`,
       });
     }
   });

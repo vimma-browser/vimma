@@ -656,6 +656,8 @@ describe("validateMessage: state", () => {
       { done: [1] },
       { ticked: [] },
       { done: [0], ticked: [] },
+      { done: [15], ticked: [] },
+      // a reading lesson has no steps and is never finished (tutor.md decision 29)
       { done: [12], ticked: [] },
       { done: [1.5], ticked: [] },
       { done: ["1"], ticked: [] },
