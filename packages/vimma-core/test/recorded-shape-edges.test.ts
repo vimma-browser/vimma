@@ -340,6 +340,10 @@ describe("the literals of a GraphQL document", () => {
   test("a minus after a name that ends in a digit starts no number", () => {
     expect(kept("query Q { a1-b }")).toBe("query Q { a1-b }");
   });
+
+  test("a number at the document's end is read up to its end", () => {
+    expect(kept("query Q { a } 1")).toBeNull();
+  });
 });
 
 describe("behaviour 8's phrases across the names a request carries", () => {
@@ -388,6 +392,27 @@ describe("a request body as a call would send it again (behaviour 9, decision 53
   test("a POST without a body or a Content-Type string has none", () => {
     const op = only(obs({ method: "POST", requestContentType: undefined as never }));
     expect([op.body, op.callable]).toEqual([null, true]);
+  });
+
+  test("a POST whose body is no string has none", () => {
+    const op = only(obs({ method: "POST", requestBody: undefined as never }));
+    expect([op.body, op.callable]).toEqual([null, true]);
+  });
+
+  test("a form's Content-Type is not kept once the operation also sent another kind", () => {
+    const sent = (contentType: string, body: string) =>
+      obs({
+        method: "POST",
+        url: "https://shop.example/api/lines",
+        requestContentType: contentType,
+        requestBody: body,
+      });
+    const op = only(
+      sent("application/x-www-form-urlencoded", "a=1"),
+      sent("application/xml", "<a/>"),
+    );
+    expect(op).not.toHaveProperty("contentType");
+    expect(op.callable).toBe(false);
   });
 
   test("a list of empty objects is a list body without fields", () => {
@@ -547,6 +572,26 @@ describe("the merge of literals (gap G1, behaviour 64, decision 64)", () => {
       ]);
     });
 
+    test("reads no empty word in a literal that ends in a dash", () => {
+      expect(
+        paths(
+          at("/api/oat-?a=1", "https://shop.example/search?q=oat"),
+          at("/api/rye?b=1"),
+          at("/api/tea?c=1"),
+        ),
+      ).toEqual(["/api/{p1}"]);
+    });
+
+    test("never shows a literal without a word", () => {
+      expect(
+        paths(
+          at("/api/_?a=1", "https://shop.example/search?q=oat"),
+          at("/api/rye?b=1"),
+          at("/api/tea?c=1"),
+        ),
+      ).toEqual(["/api/_", "/api/rye", "/api/tea"]);
+    });
+
     test("is read up to 8,192 characters and not past them", () => {
       const sized = (n: number) => (w: string) => {
         const head = `https://shop.example/search?q=${w}&pad=`;
@@ -602,6 +647,13 @@ describe("the values a request carries for derived parameters (behaviour 63)", (
     expect(only(...search(repeated))).not.toHaveProperty("derivedParams");
   });
 
+  test("a request's query values are read up to 128 of them, and not past them", () => {
+    // `q` is the first; 126 or 127 repeats of `store` follow it, then another value.
+    const repeated = (n: number) => `${"store=".concat(STORE, "&").repeat(n)}store=other-store-1`;
+    expect(only(...search(repeated(126)))).not.toHaveProperty("derivedParams");
+    expect(only(...search(repeated(127))).derivedParams).toEqual(fromCookie);
+  });
+
   test("an operation's parameters are compared up to the tracker's bound of 160", () => {
     // 2 path segments, 64 query names and 63 body fields, then 30 more query names: 159, so
     // that `zz` is the 160th and the last one compared.
@@ -647,6 +699,50 @@ describe("the values a request carries for derived parameters (behaviour 63)", (
     expect(op.derivedParams).toEqual([
       { in: "body", name: "store", from: { cookie: "shop_store" } },
     ]);
+  });
+
+  test("query names the shape does not hold take none of the tracker's 160 places", () => {
+    // Dotted names read as data, so the shape holds none of them; two requests carry 256.
+    const dotted = (prefix: string) =>
+      Object.keys(named(128, 1, `${prefix}.`))
+        .map((k) => `${k}=1`)
+        .join("&");
+    const wide = (prefix: string) =>
+      obs({
+        url: `https://shop.example/api/search?${dotted(prefix)}`,
+        requestHeaders: [cookie],
+        replyBody: JSON.stringify({ total: 1 }),
+      });
+    expect(only(wide("a"), wide("b"), ...search(`store=${STORE}`)).derivedParams).toEqual(
+      fromCookie,
+    );
+  });
+
+  test("a body whose names the shape cannot hold hands on none of its fields", () => {
+    const line = (body: Record<string, unknown>) => post(body, { requestHeaders: [cookie] });
+    const op = only(
+      ...["oat", "rye", "tea"].map((q) => line({ q, store: STORE })),
+      line({ q: "oat", store: "other-store-1", "a.b": 1 }),
+    );
+    expect(op.derivedParams).toEqual([
+      { in: "body", name: "store", from: { cookie: "shop_store" } },
+    ]);
+  });
+
+  test("a header of a one-letter name is compared", () => {
+    const op = only(...search("x=1", { requestHeaders: [cookie, ["S", STORE]] }));
+    expect(op.derived).toEqual([{ header: "S", from: { cookie: "shop_store" } }]);
+  });
+
+  test("a header's value that is no string is not compared", () => {
+    const op = only(
+      ...search("x=1", { requestHeaders: [cookie, ["X-Store", STORE]] }),
+      obs({
+        url: "https://shop.example/api/search?q=oat&x=1",
+        requestHeaders: [cookie, ["X-Store", 5 as never]],
+      }),
+    );
+    expect(op.derived).toEqual([{ header: "X-Store", from: { cookie: "shop_store" } }]);
   });
 
   test("GraphQL without a name has no derived parameters", () => {
@@ -700,6 +796,24 @@ describe("the values test 2 refuses to keep (behaviour 57)", () => {
   const defaults = (value: string, headers: [string, string][]) =>
     record(...["oat", "rye", "tea"].map((q) => search(q, value, headers))).constants().defaults;
 
+  test("a value of the page's storage past the eight one parameter holds", () => {
+    const values = [..."abcdefghi"].map((c) => `${V}${c}`);
+    const accept = `application/x.${values[8]}+json`;
+    const ops9 = ops(
+      record(
+        ...values.map((value) =>
+          obs({
+            url: `https://shop.example/api/search?storeId=${value}`,
+            requestHeaders: [["Accept", accept]],
+            replyBody: JSON.stringify({ products: [] }),
+            storage: [["shop.store", "", value]],
+          }),
+        ),
+      ),
+    );
+    expect(ops9.map((o) => o.accept)).toEqual([undefined]);
+  });
+
   test("a value that holds a cookie's value", () => {
     expect(defaults(`${V}x`, [])).toEqual([["storeId", `${V}x`]]);
     expect(defaults(`${V}x`, [["Cookie", `sid= ${V} `]])).toEqual([]);
@@ -743,11 +857,75 @@ describe("the values a recording keeps beside its shapes (behaviours 57 and 58)"
     expect(kept.defaults).toContainEqual(["storeId", "a"]);
   });
 
+  describe("names the shape does not hold take none of a host's places", () => {
+    // Dotted names read as data, so no shape holds them; a host follows 256 parameter names
+    // and 64 header names.
+    const dotted = (n: number, prefix: string) => named(n, 1, `${prefix}.`);
+    const query = (names: Record<string, unknown>) =>
+      Object.keys(names)
+        .map((k) => `${k}=1`)
+        .join("&");
+    const searches = (over: Partial<Observation> = {}) =>
+      ["oat", "rye", "tea"].map((q) =>
+        obs({ url: `https://shop.example/api/search?q=${q}&storeId=${V}`, ...over }),
+      );
+
+    test("a query's", () => {
+      const wide = obs({ url: `https://shop.example/api/junk?${query(dotted(256, "a"))}` });
+      expect(record(wide, ...searches()).constants().defaults).toEqual([["storeId", V]]);
+    });
+
+    test("a JSON body's", () => {
+      const wide = ["a", "b", "c", "d"].map((p) =>
+        post(dotted(64, p), { url: "https://shop.example/api/junk" }),
+      );
+      expect(record(...wide, ...searches()).constants().defaults).toEqual([["storeId", V]]);
+    });
+
+    test("a header's value that is no string refuses no other", () => {
+      const kept = record(
+        ...searches({ requestHeaders: [["X-Shop", V]] }),
+        obs({ url: "https://shop.example/api/junk", requestHeaders: [["X-Shop", 5 as never]] }),
+      ).constants().headers;
+      expect(kept).toEqual([["X-Shop", V]]);
+    });
+
+    test("a header's", () => {
+      const browser = Object.keys(named(64, 1, "Sec-X-")).map((k): [string, string] => [k, "1"]);
+      const kept = record(
+        obs({ url: "https://shop.example/api/junk", requestHeaders: browser }),
+        ...searches({ requestHeaders: [["X-Shop", V]] }),
+      ).constants().headers;
+      expect(kept).toEqual([["X-Shop", V]]);
+    });
+  });
+
+  test("the 256th value one request hands on is still compared", () => {
+    // `q` is the first value, then 254 alike, then another as the 256th.
+    const kept = thrice((q) =>
+      obs({ url: `https://shop.example/api/search?q=${q}&${"storeId=a&".repeat(254)}storeId=b` }),
+    );
+    expect(kept.defaults).not.toContainEqual(["storeId", "a"]);
+  });
+
   test("a header the shape does not name, or a value that is no string", () => {
     expect(thrice(() => obs({ requestHeaders: [["Accept", "application/json"]] })).headers).toEqual(
       [],
     );
     expect(thrice(() => obs({ requestHeaders: [["X-Shop", 5 as never]] })).headers).toEqual([]);
+  });
+});
+
+describe("an observation's fields of another type than the recorder's", () => {
+  test("an address that is a list is no address", () => {
+    const listed = obs({ url: ["https://shop.example/api/checkout"] as never });
+    expect(excludedBy(listed, SITE)).toBeNull();
+    expect(new RecordingShapes({ site: SITE }).observe(listed)).toBe("ignored");
+  });
+
+  test("a page host that is no string is none, and the path is still read", () => {
+    const o = obs({ url: "https://shop.example/api/checkout", pageHost: undefined as never });
+    expect(excludedBy(o, SITE)).toBe("path");
   });
 });
 

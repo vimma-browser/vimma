@@ -1245,6 +1245,7 @@ function exclusion(r: NonNullable<ReturnType<typeof readObservation>>) {
     return "operation";
   }
   if (readsAsPaying(graphqls.flatMap((g) => g.words).join(" / "))) return "operation";
+  // Stryker disable next-line ArrayDeclaration: the mutant's entry reads as the words stryker, was and here, none of behaviour 8's
   const fields: string[] = [];
   for (const b of r.sent) if (isRecord(b)) fields.push(...Object.keys(b as object));
   // A read's variables choose what to read (`order: "desc"` sorts a listing); a write's may
@@ -1868,6 +1869,7 @@ function combine(a: Held, b: Held): Held {
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
+    // Stryker disable next-line LogicalOperator: a REST key holds one path, which is a basket in every request or in none, and only the merge of literals reads basket, for REST alone
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
     shown: a.segments.map((_, i) => Boolean(a.shown[i] || b.shown[i])),
@@ -2386,6 +2388,7 @@ export class RecordingShapes {
       headers: scriptHeaders(r, h),
       params,
       counts,
+      // Stryker disable next-line LogicalOperator: an op is given only with counts (#compare)
       ...(counts && op !== undefined ? { op } : {}),
     });
   }
@@ -2509,6 +2512,7 @@ export class RecordingShapes {
       const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
       const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
       let id = base;
+      // Stryker disable next-line UpdateOperator: a second pass needs two 8-hex hashes to collide, and n-- hashes another text all the same
       for (let n = 0; ids.has(id); n++) {
         id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
       }
