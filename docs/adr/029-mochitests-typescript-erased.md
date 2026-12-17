@@ -108,7 +108,10 @@ Whether Semgrep and CodeQL read the tests today was not checked.
    one; a real `.js` file there with no `.ts` source is removed, and so is a link whose target is
    gone. A `.ts` source with a `.js` twin beside it in `tests/browser/` fails the step. A failed
    erasure removes that file's erased copy and names the file, line and column, so an earlier
-   text cannot stay loadable (ADR-028, decision 5).
+   text cannot stay loadable (ADR-028, decision 5). (Since changed: the step also links every
+   other file of `tests/browser/` as Surfer does, in place of a missing entry, a dangling link, a
+   link to another path or a real file, because a checkout moved through a commit that lacked a
+   file lost its link, and the harness then found no test there until `npm run import`.)
 4. **One erase function, the blanks-only check, and a parse as a script.** The step calls
    `stripTypes`, so the erased text has the source's length and line breaks and differs by
    spaces only. It then parses the result as a script, because a leftover `import` or `export`

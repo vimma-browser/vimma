@@ -11,6 +11,9 @@
 // and a head file load as scripts: a leftover import or export is reported here, with its line,
 // instead of as a syntax error in every test that loads the file (decision 4).
 //
+// It links every other file of tests/browser/ there as Surfer does, so a checkout moved through
+// a commit that lacked a file gets its link back without `npm run import`.
+//
 // `npm run mochitest` runs the step on every run (through syncSources), and `npm run import`
 // after `surfer import`, whose links it replaces (decision 6).
 import {
@@ -23,7 +26,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Script } from "node:vm";
 import { amaroStrip, lstatOrNull, type Stripper, stripTypes } from "./sync-core.ts";
@@ -123,7 +126,11 @@ const within = (inner: string, outer: string) =>
 export interface SyncTestsResult {
   written: string[];
   removed: string[];
-  /** Erased copies of tests that are JavaScript again, replaced with a link to the source. */
+  /**
+   * Links made to a file of tests/ that is not a `.ts` source: where none was, where one was
+   * dangling or led elsewhere, or where a real file (an erased copy of a test that is JavaScript
+   * again) was in its place.
+   */
   relinked: string[];
 }
 
@@ -133,13 +140,16 @@ export interface SyncTestsResult {
  * - each `<path>.ts` is erased to `<path>.js` there as a real file, written only when its text
  *   changed, through a temporary file and a rename, so a link there is replaced and never written
  *   through;
- * - a real `.js` file with no `.ts` source is removed, or, when `tests` has that `.js` file (a
- *   test converted back), replaced with a link to it, as `surfer import` would make;
- * - a link whose target is gone is removed, and so is a temporary file a killed run left.
+ * - every other file of `tests` gets a link to it, as `surfer import` makes, in place of a missing
+ *   entry, a dangling link, a link to another path, or a real file (an erased copy of a test that
+ *   is JavaScript again), so switching the checkout between commits needs no import;
+ * - a real `.js` file with no source is removed, and so are a link whose target is gone and a
+ *   temporary file a killed run left; any other real file is left as it is.
  * An engine folder that is a link, or that leads into `tests` through a link above it, is refused,
- * so the step never writes into the repository. A `.ts` with a `.js` twin in `tests` fails the step before anything is written. A file whose
- * erasure or parse fails loses its copy, so an earlier text cannot stay loadable; the step then
- * throws with every failure's file, line and column.
+ * so the step never writes into the repository. A `.ts` with a `.js` twin in `tests` fails the
+ * step before anything is written. A file whose erasure or parse fails loses its copy, so an
+ * earlier text cannot stay loadable, and a file that cannot be linked is named; the step then
+ * throws with every failure.
  * @param tests  the repository's tests/browser/
  * @param engine  engine/browser/base/zen-components/tests/browser/
  * @param strip  the type stripper; tests pass a faulty one
@@ -216,26 +226,41 @@ export function syncTests(
     }
   }
 
+  // Every other file of tests/ is linked, as `surfer import` links it, so a checkout switch needs
+  // no import: a link removed as dangling on a commit that lacked the file, one that leads into
+  // another checkout, and an erased copy of a test that is JavaScript again are all made right.
+  for (const path of own.map((e) => e.path).filter((p) => !isSource(p))) {
+    wanted.add(path);
+    const at = join(engine, path);
+    const source = resolve(tests, path);
+    const kind = lstatOrNull(at);
+    try {
+      // realpathSync throws on a source a checkout switch removed meanwhile: reported, as below.
+      if (kind?.isSymbolicLink() && existsSync(at) && realpathSync(at) === realpathSync(source)) {
+        continue;
+      }
+      // Surfer would make a missing subfolder; tests/browser/ has none, so an import makes it.
+      if (kind?.isDirectory()) throw new Error(`${at} is a folder`);
+      const parent = lstatOrNull(dirname(at));
+      if (!parent?.isDirectory()) throw new Error(`${dirname(at)} is not a folder of its own`);
+      linkReplacing(at, source);
+      relinked.push(path);
+    } catch (e) {
+      errors.push(`sync-tests: ${path}: ${(e as Error).message}; run \`npm run import\``);
+    }
+  }
+
   for (const entry of entriesUnder(engine)) {
     if (wanted.has(entry.path)) continue;
     const at = join(engine, entry.path);
     // existsSync follows the link: false is a link whose target is gone.
-    if ((entry.link && !existsSync(at)) || LEFTOVER.test(entry.path)) {
+    if (
+      (entry.link && !existsSync(at)) ||
+      LEFTOVER.test(entry.path) ||
+      (entry.file && entry.path.endsWith(".js"))
+    ) {
       rmSync(at);
       removed.push(entry.path);
-    } else if (entry.file && entry.path.endsWith(".js")) {
-      if (present.has(entry.path)) {
-        // An erased copy of a test that is JavaScript again: Surfer's link back in its place.
-        try {
-          linkReplacing(at, join(tests, entry.path));
-          relinked.push(entry.path);
-        } catch (e) {
-          errors.push(`sync-tests: ${entry.path}: ${(e as Error).message}`);
-        }
-      } else {
-        rmSync(at);
-        removed.push(entry.path);
-      }
     }
   }
   if (errors.length) throw new Error(errors.join("\n"));
@@ -257,7 +282,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(
       `sync-tests: ${written.length} written -> ${ENGINE_TESTS}/` +
         (removed.length ? `, ${removed.length} removed` : "") +
-        (relinked.length ? `, ${relinked.length} linked to their .js again` : ""),
+        (relinked.length ? `, ${relinked.length} linked to their source` : ""),
     );
   } catch (e) {
     console.error((e as Error).message);
