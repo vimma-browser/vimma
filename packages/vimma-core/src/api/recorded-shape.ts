@@ -831,7 +831,7 @@ function scanDocument(doc: string) {
       last = '"';
     } else if (
       /[0-9]/.test(c) ||
-      // Stryker disable next-line StringLiteral: a minus before a digit is a literal either way, since the digit is one
+      // Stryker disable next-line StringLiteral: a minus before a digit is a literal either way, since the digit is one; the fallback for a final minus is no digit either way
       (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))
     ) {
       literal = true;
