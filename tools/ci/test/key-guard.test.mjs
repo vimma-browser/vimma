@@ -386,6 +386,14 @@ describe("workflow wiring", () => {
     expect(text).toMatch(/^ {4}name: Mozilla release key unchanged or approved$/m);
   });
 
+  it("lets every run finish: no concurrency group cancels one", () => {
+    // Opening a pull request with labels fires opened and labeled within a second. A group kept
+    // whichever run reached it last, which was not always the newest-created, and cancelled the
+    // rest; the ruleset then left the required check unreported until someone re-ran it.
+    expect(text).not.toMatch(/^\s*concurrency:/m);
+    expect(text).not.toMatch(/cancel-in-progress/);
+  });
+
   it("skips the whole job once the pull request is merged, and still runs on a closed unmerged one", () => {
     // release-please swaps `autorelease: pending` for `autorelease: tagged` on a merged release
     // pull request, which fires unlabeled and labeled after the head branch is gone; the job
