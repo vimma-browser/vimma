@@ -500,18 +500,20 @@ describe("chrome code", () => {
     expect(host.match(/topChromeWindow/g)?.length, "read in one place").toBe(1);
     // The module's code, its comments left out.
     const code = host.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    // Every VimmaHost but the import's is one of the five reads, so neither a bracketed member
+    // Every VimmaHost but the import's is one of the six reads, so neither a bracketed member
     // nor the object passed on slips past.
     const hostUses = code.replace(/import \{ VimmaHost \} from "[^"]+";/, "");
     expect(
       [
         ...hostUses.matchAll(
-          /\bVimmaHost\b(?!\.(?:socketStatus|onStateChange|keyList|splitOf|workspaceList)\()/g,
+          /\bVimmaHost\b(?!\.(?:socketStatus|onStateChange|keyList|splitOf|workspaceList|panels)\()/g,
         ),
       ].length,
       "the host's state is only read: VimmaHost.socketStatus(, .onStateChange(, .keyList(, " +
-        ".splitOf( and .workspaceList( only",
+        ".splitOf(, .workspaceList( and .panels( only",
     ).toBe(0);
+    // Lesson 11 reads the two panels as two flags, never their rows (spec decision 28).
+    expect(code).toContain('return [{ kind: "panel", side, bookmarks }];');
     // The tab line's events it listens for, and only those: none carries what a page shows.
     expect(code).toContain(
       'const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];',

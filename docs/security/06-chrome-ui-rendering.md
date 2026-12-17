@@ -310,7 +310,10 @@ text that pages, add-ons and bookmarks choose.
   tutorial is shown in, through `VimmaHost.splitOf`: its tabs as their browsers' ids, the name of
   its last preset, whether a pane is zoomed and the direction of the focus key back to the
   tutorial; and the window's workspaces, through `VimmaHost.workspaceList`: their ids, the
-  shown one's id and name, the agent workspace's id and whether the workspace picker is open.
+  shown one's id and name, the agent workspace's id and whether the workspace picker is open;
+  and whether the side panel and whether the bookmarks panel is open, through
+  `VimmaHost.panels`: two flags, **never** their rows, so no tab title, address or bookmark
+  reaches the page (decision 28).
   A workspace counts as made in the lesson only when it is shown straight from the tutorial and
   its id was neither there when the lesson began nor made while another tab was selected, so a
   workspace the reader had, renamed or not, is never named for deletion (decision 12); the name
@@ -334,6 +337,7 @@ text that pages, add-ons and bookmarks choose.
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
   [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_address_a_paragraph_and_a_word_pasted_tick_lesson_ten`](../../tests/browser/browser_vimma_tutor_find_copy.ts),
+  [`the_side_panel_and_the_bookmarks_panel_tick_lesson_eleven`](../../tests/browser/browser_vimma_tutor_panels.ts),
   [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),
   [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.ts),
   [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),

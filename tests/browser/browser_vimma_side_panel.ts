@@ -730,3 +730,16 @@ add_task(async function a_click_on_a_link_with_the_panel_open_follows_it() {
   await waitUntil(() => browser.currentURI.spec.endsWith("#followed"), "and the link is followed");
   BrowserTestUtils.removeTab(tab);
 });
+
+// A page loaded in this process (about:vimma-whatsnew, the tutorial, about:preferences) is a
+// document of its own here: the chrome window sees the click on the page's node, not on the
+// <browser>, and the panel closes as it does over any page.
+add_task(async function a_click_into_a_page_of_this_process_closes_the_panel() {
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma-whatsnew");
+  const browser = tab.linkedBrowser;
+  Assert.ok(!browser.isRemoteBrowser, "the page loads in the parent process");
+  await openPanel();
+  EventUtils.synthesizeMouse(browser, 4, 300, {}, window);
+  await waitUntil(() => !isOpen(), "a click on the page closes the panel");
+  BrowserTestUtils.removeTab(tab);
+});

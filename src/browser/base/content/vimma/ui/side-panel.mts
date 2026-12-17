@@ -458,9 +458,17 @@ export function addressBarFocused(win: BrowserWindow) {
 }
 
 /** Whether `e` is the user's, on a tab's <browser>: the chrome window sees it before the page. */
-function onPage(e: MouseEvent) {
-  const target = e.target as Element | null;
-  return e.isTrusted && target?.localName === "browser";
+function onPage(e: MouseEvent, win: BrowserWindow) {
+  if (!e.isTrusted) return false;
+  const target = e.target as Node | null;
+  if ((target as Element | null)?.localName === "browser") return true;
+  // A page loaded in this process (about:preferences, about:vimma-tutor) is a document of its
+  // own here, and the chrome window sees the click on its node, not on the <browser>. This module
+  // has no `Node` global (it is loaded as a system module), hence the document's node type, 9.
+  const doc = target?.nodeType === 9 ? (target as Document) : target?.ownerDocument;
+  const top = doc?.defaultView?.browsingContext?.top as CanonicalBrowsingContext | undefined;
+  const browser = top?.embedderElement;
+  return browser?.localName === "browser" && browser.ownerDocument === win.document;
 }
 
 /**
@@ -476,10 +484,10 @@ function onPage(e: MouseEvent) {
 export function closeOnPageClick(win: BrowserWindow, close: () => void): () => void {
   let pressed = false;
   const down = (e: MouseEvent) => {
-    pressed = onPage(e);
+    pressed = onPage(e, win);
   };
   const up = (e: MouseEvent) => {
-    if (pressed && onPage(e)) win.setTimeout(close, 0);
+    if (pressed && onPage(e, win)) win.setTimeout(close, 0);
     pressed = false;
   };
   win.addEventListener("mousedown", down, true);

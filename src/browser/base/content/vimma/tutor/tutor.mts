@@ -10,8 +10,8 @@
 // runs no action. It reads its own scroll position, address fragment, selection and practice
 // fields, the keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's
 // mode, whether the address bar or the page has the focus, whether the key list is open and
-// filtered, the ids of its workspace's tabs and of the split it is in, and the window's
-// workspaces by name; it feeds what it sees through core's checks (decision 10), and writes its
+// filtered, the ids of its workspace's tabs and of the split it is in, the window's workspaces
+// by name, and which of its two panels is open; it feeds what it sees through core's checks (decision 10), and writes its
 // progress through Tutor.sys.mjs, which writes nothing in a private window (behaviour 14). The
 // practice fields' text is read for its checks and never kept, and the selection only for
 // whether it is on lesson 9's practice word.
@@ -419,7 +419,7 @@ window.addEventListener("popstate", moved);
 // On the document, so that a redraw's new field is read too.
 document.addEventListener("input", typed);
 document.addEventListener("selectionchange", selected);
-// Lessons 3 to 8: the tab's mode, where the window's focus is, the key list, the tabs, the split
-// and the workspaces, as the host has them.
+// Lessons 3 to 8 and 11: the tab's mode, where the window's focus is, the key list, the tabs, the
+// split, the workspaces and which panel is open, as the host has them.
 Tutor.watch(window, observe);
 document.documentElement.dataset.ready = "true";

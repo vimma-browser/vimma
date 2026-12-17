@@ -1,12 +1,12 @@
 # Spec: tutor
 
 Status: accepted (sub-PRs 1 to 5 of 6 built: the lessons, the key fill, the checks and the
-progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`; and
-lessons 9 and 10, find and copy) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`;
+lessons 9 and 10, find and copy; and lesson 11, the side panel and bookmarks) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
-runner and the state the page reads), `setup/`, `start/`, `about/about.html`, `jar.mn`,
+runner and the state the page reads), `ui/side-panel.mts`, `setup/`, `start/`, `about/about.html`, `jar.mn`,
 `src/browser/branding/vimma/pref/firefox-branding.js`; `docs/guide.md`, `docs/bindings.md`,
 `docs/security/06-chrome-ui-rendering.md`, `ARCHITECTURE.md` · Upstream patches: none · ADR: none
 
@@ -197,13 +197,15 @@ the checks observe (behaviour 11).
     copy (`yy`; `F` then `y`; `v`, motions, `y`), and the side panel and bookmarks (`ctrl+b b`,
     `ctrl+b a`, `ctrl+b shift+b`). The copy lesson's check is the copied text pasted into a
     practice field, so the page never reads the clipboard. Bookmarking is described, not
-    practised, so that the tutorial leaves no bookmark behind. Lessons 9 and 10 are built as
-    follows (decision 27):
+    practised, so that the tutorial leaves no bookmark behind. Lessons 9 to 11 are built as
+    follows (decisions 27 and 28):
 
     | #   | Lesson | Keys taught (action)                                                                                                                                                                                                                                                      | Done when                                                                                                         |
     | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
     | 9   | Find   | `/` (`find_forward`), `enter`, `n` (`find_next`), `N` (`find_previous`), `esc`; names `?` (`find_backward`) and `ctrl+b f g` (`live_grep`)                                                                                                                                | The practice word was selected, the selection went to another match and came back, and then nothing was selected. |
     | 10  | Copy   | `yy` (`yank_url`); `F` (`focus_element`) then `y` (`element_yank`); `v` (`copy_mode`), `j` and `0` (`caret_down`, `caret_line_start`), `iw` (`select_inner_word`), `y` (`yank_selection`); `f` and a label (`follow_link`) into the practice field, `esc` (`normal_mode`) | The practice field holds the page's address, the practice paragraph and the practice word, in any order.          |
+
+| 11 | The side panel and bookmarks | `ctrl+b b` (`toggle_sidebar`), `j` `k` (`panel_down`, `panel_up`), `enter` (`panel_open`), `esc` (`panel_close`); `ctrl+b shift+b` (`toggle_bookmarks`); names `l` and `h` (`bookmarks_expand`, `bookmarks_collapse`) and `ctrl+b a` (`add_bookmark`) | The side panel was open and then closed, and the bookmarks panel was open and then closed, in either order. |
 
     Lesson 9's practice word, `marmot`, stands in three lines with a view's room between them, so
     that `n` visibly moves the page; the word in the lesson's own text is a match too, as the
@@ -211,9 +213,15 @@ the checks observe (behaviour 11).
     so that `0` and `iw` take it, and a field to paste into, and says in one line that the page never reads the clipboard and in another
     that after a find `v` starts copy mode on the match, so `y` copies it.
 
+    Lesson 11 has no practice area: the panels open beside the page. Its notes say that
+    `ctrl+b a` bookmarks the page from anywhere and that the lesson asks for no bookmark, that
+    `l` in the bookmarks panel opens a folder, or a bookmark in the same tab, and `h` closes the
+    folder, and that one of the two panels shows at a time, that prefix keys and `:` commands
+    work while one is open, and that a click into the page closes it.
+
 28. **Reading (lessons 12 to 14).** Your keys (`:config`, a `[keys]` example, `:source`), colours
-    (`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
-    agents in two lines, the guide). They have no checks.
+(`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
+agents in two lines, the guide). They have no checks.
 
 ## Research
 
@@ -515,6 +523,27 @@ the checks observe (behaviour 11).
     count says nothing about which match is selected and the page's selection is already its
     own; a check on the clipboard, because the page must not read it.
 
+28. **Lesson 11 opens and closes both panels and reads two flags.** The lesson's steps open
+    the side panel and close it, then the bookmarks panel and close it, and tick on whether each
+    is open, read from the host as two flags (`VimmaHost.panels`), never as its rows, because the
+    rows hold the reader's tab titles, addresses and bookmarks, which the check has no need of;
+    the key list is read the same way (decision 24). A panel counts as closed once it was seen
+    open and then not, whichever way it closed: its own key, `esc`, `enter` on a row, the other
+    panel taking its place or a click into the page, so a remapped key and the mouse pass too
+    (behaviour 11). The step that closes the side panel teaches `j`, `k` and `enter` by asking
+    for the highlight to be brought back to the tutorial's row, and the move itself is not
+    checked, because a workspace with only the tutorial's tab has no row to move to, and reading
+    the highlight would bring the rows' text in. `ctrl+b a` and the bookmarks panel's `l` are
+    named in notes and asked for by no step, because a bookmark saved is the reader's to delete
+    (behaviour 12) and `l` on a bookmark leaves the tutorial. The third part of the contents list
+    becomes "Every day: find, copy, the side panel and bookmarks" (decision 26). A red test in
+    this lesson showed that a click into a page loaded in the parent process, as the tutorial
+    is, left either panel open, because the chrome window sees that click on the page's own node
+    and not on its `<browser>`; the panels now close on it as on any page, so the note holds on
+    the tutorial itself. Rejected: saving a bookmark in the lesson and deleting it in the panel
+    with `d`, because a reader who stops between the two keeps it, against behaviour 12; a check
+    on the highlighted row, for the reasons above.
+
 ## Security and privacy
 
 - **A privileged page that cannot be reached from the web.** The registration is
@@ -529,7 +558,8 @@ the checks observe (behaviour 11).
   what the user types outside its own practice fields, and the practice fields' text is not
   stored. Lesson 10's field holds what the reader pasted, read for its check only. Of the page's
   own selection, lesson 9 keeps only which occurrence of its practice word it is on (decision
-  27).
+  27). Of the side panel and the bookmarks panel, lesson 11 reads only whether each is open
+  (decision 28).
 - **Two prefs.** `vimma.tutor.done` and `vimma.tutor.opened` hold lesson numbers and a boolean.
   They leave the machine only as any pref does, and are not touched in a private window.
 - **No request.** Text and images are in the build; the policy allows `chrome:` sources only.
@@ -571,6 +601,11 @@ Written first and seen to fail.
   `esc` ticks its steps, and a find of another word ticks nothing; lesson 10 by `yy`, `F` and
   `y`, and a find, `v` and `y`, each pasted into the field, ticks its steps, and part of the
   paragraph typed by hand ticks nothing.
+- **Mochitest (`browser_vimma_tutor_panels.ts`):** lesson 11 by `ctrl+b b`, `k`, `j`, `enter`,
+  `ctrl+b shift+b` and `esc` ticks its steps and leaves no bookmark; the bookmarks panel opened
+  in the side panel's place and a click into the page tick too; a remapped `toggle_sidebar` shows
+  and ticks. `browser_vimma_side_panel.ts` checks that a click into a page of the parent process
+  closes the panel.
 - **Mochitest (`browser_vimma_start_page.js`, `browser_vimma_setup*.js`):** the start page item
   shows until the tutorial was opened and not after; the setup's welcome and last stop screens name `:tutor` and neither opens it.
 - **e2e (`tests/e2e/scenarios/tutor.json` and `tutor-omarchy.json`):** one scenario walks the
@@ -656,7 +691,8 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
 
 After the first version, each as one finished pull request: lessons 9 and 10, lesson 11, then
 lessons 12 to 14 (decision 21). Lessons 9 and 10 were finished before Delivery 6 and are shown with
-the rest of the page while `vimma.feature.tutor` is on; they add no pref of their own.
+the rest of the page while `vimma.feature.tutor` is on; they add no pref of their own. Lesson 11
+was finished the same way.
 
 ## Open questions
 
