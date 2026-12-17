@@ -1006,7 +1006,7 @@ add_task(async function a_frame_answers_timed_out_within_its_budget() {
   const reply = await within(actor.sendQuery("Vimma:Grep", { query: "(a+)+b", gen: 1 }), 5000);
   const ms = performance.now() - t0;
   Assert.equal(
-    (reply as { timedOut?: boolean } | undefined)?.timedOut,
+    (reply as { timedOut?: boolean })?.timedOut,
     true,
     "the frame itself says it timed out",
   );

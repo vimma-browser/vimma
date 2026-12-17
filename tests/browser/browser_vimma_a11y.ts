@@ -30,7 +30,7 @@ const PAGE = "https://example.com/";
 const START = "chrome://browser/content/vimma/start/start.html";
 const { nsIAccessibleRole: Role, nsIAccessibleStates: States } = Ci;
 
-/** null once the cleanup lets the service go */
+/** The accessibility service; null once the cleanup lets it go. */
 let accService: nsIAccessibilityService | null = Cc[
   "@mozilla.org/accessibilityService;1"
 ].getService(Ci.nsIAccessibilityService);
