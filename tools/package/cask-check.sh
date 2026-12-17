@@ -66,7 +66,15 @@ id=$(node -p 'require(process.argv[1]).appId' "$repo/surfer.json")
 if [ "${1:-}" = "--stub" ]; then
   app="$work/stage/Vimma.app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-  printf '#!/bin/sh\necho stub\n' > "$app/Contents/MacOS/vimma"
+  # Like Firefox's launcher, the stub vimma works only when started by its path in the bundle:
+  # through a link from elsewhere, macOS finds no bundle and Firefox prints this (#2461).
+  cat > "$app/Contents/MacOS/vimma" << 'STUB'
+#!/bin/sh
+case $0 in
+  *Vimma.app/Contents/MacOS/vimma) echo stub ;;
+  *) echo "Couldn't load XPCOM." >&2; exit 1 ;;
+esac
+STUB
   printf '#!/bin/sh\necho stub\n' > "$app/Contents/MacOS/vimma-ctl"
   cp "$here/vimma-open.sh" "$app/Contents/Resources/vimma-open"
   chmod 755 "$app/Contents/MacOS/vimma" "$app/Contents/MacOS/vimma-ctl" \
@@ -122,6 +130,13 @@ installed=$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")
   || die "$(brew --prefix)/bin/vimma-ctl does not link to $APP/Contents/MacOS/vimma-ctl"
 [ "$(readlink "$(brew --prefix)/bin/vimma-open")" = "$APP/Contents/Resources/vimma-open" ] \
   || die "$(brew --prefix)/bin/vimma-open does not link to $APP/Contents/Resources/vimma-open"
+# What a user types: vimma from the PATH answers as the app's own binary does (#2461).
+direct=$("$APP/Contents/MacOS/vimma" --version)
+linked=$("$(brew --prefix)/bin/vimma" --version) \
+  || die "$(brew --prefix)/bin/vimma --version failed"
+[ "$linked" = "$direct" ] \
+  || die "$(brew --prefix)/bin/vimma --version gives '$linked', the app's binary '$direct'"
+echo "cask-check: $(brew --prefix)/bin/vimma --version: $linked"
 
 zapped=(
   "$HOME/Library/Application Support/Vimma"
