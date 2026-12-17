@@ -1,11 +1,11 @@
 # Spec: whats-new
 
-Status: accepted (Delivery 1 to 6 are built: the rule in `whats-new.ts`, the pref, the notes
+Status: implemented (Delivery 1 to 6 for #2305: the rule in `whats-new.ts`, the pref, the notes
 bundled by `tools/whats-new/`, the page with `:whatsnew`, the message with `[updates] whats_new`,
 and `:whatsnew` on by default; Delivery 6: the message on by default, `vimma.feature.whatsNew`
 removed, and the key renamed to `[updates] release_notes` with `whats_new` read as its older
-name, decisions 17 and 18. Delivery 7, the page opened after an update in place of the message,
-decisions 19 to 26, is not built: #2484) · Area:
+name, decisions 17 and 18. Delivery 7 for #2484: the page opened after an update in place of the
+message, decisions 19 to 26) · Area:
 `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
 `src/browser/base/content/vimma/updates/`, `host/update-ui.mts`, the `about:vimma-whatsnew` page

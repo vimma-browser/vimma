@@ -1235,7 +1235,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "release_notes",
             c.updates.release_notes,
-            "false: no message after an update; :whatsnew still shows what changed",
+            "false: no release notes page after an update; :whatsnew still opens it",
           ),
         ]),
       ],

@@ -111,9 +111,9 @@ What works today. Each line links to the section that explains it.
   - A short message announces each new version once. A security release asks once per session
     whether to show the update command and, once it is in place, whether to restart; `:restart`
     restarts into it.
-  - After an update, one line says once that Vimma is a new version and points to
-    [`:whatsnew`](#updates), which shows what changed in the newest releases, from notes built
-    into Vimma, with the ones since you last looked first.
+  - After an update that changes what you see, Vimma opens its release notes once in a new tab,
+    with the releases since you last looked first, from notes built into Vimma; closing the tab
+    returns to where you were, and [`:whatsnew`](#updates) opens the notes at any time.
 
 **Agents and scripts**
 
@@ -7854,13 +7854,17 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   page, link hints follow its links to the project's releases and issues on GitHub, and the key
   that closes a tab closes it. Run in the agent workspace, it opens the page in the workspace
   you came from; in a private window the page groups nothing and records nothing.
-- **After an update**, the first start of the new version says so once in the notice area above
-  the status bar, for example `Vimma 0.3.1 · :whatsnew shows what changed`, or
-  `… in 4 releases` when you skipped some. It takes no focus and no keys, waits while a private
-  window or the agent workspace is in front, and `:messages` keeps it. It shows only when the
-  releases since the one you last ran have changes written for users, never on a new profile,
-  and never in a build run from its source tree. To turn it off, set `release_notes = false`
-  under `[updates]` in [config.toml](#configtoml); `:whatsnew` keeps working whatever it says.
+- **After an update**, the first start of the new version opens the same page once, as the last
+  tab of the workspace you are in, and selects it; your other tabs keep their order. Closing it
+  straight away (`x` in normal mode) returns to the tab you were on. If the page is
+  already open there, that tab is selected instead, and when the first-run setup is the tab in
+  front, the page opens behind it without taking the selection. It opens only when the releases
+  since the one you last ran have changes written for users, never on a new profile, and never
+  in a build run from its source tree. It waits, and opens when that ends, while no Vimma window
+  is in front, while the window in front is a private window or a popup, shows the agent
+  workspace, or has a page in full screen. Once opened, it does not open again for that version.
+  To stop it, set `release_notes = false` under `[updates]` in [config.toml](#configtoml), as the
+  first line of the page says; `:whatsnew` keeps working whatever it says.
   A file that still sets `whats_new`, the older name of the key, keeps working too, with a
   warning that names `release_notes`.
 - **The commands, by install:** each download fails on an HTTP error and goes over https only,

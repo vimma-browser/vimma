@@ -1,4 +1,4 @@
-// docs/specs/whats-new.md: after an update, whether to say once that Vimma is a new version, what
+// docs/specs/whats-new.md: after an update, whether to open the release notes page once, what
 // the seen version becomes, and how :whatsnew groups the bundled releases. Pure rules; the host
 // brings the prefs, the windows and the bundled notes.
 import { describe, expect, test } from "vitest";
@@ -7,9 +7,8 @@ import {
   SEEN_PREF,
   issueUrl,
   lineParts,
-  messageMayShow,
+  pageMayOpen,
   releaseUrl,
-  whatsNewMessage,
   whatsNewPage,
   whatsNewStart,
 } from "../../src/updates/whats-new.ts";
@@ -51,28 +50,30 @@ describe("the names the host uses", () => {
 });
 
 describe("whatsNewStart", () => {
-  test("a new profile records the running version and announces nothing (behaviour 2)", () => {
-    expect(start({ seen: "", newProfile: true })).toEqual({ record: "0.3.1", announce: null });
+  test("a new profile records the running version and opens nothing (behaviour 2)", () => {
+    expect(start({ seen: "", newProfile: true })).toEqual({ record: "0.3.1", open: false });
   });
 
   test("a new profile with a seen version already is compared as any other", () => {
-    expect(start({ newProfile: true }).announce).toEqual({
-      count: 4,
-      text: "Vimma 0.3.1 · :whatsnew shows what changed in 4 releases",
-    });
+    expect(start({ newProfile: true }).open).toBe(true);
   });
 
-  test("a newer running version announces once, counting the releases since the seen one", () => {
+  test("a newer running version opens the page once (behaviour 11)", () => {
     expect(start()).toEqual({
       record: null,
-      announce: { count: 4, text: "Vimma 0.3.1 · :whatsnew shows what changed in 4 releases" },
+      open: true,
     });
   });
 
-  test("one release since the seen version gives no count", () => {
+  test("the answer is whether to open the page, with no message text (decision 21)", () => {
+    expect(Object.keys(start()).sort()).toEqual(["open", "record"]);
+    expect(Object.keys(start({ seen: "" })).sort()).toEqual(["open", "record"]);
+  });
+
+  test("one release since the seen version opens it too", () => {
     expect(start({ seen: "0.3.0" })).toEqual({
       record: null,
-      announce: { count: 1, text: "Vimma 0.3.1 · :whatsnew shows what changed" },
+      open: true,
     });
   });
 
@@ -80,88 +81,82 @@ describe("whatsNewStart", () => {
     expect(start({ releases: [...RELEASES].reverse() })).toEqual(start());
   });
 
-  test("an equal version announces nothing and records nothing (behaviour 6)", () => {
-    expect(start({ seen: "0.3.1" })).toEqual({ record: null, announce: null });
+  test("an equal version opens nothing and records nothing (behaviour 6)", () => {
+    expect(start({ seen: "0.3.1" })).toEqual({ record: null, open: false });
   });
 
   test("a downgrade resets the seen version silently (behaviour 6)", () => {
     expect(start({ running: "0.2.9", seen: "0.3.1" })).toEqual({
       record: "0.2.9",
-      announce: null,
+      open: false,
     });
   });
 
-  test("releases without a hand-written line announce nothing and keep the seen version", () => {
+  test("releases without a hand-written line open nothing and keep the seen version", () => {
     // decision 10: 0.3.0 alone holds no hand-written line
-    expect(start({ running: "0.3.0", seen: "0.2.9" })).toEqual({ record: null, announce: null });
+    expect(start({ running: "0.3.0", seen: "0.2.9" })).toEqual({ record: null, open: false });
     // two silent releases in a row: the seen version stays at the older one
     const releases = [rel("0.3.0"), rel("0.2.9"), rel("0.2.8", "A line")];
     expect(start({ running: "0.3.0", seen: "0.2.8", releases })).toEqual({
       record: null,
-      announce: null,
+      open: false,
     });
   });
 
-  test("a later release with a line counts the silent releases it skipped", () => {
-    // after 0.3.0 came silently on 0.2.9, 0.3.1 counts both
-    expect(start({ seen: "0.2.9" }).announce?.count).toBe(2);
+  test("a later release with a line opens it after silent releases", () => {
+    // after 0.3.0 came silently on 0.2.9, 0.3.1 opens the page, which groups both
+    expect(start({ seen: "0.2.9" }).open).toBe(true);
   });
 
-  test("a line in the seen release or an older one does not trigger the message", () => {
-    expect(start({ running: "0.2.8", seen: "0.2.7" }).announce).toBeNull();
+  test("a line in the seen release or an older one does not open the page", () => {
+    expect(start({ running: "0.2.8", seen: "0.2.7" }).open).toBe(false);
   });
 
   test("a line in a bundled release newer than the running one does not trigger it", () => {
-    expect(start({ running: "0.3.0", seen: "0.2.9" }).announce).toBeNull();
+    expect(start({ running: "0.3.0", seen: "0.2.9" }).open).toBe(false);
   });
 
   test("a hand-written line in an older unseen release triggers it", () => {
-    expect(start({ running: "0.3.0", seen: "0.2.8" }).announce).toEqual({
-      count: 2,
-      text: "Vimma 0.3.0 · :whatsnew shows what changed in 2 releases",
-    });
+    expect(start({ running: "0.3.0", seen: "0.2.8" }).open).toBe(true);
   });
 
-  test("the setting off announces nothing and still records (behaviour 7)", () => {
-    expect(start({ enabled: false })).toEqual({ record: "0.3.1", announce: null });
+  test("the setting off opens nothing and still records (behaviour 14)", () => {
+    expect(start({ enabled: false })).toEqual({ record: "0.3.1", open: false });
   });
 
-  test("the setting off keeps the seen version where no message was due", () => {
+  test("the setting off keeps the seen version where no page was due", () => {
     expect(start({ enabled: false, running: "0.3.0", seen: "0.2.9" })).toEqual({
       record: null,
-      announce: null,
+      open: false,
     });
   });
 
   test("the setting defaults to on (decision 11)", () => {
-    expect(start({ enabled: undefined }).announce).not.toBeNull();
+    expect(start({ enabled: undefined }).open).toBe(true);
     expect(start({ enabled: true })).toEqual(start());
   });
 
-  test("a source build announces nothing and records as with the setting off (behaviour 8)", () => {
-    expect(start({ installType: "source" })).toEqual({ record: "0.3.1", announce: null });
-    expect(start({ installType: "source", seen: "" })).toEqual({ record: "0.3.1", announce: null });
+  test("a source build opens nothing and records as with the setting off (behaviour 8)", () => {
+    expect(start({ installType: "source" })).toEqual({ record: "0.3.1", open: false });
+    expect(start({ installType: "source", seen: "" })).toEqual({ record: "0.3.1", open: false });
   });
 
-  test("every packaged install type announces", () => {
+  test("every packaged install type opens the page", () => {
     for (const installType of ["appimage", "deb", "flatpak", "nix", "homebrew"] as const) {
-      expect(start({ installType }).announce?.count).toBe(4);
+      expect(start({ installType }).open).toBe(true);
     }
   });
 
-  test("a profile from before the feature is told once without a count (behaviour 10)", () => {
+  test("a profile from before the feature gets the page once (behaviour 10)", () => {
     expect(start({ seen: "" })).toEqual({
       record: null,
-      announce: { count: null, text: "Vimma 0.3.1 · :whatsnew shows what changed" },
+      open: true,
     });
   });
 
   test("it is told whatever lines the running release holds", () => {
-    expect(start({ seen: "", running: "0.3.0" }).announce).toEqual({
-      count: null,
-      text: "Vimma 0.3.0 · :whatsnew shows what changed",
-    });
-    expect(start({ seen: "", releases: [] }).announce?.count).toBeNull();
+    expect(start({ seen: "", running: "0.3.0" }).open).toBe(true);
+    expect(start({ seen: "", releases: [] }).open).toBe(true);
   });
 
   test("an unparsable seen version counts as a missing one", () => {
@@ -171,34 +166,31 @@ describe("whatsNewStart", () => {
   });
 
   test("the setting off or a source build records for a profile from before the feature", () => {
-    expect(start({ seen: "", enabled: false })).toEqual({ record: "0.3.1", announce: null });
+    expect(start({ seen: "", enabled: false })).toEqual({ record: "0.3.1", open: false });
     expect(start({ seen: "x", installType: "source" })).toEqual({
       record: "0.3.1",
-      announce: null,
+      open: false,
     });
   });
 
   test("an unparsable running version does nothing", () => {
-    expect(start({ running: "" })).toEqual({ record: null, announce: null });
+    expect(start({ running: "" })).toEqual({ record: null, open: false });
     expect(start({ running: "dev", seen: "", newProfile: true })).toEqual({
       record: null,
-      announce: null,
+      open: false,
     });
   });
 
   test("a pre-release is older than its release", () => {
     expect(start({ running: "0.3.1-nightly.2", seen: "0.3.1" })).toEqual({
       record: "0.3.1-nightly.2",
-      announce: null,
+      open: false,
     });
   });
 
-  test("a seen version older than the bundle counts the releases it does not carry", () => {
+  test("a seen version older than the bundle opens the page", () => {
     // 0.2.7 is the oldest bundled; 0.2.2 to 0.2.6 are five more releases
-    expect(start({ seen: "0.2.1" }).announce).toEqual({
-      count: 10,
-      text: "Vimma 0.3.1 · :whatsnew shows what changed in 10 releases",
-    });
+    expect(start({ seen: "0.2.1" }).open).toBe(true);
   });
 
   test("a bundled release with a version that cannot be compared is left out", () => {
@@ -206,18 +198,8 @@ describe("whatsNewStart", () => {
     expect(start({ releases })).toEqual(start());
     expect(start({ running: "0.3.0", seen: "0.2.9", releases })).toEqual({
       record: null,
-      announce: null,
+      open: false,
     });
-  });
-});
-
-describe("whatsNewMessage", () => {
-  test("names the version, and the count from two releases on", () => {
-    expect(whatsNewMessage("0.3.1", null)).toBe("Vimma 0.3.1 · :whatsnew shows what changed");
-    expect(whatsNewMessage("0.3.1", 1)).toBe("Vimma 0.3.1 · :whatsnew shows what changed");
-    expect(whatsNewMessage("0.3.1", 2)).toBe(
-      "Vimma 0.3.1 · :whatsnew shows what changed in 2 releases",
-    );
   });
 });
 
@@ -295,11 +277,7 @@ describe("whatsNewPage", () => {
     expect(
       whatsNewPage({ running: "0.3.1", seen: "0.1.1-nightly.1", releases: RELEASES }).notShown,
     ).toBe(null);
-    // the message then names no count rather than one that is too low
-    expect(start({ seen: "0.1.40" }).announce).toEqual({
-      count: null,
-      text: "Vimma 0.3.1 · :whatsnew shows what changed",
-    });
+    expect(start({ seen: "0.1.40" }).open).toBe(true);
     // nor when the oldest bundled release is a pre-release
     const pre = [rel("0.3.3", "a"), rel("0.3.2-rc.1")];
     expect(whatsNewPage({ running: "0.3.3", seen: "0.3.0", releases: pre }).notShown).toBe(null);
@@ -327,7 +305,7 @@ describe("whatsNewPage", () => {
     expect(whatsNewPage({ running: "0.3.1", seen: "0.2.8", releases })).toEqual(
       whatsNewPage({ running: "0.3.1", seen: "0.2.8", releases: RELEASES }),
     );
-    expect(start({ releases }).announce?.count).toBe(4);
+    expect(start({ releases }).open).toBe(true);
   });
 
   test("an empty bundle has nothing to count", () => {
@@ -340,12 +318,16 @@ describe("whatsNewPage", () => {
   });
 });
 
-describe("messageMayShow", () => {
-  test("waits in a private window and while the agent workspace is active (decisions 8, 14)", () => {
-    expect(messageMayShow({ privateWindow: false, agentWorkspace: false })).toBe(true);
-    expect(messageMayShow({ privateWindow: true, agentWorkspace: false })).toBe(false);
-    expect(messageMayShow({ privateWindow: false, agentWorkspace: true })).toBe(false);
-    expect(messageMayShow({ privateWindow: true, agentWorkspace: true })).toBe(false);
+describe("pageMayOpen", () => {
+  const ok = { privateWindow: false, popup: false, agentWorkspace: false, fullscreen: false };
+  test("opens in a normal window that shows a user workspace", () => {
+    expect(pageMayOpen(ok)).toBe(true);
+  });
+
+  test("waits in a private window, a popup, the agent workspace and DOM full screen (decision 23)", () => {
+    for (const k of ["privateWindow", "popup", "agentWorkspace", "fullscreen"] as const) {
+      expect(pageMayOpen({ ...ok, [k]: true })).toBe(false);
+    }
   });
 });
 

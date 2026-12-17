@@ -27,17 +27,18 @@
       </div>
       <h1>What's new in <span id="running">Vimma</span></h1>
     </header>
+    <!-- Under the title, whatever opened the page: a user who did not ask for it finds how to stop
+       - it without scrolling past the releases (docs/specs/whats-new.md, decision 25). -->
+    <p class="hint" id="opens-after-update">
+      This page opens once after an update that changes what you see.
+      <code>release_notes = false</code> under <code>[updates]</code> in config.toml stops that;
+      <kbd>:whatsnew</kbd> opens it at any time.
+    </p>
     <main>
       <p class="hint">
         j / k scroll · f follows a link · the release notes come with this build, so reading them
         sends nothing
       </p>
     </main>
-    <footer>
-      <p class="hint">
-        <code>release_notes = false</code> under <code>[updates]</code> in config.toml turns off the
-        message after an update; <kbd>:whatsnew</kbd> keeps working.
-      </p>
-    </footer>
   </body>
 </html>

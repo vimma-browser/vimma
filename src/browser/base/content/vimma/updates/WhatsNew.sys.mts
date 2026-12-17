@@ -3,8 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // What's new after an update (docs/specs/whats-new.md): the seen version and the bundled notes, for
-// `:whatsnew` (host/whats-new-ops.mjs), its page (about/whats-new.mjs) and the message after an
-// update (host/update-ui.mts). The rules are core's (core/whats-new.mjs, decision 6); this brings
+// `:whatsnew` and the page opened after an update (host/whats-new-ops.mjs, host/update-ui.mts),
+// and the page itself (about/whats-new.mjs). The rules are core's (core/whats-new.mjs, decision 6); this brings
 // the prefs, the setting and the build's files. The notes come from the build (tools/whats-new),
 // never from the network (decision 3).
 
@@ -39,18 +39,18 @@ export type WhatsNewData = {
 };
 
 // SEEN_PREF as this session first read it. The page groups the releases since this value
-// (decision 5), while the pref moves to the running version as soon as the message is shown or
-// `:whatsnew` runs (behaviour 1): read from the pref, the page would lose its "Since" group the
-// moment the message that points to it was shown. Every write goes through record(), which reads
+// (decision 5), while the pref moves to the running version as soon as the page opens after an
+// update or `:whatsnew` runs (behaviour 1): read from the pref, the page would lose its "Since"
+// group the moment it opened. Every write goes through record(), which reads
 // it first.
 let seenAtStart: string | null = null;
 
 // `[updates] release_notes` of the config in force (ConfigHost), null before its first read: the
-// session's decision waits for it, so that a file that turns the message off is read first.
+// session's decision waits for it, so that a file that turns the page off is read first.
 let enabled: boolean | null = null;
-// The session's decision, taken once (whatsNewStart), and the message it left to show, if any.
+// The session's decision, taken once (whatsNewStart), and whether it left the page to open.
 let decision: Promise<void> | null = null;
-let due: string | null = null;
+let due = false;
 // Bumped by _resetForTests, so that a decision still under way from before is dropped.
 let generation = 0;
 const listeners = new Set<() => void>();
@@ -84,12 +84,12 @@ function newProfile(): boolean {
   }
 }
 
-/** What this session's first start does (behaviours 2, 3, 6 to 8 and 10). */
+/** What this session's first start does (behaviours 2, 6, 8, 10, 11 and 14). */
 async function decide(): Promise<void> {
   const at = generation;
   const seen = WhatsNew.seenAtStart();
   // After the startup restore, so that a window restored into the agent workspace is in it
-  // before the message may show (decision 14).
+  // before the page may open (decision 23).
   const [notes, about] = await Promise.all([
     readNotes(),
     VimmaUpdates.describe(),
@@ -101,12 +101,12 @@ async function decide(): Promise<void> {
     seen,
     newProfile: newProfile(),
     installType: about.installType,
-    // As config.toml says now: a read during the wait may have turned the message off.
+    // As config.toml says now: a read during the wait may have turned the page off.
     enabled: enabled !== false,
     releases: notes?.releases ?? [],
   });
   if (start.record !== null) WhatsNew.record();
-  due = start.announce?.text ?? null;
+  due = start.open;
 }
 
 /** Whether `notes` has the shape tools/whats-new writes; anything else is treated as none. */
@@ -141,46 +141,50 @@ export const WhatsNew = {
 
   /**
    * `[updates] release_notes` of the config in force (or `whats_new`, its older name), after each
-   * read of config.toml. Turned off while a message waits, the message is recorded instead
-   * (behaviour 7).
+   * read of config.toml. Turned off while the page waits to open, it is recorded instead
+   * (behaviour 14).
    */
   configure({ releaseNotes }: { releaseNotes: boolean }): void {
     if (enabled === releaseNotes) return;
     enabled = releaseNotes;
-    if (!releaseNotes && due !== null) {
-      due = null;
+    if (!releaseNotes && due) {
+      due = false;
       this.record();
     }
     notify();
   },
 
   /**
-   * The message after an update that waits to be shown, or null (behaviour 3). The first call
-   * once config.toml is read takes the session's decision, which listeners hear
-   * of once it is taken. A message is dropped once `:whatsnew` has recorded the running version.
+   * Whether the page waits to open after an update (behaviour 11). The first call once
+   * config.toml is read takes the session's decision, which listeners hear of once it is taken.
+   * It no longer waits once `:whatsnew` has recorded the running version.
    */
-  message(): string | null {
-    if (enabled === null) return null;
+  due(): boolean {
+    if (enabled === null) return false;
     if (!decision) {
       const at = generation;
       decision = decide()
         .catch((e) => console.error("vimma: what's new", e))
         .then(() => {
-          if (at === generation && due !== null) notify();
+          if (at === generation && due) notify();
         });
-      return null;
+      return false;
     }
-    if (due !== null && Services.prefs.getStringPref(SEEN_PREF, "") === this.running) due = null;
+    if (due && Services.prefs.getStringPref(SEEN_PREF, "") === this.running) due = false;
     return due;
   },
 
-  /** The message was shown: the notes count as seen up to the running version (behaviour 1). */
-  shown(): void {
-    due = null;
+  /**
+   * The page was opened or selected after an update: the notes count as seen up to the running
+   * version (behaviour 11), and not before, so that a start at which it could not open tries
+   * again at the next one (decision 22).
+   */
+  opened(): void {
+    due = false;
     this.record();
   },
 
-  /** Calls `listener` when a message may have become due; returns its removal. */
+  /** Calls `listener` when the page may have become due; returns its removal. */
   addListener(listener: () => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
@@ -223,7 +227,7 @@ export const WhatsNew = {
   _resetForTests(): void {
     seenAtStart = null;
     decision = null;
-    due = null;
+    due = false;
     generation++;
   },
 };

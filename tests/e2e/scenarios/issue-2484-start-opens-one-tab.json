@@ -1,0 +1,11 @@
+{
+  "name": "issue-2484-start-opens-one-tab",
+  "issue": 2484,
+  "description": "docs/specs/whats-new.md, Tests: a start under the e2e harness opens no release notes page, which a packaged build (the macOS app) would select after the session restore. The harness profile's seen version makes every start a downgrade; after the restore and a wait the window still holds its one start tab.",
+  "timeoutSeconds": 60,
+  "steps": [
+    { "wait-for-state": { "mode": "insert" }, "timeoutSeconds": 15 },
+    { "sleep": 3 },
+    { "assert-state": { "tabs": [{ "url": "about:blank", "selected": true }] } }
+  ]
+}

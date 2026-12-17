@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/whats-new.md, Delivery 3, 5 and 6: `:whatsnew` and about:vimma-whatsnew, on
-// with the default prefs and whatever `[updates] release_notes` says (the message after an update
-// is browser_vimma_whats_new_message.ts). The notes and the running version are the test's own,
+// Spec: docs/specs/whats-new.md, Delivery 3, 5, 6 and 7: `:whatsnew` and about:vimma-whatsnew, on
+// with the default prefs and whatever `[updates] release_notes` says (the page opened after an
+// update is browser_vimma_whats_new_message.ts). The notes and the running version are the test's own,
 // so that the page does not change with every release.
 
 "use strict";
@@ -238,10 +238,14 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
       `every link goes to the project on GitHub: ${a.getAttribute("href")}`,
     );
   }
-  Assert.stringContains(
-    doc.body.textContent ?? "",
-    "release_notes = false",
-    "the page names the config.toml line that turns the message off",
+  // Behaviour 15: the line that stops the page is under its title, before any release.
+  const top = doc.querySelector("header + p, header > p");
+  Assert.stringContains(top?.textContent ?? "", "release_notes = false", "the top line names it");
+  Assert.stringContains(top?.textContent ?? "", "[updates]", "under [updates]");
+  Assert.stringContains(top?.textContent ?? "", ":whatsnew", "and :whatsnew");
+  Assert.ok(
+    !(doc.querySelector("footer")?.textContent ?? "").includes("release_notes"),
+    "the footer no longer carries it",
   );
 
   // Open: selected again, not a second tab; and still grouped since the version seen before.
@@ -337,7 +341,7 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
 add_task(async function a_private_window_shows_no_seen_version_and_records_none() {
   // The session's start decision, taken at the first look after tidy() and recording the running
   // version in this build, is taken first: only the private window's :whatsnew is watched here.
-  WhatsNew.message();
+  WhatsNew.due();
   await WhatsNew._decisionForTests();
   Services.prefs.setStringPref(SEEN, "0.2.7");
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
