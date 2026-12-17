@@ -1299,6 +1299,9 @@ support-files = ["head_vimma_tutor.js"]
 ["browser_vimma_tutor_panels.js"]
 support-files = ["head_vimma_tutor.js"]
 
+["browser_vimma_tutor_reading.js"]
+support-files = ["head_vimma_tutor.js"]
+
 ["browser_vimma_tutor_lessons.js"]
 support-files = ["head_vimma_tutor.js"]
 

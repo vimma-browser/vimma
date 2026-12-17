@@ -2,7 +2,8 @@
 
 Status: accepted (sub-PRs 1 to 5 of 6 built: the lessons, the key fill, the checks and the
 progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`;
-lessons 9 and 10, find and copy; and lesson 11, the side panel and bookmarks) · Area:
+lessons 9 and 10, find and copy; lesson 11, the side panel and bookmarks; and lessons 12 to
+14, to read) · Area:
 `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
@@ -59,8 +60,8 @@ line on the setup page (behaviour 7).
 
 1. **`:tutor`.** The command opens the page `about:vimma-tutor` in a tab of the current
    workspace, or selects that tab when it is already open, and scrolls to the lesson after the
-   highest finished one (lesson 1 when none is finished, the contents list past the last lesson;
-   decision 13).
+   highest finished one (lesson 1 when none is finished, the contents list past the last lesson
+   that can be finished; decisions 13 and 29).
    `:tutor N` opens lesson N; a number that names no lesson is an error on the command line that
    names the range. `:tutorial` is the same command.
 2. **The action.** `tutor` is an action with no default key. The key list and
@@ -81,7 +82,8 @@ line on the setup page (behaviour 7).
 
 8. **One page, a section per lesson.** The page starts with a contents list in two halves
    ("On the page: Vim-style keys", "In the window: tmux-style keys") that links to every lesson
-   and shows which are done; the later lessons follow in a part of their own (decision 26).
+   and shows which are done; the later lessons follow in parts of their own (decisions 26 and
+   29).
    Each lesson has a goal in one sentence, its keys, a practice area and its checks. After
    lesson 4 one line says that the reader can now read and follow pages, and that the second
    half is the window. After lesson 8 one line says that the rest is there
@@ -221,7 +223,23 @@ the checks observe (behaviour 11).
 
 28. **Reading (lessons 12 to 14).** Your keys (`:config`, a `[keys]` example, `:source`), colours
     (`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
-    agents in two lines, the guide). They have no checks.
+    agents in two lines, the guide). They have no checks. Lessons 12 to 14 are built as follows
+    (decision 29):
+
+    | #   | Lesson     | Keys and commands named (action)                                                                                                                                                    | Done when                |
+    | --- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+    | 12  | Your keys  | `:config` (`edit_config`), `ctrl+b ?` (`show_keybinds`), `:source` (`reload_config`); a `[keys]` example                                                                            | Never: a lesson to read. |
+    | 13  | Colours    | `:theme` (`theme_appearance`), `:theme dark`, `:theme light`, `:theme system`; `[theme] appearance`                                                                                 | Never: a lesson to read. |
+    | 14  | Where next | `:setup` (`setup`), `:whatsnew` (`whats_new`), `:update` (`check_updates`), `gl` (`login_fill`), `ctrl+b d` (`downloads_picker`), `:mcp` (`mcp_command`), `ctrl+b i` (`agent_chat`) | Never: a lesson to read. |
+
+    They are listed under "To read: your keys, colours and where next", after the first day's
+    part. Each says in one line that it has nothing to tick, and its notes are its text. Lesson
+    12 shows its `[keys]` example as a block of text, the prefix moved to `ctrl+a` and a second
+    key for the side panel, as the guide's "Every key is yours" writes them, and says that the
+    page never changes the file. Lesson 13 says that `:theme system` follows the system again
+    and that the page changes no colour. Lesson 14 gives agents the two lines of decision 14
+    and links to the guide, the page's one address out of the browser (behaviour 17). A command
+    a reader has bound to a key shows as that key (behaviour 10).
 
 ## Research
 
@@ -544,6 +562,23 @@ the checks observe (behaviour 11).
     with `d`, because a reader who stops between the two keeps it, against behaviour 12; a check
     on the highlighted row, for the reasons above.
 
+29. **Lessons 12 to 14 are read, never ticked, and change nothing.** A reading lesson has no
+    steps and no check, so it is never finished: `vimma.tutor.done` and `state.tutor.done` hold
+    only lessons with steps, and its heading and its contents entry carry no done mark. `:tutor`
+    opens the lesson after the highest finished one and the contents list past lesson 11, the
+    last that can be finished, because a reader who finished every practice lesson would
+    otherwise be sent to lesson 12 at every `:tutor`, and the contents list shows the lessons to
+    read beside the ticks. The lessons describe `config.toml` and `:theme` and ask for no change:
+    the page writes no `config.toml` and sets no theme (behaviour 12), and a reader who edits the
+    file or runs `:theme` does so by their own command, with the way back named beside it
+    (`:theme system`). No window state is read for them, so the host module's reads stay those
+    of decisions 24 and 28. Rejected: finishing a reading lesson once its end is in view, because
+    lesson 1's `G` scrolls past every lesson and would finish lesson 14 before lesson 2; ticking
+    it when `:tutor` opens it, because the tick would then say nothing about what was read; a
+    check that the reader changed a key or the theme, because the lesson would ask for a change
+    the tutorial must not leave behind, and reading the reader's file is the kind of read
+    decision 24 keeps out.
+
 ## Security and privacy
 
 - **A privileged page that cannot be reached from the web.** The registration is
@@ -559,7 +594,8 @@ the checks observe (behaviour 11).
   stored. Lesson 10's field holds what the reader pasted, read for its check only. Of the page's
   own selection, lesson 9 keeps only which occurrence of its practice word it is on (decision
   27). Of the side panel and the bookmarks panel, lesson 11 reads only whether each is open
-  (decision 28).
+  (decision 28). Lessons 12 to 14 read nothing, and the page writes no `config.toml` and sets
+  no theme (decision 29).
 - **Two prefs.** `vimma.tutor.done` and `vimma.tutor.opened` hold lesson numbers and a boolean.
   They leave the machine only as any pref does, and are not touched in a private window.
 - **No request.** Text and images are in the build; the policy allows `chrome:` sources only.
@@ -606,6 +642,10 @@ Written first and seen to fail.
   in the side panel's place and a click into the page tick too; a remapped `toggle_sidebar` shows
   and ticks. `browser_vimma_side_panel.ts` checks that a click into a page of the parent process
   closes the panel.
+- **Mochitest (`browser_vimma_tutor_reading.ts`):** lessons 12 to 14 open by `:tutor N`, list
+  under their own part, have no step and tick nothing, and leave the progress and the theme pref
+  as they were; past lesson 11, `:tutor` shows the contents list; a command bound to a key shows
+  as that key, and `config.toml` is unchanged; every link out goes to the guide.
 - **Mochitest (`browser_vimma_start_page.js`, `browser_vimma_setup*.js`):** the start page item
   shows until the tutorial was opened and not after; the setup's welcome and last stop screens name `:tutor` and neither opens it.
 - **e2e (`tests/e2e/scenarios/tutor.json` and `tutor-omarchy.json`):** one scenario walks the
@@ -692,7 +732,7 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
 After the first version, each as one finished pull request: lessons 9 and 10, lesson 11, then
 lessons 12 to 14 (decision 21). Lessons 9 and 10 were finished before Delivery 6 and are shown with
 the rest of the page while `vimma.feature.tutor` is on; they add no pref of their own. Lesson 11
-was finished the same way.
+and lessons 12 to 14 were finished the same way.
 
 ## Open questions
 

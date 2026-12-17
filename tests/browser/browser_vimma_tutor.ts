@@ -103,13 +103,14 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
         "On the page: Vim-style keys",
         "In the window: tmux-style keys",
         "Every day: find, copy, the side panel and bookmarks",
+        "To read: your keys, colours and where next",
       ],
-      "behaviour 8: the contents list in two halves, and the later lessons' part (decision 26)",
+      "behaviour 8: the contents list in two halves, and the later lessons' parts (26 and 29)",
     );
     Assert.equal(
       doc.querySelectorAll("#tutor-contents li[data-lesson]").length,
-      11,
-      "it names the eleven lessons",
+      14,
+      "it names the fourteen lessons",
     );
     const lesson = doc.getElementById("lesson-1") as HTMLElement;
     Assert.equal(lesson.getAttribute("aria-labelledby"), "lesson-1-title", "a region, named");
@@ -135,8 +136,8 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
     Assert.equal(pageTabs().length, 1, "one tutorial tab");
 
     // A lesson out of range is an error that names the range, and opens nothing.
-    await runCommandLine("tutor 12");
-    await waitForNotice(':tutor: no lesson "12": the lessons are 1 to 11');
+    await runCommandLine("tutor 15");
+    await waitForNotice(':tutor: no lesson "15": the lessons are 1 to 14');
     Assert.equal(pageTabs().length, 1, "still one tutorial tab");
   } finally {
     tidy();

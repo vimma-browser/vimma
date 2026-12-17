@@ -2275,7 +2275,8 @@ function checkTutor(value: unknown, hidden: boolean, errors: string[]) {
   }
   noExtraFields(value, ["done", "ticked"], errors, "result.tutor.");
   const { done, ticked } = value;
-  const lesson = (n: unknown) => LESSONS.some((l) => l.n === n);
+  // A lesson to read has no steps and is never finished (tutor.md decision 29).
+  const lesson = (n: unknown) => LESSONS.some((l) => l.n === n && l.steps.length > 0);
   if (
     !Array.isArray(done) ||
     !done.every(lesson) ||

@@ -279,6 +279,47 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     ],
     "tmux": [],
   },
+  {
+    "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "n": 12,
+    "notes": [
+      "Every key on this page is yours to change, the prefix <kbd>ctrl+b</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, <kbd>ctrl+b ?</kbd>, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and <code>:source</code> reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "n": 13,
+    "notes": [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever the system says, and <code>:theme system</code> follows the system again, as it does by default; <code>:theme</code> alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does the same, and the file then wins over <code>:theme</code>. The font and its size are there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within 2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "n": 14,
+    "notes": [
+      "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
+      "<code>:whatsnew</code> shows what changed since the version you last ran, and <code>:update</code> checks for a newer Vimma and says how to update it.",
+      "<kbd>gl</kbd> fills a page's login form from your password manager.",
+      "<kbd>ctrl+b d</kbd> lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own cookies and logins; <code>:mcp</code> shows whether agents may ask to use it.",
+      "<kbd>ctrl+b i</kbd> opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
 ]
 `;
 
@@ -561,6 +602,47 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     ],
     "tmux": [],
   },
+  {
+    "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "n": 12,
+    "notes": [
+      "Every key on this page is yours to change, the prefix <kbd>ctrl+b</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, <kbd>ctrl+b ?</kbd>, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and <code>:source</code> reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "n": 13,
+    "notes": [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever the system says, and <code>:theme system</code> follows the system again, as it does by default; <code>:theme</code> alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does the same, and the file then wins over <code>:theme</code>. The font and its size are there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within 2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "n": 14,
+    "notes": [
+      "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
+      "<code>:whatsnew</code> shows what changed since the version you last ran, and <code>:update</code> checks for a newer Vimma and says how to update it.",
+      "<kbd>gl</kbd> fills a page's login form from your password manager.",
+      "<kbd>ctrl+b d</kbd> lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own cookies and logins; <code>:mcp</code> shows whether agents may ask to use it.",
+      "<kbd>ctrl+b i</kbd> opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
 ]
 `;
 
@@ -827,6 +909,47 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
         "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
       },
     ],
+    "tmux": [],
+  },
+  {
+    "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "n": 12,
+    "notes": [
+      "Every key on this page is yours to change, the prefix <kbd>ctrl+a</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, <kbd>ctrl+a ?</kbd>, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and <code>:source</code> reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "n": 13,
+    "notes": [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever the system says, and <code>:theme system</code> follows the system again, as it does by default; <code>:theme</code> alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does the same, and the file then wins over <code>:theme</code>. The font and its size are there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within 2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "n": 14,
+    "notes": [
+      "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
+      "<code>:whatsnew</code> shows what changed since the version you last ran, and <code>:update</code> checks for a newer Vimma and says how to update it.",
+      "<kbd>gl</kbd> fills a page's login form from your password manager.",
+      "<kbd>ctrl+a d</kbd> lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own cookies and logins; <code>:mcp</code> shows whether agents may ask to use it.",
+      "<kbd>ctrl+a i</kbd> opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    "steps": [],
     "tmux": [],
   },
 ]

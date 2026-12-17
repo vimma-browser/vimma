@@ -48,13 +48,31 @@ export const TUTOR_SHOW_TOPIC = "vimma-tutor-show";
 
 /**
  * The parts of the contents list, keyed by `TutorLesson.half`: the two halves of the first
- * version (behaviour 8), then the first day's lessons after them (behaviour 27, decision 26).
+ * version (behaviour 8), then the first day's lessons after them (behaviour 27, decision 26),
+ * then the lessons to read (behaviour 28, decision 29).
  */
 export const HALVES = Object.freeze({
   page: "On the page: Vim-style keys",
   window: "In the window: tmux-style keys",
   day: "Every day: find, copy, the side panel and bookmarks",
+  reading: "To read: your keys, colours and where next",
 });
+
+/**
+ * The guide, the page's one address out of the browser (behaviour 17): `docs/guide.md` as the
+ * repository shows it, the text the tutorial's lessons are a first step into.
+ */
+export const GUIDE_URL = "https://github.com/vimma-browser/vimma/blob/main/docs/guide.md";
+
+/**
+ * Lesson 12's `[keys]` example, shown as a block of text: the prefix moved and a second key for
+ * the side panel, as the guide's "Every key is yours" writes them. The page never writes it
+ * anywhere (behaviour 12); the Vitest test loads it as a config.toml.
+ */
+export const KEYS_EXAMPLE =
+  "[keys]\n" +
+  'prefix = "ctrl+a"                           # the prefix, ctrl+b by default\n' +
+  'toggle_sidebar = ["prefix+b", "<leader>n"]  # the side panel: also space n\n';
 
 export type TutorKey = {
   action: string;
@@ -382,6 +400,9 @@ function checkCopy(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (text.includes(COPY_BLOCK)) s = tick(s, "block");
   return text.includes(TUTOR_URL) ? tick(s, "url") : s;
 }
+
+/** Lessons 12 to 14 are read: no step, so nothing to tick (decision 29). */
+const checkNothing = (s: TutorCheck): TutorCheck => s;
 
 /**
  * Lesson 11: each panel seen open, then seen closed, whichever way it closed: its own key, `esc`,
@@ -911,10 +932,96 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     tmux: null,
     check: checkPanel,
   },
+  // Behaviour 28 and decision 29: lessons to read, with no steps. They describe and ask for no
+  // change: the tutorial writes no config.toml and sets no theme (behaviour 12).
+  {
+    n: 12,
+    half: "reading",
+    title: "Your keys",
+    goal: "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    keys: [normal("edit_config"), normal("show_keybinds", "prefix+?"), normal("reload_config")],
+    commands: [],
+    steps: [],
+    notes: [
+      "Every key on this page is yours to change, the prefix {prefix} and the leader too, in " +
+        "<code>~/.config/vimma/config.toml</code>. {keys:edit_config} opens it in a tab, and " +
+        "writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, " +
+        "{keys:show_keybinds}, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a " +
+        "second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and {keys:reload_config} " +
+        "reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep " +
+        "working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    tmux: null,
+    check: checkNothing,
+  },
+  {
+    n: 13,
+    half: "reading",
+    title: "Colours",
+    goal: "Choose dark or light, or take your colours from Omarchy.",
+    keys: [normal("theme_appearance")],
+    commands: ["theme"],
+    steps: [],
+    notes: [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's " +
+        "toolbar share one theme: Vimma's own palette, dark or light as your system is, or on " +
+        "Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever " +
+        "the system says, and <code>:theme system</code> follows the system again, as it does " +
+        "by default; {keys:theme_appearance} alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does " +
+        "the same, and the file then wins over <code>:theme</code>. The font and its size are " +
+        "there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within " +
+        "2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    tmux: null,
+    check: checkNothing,
+  },
+  {
+    n: 14,
+    half: "reading",
+    title: "Where next",
+    goal: "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    keys: [
+      normal("setup"),
+      normal("whats_new"),
+      normal("check_updates"),
+      normal("login_fill", "gl"),
+      normal("downloads_picker", "prefix+d"),
+      normal("mcp_command"),
+      normal("agent_chat", "prefix+i"),
+    ],
+    commands: [],
+    steps: [],
+    notes: [
+      "{keys:setup} runs the first-run setup again: add-ons and the search engine.",
+      "{keys:whats_new} shows what changed since the version you last ran, and " +
+        "{keys:check_updates} checks for a newer Vimma and says how to update it.",
+      "{keys:login_fill} fills a page's login form from your password manager.",
+      "{keys:downloads_picker} lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own " +
+        "cookies and logins; {keys:mcp_command} shows whether agents may ask to use it.",
+      "{keys:agent_chat} opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    tmux: null,
+    check: checkNothing,
+  },
 ]);
 
 /** The last lesson's number. */
 const LAST = LESSONS.length;
+/**
+ * The lessons that can be finished: those with steps. A reading lesson is never finished, so it
+ * is never stored as done (decision 29).
+ */
+const PRACTICE = new Set(LESSONS.filter((l) => l.steps.length > 0).map((l) => l.n));
 
 /**
  * The keys of `action` that run it in `mode`, as the key list shows them without their mode:
@@ -1088,35 +1195,39 @@ export function checkLesson(
   return lessonDone(lesson, state) ? state : lesson.check(state, obs);
 }
 
-/** Every step of the lesson is ticked. */
+/** Every step of the lesson is ticked; a lesson with none, to read, is never done. */
 export function lessonDone(lesson: TutorLesson, state: TutorCheck): boolean {
-  return lesson.steps.every((s) => state.ticked.includes(s.id));
+  return lesson.steps.length > 0 && lesson.steps.every((s) => state.ticked.includes(s.id));
 }
 
 const isLesson = (n: number) => Number.isInteger(n) && n >= 1 && n <= LAST;
+/** A lesson that can be finished, and so stored in the progress pref. */
+export const isPractice = (n: number) => PRACTICE.has(n);
 
 /**
  * `vimma.tutor.done`: the finished lessons' numbers, ascending, comma-separated (`"1,2,5"`).
  * Anything else reads as nothing finished; a number this version has no lesson for is left out,
- * so a profile used by a later version with more lessons keeps working.
+ * so a profile used by a later version with more lessons keeps working, and so is a lesson to
+ * read, which is never finished.
  */
 export function parseDone(text: unknown): number[] {
   if (typeof text !== "string" || !/^(?:\d+(?:,\d+)*)?$/.test(text)) return [];
   const nums = text ? text.split(",").map(Number) : [];
-  return [...new Set(nums.filter(isLesson))].sort((a, b) => a - b);
+  return [...new Set(nums.filter(isPractice))].sort((a, b) => a - b);
 }
 
 export function formatDone(done: readonly number[]): string {
-  return [...new Set(done.filter(isLesson))].sort((a, b) => a - b).join(",");
+  return [...new Set(done.filter(isPractice))].sort((a, b) => a - b).join(",");
 }
 
 /**
- * Where `:tutor` opens (behaviour 1, decision 13): the lesson after the highest
- * finished one, lesson 1 when none is, and the contents list (null) past the last lesson.
+ * Where `:tutor` opens (behaviour 1, decisions 13 and 29): the lesson after the highest
+ * finished one, lesson 1 when none is, and the contents list (null) past the last lesson that
+ * can be finished, since the lessons to read after it never are.
  */
 export function startLesson(done: readonly number[]): number | null {
   const next = Math.max(0, ...done) + 1;
-  return next > LAST ? null : next;
+  return next > Math.max(...PRACTICE) ? null : next;
 }
 
 /**

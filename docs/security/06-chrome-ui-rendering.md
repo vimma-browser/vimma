@@ -333,11 +333,16 @@ text that pages, add-ons and bookmarks choose.
   history entries with
   `history.replaceState` to tell going back from following a link. Every part of a lesson's text
   is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
-  from the lesson table only (S9).
+  from the lesson table only (S9). Lessons 12 to 14 are read and add no read of their own: they
+  describe `config.toml` and `:theme`, and the page writes no `config.toml` and sets no theme
+  (decision 29). Its one address out of the browser is the guide on GitHub, linked from lesson 14:
+  an ordinary navigation the reader makes, and nothing is requested before it (behaviour 17).
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
   [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_address_a_paragraph_and_a_word_pasted_tick_lesson_ten`](../../tests/browser/browser_vimma_tutor_find_copy.ts),
   [`the_side_panel_and_the_bookmarks_panel_tick_lesson_eleven`](../../tests/browser/browser_vimma_tutor_panels.ts),
+  [`the_reading_lessons_are_read_and_never_ticked`](../../tests/browser/browser_vimma_tutor_reading.ts),
+  [`a_bound_command_shows_as_its_key_and_the_file_is_untouched`](../../tests/browser/browser_vimma_tutor_reading.ts),
   [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),
   [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.ts),
   [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),
