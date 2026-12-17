@@ -275,5 +275,5 @@ comes back in through steps 1 to 3 with a one-time ticket instead of the token:
 Tests: `mcp_connects_with_a_ticket_from_the_environment` and
 `a_ticket_handshake_proves_the_server_first` in
 [tests/mcp.rs](../../tools/vimma-ctl/tests/mcp.rs), and
-[browser_vimma_agent_cli_run.ts](../../tests/browser/browser_vimma_agent_cli_run.ts). The rules are
+[browser_vimma_agent_cli_run.js](../../tests/browser/browser_vimma_agent_cli_run.js). The rules are
 M35 to M61 in security.md §12.

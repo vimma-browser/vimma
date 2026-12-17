@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #
-# A stand-in for Claude Code in browser_vimma_agent_cli_run.ts (docs/specs/builtin-agent-cli.md):
+# A stand-in for Claude Code in browser_vimma_agent_cli_run.js (docs/specs/builtin-agent-cli.md):
 # it takes the arguments Vimma gives `claude`, starts the MCP server its --mcp-config names
 # (the real vimma-ctl mcp, with the ticket in its environment) and speaks Claude Code's
 # stream-json. No model runs. The task's text scripts it, in [[...]] directives:

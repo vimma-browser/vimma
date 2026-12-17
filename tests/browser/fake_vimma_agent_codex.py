@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #
-# A stand-in for Codex in browser_vimma_agent_cli_codex.ts (docs/specs/builtin-agent-cli.md):
+# A stand-in for Codex in browser_vimma_agent_cli_codex.js (docs/specs/builtin-agent-cli.md):
 # it answers `codex --version` and `codex mcp list --json` as Codex 0.163.0 does, and for
 # `codex exec` reads every `-c` value as the TOML Codex reads it, takes the prompt from stdin to
 # its end, starts the server the vimma_chat table names (the real vimma-ctl mcp) with only the

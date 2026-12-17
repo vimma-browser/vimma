@@ -4,7 +4,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #
 # A stand-in for a version manager's program (mise, asdf, volta) in
-# browser_vimma_agent_cli_run.ts (docs/specs/builtin-agent-cli.md C4): its shims are links
+# browser_vimma_agent_cli_run.js (docs/specs/builtin-agent-cli.md C4): its shims are links
 # named like a tool, and it picks the tool by the name it was started as. Started as `claude`
 # it runs the fake CLI beside it; started under its own name with Claude Code's arguments, it
 # fails as mise's argument parser does.
