@@ -6,7 +6,7 @@
 // cold start's or another program's window routes it (by the startup names `VIMMA_FROM`, read
 // once and cleared, by a domain rule, or by `[routing] default_workspace`); a window opened from
 // inside Vimma is not routed and takes no default. Every task opens windows, the slow part of
-// routing's tests, so they run apart from browser_vimma_workspace_routes.js to keep each file
+// routing's tests, so they run apart from browser_vimma_workspace_routes.ts to keep each file
 // under the harness's 45 s limit on two busy CPUs.
 
 "use strict";
@@ -28,49 +28,46 @@ const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppC
 const WORK = "https://example.com/";
 const ELSEWHERE = "https://example.org/";
 
-const def = (/** @type {string} */ name) =>
-  WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
+const def = (name: string) => WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 /**
  * A window's workspaces, built: every window of these tests has them.
- * @param {BrowserWindow} [win]
  */
-const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
 
 /**
  * Resolves with the next tab opened in `win`.
- * @param {BrowserWindow} [win]
  */
-const nextTab = (win = window) =>
+const nextTab = (win: BrowserWindow = window) =>
   BrowserTestUtils.waitForEvent(win.gBrowser.tabContainer, "TabOpen").then(
     // Tabbrowser fires TabOpen on the new tab.
-    (e) => /** @type {MozTabbrowserTab} */ (e.target),
+    (e) => e.target as MozTabbrowserTab,
   );
 
 /**
  * A workspace definition these tests know exists.
- * @param {string} name
  */
-const known = (name) => /** @type {ContainedWorkspace} */ (def(name));
+const known = (name: string) => def(name) as ContainedWorkspace;
 
-/** @param {Record<string, string>[]} rules */
-const route = (rules) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
+const route = (rules: Record<string, string>[]) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
 
 /**
  * Two workspaces, `rt-work` (example.com) and `rt-home` (the rest), `rt-home` shown; each has its
  * container, as containers are on in the browser tests.
- * @type {ContainedWorkspace}
  */
-let work;
-/** @type {ContainedWorkspace} */
-let home;
+let work: ContainedWorkspace;
+let home: ContainedWorkspace;
 
 add_task(async function setup() {
-  work = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "rt-work", color: "blue", icon: "briefcase" })
-  );
-  home = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "rt-home", color: "green", icon: "tree" })
-  );
+  work = WorkspaceStore.addWorkspace({
+    name: "rt-work",
+    color: "blue",
+    icon: "briefcase",
+  }) as ContainedWorkspace;
+  home = WorkspaceStore.addWorkspace({
+    name: "rt-home",
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   // The checks that a tab is not in rt-home hold only if rt-home has a container of its own.
   Assert.greater(work.userContextId ?? 0, 0, "work has a container");
   Assert.greater(home.userContextId ?? 0, 0, "home has a container");
@@ -83,7 +80,7 @@ add_task(async function setup() {
       await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
     }
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
   route([{ domain: "example.com", workspace: "rt-work" }]);
@@ -93,7 +90,7 @@ add_task(async function setup() {
 function tidy() {
   ww().switchTo({ id: known("main").id });
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
@@ -104,9 +101,8 @@ add_task(async function a_new_windows_first_tab_is_routed_with_the_startup_app()
   ]);
   /**
    * A window opened with one URL, as a cold start or an external window open does.
-   * @param {string} url
    */
-  const openWindow = async (url) => {
+  const openWindow = async (url: string) => {
     const opened = BrowserTestUtils.waitForNewWindow({ url });
     window.openDialog(AppConstants.BROWSER_CHROME_URL, "_blank", "chrome,all,dialog=no", url);
     return opened;
@@ -196,9 +192,8 @@ add_task(async function only_a_window_opened_for_another_programs_link_is_routed
 /**
  * A window opened for one URL from another program's command line, as BrowserContentHandler's
  * openBrowserWindow opens it (a cold start or an external window open: `fromExternal`).
- * @param {string} url
  */
-async function openExternalWindow(url) {
+async function openExternalWindow(url: string) {
   const extra = Cc["@mozilla.org/hash-property-bag;1"].createInstance(Ci.nsIWritablePropertyBag2);
   extra.setPropertyAsBool("fromExternal", true);
   const args = Cc["@mozilla.org/array;1"].createInstance(Ci.nsIMutableArray);
@@ -232,7 +227,7 @@ add_task(async function the_startup_name_list_routes_the_first_tab() {
 });
 
 /** `[routing] default_workspace` as ConfigHost sets it. */
-const defaultTo = (/** @type {string | null} */ name) => WorkspaceRouter.setDefaultWorkspace(name);
+const defaultTo = (name: string | null) => WorkspaceRouter.setDefaultWorkspace(name);
 
 add_task(async function the_default_workspace_never_applies_to_the_url_bar() {
   defaultTo("rt-work");

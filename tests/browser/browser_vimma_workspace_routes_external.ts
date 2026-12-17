@@ -7,7 +7,7 @@
 // the programs that opened it, then by domain, then by `[routing] default_workspace`; a tab an
 // app rule placed (a cold start's first tab too) keeps its names on its host; about:vimma shows
 // the last names, never the URL; private windows are never routed. Split from
-// browser_vimma_workspace_routes.js to keep each file under the harness's 45 s limit on two busy
+// browser_vimma_workspace_routes.ts to keep each file under the harness's 45 s limit on two busy
 // CPUs.
 
 "use strict";
@@ -32,65 +32,58 @@ const WORK = "https://example.com/";
 const ELSEWHERE = "https://example.org/";
 const NOTICE_ID = "vimma-notice";
 
-const def = (/** @type {string} */ name) =>
-  WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
+const def = (name: string) => WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 /**
  * A window's workspaces, built: every window of these tests has them.
- * @param {BrowserWindow} [win]
  */
-const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
 /**
  * The name of the shown workspace, one of the window's.
- * @param {BrowserWindow} [win]
  */
-const activeName = (win = window) =>
-  /** @type {WorkspaceState} */ (
-    ww(win).model.workspaces.find((w) => w.id === ww(win).model.active)
-  ).name;
+const activeName = (win: BrowserWindow = window) =>
+  (ww(win).model.workspaces.find((w) => w.id === ww(win).model.active) as WorkspaceState).name;
 /**
  * Forgets the last notice's text (a hidden notice keeps it), so a check sees only new ones.
- * @param {Window} [win]
  */
-const clearNotice = (win = window) => {
+const clearNotice = (win: Window = window) => {
   const el = win.document.getElementById(NOTICE_ID);
   if (el) el.textContent = "";
 };
 
 /**
  * Resolves with the next tab opened in `win`.
- * @param {BrowserWindow} [win]
  */
-const nextTab = (win = window) =>
+const nextTab = (win: BrowserWindow = window) =>
   BrowserTestUtils.waitForEvent(win.gBrowser.tabContainer, "TabOpen").then(
     // Tabbrowser fires TabOpen on the new tab.
-    (e) => /** @type {MozTabbrowserTab} */ (e.target),
+    (e) => e.target as MozTabbrowserTab,
   );
 
 /**
  * A workspace definition these tests know exists.
- * @param {string} name
  */
-const known = (name) => /** @type {ContainedWorkspace} */ (def(name));
+const known = (name: string) => def(name) as ContainedWorkspace;
 
-/** @param {Record<string, string>[]} rules */
-const route = (rules) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
+const route = (rules: Record<string, string>[]) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
 
 /**
  * Two workspaces, `rt-work` (example.com) and `rt-home` (the rest), `rt-home` shown; each has its
  * container, as containers are on in the browser tests.
- * @type {ContainedWorkspace}
  */
-let work;
-/** @type {ContainedWorkspace} */
-let home;
+let work: ContainedWorkspace;
+let home: ContainedWorkspace;
 
 add_task(async function setup() {
-  work = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "rt-work", color: "blue", icon: "briefcase" })
-  );
-  home = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "rt-home", color: "green", icon: "tree" })
-  );
+  work = WorkspaceStore.addWorkspace({
+    name: "rt-work",
+    color: "blue",
+    icon: "briefcase",
+  }) as ContainedWorkspace;
+  home = WorkspaceStore.addWorkspace({
+    name: "rt-home",
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   // The checks that a tab is not in rt-home hold only if rt-home has a container of its own.
   Assert.greater(work.userContextId ?? 0, 0, "work has a container");
   Assert.greater(home.userContextId ?? 0, 0, "home has a container");
@@ -103,7 +96,7 @@ add_task(async function setup() {
       await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
     }
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
   route([{ domain: "example.com", workspace: "rt-work" }]);
@@ -113,16 +106,15 @@ add_task(async function setup() {
 function tidy() {
   ww().switchTo({ id: known("main").id });
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
 /**
  * What nsCommandLine::Run does with a command line from another process (not scriptable):
  * every command-line-handler in the order of its category entry (as browser_vimma_omarchy_hook).
- * @param {nsICommandLine} cmdLine
  */
-function runHandlers(cmdLine) {
+function runHandlers(cmdLine: nsICommandLine) {
   const entries = [...Services.catMan.enumerateCategory("command-line-handler")].sort((a, b) =>
     a.entry < b.entry ? -1 : 1,
   );
@@ -131,19 +123,18 @@ function runHandlers(cmdLine) {
       Cc[value].getService(Ci.nsICommandLineHandler).handle(cmdLine);
     } catch (e) {
       // An XPCOM exception has its nsresult; anything else thrown has none.
-      if (/** @type {{ result?: number }} */ (e).result === Cr.NS_ERROR_ABORT) throw e;
+      if ((e as { result?: number }).result === Cr.NS_ERROR_ABORT) throw e;
     }
   }
 }
 
 /**
  * `vimma <args>` while Vimma runs: the line the D-Bus remote hands over.
- * @param {string[]} args
  */
-async function remote(args, state = Ci.nsICommandLine.STATE_REMOTE_AUTO) {
+async function remote(args: string[], state = Ci.nsICommandLine.STATE_REMOTE_AUTO) {
   const opened = nextTab();
   // An nsISupports in the IDL; the command line's class info gives it nsICommandLine.
-  const cmdLine = /** @type {nsICommandLine} */ (Cu.createCommandLine(args, null, state));
+  const cmdLine = Cu.createCommandLine(args, null, state) as nsICommandLine;
   runHandlers(cmdLine);
   const tab = await opened;
   return { tab, cmdLine };
@@ -263,9 +254,8 @@ add_task(async function an_app_list_with_a_bad_name_routes_by_the_rest() {
 /**
  * A window opened for one URL from another program's command line, as BrowserContentHandler's
  * openBrowserWindow opens it (a cold start or an external window open: `fromExternal`).
- * @param {string} url
  */
-async function openExternalWindow(url) {
+async function openExternalWindow(url: string) {
   const extra = Cc["@mozilla.org/hash-property-bag;1"].createInstance(Ci.nsIWritablePropertyBag2);
   extra.setPropertyAsBool("fromExternal", true);
   const args = Cc["@mozilla.org/array;1"].createInstance(Ci.nsIMutableArray);
@@ -285,7 +275,7 @@ async function openExternalWindow(url) {
 }
 
 /** `[routing] default_workspace` as ConfigHost sets it. */
-const defaultTo = (/** @type {string | null} */ name) => WorkspaceRouter.setDefaultWorkspace(name);
+const defaultTo = (name: string | null) => WorkspaceRouter.setDefaultWorkspace(name);
 
 add_task(async function an_unmatched_external_link_opens_in_the_default_workspace() {
   route([{ domain: "example.com", workspace: "rt-work" }]);
@@ -334,7 +324,7 @@ add_task(async function the_default_workspace_never_applies_in_a_private_window(
     Assert.equal(tab.userContextId, 0, "a link from another program in a private window");
     // The tab's window, compared as a Window (a BrowserWindow is one).
     Assert.equal(
-      /** @type {Window | null} */ (tab.ownerDocument.defaultView),
+      tab.ownerDocument.defaultView as Window | null,
       priv,
       "stays there, with no container",
     );
@@ -353,7 +343,7 @@ add_task(async function private_windows_are_never_routed() {
   Assert.equal(tab.userContextId, 0, "the private tab has no container");
   // The tab's window, compared as a Window (a BrowserWindow is one).
   Assert.equal(
-    /** @type {Window | null} */ (tab.ownerDocument.defaultView),
+    tab.ownerDocument.defaultView as Window | null,
     priv,
     "and stays in the private window",
   );
@@ -362,8 +352,7 @@ add_task(async function private_windows_are_never_routed() {
 });
 
 // docs/specs/app-routes.md, decision 14: a tab an app rule placed keeps its names on its host.
-/** @type {Record<string, string>[]} */
-const SIGNIN = [
+const SIGNIN: Record<string, string>[] = [
   { app: "testapp", domain: "example.com", workspace: "rt-home" },
   { domain: "example.com", workspace: "rt-work" },
   { domain: "example.org", workspace: "rt-work" },
@@ -371,11 +360,9 @@ const SIGNIN = [
 
 /**
  * Every text the status bar notice of `win` shows from now on, until `stop()`.
- * @param {BrowserWindow} [win]
  */
-function recordNotices(win = window) {
-  /** @type {string[]} */
-  const seen = [];
+function recordNotices(win: BrowserWindow = window) {
+  const seen: string[] = [];
   const take = () => {
     const text = shownNoticeText(win);
     if (text && seen.at(-1) !== text) seen.push(text);
@@ -391,10 +378,8 @@ function recordNotices(win = window) {
 
 /**
  * Loads `url` in `tab` as the page's own navigation (its own content principal).
- * @param {MozTabbrowserTab} tab
- * @param {string} url
  */
-async function navigate(tab, url) {
+async function navigate(tab: MozTabbrowserTab, url: string) {
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   await SpecialPowers.spawn(tab.linkedBrowser, [url], (u) => {
     // A link the page's own document follows: the load's triggering principal is the page's.
@@ -466,8 +451,7 @@ add_task(async function route_move_keeps_an_app_routed_tab_until_it_leaves_the_h
       "TabOpen",
       false,
       // TabOpen's target is the new tab.
-      (/** @type {Event} */ e) =>
-        /** @type {MozTabbrowserTab} */ (e.target).userContextId === work.userContextId,
+      (e: Event) => (e.target as MozTabbrowserTab).userContextId === work.userContextId,
     );
     await runCommandLine("route move");
     await moved;
@@ -505,19 +489,16 @@ add_task(async function a_cold_start_app_routed_first_tab_is_not_hinted_back() {
 /**
  * The document of about:vimma in `tab`, once it has rendered: it loads in the parent process,
  * so its browser has the document.
- * @param {MozTabbrowserTab} tab
  */
-function aboutDoc(tab) {
-  return /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+function aboutDoc(tab: MozTabbrowserTab) {
+  return tab.linkedBrowser.contentDocument as Document;
 }
 
 /**
  * The element of about:vimma with this id, which it always renders.
- * @param {Document} doc
- * @param {string} id
  */
-function section(doc, id) {
-  return /** @type {HTMLElement} */ (doc.getElementById(id));
+function section(doc: Document, id: string) {
+  return doc.getElementById(id) as HTMLElement;
 }
 
 /** Opens about:vimma in a new tab and waits for it to render. */

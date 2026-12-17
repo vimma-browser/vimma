@@ -5,7 +5,7 @@
 // Spec: docs/specs/m3-workspaces.md, sub-spec 3 (Reconcile): a window reopened after the last one
 // closed (macOS keeps the app running) keeps its workspace model in step with its live tabs
 // (issue #546), and a whole-window restore into such a window keeps its snapshot. The other
-// SessionStore paths are in browser_vimma_workspace_desync.js; the shared helpers are in
+// SessionStore paths are in browser_vimma_workspace_desync.ts; the shared helpers are in
 // head_vimma_workspace_desync.js.
 
 "use strict";
@@ -36,26 +36,23 @@ const { AboutVimma } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
 );
 
-/** @type {string[]} */
-const created = [];
+const created: string[] = [];
 
 registerCleanupFunction(async () => {
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
 });
 
-/** @param {string} name */
-function workspace(name) {
+function workspace(name: string) {
   const w = WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
   created.push(w.id);
   // Containers are on: the workspace has its own.
-  return /** @type {ContainedWorkspace} */ (w);
+  return w as ContainedWorkspace;
 }
 
 /**
  * Restores `winState` into `win`, overwriting its tabs, and waits for SessionStore to finish.
- * @param {BrowserWindow} win @param {object} winState
  */
-async function restoreInto(win, winState) {
+async function restoreInto(win: BrowserWindow, winState: object) {
   const restored = BrowserTestUtils.waitForEvent(win, "SSWindowRestored");
   SessionStore.setWindowState(win, JSON.stringify({ windows: [winState] }), true);
   await restored;
@@ -64,12 +61,11 @@ async function restoreInto(win, winState) {
 
 /** Records the SessionStore brackets of every window opened from now on, until `stop()`. */
 function watchBrackets() {
-  /** @type {string[]} */
-  const seen = [];
-  const watch = (/** @type {unknown} */ subject, /** @type {string} */ topic) => {
+  const seen: string[] = [];
+  const watch = (subject: unknown, topic: string) => {
     if (topic !== "domwindowopened") return;
     // The subject of domwindowopened is the window opened (nsIWindowWatcher.idl).
-    const win = /** @type {Window} */ (subject);
+    const win = subject as Window;
     for (const type of ["SSWindowStateBusy", "SSWindowStateReady"]) {
       win.addEventListener(type, () => seen.push(type));
     }
@@ -84,9 +80,8 @@ function watchBrackets() {
  * macOS, where the app keeps running, is the next window the user opens. The harness's own window
  * stops counting as a browser window meanwhile, as SessionStore's own tests of this path do
  * (browser_354894_perwindowpb.js).
- * @param {BrowserWindow} win
  */
-async function closeAsLastWindow(win) {
+async function closeAsLastWindow(win: BrowserWindow) {
   await TabStateFlusher.flushWindow(win);
   const closed = BrowserTestUtils.windowClosed(win);
   win.BrowserCommands.tryToCloseWindow();
@@ -95,9 +90,8 @@ async function closeAsLastWindow(win) {
 
 /**
  * Opens tabs in the reopened window and checks that its model follows them.
- * @param {BrowserWindow} win
  */
-async function usedInStep(win) {
+async function usedInStep(win: BrowserWindow) {
   await useWindow(win);
   info(`out of step right after use: ${outOfStep(win).join("; ") || "nothing"}`);
   await waitUntil(() => outOfStep(win).length === 0, "the model catches up with the live tabs");
@@ -106,10 +100,11 @@ async function usedInStep(win) {
 
 /**
  * Closes a window prepared by `prepare` as the last one, opens another, then runs `then` on it.
- * @param {(first: BrowserWindow) => Promise<void>} prepare
- * @param {(win: BrowserWindow) => Promise<void>} [then]
  */
-async function lastWindowCase(prepare, then = usedInStep) {
+async function lastWindowCase(
+  prepare: (first: BrowserWindow) => Promise<void>,
+  then: (win: BrowserWindow) => Promise<void> = usedInStep,
+) {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["browser.tabs.warnOnClose", false],
@@ -118,11 +113,10 @@ async function lastWindowCase(prepare, then = usedInStep) {
     ],
   });
   // A browser window's root always has its windowtype, navigator:browser.
-  const type = /** @type {string} */ (document.documentElement.getAttribute("windowtype"));
+  const type = document.documentElement.getAttribute("windowtype") as string;
   document.documentElement.setAttribute("windowtype", "navigator:testrunner");
   const brackets = watchBrackets();
-  /** @type {BrowserWindow | null} */
-  let win = null;
+  let win: BrowserWindow | null = null;
   try {
     const first = await openWindow();
     await prepare(first);
@@ -146,8 +140,8 @@ async function lastWindowCase(prepare, then = usedInStep) {
   }
 }
 
-/** A window with a closed tab and an open one. @param {BrowserWindow} first */
-async function withAClosedTab(first) {
+/** A window with a closed tab and an open one. */
+async function withAClosedTab(first: BrowserWindow) {
   const gone = await BrowserTestUtils.openNewForegroundTab(first.gBrowser, `${PAGE}?closed`);
   BrowserTestUtils.removeTab(gone);
   await BrowserTestUtils.openNewForegroundTab(first.gBrowser, `${PAGE}?kept`);
@@ -165,47 +159,44 @@ add_task(async function a_whole_window_restore_into_a_recovered_window_keeps_its
   const A = workspace("dr-a");
   const B = workspace("dr-b");
   const w0 = await openWindow();
-  const ww0 = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(w0));
+  const ww0 = WindowWorkspaces.get(w0) as LiveWorkspaces;
   ww0.switchTo({ id: A.id });
   const a1 = await BrowserTestUtils.openNewForegroundTab(w0.gBrowser, `${PAGE}?dr-a1`);
   const a2 = await BrowserTestUtils.openNewForegroundTab(w0.gBrowser, `${PAGE}?dr-a2`);
   w0.gBrowser.selectedTab = a1;
   await waitUntil(
     () =>
-      /** @type {WorkspaceState} */ (
-        ww0.model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === A.id)
-      ).activeTab === ww0.idOf(a1),
+      (ww0.model.workspaces.find((w: WorkspaceState) => w.id === A.id) as WorkspaceState)
+        .activeTab === ww0.idOf(a1),
     "A's selected tab is its first page",
   );
   ww0.switchTo({ id: B.id });
   await waitUntil(() => w0.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
   const b1 = await BrowserTestUtils.openNewForegroundTab(w0.gBrowser, `${PAGE}?dr-b1`);
-  const uuid = (/** @type {MozTabbrowserTab} */ t) =>
-    SessionStore.getCustomTabValue(t, "vimma-tab");
+  const uuid = (t: MozTabbrowserTab) => SessionStore.getCustomTabValue(t, "vimma-tab");
   const uuids = new Map([a1, a2, b1].map((t) => [t, uuid(t)]));
   /** The uuid recorded above for a tab of the list. */
-  const uuidOf = (/** @type {MozTabbrowserTab} */ t) => /** @type {string} */ (uuids.get(t));
+  const uuidOf = (t: MozTabbrowserTab) => uuids.get(t) as string;
   await TabStateFlusher.flushWindow(w0);
   await TestUtils.waitForTick();
-  /** @typedef {{ tabs: { entries: { url: string }[] }[] }} SavedWindow SessionStore's JSON */
-  const winState = JSON.parse(SessionStore.getBrowserState()).windows.find(
-    (/** @type {SavedWindow} */ w) =>
-      w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?dr-b1`)),
+  /** SessionStore's JSON */
+  type SavedWindow = { tabs: { entries: { url: string }[] }[] };
+  const winState = JSON.parse(SessionStore.getBrowserState()).windows.find((w: SavedWindow) =>
+    w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?dr-b1`)),
   );
   await BrowserTestUtils.closeWindow(w0);
 
   await lastWindowCase(withAClosedTab, async (win) => {
-    const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+    const ww = WindowWorkspaces.get(win) as LiveWorkspaces;
     const stuck = ww.health().recovered;
     Assert.ok(stuck, "the reopened window's restore never finished");
 
     // This restore does finish (sessionstore-single-window-restored), only without a Busy or
     // Ready: neither the console nor the report may call it one that never finished.
-    /** @type {string[]} */
-    const lines = [];
+    const lines: string[] = [];
     const storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(Ci.nsIConsoleAPIStorage);
     // A ConsoleEvent (dom/webidl/Console.webidl): the call's arguments.
-    const onLog = (/** @type {{ arguments?: unknown[] }} */ m) =>
+    const onLog = (m: { arguments?: unknown[] }) =>
       lines.push((m.arguments ?? []).map(String).join(" "));
     storage.addLogEventListener(onLog, Services.scriptSecurityManager.getSystemPrincipal());
     try {
@@ -229,10 +220,8 @@ add_task(async function a_whole_window_restore_into_a_recovered_window_keeps_its
     Assert.ok(!/\n {2}restore pending/.test(report), "and no restore pending");
 
     const model = ww.model;
-    const ws = (/** @type {string} */ id) =>
-      /** @type {WorkspaceState} */ (
-        model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === id)
-      );
+    const ws = (id: string) =>
+      model.workspaces.find((w: WorkspaceState) => w.id === id) as WorkspaceState;
     Assert.deepEqual(
       ws(A.id).tabs.slice(-2),
       [uuidOf(a1), uuidOf(a2)],
@@ -247,7 +236,7 @@ add_task(async function a_whole_window_restore_into_a_recovered_window_keeps_its
 
 add_task(async function a_window_reopened_after_the_last_one_closed_with_a_pinned_tab() {
   await lastWindowCase(async (first) => {
-    /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(first)).unpinsPinnedTabs = false;
+    (WindowWorkspaces.get(first) as LiveWorkspaces).unpinsPinnedTabs = false;
     const pinned = await BrowserTestUtils.openNewForegroundTab(first.gBrowser, `${PAGE}?pinned`);
     first.gBrowser.pinTab(pinned);
     await BrowserTestUtils.openNewForegroundTab(first.gBrowser, `${PAGE}?kept`);

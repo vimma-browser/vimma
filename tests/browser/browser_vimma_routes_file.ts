@@ -23,21 +23,21 @@ const { ConfigHost } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.org/";
-const RULE = (/** @type {string} */ domain, /** @type {string} */ ws) =>
+const RULE = (domain: string, ws: string) =>
   `[[routes]]\ndomain = "${domain}"\nworkspace = "${ws}"\n`;
 
 /** The domains of the rules in force, in order. */
 const domains = () => WorkspaceRouter.routes.map((r) => r.domain?.host ?? r.url ?? r.app);
-/** @param {string} path */
-const exists = (path) => IOUtils.exists(path);
+const exists = (path: string) => IOUtils.exists(path);
 
 /**
  * A throwaway config folder in force for `task`, with config.toml (and routes.toml when given),
  * removed afterwards.
- * @param {{ config?: string | null, routes?: string | null }} files
- * @param {(paths: { dir: string, config: string, routes: string }) => Promise<void>} task
  */
-async function withConfig({ config = "schema = 2\n", routes = null }, task) {
+async function withConfig(
+  { config = "schema = 2\n", routes = null }: { config?: string | null; routes?: string | null },
+  task: (paths: { dir: string; config: string; routes: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-routes-file");
   const paths = {
     dir,
@@ -62,10 +62,8 @@ async function withConfig({ config = "schema = 2\n", routes = null }, task) {
 /**
  * A symbolic link at `link` to `target`. nsIFile has no symlink call: python3 makes the link,
  * as a user's dotfile manager would.
- * @param {string} target
- * @param {string} link
  */
-async function symlink(target, link) {
+async function symlink(target: string, link: string) {
   await new Promise((resolve) => {
     const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
     const py = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
@@ -78,9 +76,8 @@ async function symlink(target, link) {
 
 /**
  * A FIFO at `path`, which blocks whoever opens it for reading until a writer comes.
- * @param {string} path
  */
-async function mkfifo(path) {
+async function mkfifo(path: string) {
   await new Promise((resolve) => {
     const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
     const py = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
@@ -91,8 +88,7 @@ async function mkfifo(path) {
   });
 }
 
-/** @type {string} */
-let workspace;
+let workspace: string;
 
 add_task(async function setup() {
   WorkspaceStore.addWorkspace({ name: "rf-work", color: "blue", icon: "briefcase" });
@@ -103,7 +99,7 @@ add_task(async function setup() {
       await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
     }
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
 });
@@ -154,7 +150,7 @@ add_task(async function a_broken_routes_toml_keeps_the_last_good_routes_and_conf
     Assert.equal(error?.file, "routes.toml", "the error names routes.toml");
     Assert.equal(error?.line, 4, "at its line");
     Assert.equal(ConfigHost.config?.panel.numbers, "relative", "config.toml's change applies");
-    const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
+    const bar = document.getElementById("vimma-statusbar") as HTMLElement;
     await waitUntil(
       () => bar.textContent?.includes("routes.toml:4"),
       "the status bar shows routes.toml:<line>",
@@ -414,7 +410,7 @@ add_task(async function route_add_in_a_private_window_writes_nothing() {
 add_task(async function about_vimma_shows_each_rules_file_and_line() {
   await withConfig({ routes: `# mine\n\n${RULE("b.example", workspace)}` }, async (paths) => {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma#routes");
-    const doc = () => /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+    const doc = () => tab.linkedBrowser.contentDocument as Document;
     await waitUntil(() => doc()?.documentElement?.dataset.ready === "true", "about:vimma rendered");
     const cell = () => doc().querySelector("#routes tbody tr td")?.textContent;
     Assert.equal(cell(), "1 · routes.toml:3", "the rule's number, file and line");
@@ -423,7 +419,7 @@ add_task(async function about_vimma_shows_each_rules_file_and_line() {
     await IOUtils.writeUTF8(paths.routes, "");
     await ConfigHost.reload();
     const empty = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma#routes");
-    const emptyDoc = /** @type {Document} */ (empty.linkedBrowser.contentDocument);
+    const emptyDoc = empty.linkedBrowser.contentDocument as Document;
     await waitUntil(() => emptyDoc.documentElement?.dataset.ready === "true", "rendered again");
     Assert.ok(
       emptyDoc.getElementById("routes")?.textContent?.includes("No [[routes]] in routes.toml."),

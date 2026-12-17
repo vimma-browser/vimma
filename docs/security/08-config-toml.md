@@ -45,7 +45,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_missing_folder_is_created_private`](../../tests/browser/browser_vimma_config_first_run.js),
   [`an_existing_file_is_never_touched`](../../tests/browser/browser_vimma_config_first_run.js),
   [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.js),
+  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
   [`a_step_creates_a_private_config_toml_when_absent`](../../tests/browser/browser_vimma_setup.js),
   [`a_step_keeps_comments_and_mode_of_config_toml`](../../tests/browser/browser_vimma_setup.js),
   [`a_parse_error_writes_nothing_and_action_steps_still_work`](../../tests/browser/browser_vimma_setup_v2_flow.js),
@@ -62,7 +62,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
   [`an edit the file would not load with is refused, with the reason`](../../packages/vimma-core/test/config-set-keys.test.ts),
   [`adds [theme] before [theme.colors] when only the sub-table exists`](../../packages/vimma-core/test/toml.test.ts),
-  [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.js)
+  [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.ts)
 - F2. Every value **must** be validated; a broken file keeps the last good config and a bad
   value (such as a `javascript:` home page) is an error. An unknown key with no close match
   is left out with a warning and never reaches the resolved config (a key from a newer build);
@@ -88,8 +88,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   came from routes.toml: those are its last good read at a cold start. A routes.toml that is
   not a regular file is never opened, so it cannot block the reads of config.toml.
   [`broken text keeps the previous config active, unchanged`](../../packages/vimma-core/test/config.test.ts),
-  [`a_broken_routes_toml_keeps_the_last_good_routes_and_config_toml_applies`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_routes_toml_never_read_well_applies_no_rule`](../../tests/browser/browser_vimma_routes_file.js),
+  [`a_broken_routes_toml_keeps_the_last_good_routes_and_config_toml_applies`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_routes_toml_never_read_well_applies_no_rule`](../../tests/browser/browser_vimma_routes_file.ts),
   [`workspace %s is an error`](../../packages/vimma-core/test/config.test.ts)
 - F3. The config is **never** executed: no value is evaluated as code or run as a command. An
   agent CLI provider names only which supported CLI it is and its model; a `command`, `path`,
@@ -108,10 +108,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`appendRouteFileText appends a quoted block and refuses a broken file`](../../packages/vimma-core/test/routes-file.test.ts),
   [`:route add into routes.toml writes the domain and workspace as given, or refuses (F4)`](../../packages/vimma-core/test/fuzz/routes.fuzz.test.ts),
   [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.js),
-  [`route_add_to_a_read_only_config_toml_says_what_to_add_by_hand`](../../tests/browser/browser_vimma_routes_file.js),
-  [`route_add_in_a_private_window_writes_nothing`](../../tests/browser/browser_vimma_routes_file.js),
-  [`route_add_says_why_config_toml_refused_the_rule`](../../tests/browser/browser_vimma_workspace_routes.js),
+  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`route_add_to_a_read_only_config_toml_says_what_to_add_by_hand`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`route_add_in_a_private_window_writes_nothing`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`route_add_says_why_config_toml_refused_the_rule`](../../tests/browser/browser_vimma_workspace_routes.ts),
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.js)
 - F5. Reading `config.toml` **never** throws, hangs or changes a built-in prototype; nesting
   deeper than 32 levels is refused; a key, colour or modifier named like an `Object` member
@@ -366,11 +366,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`parseRoutesFile reads [[routes]] and [routing] as config.toml does`](../../packages/vimma-core/test/routes-file.test.ts),
   [`parseRoutesFile refuses another top-level key at its line`](../../packages/vimma-core/test/routes-file.test.ts),
   [`parseRoutesFile refuses a file over 1 MiB`](../../packages/vimma-core/test/routes-file.test.ts),
-  [`routes_toml_rules_apply_and_config_toml_rules_are_ignored_with_a_warning`](../../tests/browser/browser_vimma_routes_file.js),
-  [`routes_toml_is_found_beside_a_symlinked_config_toml`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.js)
+  [`routes_toml_rules_apply_and_config_toml_rules_are_ignored_with_a_warning`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`routes_toml_is_found_beside_a_symlinked_config_toml`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.ts)
 - F10. The folder `apis/` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md),
   behaviours 2 to 4, 22 to 29 and 68 to 73, decisions 27 and 59 to 61) holds the services agents
   may call, one file `<name>.toml` each. Vimma reads the first 32 `.toml` files in name order,

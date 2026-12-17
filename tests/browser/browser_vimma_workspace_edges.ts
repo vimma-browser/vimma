@@ -32,20 +32,16 @@ const { ContextualIdentityService: CIS } = ChromeUtils.importESModule(
 
 const PAGE = "https://example.com/";
 
-const def = (/** @type {string} */ name) =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === name,
-    )
-  );
+const def = (name: string) =>
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === name,
+  ) as ContainedWorkspace;
 const main = () => def("main");
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const active = () => ww().model.active;
-const modelWs = (/** @type {string} */ id) =>
-  /** @type {WorkspaceState} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === id)
-  );
-const segment = (/** @type {string} */ id) =>
+const modelWs = (id: string) =>
+  ww().model.workspaces.find((w: WorkspaceState) => w.id === id) as WorkspaceState;
+const segment = (id: string) =>
   document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
     ?.textContent ?? null;
 const publicCount = () => CIS.getPublicIdentities().length;
@@ -54,38 +50,33 @@ registerCleanupFunction(async () => {
   await WorkspaceStore.setConfig([]);
   ww().switchTo({ id: main().id });
   for (const w of WorkspaceStore.definitions.workspaces.filter(
-    (/** @type {WorkspaceDefinition} */ d) =>
-      d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
+    (d: WorkspaceDefinition) => d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
   )) {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
-/** Opens `url` in container `ucid`, selected and loaded. @param {string} url @param {number} ucid */
-async function openIn(url, ucid) {
+/** Opens `url` in container `ucid`, selected and loaded. */
+async function openIn(url: string, ucid: number) {
   const tab = gBrowser.addTrustedTab(url, { userContextId: ucid });
   gBrowser.selectedTab = tab;
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   return tab;
 }
 
-/** A runtime workspace `name`, in the window's model. @param {string} name */
-async function workspace(name) {
+/** A runtime workspace `name`, in the window's model. */
+async function workspace(name: string) {
   const d = WorkspaceStore.newWorkspace(name);
   await waitUntil(() => !!modelWs(d.id), `${name} is in the window`);
   // Containers are on: the workspace has its own.
-  return /** @type {ContainedWorkspace} */ (d);
+  return d as ContainedWorkspace;
 }
 
 /** The definitions file on disk, once it has `cond`. */
-async function savedFile(
-  /** @type {(d: typeof WorkspaceStore.definitions) => boolean} */ cond,
-  /** @type {string} */ msg,
-) {
-  /** @type {typeof WorkspaceStore.definitions | null} */
-  let data = null;
+async function savedFile(cond: (d: typeof WorkspaceStore.definitions) => boolean, msg: string) {
+  let data: typeof WorkspaceStore.definitions | null = null;
   await TestUtils.waitForCondition(
     async () => {
       data = await IOUtils.readJSON(WorkspaceStore.path).catch(() => null);
@@ -138,7 +129,7 @@ add_task(async function a_container_deleted_by_an_extension_is_replaced_at_once(
   await waitUntil(() => {
     const snap = JSON.parse(SessionStore.getCustomWindowValue(window, WINDOW_KEY) || "{}");
     return snap.workspaces?.some(
-      (/** @type {WorkspaceState} */ w) => w.id === ext.id && w.container === String(fresh),
+      (w: WorkspaceState) => w.id === ext.id && w.container === String(fresh),
     );
   }, "and the window's snapshot");
   BrowserTestUtils.removeTab(routed);
@@ -175,7 +166,7 @@ add_task(async function vimmas_own_delete_does_not_bring_the_container_back() {
   Assert.ok(!def("gone"), "the workspace is gone");
   Assert.equal(publicCount(), count - 1, "and its container, not replaced");
   Assert.ok(
-    !CIS.getPublicIdentities().some((/** @type {ContextualIdentity} */ i) => i.name === "gone"),
+    !CIS.getPublicIdentities().some((i: ContextualIdentity) => i.name === "gone"),
     "no container named gone",
   );
 });
@@ -189,11 +180,7 @@ add_task(async function containers_off_at_startup_is_a_persistent_status_bar_err
   });
   await store.init();
   Assert.ok(store.disabled, "disabled");
-  Assert.stringContains(
-    /** @type {string} */ (store.alert),
-    "privacy.userContext.enabled",
-    "it names the pref",
-  );
+  Assert.stringContains(store.alert as string, "privacy.userContext.enabled", "it names the pref");
   Assert.equal(WorkspaceStore.alert, null, "the app's store has none");
 
   WorkspaceStore.disabled = true;
@@ -201,7 +188,7 @@ add_task(async function containers_off_at_startup_is_a_persistent_status_bar_err
     VimmaHost.configure({});
     await waitUntil(() => segment("alert") !== null, "the bar shows an error");
     Assert.stringContains(
-      /** @type {string} */ (segment("alert")),
+      segment("alert") as string,
       "privacy.userContext.enabled",
       "naming the pref",
     );
@@ -224,7 +211,7 @@ add_task(async function containers_lost_at_startup_are_a_persistent_status_bar_e
     VimmaHost.configure({});
     await waitUntil(() => segment("alert") !== null, "the bar shows an error");
     Assert.stringContains(
-      /** @type {string} */ (segment("alert")),
+      segment("alert") as string,
       '"work" lost its container',
       "naming the workspace",
     );
@@ -282,8 +269,8 @@ add_task(async function a_number_like_name_is_matched_as_a_name_first() {
     { name: "x", color: "blue", icon: "circle", autofill: true },
   ]);
   await waitUntil(() => !!def("2") && !!modelWs(def("2").id) && !!modelWs(def("x").id), "2 and x");
-  const place = (/** @type {string} */ name) =>
-    ww().model.workspaces.findIndex((/** @type {WorkspaceState} */ w) => w.name === name) + 1;
+  const place = (name: string) =>
+    ww().model.workspaces.findIndex((w: WorkspaceState) => w.name === name) + 1;
   Assert.notEqual(place("2"), 2, "the workspace named 2 is not at place 2");
   Assert.notEqual(place("x"), 2, "nor is x");
   Assert.equal(place("main"), 1, "main is at place 1");

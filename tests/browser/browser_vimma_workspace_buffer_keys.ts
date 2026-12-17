@@ -30,33 +30,26 @@ const PICKER_ID = "vimma-workspace-picker";
 const INPUT_ID = "vimma-cmdline-input";
 const NO_PREVIOUS = "no previous workspace in this window";
 
-const def = (/** @type {string} */ name) =>
-  WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
+const def = (name: string) => WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 /** The main workspace, which is always there. */
-const main = () => /** @type {WorkspaceDefinition} */ (def("main"));
+const main = () => def("main") as WorkspaceDefinition;
 /**
  * A window's workspaces, which VimmaHost made when it started the window.
- * @param {BrowserWindow} [win]
  */
-const ww = (win = window) => /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win));
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as WindowWorkspacesImpl;
 /**
  * A window's workspaces once their model is built.
- * @param {BrowserWindow} [win]
  */
-const live = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-/** @param {BrowserWindow} [win] */
-const active = (win = window) => live(win).model.active;
-/** @param {BrowserWindow} [win] */
-const alternate = (win = window) => live(win).model.alternate;
+const live = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
+const active = (win: BrowserWindow = window) => live(win).model.active;
+const alternate = (win: BrowserWindow = window) => live(win).model.alternate;
 /**
  * The workspace picker, a <dialog> (ui/picker.mts), or null when it was never opened.
- * @param {Window} [win]
  */
-const picker = (win = window) =>
-  /** @type {HTMLDialogElement | null} */ (win.document.getElementById(PICKER_ID));
+const picker = (win: Window = window) =>
+  win.document.getElementById(PICKER_ID) as HTMLDialogElement | null;
 
-/** @type {Window[]} */
-const windows = [];
+const windows: Window[] = [];
 
 registerCleanupFunction(async () => {
   for (const w of windows) if (!w.closed) await BrowserTestUtils.closeWindow(w);
@@ -69,12 +62,11 @@ registerCleanupFunction(async () => {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
-/** @param {string} name */
-function workspace(name) {
+function workspace(name: string) {
   return WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
 }
 
@@ -86,9 +78,8 @@ const modeText = () =>
 /**
  * Focuses `win`'s selected page, once it has loaded, so keys reach Vimma in normal mode
  * (head.js's focusContent checks this window's focus only).
- * @param {BrowserWindow} [win]
  */
-async function focusPage(win = window) {
+async function focusPage(win: BrowserWindow = window) {
   const tab = win.gBrowser.selectedTab;
   const browser = tab.linkedBrowser;
   await waitUntil(
@@ -109,10 +100,8 @@ async function focusPage(win = window) {
 
 /**
  * Shows workspace `w` (by API), waiting for the window to be in it.
- * @param {{ id: string, name: string }} w
- * @param {BrowserWindow} [win]
  */
-async function show(w, win = window) {
+async function show(w: { id: string; name: string }, win: BrowserWindow = window) {
   Assert.equal(ww(win).switchTo({ id: w.id }), null, `switched to ${w.name}`);
   await waitUntil(() => active(win) === w.id, `the window shows ${w.name}`);
 }
@@ -120,10 +109,8 @@ async function show(w, win = window) {
 /**
  * Workspaces A and B besides main, the window in main, then A, then B: B is shown and A is the
  * previous workspace.
- * @param {string} a
- * @param {string} b
  */
-async function aThenB(a, b) {
+async function aThenB(a: string, b: string) {
   const A = workspace(a);
   const B = workspace(b);
   await show(main());
@@ -195,7 +182,7 @@ add_task(async function bracket_w_steps_through_the_workspaces() {
   const B = workspace("br-b");
   await show(A);
   const order = () => WorkspaceStore.definitions.workspaces.map((d) => d.id);
-  const after = (/** @type {string} */ id) => order()[(order().indexOf(id) + 1) % order().length];
+  const after = (id: string) => order()[(order().indexOf(id) + 1) % order().length];
   Assert.equal(after(A.id), B.id, "sanity: B follows A");
   await focusPage();
   EventUtils.synthesizeKey("]");
@@ -220,7 +207,7 @@ add_task(async function short_commands_work_like_vims_buffer_commands() {
   const A = workspace("cmd-a");
   const B = workspace("cmd-b");
   await show(A);
-  const index = (/** @type {{ id: string }} */ w) =>
+  const index = (w: { id: string }) =>
     WorkspaceStore.definitions.workspaces.findIndex((d) => d.id === w.id) + 1;
 
   await runCommandLine("ws cmd-b");
@@ -263,7 +250,7 @@ add_task(async function tab_completes_workspace_names_after_ws_and_wd() {
   EventUtils.sendString("ws tab-al");
   EventUtils.synthesizeKey("KEY_Tab");
   // The command line's <input>, which `:` has shown.
-  const input = /** @type {HTMLInputElement} */ (document.getElementById(INPUT_ID));
+  const input = document.getElementById(INPUT_ID) as HTMLInputElement;
   await waitUntil(() => input.value === "ws tab-alpha", "Tab completes the workspace's name");
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => active() === A.id, "and Enter switches to it");
@@ -301,9 +288,10 @@ add_task(async function the_previous_workspace_survives_a_restore() {
    * SessionStore's state, as much of it as this test reads.
    * It mirrors engine/browser/components/sessionstore: SessionStore.sys.mjs (a window's winData),
    * TabState.sys.mjs (a tab) and SessionHistory.sys.mjs (its entries).
-   * @type {{ windows: { tabs: { entries: { url: string }[] }[] }[] }}
    */
-  const state = JSON.parse(SessionStore.getBrowserState());
+  const state: { windows: { tabs: { entries: { url: string }[] }[] }[] } = JSON.parse(
+    SessionStore.getBrowserState(),
+  );
   const winState = state.windows.find((w) =>
     w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?prev-b`)),
   );
@@ -323,8 +311,7 @@ add_task(async function the_previous_workspace_survives_a_restore() {
     "SSTabRestored",
     false,
     // SSTabRestored's target is the restored tab.
-    (/** @type {Event} */ e) =>
-      /** @type {MozTabbrowserTab} */ (e.target).linkedBrowser.currentURI.spec === `${PAGE}?prev-b`,
+    (e: Event) => (e.target as MozTabbrowserTab).linkedBrowser.currentURI.spec === `${PAGE}?prev-b`,
   );
   SessionStore.setWindowState(w2, JSON.stringify({ windows: [winState] }), true);
   await restored;

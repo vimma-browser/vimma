@@ -18,14 +18,12 @@ const { SessionStore } = ChromeUtils.importESModule(
 );
 
 let fileNo = 0;
-/** @type {string[]} */
-const files = [];
-/** @type {Set<number>} */
-const startIds = new Set(
-  CIS.getPublicIdentities().map((/** @type {ContextualIdentity} */ i) => i.userContextId),
+const files: string[] = [];
+const startIds: Set<number> = new Set(
+  CIS.getPublicIdentities().map((i: ContextualIdentity) => i.userContextId),
 );
 const firefoxDefaults = JSON.stringify(
-  CIS.getPublicIdentities().filter((/** @type {ContextualIdentity} */ i) => i.l10nId),
+  CIS.getPublicIdentities().filter((i: ContextualIdentity) => i.l10nId),
 );
 
 /** A fresh definitions path in the profile, removed at the end with its backup. */
@@ -41,9 +39,7 @@ registerCleanupFunction(async () => {
     if (!startIds.has(i.userContextId)) CIS.remove(i.userContextId);
   }
   Assert.equal(
-    JSON.stringify(
-      CIS.getPublicIdentities().filter((/** @type {ContextualIdentity} */ i) => i.l10nId),
-    ),
+    JSON.stringify(CIS.getPublicIdentities().filter((i: ContextualIdentity) => i.l10nId)),
     firefoxDefaults,
     "Firefox's default containers are untouched",
   );
@@ -52,21 +48,20 @@ registerCleanupFunction(async () => {
 const publicCount = () => CIS.getPublicIdentities().length;
 // A workspace's container id, null without one: then there is no container to find (undefined),
 // and the assertion that reads it fails.
-const identity = (/** @type {number | null} */ id) =>
-  /** @type {ContextualIdentity} */ (CIS.getPublicIdentityFromId(/** @type {number} */ (id)));
+const identity = (id: number | null) =>
+  CIS.getPublicIdentityFromId(id as number) as ContextualIdentity;
 
-/** @param {string} path @param {object} [options] */
-async function started(path, options = {}) {
+async function started(path: string, options: object = {}) {
   const store = new WorkspaceStoreImpl({ path, ...options });
   await store.init();
   return store;
 }
 
-const cookieCount = (/** @type {number | null} */ userContextId) =>
+const cookieCount = (userContextId: number | null) =>
   Services.cookies.getCookiesWithOriginAttributes(JSON.stringify({ userContextId }), "example.com")
     .length;
 
-function setCookie(/** @type {number | null} */ userContextId) {
+function setCookie(userContextId: number | null) {
   Services.cookies.add(
     "example.com",
     "/",
@@ -96,10 +91,7 @@ add_task(async function first_run_creates_main_the_file_and_the_container() {
   const c = identity(main.userContextId);
   Assert.deepEqual([c.name, c.color, c.icon], ["main", "gray", "circle"], "named and styled");
   // A number: its container was found just above.
-  Assert.ok(
-    !startIds.has(/** @type {number} */ (main.userContextId)),
-    "never one of the existing containers",
-  );
+  Assert.ok(!startIds.has(main.userContextId as number), "never one of the existing containers");
   await store.finalize();
   const onDisk = await IOUtils.readJSON(path);
   Assert.deepEqual(onDisk, store.definitions, "the file holds the definitions");
@@ -143,11 +135,7 @@ add_task(async function reconcile_adopts_and_never_deletes_silently() {
   const path = freshPath();
   const adopted = CIS.create("adopted", "circle", "gray");
   const reused = CIS.create("someone else's", "fence", "red");
-  const def = (
-    /** @type {string} */ id,
-    /** @type {string} */ name,
-    /** @type {number | null} */ ucid,
-  ) => ({
+  const def = (id: string, name: string, ucid: number | null) => ({
     id,
     name,
     userContextId: ucid,
@@ -169,10 +157,10 @@ add_task(async function reconcile_adopts_and_never_deletes_silently() {
     config: [{ name: "work", color: "blue", icon: "briefcase", autofill: true }],
   });
   const byName = Object.fromEntries(
-    store.definitions.workspaces.map((/** @type {WorkspaceDefinition} */ w) => [w.name, w]),
+    store.definitions.workspaces.map((w: WorkspaceDefinition) => [w.name, w]),
   );
   Assert.deepEqual(
-    store.definitions.workspaces.map((/** @type {WorkspaceDefinition} */ w) => [w.name, w.source]),
+    store.definitions.workspaces.map((w: WorkspaceDefinition) => [w.name, w.source]),
     [
       ["work", "config"],
       ["adopted", "runtime"],
@@ -213,7 +201,7 @@ add_task(async function a_confirmed_delete_removes_the_container_and_its_cookies
 
   const cleared = TestUtils.topicObserved(
     "clear-origin-attributes-data",
-    (_s, data) => JSON.parse(/** @type {string} */ (data)).userContextId === shop.userContextId,
+    (_s, data) => JSON.parse(data as string).userContextId === shop.userContextId,
   );
   await store.deleteWorkspace(shop.id, { confirmed: true });
   await cleared;
@@ -222,13 +210,13 @@ add_task(async function a_confirmed_delete_removes_the_container_and_its_cookies
   Assert.equal(cookieCount(work.userContextId), 1, "work's cookie stays");
   Assert.ok(identity(work.userContextId), "and work's container");
   Assert.deepEqual(
-    store.definitions.workspaces.map((/** @type {WorkspaceDefinition} */ w) => w.name),
+    store.definitions.workspaces.map((w: WorkspaceDefinition) => w.name),
     ["work"],
     "shop is no longer defined",
   );
   await store.finalize();
   Assert.deepEqual(
-    (await IOUtils.readJSON(path)).workspaces.map((/** @type {WorkspaceDefinition} */ w) => w.name),
+    (await IOUtils.readJSON(path)).workspaces.map((w: WorkspaceDefinition) => w.name),
     ["work"],
     "nor in the file",
   );
@@ -238,18 +226,18 @@ add_task(async function a_confirmed_delete_removes_the_container_and_its_cookies
   );
 });
 
-/** The closed tabs SessionStore lists in container `ucid` in this window. @param {number} ucid */
-const closedIn = (ucid) =>
+/** The closed tabs SessionStore lists in container `ucid` in this window. */
+const closedIn = (ucid: number) =>
   SessionStore.getClosedTabDataForWindow(window).filter(
-    (/** @type {{ state?: { userContextId?: number } }} */ t) => t.state?.userContextId === ucid,
+    (t: { state?: { userContextId?: number } }) => t.state?.userContextId === ucid,
   );
 
 /** SessionStore's last session update of `browser` (the deletion waits for it). */
-const lastUpdate = (/** @type {Element} */ browser) =>
+const lastUpdate = (browser: Element) =>
   TestUtils.topicObserved("sessionstore-browser-shutdown-flush", (s) => s === browser);
 
-/** A loaded tab in container `ucid`. @param {number} ucid @param {string} url */
-async function tabIn(ucid, url) {
+/** A loaded tab in container `ucid`. */
+async function tabIn(ucid: number, url: string) {
   const tab = BrowserTestUtils.addTab(gBrowser, url, { userContextId: ucid });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   return tab;
@@ -262,7 +250,7 @@ add_task(async function a_deleted_workspaces_closed_tab_cannot_be_reopened() {
   const store = await started(freshPath());
   try {
     const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
-    const ucid = /** @type {number} */ (shop.userContextId);
+    const ucid = shop.userContextId as number;
     const tab = await tabIn(ucid, "https://example.com/?deleted-workspace");
     const updated = lastUpdate(tab.linkedBrowser);
     await store.deleteWorkspace(shop.id, { confirmed: true });
@@ -283,11 +271,10 @@ add_task(async function a_page_that_asks_before_leaving_does_not_hold_the_deleti
     set: [["dom.require_user_interaction_for_beforeunload", false]],
   });
   const store = await started(freshPath());
-  /** @type {MozTabbrowserTab | null} */
-  let tab = null;
+  let tab: MozTabbrowserTab | null = null;
   try {
     const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
-    const ucid = /** @type {number} */ (shop.userContextId);
+    const ucid = shop.userContextId as number;
     tab = await tabIn(ucid, "https://example.com/?asks-before-leaving");
     await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
       content.addEventListener("beforeunload", (e) => e.preventDefault());
@@ -309,14 +296,12 @@ add_task(async function a_page_that_asks_before_leaving_does_not_hold_the_deleti
 add_task(async function a_last_update_that_never_comes_holds_the_deletion_only_so_long() {
   const TOPIC = "browser-shutdown-tabstate-updated";
   const store = await started(freshPath(), { sessionUpdateLimitMs: 300 });
-  /** @type {nsIObserver[]} */
-  const observers = [...Services.obs.enumerateObservers(TOPIC)].map((o) =>
+  const observers: nsIObserver[] = [...Services.obs.enumerateObservers(TOPIC)].map((o) =>
     o.QueryInterface(Ci.nsIObserver),
   );
-  /** @type {[nsISupports, string, string][]} */
-  const held = [];
+  const held: [nsISupports, string, string][] = [];
   const hold = {
-    observe(/** @type {nsISupports} */ s, /** @type {string} */ t, /** @type {string} */ d) {
+    observe(s: nsISupports, t: string, d: string) {
       held.push([s, t, d]);
     },
   };
@@ -332,7 +317,7 @@ add_task(async function a_last_update_that_never_comes_holds_the_deletion_only_s
   Services.obs.addObserver(hold, TOPIC);
   try {
     const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
-    ucid = /** @type {number} */ (shop.userContextId);
+    ucid = shop.userContextId as number;
     await tabIn(ucid, "https://example.com/?never-updated");
     const deleted = store.deleteWorkspace(shop.id, { confirmed: true }).then(() => true);
     const late = new Promise((r) => setTimeout(() => r(false), 3000));
@@ -384,12 +369,12 @@ add_task(async function a_stale_answer_closes_nothing() {
     config: [{ name: "work", color: "blue", icon: "briefcase", autofill: true }],
   });
   const shop = store.addWorkspace({ name: "shop", color: "pink", icon: "cart" });
-  const work = /** @type {WorkspaceDefinition} */ (
-    store.definitions.workspaces.find((/** @type {WorkspaceDefinition} */ w) => w.name === "work")
-  );
+  const work = store.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === "work",
+  ) as WorkspaceDefinition;
   setCookie(shop.userContextId);
   setCookie(work.userContextId);
-  const asked = (/** @type {WorkspaceDefinition} */ w) => ({
+  const asked = (w: WorkspaceDefinition) => ({
     source: w.source,
     name: w.name,
     userContextId: w.userContextId,
@@ -409,8 +394,7 @@ add_task(async function a_stale_answer_closes_nothing() {
   Assert.equal(askedWork.source, "config", "sanity: asked about a config workspace");
   await store.setConfig([]);
   Assert.equal(
-    store.definitions.workspaces.find((/** @type {WorkspaceDefinition} */ w) => w.id === work.id)
-      ?.source,
+    store.definitions.workspaces.find((w: WorkspaceDefinition) => w.id === work.id)?.source,
     "runtime",
     "the reload made work a runtime workspace, whose close would delete its data",
   );

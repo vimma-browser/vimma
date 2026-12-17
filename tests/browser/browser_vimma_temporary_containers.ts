@@ -26,8 +26,8 @@ const { WorkspaceRouter } = ChromeUtils.importESModule(
 const WorkspaceOps = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/workspace-ops.mjs",
 );
-/** `:tmp`'s action, as the host runs it. @param {BrowserWindow} win @returns {string | null} */
-const openTemporaryTab = (win) => WorkspaceOps.openTemporaryTab(win);
+/** `:tmp`'s action, as the host runs it. */
+const openTemporaryTab = (win: BrowserWindow): string | null => WorkspaceOps.openTemporaryTab(win);
 const { agentTabs, agentWorkspace } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/agent-tabs.mjs",
 );
@@ -54,16 +54,13 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
 
 const SITE = "https://example.com/";
 
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainDef = () =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === "main",
-    )
-  );
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === "main",
+  ) as ContainedWorkspace;
 
-/** @type {string[]} */
-const files = [];
+const files: string[] = [];
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
@@ -73,7 +70,7 @@ add_setup(async () => {
   registerCleanupFunction(async () => {
     ww().switchTo({ id: mainDef().id });
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     for (const f of files) await IOUtils.remove(f, { ignoreAbsent: true });
   });
@@ -96,26 +93,25 @@ async function tmp(text = "", url = "") {
   return tab;
 }
 
-const tabsOf = (/** @type {number} */ ucid) =>
+const tabsOf = (ucid: number) =>
   gBrowser.tabs.filter((t) => t.userContextId === ucid && !t.closing);
 
-const cookieCount = (/** @type {number} */ userContextId) =>
+const cookieCount = (userContextId: number) =>
   Services.cookies.getCookiesWithOriginAttributes(JSON.stringify({ userContextId }), "example.com")
     .length;
 
-/** Sets a cookie from the page of `tab`. @param {MozTabbrowserTab} tab @param {string} name */
-function pageCookie(tab, name) {
+/** Sets a cookie from the page of `tab`. */
+function pageCookie(tab: MozTabbrowserTab, name: string) {
   return SpecialPowers.spawn(tab.linkedBrowser, [name], (n) => {
     content.document.cookie = `${n}=1; Secure; SameSite=None; Path=/`;
   });
 }
 
-/** @param {MozTabbrowserTab} tab */
-function pageCookies(tab) {
+function pageCookies(tab: MozTabbrowserTab) {
   return SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.cookie);
 }
 
-const closedOf = (/** @type {number} */ ucid) =>
+const closedOf = (ucid: number) =>
   SessionStore.getClosedTabDataForWindow(window).filter((t) => t.state?.userContextId === ucid);
 
 add_task(async function tmp_opens_a_tab_in_a_new_container_in_the_current_workspace() {
@@ -126,7 +122,7 @@ add_task(async function tmp_opens_a_tab_in_a_new_container_in_the_current_worksp
   Assert.notEqual(ucid, mainDef().userContextId, "not the workspace's");
   Assert.ok(
     !WorkspaceStore.definitions.workspaces.some(
-      (/** @type {WorkspaceDefinition} */ w) => w.userContextId === ucid,
+      (w: WorkspaceDefinition) => w.userContextId === ucid,
     ),
     "no workspace's container",
   );
@@ -262,14 +258,13 @@ add_task(async function a_window_closed_with_a_temporary_and_another_tab_keeps_n
     await BrowserTestUtils.browserLoaded(other.linkedBrowser, false, `${SITE}?other`);
     const slow = other.linkedBrowser;
     const TOPIC = "browser-shutdown-tabstate-updated";
-    /** @type {nsIObserver[]} */
-    const observers = [...Services.obs.enumerateObservers(TOPIC)].map((o) =>
+    const observers: nsIObserver[] = [...Services.obs.enumerateObservers(TOPIC)].map((o) =>
       o.QueryInterface(Ci.nsIObserver),
     );
     const delay = {
-      observe(/** @type {nsISupports} */ s, /** @type {string} */ t, /** @type {string} */ d) {
+      observe(s: nsISupports, t: string, d: string) {
         const pass = () => observers.forEach((o) => o.observe(s, t, d));
-        if (/** @type {unknown} */ (s) === slow) setTimeout(pass, 300);
+        if ((s as unknown) === slow) setTimeout(pass, 300);
         else pass();
       },
     };
@@ -303,17 +298,16 @@ add_task(async function a_window_closed_with_a_temporary_and_another_tab_keeps_n
   }
 });
 
-/** Whether history has a visit to `url`. @param {string} url */
-const visited = (url) => PlacesUtils.history.hasVisits(url);
+/** Whether history has a visit to `url`. */
+const visited = (url: string) => PlacesUtils.history.hasVisits(url);
 
-/** @param {MozBrowser} browser */
-const keepsHistory = (browser) =>
-  /** @type {BrowsingContext} */ (browser.browsingContext).useGlobalHistory;
+const keepsHistory = (browser: MozBrowser) =>
+  (browser.browsingContext as BrowsingContext).useGlobalHistory;
 
 add_task(async function a_visit_in_a_temporary_tab_or_its_popup_is_not_in_history() {
   const OTHER = "https://example.org/";
   const tag = `tmp-history-${Date.now()}`;
-  const url = (/** @type {string} */ site, /** @type {string} */ what) => `${site}?${tag}-${what}`;
+  const url = (site: string, what: string) => `${site}?${tag}-${what}`;
   registerCleanupFunction(() => PlacesUtils.history.clear());
   const home = await workspaceTab();
   Assert.ok(keepsHistory(home.linkedBrowser), "a workspace tab keeps history");
@@ -437,7 +431,7 @@ add_task(async function a_new_tab_from_a_temporary_tab_takes_the_workspace_conta
   BrowserTestUtils.removeTab(home);
 });
 
-const view = () => /** @type {PaneView} */ (PaneViews.get(window));
+const view = () => PaneViews.get(window) as PaneView;
 /** How the split's top level lays out its panes: `x` side by side, `y` stacked. */
 const rootAxis = () => {
   const root = view().panes?.root;
@@ -452,18 +446,16 @@ const paneTabs = () => {
 
 /**
  * Runs `:tmp <word>` from `home` and returns the new pane's tab once two panes show.
- * @param {string} word
- * @param {MozTabbrowserTab} home
  */
-async function tmpSplit(word, home) {
+async function tmpSplit(word: string, home: MozTabbrowserTab) {
   gBrowser.selectedTab = home;
   await runCommandLine(`tmp ${word}`);
   await waitUntil(() => paneTabs().length === 2, `:tmp ${word} made a split`);
-  return /** @type {MozTabbrowserTab} */ (gBrowser.selectedTab);
+  return gBrowser.selectedTab as MozTabbrowserTab;
 }
 
 /** Closes `tab`'s pane, as closing its tab does, and waits for its container to go. */
-async function closeTemporaryPane(/** @type {MozTabbrowserTab} */ tab) {
+async function closeTemporaryPane(tab: MozTabbrowserTab) {
   const ucid = tab.userContextId;
   BrowserTestUtils.removeTab(tab);
   await waitUntil(() => paneTabs().length === 0, "back to one pane");
@@ -512,7 +504,7 @@ add_task(async function tmp_split_puts_a_temporary_pane_below() {
 
 add_task(async function a_refused_tmp_split_makes_no_tab_and_no_container() {
   const home = await workspaceTab();
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   // Showing the agent workspace may open its first tab; only the other tabs are counted.
   const ours = () => gBrowser.tabs.filter((t) => t.userContextId !== agent.userContextId).length;
   const count = ours();
@@ -542,8 +534,8 @@ add_task(async function a_refused_tmp_split_makes_no_tab_and_no_container() {
 });
 
 add_task(async function tmp_vsplit_on_a_lone_tab_starts_a_new_split_with_a_temporary_pane() {
-  const a = /** @type {SplitTab} */ (await workspaceTab());
-  const b = /** @type {SplitTab} */ (await workspaceTab());
+  const a = (await workspaceTab()) as SplitTab;
+  const b = (await workspaceTab()) as SplitTab;
   Assert.ok(view().showTabs([a, b], a).ok, "S1: a | b");
   await waitUntil(() => view().splits.shown === 1, "S1 shows");
   const lone = await workspaceTab();
@@ -594,15 +586,14 @@ add_task(async function a_temporary_tab_cannot_move_workspace() {
 const PICKER_ID = "vimma-workspace-picker";
 const PANEL_ID = "vimma-panel";
 const PROMPT_ID = "vimma-rename";
-const pickerOpen = () =>
-  !!(/** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID))?.open);
+const pickerOpen = () => !!(document.getElementById(PICKER_ID) as HTMLDialogElement | null)?.open;
 const pickerRowCount = () =>
   document.getElementById(PICKER_ID)?.querySelectorAll(".vimma-picker-row").length ?? 0;
 const panelOpen = () => document.getElementById(PANEL_ID)?.hidden === false;
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
 
-/** ctrl+b `key`. @param {string} key */
-function prefix(key) {
+/** ctrl+b `key`. */
+function prefix(key: string) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key);
 }
@@ -620,7 +611,7 @@ async function prefixT() {
   await focusContent(before.linkedBrowser);
   prefix("t");
   await waitUntil(() => gBrowser.selectedTab !== before, "ctrl+b t focused a new pane");
-  const tab = /** @type {MozTabbrowserTab} */ (gBrowser.selectedTab);
+  const tab = gBrowser.selectedTab as MozTabbrowserTab;
   // The next ctrl+b t focuses this page, which needs its document first.
   await waitUntil(
     () =>
@@ -652,9 +643,7 @@ add_task(async function prefix_t_opens_a_temporary_pane_along_the_longer_side() 
     Assert.equal(await pageCookies(home), "signedin=1", "and its sign-in");
     Assert.equal(gURLBar.value, "", "its URL bar ready for an address, as after ctrl+b enter");
 
-    const panel = /** @type {Element} */ (
-      document.getElementById(/** @type {string} */ (right.linkedPanel))
-    );
+    const panel = document.getElementById(right.linkedPanel as string) as Element;
     const { width, height } = panel.getBoundingClientRect();
     Assert.less(width, height, `the new pane is tall (${width}x${height})`);
     const below = await prefixT();
@@ -669,10 +658,8 @@ add_task(async function prefix_t_opens_a_temporary_pane_along_the_longer_side() 
     view().mode = "manual";
     gBrowser.selectedTab = home;
     const right2 = await prefixT();
-    const rect = (/** @type {MozTabbrowserTab} */ t) =>
-      /** @type {Element} */ (
-        document.getElementById(/** @type {string} */ (t.linkedPanel))
-      ).getBoundingClientRect();
+    const rect = (t: MozTabbrowserTab) =>
+      (document.getElementById(t.linkedPanel as string) as Element).getBoundingClientRect();
     Assert.greater(rect(right2).x, rect(home).x, "with layout = manual, right of the pane");
     Assert.equal(rect(right2).y, rect(home).y, "and beside it, not below");
     Assert.ok(WorkspaceStore.isTemporaryContainer(right2.userContextId), "temporary too");
@@ -704,7 +691,7 @@ add_task(async function prefix_t_past_the_pane_max_is_refused_as_ctrl_b_enter_is
     await focusContent(home.linkedBrowser);
     prefix("KEY_Enter");
     await waitUntil(() => notice() !== null, "ctrl+b enter is refused with a notice");
-    const reason = /** @type {string} */ (notice()).replace(/^.*?: /, "");
+    const reason = (notice() as string).replace(/^.*?: /, "");
     Assert.equal(reason, "at most 1 pane", `ctrl+b enter's reason: ${notice()}`);
     document.getElementById(NOTICE_ID)?.hidePopover?.();
     prefix("t");
@@ -753,9 +740,8 @@ async function toPrivateRow() {
 /**
  * The refusal of a move into the private workspace, before the y/N: the URL of a throwaway
  * session never reaches the private window, and no tab is left in its container.
- * @param {MozTabbrowserTab} tab
  */
-async function refusedIntoPrivate(tab) {
+async function refusedIntoPrivate(tab: MozTabbrowserTab) {
   await waitUntil(
     () => shownNoticeText().includes("stays in its workspace"),
     "the move is refused",
@@ -806,19 +792,17 @@ add_task(async function a_temporary_tab_cannot_move_into_the_private_workspace()
 
 // Delivery 2 (decision 16): numbered text markers in the tab line, the side panel, the status
 // bar and the workspace picker, in a theme colour of their own.
-const segment = (/** @type {string} */ id) =>
-  /** @type {HTMLElement | null} */ (
-    document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`) ?? null
-  );
-/** The tab line's entry of `tab`, by its number in the workspace. @param {MozTabbrowserTab} tab */
-const lineEntry = (tab) =>
+const segment = (id: string) =>
+  (document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`) ??
+    null) as HTMLElement | null;
+/** The tab line's entry of `tab`, by its number in the workspace. */
+const lineEntry = (tab: MozTabbrowserTab) =>
   document
     .getElementById("vimma-tabline")
     ?.querySelector(`.vimma-tabline-tab[data-number="${gBrowser.visibleTabs.indexOf(tab) + 1}"]`);
-/** @param {MozTabbrowserTab} tab */
-const lineMarker = (tab) => lineEntry(tab)?.querySelector(".vimma-tabline-temporary")?.textContent;
-/** @param {MozTabbrowserTab} tab */
-const panelMarker = (tab) =>
+const lineMarker = (tab: MozTabbrowserTab) =>
+  lineEntry(tab)?.querySelector(".vimma-tabline-temporary")?.textContent;
+const panelMarker = (tab: MozTabbrowserTab) =>
   document
     .getElementById(PANEL_ID)
     ?.querySelector(`.vimma-panel-row:nth-child(${gBrowser.visibleTabs.indexOf(tab) + 1})`)
@@ -839,7 +823,7 @@ add_task(async function markers_number_temporary_tabs_in_the_bar_line_panel_and_
       () => segment("temporary")?.textContent?.startsWith("◇ tmp2"),
       "the bar: ◇ tmp2",
     );
-    const seg = /** @type {HTMLElement} */ (segment("temporary"));
+    const seg = segment("temporary") as HTMLElement;
     Assert.equal(seg.style.color, "var(--vimma-text-bright-green)", "in its own colour");
     Assert.equal(
       seg.querySelector(".vimma-sb-sr")?.textContent,
@@ -914,13 +898,13 @@ add_task(async function tmp_refuses_javascript_and_data_urls() {
 });
 
 add_task(async function tmp_is_refused_in_the_agent_workspace() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   ww().switchTo({ id: agent.id });
   try {
     const count = gBrowser.tabs.length;
     // Earlier tasks' containers may still be going away: only a new one counts.
     const ids = () =>
-      CIS.getPublicIdentities().map((/** @type {{userContextId: number}} */ i) => i.userContextId);
+      CIS.getPublicIdentities().map((i: { userContextId: number }) => i.userContextId);
     const known = new Set(ids());
     Assert.equal(
       openTemporaryTab(window),
@@ -1002,7 +986,7 @@ add_task(async function ctl_state_marks_temporary_tabs() {
   const home = await workspaceTab(`${SITE}?ws`);
   const tab = await tmp(`${SITE}?tmp`, `${SITE}?tmp`);
   const state = VimmaControl._commands.state();
-  const listed = /** @type {{ url: string, temporary?: boolean }[]} */ (state.tabs);
+  const listed = state.tabs as { url: string; temporary?: boolean }[];
   const temp = listed.find((t) => t.url === `${SITE}?tmp`);
   const ws = listed.find((t) => t.url === `${SITE}?ws`);
   Assert.strictEqual(temp?.temporary, true, "the temporary tab is listed temporary: true");
@@ -1014,7 +998,7 @@ add_task(async function ctl_state_marks_temporary_tabs() {
 add_task(async function agent_tabs_list_no_temporary_tab() {
   const home = await workspaceTab();
   const tab = await tmp(SITE, SITE);
-  const listed = agentTabs(agentWorkspace(1), 1).map((/** @type {{ tab: unknown }} */ r) => r.tab);
+  const listed = agentTabs(agentWorkspace(1), 1).map((r: { tab: unknown }) => r.tab);
   Assert.ok(!listed.includes(tab), "agents never see a temporary tab");
   BrowserTestUtils.removeTab(tab);
   BrowserTestUtils.removeTab(home);
@@ -1027,15 +1011,15 @@ function freshPath() {
   return path;
 }
 
-/** Writes a definitions file recording `temporary`. @param {object[]} temporary */
-async function fileRecording(temporary) {
+/** Writes a definitions file recording `temporary`. */
+async function fileRecording(temporary: object[]) {
   const path = freshPath();
   await IOUtils.writeJSON(path, { schema: 1, lastActive: null, workspaces: [], temporary });
   return path;
 }
 
-/** A cookie in container `userContextId`. @param {number} userContextId */
-function setCookie(userContextId) {
+/** A cookie in container `userContextId`. */
+function setCookie(userContextId: number) {
   Services.cookies.add(
     "example.com",
     "/",

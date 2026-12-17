@@ -8,7 +8,7 @@
 // a restore bracket, and a tab moved to another window. Tab search and the side panel read the
 // model; the status bar and `gt` read the tabs, so a model out of step shows as the first two
 // listing fewer tabs than the window has. A window reopened after the last one closed is in
-// browser_vimma_workspace_desync_last_window.js; the shared helpers are in
+// browser_vimma_workspace_desync_last_window.ts; the shared helpers are in
 // head_vimma_workspace_desync.js.
 
 "use strict";
@@ -62,11 +62,10 @@ add_task(async function a_restore_that_throws_partway_does_not_stop_the_model() 
 /**
  * A restore that throws partway, then tabs opened; the calling task sets the bound. With
  * `expectedBound`, the stuck-restore timer must be set at that bound.
- * @param {{ expectedBound?: number }} [options]
  */
-async function throwingRestore({ expectedBound } = {}) {
+async function throwingRestore({ expectedBound }: { expectedBound?: number } = {}) {
   const win = await openWindow();
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+  const ww = WindowWorkspaces.get(win) as LiveWorkspaces;
   const gone = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, `${PAGE}?undo`);
   await TabStateFlusher.flush(gone.linkedBrowser);
   BrowserTestUtils.removeTab(gone);
@@ -84,15 +83,12 @@ async function throwingRestore({ expectedBound } = {}) {
   // once: waiting it out would only test the window's setTimeout, and at the real 5 s bound it was
   // a third of this file's time (issue #1509).
   const realSetTimeout = win.setTimeout;
-  /** @type {number[]} */
-  const delays = [];
+  const delays: number[] = [];
   if (expectedBound !== undefined) {
-    win.setTimeout = /** @type {typeof win.setTimeout} */ (
-      (/** @type {TimerHandler} */ fn, ms = 0, /** @type {unknown[]} */ ...args) => {
-        delays.push(ms);
-        return realSetTimeout.call(win, fn, ms === expectedBound ? 0 : ms, ...args);
-      }
-    );
+    win.setTimeout = ((fn: TimerHandler, ms = 0, ...args: unknown[]) => {
+      delays.push(ms);
+      return realSetTimeout.call(win, fn, ms === expectedBound ? 0 : ms, ...args);
+    }) as typeof win.setTimeout;
   }
   try {
     Assert.throws(() => SessionStore.undoCloseTab(win, 0), /injected/, "the restore threw");
@@ -117,7 +113,7 @@ async function throwingRestore({ expectedBound } = {}) {
   Assert.equal(health.pending, false, "the window is no longer waiting for the restore");
   Assert.ok(health.recovered, "the stuck restore is on record");
   if (expectedBound !== undefined) {
-    const recovered = /** @type {{ reason: string, afterMs: number }} */ (health.recovered);
+    const recovered = health.recovered as { reason: string; afterMs: number };
     Assert.equal(recovered.reason, "no SSWindowStateReady", "the bound's timer ended it");
     Assert.less(recovered.afterMs, expectedBound, "without the bound's wall-clock wait");
   }
@@ -126,7 +122,7 @@ async function throwingRestore({ expectedBound } = {}) {
 
 add_task(async function lazy_tabs_selected_after_a_restore_stay_in_step() {
   const win = await openWindow();
-  const entry = (/** @type {string} */ q) => ({
+  const entry = (q: string) => ({
     entries: [
       { url: `${PAGE}?${q}`, triggeringPrincipal_base64: E10SUtils.SERIALIZED_SYSTEMPRINCIPAL },
     ],

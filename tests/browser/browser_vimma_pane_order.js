@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/pane-order.md, "Tab order follows the screen" (behaviours 1 to 15; 13, the
-// session restore, is in browser_vimma_workspace_restore_splits.js). A split's tabs sit in the
+// session restore, is in browser_vimma_workspace_restore_splits.ts). A split's tabs sit in the
 // tab strip in the panes' reading order, the order of core's leaves(), so the tab keys, the tab
 // line and the side panel walk a split the way the screen shows it.
 

@@ -42,22 +42,20 @@ function privateWindows() {
   );
 }
 
-/** ctrl+b, then shift+p, in `win`. @param {Window} win */
-function togglePrivate(win) {
+/** ctrl+b, then shift+p, in `win`. */
+function togglePrivate(win: Window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey("P", { shiftKey: true }, win);
 }
 
-/** @param {Window} win */
-const frameOf = (win) => ({
+const frameOf = (win: Window) => ({
   x: win.screenX,
   y: win.screenY,
   width: win.outerWidth,
   height: win.outerHeight,
 });
 
-/** @param {BrowserWindow} win */
-const hidden = (win) => NativeSwap._windowForTests(win).hidden;
+const hidden = (win: BrowserWindow) => NativeSwap._windowForTests(win).hidden;
 
 /** Two turns of the event loop: past the swap's frame check, a turn after its show. */
 async function settled() {
@@ -66,8 +64,7 @@ async function settled() {
   }
 }
 
-/** @param {Window} win @param {{ x: number, y: number, width: number, height: number }} f */
-async function place(win, f) {
+async function place(win: Window, f: { x: number; y: number; width: number; height: number }) {
   win.moveTo(f.x, f.y);
   win.resizeTo(f.width, f.height);
   await waitUntil(
@@ -77,17 +74,15 @@ async function place(win, f) {
 }
 
 /** When each window was shown, by the clock content uses too. */
-/** @type {Map<Window, number>} */
-const shownAt = new Map();
+const shownAt: Map<Window, number> = new Map();
 /**
  * Each visibility write. Ordered out, a window on macOS is fully occluded, so its browsing
  * context goes inactive (AppWindow::OcclusionStateChanged) and its pages stop painting; headless
  * has no occlusion, so each hidden window is deactivated here as macOS does. Only the swap's
  * forceAppWindowActive then lets its pages paint before it is shown.
- * @type {{ win: BrowserWindow, visible: boolean }[]}
  */
-const log = [];
-log.push = function (/** @type {{ win: BrowserWindow, visible: boolean }} */ e) {
+const log: { win: BrowserWindow; visible: boolean }[] = [];
+log.push = function (e: { win: BrowserWindow; visible: boolean }) {
   if (e.visible) shownAt.set(e.win, Date.now());
   else e.win.browsingContext.isActive = false;
   return Array.prototype.push.call(this, e);
@@ -118,10 +113,8 @@ registerCleanupFunction(async () => {
 /**
  * From the next resize on, `browser`'s page paints only `ms` later, and records when it first
  * painted at a new size, as `data-painted` on its root.
- * @param {MozBrowser} browser
- * @param {number} [ms]
  */
-function slowNextPaint(browser, ms = SLOW_PAINT_MS) {
+function slowNextPaint(browser: MozBrowser, ms: number = SLOW_PAINT_MS) {
   return SpecialPowers.spawn(browser, [ms], (ms) => {
     const root = content.document.documentElement;
     const width = content.innerWidth;
@@ -143,8 +136,8 @@ function slowNextPaint(browser, ms = SLOW_PAINT_MS) {
   });
 }
 
-/** When `browser`'s page first painted at its new size. @param {MozBrowser} browser */
-function paintedAt(browser) {
+/** When `browser`'s page first painted at its new size. */
+function paintedAt(browser: MozBrowser) {
   return SpecialPowers.spawn(browser, [], async () => {
     const root = content.document.documentElement;
     await ContentTaskUtils.waitForCondition(() => root.dataset.painted, "painted", 25, 400);
@@ -207,17 +200,14 @@ add_task(async function a_window_shown_at_a_new_size_waits_for_its_page_to_paint
  * become active only in that event (Tabbrowser's on_visibilitychange); a refresh of the window
  * can run first, as on the macOS runner (#1625, #1626). This makes that order certain. Every
  * visibilitychange until then waits too: the window's document gets more than one.
- * @param {BrowserWindow} win
- * @returns {() => void} puts Tabbrowser's own handler back, if no visibilitychange did
+ * @returns puts Tabbrowser's own handler back, if no visibilitychange did
  */
-function pagesWakeAfterARefresh(win) {
+function pagesWakeAfterARefresh(win: BrowserWindow): () => void {
   // Tabbrowser's handleEvent calls `this["on_" + type]`: an own property shadows its method.
-  const g = /** @type {{ on_visibilitychange?: (e: Event) => void }} */ (
-    /** @type {unknown} */ (win.gBrowser)
-  );
-  const wake = /** @type {(e: Event) => void} */ (g.on_visibilitychange);
+  const g = win.gBrowser as unknown as { on_visibilitychange?: (e: Event) => void };
+  const wake = g.on_visibilitychange as (e: Event) => void;
   let waiting = false;
-  g.on_visibilitychange = (/** @type {Event} */ e) => {
+  g.on_visibilitychange = (e: Event) => {
     if (waiting) return;
     waiting = true;
     win.requestAnimationFrame(() =>
@@ -269,14 +259,13 @@ add_task(async function a_window_whose_page_wakes_late_waits_for_its_paint_at_th
  * painted, as a loaded runner can be: before the question goes out (`first`), or after it
  * (`then`). Either way the page's process meanwhile handles what the parent sent before that
  * busy spell, and paints.
- * @param {"first" | "then"} when
- * @returns {() => void} puts VimmaActors' own method back, if no swap asked
+ * @returns puts VimmaActors' own method back, if no swap asked
  */
-function busyWhileAsking(when) {
+function busyWhileAsking(when: "first" | "then"): () => void {
   const { VimmaActors } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs",
   );
-  const actors = /** @type {{ painted: (browser: MozBrowser) => Promise<void> }} */ (VimmaActors);
+  const actors = VimmaActors as { painted: (browser: MozBrowser) => Promise<void> };
   const own = actors.painted;
   const busy = () => {
     const t = Date.now();
@@ -367,8 +356,7 @@ add_task(async function a_page_that_does_not_paint_does_not_hold_the_swap() {
   // The page's process is busy for 3 s, so its actor cannot answer at all: the swap shows the
   // window anyway once its own timeout (100 ms here) has passed.
   const { tab, priv } = await enterThenShrink(100);
-  /** @type {Promise<unknown> | null} */
-  let busy = null;
+  let busy: Promise<unknown> | null = null;
   try {
     await SimpleTest.promiseFocus(priv);
     busy = SpecialPowers.spawn(tab.linkedBrowser, [], () => {
@@ -470,21 +458,19 @@ add_task(async function a_page_whose_window_goes_away_during_the_wait_answers_at
       frame.src = url;
       doc.body.append(frame);
       await loaded;
-      const win = /** @type {Window} */ (frame.contentWindow);
+      const win = frame.contentWindow as Window;
       // Painted and settled, so that no paint of the load ends the wait before its check.
       for (let i = 0; i < 3; i++) await new Promise((r) => win.requestAnimationFrame(r));
       await ContentTaskUtils.waitForCondition(
         () => !content.windowUtils.isMozAfterPaintPending,
         "the page's paints are on screen",
       );
-      const actor = /** @type {VimmaChildActor} */ (
-        /** @type {WindowGlobalChild} */ (win.windowGlobalChild).getActor("Vimma")
-      );
-      /** @type {string[]} */
-      const errors = [];
+      const actor = (win.windowGlobalChild as WindowGlobalChild).getActor(
+        "Vimma",
+      ) as VimmaChildActor;
+      const errors: string[] = [];
       const listener = {
-        /** @param {nsIConsoleMessage} m */
-        observe(m) {
+        observe(m: nsIConsoleMessage) {
           if (/lastTransactionId|isMozAfterPaintPending|VimmaChild/.test(m.message)) {
             errors.push(m.message);
           }
@@ -493,14 +479,15 @@ add_task(async function a_page_whose_window_goes_away_during_the_wait_answers_at
       Services.console.registerListener(listener);
       try {
         const asked = Date.now();
-        const answer = actor.receiveMessage(
-          /** @type {VimmaChildMessage} */ ({ name: "Vimma:Painted", data: undefined }),
-        );
+        const answer = actor.receiveMessage({
+          name: "Vimma:Painted",
+          data: undefined,
+        } as VimmaChildMessage);
         // Registered after the actor's own frame callback, so it runs right after it in the same
         // refresh, before the check that callback queues. Removing the frame destroys its
         // docshell only later (nsFrameLoader::StartDestroy), so the test destroys it here, as a
         // closing tab's does when its teardown comes between the callback and the check.
-        const shell = /** @type {nsIDocShell} */ (win.docShell);
+        const shell = win.docShell as nsIDocShell;
         win.requestAnimationFrame(() => {
           shell.QueryInterface(Ci.nsIBaseWindow).destroy();
           frame.remove();

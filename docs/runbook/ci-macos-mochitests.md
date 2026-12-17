@@ -88,9 +88,9 @@ runner and not the file: `requestLongerTimeout` would raise the limit on Linux a
 the same files have the headroom (their Linux medians in the table), and a new file would meet the same runner without one. Mozilla's
 harness does the same for its slower builds (90 s for debug and ASan, 120 s for TSan). The Linux
 job keeps 45 s, so a file that grows towards the limit still fails there first, and gets split.
-The one file that ran past 45 s, `browser_vimma_workspace_desync.js`, was split instead
+The one file that ran past 45 s, `browser_vimma_workspace_desync.ts`, was split instead
 ([#1566](https://github.com/vimma-browser/vimma/issues/1566)): its three cases that close the
-last window took half its time, and they are now `browser_vimma_workspace_desync_last_window.js`.
+last window took half its time, and they are now `browser_vimma_workspace_desync_last_window.ts`.
 The harness reads the pref (`testing.browserTestHarness.timeout`) directly; mach's `--timeout`
 would set it too, but also cuts the no-output limit of the whole run to that value plus 30 s,
 which a file with `requestLongerTimeout(6)` can need. Re-measure from the `TEST_START` and
@@ -148,7 +148,7 @@ what a test waits for:
 - A Hyprland request timed out when the main thread was held past its 500 ms (a window opening)
   with the reply already queued behind the timer. The 500 ms now count in steps of at most
   50 ms, so time the main thread was held does not use them up (`HyprIpc.sys.mts`;
-  `browser_vimma_private_swap.js`, `a_reply_held_up_by_a_busy_main_thread_still_counts`).
+  `browser_vimma_private_swap.ts`, `a_reply_held_up_by_a_busy_main_thread_still_counts`).
 - The toolbar's overflow menu was compared after a fixed 300 ms while CustomizableUI was still
   moving buttons, one layout flush per button. The test now waits for
   `overflowable.isHandlingOverflow()` to end, as Firefox's own tests do.

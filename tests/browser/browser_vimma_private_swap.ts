@@ -38,10 +38,8 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
 
 /**
  * A Unix-socket server at `file` (netwerk/test/unit/test_unix_domain.js does the same).
- * @param {nsIFile} file
- * @returns {nsIServerSocket}
  */
-function unixServer(file) {
+function unixServer(file: nsIFile): nsIServerSocket {
   const server = Cc["@mozilla.org/network/server-socket;1"].createInstance(Ci.nsIServerSocket);
   server.initWithFilename(file, 0o600, -1);
   return server;
@@ -69,17 +67,14 @@ function privateWindows() {
 
 /**
  * ctrl+b, then `key` with `mods`, in `win`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
- * @param {Window} [win]
  */
-function prefix(key, mods = {}, win = window) {
+function prefix(key: string, mods: KeyEventOptions = {}, win: Window = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, mods, win);
 }
 
-/** @param {string} s  UTF-8 bytes as a binary string, for nsIOutputStream.write */
-function utf8(s) {
+/** @param s UTF-8 bytes as a binary string, for nsIOutputStream.write */
+function utf8(s: string) {
   let out = "";
   for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b);
   return out;
@@ -87,7 +82,7 @@ function utf8(s) {
 
 /** A short temp dir: a Unix socket path must stay under 107 bytes. */
 function shortDir() {
-  const dir = /** @type {nsIFile} */ (Services.dirsvc.get("TmpD", Ci.nsIFile));
+  const dir = Services.dirsvc.get("TmpD", Ci.nsIFile) as nsIFile;
   dir.append(`vh${Math.random().toString(36).slice(2, 8)}`);
   dir.create(Ci.nsIFile.DIRECTORY_TYPE, 0o700);
   return dir;
@@ -96,11 +91,20 @@ function shortDir() {
 /**
  * A window as the fake has it: j/clients' fields (as core/hyprswap.mjs reads them) and the
  * window itself. `grouped` lists the addresses of its group, as Hyprland does.
- * @typedef {{ address: string, win: WeakRef<BrowserWindow>, pid: number,
- *   workspace: { id: number, name: string }, floating: boolean, fullscreen: number,
- *   fullscreenClient: number, grouped: string[], pinned: boolean, at: number[], size: number[] }}
- *   FakeClient
  */
+type FakeClient = {
+  address: string;
+  win: WeakRef<BrowserWindow>;
+  pid: number;
+  workspace: { id: number; name: string };
+  floating: boolean;
+  fullscreen: number;
+  fullscreenClient: number;
+  grouped: string[];
+  pinned: boolean;
+  at: number[];
+  size: number[];
+};
 
 /**
  * The fake Hyprland. Discovers every browser window, gives it an address, and answers
@@ -108,11 +112,43 @@ function shortDir() {
  * window's title changes, `movewindowv2` on moves and `closewindow` when one closes.
  */
 class FakeHypr {
+  declare mode: "lua" | "silent" | "errors" | "hangup" | "open-on-nonce" | "nameless";
+  declare delayMoves: number;
+  declare delayNames: number;
+  declare dropNames: number;
+  declare listAfter: number;
+  declare holdNames: number;
+  declare slowClients: number;
+  declare listenFirst: boolean;
+  declare held: { a: string; line: string }[];
+  declare lateReply: number;
+  declare clientsAt: number[];
+  declare titledAt: Map<string, number>;
+  declare reqAccepts: number;
+  declare evAccepts: number;
+  declare active: { id: number; name: string };
+  declare dir: nsIFile;
+  declare received: string[];
+  declare batches: { text: string; before: string }[];
+  declare lastClients: string;
+  declare clients: Map<string, FakeClient>;
+  declare addr: WeakMap<Window, string>;
+  declare titles: Map<string, string>;
+  declare focused: string | undefined;
+  declare focusing: boolean;
+  declare next: number;
+  declare failing: Set<string>;
+  declare onBatch: ((text: string) => void) | null;
+  declare onClients: (() => void) | null;
+  declare events: { t: nsISocketTransport; out: nsIOutputStream }[];
+  declare conns: { t: nsISocketTransport; input?: nsIAsyncInputStream; out?: nsIOutputStream }[];
+  declare sockets: { request: string; events: string };
+  declare reqServer: nsIServerSocket;
+  declare evServer: nsIServerSocket;
+  declare timer: ReturnType<typeof setInterval>;
+
   /**
-   * @param {{ mode?: "lua" | "silent" | "errors" | "hangup" | "open-on-nonce" | "nameless",
-   *   delayMoves?: number, delayNames?: number, dropNames?: number, listAfter?: number,
-   *   holdNames?: number, slowClients?: number, listenFirst?: boolean }}
-   *   [options]  hangup: closes every request unanswered; open-on-nonce: a window is announced
+   * @param options hangup: closes every request unanswered; open-on-nonce: a window is announced
    *   only by openwindow, with its nonce title, and j/clients never shows that title (unless
    *   listAfter); nameless: a nonce title never reaches Hyprland (its events and j/clients show
    *   "Vimma" instead); delayMoves: movewindowv2 comes this many ms late; delayNames:
@@ -135,6 +171,15 @@ class FakeHypr {
     holdNames = 0,
     slowClients = 0,
     listenFirst = false,
+  }: {
+    mode?: "lua" | "silent" | "errors" | "hangup" | "open-on-nonce" | "nameless";
+    delayMoves?: number;
+    delayNames?: number;
+    dropNames?: number;
+    listAfter?: number;
+    holdNames?: number;
+    slowClients?: number;
+    listenFirst?: boolean;
   } = {}) {
     this.mode = mode;
     this.delayMoves = delayMoves;
@@ -144,47 +189,44 @@ class FakeHypr {
     this.holdNames = holdNames;
     this.slowClients = slowClients;
     this.listenFirst = listenFirst;
-    /** holdNames' lines not sent yet. @type {{ a: string, line: string }[]} */
+    /** holdNames' lines not sent yet. */
     this.held = [];
     /** How late the reply being written comes, in ms. */
     this.lateReply = 0;
-    /** When each j/clients request came. @type {number[]} */
+    /** When each j/clients request came. */
     this.clientsAt = [];
-    /** When each window's title last changed. @type {Map<string, number>} */
+    /** When each window's title last changed. */
     this.titledAt = new Map();
     this.reqAccepts = 0;
     this.evAccepts = 0;
     /** What j/activeworkspace answers. */
     this.active = { id: 7, name: "7" };
     this.dir = shortDir();
-    /** Every request, as received. @type {string[]} */
+    /** Every request, as received. */
     this.received = [];
     /** Batches with the clients reply that preceded each. */
-    this.batches = /** @type {{ text: string, before: string }[]} */ ([]);
+    this.batches = [] as { text: string; before: string }[];
     this.lastClients = "[]";
-    /** @type {Map<string, FakeClient>} */
     this.clients = new Map();
-    /** @type {WeakMap<Window, string>} */
     this.addr = new WeakMap();
-    /** Each window's title, as Hyprland has it. @type {Map<string, string>} */
+    /** Each window's title, as Hyprland has it. */
     this.titles = new Map();
-    /** The window Hyprland focused last. @type {string | undefined} */
+    /** The window Hyprland focused last. */
     this.focused = undefined;
     /** True while the fake itself focuses a window. */
     this.focusing = false;
     this.next = 0x5a0001;
-    /** Verbs that fail, to test the fallback. @type {Set<string>} */
+    /** Verbs that fail, to test the fallback. */
     this.failing = new Set();
-    /** Called with each batch before it is applied. @type {((text: string) => void) | null} */
+    /** Called with each batch before it is applied. */
     this.onBatch = null;
-    /** Called on each j/clients request before it is answered. @type {(() => void) | null} */
+    /** Called on each j/clients request before it is answered. */
     this.onClients = null;
-    /** The event socket's listeners. @type {{ t: nsISocketTransport, out: nsIOutputStream }[]} */
+    /** The event socket's listeners. */
     this.events = [];
     /**
      * Each request's connection, streams included: a socket transport closes once nothing holds
      * its streams, so a collection would end a request the fake has not answered yet (#695).
-     * @type {{ t: nsISocketTransport, input?: nsIAsyncInputStream, out?: nsIOutputStream }[]}
      */
     this.conns = [];
     const req = this.dir.clone();
@@ -209,8 +251,7 @@ class FakeHypr {
     this.poll();
   }
 
-  /** @param {nsISocketTransport} t */
-  accept(t) {
+  accept(t: nsISocketTransport) {
     this.reqAccepts++;
     if (this.mode === "hangup") {
       this.conns.push({ t });
@@ -218,8 +259,9 @@ class FakeHypr {
       return;
     }
     const flags = Ci.nsITransport.OPEN_UNBUFFERED;
-    /** @type {nsIAsyncInputStream} */
-    const input = t.openInputStream(flags, 0, 0).QueryInterface(Ci.nsIAsyncInputStream);
+    const input: nsIAsyncInputStream = t
+      .openInputStream(flags, 0, 0)
+      .QueryInterface(Ci.nsIAsyncInputStream);
     const out = t.openOutputStream(flags, 0, 0);
     this.conns.push({ t, input, out });
     input.asyncWait(
@@ -270,8 +312,7 @@ class FakeHypr {
     );
   }
 
-  /** @param {string} line */
-  emit(line) {
+  emit(line: string) {
     const bytes = utf8(`${line}\n`);
     for (const e of this.events) {
       try {
@@ -284,9 +325,8 @@ class FakeHypr {
 
   /**
    * A movewindowv2, late with `delayMoves` as Hyprland's can be after its reply.
-   * @param {string} line
    */
-  emitMove(line) {
+  emitMove(line: string) {
     if (this.delayMoves) setTimeout(() => this.emit(line), this.delayMoves);
     else this.emit(line);
   }
@@ -299,9 +339,8 @@ class FakeHypr {
 
   /**
    * `win`'s client; undefined for a window the fake has not seen, or one that closed.
-   * @param {Window} win
    */
-  rec(win) {
+  rec(win: Window) {
     const a = this.addr.get(win);
     return a === undefined ? undefined : this.clients.get(a);
   }
@@ -309,10 +348,9 @@ class FakeHypr {
   /**
    * The client of an open browser window, which poll() has given one; a read of a missing one
    * throws, as before.
-   * @param {Window} win
    */
-  client(win) {
-    return /** @type {FakeClient} */ (this.rec(win));
+  client(win: Window) {
+    return this.rec(win) as FakeClient;
   }
 
   poll() {
@@ -372,16 +410,15 @@ class FakeHypr {
     }
   }
 
-  /** j/clients' title for `a`. @param {string} a */
-  clientTitle(a) {
+  /** j/clients' title for `a`. */
+  clientTitle(a: string) {
     const title = this.titles.get(a) ?? "";
     if (this.mode !== "open-on-nonce") return title;
     const listed = this.listAfter && Date.now() - (this.titledAt.get(a) ?? 0) >= this.listAfter;
     return listed ? title : "Vimma";
   }
 
-  /** @param {string} text */
-  handle(text) {
+  handle(text: string) {
     if (this.mode === "errors") return "error: nope";
     if (text === "j/version") return JSON.stringify({ version: "0.56.2", tag: "v0.56.2" });
     if (text === "j/activeworkspace") return JSON.stringify(this.active);
@@ -429,21 +466,18 @@ class FakeHypr {
     return this.apply(text);
   }
 
-  /** @param {string} ws */
-  ws(ws) {
+  ws(ws: string) {
     if (ws === `"${PARK}"`) return { id: -98, name: PARK };
     const named = /^"name:(.+)"$/.exec(ws);
     if (named) return { id: -1337, name: named[1] };
     return { id: Number(ws), name: ws };
   }
 
-  /** @param {string} cmd */
-  apply(cmd) {
+  apply(cmd: string) {
     const W = String.raw`window = "address:(0x[0-9a-f]+)"`;
     let m;
-    const get = (/** @type {string} */ a) => this.clients.get(a);
-    const fail = (/** @type {string} */ verb) =>
-      this.failing.has(verb) ? `error: ${verb} refused` : null;
+    const get = (a: string) => this.clients.get(a);
+    const fail = (verb: string) => (this.failing.has(verb) ? `error: ${verb} refused` : null);
     if (cmd === "dispatch hl.dsp.no_op()") return "ok";
     if (
       (m = new RegExp(
@@ -518,11 +552,8 @@ class FakeHypr {
 
   /**
    * The user moving a window with their own key (decision 7).
-   * @param {Window} win
-   * @param {number} id
-   * @param {string} [name]
    */
-  userMove(win, id, name = String(id)) {
+  userMove(win: Window, id: number, name: string = String(id)) {
     const c = this.client(win);
     c.workspace = { id, name };
     this.emit(`movewindowv2>>${c.address.slice(2)},${id},${name}`);
@@ -542,41 +573,37 @@ class FakeHypr {
   }
 }
 
-/** @type {FakeHypr | null} */
-let fake = null;
+let fake: FakeHypr | null = null;
 /**
  * The running fake, which a task reads after it started one; a read of a missing one throws, as
  * before.
  */
-const hypr = () => /** @type {FakeHypr} */ (fake);
+const hypr = () => fake as FakeHypr;
 
-/** @typedef {NonNullable<ConstructorParameters<typeof FakeHypr>[0]>} FakeOptions */
-/** @typedef {Parameters<typeof PrivateSwap._resetForTests>[1]} ResetOptions */
-/** Sockets that are not a fake's, or null for no Hyprland in the environment. @typedef {{ request: string, events: string } | null} OtherSockets */
+type FakeOptions = NonNullable<ConstructorParameters<typeof FakeHypr>[0]>;
+type ResetOptions = Parameters<typeof PrivateSwap._resetForTests>[1];
+/** Sockets that are not a fake's, or null for no Hyprland in the environment. */
+type OtherSockets = { request: string; events: string } | null;
 
 /**
  * A fresh fake (or `sockets` for the no-Hyprland cases) and a fresh PrivateSwap. Resolves with
  * the fake; with null where `sockets` is given.
- * @overload
- * @param {FakeOptions} [options]
- * @param {undefined} [sockets]
- * @param {ResetOptions} [reset]
- * @returns {Promise<FakeHypr>}
  */
-/**
- * @overload
- * @param {FakeOptions} options
- * @param {OtherSockets} sockets
- * @param {ResetOptions} [reset]
- * @returns {Promise<null>}
- */
-/**
- * @param {FakeOptions} [options]
- * @param {OtherSockets} [sockets]
- * @param {ResetOptions} [reset]
- * @returns {Promise<FakeHypr | null>}
- */
-async function start(options = {}, sockets, reset = {}) {
+async function start(
+  options?: FakeOptions,
+  sockets?: undefined,
+  reset?: ResetOptions,
+): Promise<FakeHypr>;
+async function start(
+  options: FakeOptions,
+  sockets: OtherSockets,
+  reset?: ResetOptions,
+): Promise<null>;
+async function start(
+  options: FakeOptions = {},
+  sockets?: OtherSockets,
+  reset: ResetOptions = {},
+): Promise<FakeHypr | null> {
   await teardown();
   fake = sockets === undefined ? new FakeHypr(options) : null;
   PrivateSwap._resetForTests(fake ? fake.sockets : sockets, reset);
@@ -599,9 +626,8 @@ registerCleanupFunction(teardown);
 /**
  * Counts focus() calls on `win` made while the fake has it parked (decision 1 of the
  * mechanism: a parked window is never focused, or its special workspace would open).
- * @param {Window} win
  */
-function spyParkedFocus(win) {
+function spyParkedFocus(win: Window) {
   const real = win.focus;
   const spy = { calls: 0, restore: () => (win.focus = real) };
   win.focus = function () {
@@ -611,11 +637,9 @@ function spyParkedFocus(win) {
   return spy;
 }
 
-/** @param {Window} win */
-const parked = (win) => hypr().rec(win)?.workspace.name === PARK;
+const parked = (win: Window) => hypr().rec(win)?.workspace.name === PARK;
 
-/** @param {Window} win @param {typeof SLOT} [slot] */
-function inSlot(win, slot = SLOT) {
+function inSlot(win: Window, slot: typeof SLOT = SLOT) {
   const c = hypr().rec(win);
   return (
     c?.workspace.id === slot.workspace.id &&
@@ -656,17 +680,13 @@ add_task(async function entering_swaps_in_place_and_every_way_back_swaps_again()
   const list = parseClients(before);
   // j/clients listed both windows, the plan is a swap and it encodes: planShow throws on a
   // missing client, encodeBatch on a refusal's missing commands, and `.text` on a null batch.
-  const find = (/** @type {Window} */ w) =>
-    /** @type {HyprClient} */ (list.find((c) => c.address === hypr().addr.get(w)));
-  const plan = /** @type {HyprShowPlan} */ (planShow("lua", find(priv), find(window)));
-  const batch = /** @type {NonNullable<ReturnType<typeof encodeBatch>>} */ (
-    encodeBatch("lua", plan.commands)
-  );
+  const find = (w: Window) => list.find((c) => c.address === hypr().addr.get(w)) as HyprClient;
+  const plan = planShow("lua", find(priv), find(window)) as HyprShowPlan;
+  const batch = encodeBatch("lua", plan.commands) as NonNullable<ReturnType<typeof encodeBatch>>;
   Assert.equal(text, batch.text);
 
   // Back by each route: the toggle, ctrl+^, ctrl+b ).
-  /** @type {[string, () => void][]} */
-  const routes = [
+  const routes: [string, () => void][] = [
     ["the toggle", () => prefix("P", { shiftKey: true }, priv)],
     ["ctrl+^", () => prefix("^", { shiftKey: true, code: "Digit6" }, priv)],
     ["ctrl+b )", () => prefix(")", { shiftKey: true }, priv)],
@@ -731,7 +751,7 @@ add_task(async function closing_the_private_window_any_way_brings_normal_back() 
   for (const how of ["close()", "closeWindow", "ctrl+b shift+d"]) {
     const f = await start();
     const priv = await enter();
-    let closedAtSwap = /** @type {boolean | null} */ (null);
+    let closedAtSwap = null as boolean | null;
     f.onBatch = () => (closedAtSwap ??= priv.closed);
     if (how === "close()") priv.close();
     else if (how === "closeWindow") await BrowserTestUtils.closeWindow(priv);
@@ -761,7 +781,7 @@ add_task(async function a_closewindow_read_before_the_unload_still_brings_normal
   const f = await start();
   const priv = await enter();
   // enter() saw priv in its slot, so the fake has its address; a missing one throws below.
-  const a = /** @type {string} */ (f.addr.get(priv));
+  const a = f.addr.get(priv) as string;
   // What the fake's poll does once the window is gone, before the window itself closes.
   f.clients.delete(a);
   f.emit(`closewindow>>${a.slice(2)}`);
@@ -782,7 +802,7 @@ add_task(async function a_closewindow_read_during_the_swap_back_still_brings_nor
   const f = await start();
   const priv = await enter();
   // enter() saw priv in its slot, so the fake has its address; a missing one throws below.
-  const a = /** @type {string} */ (f.addr.get(priv));
+  const a = f.addr.get(priv) as string;
   await wait(500); // past the swap's own late activations (SETTLE_MS)
   f.onClients = () => {
     f.onClients = null;
@@ -815,7 +835,7 @@ add_task(async function a_link_from_another_app_brings_the_parked_window_back() 
   await waitUntil(() => parked(priv) && inSlot(window), "normal swapped back in place");
   Assert.equal(PrivateSwap._pair?.parked, "private", "private waits, one key away");
   await PrivateSwap._settled();
-  gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   Assert.ok(f.received.length > 0);
 });
 
@@ -859,18 +879,16 @@ add_task(async function without_hyprland_everything_is_as_before() {
   notSocket.create(Ci.nsIFile.NORMAL_FILE_TYPE, 0o600);
   const missing = file.clone();
   missing.append("nothing");
-  /** @type {[string, OtherSockets | "silent" | "errors"][]} */
-  const cases = [
+  const cases: [string, OtherSockets | "silent" | "errors"][] = [
     ["no socket", { request: missing.path, events: missing.path }],
     ["a refused connection", { request: notSocket.path, events: notSocket.path }],
     ["a silent server", "silent"],
     ["errors to both probes", "errors"],
     ["no Hyprland in the environment", null],
   ];
-  /** @type {string[]} */
-  const lines = [];
+  const lines: string[] = [];
   const listener = {
-    observe: (/** @type {nsIConsoleMessage} */ m) => lines.push(m.message ?? String(m)),
+    observe: (m: nsIConsoleMessage) => lines.push(m.message ?? String(m)),
   };
   Services.console.registerListener(listener);
   for (const [name, how] of cases) {
@@ -903,13 +921,12 @@ add_task(async function without_hyprland_everything_is_as_before() {
 });
 
 add_task(async function nothing_private_or_titled_is_ever_sent_logged_or_kept() {
-  /** @type {string[]} */
-  const lines = [];
+  const lines: string[] = [];
   const listener = {
-    observe: (/** @type {nsIConsoleMessage} */ m) => lines.push(m.message ?? String(m)),
+    observe: (m: nsIConsoleMessage) => lines.push(m.message ?? String(m)),
   };
   Services.console.registerListener(listener);
-  const profile = /** @type {nsIFile} */ (Services.dirsvc.get("ProfD", Ci.nsIFile));
+  const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
   const filesBefore = new Set([...profile.directoryEntries].map((f) => f.leafName));
   const f = await start();
   const priv = await enter();
@@ -971,7 +988,7 @@ add_task(async function placement_window_sends_nothing() {
 // Going back to the normal window is always instant: whatever the user does with the private
 // window, the normal one is never left in special:vimma.
 
-const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 add_task(async function a_private_window_moved_to_a_scratchpad_still_gives_normal_back() {
   const f = await start();
@@ -1269,9 +1286,8 @@ add_task(async function a_dropped_switch_does_not_shorten_later_waits() {
  * Its title reaches the fake only once Vimma listens: socket2 does not replay, so an openwindow
  * sent before the accept is lost and the naming would fall back to j/clients, which in
  * open-on-nonce never shows the nonce (#890).
- * @param {FakeOptions} [options]
  */
-async function startNamed(options) {
+async function startNamed(options?: FakeOptions) {
   const f = await start({ mode: "open-on-nonce", listenFirst: true, ...options }, undefined, {
     configured: false,
   });
@@ -1334,11 +1350,10 @@ add_task(async function a_fresh_private_window_is_named_once_its_document_is_up(
 
 add_task(async function a_window_hyprland_never_names_is_shown_as_a_window_and_said_once() {
   // console.warn from a module goes to the console API storage, not nsIConsoleService.
-  /** @type {string[]} */
-  const lines = [];
+  const lines: string[] = [];
   const storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(Ci.nsIConsoleAPIStorage);
   // A ConsoleEvent (dom/webidl/Console.webidl): the call's arguments.
-  const onLog = (/** @type {{ arguments?: unknown[] }} */ m) =>
+  const onLog = (m: { arguments?: unknown[] }) =>
     lines.push((m.arguments ?? []).map(String).join(" "));
   storage.addLogEventListener(onLog, Services.scriptSecurityManager.getSystemPrincipal());
   const f = await start({ mode: "nameless" });

@@ -60,7 +60,7 @@ over the limit every later one also reports "exceeded the timeout threshold": co
 the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (times its
 `requestLongerTimeout`), and 68 s on the macOS job, whose runner is up to 1.5 times slower
 ("Per-file time limit" in [ci-macos-mochitests.md](ci-macos-mochitests.md)); a file near the
-limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
+limit is split, as `browser_vimma_workspace_desync.ts` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
 ### Mochitests written in TypeScript
