@@ -466,10 +466,10 @@ describe("chrome code", () => {
         expect(own, `${file} imports ${url}`).toContain(url);
       }
       // Listeners only for what each file observes, each named as a literal: the page its own
-      // scroll, history and practice field, the host module the window's focus and the tab
+      // scroll, history, selection and practice fields, the host module the window's focus and the tab
       // line's events, the one list it walks (`type`, held below to its literals).
       const events: Record<string, string[]> = {
-        "tutor.mts": ['"scroll"', '"unload"', '"popstate"', '"input"'],
+        "tutor.mts": ['"scroll"', '"unload"', '"popstate"', '"input"', '"selectionchange"'],
         "Tutor.sys.mts": ['"unload"', '"focus"', "type"],
       };
       for (const m of text.matchAll(/addEventListener\(\s*([^,]*),/g)) {
@@ -478,12 +478,21 @@ describe("chrome code", () => {
       expect(text, `${file} adds no key handler`).not.toMatch(/onkey(down|up|press)/i);
       expect(text, `${file} runs no action`).not.toMatch(/_runAction|runAction|_runChain|dispatch/);
       expect(text, `${file} notifies no topic`).not.toMatch(/notifyObservers/);
+      // Lesson 10 ticks on what the reader pastes into its field (spec behaviour 27).
+      expect(text, `${file} neither reads nor writes the clipboard`).not.toMatch(
+        /nsIClipboard|widget\/clipboard|nsITransferable|clipboardhelper|clipboardData|navigator\.clipboard|execCommand|goDoCommand|cmd_(paste|copy|cut)/i,
+      );
       if (file !== "Tutor.sys.mts") {
         expect(text, `${file} reads no pref, config or chrome window`).not.toMatch(
           /Services\.prefs|ConfigHost|topChromeWindow|ownerGlobal|docShell|embedderElement/,
         );
       }
     }
+    // The page reads its own selection in one place, lesson 9's check, which passes on only
+    // which practice word it is on.
+    const pageScript = readFileSync(join(dir, "tutor.mts"), "utf8");
+    expect(pageScript.match(/getSelection\(/g)?.length, "the selection read in one place").toBe(1);
+    expect(pageScript).toContain('observe({ kind: "selection", match, empty });');
     const host = readFileSync(join(dir, "Tutor.sys.mts"), "utf8");
     expect([...host.matchAll(/\bConfigHost\.(?!sys\b)(\w+)/g)].map((m) => m[1])).toEqual([
       "keymap",

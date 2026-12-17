@@ -203,6 +203,54 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a set of windows.",
     ],
   },
+  {
+    "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "n": 9,
+    "notes": [
+      "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "<kbd>ctrl+b f g</kbd> searches the text of every tab in the workspace at once.",
+    ],
+    "steps": [
+      {
+        "id": "find",
+        "text": "Press <kbd>/</kbd>, type <code>marmot</code> and press <kbd>enter</kbd>: the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        "id": "next",
+        "text": "Press <kbd>n</kbd> to go to the next match and <kbd>N</kbd> to come back to the one before; past the last match, they go round to the first.",
+      },
+      {
+        "id": "clear",
+        "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "n": 10,
+    "notes": [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
+    ],
+    "steps": [
+      {
+        "id": "url",
+        "text": "Press <kbd>yy</kbd> to copy this page's address. Press <kbd>f</kbd> and the label of the practice field below to put the cursor in it, paste the address there, and press <kbd>esc</kbd> to give the keys back to the page.",
+      },
+      {
+        "id": "block",
+        "text": "Press <kbd>F</kbd>: a label appears on every block of text. Type the label of the practice paragraph below, and press <kbd>y</kbd> to copy it. Paste it into the field as before.",
+      },
+      {
+        "id": "word",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+      },
+    ],
+    "tmux": [],
+  },
 ]
 `;
 
@@ -409,6 +457,54 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a set of windows.",
     ],
   },
+  {
+    "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "n": 9,
+    "notes": [
+      "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "<kbd>ctrl+b f g</kbd> searches the text of every tab in the workspace at once.",
+    ],
+    "steps": [
+      {
+        "id": "find",
+        "text": "Press <kbd>/</kbd>, type <code>marmot</code> and press <kbd>enter</kbd>: the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        "id": "next",
+        "text": "Press <kbd>n</kbd> to go to the next match and <kbd>N</kbd> to come back to the one before; past the last match, they go round to the first.",
+      },
+      {
+        "id": "clear",
+        "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "n": 10,
+    "notes": [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
+    ],
+    "steps": [
+      {
+        "id": "url",
+        "text": "Press <kbd>yy</kbd> to copy this page's address. Press <kbd>f</kbd> and the label of the practice field below to put the cursor in it, paste the address there, and press <kbd>esc</kbd> to give the keys back to the page.",
+      },
+      {
+        "id": "block",
+        "text": "Press <kbd>F</kbd>: a label appears on every block of text. Type the label of the practice paragraph below, and press <kbd>y</kbd> to copy it. Paste it into the field as before.",
+      },
+      {
+        "id": "word",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+      },
+    ],
+    "tmux": [],
+  },
 ]
 `;
 
@@ -597,6 +693,54 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       {
         "id": "delete",
         "text": "Type <code>:wsdelete</code> and the name of the workspace you made, press <kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its container, here an empty one.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "n": 9,
+    "notes": [
+      "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "<kbd>ctrl+a f g</kbd> searches the text of every tab in the workspace at once.",
+    ],
+    "steps": [
+      {
+        "id": "find",
+        "text": "Press <kbd>/</kbd>, type <code>marmot</code> and press <kbd>enter</kbd>: the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        "id": "next",
+        "text": "Press <kbd>n</kbd> to go to the next match and <kbd>N</kbd> to come back to the one before; past the last match, they go round to the first.",
+      },
+      {
+        "id": "clear",
+        "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "n": 10,
+    "notes": [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
+    ],
+    "steps": [
+      {
+        "id": "url",
+        "text": "Press <kbd>yy</kbd> to copy this page's address. Press <kbd>f</kbd> and the label of the practice field below to put the cursor in it, paste the address there, and press <kbd>esc</kbd> to give the keys back to the page.",
+      },
+      {
+        "id": "block",
+        "text": "Press <kbd>F</kbd>: a label appears on every block of text. Type the label of the practice paragraph below, and press <kbd>y</kbd> to copy it. Paste it into the field as before.",
+      },
+      {
+        "id": "word",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
       },
     ],
     "tmux": [],

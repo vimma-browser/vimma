@@ -1,7 +1,8 @@
 # Spec: tutor
 
 Status: accepted (sub-PRs 1 to 5 of 6 built: the lessons, the key fill, the checks and the
-progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`; and
+lessons 9 and 10, find and copy) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -57,7 +58,7 @@ line on the setup page (behaviour 7).
 
 1. **`:tutor`.** The command opens the page `about:vimma-tutor` in a tab of the current
    workspace, or selects that tab when it is already open, and scrolls to the lesson after the
-   highest finished one (lesson 1 when none is finished, the contents list past lesson 8;
+   highest finished one (lesson 1 when none is finished, the contents list past the last lesson;
    decision 13).
    `:tutor N` opens lesson N; a number that names no lesson is an error on the command line that
    names the range. `:tutorial` is the same command.
@@ -79,9 +80,10 @@ line on the setup page (behaviour 7).
 
 8. **One page, a section per lesson.** The page starts with a contents list in two halves
    ("On the page: Vim-style keys", "In the window: tmux-style keys") that links to every lesson
-   and shows which are done. Each lesson has a goal in one sentence, its keys, a practice area
-   and its checks. After lesson 4 one line says that the reader can now read and follow pages,
-   and that the second half is the window. After lesson 8 one line says that the rest is there
+   and shows which are done; the later lessons follow in a part of their own (decision 26).
+   Each lesson has a goal in one sentence, its keys, a practice area and its checks. After
+   lesson 4 one line says that the reader can now read and follow pages, and that the second
+   half is the window. After lesson 8 one line says that the rest is there
    when wanted and links to the guide.
 9. **An ordinary page to the dispatcher.** The page takes no keys of its own: `j` scrolls it,
    `f` labels its links and the key that closes a tab closes it, because they do so on every
@@ -195,7 +197,20 @@ the checks observe (behaviour 11).
     copy (`yy`; `F` then `y`; `v`, motions, `y`), and the side panel and bookmarks (`ctrl+b b`,
     `ctrl+b a`, `ctrl+b shift+b`). The copy lesson's check is the copied text pasted into a
     practice field, so the page never reads the clipboard. Bookmarking is described, not
-    practised, so that the tutorial leaves no bookmark behind.
+    practised, so that the tutorial leaves no bookmark behind. Lessons 9 and 10 are built as
+    follows (decision 27):
+
+    | #   | Lesson | Keys taught (action)                                                                                                                                                                                                                                                      | Done when                                                                                                         |
+    | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+    | 9   | Find   | `/` (`find_forward`), `enter`, `n` (`find_next`), `N` (`find_previous`), `esc`; names `?` (`find_backward`) and `ctrl+b f g` (`live_grep`)                                                                                                                                | The practice word was selected, the selection went to another match and came back, and then nothing was selected. |
+    | 10  | Copy   | `yy` (`yank_url`); `F` (`focus_element`) then `y` (`element_yank`); `v` (`copy_mode`), `j` and `0` (`caret_down`, `caret_line_start`), `iw` (`select_inner_word`), `y` (`yank_selection`); `f` and a label (`follow_link`) into the practice field, `esc` (`normal_mode`) | The practice field holds the page's address, the practice paragraph and the practice word, in any order.          |
+
+    Lesson 9's practice word, `marmot`, stands in three lines with a view's room between them, so
+    that `n` visibly moves the page; the word in the lesson's own text is a match too, as the
+    find takes it. Lesson 10 has a practice paragraph, a line that starts with the word `lantern`,
+    so that `0` and `iw` take it, and a field to paste into, and says in one line that the page never reads the clipboard and in another
+    that after a find `v` starts copy mode on the match, so `y` copies it.
+
 28. **Reading (lessons 12 to 14).** Your keys (`:config`, a `[keys]` example, `:source`), colours
     (`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
     agents in two lines, the guide). They have no checks.
@@ -478,6 +493,28 @@ the checks observe (behaviour 11).
     made from another tab while the page was open, must never be named; the name stays on the
     page, set as text, and `state.tutor` carries only step ids.
 
+26. **The later lessons are a third part of the contents list.** Lessons 9 and 10 are listed
+    under "Every day: find and copy", after the two halves, because they are neither the first
+    sitting's Vim half nor its tmux half, and a reader who finished the first version sees at a
+    glance what is new. Lesson 11 adds its subject to the part's title. Rejected: listing them in
+    the first half, because its numbering would break and the halves are the first version's
+    ten minutes; a page of their own, because `:tutor` already opens the lesson after the last
+    finished one, so the new lessons are found where the reader left off.
+27. **Lessons 9 and 10 check what the page itself holds.** Lesson 9 reads the page's own
+    selection, since a find selects its match on the page and `esc` takes the selection away,
+    and passes on only which occurrence of the practice word, counted from the page's top, the
+    selection is exactly on, or that it is on something else or on nothing; so `n` and `N` are
+    told from one match staying selected, and a remapped key or a find typed some other way
+    passes too. Lesson 10 ticks on what the reader pastes into its practice field: the page's
+    address, the practice paragraph and the word, each wherever the field holds it, so that the
+    page never reads the clipboard (behaviour 27). The paste key is not named, because it is the
+    system's own, which every reader knows, and naming it would make the macOS text differ from
+    Linux's (decision 15). The field is reached with `f` and its label, not `gi`, because `gi`
+    focuses the first field in the page's order, lesson 3's, and would scroll the reader away.
+    Rejected: reading the find's state from the host (the status bar's match count), because a
+    count says nothing about which match is selected and the page's selection is already its
+    own; a check on the clipboard, because the page must not read it.
+
 ## Security and privacy
 
 - **A privileged page that cannot be reached from the web.** The registration is
@@ -489,8 +526,10 @@ the checks observe (behaviour 11).
   `config.toml`. No `config.toml` write, no install, no bookmark, and the page neither reads nor writes
   the clipboard.
 - **No key listener.** The page adds no key event listener (behaviour 9), so it does not see
-  what the user types outside its own practice field, and the practice field's text is not
-  stored.
+  what the user types outside its own practice fields, and the practice fields' text is not
+  stored. Lesson 10's field holds what the reader pasted, read for its check only. Of the page's
+  own selection, lesson 9 keeps only which occurrence of its practice word it is on (decision
+  27).
 - **Two prefs.** `vimma.tutor.done` and `vimma.tutor.opened` hold lesson numbers and a boolean.
   They leave the machine only as any pref does, and are not touched in a private window.
 - **No request.** Text and images are in the build; the policy allows `chrome:` sources only.
@@ -528,6 +567,10 @@ Written first and seen to fail.
   with one pane and no practice tab, in a workspace with other tabs on each side of the
   tutorial, and never sends `ctrl+b x` with one pane; lesson 8 ends with the workspaces the
   window had before, and the page names for deletion only the workspace made in the lesson.
+- **Mochitest (`browser_vimma_tutor_find_copy.ts`):** lesson 9 by `/`, `enter`, `n`, `N` and
+  `esc` ticks its steps, and a find of another word ticks nothing; lesson 10 by `yy`, `F` and
+  `y`, and a find, `v` and `y`, each pasted into the field, ticks its steps, and part of the
+  paragraph typed by hand ticks nothing.
 - **Mochitest (`browser_vimma_start_page.js`, `browser_vimma_setup*.js`):** the start page item
   shows until the tutorial was opened and not after; the setup's welcome and last stop screens name `:tutor` and neither opens it.
 - **e2e (`tests/e2e/scenarios/tutor.json` and `tutor-omarchy.json`):** one scenario walks the
@@ -612,7 +655,8 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    with notes on how to try it, after the manual pass on macOS.
 
 After the first version, each as one finished pull request: lessons 9 and 10, lesson 11, then
-lessons 12 to 14 (decision 21).
+lessons 12 to 14 (decision 21). Lessons 9 and 10 were finished before Delivery 6 and are shown with
+the rest of the page while `vimma.feature.tutor` is on; they add no pref of their own.
 
 ## Open questions
 

@@ -71,7 +71,23 @@ section[data-lesson]:last-of-type {
   color: var(--vimma-text-accent, #2cf5d2);
 }
 
-/* lesson 3's practice field */
+/* lesson 9's practice lines, with room between them so that `n` moves the page */
+.tutor-matches {
+  border-inline-start: 2px solid var(--vimma-muted, #565f89);
+  padding-inline-start: 1rem;
+}
+
+.tutor-match + .tutor-match {
+  margin-top: 60vh;
+}
+
+/* lesson 10's paragraph and line to copy */
+.tutor-practice {
+  border-inline-start: 2px solid var(--vimma-muted, #565f89);
+  padding-inline-start: 1rem;
+}
+
+/* the practice fields: lesson 3's, and lesson 10's to paste into */
 .tutor-field input {
   font: inherit;
   color: var(--vimma-fg-bright, #c0caf5);

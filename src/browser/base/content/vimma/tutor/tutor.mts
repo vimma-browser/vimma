@@ -7,13 +7,14 @@
 // textContent, split by core's textParts; no element is made from the text.
 //
 // The page only observes (decision 9): it adds no key listener, imports no host operation and
-// runs no action. It reads its own scroll position, address fragment and practice field, the
-// keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode,
-// whether the address bar or the page has the focus, whether the key list is open and filtered,
-// the ids of its workspace's tabs and of the split it is in, and the window's workspaces by
-// name; it feeds what it sees through core's checks
-// (decision 10), and writes its progress through Tutor.sys.mjs, which writes nothing in a private
-// window (behaviour 14). The practice field's text is read for its check and never kept.
+// runs no action. It reads its own scroll position, address fragment, selection and practice
+// fields, the keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's
+// mode, whether the address bar or the page has the focus, whether the key list is open and
+// filtered, the ids of its workspace's tabs and of the split it is in, and the window's
+// workspaces by name; it feeds what it sees through core's checks (decision 10), and writes its
+// progress through Tutor.sys.mjs, which writes nothing in a private window (behaviour 14). The
+// practice fields' text is read for its checks and never kept, and the selection only for
+// whether it is on lesson 9's practice word.
 
 import type { TutorCheck, TutorLesson, TutorObservation } from "../core/tutor.mjs";
 
@@ -21,6 +22,9 @@ type PanesSeen = Extract<TutorObservation, { kind: "panes" }>;
 
 const { Tutor } = ChromeUtils.importESModule("chrome://browser/content/vimma/tutor/Tutor.sys.mjs");
 const {
+  COPY_BLOCK,
+  COPY_WORD,
+  FIND_WORD,
   HALVES,
   LESSONS,
   NO_CHECK,
@@ -107,6 +111,24 @@ const targetId = (name: string) => `${PRACTICE_TARGET.slice(1)}${name}`;
 
 /** Lesson 3's practice field, whose text is read for the check and never stored. */
 const FIELD_ID = "tutor-field";
+/** Lesson 10's practice field, where the reader pastes; read the same way. */
+const PASTE_ID = "tutor-paste";
+
+/** A labelled practice field (lessons 3 and 10). */
+const field = (id: string, label: string) =>
+  el(
+    "p",
+    { class: "tutor-field" },
+    el("label", { for: id }, label),
+    el("input", { id, type: "text", autocomplete: "off", spellcheck: "false" }),
+  );
+
+/** Lesson 9's practice lines, with room between them so that `n` visibly moves the page. */
+const MATCHES = [
+  `A ${FIND_WORD} lives high in the mountains.`,
+  `A ${FIND_WORD} whistles when it sees a hawk.`,
+  `A ${FIND_WORD} sleeps through the winter.`,
+];
 
 /**
  * Lines a lesson shows from what the window shows: lesson 7's focus key back to the tutorial
@@ -157,18 +179,25 @@ function practiceOf(lesson: TutorLesson): Node[] {
         ),
       ];
     case 3:
+      return [field(FIELD_ID, "Practice field ")];
+    case 9:
       return [
         el(
-          "p",
-          { class: "tutor-field" },
-          el("label", { for: FIELD_ID }, "Practice field "),
-          el("input", {
-            id: FIELD_ID,
-            type: "text",
-            autocomplete: "off",
-            spellcheck: "false",
-          }),
+          "div",
+          { class: "tutor-matches" },
+          ...MATCHES.map((line) => el("p", { class: "tutor-match" }, line)),
         ),
+      ];
+    // The paragraph and the word to copy, then the field to paste into.
+    case 10:
+      return [
+        el("p", { class: "tutor-practice" }, COPY_BLOCK),
+        el(
+          "p",
+          { class: "tutor-practice" },
+          `${COPY_WORD}: one word to take from this line with copy mode.`,
+        ),
+        field(PASTE_ID, "Paste here "),
       ];
     case 7:
       return [live(BACK_ID), live(STRAY_ID)];
@@ -342,10 +371,33 @@ function moved(): void {
   observe({ kind: "hash", hash: location.hash, traversal });
 }
 
-/** Lesson 3's check on the practice field's text. */
+/** Lesson 3's check on its practice field's text, and lesson 10's on what was pasted. */
 function typed(e: Event): void {
-  if ((e.target as Element | null)?.id !== FIELD_ID) return;
-  observe({ kind: "field", text: (e.target as HTMLInputElement).value });
+  const target = e.target as HTMLInputElement | null;
+  if (target?.id === FIELD_ID) observe({ kind: "field", text: target.value });
+  else if (target?.id === PASTE_ID) observe({ kind: "paste", text: target.value });
+}
+
+/**
+ * Lesson 9's checks: whether the page's selection is exactly on the practice word, and which
+ * occurrence of it from the page's top, wherever it is on the page; a find selects its match.
+ * Of the selection only that is kept.
+ */
+function selected(): void {
+  const sel = document.getSelection();
+  const text = sel?.toString() ?? "";
+  const empty = !sel || sel.isCollapsed || !text;
+  let match: number | null = null;
+  // A selection inside a text field is the field's own, not on the page's text.
+  const onPage = !!sel?.anchorNode && document.body.contains(sel.anchorNode);
+  if (sel && onPage && !empty && sel.rangeCount && text.toLowerCase() === FIND_WORD) {
+    const range = sel.getRangeAt(0);
+    const before = document.createRange();
+    before.setStart(document.body, 0);
+    before.setEnd(range.startContainer, range.startOffset);
+    match = before.toString().toLowerCase().split(FIND_WORD).length - 1;
+  }
+  observe({ kind: "selection", match, empty });
 }
 
 /** Scrolls to the lesson `:tutor` asked for, or to the contents list (behaviour 1). */
@@ -366,6 +418,7 @@ window.addEventListener("scroll", scrolled, { passive: true });
 window.addEventListener("popstate", moved);
 // On the document, so that a redraw's new field is read too.
 document.addEventListener("input", typed);
+document.addEventListener("selectionchange", selected);
 // Lessons 3 to 8: the tab's mode, where the window's focus is, the key list, the tabs, the split
 // and the workspaces, as the host has them.
 Tutor.watch(window, observe);
