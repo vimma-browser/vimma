@@ -25,13 +25,13 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-focus-${Date.now()}`);
 const file = PathUtils.join(dir, "config.toml");
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 /** "rgb(r, g, b)" → "#rrggbb"; null for a colour with alpha. */
-function hex(/** @type {string} */ css) {
+function hex(css: string) {
   const m = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(css);
   if (!m) return null;
   return `#${m
@@ -40,12 +40,12 @@ function hex(/** @type {string} */ css) {
     .join("")}`;
 }
 
-const token = (/** @type {string} */ name) =>
+const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 let writes = 0;
 /** config.toml, with a unique trailer so the poll sees every write. */
-async function writeConfig(/** @type {string} */ text) {
+async function writeConfig(text: string) {
   writes++;
   await IOUtils.writeUTF8(file, `${text}\n${"#".repeat(writes)}\n`);
   await ConfigHost.reload();
@@ -59,7 +59,7 @@ async function focusedUrlbarRing() {
     () => gURLBar.hasAttribute("focused") && !gURLBar.hasAttribute("suppress-focus-border"),
     "the address bar is focused, with its focus ring",
   );
-  const bg = /** @type {Element} */ (gURLBar.querySelector(".urlbar-background"));
+  const bg = gURLBar.querySelector(".urlbar-background") as Element;
   const style = getComputedStyle(bg);
   return { color: style.borderTopColor, background: style.backgroundColor };
 }
@@ -67,11 +67,9 @@ async function focusedUrlbarRing() {
 /** The selected (focused) pane's border colour, in a three-pane split. */
 function focusedPaneOutline() {
   // The selected tab has its panel; a read through a missing one throws.
-  const panel = /** @type {HTMLElement} */ (
-    document.getElementById(gBrowser.selectedTab.linkedPanel ?? "")
-  );
+  const panel = document.getElementById(gBrowser.selectedTab.linkedPanel ?? "") as HTMLElement;
   Assert.ok(panel.classList.contains("deck-selected"), "the focused pane is the deck's");
-  const container = /** @type {Element} */ (panel.querySelector(".browserContainer"));
+  const container = panel.querySelector(".browserContainer") as Element;
   const style = getComputedStyle(container, "::after");
   Assert.notEqual(style.borderTopStyle, "none", "the focused pane has its border");
   Assert.equal(style.borderTopWidth, "3px", "it is the 3 px pane focus border");
@@ -80,9 +78,9 @@ function focusedPaneOutline() {
 
 /**
  * Both rings are --vimma-focus, which is `expected`.
- * @param {string} label @param {string} expected  #rrggbb
+ * @param expected #rrggbb
  */
-async function assertFocusColour(label, expected) {
+async function assertFocusColour(label: string, expected: string) {
   await waitUntil(
     () => token("--vimma-focus") === expected,
     `${label}: --vimma-focus is ${expected}`,
@@ -108,23 +106,22 @@ add_task(async function setup() {
       ["ui.systemUsesDarkTheme", 1],
     ],
   });
-  /** @type {SplitTab[]} */
-  const tabs = [];
+  const tabs: SplitTab[] = [];
   for (const name of ["a", "b", "c"]) {
     const url = `data:text/html,<title>${name}</title>${name}`;
-    const tab = /** @type {SplitTab} */ (BrowserTestUtils.addTab(gBrowser, url));
+    const tab = BrowserTestUtils.addTab(gBrowser, url) as SplitTab;
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
     tabs.push(tab);
   }
   gBrowser.selectedTab = tabs[0];
   // Every browser window has its pane view; a read through a missing one throws.
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   Assert.deepEqual(view.split("vertical", { tab: tabs[1] }), { ok: true }, "split right");
   Assert.deepEqual(view.split("horizontal", { tab: tabs[2] }), { ok: true }, "then down");
   registerCleanupFunction(async () => {
     while (view.panes) view.close();
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
     await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });

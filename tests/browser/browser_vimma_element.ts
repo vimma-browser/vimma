@@ -34,13 +34,11 @@ const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
 /** hint.element's default key in normal mode (decision 2). */
 const KEY = "F";
 
-/**
- * A border box in the top page's CSS pixels.
- * @typedef {{ x: number, y: number, width: number, height: number }} Box
- */
+/** A border box in the top page's CSS pixels. */
+type Box = { x: number; y: number; width: number; height: number };
 
 /** The blocks of file_vimma_element.html that get a label, with their kinds. */
-const BLOCKS = /** @type {const} */ ({
+const BLOCKS = {
   header: "block",
   h: "heading",
   p1: "paragraph",
@@ -60,13 +58,13 @@ const BLOCKS = /** @type {const} */ ({
   sopen: "paragraph",
   sclosed: "paragraph",
   framed: "paragraph",
-});
+} as const;
 
 /** A bare key with no binding in normal mode: it reaches the page and flushes earlier events. */
 const UNBOUND = "z";
 
 /** The window's state, which VimmaHost made when it started the window. */
-const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
+const hostState = () => VimmaHost._state(window) as HostState;
 
 add_task(function use_the_default_keymap() {
   VimmaHost.configure({ keymap: compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" }) });
@@ -75,10 +73,8 @@ add_task(function use_the_default_keymap() {
 /**
  * Opens `url` with content focus, records the page's keys, mutations, focus and selection
  * events, then runs `fn`.
- * @param {string} url
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(url, fn) {
+async function withPage(url: string, fn: (browser: XULBrowserElement) => Promise<void>) {
   await SpecialPowers.pushPrefEnv({ set: [[FRAME_TIMEOUT_PREF, 5000]] });
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await recordPageKeys(browser);
@@ -113,8 +109,7 @@ async function withPage(url, fn) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function seen(browser) {
+function seen(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     const win = content.wrappedJSObject;
     for (const r of win.vimmaObserver.takeRecords()) win.vimmaSeen.push(r.type);
@@ -127,7 +122,7 @@ function drawnLabels() {
   const overlay = document.getElementById("vimma-hints");
   if (!overlay) return [];
   return [...overlay.querySelectorAll(".vimma-hint:not([hidden])")].map(
-    (el) => /** @type {HTMLElement} */ (el).dataset.label,
+    (el) => (el as HTMLElement).dataset.label,
   );
 }
 
@@ -139,21 +134,18 @@ async function startElementHints() {
     "block labels are drawn",
   );
   // On: the wait above saw its hints.
-  return /** @type {HostHints} */ (VimmaHost._hints(window));
+  return VimmaHost._hints(window) as HostHints;
 }
 
-/** @param {string} label */
-function type(label) {
+function type(label: string) {
   for (const c of label) EventUtils.synthesizeKey(c);
 }
 
 /**
  * Each block's border box in the top page's CSS pixels, by id: in the page, its open and
  * closed shadow roots, and `framed` in the cross-origin frame.
- * @param {XULBrowserElement} browser
- * @returns {Promise<Record<string, Box>>}
  */
-async function boxes(browser) {
+async function boxes(browser: XULBrowserElement): Promise<Record<string, Box>> {
   const ids = Object.keys(BLOCKS).filter((id) => id !== "framed");
   const top = await SpecialPowers.spawn(browser, [ids], (list) => {
     const doc = content.document;
@@ -161,27 +153,21 @@ async function boxes(browser) {
     const roots = [
       doc,
       ...["open", "closed"].map(
-        (h) =>
-          /** @type {ShadowRoot} */ (
-            /** @type {HTMLElement} */ (doc.getElementById(h)).openOrClosedShadowRoot
-          ),
+        (h) => (doc.getElementById(h) as HTMLElement).openOrClosedShadowRoot as ShadowRoot,
       ),
     ];
-    /** @type {Record<string, Box>} */
-    const out = {};
+    const out: Record<string, Box> = {};
     for (const id of [...list, "covered", "far", "ariahidden", "edit"]) {
-      const el = /** @type {HTMLElement} */ (roots.map((r) => r.getElementById(id)).find(Boolean));
+      const el = roots.map((r) => r.getElementById(id)).find(Boolean) as HTMLElement;
       const r = el.getBoundingClientRect();
       out[id] = { x: r.x, y: r.y, width: r.width, height: r.height };
     }
-    const f = /** @type {HTMLElement} */ (doc.getElementById("frame")).getBoundingClientRect();
+    const f = (doc.getElementById("frame") as HTMLElement).getBoundingClientRect();
     out.frame = { x: f.x, y: f.y, width: f.width, height: f.height };
     return out;
   });
   const inner = await SpecialPowers.spawn(contextOf(browser).children[0], [], () => {
-    const r = /** @type {HTMLElement} */ (
-      content.document.getElementById("framed")
-    ).getBoundingClientRect();
+    const r = (content.document.getElementById("framed") as HTMLElement).getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });
   top.framed = { ...inner, x: top.frame.x + inner.x, y: top.frame.y + inner.y };
@@ -190,11 +176,9 @@ async function boxes(browser) {
 
 /**
  * The hint whose block box is this element's border box (within a pixel), or undefined.
- * @param {HostHints} hints
- * @param {Box} b
  */
-function hintFor(hints, b) {
-  const near = (/** @type {number} */ u, /** @type {number} */ v) => Math.abs(u - v) <= 1;
+function hintFor(hints: HostHints, b: Box) {
+  const near = (u: number, v: number) => Math.abs(u - v) <= 1;
   return hints.hints.find(
     (h) =>
       h.target.box &&
@@ -216,11 +200,7 @@ add_task(async function element_hints_label_every_visible_text_block_and_nothing
       const h = hintFor(hints, at[id]);
       Assert.ok(h, `${id} has a label`);
       Assert.equal(h?.target.kind, "block", `${id} is a block target`);
-      Assert.equal(
-        h?.target.blockKind,
-        BLOCKS[/** @type {keyof typeof BLOCKS} */ (id)],
-        `${id}'s kind`,
-      );
+      Assert.equal(h?.target.blockKind, BLOCKS[id as keyof typeof BLOCKS], `${id}'s kind`);
       // The label sits on the block's first line, inside its box.
       // hintFor finds only a hint with a box.
       const box = h?.target.box;
@@ -253,14 +233,12 @@ add_task(async function a_label_outlines_its_block_in_chrome_until_esc() {
   await withPage(PAGE, async (browser) => {
     const hints = await startElementHints();
     const at = await boxes(browser);
-    const h = /** @type {HostHint} */ (hintFor(hints, at.p2));
+    const h = hintFor(hints, at.p2) as HostHint;
     type(h.label);
     await TestUtils.waitForCondition(() => document.getElementById("vimma-element"), "outlined");
     Assert.deepEqual(drawnLabels(), [], "the labels are gone");
     Assert.equal(VimmaHost._element(window)?.kind, "paragraph", "p2 is focused");
-    const ring = /** @type {Element} */ (
-      /** @type {Element} */ (document.getElementById("vimma-element")).firstElementChild
-    );
+    const ring = (document.getElementById("vimma-element") as Element).firstElementChild as Element;
     const r = ring.getBoundingClientRect();
     const b = browser.getBoundingClientRect();
     const zoom = browser.fullZoom;
@@ -301,10 +279,10 @@ add_task(async function the_outline_sits_on_its_block_at_150_percent_zoom() {
       );
       const hints = await startElementHints();
       const at = await boxes(browser);
-      type(/** @type {HostHint} */ (hintFor(hints, at.q)).label);
+      type((hintFor(hints, at.q) as HostHint).label);
       await TestUtils.waitForCondition(() => document.getElementById("vimma-element"), "outlined");
-      const r = /** @type {Element} */ (
-        /** @type {Element} */ (document.getElementById("vimma-element")).firstElementChild
+      const r = (
+        (document.getElementById("vimma-element") as Element).firstElementChild as Element
       ).getBoundingClientRect();
       const b = browser.getBoundingClientRect();
       Assert.lessOrEqual(Math.abs(r.left + 2 - (b.left + at.q.x * 1.5)), 2, "left at 150 %");
@@ -367,8 +345,7 @@ add_task(async function collection_of_2000_paragraphs_stays_within_budget() {
   // Generous, to catch an order-of-magnitude regression without flaking on a loaded runner
   // (docs/specs/element-focus.md, decision 15).
   await withPage(MANY, async (browser) => {
-    /** @param {number} budget */
-    const measure = async (budget) => {
+    const measure = async (budget: number) => {
       const times = [];
       let count = 0;
       for (let i = 0; i < 5; i++) {
@@ -414,10 +391,9 @@ function ring() {
 
 /**
  * The ring's box back in the top page's CSS pixels: the block's border box it is drawn on.
- * @param {XULBrowserElement} browser
  */
-function ringBox(browser) {
-  const r = /** @type {Element} */ (ring()).getBoundingClientRect();
+function ringBox(browser: XULBrowserElement) {
+  const r = (ring() as Element).getBoundingClientRect();
   const b = browser.getBoundingClientRect();
   const z = browser.fullZoom;
   return {
@@ -430,35 +406,26 @@ function ringBox(browser) {
 
 /**
  * Whether two boxes are the same within `tolerance` CSS pixels.
- * @param {Box} a
- * @param {Box} b
  */
-function same(a, b, tolerance = 2) {
-  return /** @type {const} */ (["x", "y", "width", "height"]).every(
-    (k) => Math.abs(a[k] - b[k]) <= tolerance,
-  );
+function same(a: Box, b: Box, tolerance = 2) {
+  return (["x", "y", "width", "height"] as const).every((k) => Math.abs(a[k] - b[k]) <= tolerance);
 }
 
 /**
  * One element's border box in the top page's CSS pixels, by id: in the page or one of its
  * shadow roots.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-function boxOf(browser, id) {
+function boxOf(browser: XULBrowserElement, id: string) {
   return SpecialPowers.spawn(browser, [id], (want) => {
     const doc = content.document;
     const roots = [
       doc,
       ...["open", "closed"].map(
-        (h) =>
-          /** @type {ShadowRoot} */ (
-            /** @type {HTMLElement} */ (doc.getElementById(h)).openOrClosedShadowRoot
-          ),
+        (h) => (doc.getElementById(h) as HTMLElement).openOrClosedShadowRoot as ShadowRoot,
       ),
     ];
-    const r = /** @type {HTMLElement} */ (
-      roots.map((root) => root.getElementById(want)).find(Boolean)
+    const r = (
+      roots.map((root) => root.getElementById(want)).find(Boolean) as HTMLElement
     ).getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });
@@ -466,11 +433,9 @@ function boxOf(browser, id) {
 
 /**
  * Waits until the outline is on element `id` (by default in the top page).
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function waitForRingOn(browser, id) {
-  let want = /** @type {Box | null} */ (null);
+async function waitForRingOn(browser: XULBrowserElement, id: string) {
+  let want = null as Box | null;
   await TestUtils.waitForCondition(async () => {
     want = id === "framed" ? (await boxes(browser)).framed : await boxOf(browser, id);
     return ring() && same(ringBox(browser), want);
@@ -480,10 +445,8 @@ async function waitForRingOn(browser, id) {
 
 /**
  * Focuses block `id` with its label; resolves once the frame has answered.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function focusBlock(browser, id) {
+async function focusBlock(browser: XULBrowserElement, id: string) {
   const hints = await startElementHints();
   const at = await boxes(browser);
   const h = hintFor(hints, at[id]);
@@ -494,13 +457,10 @@ async function focusBlock(browser, id) {
     `${id} is focused`,
   );
   // Focused: the wait above saw its block.
-  return /** @type {NonNullable<ReturnType<typeof VimmaHost._element>>} */ (
-    VimmaHost._element(window)
-  );
+  return VimmaHost._element(window) as NonNullable<ReturnType<typeof VimmaHost._element>>;
 }
 
-/** @param {string} id */
-function segment(id) {
+function segment(id: string) {
   return document.querySelector(`#vimma-statusbar [data-segment="${id}"]`)?.textContent ?? null;
 }
 
@@ -508,29 +468,24 @@ function segment(id) {
  * Waits until segment `id` of the status bar passes `test`. The bar renders on the animation
  * frame after the host changes (ui/statusbar.mts, schedule), so a frame's reply and the outline
  * it draws can come before the segment does; the live region is written in that same render.
- * @param {string} id
- * @param {(text: string | null) => boolean} test
- * @param {string} msg
  */
-function waitForSegment(id, test, msg) {
+function waitForSegment(id: string, test: (text: string | null) => boolean, msg: string) {
   return TestUtils.waitForCondition(() => test(segment(id)), msg).catch(() => {});
 }
 
 /**
  * The window's mode, which head.js's waitForMode (the page's mode) does not read.
- * @param {string} mode
  */
-function waitForWindowMode(mode) {
+function waitForWindowMode(mode: string) {
   return TestUtils.waitForCondition(() => VimmaHost._mode(hostState()) === mode, `${mode} mode`);
 }
 
 /**
  * The selection in a frame: its text, whether it is collapsed, and whether the caret is on.
- * @param {BrowsingContext | XULBrowserElement} target
  */
-function selectionIn(target) {
+function selectionIn(target: BrowsingContext | XULBrowserElement) {
   return SpecialPowers.spawn(target, [], () => {
-    const sel = /** @type {Selection} */ (content.getSelection());
+    const sel = content.getSelection() as Selection;
     const selCon = docShell
       .QueryInterface(Ci.nsIInterfaceRequestor)
       .getInterface(Ci.nsISelectionDisplay)
@@ -633,13 +588,9 @@ add_task(async function v_on_a_partly_visible_block_does_not_scroll_the_page() {
     await waitForRingOn(browser, "q");
     // Half of the quote scrolled above the top: on screen, so v leaves the page where it is.
     const scrolled = await SpecialPowers.spawn(browser, [], () => {
-      const r = /** @type {Element} */ (
-        content.document.getElementById("q")
-      ).getBoundingClientRect();
+      const r = (content.document.getElementById("q") as Element).getBoundingClientRect();
       content.scrollBy(0, Math.round(r.top + r.height / 2));
-      const now = /** @type {Element} */ (
-        content.document.getElementById("q")
-      ).getBoundingClientRect();
+      const now = (content.document.getElementById("q") as Element).getBoundingClientRect();
       return { y: content.scrollY, top: now.top, bottom: now.bottom };
     });
     Assert.ok(scrolled.top < 0 && scrolled.bottom > 0, "the quote is partly on screen");
@@ -714,7 +665,7 @@ add_task(async function plus_minus_j_and_k_move_the_focus() {
     EventUtils.synthesizeKey("+");
     await TestUtils.waitForCondition(() => VimmaHost._element(window)?.kind === "list item", "+");
     await waitForRingOn(browser, "li1");
-    const follows = (/** @type {string | null} */ t) => t?.startsWith("list item · ") ?? false;
+    const follows = (t: string | null) => t?.startsWith("list item · ") ?? false;
     await waitForSegment("element", follows, "the segment follows");
     Assert.equal(follows(segment("element")), true, "the segment follows");
     EventUtils.synthesizeKey("+");
@@ -746,8 +697,8 @@ add_task(async function plus_minus_j_and_k_move_the_focus() {
     EventUtils.synthesizeKey("F");
     await TestUtils.waitForCondition(() => drawnLabels().length, "F draws the labels again");
     // On: the wait above saw its labels.
-    const hints = /** @type {HostHints} */ (VimmaHost._hints(window));
-    type(/** @type {HostHint} */ (hintFor(hints, await boxOf(browser, "sclosed"))).label);
+    const hints = VimmaHost._hints(window) as HostHints;
+    type((hintFor(hints, await boxOf(browser, "sclosed")) as HostHint).label);
     await TestUtils.waitForCondition(() => ring(), "sclosed focused");
     EventUtils.synthesizeKey("j");
     await waitForRingOn(browser, "far");
@@ -763,7 +714,7 @@ add_task(async function the_outline_follows_a_scroll_and_a_resize() {
     // A page that stops every scroll and resize event before anyone else hears it does not
     // stop the outline: its listeners are in the system group.
     await SpecialPowers.spawn(browser, [], () => {
-      const stop = (/** @type {Event} */ e) => e.stopImmediatePropagation();
+      const stop = (e: Event) => e.stopImmediatePropagation();
       content.addEventListener("scroll", stop, true);
       content.addEventListener("resize", stop, true);
     });
@@ -847,7 +798,7 @@ add_task(async function navigation_a_click_in_chrome_and_a_prefix_key_leave_the_
   await withPage(PAGE, async (browser) => {
     await focusBlock(browser, "p1");
     EventUtils.synthesizeMouseAtCenter(
-      /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")),
+      document.getElementById("vimma-statusbar") as HTMLElement,
       {},
     );
     await TestUtils.waitForCondition(() => !VimmaHost._element(window), "a click in chrome");
@@ -877,7 +828,7 @@ add_task(async function a_text_field_taking_focus_leaves_the_focus() {
   await withPage(PAGE, async (browser) => {
     await focusBlock(browser, "p1");
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLElement} */ (content.document.getElementById("edit")).focus(),
+      (content.document.getElementById("edit") as HTMLElement).focus(),
     );
     await TestUtils.waitForCondition(() => !VimmaHost._element(window), "the field took focus");
     Assert.equal(VimmaHost._mode(hostState()), "insert", "its keys are the field's");
@@ -942,7 +893,7 @@ add_task(async function malformed_block_messages_are_refused() {
     );
     // A report from the block's own frame for another collection is not heard.
     await SpecialPowers.spawn(browser, [gen], (g) => {
-      /** @type {WindowGlobalChild} */ (content.windowGlobalChild)
+      (content.windowGlobalChild as WindowGlobalChild)
         .getActor("Vimma")
         .sendAsyncMessage("Vimma:BlockGone", {
           gen: g + 1,
@@ -950,7 +901,7 @@ add_task(async function malformed_block_messages_are_refused() {
     });
     // A report from a frame that is not the block's is not heard.
     await SpecialPowers.spawn(contextOf(browser).children[0], [gen], (g) => {
-      /** @type {WindowGlobalChild} */ (content.windowGlobalChild)
+      (content.windowGlobalChild as WindowGlobalChild)
         .getActor("Vimma")
         .sendAsyncMessage("Vimma:BlockGone", { gen: g });
     });
@@ -959,7 +910,7 @@ add_task(async function malformed_block_messages_are_refused() {
     try {
       await BrowserTestUtils.browserLoaded(other.linkedBrowser);
       await SpecialPowers.spawn(other.linkedBrowser, [gen], (g) => {
-        /** @type {WindowGlobalChild} */ (content.windowGlobalChild)
+        (content.windowGlobalChild as WindowGlobalChild)
           .getActor("Vimma")
           .sendAsyncMessage("Vimma:BlockGone", { gen: g });
       });
@@ -993,14 +944,11 @@ add_task(async function j_on_2000_paragraphs_stays_within_budget() {
 
 /**
  * Puts the caret in element `id`'s first text node at `offset` and enters copy mode there.
- * @param {XULBrowserElement} browser
- * @param {string} id
- * @param {number} offset
  */
-async function caretIn(browser, id, offset) {
+async function caretIn(browser: XULBrowserElement, id: string, offset: number) {
   await SpecialPowers.spawn(browser, [id, offset], (i, o) => {
-    /** @type {Selection} */ (content.getSelection()).collapse(
-      /** @type {HTMLElement} */ (content.document.getElementById(i)).firstChild,
+    (content.getSelection() as Selection).collapse(
+      (content.document.getElementById(i) as HTMLElement).firstChild,
       o,
     );
   });
@@ -1015,35 +963,33 @@ async function caretIn(browser, id, offset) {
 /**
  * The selection's text, and the id of the element its range is the whole of: the nearest
  * element whose first and last text characters are the range's ends.
- * @param {XULBrowserElement} browser
  */
-function selectedBlock(browser) {
+function selectedBlock(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
-    const sel = /** @type {Selection} */ (content.getSelection());
+    const sel = content.getSelection() as Selection;
     const text = sel.toString();
     if (!sel.rangeCount) return { text, id: null };
     const node = sel.getRangeAt(0).commonAncestorContainer;
-    /** @type {Element | null} */
-    let el = node.nodeType === 1 ? /** @type {Element} */ (node) : node.parentElement;
+    let el: Element | null = node.nodeType === 1 ? (node as Element) : node.parentElement;
     while (el && !el.id) el = el.parentElement;
     const block = el;
     const whole =
-      block &&
-      /** @type {string} */ (block.textContent).trim().startsWith(text.split("\n")[0].trim());
+      block && (block.textContent as string).trim().startsWith(text.split("\n")[0].trim());
     return { text, id: whole ? block.id : null };
   });
 }
 
 /**
  * Types `keys` and waits until the selection is the whole of block `id`.
- * @param {XULBrowserElement} browser
- * @param {string} keys
- * @param {string} id
- * @param {(text: string) => boolean} check
  */
-async function selectsBlock(browser, keys, id, check) {
+async function selectsBlock(
+  browser: XULBrowserElement,
+  keys: string,
+  id: string,
+  check: (text: string) => boolean,
+) {
   type(keys);
-  let last = /** @type {Awaited<ReturnType<typeof selectedBlock>> | null} */ (null);
+  let last = null as Awaited<ReturnType<typeof selectedBlock>> | null;
   await TestUtils.waitForCondition(async () => {
     last = await selectedBlock(browser);
     return last.id === id && check(last.text);

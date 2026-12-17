@@ -29,21 +29,18 @@ const PAGE = ROOT + "file_vimma_insert_scroll.html";
 
 /**
  * Sets a text field's value with the caret at its end, focused, in insert mode.
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} id
- * @param {string} text
  */
-function fill(target, id, text) {
+function fill(target: XULBrowserElement | BrowsingContext, id: string, text: string) {
   return SpecialPowers.spawn(target, [id, text], (i, t) => {
-    const el = /** @type {HTMLElement} */ (content.document.getElementById(i));
+    const el = content.document.getElementById(i) as HTMLElement;
     el.focus();
     if ("value" in el && el.localName !== "div") {
-      const field = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (el);
+      const field = el as HTMLInputElement | HTMLTextAreaElement;
       field.value = t;
       field.setSelectionRange(t.length, t.length);
     } else {
       el.textContent = t;
-      const sel = /** @type {Selection} */ (content.getSelection());
+      const sel = content.getSelection() as Selection;
       sel.collapse(el.firstChild, t.length);
     }
   });
@@ -52,33 +49,29 @@ function fill(target, id, text) {
 /**
  * A field's text; a contenteditable's trailing space, which its editor keeps as a no-break
  * space, as a space.
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} id
  */
-function fieldText(target, id) {
+function fieldText(target: XULBrowserElement | BrowsingContext, id: string) {
   return SpecialPowers.spawn(target, [id], (i) => {
-    const el = /** @type {HTMLElement} */ (content.document.getElementById(i));
+    const el = content.document.getElementById(i) as HTMLElement;
     return "value" in el && el.localName !== "div"
-      ? /** @type {HTMLInputElement | HTMLTextAreaElement} */ (el).value
-      : /** @type {string} */ (el.textContent).replace(/\u00a0/g, " ");
+      ? (el as HTMLInputElement | HTMLTextAreaElement).value
+      : (el.textContent as string).replace(/\u00a0/g, " ");
   });
 }
 
-/**
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} id
- * @param {string} want
- * @param {string} msg
- */
-function waitForValue(target, id, want, msg) {
+function waitForValue(
+  target: XULBrowserElement | BrowsingContext,
+  id: string,
+  want: string,
+  msg: string,
+) {
   return TestUtils.waitForCondition(async () => (await fieldText(target, id)) === want, msg);
 }
 
 /** ctrl+z, undo, as Firefox binds it. */
 const undo = () => EventUtils.synthesizeKey("z", { accelKey: true });
 
-/** @param {(browser: MozTabBrowser) => Promise<void>} fn */
-async function withPage(fn) {
+async function withPage(fn: (browser: MozTabBrowser) => Promise<void>) {
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     await recordPageKeys(browser);
     await focusContent(browser);
@@ -124,12 +117,9 @@ add_task(async function ctrl_w_in_a_cross_origin_frame() {
 add_task(async function a_page_that_takes_ctrl_w_keeps_it() {
   await withPage(async (browser) => {
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {HTMLElement} */ (content.document.getElementById("text")).addEventListener(
-        "keydown",
-        (e) => {
-          if (e.ctrlKey) e.preventDefault();
-        },
-      );
+      (content.document.getElementById("text") as HTMLElement).addEventListener("keydown", (e) => {
+        if (e.ctrlKey) e.preventDefault();
+      });
     });
     await fill(browser, "text", "foo bar");
     await TestUtils.waitForCondition(() => VimmaHost._browserMode(browser) === "insert", "i");
@@ -177,12 +167,10 @@ add_task(async function the_command_line() {
   await withPage(async () => {
     EventUtils.synthesizeKey(":");
     // waitForCondition resolves with the field once it is there.
-    const input = /** @type {HTMLInputElement} */ (
-      await TestUtils.waitForCondition(
-        () => document.getElementById("vimma-cmdline-input"),
-        "the : line opens",
-      )
-    );
+    const input = (await TestUtils.waitForCondition(
+      () => document.getElementById("vimma-cmdline-input"),
+      "the : line opens",
+    )) as HTMLInputElement;
     await TestUtils.waitForCondition(() => document.activeElement === input, "and has focus");
     EventUtils.sendString("open foo bar");
     EventUtils.synthesizeKey("w", { ctrlKey: true });
@@ -221,20 +209,13 @@ add_task(async function insert_editing_false_turns_them_off() {
 // ctrl+j and ctrl+m are Enter, as in Vim (i_CTRL-J, i_CTRL-M; c_CTRL-J on the command line).
 const ENTER_PAGE = ROOT + "file_vimma_enter_keys.html";
 
-/** @param {XULBrowserElement} browser */
-const pageLog = (browser) =>
+const pageLog = (browser: XULBrowserElement) =>
   SpecialPowers.spawn(browser, [], () => [...content.wrappedJSObject.log]);
 
-/**
- * @param {XULBrowserElement} browser
- * @param {string} entry
- * @param {string} msg
- */
-const waitForLog = (browser, entry, msg) =>
+const waitForLog = (browser: XULBrowserElement, entry: string, msg: string) =>
   TestUtils.waitForCondition(async () => (await pageLog(browser)).includes(entry), msg);
 
-/** @param {(browser: MozTabBrowser) => Promise<void>} fn */
-async function withEnterPage(fn) {
+async function withEnterPage(fn: (browser: MozTabBrowser) => Promise<void>) {
   await BrowserTestUtils.withNewTab(ENTER_PAGE, async (browser) => {
     await recordPageKeys(browser);
     await focusContent(browser);
@@ -268,9 +249,9 @@ for (const key of ["j", "m"]) {
         EventUtils.sendString("two");
         await TestUtils.waitForCondition(async () => {
           const lines = await SpecialPowers.spawn(browser, [id], (i) => {
-            const el = /** @type {HTMLElement} */ (content.document.getElementById(i));
+            const el = content.document.getElementById(i) as HTMLElement;
             return el.localName === "textarea"
-              ? /** @type {HTMLTextAreaElement} */ (el).value.split("\n")
+              ? (el as HTMLTextAreaElement).value.split("\n")
               : el.innerText.split("\n");
           });
           return lines[0] === "one" && lines.at(-1) === "two" && lines.length >= 2;
@@ -288,17 +269,14 @@ add_task(async function a_late_reply_presses_no_enter_in_another_tab() {
   const tabB = await BrowserTestUtils.openNewForegroundTab(gBrowser, other);
   await withEnterPage(async (browser) => {
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {HTMLElement} */ (content.document.getElementById("area")).addEventListener(
-        "keydown",
-        (e) => {
-          if (!e.ctrlKey || e.key !== "j") return;
-          const end = Date.now() + 1500;
-          while (Date.now() < end) {
-            // Holds the reply back, as a busy page does.
-          }
-          content.wrappedJSObject.log.push("busy-done");
-        },
-      );
+      (content.document.getElementById("area") as HTMLElement).addEventListener("keydown", (e) => {
+        if (!e.ctrlKey || e.key !== "j") return;
+        const end = Date.now() + 1500;
+        while (Date.now() < end) {
+          // Holds the reply back, as a busy page does.
+        }
+        content.wrappedJSObject.log.push("busy-done");
+      });
     });
     await fill(browser, "area", "one");
     await TestUtils.waitForCondition(() => VimmaHost._browserMode(browser) === "insert", "i");
@@ -354,12 +332,10 @@ add_task(async function ctrl_m_on_the_command_line_runs_the_command() {
   await withEnterPage(async (browser) => {
     EventUtils.synthesizeKey(":");
     // waitForCondition resolves with the field once it is there.
-    const input = /** @type {HTMLInputElement} */ (
-      await TestUtils.waitForCondition(
-        () => document.getElementById("vimma-cmdline-input"),
-        "the : line opens",
-      )
-    );
+    const input = (await TestUtils.waitForCondition(
+      () => document.getElementById("vimma-cmdline-input"),
+      "the : line opens",
+    )) as HTMLInputElement;
     await TestUtils.waitForCondition(() => document.activeElement === input, "and has focus");
     const url = ENTER_PAGE + "?from-cmdline";
     EventUtils.sendString(`open ${url}`);
@@ -387,7 +363,7 @@ add_task(async function insert_editing_false_keeps_ctrl_m_as_mute_in_a_field() {
   await withEnterPage(async (browser) => {
     await fill(browser, "area", "one");
     await TestUtils.waitForCondition(() => VimmaHost._browserMode(browser) === "insert", "i");
-    const tab = /** @type {MozTabbrowserTab} */ (gBrowser.getTabForBrowser(browser));
+    const tab = gBrowser.getTabForBrowser(browser) as MozTabbrowserTab;
     EventUtils.synthesizeKey("m", { ctrlKey: true });
     Assert.ok(await waitForPageKey(browser, ["m"]), "the page got ctrl+m");
     await TestUtils.waitForCondition(() => tab.muted, "ctrl+m mutes the tab, after the page");

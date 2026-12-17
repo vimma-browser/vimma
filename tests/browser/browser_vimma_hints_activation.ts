@@ -46,9 +46,8 @@ add_task(async function setup() {
 
 /**
  * Opens a fixture in a new tab with content focus in normal mode, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn @param {string} [url]
  */
-async function withPage(fn, url = PAGE) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>, url: string = PAGE) {
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await focusContent(browser);
     await TestUtils.waitForCondition(
@@ -65,12 +64,10 @@ async function withPage(fn, url = PAGE) {
 
 /**
  * The centre of the element with this id, in the page's CSS pixels.
- * @param {XULBrowserElement} browser @param {string} id
- * @returns {Promise<{ x: number, y: number }>}
  */
-function centre(browser, id) {
+function centre(browser: XULBrowserElement, id: string): Promise<{ x: number; y: number }> {
   return SpecialPowers.spawn(browser, [id], (elId) => {
-    const el = /** @type {Element} */ (content.document.getElementById(elId));
+    const el = content.document.getElementById(elId) as Element;
     const r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
@@ -78,11 +75,11 @@ function centre(browser, id) {
 
 /**
  * The target among `targets` whose box holds `c`.
- * @template {{ rect: { x: number, y: number, width: number, height: number } }} T
- * @param {T[]} targets @param {{ x: number, y: number }} c
- * @returns {T | undefined}
  */
-function targetAt(targets, c) {
+function targetAt<T extends { rect: { x: number; y: number; width: number; height: number } }>(
+  targets: T[],
+  c: { x: number; y: number },
+): T | undefined {
   return targets.find(
     (t) =>
       c.x >= t.rect.x &&
@@ -94,36 +91,34 @@ function targetAt(targets, c) {
 
 /**
  * Presses `f` and types the label of the element with this id, as the user does.
- * @param {XULBrowserElement} browser @param {string} id
  */
-async function hint(browser, id) {
+async function hint(browser: XULBrowserElement, id: string) {
   EventUtils.synthesizeKey("f");
   await TestUtils.waitForCondition(
     () => VimmaHost._hints(window)?.hints.length,
     "hints are collected",
   );
-  const hints = /** @type {HostHints} */ (VimmaHost._hints(window)).hints;
+  const hints = (VimmaHost._hints(window) as HostHints).hints;
   const at = await centre(browser, id);
   const label = hints.find((h) => targetAt([h.target], at))?.label;
   Assert.ok(label, `${id} has a label`);
-  for (const c of /** @type {string} */ (label)) EventUtils.synthesizeKey(c);
+  for (const c of label as string) EventUtils.synthesizeKey(c);
 }
 
 /**
  * What the page saw of its buttons' clicks.
- * @param {XULBrowserElement} browser
- * @returns {Promise<Record<string, { active: boolean, opened?: boolean, result?: string }>>}
  */
-const seen = (browser) =>
+const seen = (
+  browser: XULBrowserElement,
+): Promise<Record<string, { active: boolean; opened?: boolean; result?: string }>> =>
   SpecialPowers.spawn(browser, [], () => JSON.parse(JSON.stringify(content.wrappedJSObject.seen)));
 
-const blockedBar = (/** @type {XULBrowserElement} */ browser) =>
+const blockedBar = (browser: XULBrowserElement) =>
   gBrowser.getNotificationBox(browser).getNotificationWithValue("popup-blocked");
 
 add_task(async function a_hint_on_a_target_blank_link_opens_a_new_tab() {
   await withPage(async (browser) => {
-    const isNew = (/** @type {MozTabbrowserTab} */ t) =>
-      !!t.linkedBrowser.currentURI?.spec.endsWith("?blank");
+    const isNew = (t: MozTabbrowserTab) => !!t.linkedBrowser.currentURI?.spec.endsWith("?blank");
     await hint(browser, "blank");
     // Blocked, the bar shows and no tab comes.
     await TestUtils.waitForCondition(
@@ -182,9 +177,9 @@ add_task(async function a_hint_on_a_select_opens_its_list() {
         }),
       "the select's list is open",
     );
-    const dropdown = /** @type {{ menupopup?: { hidePopup(): void } } | null} */ (
-      /** @type {unknown} */ (document.getElementById("ContentSelectDropdown"))
-    );
+    const dropdown = document.getElementById("ContentSelectDropdown") as unknown as {
+      menupopup?: { hidePopup(): void };
+    } | null;
     const popup = dropdown?.menupopup;
     popup?.hidePopup();
   });
@@ -207,7 +202,7 @@ add_task(async function a_field_a_hinted_button_focuses_enters_insert_after_esc(
       "Esc left insert",
     );
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {HTMLElement} */ (content.document.activeElement)?.blur();
+      (content.document.activeElement as HTMLElement)?.blur();
     });
     await hint(browser, "focuser");
     await TestUtils.waitForCondition(
@@ -232,7 +227,7 @@ add_task(async function an_agent_click_on_the_same_button_gets_no_activation() {
     });
     const target = targetAt(targets, await centre(browser, "opener"));
     Assert.ok(target, "the agent's list has the button");
-    const reply = await AgentActors.agentActivate(/** @type {HintTarget} */ (target), {
+    const reply = await AgentActors.agentActivate(target as HintTarget, {
       submit: null,
       href: null,
       until: Date.now() + 10000,
@@ -264,11 +259,11 @@ add_task(async function a_hint_presses_with_the_users_trusted_mouse_events() {
       await TestUtils.waitForCondition(
         async () =>
           (await events()).some(
-            (/** @type {{ id: string, type: string }} */ e) => e.id === id && e.type === "click",
+            (e: { id: string; type: string }) => e.id === id && e.type === "click",
           ),
         `${id} was clicked`,
       );
-      const got = /** @type {{ id: string, type: string, trusted: boolean }[]} */ (await events());
+      const got = (await events()) as { id: string; type: string; trusted: boolean }[];
       Assert.deepEqual(
         got
           .filter((e) => e.id === id && e.type !== "focus" && e.type !== "blur")

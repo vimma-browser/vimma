@@ -48,7 +48,7 @@ registerCleanupFunction(async () => {
   const view = PaneViews.get(window);
   while (view?.panes) view.close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
 });
@@ -56,19 +56,15 @@ registerCleanupFunction(async () => {
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -82,10 +78,9 @@ async function leaveUrlbar() {
 /**
  * Presses I and checks the result: the URL bar has focus with all of its text selected, it shows
  * the selected tab's address, the status bar says INSERT, and `browser`'s page never saw the I.
- * @param {MozTabBrowser} browser  the page I was pressed on: a tab's browser
- * @param {string} what
+ * @param browser the page I was pressed on: a tab's browser
  */
-async function pressIAndExpectUrlbar(browser, what) {
+async function pressIAndExpectUrlbar(browser: MozTabBrowser, what: string) {
   EventUtils.synthesizeKey("I", { shiftKey: true });
   await waitUntil(() => gURLBar.focused, `${what}: I focuses the URL bar`);
   Assert.equal(gURLBar.selectionStart, 0, `${what}: the selection starts at 0`);
@@ -196,7 +191,7 @@ add_task(async function in_insert_mode_i_is_a_typed_capital_i() {
   await BrowserTestUtils.withNewTab(FRAMED, async (browser) => {
     await focusContent(browser);
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLElement} */ (content.document.getElementById("text")).focus(),
+      (content.document.getElementById("text") as HTMLElement).focus(),
     );
     await waitForMode(browser, "insert");
     EventUtils.synthesizeKey("I", { shiftKey: true });
@@ -205,7 +200,7 @@ add_task(async function in_insert_mode_i_is_a_typed_capital_i() {
       SpecialPowers.spawn(
         browser,
         [],
-        () => /** @type {HTMLInputElement} */ (content.document.getElementById("text")).value,
+        () => (content.document.getElementById("text") as HTMLInputElement).value,
       );
     await TestUtils.waitForCondition(async () => (await value()) === "I", "I is typed");
     Assert.ok(!gURLBar.focused, "the URL bar does not take focus");
@@ -215,12 +210,10 @@ add_task(async function in_insert_mode_i_is_a_typed_capital_i() {
 
 add_task(async function in_a_split_the_focused_panes_url_bar() {
   const a = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?left`);
-  const b = /** @type {SplitTab} */ (
-    await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?right`)
-  );
+  const b = (await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?right`)) as SplitTab;
   await BrowserTestUtils.switchTab(gBrowser, a);
   // Every browser window has its pane view; a read through a missing one throws.
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   Assert.ok(view.split("vertical", { tab: b }).ok, "split left | right");
   await waitUntil(() => gBrowser.selectedTab === b, "the new right pane has focus");
   await focusContent(b.linkedBrowser);
@@ -272,10 +265,8 @@ add_task(async function with_the_side_panel_open_i_closes_it_first() {
 
 /**
  * Focuses the address bar with I, types `text` and waits for its results list.
- * @param {MozTabBrowser} browser
- * @param {string} text
  */
-async function editUrlbar(browser, text) {
+async function editUrlbar(browser: MozTabBrowser, text: string) {
   await pressIAndExpectUrlbar(browser, "edit");
   EventUtils.sendString(text);
   await UrlbarTestUtils.promiseSearchComplete(window);
@@ -303,7 +294,7 @@ add_task(async function one_esc_leaves_for_normal_mode_on_a_page_whose_field_had
   await BrowserTestUtils.withNewTab(FRAMED, async (browser) => {
     await focusContent(browser);
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLElement} */ (content.document.getElementById("text")).focus(),
+      (content.document.getElementById("text") as HTMLElement).focus(),
     );
     await waitForMode(browser, "insert");
     EventUtils.synthesizeKey("KEY_Escape");
@@ -324,11 +315,9 @@ add_task(async function one_esc_leaves_for_normal_mode_on_a_page_whose_field_had
 
 add_task(async function in_a_split_one_esc_focuses_the_focused_pane() {
   const a = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?left`);
-  const b = /** @type {SplitTab} */ (
-    await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?right`)
-  );
+  const b = (await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PLAIN}?right`)) as SplitTab;
   await BrowserTestUtils.switchTab(gBrowser, a);
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   Assert.ok(view.split("vertical", { tab: b }).ok, "split left | right");
   await waitUntil(() => gBrowser.selectedTab === b, "the new right pane has focus");
   await focusContent(b.linkedBrowser);
@@ -375,7 +364,7 @@ add_task(async function the_find_bar_keeps_its_esc() {
     await focusContent(browser);
     await waitForMode(browser, "normal");
     await editUrlbar(browser, "kept");
-    const findbar = /** @type {MozFindbar} */ (await gBrowser.getFindBar());
+    const findbar = (await gBrowser.getFindBar()) as MozFindbar;
     // As Firefox's Find in Page opens it: the bar, focus in its field.
     findbar.open();
     findbar._findField.focus();
@@ -397,8 +386,7 @@ add_task(async function a_vimma_prompt_keeps_its_esc() {
     await editUrlbar(browser, "kept");
     // ctrl+b T, the rename prompt: ctrl+b sequences are Vimma's in the address bar.
     prefix("T", { shiftKey: true });
-    const prompt = () =>
-      /** @type {HTMLElement | null} */ (document.getElementById("vimma-rename"));
+    const prompt = () => document.getElementById("vimma-rename") as HTMLElement | null;
     await waitUntil(() => !!prompt() && !prompt()?.hidden, "the rename prompt opens");
     EventUtils.sendString("Nope");
     EventUtils.synthesizeKey("KEY_Escape");

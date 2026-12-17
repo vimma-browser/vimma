@@ -52,11 +52,9 @@ const UNBOUND = "z";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** The window's mode, as the host's dispatcher state has it. */
@@ -65,10 +63,8 @@ const windowMode = () => VimmaHost._mode(found(VimmaHost._state(window)));
 /**
  * Opens `url` in a new tab with content focus, records the page's keydowns and its DOM
  * mutations, waits for normal mode, then runs `fn`.
- * @param {string} url
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(url, fn) {
+async function withPage(url: string, fn: (browser: XULBrowserElement) => Promise<void>) {
   // Generous for the tasks that expect the framed link: a loaded CI runner can be slow to
   // answer. The busy-frame task sets the shipped default back.
   await SpecialPowers.pushPrefEnv({ set: [[FRAME_TIMEOUT_PREF, 5000]] });
@@ -89,9 +85,8 @@ async function withPage(url, fn) {
 /**
  * A MutationObserver in the page over everything, including attributes and the open shadow
  * root, so the test can tell whether anything Vimma drew is visible to the page.
- * @param {XULBrowserElement} browser
  */
-async function recordMutations(browser) {
+async function recordMutations(browser: XULBrowserElement) {
   await SpecialPowers.spawn(browser, [], () => {
     const win = content.wrappedJSObject;
     win.vimmaMutations = [];
@@ -106,13 +101,10 @@ async function recordMutations(browser) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function mutations(browser) {
+function mutations(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     const win = content.wrappedJSObject;
-    win.vimmaObserver
-      .takeRecords()
-      .forEach((/** @type {MutationRecord} */ r) => win.vimmaMutations.push(r.type));
+    win.vimmaObserver.takeRecords().forEach((r: MutationRecord) => win.vimmaMutations.push(r.type));
     return [...win.vimmaMutations];
   });
 }
@@ -121,9 +113,7 @@ function mutations(browser) {
 function drawnLabels() {
   const overlay = document.getElementById("vimma-hints");
   if (!overlay) return [];
-  const shown = /** @type {HTMLElement[]} */ ([
-    ...overlay.querySelectorAll(".vimma-hint:not([hidden])"),
-  ]);
+  const shown = [...overlay.querySelectorAll(".vimma-hint:not([hidden])")] as HTMLElement[];
   return shown.map((el) => el.dataset.label);
 }
 
@@ -135,41 +125,38 @@ async function startHints(key = "f") {
     "hints are drawn",
   );
   // The wait above read its labels.
-  return /** @type {HostHints} */ (VimmaHost._hints(window));
+  return VimmaHost._hints(window) as HostHints;
 }
 
-/** @param {string} label */
-function type(label) {
+function type(label: string) {
   for (const c of label) EventUtils.synthesizeKey(c);
 }
 
 /**
  * Each element's centre in the top page's CSS pixels, by id; `framed` is inside the iframe.
- * @param {XULBrowserElement} browser
- * @param {string[]} ids
- * @returns {Promise<Record<string, { x: number, y: number }>>}
  */
-async function centres(browser, ids) {
+async function centres(
+  browser: XULBrowserElement,
+  ids: string[],
+): Promise<Record<string, { x: number; y: number }>> {
   const top = await SpecialPowers.spawn(browser, [ids], (list) => {
     const doc = content.document;
-    /** @type {Record<string, { x: number, y: number }>} */
-    const out = {};
+    const out: Record<string, { x: number; y: number }> = {};
     for (const id of list) {
       // The fixture has #host with an open shadow root; a read through a missing one throws.
-      const host = /** @type {HTMLElement} */ (doc.getElementById("host"));
-      const el =
-        doc.getElementById(id) ?? /** @type {ShadowRoot} */ (host.shadowRoot).getElementById(id);
+      const host = doc.getElementById("host") as HTMLElement;
+      const el = doc.getElementById(id) ?? (host.shadowRoot as ShadowRoot).getElementById(id);
       if (!el) continue;
       const r = el.getBoundingClientRect();
       out[id] = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     }
-    const f = /** @type {HTMLElement} */ (doc.getElementById("frame")).getBoundingClientRect();
+    const f = (doc.getElementById("frame") as HTMLElement).getBoundingClientRect();
     out.frame = { x: f.x, y: f.y };
     return out;
   });
   const frameBC = contextOf(browser).children[0];
   const inner = await SpecialPowers.spawn(frameBC, [], () => {
-    const framed = /** @type {HTMLElement} */ (content.document.getElementById("framed"));
+    const framed = content.document.getElementById("framed") as HTMLElement;
     const r = framed.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
@@ -180,12 +167,10 @@ async function centres(browser, ids) {
 /**
  * The label of the innermost hint whose target rect holds the element's centre, or undefined.
  * Innermost: a control inside a clickable row is under both rects.
- * @param {HostHints} hints VimmaHost._hints(window)
- * @param {{ x: number, y: number }} c
- * @returns {string | undefined}
+ * @param hints VimmaHost._hints(window)
  */
-function labelAt(hints, c) {
-  const area = (/** @type {HostHint} */ h) => h.target.rect.width * h.target.rect.height;
+function labelAt(hints: HostHints, c: { x: number; y: number }): string | undefined {
+  const area = (h: HostHint) => h.target.rect.width * h.target.rect.height;
   return hints.hints
     .filter(
       (h) =>
@@ -199,27 +184,23 @@ function labelAt(hints, c) {
 
 /**
  * The label `f` (or `gF`) gives the element with this id.
- * @param {XULBrowserElement} browser
- * @param {string} id
- * @param {string} [key]
  */
-async function labelFor(browser, id, key = "f") {
+async function labelFor(browser: XULBrowserElement, id: string, key: string = "f") {
   const hints = await startHints(key);
   const label = labelAt(hints, (await centres(browser, [id]))[id]);
   Assert.ok(label, `${id} has a label`);
-  return /** @type {string} */ (label);
+  return label as string;
 }
 
 /**
  * A label as the user sees it: its text with the case its style draws it in.
- * @param {string} label
  */
-function seenLabel(label) {
-  const el = /** @type {HTMLElement} */ (
-    document.querySelector(`#vimma-hints .vimma-hint[data-label="${label}"]`)
-  );
+function seenLabel(label: string) {
+  const el = document.querySelector(
+    `#vimma-hints .vimma-hint[data-label="${label}"]`,
+  ) as HTMLElement;
   const transform = window.getComputedStyle(el).textTransform;
-  const text = /** @type {string} */ (el.textContent);
+  const text = el.textContent as string;
   if (transform === "uppercase") return text.toUpperCase();
   Assert.equal(transform, "none", "labels are drawn upper case or as they are");
   return text;
@@ -227,9 +208,8 @@ function seenLabel(label) {
 
 /**
  * Types a label character by character as seen, with Shift on each upper-case letter.
- * @param {string} seen
  */
-function typeAsSeen(seen) {
+function typeAsSeen(seen: string) {
   for (const c of seen) {
     const upper = c !== c.toLowerCase();
     EventUtils.synthesizeKey(c, upper ? { shiftKey: true } : {});
@@ -238,9 +218,8 @@ function typeAsSeen(seen) {
 
 /**
  * `seen` with its last character upper case, as a user types `sD` to go there.
- * @param {string} seen
  */
-function upperLastSeen(seen) {
+function upperLastSeen(seen: string) {
   return seen.slice(0, -1) + seen.slice(-1).toUpperCase();
 }
 
@@ -280,11 +259,8 @@ add_task(async function a_label_follows_the_link() {
 
 /**
  * The mouse events a link of file_vimma_hints_overlink.html got, in order.
- * @param {XULBrowserElement} browser
- * @param {string} id
- * @returns {Promise<string[]>}
  */
-function linkEvents(browser, id) {
+function linkEvents(browser: XULBrowserElement, id: string): Promise<string[]> {
   return SpecialPowers.spawn(browser, [id], (link) =>
     [...content.wrappedJSObject.seen].filter((e) => e.startsWith(`${link}:`)),
   );
@@ -292,14 +268,12 @@ function linkEvents(browser, id) {
 
 /**
  * The label `f` gives the element with this id, on a page without frames.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function pageLabelFor(browser, id) {
+async function pageLabelFor(browser: XULBrowserElement, id: string) {
   const hints = await startHints();
   const label = labelAt(hints, (await pageCentres(browser, [id]))[id]);
   Assert.ok(label, `${id} has a label`);
-  return /** @type {string} */ (label);
+  return label as string;
 }
 
 // Issue #1309: the link preview showed the URL of a link followed with a label until the page
@@ -380,11 +354,7 @@ add_task(async function a_label_on_an_input_focuses_it_and_enters_insert() {
     type(await labelFor(browser, "field"));
     await waitForMode(browser, "insert");
     Assert.equal(
-      await SpecialPowers.spawn(
-        browser,
-        [],
-        () => /** @type {Element} */ (content.document.activeElement).id,
-      ),
+      await SpecialPowers.spawn(browser, [], () => (content.document.activeElement as Element).id),
       "field",
       "the input has focus",
     );
@@ -394,7 +364,7 @@ add_task(async function a_label_on_an_input_focuses_it_and_enters_insert() {
         SpecialPowers.spawn(
           browser,
           [],
-          () => /** @type {HTMLInputElement} */ (content.document.getElementById("field")).value,
+          () => (content.document.getElementById("field") as HTMLInputElement).value,
         ),
       "j types into the field",
     );
@@ -426,20 +396,20 @@ add_task(async function gF_opens_the_link_in_a_background_tab() {
 
 /**
  * `label` typed with its last character upper case (with Shift), as a user types `sD`.
- * @param {string} label
  */
-function typeUpperLast(label) {
+function typeUpperLast(label: string) {
   type(label.slice(0, -1));
   EventUtils.synthesizeKey(label.slice(-1).toUpperCase(), { shiftKey: true });
 }
 
 /**
  * Opens l3 from `gF`'s labels (or `key`'s), typed by `typeLabel`; returns the new tab.
- * @param {XULBrowserElement} browser
- * @param {(label: string) => void} typeLabel
- * @param {string} [key]
  */
-async function openL3(browser, typeLabel, key = "gF") {
+async function openL3(
+  browser: XULBrowserElement,
+  typeLabel: (label: string) => void,
+  key: string = "gF",
+) {
   const label = await labelFor(browser, "l3", key);
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, (u) => u.endsWith("?to=3"), true);
   typeLabel(label);
@@ -453,7 +423,7 @@ add_task(async function gF_with_an_upper_case_last_key_opens_and_selects_the_tab
     await TestUtils.waitForCondition(() => gBrowser.selectedTab === tab, "the new tab is selected");
     Assert.equal(tab.userContextId, hinted.userContextId, "in the hinted tab's container");
     Assert.equal(tab.owner, hinted, "the hinted tab owns it");
-    const at = (/** @type {MozTabbrowserTab} */ t) => gBrowser.tabs.indexOf(t);
+    const at = (t: MozTabbrowserTab) => gBrowser.tabs.indexOf(t);
     Assert.greater(at(tab), at(hinted), "after the hinted tab in the strip");
     Assert.ok(
       found(browser.currentURI).spec.endsWith("file_vimma_hints.html"),
@@ -531,7 +501,7 @@ add_task(async function the_status_bar_shows_both_outcomes_in_gF() {
       () => segment()?.startsWith(`${next} background`),
       "it follows the typed prefix",
     );
-    const typed = /** @type {HTMLElement} */ (document.querySelector(".vimma-hint-typed"));
+    const typed = document.querySelector(".vimma-hint-typed") as HTMLElement;
     Assert.equal(window.getComputedStyle(typed).textTransform, "none", "the typed part too");
     EventUtils.synthesizeKey("KEY_Escape");
     await TestUtils.waitForCondition(() => segment() === null, "gone when hint mode ends");
@@ -594,7 +564,7 @@ add_task(async function the_status_bar_shows_hint_mode_while_labels_are_up() {
     );
     await SpecialPowers.spawn(browser, [frameUrl], async (url) => {
       const doc = content.document;
-      /** @type {HTMLElement} */ (doc.getElementById("framed")).remove();
+      (doc.getElementById("framed") as HTMLElement).remove();
       const frame = doc.createElement("iframe");
       frame.src = url;
       const loaded = new Promise((r) => frame.addEventListener("load", r, { once: true }));
@@ -641,7 +611,7 @@ add_task(async function the_page_cannot_observe_the_hints() {
 add_task(async function no_targets_stays_in_normal() {
   await withPage(DIR + "file_vimma_hints_frame.html?empty", async (browser) => {
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLElement} */ (content.document.getElementById("framed")).remove(),
+      (content.document.getElementById("framed") as HTMLElement).remove(),
     );
     const runs = VimmaHost._hintRuns;
     EventUtils.synthesizeKey("f");
@@ -675,7 +645,7 @@ add_task(async function a_busy_frame_does_not_hold_up_the_hints() {
     const label = labelAt(hints, at.l1);
     Assert.ok(label, "l1 has a label");
     const loaded = BrowserTestUtils.browserLoaded(browser, false, (u) => u.endsWith("?to=1"));
-    type(/** @type {string} */ (label));
+    type(label as string);
     await loaded;
   });
 });
@@ -697,7 +667,7 @@ add_task(async function labels_sit_on_their_targets_at_150_percent_zoom() {
       const hints = await startHints();
       const at = await SpecialPowers.spawn(browser, [["l1", "button", "field"]], (ids) =>
         ids.map((id) => {
-          const el = /** @type {HTMLElement} */ (content.document.getElementById(id));
+          const el = content.document.getElementById(id) as HTMLElement;
           const r = el.getBoundingClientRect();
           return { id, x: r.x, y: r.y, cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
         }),
@@ -742,8 +712,7 @@ add_task(async function collection_of_2000_links_stays_within_budget() {
   // Generous, to catch an order-of-magnitude regression without flaking on a loaded runner
   // (docs/specs/m1-hints.md, Performance, has the measured numbers). A screenful of links
   // must stay fast; 2,000 targets all on screen is the extreme case.
-  /** @type {Record<string, number>} */
-  const BUDGETS_MS = { "?dense": 1000, "": 250 };
+  const BUDGETS_MS: Record<string, number> = { "?dense": 1000, "": 250 };
   for (const variant of ["?dense", ""]) {
     const BUDGET_MS = BUDGETS_MS[variant];
     await withPage(MANY + variant, async (browser) => {
@@ -793,12 +762,11 @@ const MENU_NONE = ["email", "hidden", "chats", "projects", "recent", "account"];
 
 /**
  * Opens the menu fixture and waits for its open animation to end.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-function withMenu(fn) {
+function withMenu(fn: (browser: XULBrowserElement) => Promise<void>) {
   return withPage(MENU, async (browser) => {
     await SpecialPowers.spawn(browser, [], async () => {
-      const menu = /** @type {HTMLElement} */ (content.document.getElementById("menu"));
+      const menu = content.document.getElementById("menu") as HTMLElement;
       await Promise.all(menu.getAnimations().map((a) => a.finished));
     });
     await fn(browser);
@@ -807,16 +775,15 @@ function withMenu(fn) {
 
 /**
  * Each element's centre in the page's CSS pixels, by id.
- * @param {XULBrowserElement} browser
- * @param {string[]} ids
- * @returns {Promise<Record<string, { x: number, y: number }>>}
  */
-function pageCentres(browser, ids) {
+function pageCentres(
+  browser: XULBrowserElement,
+  ids: string[],
+): Promise<Record<string, { x: number; y: number }>> {
   return SpecialPowers.spawn(browser, [ids], (list) => {
-    /** @type {Record<string, { x: number, y: number }>} */
-    const out = {};
+    const out: Record<string, { x: number; y: number }> = {};
     for (const id of list) {
-      const el = /** @type {HTMLElement} */ (content.document.getElementById(id));
+      const el = content.document.getElementById(id) as HTMLElement;
       const r = el.getBoundingClientRect();
       out[id] = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     }
@@ -842,8 +809,7 @@ add_task(async function a_menu_opened_in_a_tab_not_sized_yet_gets_its_labels() {
   // With Firefox's toolbar shown: with it hidden, the default (toolbar-toggle decision 3), the
   // window is laid out before the new tab's page loads even with the refresh driver paused, so
   // the page loads with its size and the race this reproduces does not happen.
-  /** @type {MozTabbrowserTab | undefined} */
-  let tab;
+  let tab: MozTabbrowserTab | undefined;
   try {
     await SpecialPowers.pushPrefEnv({ set: [["vimma.ui.toolbar.hidden", false]] });
     const utils = window.windowUtils;
@@ -867,7 +833,7 @@ add_task(async function a_menu_opened_in_a_tab_not_sized_yet_gets_its_labels() {
         "the page gets its size",
       );
       await SpecialPowers.spawn(browser, [], async () => {
-        const menu = /** @type {HTMLElement} */ (content.document.getElementById("menu"));
+        const menu = content.document.getElementById("menu") as HTMLElement;
         await Promise.all(menu.getAnimations().map((a) => a.finished));
       });
       await focusContent(browser);
@@ -890,7 +856,7 @@ add_task(async function a_label_clicks_a_menu_entry_with_only_a_listener() {
     const hints = await startHints();
     const label = labelAt(hints, (await pageCentres(browser, ["logout"])).logout);
     Assert.ok(label, "logout has a label");
-    type(/** @type {string} */ (label));
+    type(label as string);
     await TestUtils.waitForCondition(
       () => SpecialPowers.spawn(browser, [], () => content.wrappedJSObject.clicked === "logout"),
       "the entry got a click",
@@ -901,15 +867,14 @@ add_task(async function a_label_clicks_a_menu_entry_with_only_a_listener() {
 /**
  * Each control's centre in the consent fixture (inside its banner's root, light or shadow), by
  * id. A switch drawn by its <label> over a zero-size checkbox is reached through the label.
- * @param {XULBrowserElement} browser
- * @param {string[]} ids
- * @returns {Promise<Record<string, { x: number, y: number }>>}
  */
-function consentCentres(browser, ids) {
+function consentCentres(
+  browser: XULBrowserElement,
+  ids: string[],
+): Promise<Record<string, { x: number; y: number }>> {
   return SpecialPowers.spawn(browser, [ids], (list) => {
     const root = content.wrappedJSObject.consentRoot;
-    /** @type {Record<string, { x: number, y: number }>} */
-    const out = {};
+    const out: Record<string, { x: number; y: number }> = {};
     for (const id of list) {
       const el = root.querySelector(`#${id}`);
       const r = (el.closest(".track") ?? el).getBoundingClientRect();
@@ -921,10 +886,8 @@ function consentCentres(browser, ids) {
 
 /**
  * Whether each switch of the consent fixture is on, by id.
- * @param {XULBrowserElement} browser
- * @param {string[]} ids
  */
-function switchesOn(browser, ids) {
+function switchesOn(browser: XULBrowserElement, ids: string[]) {
   return SpecialPowers.spawn(browser, [ids], (list) => {
     const root = content.wrappedJSObject.consentRoot;
     return list.map((id) => {
@@ -960,14 +923,14 @@ for (const shape of ["region", "shadow"]) {
           }),
         `${shape}: G brings the last categories into view`,
       );
-      /** Turns each switch on from its label. @param {string[]} list */
-      const turnOn = async (list) => {
+      /** Turns each switch on from its label. */
+      const turnOn = async (list: string[]) => {
         for (const id of list) {
           hints = await startHints();
           at = await consentCentres(browser, [id]);
           const label = labelAt(hints, at[id]);
           Assert.ok(label, `${shape}: ${id} has a label`);
-          type(/** @type {string} */ (label));
+          type(label as string);
           await TestUtils.waitForCondition(
             async () => (await switchesOn(browser, [id]))[0],
             `${shape}: ${id} turns on from its label`,
@@ -1015,11 +978,10 @@ add_task(async function controls_under_a_clip_path_or_a_mask_get_labels() {
     EventUtils.synthesizeKey("KEY_Escape");
     await waitForMode(browser, "normal");
 
-    /** @param {string} id */
-    const labelOf = async (id) => {
+    const labelOf = async (id: string) => {
       const label = labelAt(await startHints(), (await pageCentres(browser, [id]))[id]);
       Assert.ok(label, `${id} has a label`);
-      return /** @type {string} */ (label);
+      return label as string;
     };
     for (const id of ["own-clip", "nested"]) {
       type(await labelOf(id));
@@ -1093,11 +1055,10 @@ add_task(async function rows_with_a_delegated_click_handler_get_labels() {
     EventUtils.synthesizeKey("KEY_Escape");
     await waitForMode(browser, "normal");
 
-    /** @param {string} id */
-    const labelOf = async (id) => {
+    const labelOf = async (id: string) => {
       const label = labelAt(await startHints(), (await pageCentres(browser, [id]))[id]);
       Assert.ok(label, `${id} has a label`);
-      return /** @type {string} */ (label);
+      return label as string;
     };
     for (const id of ["chat-2", "row-1", "pill"]) {
       type(await labelOf(id));
@@ -1139,18 +1100,15 @@ const TABLE_ROW_TARGETS = ["files", "commits", "branches", "click-row", "content
 /**
  * The label whose target is the element with this id: its rect is the element's own box (the
  * first child's for `display: contents`), not a container's around it.
- * @param {XULBrowserElement} browser
- * @param {HostHints} hints
- * @param {string} id
  */
-async function ownLabel(browser, hints, id) {
+async function ownLabel(browser: XULBrowserElement, hints: HostHints, id: string) {
   const box = await SpecialPowers.spawn(browser, [id], (i) => {
-    const el = /** @type {HTMLElement} */ (content.document.getElementById(i));
+    const el = content.document.getElementById(i) as HTMLElement;
     const r = (el.getClientRects()[0] ?? el.firstElementChild?.getClientRects()[0]) || null;
     return r && { x: r.x, y: r.y, width: r.width, height: r.height };
   });
   if (!box) return undefined;
-  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 1;
+  const near = (a: number, b: number) => Math.abs(a - b) < 1;
   return hints.hints.find(
     ({ target: { rect } }) =>
       near(rect.x, box.x) &&
@@ -1179,7 +1137,7 @@ add_task(async function links_drawn_as_table_rows_get_labels() {
     for (const id of ["commits", "click-row"]) {
       const label = await ownLabel(browser, await startHints(), id);
       Assert.ok(label, `${id} has a label of its own`);
-      type(/** @type {string} */ (label));
+      type(label as string);
       await TestUtils.waitForCondition(
         () =>
           SpecialPowers.spawn(

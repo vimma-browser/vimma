@@ -26,9 +26,8 @@ const UNBOUND = "z";
 
 /**
  * Opens the fixture with content focus and recorded page keys, in normal mode, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(fn) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>) {
   await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     await recordPageKeys(browser);
@@ -47,12 +46,11 @@ async function withPage(fn) {
 /**
  * The frame's selection: the id of the element holding its focus, the offsets, its text, and
  * whether the frame's caret is enabled and showing.
- * @param {BrowsingContext | XULBrowserElement} target
  */
-function selectionIn(target) {
+function selectionIn(target: BrowsingContext | XULBrowserElement) {
   return SpecialPowers.spawn(target, [], () => {
     // A window with a document has a selection; were it missing, the reads below would throw.
-    const sel = /** @type {Selection} */ (content.getSelection());
+    const sel = content.getSelection() as Selection;
     const selCon = docShell
       .QueryInterface(Ci.nsIInterfaceRequestor)
       .getInterface(Ci.nsISelectionDisplay)
@@ -70,37 +68,35 @@ function selectionIn(target) {
   });
 }
 
-/** @typedef {Awaited<ReturnType<typeof selectionIn>>} SelectionState */
+type SelectionState = Awaited<ReturnType<typeof selectionIn>>;
 
 /**
  * Waits until the selection in `target` matches `want` (a subset of selectionIn's fields).
- * @param {BrowsingContext | XULBrowserElement} target
- * @param {Partial<SelectionState>} want
- * @param {string} what
  */
-async function waitForSelection(target, want, what) {
-  /** @type {SelectionState | undefined} */
-  let last;
+async function waitForSelection(
+  target: BrowsingContext | XULBrowserElement,
+  want: Partial<SelectionState>,
+  what: string,
+) {
+  let last: SelectionState | undefined;
   try {
     await TestUtils.waitForCondition(async () => {
       const read = await selectionIn(target);
       last = read;
-      return Object.entries(want).every(
-        ([k, v]) => read[/** @type {keyof SelectionState} */ (k)] === v,
-      );
+      return Object.entries(want).every(([k, v]) => read[k as keyof SelectionState] === v);
     }, what);
   } catch {
     // fall through to the assertion, which shows what was there
   }
   if (!last) throw new Error(`${what}: the selection was never read`);
   for (const [k, v] of Object.entries(want)) {
-    Assert.equal(last[/** @type {keyof SelectionState} */ (k)], v, `${what}: ${k}`);
+    Assert.equal(last[k as keyof SelectionState], v, `${what}: ${k}`);
   }
   return last;
 }
 
 /** ctrl+b, then `key`. */
-function prefix(/** @type {string} */ key) {
+function prefix(key: string) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key);
 }

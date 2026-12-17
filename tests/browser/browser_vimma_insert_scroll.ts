@@ -28,10 +28,8 @@ const UNBOUND = "z";
 /**
  * Opens the fixture in a new tab with content focus, records the page's keydowns and waits
  * for normal mode, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
- * @param {string} [url]
  */
-async function withPage(fn, url = PAGE) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>, url: string = PAGE) {
   await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await recordPageKeys(browser);
@@ -41,25 +39,18 @@ async function withPage(fn, url = PAGE) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function pageScrollY(browser) {
+function pageScrollY(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.scrollY);
 }
 
-/**
- * @param {XULBrowserElement} browser
- * @param {(y: number) => boolean} predicate
- * @param {string} msg
- */
-function waitForScroll(browser, predicate, msg) {
+function waitForScroll(browser: XULBrowserElement, predicate: (y: number) => boolean, msg: string) {
   return TestUtils.waitForCondition(async () => predicate(await pageScrollY(browser)), msg);
 }
 
 /**
  * Presses the unbound key and returns every key the page has seen, which ends with it.
- * @param {XULBrowserElement} browser
  */
-async function pageKeysThenUnbound(browser) {
+async function pageKeysThenUnbound(browser: XULBrowserElement) {
   EventUtils.synthesizeKey(UNBOUND);
   Assert.ok(await waitForPageKey(browser, [UNBOUND]), `the page received ${UNBOUND}`);
   return pageKeys(browser);
@@ -71,26 +62,23 @@ async function pageKeysThenUnbound(browser) {
  * its caret into view at the page's next refresh tick (nsFocusManager::ScrollIntoView,
  * TextControlElement::ScrollSelectionIntoViewAsync, a refresh-driver early runner), and a tick
  * that comes only after a test's `j` moves the page back to the field (issue #1512).
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} how "id" for getElementById, "open"/"closed" for the shadow inputs
+ * @param how "id" for getElementById, "open"/"closed" for the shadow inputs
  */
-function focusIn(target, how) {
+function focusIn(target: XULBrowserElement | BrowsingContext, how: string) {
   return SpecialPowers.spawn(target, [how], (h) => {
     const doc = content.document;
     const opts = { preventScroll: true };
     if (h === "open") {
-      const host = /** @type {HTMLElement} */ (doc.getElementById("open-host"));
-      /** @type {HTMLElement} */ (
-        /** @type {ShadowRoot} */ (host.shadowRoot).getElementById("shadow")
-      ).focus(opts);
+      const host = doc.getElementById("open-host") as HTMLElement;
+      ((host.shadowRoot as ShadowRoot).getElementById("shadow") as HTMLElement).focus(opts);
     } else if (h === "closed") {
       // Through the Xray, not the page's closedRoot: a waived call gets `opts` behind an opaque
       // wrapper that reads preventScroll as undefined (AccessCheck.cpp, OpaqueWithSilentFailing).
-      const host = /** @type {HTMLElement} */ (doc.getElementById("closed-host"));
-      /** @type {HTMLElement} */ (
-        /** @type {ShadowRoot} */ (host.openOrClosedShadowRoot).getElementById("closed")
-      ).focus(opts);
-    } else /** @type {HTMLElement} */ (doc.getElementById(h)).focus(opts);
+      const host = doc.getElementById("closed-host") as HTMLElement;
+      ((host.openOrClosedShadowRoot as ShadowRoot).getElementById("closed") as HTMLElement).focus(
+        opts,
+      );
+    } else (doc.getElementById(h) as HTMLElement).focus(opts);
   });
 }
 
@@ -127,7 +115,7 @@ add_task(async function d_and_u_scroll_half_a_page() {
     const half = await SpecialPowers.spawn(
       browser,
       [],
-      () => /** @type {Element} */ (content.document.scrollingElement).clientHeight / 2,
+      () => (content.document.scrollingElement as Element).clientHeight / 2,
     );
     EventUtils.synthesizeKey("d");
     await waitForScroll(browser, (y) => Math.abs(y - half) <= 1, "d scrolls half a viewport");
@@ -145,7 +133,7 @@ add_task(async function ctrl_d_ctrl_u_ctrl_e_and_ctrl_y_scroll_as_in_vim() {
     const half = await SpecialPowers.spawn(
       browser,
       [],
-      () => /** @type {Element} */ (content.document.scrollingElement).clientHeight / 2,
+      () => (content.document.scrollingElement as Element).clientHeight / 2,
     );
     EventUtils.synthesizeKey("d", { ctrlKey: true });
     await waitForScroll(browser, (y) => Math.abs(y - half) <= 1, "ctrl+d scrolls half a viewport");
@@ -170,12 +158,9 @@ add_task(async function in_insert_mode_ctrl_d_and_ctrl_u_are_the_pages() {
     // The page takes its ctrl keys, as an editor would, so Firefox's own ctrl+d (bookmark) and
     // ctrl+u (view source) stay out of the test.
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {HTMLElement} */ (content.document.getElementById("text")).addEventListener(
-        "keydown",
-        (e) => {
-          if (e.ctrlKey) e.preventDefault();
-        },
-      );
+      (content.document.getElementById("text") as HTMLElement).addEventListener("keydown", (e) => {
+        if (e.ctrlKey) e.preventDefault();
+      });
     });
     await focusIn(browser, "text");
     await waitForMode(browser, "insert");
@@ -188,7 +173,7 @@ add_task(async function in_insert_mode_ctrl_d_and_ctrl_u_are_the_pages() {
       await SpecialPowers.spawn(
         browser,
         [],
-        () => /** @type {HTMLInputElement} */ (content.document.getElementById("text")).value,
+        () => (content.document.getElementById("text") as HTMLInputElement).value,
       ),
       "x",
       "x is typed into the input",
@@ -208,7 +193,7 @@ add_task(async function an_input_enters_insert_and_esc_leaves_it() {
       await SpecialPowers.spawn(
         browser,
         [],
-        () => /** @type {HTMLInputElement} */ (content.document.getElementById("text")).value,
+        () => (content.document.getElementById("text") as HTMLInputElement).value,
       ),
       "j",
       "j is typed into the input",
@@ -221,7 +206,7 @@ add_task(async function an_input_enters_insert_and_esc_leaves_it() {
       await SpecialPowers.spawn(
         browser,
         [],
-        () => /** @type {Element} */ (content.document.activeElement).localName,
+        () => (content.document.activeElement as Element).localName,
       ),
       "body",
       "Esc blurs the input",
@@ -262,7 +247,7 @@ add_task(async function an_input_in_a_cross_origin_iframe_enters_insert() {
         (await SpecialPowers.spawn(
           frame,
           [],
-          () => /** @type {HTMLInputElement} */ (content.document.getElementById("framed")).value,
+          () => (content.document.getElementById("framed") as HTMLInputElement).value,
         )) === "j",
       "j is typed into the framed input",
     );
@@ -292,11 +277,7 @@ add_task(async function i_focuses_the_first_input_and_enters_insert() {
     EventUtils.synthesizeKey("i");
     await waitForMode(browser, "insert");
     Assert.equal(
-      await SpecialPowers.spawn(
-        browser,
-        [],
-        () => /** @type {Element} */ (content.document.activeElement).id,
-      ),
+      await SpecialPowers.spawn(browser, [], () => (content.document.activeElement as Element).id),
       "text",
       "i focuses the first text input",
     );
@@ -316,7 +297,7 @@ add_task(async function insert_mode_is_per_tab() {
 
       await BrowserTestUtils.switchTab(
         gBrowser,
-        /** @type {MozTabbrowserTab} */ (gBrowser.getTabForBrowser(first)),
+        gBrowser.getTabForBrowser(first) as MozTabbrowserTab,
       );
       await focusContent(first);
       await waitForMode(first, "insert");
@@ -326,7 +307,7 @@ add_task(async function insert_mode_is_per_tab() {
           (await SpecialPowers.spawn(
             first,
             [],
-            () => /** @type {HTMLInputElement} */ (content.document.getElementById("text")).value,
+            () => (content.document.getElementById("text") as HTMLInputElement).value,
           )) === "j",
         "back in the first tab, j is typed into its input",
       );
@@ -362,28 +343,20 @@ add_task(async function the_actor_reaches_settings_and_the_pdf_viewer_but_not_da
 /**
  * Resolves after the page's next refresh tick, whose early runners (a pending scroll of the
  * selection into view) run before its animation frame callbacks.
- * @param {XULBrowserElement | BrowsingContext} target
  */
-function afterRefreshTick(target) {
+function afterRefreshTick(target: XULBrowserElement | BrowsingContext) {
   return SpecialPowers.spawn(
     target,
     [],
-    () =>
-      /** @type {Promise<void>} */ (
-        new Promise((resolve) => content.requestAnimationFrame(() => resolve()))
-      ),
+    () => new Promise((resolve) => content.requestAnimationFrame(() => resolve())) as Promise<void>,
   );
 }
 
-/**
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} selector
- */
-function textOf(target, selector) {
+function textOf(target: XULBrowserElement | BrowsingContext, selector: string) {
   return SpecialPowers.spawn(
     target,
     [selector],
-    (s) => /** @type {Element} */ (content.document.querySelector(s)).textContent,
+    (s) => (content.document.querySelector(s) as Element).textContent,
   );
 }
 
@@ -445,13 +418,11 @@ add_task(async function a_cross_origin_design_mode_iframe_enters_insert_on_click
 /**
  * Sends a focus report from a frame's own actor, as a compromised content process could, and
  * resolves once the parent has handled it (a query answers after receiveMessage returns).
- * @param {BrowsingContext} bc
- * @param {unknown} data
  */
-function sendReport(bc, data) {
+function sendReport(bc: BrowsingContext, data: unknown) {
   return SpecialPowers.spawn(bc, [data], async (d) => {
     // A page's window has its global.
-    const child = /** @type {WindowGlobalChild} */ (content.windowGlobalChild);
+    const child = content.windowGlobalChild as WindowGlobalChild;
     await child.getActor("Vimma").sendQuery("Vimma:Focus", d);
   });
 }
@@ -526,14 +497,14 @@ add_task(async function a_scroll_locked_page_does_not_scroll() {
         (await SpecialPowers.spawn(
           browser,
           [],
-          () => /** @type {HTMLElement} */ (content.document.getElementById("list")).scrollTop,
+          () => (content.document.getElementById("list") as HTMLElement).scrollTop,
         )) === STEP,
       "j scrolls the modal's list",
     );
     Assert.equal(await pageScrollY(browser), 0, "not the locked page");
 
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {HTMLElement} */ (content.document.getElementById("list")).style.display = "none";
+      (content.document.getElementById("list") as HTMLElement).style.display = "none";
     });
     EventUtils.synthesizeKey("j");
     Assert.deepEqual(await pageKeysThenUnbound(browser), [UNBOUND], "j is still ours");
@@ -545,9 +516,8 @@ const CONSENT = ROOT + "file_vimma_consent.html";
 
 /**
  * The consent fixture's list and page scroll positions, and what has focus in its banner.
- * @param {XULBrowserElement} browser
  */
-function consentState(browser) {
+function consentState(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     const root = content.wrappedJSObject.consentRoot;
     return {
@@ -600,7 +570,7 @@ for (const shape of ["corner", "static"]) {
 add_task(async function h_and_l_scroll_sideways() {
   await withPage(async (browser) => {
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {HTMLElement} */ (content.document.getElementById("tall")).style.width = "20000px";
+      (content.document.getElementById("tall") as HTMLElement).style.width = "20000px";
     });
     const x = () => SpecialPowers.spawn(browser, [], () => content.scrollX);
     EventUtils.synthesizeKey("l");
@@ -633,7 +603,7 @@ add_task(async function j_scrolls_the_focused_element_s_scroller_before_the_page
         SpecialPowers.spawn(
           browser,
           [],
-          () => /** @type {HTMLElement} */ (content.document.getElementById("box")).scrollTop,
+          () => (content.document.getElementById("box") as HTMLElement).scrollTop,
         ).then((top) => top === STEP),
       "j scrolls the box around the focused element",
     );
@@ -650,9 +620,7 @@ add_task(async function the_page_scroll_helper_scrolls_the_document_it_is_given(
         "chrome://browser/content/vimma/actors/page-scroll.mjs",
       );
       const doc = content.document;
-      const actor = /** @type {JSWindowActorChild} */ (
-        /** @type {unknown} */ ({ document: doc, contentWindow: content })
-      );
+      const actor = { document: doc, contentWindow: content } as unknown as JSWindowActorChild;
       const scroll = new PageScroll(actor, () => null);
       const root = scroll.target(true) === doc.scrollingElement;
       const moved = scroll.scroll("down", 2, true);
@@ -693,9 +661,7 @@ add_task(async function a_page_scroll_searches_again_once_focus_moves() {
         "chrome://browser/content/vimma/actors/page-scroll.mjs",
       );
       const doc = content.document;
-      const actor = /** @type {JSWindowActorChild} */ (
-        /** @type {unknown} */ ({ document: doc, contentWindow: content })
-      );
+      const actor = { document: doc, contentWindow: content } as unknown as JSWindowActorChild;
       const scroll = new PageScroll(actor, () => null);
       doc.documentElement.style.overflow = "hidden";
       const none = scroll.target(true);
@@ -745,8 +711,7 @@ add_task(async function ctrl_w_in_normal_mode_with_one_pane_passes_to_the_page()
 
 add_task(async function every_mode_change_calls_the_hook_once() {
   await withPage(async (browser) => {
-    /** @type {string[]} */
-    const seen = [];
+    const seen: string[] = [];
     const original = VimmaHost.onModeChange;
     VimmaHost.onModeChange = (b, mode) => b === browser && seen.push(mode);
     try {
@@ -760,7 +725,7 @@ add_task(async function every_mode_change_calls_the_hook_once() {
         await SpecialPowers.spawn(
           browser,
           [],
-          () => /** @type {Element} */ (content.document.activeElement).localName,
+          () => (content.document.activeElement as Element).localName,
         ),
         "body",
         "Esc blurred the input",

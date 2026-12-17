@@ -21,9 +21,8 @@ const PAGE = DIR + "file_vimma_copy_motions.html";
 
 /**
  * Opens the fixture with content focus in normal mode, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(fn) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>) {
   await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     await focusContent(browser);
@@ -37,11 +36,10 @@ async function withPage(fn) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function selectionIn(browser) {
+function selectionIn(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     // A window that shows a document has its selection.
-    const sel = /** @type {Selection} */ (content.getSelection());
+    const sel = content.getSelection() as Selection;
     return {
       text: sel.toString(),
       collapsed: sel.isCollapsed,
@@ -52,20 +50,21 @@ function selectionIn(browser) {
   });
 }
 
-/** @typedef {Awaited<ReturnType<typeof selectionIn>>} PageSelection */
+type PageSelection = Awaited<ReturnType<typeof selectionIn>>;
 
 /**
  * Waits until the selection matches `want` (a subset of selectionIn's fields), then asserts it.
- * @param {XULBrowserElement} browser
- * @param {Partial<PageSelection>} want
- * @param {string} what
  */
-async function waitForSelection(browser, want, what) {
-  const wanted = /** @type {[keyof PageSelection, PageSelection[keyof PageSelection]][]} */ (
-    Object.entries(want)
-  );
-  /** @type {PageSelection | undefined} */
-  let last;
+async function waitForSelection(
+  browser: XULBrowserElement,
+  want: Partial<PageSelection>,
+  what: string,
+) {
+  const wanted = Object.entries(want) as [
+    keyof PageSelection,
+    PageSelection[keyof PageSelection],
+  ][];
+  let last: PageSelection | undefined;
   try {
     await TestUtils.waitForCondition(async () => {
       const now = await selectionIn(browser);
@@ -76,7 +75,7 @@ async function waitForSelection(browser, want, what) {
     // fall through to the assertions, which show what was there
   }
   // Read at least once, unless the page's selection could not be read at all: that throws here.
-  const seen = /** @type {PageSelection} */ (last);
+  const seen = last as PageSelection;
   for (const [k, v] of wanted) Assert.strictEqual(seen[k], v, `${what}: ${k}`);
   return seen;
 }
@@ -84,16 +83,17 @@ async function waitForSelection(browser, want, what) {
 /**
  * Puts the caret in element `id`'s child node `child` at `offset`, then enters copy mode
  * there (`v`); with `select`, a second `v` starts a selection.
- * @param {XULBrowserElement} browser
- * @param {string} id
- * @param {number} child
- * @param {number} offset
- * @param {boolean} [select]
  */
-async function caretAt(browser, id, child, offset, select = true) {
+async function caretAt(
+  browser: XULBrowserElement,
+  id: string,
+  child: number,
+  offset: number,
+  select: boolean = true,
+) {
   await SpecialPowers.spawn(browser, [id, child, offset], (i, c, o) => {
-    const node = /** @type {HTMLElement} */ (content.document.getElementById(i)).childNodes[c];
-    /** @type {Selection} */ (content.getSelection()).collapse(node, o);
+    const node = (content.document.getElementById(i) as HTMLElement).childNodes[c];
+    (content.getSelection() as Selection).collapse(node, o);
   });
   EventUtils.synthesizeKey("v");
   await waitForMode(browser, "visual");
@@ -101,8 +101,8 @@ async function caretAt(browser, id, child, offset, select = true) {
   if (select) EventUtils.synthesizeKey("v");
 }
 
-/** Types each key of `text` (a string of single keys). @param {string} text */
-function keys(text) {
+/** Types each key of `text` (a string of single keys). */
+function keys(text: string) {
   for (const k of text) EventUtils.synthesizeKey(k);
 }
 

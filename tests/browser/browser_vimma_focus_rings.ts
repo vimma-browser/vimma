@@ -30,35 +30,30 @@ const PAGE = "https://example.com/";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** A Vimma dialog (the pickers, the help overlay) by id, null while it is not made. */
-const dialogById = (/** @type {string} */ id) =>
-  /** @type {HTMLDialogElement | null} */ (document.getElementById(id));
+const dialogById = (id: string) => document.getElementById(id) as HTMLDialogElement | null;
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 /** "rgb(r, g, b)" → "#rrggbb". */
-function hex(/** @type {string} */ css) {
+function hex(css: string) {
   const m = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(css);
   Assert.ok(m, `an opaque colour: ${css}`);
   return `#${m
@@ -67,7 +62,7 @@ function hex(/** @type {string} */ css) {
     .join("")}`;
 }
 
-const token = (/** @type {string} */ name) =>
+const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** Opens a page in a new tab and focuses it, in normal mode. */
@@ -80,13 +75,10 @@ async function openPage(url = PAGE) {
 
 /**
  * Waits for focus to land on `el()`, keyboard focus, so :focus-visible applies.
- * @template {Element} T
- * @param {() => T | null} el
- * @param {string} what
  */
-async function focusedOn(el, what) {
+async function focusedOn<T extends Element>(el: () => T | null, what: string) {
   await waitUntil(() => el() && document.activeElement === el(), `${what} takes focus`);
-  const node = /** @type {T} */ (el());
+  const node = el() as T;
   Assert.ok(node.matches(":focus-visible"), `${what}: keyboard focus (:focus-visible)`);
   return node;
 }
@@ -94,10 +86,8 @@ async function focusedOn(el, what) {
 /**
  * `node`'s ring: a solid 2px --vimma-focus outline, never the UA's `auto` (painted in the system
  * accent, not in outline-color).
- * @param {Element} node
- * @param {string} what
  */
-function expectAquaRing(node, what) {
+function expectAquaRing(node: Element, what: string) {
   const style = getComputedStyle(node);
   Assert.notEqual(style.outlineStyle, "auto", `${what}: not the UA's native (blue) focus ring`);
   Assert.equal(style.outlineStyle, "solid", `${what}: a solid ring`);
@@ -108,15 +98,13 @@ function expectAquaRing(node, what) {
 /**
  * The one-line command line and prompts: no ring (the line exists only while focused), and the
  * prompt in front of the caret marks it at 3:1 or better.
- * @param {Element} input
- * @param {Element} row  the line's .vimma-cmdline-row
- * @param {string} what
+ * @param row the line's .vimma-cmdline-row
  */
-function expectNoRingAndAPrompt(input, row, what) {
+function expectNoRingAndAPrompt(input: Element, row: Element, what: string) {
   const style = getComputedStyle(input);
   Assert.equal(style.outlineStyle, "none", `${what}: no ring, and so no native (blue) one`);
-  const prompt = /** @type {Element} */ (row.querySelector(".vimma-cmdline-prompt"));
-  const panel = /** @type {Element} */ (row.closest(".vimma-cmdline-panel"));
+  const prompt = row.querySelector(".vimma-cmdline-prompt") as Element;
+  const panel = row.closest(".vimma-cmdline-panel") as Element;
   const ratio = contrastRatio(
     hex(getComputedStyle(prompt).color),
     hex(getComputedStyle(panel).backgroundColor),
@@ -147,7 +135,7 @@ add_task(async function setup() {
       await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
     }
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     await SpecialPowers.popPrefEnv();
   });
@@ -194,7 +182,7 @@ add_task(async function bookmarks_tree_and_filter_have_aqua_rings() {
     "the bookmarks filter",
   );
   expectAquaRing(filter, "bookmarks filter");
-  const box = /** @type {HTMLElement} */ (document.getElementById("vimma-bookmarks"));
+  const box = document.getElementById("vimma-bookmarks") as HTMLElement;
   while (!box.hidden) {
     EventUtils.synthesizeKey("KEY_Escape");
     await waitUntil(() => box.hidden || filter.hidden, "Esc clears the filter, then closes");
@@ -205,11 +193,9 @@ add_task(async function bookmarks_tree_and_filter_have_aqua_rings() {
 
 /**
  * A picker opened by prefix+`key`: its focused list.
- * @param {string} key
- * @param {string} id  the picker's dialog
- * @param {string} what
+ * @param id the picker's dialog
  */
-async function expectPickerRing(key, id, what) {
+async function expectPickerRing(key: string, id: string, what: string) {
   const tab = await openPage();
   prefix(key);
   const list = await focusedOn(() => {

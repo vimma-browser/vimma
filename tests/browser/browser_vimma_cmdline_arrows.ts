@@ -17,21 +17,17 @@ const { completeCommandLine } = ChromeUtils.importESModule(
 
 const PAGE = "https://example.org/";
 
-const input = () =>
-  /** @type {HTMLInputElement} */ (document.getElementById("vimma-cmdline-input"));
+const input = () => document.getElementById("vimma-cmdline-input") as HTMLInputElement;
 const isOpen = () => {
   const el = document.getElementById("vimma-cmdline");
   return !!el && !el.hidden;
 };
 const options = () => [...document.querySelectorAll("#vimma-cmdline [role=option]")];
 const selectedValue = () =>
-  /** @type {HTMLElement | null} */ (
-    document.querySelector("#vimma-cmdline [role=option][aria-selected=true]")
-  )?.dataset.value ?? null;
+  (document.querySelector("#vimma-cmdline [role=option][aria-selected=true]") as HTMLElement | null)
+    ?.dataset.value ?? null;
 
-/** @param {string} key */
-/** @param {string} key @param {object} [mods] */
-const press = (key, mods = {}) => EventUtils.synthesizeKey(key, mods);
+const press = (key: string, mods: object = {}) => EventUtils.synthesizeKey(key, mods);
 
 /** A page in normal mode that records its keys. */
 async function openPage() {
@@ -42,15 +38,15 @@ async function openPage() {
   return tab;
 }
 
-/** `:` then `line`, key by key. @param {string} line */
-function typeCommand(line) {
+/** `:` then `line`, key by key. */
+function typeCommand(line: string) {
   EventUtils.synthesizeKey(":", { shiftKey: true });
   Assert.ok(isOpen(), "the command line is open");
   EventUtils.sendString(line);
 }
 
 /** z in the page: everything it saw, so a test can check that no line key reached it. */
-async function pageKeysThenZ(/** @type {MozTabbrowserTab} */ tab) {
+async function pageKeysThenZ(tab: MozTabbrowserTab) {
   await focusContent(tab.linkedBrowser);
   press("z");
   await waitForPageKey(tab.linkedBrowser, ["z", "!z"]);
@@ -150,7 +146,7 @@ add_task(async function typing_after_down_refines_the_list() {
   EventUtils.sendString("x");
   const refined = completeCommandLine(input().value).candidates.map((c) => c.value);
   Assert.deepEqual(
-    options().map((o) => /** @type {HTMLElement} */ (o).dataset.value),
+    options().map((o) => (o as HTMLElement).dataset.value),
     refined,
     "typing ends the selection and the list follows the new text",
   );

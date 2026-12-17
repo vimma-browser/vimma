@@ -37,35 +37,26 @@ const HELP_ID = "vimma-help";
 
 /** Every tab this file opened is closed again, even when a task fails half-way. */
 registerCleanupFunction(() => {
-  while (gBrowser.tabs.length > 1)
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
 /**
  * The command line's input, which VimmaHost gives every browser window.
- * @param {Window} [win]
  */
-const input = (win = window) =>
-  /** @type {HTMLInputElement} */ (win.document.getElementById(INPUT_ID));
-/** @param {Window} [win] */
-const container = (win = window) => win.document.getElementById(CMDLINE_ID);
+const input = (win: Window = window) => win.document.getElementById(INPUT_ID) as HTMLInputElement;
+const container = (win: Window = window) => win.document.getElementById(CMDLINE_ID);
 /** The command line, which a test reads where it has one (a missing one fails the read). */
-const shownContainer = () => /** @type {HTMLElement} */ (container());
-/** @param {Window} [win] */
-const isOpen = (win = window) =>
-  !!container(win) && !(/** @type {HTMLElement} */ (container(win)).hidden);
+const shownContainer = () => container() as HTMLElement;
+const isOpen = (win: Window = window) =>
+  !!container(win) && !(container(win) as HTMLElement).hidden;
 const errorText = () => shownContainer().querySelector(".vimma-cmdline-error")?.textContent ?? "";
 const errorShown = () => {
-  const el = /** @type {HTMLElement | null} */ (
-    shownContainer().querySelector(".vimma-cmdline-error")
-  );
+  const el = shownContainer().querySelector(".vimma-cmdline-error") as HTMLElement | null;
   return !!el && !el.hidden && BrowserTestUtils.isVisible(el);
 };
 const options = () => [...shownContainer().querySelectorAll("[role=option]")];
 const selectedOption = () =>
-  /** @type {HTMLElement | null} */ (
-    shownContainer().querySelector("[role=option][aria-selected=true]")
-  );
+  shownContainer().querySelector("[role=option][aria-selected=true]") as HTMLElement | null;
 
 function noticeShown() {
   const n = document.getElementById(NOTICE_ID);
@@ -74,19 +65,16 @@ function noticeShown() {
 
 /**
  * Selects `tab`; BrowserTestUtils.switchTab never resolves for the tab already selected.
- * @param {MozTabbrowserTab} tab
  */
-async function select(tab) {
+async function select(tab: MozTabbrowserTab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
 }
 
 /**
  * Opens `n` pages, each recording its keys, and focuses the first (normal mode).
- * @param {number} n
  */
-async function openTabs(n, url = PAGE) {
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+async function openTabs(n: number, url = PAGE) {
+  const tabs: MozTabbrowserTab[] = [];
   for (let i = 0; i < n; i++) {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${url}?tab=${i}`);
     await recordPageKeys(tab.linkedBrowser);
@@ -98,18 +86,17 @@ async function openTabs(n, url = PAGE) {
   return tabs;
 }
 
-/** @param {MozTabbrowserTab[]} tabs */
-function closeTabs(tabs) {
+function closeTabs(tabs: MozTabbrowserTab[]) {
   for (const tab of tabs) if (!tab.closing && tab.isConnected) BrowserTestUtils.removeTab(tab);
 }
 
-/** `:` as typed on a US layout. @param {Window} [win] */
-function colon(win = window) {
+/** `:` as typed on a US layout. */
+function colon(win: Window = window) {
   EventUtils.synthesizeKey(":", { shiftKey: true }, win);
 }
 
-/** `:`, then `line` typed key by key. @param {string} line @param {Window} [win] */
-function typeCommand(line, win = window) {
+/** `:`, then `line` typed key by key. */
+function typeCommand(line: string, win: Window = window) {
   colon(win);
   Assert.ok(isOpen(win), "the command line is open");
   EventUtils.sendString(line, win);
@@ -117,9 +104,8 @@ function typeCommand(line, win = window) {
 
 /**
  * Presses z (unbound) in `tab`'s page and returns every key it saw, ending with "z".
- * @param {MozTabbrowserTab} tab
  */
-async function pageKeysThenZ(tab) {
+async function pageKeysThenZ(tab: MozTabbrowserTab) {
   await select(tab);
   const browser = tab.linkedBrowser;
   await focusContent(browser);
@@ -130,10 +116,13 @@ async function pageKeysThenZ(tab) {
 
 /** The next TabOpen, or null after 5 s (a command that opens nothing fails, not times out). */
 function tabOpened() {
-  const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
+  const opened = BrowserTestUtils.waitForEvent<Event & { target: MozTabbrowserTab }>(
+    gBrowser.tabContainer,
+    "TabOpen",
+  );
   return Promise.race([
     opened.then((e) => e.target),
-    new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
   ]);
 }
 
@@ -229,10 +218,9 @@ add_task(async function colon_in_a_text_field_is_typed() {
   Assert.ok(!isOpen(), ": in insert mode does not open the command line");
   const value = await SpecialPowers.spawn(browser, [], () =>
     ContentTaskUtils.waitForCondition(
-      () =>
-        /** @type {HTMLInputElement} */ (content.document.getElementById("field")).value === ":",
+      () => (content.document.getElementById("field") as HTMLInputElement).value === ":",
       "the page's field got :",
-    ).then(() => /** @type {HTMLInputElement} */ (content.document.getElementById("field")).value),
+    ).then(() => (content.document.getElementById("field") as HTMLInputElement).value),
   );
   Assert.equal(value, ":", "it is typed into the field");
   closeTabs(tabs);
@@ -295,7 +283,7 @@ add_task(async function q_closes_the_tab_but_not_a_pinned_one() {
   Assert.ok(!isOpen(), "the command line closed");
 
   // Decision 11 unpins it in a window with workspaces; this checks the guard other windows keep.
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).unpinsPinnedTabs = false;
+  (WindowWorkspaces.get(window) as LiveWorkspaces).unpinsPinnedTabs = false;
   gBrowser.pinTab(tabs[2]);
   await select(tabs[2]);
   await focusContent(tabs[2].linkedBrowser);
@@ -307,7 +295,7 @@ add_task(async function q_closes_the_tab_but_not_a_pinned_one() {
     "and selects the first unpinned tab, as tab.close does",
   );
   gBrowser.unpinTab(tabs[2]);
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).unpinsPinnedTabs = true;
+  (WindowWorkspaces.get(window) as LiveWorkspaces).unpinsPinnedTabs = true;
   Assert.deepEqual(await pageKeysThenZ(tabs[1]), ["z"], "no page saw the keys");
   closeTabs(tabs);
 });
@@ -319,8 +307,7 @@ add_task(async function q_on_the_last_tab_follows_close_last() {
   const { CloseLastTab } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/close-last-ops.mjs",
   );
-  /** @param {"picker" | "new_tab"} value */
-  const qInNewWindow = async (value) => {
+  const qInNewWindow = async (value: "picker" | "new_tab") => {
     CloseLastTab.configure(value);
     const win = await BrowserTestUtils.openNewBrowserWindow();
     const browser = win.gBrowser.selectedBrowser;
@@ -416,7 +403,7 @@ add_task(async function an_unknown_command_shows_an_error_and_stays_open() {
 add_task(async function open_loads_through_fixup() {
   const tabs = await openTabs(1);
   const browser = tabs[0].linkedBrowser;
-  const isExampleCom = (/** @type {string} */ url) => /^https?:\/\/example\.com\/$/.test(url);
+  const isExampleCom = (url: string) => /^https?:\/\/example\.com\/$/.test(url);
   const loaded = BrowserTestUtils.browserLoaded(browser, false, isExampleCom);
   await runCommandLine("open example.com");
   await loaded;
@@ -461,7 +448,7 @@ add_task(async function map_and_help_open_the_bindings_overlay() {
   const tabs = await openTabs(1);
   for (const command of ["map", "help"]) {
     await runCommandLine(command);
-    const help = /** @type {HTMLDialogElement | null} */ (document.getElementById(HELP_ID));
+    const help = document.getElementById(HELP_ID) as HTMLDialogElement | null;
     Assert.ok(help?.open, `:${command} opens the overlay`);
     Assert.ok(!isOpen(), "the command line closed");
     EventUtils.synthesizeKey("KEY_Escape");
@@ -474,13 +461,11 @@ add_task(async function map_and_help_open_the_bindings_overlay() {
 
 add_task(async function the_status_bar_shows_command_and_the_line_sits_above_it() {
   const tabs = await openTabs(1);
-  const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
+  const bar = document.getElementById("vimma-statusbar") as HTMLElement;
   const modeText = () => bar.querySelector('[data-segment="mode"]')?.textContent;
   colon();
   await waitUntil(() => modeText() === "COMMAND", "the status bar says COMMAND");
-  const panel = /** @type {HTMLElement} */ (
-    shownContainer().firstElementChild
-  ).getBoundingClientRect();
+  const panel = (shownContainer().firstElementChild as HTMLElement).getBoundingClientRect();
   const top = bar.getBoundingClientRect().top;
   Assert.lessOrEqual(Math.abs(panel.bottom - top), 1, "the line sits just above the status bar");
   gURLBar.focus();
@@ -568,8 +553,8 @@ add_task(async function a_notice_does_not_cover_the_line() {
   Assert.ok(noticeShown(), "ctrl+b o from the line shows the notice");
   Assert.ok(isOpen(), "and the line stays open");
   const gap = () =>
-    /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID)).getBoundingClientRect().bottom -
-    /** @type {HTMLElement} */ (shownContainer().firstElementChild).getBoundingClientRect().top;
+    (document.getElementById(NOTICE_ID) as HTMLElement).getBoundingClientRect().bottom -
+    (shownContainer().firstElementChild as HTMLElement).getBoundingClientRect().top;
   // --vimma-cmdline-height comes from a ResizeObserver: the completion list just grew, so the
   // notice moves on the observer's next callback, not in this tick.
   await TestUtils.waitForCondition(() => gap() <= 1, "the notice moves above the line");

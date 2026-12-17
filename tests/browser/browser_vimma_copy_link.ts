@@ -40,9 +40,8 @@ add_task(function use_the_default_keymap() {
 
 /**
  * Opens the fixture with content focus, in normal mode, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(fn) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>) {
   await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     await focusContent(browser);
@@ -58,42 +57,40 @@ async function withPage(fn) {
   });
 }
 
-/** @param {string} keys */
-function type(keys) {
+function type(keys: string) {
   for (const c of keys) EventUtils.synthesizeKey(c);
 }
 
 /**
  * Selects in `target`: from offset `start` of element `id`'s first text node to `end` (the same
  * offset: a caret), or the whole element with `end` "all".
- * @param {BrowsingContext | XULBrowserElement} target
- * @param {string} id
- * @param {number} start
- * @param {number | "all"} [end]
- * @param {string} [endId]  the element the end is in, when not `id`
+ * @param endId the element the end is in, when not `id`
  */
-function select(target, id, start, end = start, endId = id) {
+function select(
+  target: BrowsingContext | XULBrowserElement,
+  id: string,
+  start: number,
+  end: number | "all" = start,
+  endId: string = id,
+) {
   return SpecialPowers.spawn(target, [id, start, end, endId], (a, s, e, b) => {
     const doc = content.document;
-    const sel = /** @type {Selection} */ (content.getSelection());
-    const el = /** @type {HTMLElement} */ (doc.getElementById(a));
+    const sel = content.getSelection() as Selection;
+    const el = doc.getElementById(a) as HTMLElement;
     if (e === "all") {
       sel.selectAllChildren(el);
       return;
     }
-    const first = /** @type {Text} */ (el.firstChild);
-    const last = /** @type {Text} */ (
-      /** @type {HTMLElement} */ (doc.getElementById(b)).firstChild
-    );
-    sel.setBaseAndExtent(first, s, last, /** @type {number} */ (e));
+    const first = el.firstChild as Text;
+    const last = (doc.getElementById(b) as HTMLElement).firstChild as Text;
+    sel.setBaseAndExtent(first, s, last, e as number);
   });
 }
 
 /**
  * Enters copy mode on what `select` put on screen.
- * @param {XULBrowserElement} browser
  */
-async function copyMode(browser) {
+async function copyMode(browser: XULBrowserElement) {
   EventUtils.synthesizeKey("v");
   await waitForMode(browser, "visual");
 }
@@ -105,17 +102,14 @@ async function knownClipboard() {
   );
 }
 
-/** @param {string} what */
-function clipboardUnchanged(what) {
+function clipboardUnchanged(what: string) {
   Assert.equal(SpecialPowers.getClipboardData("text/plain"), UNCHANGED, what);
 }
 
 /**
  * gy, and waits for `text` on the clipboard and `said` in the status bar.
- * @param {string} text
- * @param {string} said
  */
-async function gyCopies(text, said) {
+async function gyCopies(text: string, said: string) {
   await SimpleTest.promiseClipboardChange(text, () => type("gy"));
   await waitForNotice(said);
 }
@@ -142,7 +136,7 @@ add_task(async function copy_mode_ends_after_copying_and_stays_on_no_link() {
     const collapsed = await SpecialPowers.spawn(
       browser,
       [],
-      () => /** @type {Selection} */ (content.getSelection()).isCollapsed,
+      () => (content.getSelection() as Selection).isCollapsed,
     );
     Assert.ok(collapsed, "copy mode left as after y: no selection");
   });
@@ -292,19 +286,15 @@ add_task(async function normal_mode_gy_with_no_link_says_so() {
 
 /**
  * Focuses block `id` with element hints (F), choosing the label whose block is that element.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function focusBlock(browser, id) {
+async function focusBlock(browser: XULBrowserElement, id: string) {
   EventUtils.synthesizeKey("F");
   await TestUtils.waitForCondition(() => VimmaHost._hints(window)?.hints.length, "block labels");
   const box = await SpecialPowers.spawn(browser, [id], (want) => {
-    const r = /** @type {HTMLElement} */ (
-      content.document.getElementById(want)
-    ).getBoundingClientRect();
+    const r = (content.document.getElementById(want) as HTMLElement).getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });
-  const near = (/** @type {number} */ u, /** @type {number} */ v) => Math.abs(u - v) <= 1;
+  const near = (u: number, v: number) => Math.abs(u - v) <= 1;
   const hint = VimmaHost._hints(window)?.hints.find(
     (h) =>
       h.target.box &&
@@ -360,9 +350,8 @@ add_task(async function malformed_link_messages_are_refused() {
 
 /**
  * Opens the PDF with links, focused, in normal mode, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPdf(fn) {
+async function withPdf(fn: (browser: XULBrowserElement) => Promise<void>) {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.ui.pdf_outline.hidden", true]] });
   const tab = BrowserTestUtils.addTab(gBrowser, "about:blank");
   gBrowser.selectedTab = tab;
@@ -390,20 +379,17 @@ async function withPdf(fn) {
 
 /**
  * Puts the caret at offset 2 of the text layer's span that reads `text`.
- * @param {XULBrowserElement} browser
- * @param {string} text
  */
-function caretInPdfText(browser, text) {
+function caretInPdfText(browser: XULBrowserElement, text: string) {
   return SpecialPowers.spawn(browser, [text], async (want) => {
     const doc = content.document;
-    /** @type {Element | undefined} */
-    let span;
+    let span: Element | undefined;
     await ContentTaskUtils.waitForCondition(() => {
       span = [...doc.querySelectorAll(".textLayer span")].find((s) => s.textContent === want);
       return !!span;
     }, `the text layer has "${want}"`);
-    const node = /** @type {Text} */ (/** @type {Element} */ (span).firstChild);
-    /** @type {Selection} */ (content.getSelection()).collapse(node, 2);
+    const node = (span as Element).firstChild as Text;
+    (content.getSelection() as Selection).collapse(node, 2);
   });
 }
 

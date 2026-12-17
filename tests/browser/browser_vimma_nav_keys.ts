@@ -18,14 +18,14 @@ const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
 
-const url = (/** @type {string} */ name) => `https://example.com/?page=${name}`;
+const url = (name: string) => `https://example.com/?page=${name}`;
 /** The window's split view, which VimmaHost made when it started the window. */
-const paneView = () => /** @type {PaneView} */ (PaneViews.get(window));
+const paneView = () => PaneViews.get(window) as PaneView;
 
 registerCleanupFunction(async () => {
   while (paneView().panes) paneView().close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
   Services.prefs.clearUserPref("sidebar.verticalTabs.dragToPinPromo.dismissed");
@@ -35,9 +35,8 @@ registerCleanupFunction(async () => {
  * Records the page's keydowns into sessionStorage, which outlives the document across these
  * same-origin navigations, so a key that leaked to a page that is gone is still seen. Installed
  * once per document (a page back from the bfcache keeps its listener).
- * @param {XULBrowserElement} browser
  */
-async function recordKeys(browser) {
+async function recordKeys(browser: XULBrowserElement) {
   await SpecialPowers.spawn(browser, [], async () => {
     await ContentTaskUtils.waitForCondition(() => content.document.readyState === "complete");
     if (content.wrappedJSObject.vimmaRecording) return;
@@ -54,8 +53,7 @@ async function recordKeys(browser) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function recordedKeys(browser) {
+function recordedKeys(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () =>
     JSON.parse(content.sessionStorage.getItem("vimmaKeys") ?? "[]"),
   );
@@ -63,10 +61,8 @@ function recordedKeys(browser) {
 
 /**
  * Loads `name` in `browser` as a new history entry.
- * @param {XULBrowserElement} browser
- * @param {string} name
  */
-async function load(browser, name) {
+async function load(browser: XULBrowserElement, name: string) {
   const loaded = BrowserTestUtils.browserLoaded(browser, false, url(name));
   BrowserTestUtils.startLoadingURIString(browser, url(name));
   await loaded;
@@ -74,7 +70,7 @@ async function load(browser, name) {
 }
 
 /** A new foreground tab whose history is a, b, …, on the last one. */
-async function tabWithHistory(/** @type {string[]} */ names) {
+async function tabWithHistory(names: string[]) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url(names[0]));
   await recordKeys(tab.linkedBrowser);
   for (const name of names.slice(1)) await load(tab.linkedBrowser, name);
@@ -85,10 +81,12 @@ async function tabWithHistory(/** @type {string[]} */ names) {
  * Presses `keys` in `browser`'s page and resolves with the location it lands on, or null if it
  * does not change within 5 s (a key that does nothing fails an assertion instead of timing out
  * the file).
- * @param {(string | [string, object])[]} keys a key, or [key, modifiers]
- * @param {MozTabBrowser} [browser]
+ * @param keys a key, or [key, modifiers]
  */
-async function navigateWith(keys, browser = gBrowser.selectedBrowser) {
+async function navigateWith(
+  keys: (string | [string, object])[],
+  browser: MozTabBrowser = gBrowser.selectedBrowser,
+) {
   await focusContent(browser);
   const before = browser.currentURI.spec;
   for (const key of keys) {
@@ -106,10 +104,8 @@ async function navigateWith(keys, browser = gBrowser.selectedBrowser) {
 
 /**
  * Resolves true once `browser` loads `href` again, false after 5 s.
- * @param {XULBrowserElement} browser
- * @param {string} href
  */
-function reloadedWithin5s(browser, href) {
+function reloadedWithin5s(browser: XULBrowserElement, href: string) {
   return Promise.race([
     BrowserTestUtils.browserLoaded(browser, false, href).then(() => true),
     new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
@@ -117,13 +113,13 @@ function reloadedWithin5s(browser, href) {
 }
 
 /** Sets a flag on the current document, which a reload drops. */
-function mark(/** @type {XULBrowserElement} */ browser) {
+function mark(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     content.wrappedJSObject.vimmaMarker = true;
   });
 }
 
-function marked(/** @type {XULBrowserElement} */ browser) {
+function marked(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => !!content.wrappedJSObject.vimmaMarker);
 }
 
@@ -152,8 +148,7 @@ add_task(async function ctrl_o_and_ctrl_i_walk_history_as_in_vim() {
   MockFilePicker.init(window.browsingContext);
   MockFilePicker.returnValue = MockFilePicker.returnCancel;
   const tab = await tabWithHistory(["a", "b", "c"]);
-  /** @returns {[string, object]} */
-  const ctrl = (/** @type {string} */ key) => [key, { ctrlKey: true }];
+  const ctrl = (key: string): [string, object] => [key, { ctrlKey: true }];
 
   Assert.equal(await navigateWith([ctrl("o")]), url("b"), "ctrl+o goes back one page");
   Assert.equal(await navigateWith(["2", ctrl("o")]), url("a"), "2 ctrl+o goes back two");
@@ -187,10 +182,7 @@ add_task(async function in_a_split_the_keys_act_on_the_focused_pane() {
   const right = await tabWithHistory(["ra", "rb"]);
   await BrowserTestUtils.switchTab(gBrowser, left);
   const view = paneView();
-  Assert.ok(
-    view.split("vertical", { tab: /** @type {PaneTab} */ (right) }).ok,
-    "split left | right",
-  );
+  Assert.ok(view.split("vertical", { tab: right as PaneTab }).ok, "split left | right");
   await TestUtils.waitForCondition(() => gBrowser.selectedTab === right, "the right pane focused");
   const [lb, rb] = [left.linkedBrowser, right.linkedBrowser];
 
@@ -226,7 +218,7 @@ add_task(async function in_insert_mode_the_keys_are_the_pages() {
   });
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLInputElement} */ (content.document.querySelector("input")).focus(),
+    (content.document.querySelector("input") as HTMLInputElement).focus(),
   );
   await TestUtils.waitForCondition(
     () => VimmaHost._browserMode(browser) === "insert",
@@ -238,9 +230,7 @@ add_task(async function in_insert_mode_the_keys_are_the_pages() {
       SpecialPowers.spawn(
         browser,
         [],
-        () =>
-          /** @type {HTMLInputElement} */ (content.document.querySelector("input")).value.length >=
-          3,
+        () => (content.document.querySelector("input") as HTMLInputElement).value.length >= 3,
       ),
     "the field gets three keys",
   );
@@ -248,7 +238,7 @@ add_task(async function in_insert_mode_the_keys_are_the_pages() {
     await SpecialPowers.spawn(
       browser,
       [],
-      () => /** @type {HTMLInputElement} */ (content.document.querySelector("input")).value,
+      () => (content.document.querySelector("input") as HTMLInputElement).value,
     ),
     "HLr",
     "H, L and r are typed into the field",
