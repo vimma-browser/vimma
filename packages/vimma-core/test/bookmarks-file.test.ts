@@ -1675,6 +1675,35 @@ describe("bookmarks.toml: the plan at its edges", () => {
     expect(p.ops).toEqual([{ op: "remove", guid: "o1" }]);
   });
 
+  test("keep reaches only a mirrored folder: a table gone from the file loses a kept bookmark", () => {
+    const tree = places({ toolbar: [folder("fo", "old", [bm("o1", "p", UB)])] });
+    const base = baseOf({ name: "old", folder: "fo", entries: [be(["p"], UB, "o1")] });
+    const p = plan({ tables: [], places: tree, base, keep: ["o1"] });
+    expect(p.ops).toEqual([{ op: "remove", guid: "o1" }]);
+  });
+
+  test("keep naming a table's folder shields no folder above it", () => {
+    // b's folder was dragged into an outside folder x inside a's: b takes it back to the
+    // toolbar's top, and x, which the file lacks, goes.
+    const tree = places({
+      toolbar: [folder("fa", "a", [folder("x", "x", [folder("fb", "b")])])],
+    });
+    const base = baseOf(
+      { name: "a", folder: "fa", entries: [] },
+      { name: "b", folder: "fb", entries: [] },
+    );
+    const p = plan({
+      tables: tablesOf("[bookmarks.a]\n[bookmarks.b]\n"),
+      places: tree,
+      base,
+      keep: ["fb"],
+    });
+    expect(p.ops).toEqual([
+      { op: "update", guid: "fb", parentGuid: PLACES_ROOTS.toolbar },
+      { op: "remove", guid: "x" },
+    ]);
+  });
+
   test("a takeover lists what the folder holds as lines, in Places order", () => {
     const p = plan({
       tables: tablesOf("[bookmarks.n]\n"),
