@@ -1,7 +1,7 @@
 # Spec: tutor
 
-Status: accepted (sub-PRs 1 to 5 of 6 built: the lessons, the key fill, the checks and the
-progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+Status: implemented (lessons 1 to 8, on with no pref since Delivery 6; lessons 9 to 14 come as
+later pull requests, decision 21) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -51,7 +51,8 @@ The tutorial is offered and never starts by itself.
 
 Every behaviour holds only while `vimma.feature.tutor` is `true`, until Delivery 6 removes the
 pref. While it is `false` there is no command, action, page, key list row, start page item or
-line on the setup page (behaviour 7).
+line on the setup page (behaviour 7). (Since changed: Delivery 6 removed the pref, so every
+behaviour holds in every profile and behaviour 7 no longer applies.)
 
 ### Starting it
 
@@ -610,6 +611,12 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    guide section and "Features at a glance", the e2e scenarios with their baselines, the pref
    and its reads removed, the changelog line, and this spec `implemented`. It stops at ready
    with notes on how to try it, after the manual pass on macOS.
+   Built as follows. The start page's item names the command, since `tutor` has no default key,
+   and follows `vimma.tutor.opened` while the page is open. The e2e harness's profile sets
+   `vimma.tutor.opened`, so the item shows only in the scenarios that turn it back off and no
+   other baseline changes. The two lines of behaviour 8, between the halves and after lesson 8,
+   are drawn with the lessons; the second links to `docs/guide.md` on GitHub, the guide this
+   spec names, in the same tab, so `H` comes back.
 
 After the first version, each as one finished pull request: lessons 9 and 10, lesson 11, then
 lessons 12 to 14 (decision 21).

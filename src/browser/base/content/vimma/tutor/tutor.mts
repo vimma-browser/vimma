@@ -276,11 +276,42 @@ function drawLive(): void {
   );
 }
 
+/**
+ * The guide, the page's one link out of the browser (behaviour 17): an ordinary link, followed
+ * only when the reader asks, and nothing is requested before.
+ */
+const GUIDE_URL = "https://github.com/vimma-browser/vimma/blob/main/docs/guide.md";
+
+/** Behaviour 8: the line between the halves, after the last lesson of the first. */
+const halfWay = () =>
+  el(
+    "p",
+    { class: "tutor-bridge" },
+    "You can now read and follow pages from the keyboard. The second half is the window: " +
+      "tabs, panes and workspaces, after the prefix.",
+  );
+
+/** Behaviour 8: the line after the last lesson, with the link to the guide. */
+const theRest = () =>
+  el(
+    "p",
+    { class: "tutor-bridge" },
+    "The first steps are done. The rest is there when you want it: find, copying, the " +
+      "side panel, bookmarks, your own keys and colours, in ",
+    el("a", { href: GUIDE_URL }, "the guide"),
+    ".",
+  );
+
 /** Draws the page for the keymap in force; config.toml read again draws it again (behaviour 10). */
 function draw(): void {
   drawContents();
+  const lastOfFirst = lessons.filter((l) => l.half === "page").at(-1)?.n;
   (document.getElementById("tutor-lessons") as HTMLElement).replaceChildren(
-    ...lessons.map(drawLesson),
+    ...lessons.flatMap((l) => [
+      drawLesson(l),
+      ...(l.n === lastOfFirst ? [halfWay()] : []),
+      ...(l === lessons.at(-1) ? [theRest()] : []),
+    ]),
   );
   drawTicks();
   drawLive();

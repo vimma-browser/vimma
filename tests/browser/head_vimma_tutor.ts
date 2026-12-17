@@ -8,11 +8,10 @@
 
 "use strict";
 
-/* exported FEATURE, DONE, OPENED, TUTOR_PAGE, isPage, pageTabs, pageOf, state, ticked, lessonInView,
+/* exported DONE, OPENED, TUTOR_PAGE, isPage, pageTabs, pageOf, state, ticked, lessonInView,
    tidy, openTutor, hintFor, typeLabel */
 /* global waitUntil, runCommandLine, focusContent -- from head.js */
 
-const FEATURE = "vimma.feature.tutor";
 const DONE = "vimma.tutor.done";
 const OPENED = "vimma.tutor.opened";
 const TUTOR_PAGE = "about:vimma-tutor";

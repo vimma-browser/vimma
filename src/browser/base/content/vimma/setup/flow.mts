@@ -617,7 +617,14 @@ function drawStop() {
   const next = state.chapters[state.chapter + 1];
   $("v2-stop-next").replaceChildren(
     ...(state.done
-      ? ["Type ", el("code", {}, ":setup"), " to come back to it."]
+      ? [
+          "Type ",
+          el("code", {}, ":setup"),
+          " to come back to it. ",
+          // docs/specs/tutor.md behaviour 4: named, never opened from here.
+          el("code", {}, ":tutor"),
+          " teaches the keys in about ten minutes.",
+        ]
       : next
         ? [`Next: ${next.digit}. ${next.name}: ${next.steps.map((s) => s.title).join(", ")}.`]
         : []),

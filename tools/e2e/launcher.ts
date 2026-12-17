@@ -87,6 +87,9 @@ export const PROFILE_PREFS: ReadonlyArray<Pref> = Object.freeze([
   // The browser runs outside a test harness here, so the first-run setup would open a tab of
   // its own in every scenario (docs/specs/first-run-setup.md decision 1).
   ["vimma.setup.offered", true],
+  // The start page offers `:tutor` until the tutorial was opened (docs/specs/tutor.md, behaviour
+  // 5): every scenario would show the item; the tutor scenarios turn it back on.
+  ["vimma.tutor.opened", true],
   // Screenshots in Vimma's built-in colours, whatever Omarchy theme the machine has (HOME is
   // already inside the profile; this keeps baselines stable if that ever changes).
   ["vimma.theme.source", "builtin"],

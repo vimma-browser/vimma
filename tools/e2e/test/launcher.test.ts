@@ -178,6 +178,8 @@ describe("profile", () => {
     expect(prefs["vimma.control.enabled"]).toBe(true);
     // The first-run setup tab would add a tab every scenario counts (first-run-setup decision 1).
     expect(prefs["vimma.setup.offered"]).toBe(true);
+    // The start page's `:tutor` item would sit in every baseline that shows a start page.
+    expect(prefs["vimma.tutor.opened"]).toBe(true);
     expect(prefs["browser.shell.checkDefaultBrowser"]).toBe(false);
     expect(prefs["browser.startup.homepage_override.mstone"]).toBe("ignore");
     expect(prefs["datareporting.policy.dataSubmissionEnabled"]).toBe(false);

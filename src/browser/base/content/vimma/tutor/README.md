@@ -1,8 +1,8 @@
 # `vimma/tutor/`
 
 `about:vimma-tutor`, the tutorial `:tutor` opens: lessons that teach the keys by having the user
-press them, each step marked done when its result is there. `Tutor.sys.mts` registers the page
-while `vimma.feature.tutor` is on, hands it the lesson `:tutor` asks for, reads the keymap in
+press them, each step marked done when its result is there. `Tutor.sys.mts` registers the page,
+hands it the lesson `:tutor` asks for, reads the keymap in
 force, the tab's mode and where the window's focus is, whether the key list is open and filtered,
 the ids of the tabs its tab line shows and of the split the tutorial is in, and the window's
 workspaces by id, with the shown one's name (read-only), and keeps the progress prefs;

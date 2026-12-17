@@ -168,6 +168,37 @@ add_task(async function the_hint_shows_the_keys_config_toml_binds() {
   }
 });
 
+// docs/specs/tutor.md behaviour 5: `:tutor` first steps, until the tutorial was opened once.
+add_task(async function the_tutor_item_shows_until_the_tutorial_was_opened() {
+  const OPENED = "vimma.tutor.opened";
+  Assert.ok(!Services.prefs.prefHasUserValue(OPENED), "a new profile never opened it");
+  const tab = await openStartTab();
+  const shown = await hintShowing(tab.linkedBrowser, ":tutor first steps");
+  Assert.stringContains(shown, "ctrl+b shift+b bookmarks · :tutor first steps");
+  // An open start page follows the pref, as the tutorial sets it on its first draw.
+  Services.prefs.setBoolPref(OPENED, true);
+  try {
+    const gone = () =>
+      SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+        const item = /** @type {HTMLElement} */ (
+          content.document.getElementById("vimma-tutor-tip")
+        );
+        await ContentTaskUtils.waitForCondition(() => item.hidden, "the item hides");
+        return /** @type {HTMLElement} */ (content.document.querySelector(".hint")).innerText;
+      });
+    Assert.ok(!(await gone()).includes(":tutor"), "the open page drops the item");
+    BrowserTestUtils.removeTab(tab);
+    const next = await openStartTab();
+    Assert.ok(
+      !(await hintShowing(next.linkedBrowser, "bookmarks")).includes(":tutor"),
+      "a new start page has no item",
+    );
+    BrowserTestUtils.removeTab(next);
+  } finally {
+    Services.prefs.clearUserPref(OPENED);
+  }
+});
+
 add_task(async function the_page_shows_the_vimma_and_firefox_versions() {
   const tab = await openStartTab();
   const state = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
@@ -267,8 +298,10 @@ add_task(async function the_logo_hint_and_version_never_overlap_in_a_small_pane(
       "start.mjs has filled in the version",
     );
     /** @type {HTMLElement} */ (doc.getElementById("vimma-version")).textContent = version;
-    // The longest hint: the theme tip shows under a stock theme, so it is shown here in any.
+    // The longest hint: the theme tip shows under a stock theme, and the tutor item until the
+    // tutorial was opened, so both are shown here in any.
     /** @type {HTMLElement} */ (doc.getElementById("vimma-theme-tip")).hidden = false;
+    /** @type {HTMLElement} */ (doc.getElementById("vimma-tutor-tip")).hidden = false;
   });
   const area = browser.getBoundingClientRect();
   Assert.ok(

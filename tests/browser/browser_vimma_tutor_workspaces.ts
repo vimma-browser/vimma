@@ -10,7 +10,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode, focusContent, runCommandLine, shownPromptText -- from head.js */
-/* global FEATURE, DONE, isPage, state, ticked, lessonInView, tidy, openTutor -- from
+/* global DONE, isPage, state, ticked, lessonInView, tidy, openTutor -- from
    head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -148,17 +148,14 @@ function VimmaHostOf() {
 }
 
 add_task(async function a_workspace_made_left_entered_and_closed_ticks_lesson_eight() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     await lessonEight("practice");
   } finally {
     await fresh(["practice"]);
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function the_page_names_the_workspace_made_whatever_its_name_and_no_other() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     // A workspace the reader already had, made before the lesson.
     await runCommandLine("wsnew work");
@@ -178,14 +175,12 @@ add_task(async function the_page_names_the_workspace_made_whatever_its_name_and_
     Assert.ok(names().includes("renamed"), "the reader's workspace is still there");
   } finally {
     await fresh(["<b>mine</b>", "work", "renamed"]);
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 // While lesson 6 is unfinished, a workspace made or shown is no tab opened in the tutorial's
 // workspace, not even for the moment its tab is selected and the tutorial's not yet hidden.
 add_task(async function a_workspace_shown_during_lesson_six_ticks_none_of_it() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   let watch: MutationObserver | null = null;
   try {
     const { tab, doc } = await openTutor("tutor 6");
@@ -235,6 +230,5 @@ add_task(async function a_workspace_shown_during_lesson_six_ticks_none_of_it() {
   } finally {
     watch?.disconnect();
     await fresh(["practice"]);
-    await SpecialPowers.popPrefEnv();
   }
 });

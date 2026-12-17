@@ -9,7 +9,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode, focusContent -- from head.js */
-/* global FEATURE, DONE, isPage, state, ticked, lessonInView, tidy, openTutor, hintFor,
+/* global DONE, isPage, state, ticked, lessonInView, tidy, openTutor, hintFor,
    typeLabel -- from head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -18,7 +18,6 @@ Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tu
 const hashOf = (tab: MozTabbrowserTab) => new URL(tab.linkedBrowser.currentURI.spec).hash;
 
 add_task(async function following_a_practice_link_and_going_back_ticks_lesson_two() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 2");
     await waitUntil(() => lessonInView(doc) === "2", "behaviour 1: :tutor 2 opens lesson 2");
@@ -63,12 +62,10 @@ add_task(async function following_a_practice_link_and_going_back_ticks_lesson_tw
     Assert.ok(isPage(tab), "the tab never left the tutorial");
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function the_practice_field_takes_the_tab_into_insert_mode_and_out_again() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 3");
     const browser = tab.linkedBrowser;
@@ -113,12 +110,10 @@ add_task(async function the_practice_field_takes_the_tab_into_insert_mode_and_ou
     Assert.equal(input.value, "hello", "j and k typed nothing into the field");
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function the_address_bar_and_back_and_tutor_five_tick_lesson_four() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 4");
     await waitUntil(() => lessonInView(doc) === "4", "behaviour 1: :tutor 4 opens lesson 4");
@@ -158,12 +153,10 @@ add_task(async function the_address_bar_and_back_and_tutor_five_tick_lesson_four
     );
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function the_checks_follow_the_tab_to_another_window() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   let moved: BrowserWindow | null = null;
   try {
     const { tab, doc } = await openTutor("tutor 4");
@@ -184,6 +177,5 @@ add_task(async function the_checks_follow_the_tab_to_another_window() {
   } finally {
     if (moved) await BrowserTestUtils.closeWindow(moved);
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });

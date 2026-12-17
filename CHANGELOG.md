@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- `:tutor` teaches Vimma's keys in eight short lessons, about ten minutes, by having you press them on the page, with the keys as your config.toml binds them.
+
 ## [0.1.34](https://github.com/vimma-browser/vimma/compare/v0.1.33...v0.1.34) · Firefox 162.0.1 (2026-12-16)
 
 

@@ -23,6 +23,24 @@ const { ThemeHost } = ChromeUtils.importESModule(
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 const { STEPS } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/setup-steps.mjs");
 
+/**
+ * docs/specs/tutor.md behaviour 4: the welcome and the last stop screen each name `:tutor`.
+ * @param {Document} doc @param {string} screen
+ */
+function assertNamesTutor(doc, screen) {
+  const text = found(doc.getElementById(screen)).textContent.replace(/\s+/g, " ");
+  Assert.stringContains(text, ":tutor", `${screen} names :tutor`);
+  Assert.stringContains(text, "about ten minutes", `${screen} says how long it takes`);
+}
+
+/** Behaviour 4: the setup never opens the tutorial. */
+function assertNoTutorTab() {
+  Assert.ok(
+    !gBrowser.tabs.some((t) => t.linkedBrowser.currentURI.spec.startsWith("about:vimma-tutor")),
+    "the setup opened no tutorial",
+  );
+}
+
 add_task(async function welcome_says_q_leaves_and_finished_steps_are_saved() {
   const { tab, doc } = await openFlow();
   Assert.equal(step(doc), "welcome");
@@ -38,9 +56,11 @@ add_task(async function welcome_says_q_leaves_and_finished_steps_are_saved() {
     "its steps",
   );
   Assert.ok(!doc.getElementById("summary"), "and no summary flow");
+  assertNamesTutor(doc, "v2-welcome");
   const closed = BrowserTestUtils.waitForTabClosing(tab);
   await press(doc, "q");
   await closed;
+  assertNoTutorTab();
   Assert.ok(!(await IOUtils.exists(configFile())), "q changed nothing");
   await closeFlow(tab);
 });
@@ -165,9 +185,11 @@ async function enterThrough(/** @type {Document} */ doc, /** @type {MozTabbrowse
   await press(doc, "KEY_Enter");
   await atStep(doc, "stop");
   Assert.ok(!McpHost.state.enabled, "plain enter never turns agents on");
+  assertNamesTutor(doc, "v2-stop");
   const closed = BrowserTestUtils.waitForTabClosing(tab);
   await press(doc, "KEY_Enter");
   await closed;
+  assertNoTutorTab();
 }
 
 add_task(async function enter_through_every_step_leaves_config_toml_unchanged() {

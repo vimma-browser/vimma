@@ -1,0 +1,571 @@
+{
+  "name": "issue-2436-tutor",
+  "issue": 2436,
+  "description": "docs/specs/tutor.md, e2e: a profile that never opened the tutorial (vimma.tutor.opened off, which the harness otherwise sets) walks the eight lessons by keys in Vimma's built-in palette, light, waiting on state.tutor after each. The start page offers :tutor first steps (tutor-start-page.png). From a fixture page, :tutor opens lesson 1, and G and gg tick it (tutor-contents.png: the contents list and lesson 1 with its ticks). Each later :tutor opens the lesson after the last one finished: f and a practice link's label, then H; gi, a word and esc (tutor-lesson-3.png: lesson 3's field and the line between the halves); I, esc and :tutor 5; ctrl+b ?, a filter and q; ctrl+b c, p, n and shift+x; ctrl+b enter, h, l and v make three panes with the tutorial in the left one (tutor-split.png), then z, z, space and shift+x in each practice pane; ctrl+b shift+n practice, ctrl+^, ctrl+b ) and (, ctrl+b w and esc, and :wsdelete practice answered y. Past lesson 8, :tutor shows the contents list with every lesson done (tutor-finished.png).",
+  "timeoutSeconds": 180,
+  "prefs": {
+    "vimma.tutor.opened": false
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:long.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b c"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma"
+          }
+        ]
+      }
+    },
+    {
+      "screenshot": "tutor-start-page"
+    },
+    {
+      "keys": "ctrl+b shift+x"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          }
+        ],
+        "tutor": {
+          "done": [],
+          "ticked": []
+        }
+      }
+    },
+    {
+      "keys": "shift+g"
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [],
+          "ticked": ["1.bottom"]
+        }
+      }
+    },
+    {
+      "keys": "g g"
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1]
+        }
+      }
+    },
+    {
+      "screenshot": "tutor-contents"
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tutor": {
+          "done": [1],
+          "ticked": ["1.bottom", "1.top", "2.follow"]
+        }
+      }
+    },
+    {
+      "keys": "shift+h"
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "keys": "g i"
+    },
+    {
+      "wait-for-state": {
+        "mode": "insert"
+      }
+    },
+    {
+      "keys": "h e l l o"
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2],
+          "ticked": ["1.bottom", "1.top", "2.follow", "2.back", "3.type"]
+        }
+      }
+    },
+    {
+      "screenshot": "tutor-lesson-3"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tutor": {
+          "done": [1, 2, 3]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "keys": "shift+i"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "keys": ": t u t o r space 5 enter"
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2, 3, 4]
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b ?"
+    },
+    {
+      "wait-for-state": {
+        "mode": "help"
+      }
+    },
+    {
+      "keys": "/ t a b"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "keys": "q"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tutor": {
+          "done": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "keys": "ctrl+b c"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "Vimma tutorial"
+          },
+          {
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b p"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          },
+          {}
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b n"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "Vimma tutorial"
+          },
+          {
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b shift+x"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          }
+        ],
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "keys": "ctrl+b enter"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "Vimma tutorial"
+          },
+          {
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b h"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          },
+          {}
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b l"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "Vimma tutorial"
+          },
+          {
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b v"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "Vimma tutorial"
+          },
+          {},
+          {
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b h"
+    },
+    {
+      "keys": "ctrl+b h"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          },
+          {},
+          {}
+        ]
+      }
+    },
+    {
+      "screenshot": "tutor-split"
+    },
+    {
+      "keys": "ctrl+b z"
+    },
+    {
+      "keys": "ctrl+b z"
+    },
+    {
+      "keys": "ctrl+b space"
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6],
+          "ticked": [
+            "1.bottom",
+            "1.top",
+            "2.follow",
+            "2.back",
+            "3.type",
+            "3.normal",
+            "4.urlbar",
+            "4.page",
+            "4.command",
+            "5.open",
+            "5.filter",
+            "5.close",
+            "6.open",
+            "6.leave",
+            "6.visit",
+            "6.close",
+            "7.three",
+            "7.zoom",
+            "7.unzoom",
+            "7.layout"
+          ]
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b l"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "Vimma tutorial"
+          },
+          {
+            "selected": true
+          },
+          {}
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b shift+x"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          },
+          {}
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b l"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "title": "Vimma tutorial"
+          },
+          {
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b shift+x"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          }
+        ],
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "keys": "ctrl+b shift+n"
+    },
+    {
+      "keys": "p r a c t i c e enter"
+    },
+    {
+      "wait-for-state": {
+        "workspace": "practice"
+      }
+    },
+    {
+      "keys": "ctrl+^"
+    },
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      }
+    },
+    {
+      "keys": "ctrl+b )"
+    },
+    {
+      "wait-for-state": {
+        "workspace": "practice"
+      }
+    },
+    {
+      "keys": "ctrl+b ("
+    },
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      }
+    },
+    {
+      "keys": "ctrl+b w"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "keys": ": w s d e l e t e space p r a c t i c e enter"
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "wait-for-state": {
+        "workspace": "main",
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          }
+        ],
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8]
+        }
+      }
+    },
+    {
+      "screenshot": "tutor-finished"
+    }
+  ]
+}

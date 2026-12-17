@@ -12,6 +12,12 @@ Vimma is in alpha. The guide describes what works now; known gaps are listed in
 
 What works today. Each line links to the section that explains it.
 
+**Learning the keys**
+
+- **[The tutorial](#the-tutorial)** (`:tutor`): eight short lessons, about ten minutes, teach
+  both layers by having you press the keys on the page itself, with the keys as your
+  `config.toml` binds them. A step is ticked when its result is there, whichever key made it.
+
 **On the page, Vim-style keys**
 
 - **Moving** ([the two layers](#the-two-layers)): `j`/`k`/`h`/`l` scroll, `d`/`u` move half a
@@ -725,7 +731,8 @@ line as soon as you press `enter`. You can leave after any step and keep every s
 
 The welcome screen lists the chapters and their steps, with a tick on each chapter finished on an
 earlier run. `enter` starts at the first chapter, a digit `1` to `5` starts at that chapter, and
-`q` or `esc` closes the page without changing anything.
+`q` or `esc` closes the page without changing anything. It also names
+[`:tutor`](#the-tutorial), which teaches the keys in about ten minutes; the setup never opens it.
 
 | Chapter               | Steps                                                                      | What it sets                                                                   |
 | --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -815,7 +822,7 @@ What the steps do:
 
 After the last step of each chapter, a short screen lists what that chapter saved and names the
 next one: `enter` goes on, `q` or `esc` stops there. After the last chapter, it lists everything
-the run saved. The welcome screen appears only once per profile: after **Not now**, after
+the run saved, and names `:tutor` again. The welcome screen appears only once per profile: after **Not now**, after
 finishing, or after closing its tab, later starts never show it again. `:setup` (or the link on
 about:vimma) opens the setup again, at any time.
 
@@ -824,7 +831,8 @@ about:vimma) opens the setup again, at any time.
 New windows and new tabs open Vimma's start page: the logo, and under it the keys to start
 from (`ctrl+b ?` keys, `:` commands, `f` hints, `ctrl+b shift+b` [bookmarks](#bookmarks), as
 your `config.toml` binds them, with your prefix) and, unless the colours are your Omarchy
-theme's, `:theme light/dark` to [switch the colours](#colours-and-themes). The address bar is empty and focused, so you can type an
+theme's, `:theme light/dark` to [switch the colours](#colours-and-themes). Until you open
+[the tutorial](#the-tutorial) once, the line also offers `:tutor` first steps. The address bar is empty and focused, so you can type an
 address straight away, or a command: there, a line that starts with `:` (`:source`, `:q`) runs
 as a [command](#the-command-line) when you press `Enter`, and is never sent to the search engine
 or its suggestions. Click the page, or press `Esc` (twice once you have typed), to use the
@@ -844,6 +852,46 @@ To change it back:
   showing it until Vimma restarts, since switching a page Firefox has open would crash it.
   Settings' "New tabs" menu does not change Vimma's start page. An extension that sets its own
   new tab page takes precedence.
+
+### The tutorial
+
+`:tutor` (or `:tutorial`) opens a page that teaches Vimma's keys by having you press them: eight
+short lessons, about ten minutes, in the two halves of [the two layers](#the-two-layers). Nothing
+opens it by itself: the setup, the start page and [about:vimma](#aboutvimma) name it, and the
+command, or the `tutor` action bound to a key of your own, opens it.
+
+| #   | Lesson                          | What you practise                                                                                                        |
+| --- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Move                            | `j`, `k`, `d`, `u`, `gg`, `G` and a count such as `3j`                                                                   |
+| 2   | Follow a link                   | `f` and a label, `esc` to cancel, `H` and `L` back and forward                                                           |
+| 3   | Type, and get unstuck           | `gi` or `f` into a field, `esc` back to normal mode, the mode in the status bar                                          |
+| 4   | Go somewhere                    | the address bar (`I`, `ctrl+l`) and one `esc` back, the command line (`:`, `tab`, `:open`), then `:tutor 5`              |
+| 5   | The prefix, and every other key | `ctrl+b ?` for the key list, `/` to filter it, `q` or `esc` to close it                                                  |
+| 6   | Tabs, as tmux windows           | `ctrl+b c`, `ctrl+b p`, `ctrl+b n`, `ctrl+b 1` to `9`, `ctrl+b shift+x`                                                  |
+| 7   | Panes                           | `ctrl+b enter`, `ctrl+b v`, `ctrl+b -`, `ctrl+b h` `j` `k` `l`, `ctrl+b z`, `ctrl+b space`, `ctrl+b shift+x`, `ctrl+b x` |
+| 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n`, `ctrl+^`, `ctrl+b )` and `ctrl+b (`, `ctrl+b w`, `:wsdelete`                                           |
+
+- **Your keys.** The page shows the keys in force, so a key, prefix or leader you rebound in
+  `config.toml` shows as you bound it, and the page follows the file when it is read again. A
+  line that compares a key with tmux's or Vim's shows only while that key is the default.
+- **Ticks.** A step is marked done when its result is there (the page scrolled, a pane exists),
+  whichever key, command or mouse click made it. No step blocks the next lesson, so a half you
+  already know can be passed over. The page takes no keys of its own: `j` scrolls it and `f`
+  labels its links, as on any page.
+- **Where it opens.** `:tutor` opens the lesson after the highest one finished, or selects the
+  page when it is already open; `:tutor 6` opens lesson 6. The contents list at the top ticks the
+  lessons finished.
+- **Nothing left behind.** Each tab, pane and workspace a lesson asks you to make is closed by
+  that lesson's last step, and the tutorial writes nothing to `config.toml` or the bookmarks.
+  The workspaces lesson closes only the workspace you made in it.
+- **What it keeps.** The profile keeps the lessons finished (`vimma.tutor.done`) and whether the
+  page was opened (`vimma.tutor.opened`, which hides the start page's item). A private window
+  keeps neither, and its workspaces lesson says that a private window has no workspaces. Run in
+  the agent workspace, `:tutor` opens the page in the workspace you came from.
+- **Offline.** The page and its text are in Vimma; its one link out goes to this guide.
+- **Screen readers.** Each lesson is a region with a heading, a tick is announced once, and
+  nothing moves or is timed. The links lesson says that hint labels are hidden from screen
+  readers and names the screen reader's own link navigation.
 
 ### Moving over from Firefox or Chrome
 
@@ -7521,6 +7569,7 @@ give the rest.
 | `:sitebind [--delete] key …`                                           | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
 | `:bug`                                                                 | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
 | `:update`                                                              | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
+| `:tutor [N]`, `:tutorial`                                              | Opens [the tutorial](#the-tutorial) at the lesson after the last one finished, or at lesson N.                                                                                                                    |
 | `:whatsnew`                                                            | Opens the release notes of the newest releases, those since you last looked first ([Updates](#updates)).                                                                                                          |
 | `:restart`                                                             | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
 
