@@ -841,13 +841,14 @@ add_task(async function a_private_window_change_is_not_written() {
     ],
     "back in the file's order",
   );
-  // Renamed later from a normal window: an ordinary bookmark now, written to the file.
+  // Renamed later from a normal window: an ordinary bookmark now, written where Places has it,
+  // whether or not the mirror has read the file's new order yet (#2476).
   await PlacesUtils.bookmarks.update({
     guid: await guidOf("https://private.example/"),
     title: "public",
   });
   await untilText(
-    `${FILE}"News" = "https://news.example/"\n"public" = "https://private.example/"\n`,
+    `${FILE}"public" = "https://private.example/"\n"News" = "https://news.example/"\n`,
     "a later change from a normal window writes it, the folder still left out",
   );
   await reset();
