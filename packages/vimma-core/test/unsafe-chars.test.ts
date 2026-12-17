@@ -1,7 +1,7 @@
 // The shared character classes of text/unsafe-chars.ts against the literals each caller wrote by
-// hand before (#2399): for every code point from 0 to 0x2100, a class matches exactly when the
-// literal it replaced matched, and the URL parser's view of a string is the same as each of the
-// three copies it replaced, in either order of their two replacements.
+// hand before (#2399): for every code point of the Basic Multilingual Plane, a class matches
+// exactly when the literal it replaced matched, and the URL parser's view of a string is the same
+// as each of the three copies it replaced, in either order of their two replacements.
 import { describe, expect, test } from "vitest";
 import * as unsafe from "../src/text/unsafe-chars.ts";
 
@@ -22,7 +22,7 @@ const parsedLeadingFirst = (text: string) =>
   text.replace(/^[\u0000- ]+/, "").replace(/[\t\n\r]/g, "");
 /* eslint-enable no-control-regex */
 
-const LAST = 0x2100;
+const LAST = 0xffff;
 const codePoints = Array.from({ length: LAST + 1 }, (_, cp) => String.fromCodePoint(cp));
 const hex = (s: string) => [...s].map((c) => c.codePointAt(0)!.toString(16)).join(" ");
 
