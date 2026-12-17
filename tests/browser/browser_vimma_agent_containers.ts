@@ -85,40 +85,36 @@ const SHOP = `${DIR}file_vimma_agent_cookie.sjs`;
 
 /**
  * A value the test's own lookup found.
- * @template T
- * @param {T | null | undefined} value
- * @returns {T}
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined): T {
+  return value as T;
 }
 
-const agent = () => /** @type {ContainedWorkspace} */ (found(WorkspaceStore.agent));
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const agent = () => found(WorkspaceStore.agent) as ContainedWorkspace;
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const chat = () => found(VimmaHost._state(window)).agentChat;
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 const live = () => gBrowser.tabs.filter((t) => !t.closing);
-const transcriptText = (/** @type {number} */ id) =>
+const transcriptText = (id: number) =>
   AgentChat.transcript(id)
     .entries.map((e) => e.text ?? "")
     .join("\n");
-/** What the shop page in `tab` says its request carried. @param {MozTabbrowserTab} tab */
-const sentCookie = (tab) =>
+/** What the shop page in `tab` says its request carried. */
+const sentCookie = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(
     tab.linkedBrowser,
     [],
     () => content.document.getElementById("sent")?.textContent ?? "",
   );
-/** The cookies of example.com in container `userContextId`. @param {number} userContextId */
-const cookiesIn = (userContextId) =>
+/** The cookies of example.com in container `userContextId`. */
+const cookiesIn = (userContextId: number) =>
   Services.cookies.getCookiesFromHost("example.com", { userContextId }).map((c) => c.value);
 
 /**
  * A conversation whose task opened `urls`, each in a new tab, and ran to its reply; with `c`,
  * that conversation's next task.
- * @param {string[]} urls @param {{ id: number } | null} [c]
  */
-async function ranTask(urls, c = null) {
+async function ranTask(urls: string[], c: { id: number } | null = null) {
   const id = c?.id ?? AgentChat.create({ provider: PROVIDER }).id;
   const sent = await AgentChat.send(id, script([...urls.map(openStep), { reply: "Opened." }]));
   Assert.deepEqual(sent, { started: true }, "the task starts");
@@ -127,8 +123,8 @@ async function ranTask(urls, c = null) {
   return AgentChat.get(id);
 }
 
-/** The loaded tab at `url`, once its page is there. @param {string} url */
-async function tabAt(url) {
+/** The loaded tab at `url`, once its page is there. */
+async function tabAt(url: string) {
   const at = () =>
     live().find(
       (t) =>
@@ -138,8 +134,8 @@ async function tabAt(url) {
   return found(at());
 }
 
-/** A tab the user opened in the agent workspace's own container, loaded. @param {string} url */
-async function sharedTab(url) {
+/** A tab the user opened in the agent workspace's own container, loaded. */
+async function sharedTab(url: string) {
   const tab = gBrowser.addTab(url, {
     userContextId: agent().userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -152,7 +148,7 @@ async function sharedTab(url) {
 async function mcpClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", {
     client: { name: "example-agent" },
@@ -162,13 +158,13 @@ async function mcpClient() {
   return c;
 }
 
-/** The tab ids an MCP connection is listed, after a once to the question. @param {Client} c */
-async function mcpTabs(c) {
+/** The tab ids an MCP connection is listed, after a once to the question. */
+async function mcpTabs(c: Client) {
   const id = c.request("agent-tabs");
   await waitUntil(() => AgentGate.waiting.length > 0, "the listing asks");
   AgentGate.answer(found(AgentGate.waiting[0]).id, { kind: "once" });
   const r = await c.response(id);
-  return /** @type {{ id: string }[]} */ (r.result.tabs).map((t) => t.id);
+  return (r.result.tabs as { id: string }[]).map((t) => t.id);
 }
 
 async function tidy() {
@@ -195,24 +191,21 @@ async function tidy() {
   });
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.askTimeoutMs", 20000]] });
   OSKeyStoreTestUtils.setup();
   registerCleanupFunction(() => OSKeyStoreTestUtils.cleanup());
   const saved = McpHost.agentConfig;
-  McpHost.configureAgent(
-    /** @type {AgentConfig} */ ({
-      ...AGENT_DEFAULTS,
-      default: "scripted",
-      localOnly: false,
-      keepDays: null,
-      keepResults: null,
-      providers: [PROVIDER],
-    }),
-  );
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "scripted",
+    localOnly: false,
+    keepDays: null,
+    keepResults: null,
+    providers: [PROVIDER],
+  } as AgentConfig);
   registerCleanupFunction(async () => {
     McpHost.configureAgent(saved);
     Services.prefs.clearUserPref(MCP_ENABLED_PREF);
@@ -366,7 +359,7 @@ addTidyTask(async function test_deleting_a_conversation_deletes_its_container() 
   await TestUtils.waitForTick();
   Assert.deepEqual(
     SessionStore.getClosedTabDataForWindow(window).filter(
-      (/** @type {{ state?: { userContextId?: number } }} */ t) => t.state?.userContextId === ucid,
+      (t: { state?: { userContextId?: number } }) => t.state?.userContextId === ucid,
     ),
     [],
     "undo-close-tab cannot bring its tab back",
@@ -477,7 +470,7 @@ addTidyTask(async function test_keep_days_deletes_the_container_with_the_convers
   await IOUtils.setModificationTime(path, Date.now() - 40 * 24 * 60 * 60 * 1000);
   const saved = McpHost.agentConfig;
   try {
-    McpHost.configureAgent(/** @type {AgentConfig} */ ({ ...saved, keepDays: 30 }));
+    McpHost.configureAgent({ ...saved, keepDays: 30 } as AgentConfig);
     await AgentChat.prune();
     Assert.ok(!AgentChat.list().some((x) => x.uid === c.uid), "the conversation went");
     Assert.ok(!ContextualIdentityService.getPublicIdentityFromId(ucid), "its container too");
@@ -491,16 +484,15 @@ addTidyTask(async function test_keep_days_deletes_the_container_with_the_convers
 // its tab, both in the container the first made, and the second is not refused as changed.
 addTidyTask(async function test_two_first_opens_asked_at_once_share_the_new_container() {
   const conn = "builtin:containers-two-opens";
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: "built-in · containers test" });
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
   AgentTabOwners.storedId(conn, uid);
   try {
     const opens = [`${SHOP}?first`, `${SHOP}?second`].map((url) =>
       runAgentCommand(conn, state, "agent-open", { url }).then(
-        (r) => ({ tab: /** @type {{ tab: string }} */ (r).tab, refused: null }),
-        (/** @type {{ message?: string }} */ e) => ({ tab: null, refused: e.message ?? "" }),
+        (r) => ({ tab: (r as { tab: string }).tab, refused: null }),
+        (e: { message?: string }) => ({ tab: null, refused: e.message ?? "" }),
       ),
     );
     await waitUntil(() => AgentGate.waiting.length > 0, "the first open asks");
@@ -546,10 +538,8 @@ addTidyTask(async function test_emptying_the_agent_workspace_closes_its_conversa
   const tab = await tabAt(`${SHOP}?set=kept`);
   const own = tab.userContextId;
   const shared = await sharedTab(`${SHOP}?shared`);
-  /** @type {string[]} */
-  const asked = [];
-  /** @type {string[]} */
-  const said = [];
+  const asked: string[] = [];
+  const said: string[] = [];
   const answer = { yes: () => {} };
   const refused = closeWorkspace(
     window,
@@ -614,7 +604,7 @@ addTidyTask(async function test_p_from_a_user_workspace_reopens_signed_out_in_th
   const c = await ranTask([`${SHOP}?set=conv`]);
   const own = (await tabAt(`${SHOP}?set=conv`)).userContextId;
   const main = found(WorkspaceStore.definitions.workspaces.find((d) => d.name === "main"));
-  const mine = /** @type {number} */ (main.userContextId ?? 0);
+  const mine = (main.userContextId ?? 0) as number;
   const signIn = gBrowser.addTab(`${SHOP}?set=user`, {
     userContextId: mine,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),

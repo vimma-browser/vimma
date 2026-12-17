@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_containers.js: a shop page that shows the cookie its request
+// Fixture for browser_vimma_agent_containers.ts: a shop page that shows the cookie its request
 // carried, as a signed-in page shows its login. `?set=<word>` also sets the cookie `basket` to
 // that word, as signing in or filling a basket does.
 

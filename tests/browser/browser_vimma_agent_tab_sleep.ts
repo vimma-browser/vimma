@@ -42,12 +42,11 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 const check = () => TabSleep._check(Date.now() + 3 * HOUR);
 
-/** @type {MozTabbrowserTab[]} */
-const opened = [];
+const opened: MozTabbrowserTab[] = [];
 /** The agent tab's id while the first agent knew it. */
 let firstId = "";
 
@@ -61,9 +60,8 @@ registerCleanupFunction(async () => {
  * Waits until `tab` has loaded PAGE as the check sees it: until the tab is no longer busy, which
  * comes with the load's network stop, after the page's load event that `browserLoaded` hears
  * (Tabbrowser's TabProgressListener). The check passes over a busy tab (tabsleep.ts, "loading").
- * @param {MozTabbrowserTab} tab
  */
-async function loaded(tab) {
+async function loaded(tab: MozTabbrowserTab) {
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
   await waitUntil(() => !tab.hasAttribute("busy"), "the tab has stopped loading");
 }
@@ -82,7 +80,7 @@ async function openAgentTab() {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", {
     client: { name: "example-agent" },
@@ -94,14 +92,14 @@ async function agentClient() {
 }
 
 add_task(async function setup() {
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
 });
 
 add_task(async function agent_tabs_stay_loaded_while_an_agent_is_connected_and_sleep_after() {
   const tab = await openAgentTab();
-  const user = /** @type {MozTabbrowserTab} */ (BrowserTestUtils.addTab(gBrowser, PAGE));
+  const user = BrowserTestUtils.addTab(gBrowser, PAGE) as MozTabbrowserTab;
   opened.push(user);
   await loaded(user);
   const c = await agentClient();
@@ -118,12 +116,12 @@ add_task(async function agent_tabs_stay_loaded_while_an_agent_is_connected_and_s
 });
 
 add_task(async function an_agent_listing_a_sleeping_agent_tab_wakes_it_with_a_new_id() {
-  const tab = /** @type {MozTabbrowserTab} */ (opened[0]);
+  const tab = opened[0] as MozTabbrowserTab;
   Assert.ok(!tab.linkedPanel, "the agent tab the last task put to sleep");
   const c = await agentClient();
   const id = c.request("agent-tabs");
   await waitUntil(() => AgentGate.waiting.length > 0, "the listing asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
   const listed = (await c.response(id)).result.tabs;
   Assert.equal(listed.length, 1, "the sleeping tab is listed");
   Assert.ok(tab.linkedPanel, "listing it gave it a browser");

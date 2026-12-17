@@ -67,15 +67,12 @@ const saveDir = PathUtils.join(PathUtils.tempDir, "vimma-agent-export-test");
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
-/** @param {Partial<AgentConfig>} over @returns {AgentConfig} */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -85,11 +82,11 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
-const input = () => /** @type {HTMLTextAreaElement} */ ($("vimma-agent-chat-input"));
+const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 const hostState = () => found(VimmaHost._state(window));
-const openId = () => /** @type {number} */ (hostState().agentChat.conversation);
+const openId = () => hostState().agentChat.conversation as number;
 
 /** `:agent` from a page in normal mode; the window opens with its input focused. */
 async function openChat() {
@@ -101,8 +98,8 @@ async function openChat() {
   await waitUntil(() => document.activeElement === input(), "its input has focus");
 }
 
-/** Sends `text` with Enter and waits for its task to end. @param {string} text */
-async function runTask(text) {
+/** Sends `text` with Enter and waits for its task to end. */
+async function runTask(text: string) {
   EventUtils.sendString(text);
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => {
@@ -117,14 +114,14 @@ async function files() {
   return (await IOUtils.getChildren(saveDir)).map((p) => PathUtils.filename(p)).sort();
 }
 
-/** The download list's entry for `name`. @param {string} name */
-async function listed(name) {
+/** The download list's entry for `name`. */
+async function listed(name: string) {
   const list = await Downloads.getList(Downloads.ALL);
   return (await list.getAll()).find((d) => d.target.path === PathUtils.join(saveDir, name));
 }
 
-/** A key in the window's normal mode, and the notice it leaves. @param {string} key */
-async function press(key, { shiftKey = false } = {}) {
+/** A key in the window's normal mode, and the notice it leaves. */
+async function press(key: string, { shiftKey = false } = {}) {
   // Hidden first, so that a notice the key says again is not read as the one before it.
   vimmaStateOf(window).notice.hide();
   EventUtils.synthesizeKey(key, { shiftKey });
@@ -155,8 +152,7 @@ async function tidy() {
   await clean();
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
@@ -301,8 +297,7 @@ addTidyTask(async function test_an_export_stays_listed_after_a_restart() {
     type: Downloads.PUBLIC,
     maxHistoryResults: 100,
   });
-  /** @type {DownloadListEntry | undefined} */
-  let kept;
+  let kept: DownloadListEntry | undefined;
   await waitUntil(async () => {
     kept = (await history.getAll()).find((d) => d.target.path === path);
     return !!kept;

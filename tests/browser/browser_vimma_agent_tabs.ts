@@ -61,30 +61,25 @@ const PAGE = `${DIR}file_vimma_agent_page.html`;
 const LONG = `${DIR}file_vimma_agent_long.html`;
 const HOVER = `${DIR}file_vimma_hover.html`;
 
-/**
- * @template T
- * @param {T | null | undefined} value
- * @returns {T}
- */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined): T {
+  return value as T;
 }
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
-const input = () => /** @type {HTMLTextAreaElement} */ ($("vimma-agent-chat-input"));
+const input = () => $("vimma-agent-chat-input") as HTMLTextAreaElement;
 const hostState = () => found(VimmaHost._state(window));
-const openId = () => /** @type {number} */ (hostState().agentChat.conversation);
-const agent = () => /** @type {ContainedWorkspace} */ (found(WorkspaceStore.agent));
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const openId = () => hostState().agentChat.conversation as number;
+const agent = () => found(WorkspaceStore.agent) as ContainedWorkspace;
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const activeName = () =>
-  ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
+  ww().model.workspaces.find((w: WorkspaceState) => w.id === ww().model.active)?.name;
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-/** The agent tab at `url`, once it shows its title. @param {string} url @param {RegExp} [title] */
-async function tabAt(url, title = /agent fixture/i) {
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+/** The agent tab at `url`, once it shows its title. */
+async function tabAt(url: string, title: RegExp = /agent fixture/i) {
   const at = () => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === url);
   await waitUntil(() => !!at(), `an agent tab at ${url}: ${transcriptText()}`);
   // The transcript names a tab by its label, which is the page's title once it has loaded.
@@ -132,7 +127,7 @@ async function focusInput() {
 }
 
 /** Sends `text` from the input with Enter (a grant), then waits for the task's end. */
-async function runTask(/** @type {string} */ text) {
+async function runTask(text: string) {
   await focusInput();
   EventUtils.sendString(text);
   EventUtils.synthesizeKey("KEY_Enter");
@@ -151,9 +146,8 @@ async function normalMode() {
 
 /**
  * The text of the tool results of a finished task.
- * @param {Awaited<ReturnType<typeof AgentChat.done>>} result
  */
-const toolText = (result) =>
+const toolText = (result: Awaited<ReturnType<typeof AgentChat.done>>) =>
   result.messages
     .filter((m) => m.role === "tool")
     .flatMap((m) => m.results)
@@ -175,8 +169,7 @@ async function tidy() {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
@@ -188,16 +181,14 @@ add_setup(async () => {
   OSKeyStoreTestUtils.setup();
   registerCleanupFunction(() => OSKeyStoreTestUtils.cleanup());
   const saved = McpHost.agentConfig;
-  McpHost.configureAgent(
-    /** @type {AgentConfig} */ ({
-      ...AGENT_DEFAULTS,
-      default: "scripted",
-      localOnly: false,
-      keepDays: null,
-      keepResults: null,
-      providers: [PROVIDER],
-    }),
-  );
+  McpHost.configureAgent({
+    ...AGENT_DEFAULTS,
+    default: "scripted",
+    localOnly: false,
+    keepDays: null,
+    keepResults: null,
+    providers: [PROVIDER],
+  } as AgentConfig);
   registerCleanupFunction(async () => {
     McpHost.configureAgent(saved);
     Services.prefs.clearUserPref(MCP_ENABLED_PREF);
@@ -252,7 +243,7 @@ addTidyTask(async function test_gt_without_a_tab_says_so() {
 async function mcpClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", {
     client: { name: "example-agent" },
@@ -262,13 +253,13 @@ async function mcpClient() {
   return c;
 }
 
-/** The tab ids an MCP connection is listed, after a once to the question. @param {Client} c */
-async function mcpTabs(c) {
+/** The tab ids an MCP connection is listed, after a once to the question. */
+async function mcpTabs(c: Client) {
   const id = c.request("agent-tabs");
   await waitUntil(() => AgentGate.waiting.length > 0, "the listing asks");
   AgentGate.answer(found(AgentGate.waiting[0]).id, { kind: "once" });
   const r = await c.response(id);
-  return /** @type {{ id: string }[]} */ (r.result.tabs).map((t) => t.id);
+  return (r.result.tabs as { id: string }[]).map((t) => t.id);
 }
 
 addTidyTask(async function test_release_hands_the_tab_back_to_mcp_agents() {

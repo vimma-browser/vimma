@@ -61,29 +61,27 @@ const SRCDOC = `https://example.org${PATH}file_vimma_agent_srcdoc_field.html`;
 /** Redirects to example.org's untitled page. */
 const REDIRECT = `https://example.com${PATH}file_vimma_agent_userinfo_redirect.sjs`;
 
-/** @template T @param {T | null | undefined} value @returns {T} */
-function found(value) {
+function found<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("not found");
   return value;
 }
 
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 
 /**
  * A question as the gate's listeners hear it, with the site its question names, if any.
- * @typedef {{ conn: unknown, tool: string, what: { newSite?: { site?: string } } }} Heard
  */
-/** Every question asked while the test runs. @type {Heard[]} */
-const asked = [];
-/** @param {unknown} event */
-const listen = (event) => {
-  const e = /** @type {{ kind?: string, question?: Heard } | undefined} */ (event);
+type Heard = { conn: unknown; tool: string; what: { newSite?: { site?: string } } };
+/** Every question asked while the test runs. */
+const asked: Heard[] = [];
+const listen = (event: unknown) => {
+  const e = event as { kind?: string; question?: Heard } | undefined;
   if (e?.kind === "asked" && e.question) asked.push(e.question);
 };
-/** The site a question names as new to the task. @param {{ what: unknown }} q */
-const newSiteOf = (q) => /** @type {Heard["what"]} */ (q.what).newSite?.site;
+/** The site a question names as new to the task. */
+const newSiteOf = (q: { what: unknown }) => (q.what as Heard["what"]).newSite?.site;
 
 async function tidy() {
   AgentChat.stopAll();
@@ -96,8 +94,7 @@ async function tidy() {
   asked.length = 0;
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   OSKeyStoreTestUtils.setup();
@@ -115,9 +112,9 @@ add_setup(async () => {
 /**
  * A weekly shop in Vimma's own agent, sent with Enter: it searches the shop by address, opens a
  * product and replies. Returns the questions its task asked, answering each site question y.
- * @param {string} shop  the shop's page as the script writes it
+ * @param shop  the shop's page as the script writes it
  */
-async function weeklyShop(shop) {
+async function weeklyShop(shop: string) {
   const c = AgentChat.create({ provider: PROVIDER });
   await AgentChat.send(
     c.id,
@@ -166,9 +163,8 @@ addTidyTask(async function test_the_transcript_says_yes_to_a_new_site_after_a_no
       { reply: "done" },
     ]),
   );
-  const answers = /** @type {const} */ (["deny", "once"]);
-  /** @type {string[]} */
-  const answered = [];
+  const answers = ["deny", "once"] as const;
+  const answered: string[] = [];
   const done = () => !AgentChat.get(c.id).running && AgentChat.get(c.id).last !== null;
   while (!done()) {
     const q = AgentGate.waiting.find((w) => w.conn === c.conn);
@@ -201,8 +197,8 @@ addTidyTask(async function test_the_transcript_says_yes_to_a_new_site_after_a_no
 });
 
 /** An MCP agent connection after its hello, with a grant made on its read of `tab`. */
-async function grantedAgent(/** @type {MozTabbrowserTab} */ tab) {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+async function grantedAgent(tab: MozTabbrowserTab) {
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", {
     client: { name: "task-sites-agent" },
@@ -217,9 +213,9 @@ async function grantedAgent(/** @type {MozTabbrowserTab} */ tab) {
 }
 
 /** A tab in the agent workspace's own container, loaded with `url`. */
-async function agentTab(/** @type {string} */ url) {
+async function agentTab(url: string) {
   const tab = gBrowser.addTab(url, {
-    userContextId: /** @type {ContainedWorkspace} */ (WorkspaceStore.agent).userContextId,
+    userContextId: (WorkspaceStore.agent as ContainedWorkspace).userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
@@ -277,7 +273,7 @@ addTidyTask(async function test_an_mcp_agents_open_of_a_new_site_asks_once_under
 });
 
 addTidyTask(async function test_without_a_grant_an_open_asks_as_before() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", {
     client: { name: "no-grant-agent" },
@@ -325,8 +321,7 @@ addTidyTask(async function test_text_typed_into_a_page_of_a_new_site_asks_once()
   const signIn = await agentTab(SIGN_IN);
   try {
     const list = await c.call("agent-elements", { tab: idOf(signIn), full: true });
-    /** @type {Record<string, string>} */
-    const by = {};
+    const by: Record<string, string> = {};
     for (const line of String(list.result?.elements).split("\n").slice(1, -1)) {
       const e = JSON.parse(line);
       if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -399,8 +394,7 @@ addTidyTask(async function test_a_fill_in_a_srcdoc_frame_asks_for_the_site_of_it
   const page = await agentTab(SRCDOC);
   try {
     const list = await c.call("agent-elements", { tab: idOf(page), full: true });
-    /** @type {Record<string, string>} */
-    const by = {};
+    const by: Record<string, string> = {};
     for (const line of String(list.result?.elements).split("\n").slice(1, -1)) {
       const e = JSON.parse(line);
       if ("label" in e) by[e.text || e.name || e.caption] = e.label;

@@ -40,18 +40,17 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_script_send.html`;
 
-/** @template T @param {T | null | undefined} value @returns {T} */
-function found(value) {
+function found<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("not found");
   return value;
 }
 
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 
-/** How many sends the page's scripts made. @param {MozTabbrowserTab} tab */
-const sends = (tab) =>
+/** How many sends the page's scripts made. */
+const sends = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     Number(content.document.getElementById("sent")?.textContent),
   );
@@ -62,8 +61,7 @@ async function tidy() {
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
@@ -77,18 +75,17 @@ add_setup(async () => {
 /** A tab in the agent workspace's own container, loaded with the fixture. */
 async function agentTab() {
   const tab = gBrowser.addTab(PAGE, {
-    userContextId: /** @type {ContainedWorkspace} */ (WorkspaceStore.agent).userContextId,
+    userContextId: (WorkspaceStore.agent as ContainedWorkspace).userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
   return tab;
 }
 
-/** The element list's labels by what each element says. @param {unknown} result */
-function labelsOf(result) {
-  /** @type {Record<string, string>} */
-  const by = {};
-  const list = /** @type {{ elements?: unknown } | undefined} */ (result)?.elements;
+/** The element list's labels by what each element says. */
+function labelsOf(result: unknown) {
+  const by: Record<string, string> = {};
+  const list = (result as { elements?: unknown } | undefined)?.elements;
   for (const line of String(list).split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -98,15 +95,15 @@ function labelsOf(result) {
 
 /**
  * What a question's `what` holds for these tests.
- * @typedef {{ typed?: { fields?: Record<string, unknown>[], site?: string },
- *   here?: { site?: string } }}
- *   Typed
  */
-/** @param {{ what: unknown }} q */
-const typedOf = (q) => /** @type {Typed} */ (q.what);
+type Typed = {
+  typed?: { fields?: Record<string, unknown>[]; site?: string };
+  here?: { site?: string };
+};
+const typedOf = (q: { what: unknown }) => q.what as Typed;
 
-/** The question of `tool`, once one waits. @param {string} tool */
-const asked = (tool) =>
+/** The question of `tool`, once one waits. */
+const asked = (tool: string) =>
   TestUtils.waitForCondition(
     () => AgentGate.waiting.find((w) => w.tool === tool),
     `${tool} asks`,
@@ -116,7 +113,7 @@ const asked = (tool) =>
 
 addTidyTask(async function test_a_click_after_typing_asks_as_a_form_and_a_allows_it_here() {
   const tab = await agentTab();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", {
     client: { name: "typed-agent" },
@@ -127,9 +124,9 @@ addTidyTask(async function test_a_click_after_typing_asks_as_a_form_and_a_allows
     const listId = c.request("agent-elements", { tab: idOf(tab), full: true });
     AgentGate.answer((await asked("vimma_elements")).id, { kind: "grant", minutes: null });
     const by = labelsOf((await c.response(listId)).result);
-    const click = (/** @type {string} */ text) =>
+    const click = (text: string) =>
       c.request("agent-activate", { tab: idOf(tab), label: found(by[text]) });
-    const fill = (/** @type {string} */ name, /** @type {string} */ value) =>
+    const fill = (name: string, value: string) =>
       c.call("agent-fill", { tab: idOf(tab), fields: [{ label: found(by[name]), value }] });
 
     // Nothing typed: an ordinary click, under the grant.
@@ -212,8 +209,7 @@ addTidyTask(async function test_a_click_after_typing_asks_as_a_form_and_a_allows
 
 addTidyTask(async function test_vimma_s_own_agent_asks_the_same() {
   const conn = "builtin:typed-sends-test";
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: "typed sends test" });
   // A conversation's stored id names its container (agent-chat-v2 V22), as AgentChat sets it.
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
@@ -237,7 +233,7 @@ addTidyTask(async function test_vimma_s_own_agent_asks_the_same() {
     Assert.equal(q.conn, conn, "the conversation's click asks");
     Assert.ok(typedOf(q).typed, "as a script-sent click after typing");
     AgentGate.answer(q.id, { kind: "deny" });
-    await Assert.rejects(clicked, (/** @type {{ code?: string }} */ e) => e.code === "denied");
+    await Assert.rejects(clicked, (e: { code?: string }) => e.code === "denied");
     Assert.equal(await sends(tab), 0, "nothing was sent");
     BrowserTestUtils.removeTab(tab);
   } finally {

@@ -39,52 +39,32 @@ const STARTUP_PREF = "vimma.workspaces.startupUserContextId";
 /**
  * A workspace definition these tests know exists, with its container (containers are on in the
  * browser tests).
- * @param {string} name
  */
-const def = (name) =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find((w) => w.name === name)
-  );
+const def = (name: string) =>
+  WorkspaceStore.definitions.workspaces.find((w) => w.name === name) as ContainedWorkspace;
 /** The agent workspace, which setup checks has its container. */
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-/**
- * A window's workspaces, built: every window of these tests has them.
- * @param {BrowserWindow} [win]
- */
-const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-/**
- * The name of the shown workspace, one of the window's.
- * @param {BrowserWindow} [win]
- */
-const activeName = (win = window) =>
-  /** @type {WorkspaceState} */ (
-    ww(win).model.workspaces.find((w) => w.id === ww(win).model.active)
-  ).name;
-/**
- * A workspace the test adds, with its container.
- * @param {{ name: string, color: string, icon: string }} w
- */
-const addWorkspace = (w) => /** @type {ContainedWorkspace} */ (WorkspaceStore.addWorkspace(w));
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
+/** A window's workspaces, built: every window of these tests has them. */
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
+/** The name of the shown workspace, one of the window's. */
+const activeName = (win: BrowserWindow = window) =>
+  (ww(win).model.workspaces.find((w) => w.id === ww(win).model.active) as WorkspaceState).name;
+/** A workspace the test adds, with its container. */
+const addWorkspace = (w: { name: string; color: string; icon: string }) =>
+  WorkspaceStore.addWorkspace(w) as ContainedWorkspace;
 
-/**
- * Resolves with the next tab opened in `win`.
- * @param {BrowserWindow} [win]
- */
-const nextTab = (win = window) =>
+/** Resolves with the next tab opened in `win`. */
+const nextTab = (win: BrowserWindow = window) =>
   BrowserTestUtils.waitForEvent(win.gBrowser.tabContainer, "TabOpen").then(
     // Tabbrowser fires TabOpen on the new tab.
-    (e) => /** @type {MozTabbrowserTab} */ (e.target),
+    (e) => e.target as MozTabbrowserTab,
   );
 
 /** Closes the last tab, while there is more than one. */
-const removeLastTab = () =>
-  BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+const removeLastTab = () => BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 
-/**
- * The workspace used before the agent's: `oo-home`.
- * @type {ContainedWorkspace}
- */
-let home;
+/** The workspace used before the agent's: `oo-home`. */
+let home: ContainedWorkspace;
 
 add_task(async function setup() {
   home = addWorkspace({ name: "oo-home", color: "green", icon: "tree" });
@@ -120,9 +100,8 @@ function tidy() {
 /**
  * What nsCommandLine::Run does with a command line from another process: every
  * command-line-handler in the order of its category entry (as browser_vimma_workspace_routes).
- * @param {nsICommandLine} cmdLine
  */
-function runHandlers(cmdLine) {
+function runHandlers(cmdLine: nsICommandLine) {
   const entries = [...Services.catMan.enumerateCategory("command-line-handler")].sort((a, b) =>
     a.entry < b.entry ? -1 : 1,
   );
@@ -131,7 +110,7 @@ function runHandlers(cmdLine) {
       Cc[value].getService(Ci.nsICommandLineHandler).handle(cmdLine);
     } catch (e) {
       // An XPCOM exception has its nsresult; anything else thrown has none.
-      if (/** @type {{ result?: number }} */ (e).result === Cr.NS_ERROR_ABORT) throw e;
+      if ((e as { result?: number }).result === Cr.NS_ERROR_ABORT) throw e;
     }
   }
 }
@@ -139,9 +118,11 @@ function runHandlers(cmdLine) {
 add_task(async function an_external_link_opens_in_the_last_normal_workspace_and_switches() {
   await inAgentAfterHome();
   const opened = nextTab();
-  const cmdLine = /** @type {nsICommandLine} */ (
-    Cu.createCommandLine([LOGIN], null, Ci.nsICommandLine.STATE_REMOTE_AUTO)
-  );
+  const cmdLine = Cu.createCommandLine(
+    [LOGIN],
+    null,
+    Ci.nsICommandLine.STATE_REMOTE_AUTO,
+  ) as nsICommandLine;
   runHandlers(cmdLine);
   const tab = await opened;
   Assert.notEqual(tab.userContextId, agent().userContextId, "never the agent container");
@@ -264,14 +245,14 @@ add_task(async function a_route_rule_naming_the_agent_workspace_is_not_followed_
 
 /**
  * A link from another program, `vimma -vimma-from <names> <url>`, while oo-home was used last.
- * @param {string} names
- * @param {string} url
  */
-async function fromPrograms(names, url) {
+async function fromPrograms(names: string, url: string) {
   const opened = nextTab();
-  const cmdLine = /** @type {nsICommandLine} */ (
-    Cu.createCommandLine(["-vimma-from", names, url], null, Ci.nsICommandLine.STATE_REMOTE_AUTO)
-  );
+  const cmdLine = Cu.createCommandLine(
+    ["-vimma-from", names, url],
+    null,
+    Ci.nsICommandLine.STATE_REMOTE_AUTO,
+  ) as nsICommandLine;
   runHandlers(cmdLine);
   return opened;
 }
@@ -355,10 +336,8 @@ add_task(async function a_default_workspace_naming_the_agent_workspace_is_passed
 /**
  * A routes.toml with `text` beside a throwaway config.toml, read, for `task`
  * (docs/specs/routes-file.md: the agent guarantees hold whichever file holds the rules).
- * @param {string} text
- * @param {() => Promise<void>} task
  */
-async function withRoutesToml(text, task) {
+async function withRoutesToml(text: string, task: () => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-oo-routes");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await IOUtils.writeUTF8(PathUtils.join(dir, "routes.toml"), text);
@@ -452,7 +431,7 @@ add_task(async function about_vimma_marks_an_agent_rule_and_an_agent_default() {
       "about:vimma rendered",
     );
     // Rendered: the wait above read its document.
-    const doc = /** @type {Document} */ (about.linkedBrowser.contentDocument);
+    const doc = about.linkedBrowser.contentDocument as Document;
     const states = [...doc.querySelectorAll("#routes tbody tr td:last-child")].map(
       (td) => td.textContent,
     );
@@ -546,7 +525,7 @@ add_task(async function with_no_normal_workspace_used_yet_the_first_one_is_taken
   const tab = await opened;
   Assert.equal(
     tab.userContextId,
-    /** @type {ContainedWorkspace} */ (WorkspaceStore.definitions.workspaces[0]).userContextId,
+    (WorkspaceStore.definitions.workspaces[0] as ContainedWorkspace).userContextId,
     "the first workspace in order",
   );
   Assert.notEqual(tab.userContextId, agent().userContextId, "never the agent's");

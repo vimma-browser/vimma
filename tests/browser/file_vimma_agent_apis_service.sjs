@@ -32,7 +32,7 @@
 // The default answer's next page, `?page=2`, is an empty last page without a Link.
 // A request whose method is not GET (a write, browser_vimma_agent_apis_write.ts) gets back its
 // method, its body as received, and its Content-Type, Origin, Cookie and Authorization headers.
-// A write whose body holds the word `slow` answers so after 3 s (browser_vimma_agent_store.js).
+// A write whose body holds the word `slow` answers so after 3 s (browser_vimma_agent_store.ts).
 // `count` answers with how many operation requests came, `reset` zeroes it; `seen` answers with
 // the Authorization and X-Api-Key headers the description's requests and `elsewhere` got, and the
 // `key` query parameter and Authorization header of the last operation request.

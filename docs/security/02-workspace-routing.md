@@ -75,10 +75,10 @@ from a link), and local programs on macOS (the Apple Event's sender); pages try 
   `:route move` and about:vimma pass over it too: `:route move` would otherwise reopen a typed
   URL, with any token in it, in the agent's container.
   [`a_rule_naming_the_agent_workspace_gives_no_hint_and_no_move`](../../tests/browser/browser_vimma_workspace_routes.js),
-  [`a_rule_after_one_naming_the_agent_workspace_applies`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_routes_toml_rule_naming_the_agent_workspace_is_not_followed_from_outside`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`an_agent_cli_link_skips_every_app_rule_after_an_agent_rule`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_child_named_after_the_terminal_under_an_agent_cli_never_reaches_the_terminals_rule`](../../tests/browser/browser_vimma_agent_outside_opens.js),
+  [`a_rule_after_one_naming_the_agent_workspace_applies`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_routes_toml_rule_naming_the_agent_workspace_is_not_followed_from_outside`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`an_agent_cli_link_skips_every_app_rule_after_an_agent_rule`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_child_named_after_the_terminal_under_an_agent_cli_never_reaches_the_terminals_rule`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
   [`an agent workspace rule drops every name: claude,zsh,ghostty never reaches the ghostty rule`](../../packages/vimma-core/test/routes.test.ts),
   [`the agent cut applies below the first rule without app too`](../../packages/vimma-core/test/routes.test.ts)
 - R9. `[routing] default_workspace`, from the routes file (routes.toml when it exists, else
@@ -89,8 +89,8 @@ from a link), and local programs on macOS (the Apple Event's sender); pages try 
   [`the_default_workspace_never_applies_to_the_url_bar`](../../tests/browser/browser_vimma_workspace_routes_windows.js),
   [`a_cold_start_link_with_no_rule_opens_in_the_default_workspace`](../../tests/browser/browser_vimma_workspace_routes_windows.js),
   [`the_default_workspace_never_applies_in_a_private_window`](../../tests/browser/browser_vimma_workspace_routes_external.js),
-  [`a_default_workspace_naming_the_agent_workspace_is_passed_over`](../../tests/browser/browser_vimma_agent_outside_opens.js),
-  [`a_routes_toml_default_workspace_naming_the_agent_workspace_is_passed_over`](../../tests/browser/browser_vimma_agent_outside_opens.js),
+  [`a_default_workspace_naming_the_agent_workspace_is_passed_over`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
+  [`a_routes_toml_default_workspace_naming_the_agent_workspace_is_passed_over`](../../tests/browser/browser_vimma_agent_outside_opens.ts),
   [`routes.toml owns [routing]: config.toml's default_workspace never applies`](../../packages/vimma-core/test/routes-file.test.ts)
 - R10. The names of the last link from another program, and of each tab an app rule placed, are
   kept **in memory only**, are shown only in about:vimma and **never** with the link's URL, and
@@ -100,4 +100,4 @@ from a link), and local programs on macOS (the Apple Event's sender); pages try 
   [`about_vimma_shows_the_last_names_without_the_url`](../../tests/browser/browser_vimma_workspace_routes_external.js),
   [`an_app_routed_tab_is_not_hinted_back_by_a_domain_rule`](../../tests/browser/browser_vimma_workspace_routes_external.js),
   [`route_move_keeps_an_app_routed_tab_until_it_leaves_the_host`](../../tests/browser/browser_vimma_workspace_routes_external.js),
-  [`an_app_routed_tabs_names_never_pick_the_agent_workspace`](../../tests/browser/browser_vimma_agent_outside_opens.js)
+  [`an_app_routed_tabs_names_never_pick_the_agent_workspace`](../../tests/browser/browser_vimma_agent_outside_opens.ts)

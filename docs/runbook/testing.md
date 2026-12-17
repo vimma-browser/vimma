@@ -118,7 +118,7 @@ developer's own keyring (issue #1837). The runners keep it off that bus by defau
   runtime folders live in the run's folder under `/tmp`, unlocked from the start. Both stop, and the
   folder goes, when mach exits, also after ctrl+c, SIGTERM or SIGHUP. Firefox's OSKeyStore uses
   libsecret wherever the library is installed, so the tests that store through it
-  (`browser_vimma_agent_store_keyring.js` among them) need a Secret Service; this one answers them.
+  (`browser_vimma_agent_store_keyring.ts` among them) need a Secret Service; this one answers them.
   Where libsecret is installed and no Secret Service starts (no `gnome-keyring-daemon`), the run
   says why and those tests fail; without `dbus-daemon` the browser gets
   `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
