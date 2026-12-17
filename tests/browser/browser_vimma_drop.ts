@@ -5,7 +5,7 @@
 // Spec: docs/specs/drop.md, delivery 1. `:drop <pattern> [url]` goes to the tab that shows a
 // site, in any workspace, or opens it in a new tab in front, routed by `[[routes]]`; a second
 // press steps to the next match; agent tabs never match. Other windows and the private
-// workspace are in browser_vimma_drop_windows.js, so that each file stays under the harness's
+// workspace are in browser_vimma_drop_windows.ts, so that each file stays under the harness's
 // time limit on two busy CPUs.
 
 "use strict";
@@ -45,22 +45,23 @@ const {
 
 const BLOCKED = "blocked: javascript: and data: URLs can't be opened from the command line";
 
-/** @param {Record<string, string>[]} rules */
-const route = (rules) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
+const route = (rules: Record<string, string>[]) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
 
-/** @type {ContainedWorkspace} */
-let work;
-/** @type {ContainedWorkspace} */
-let home;
+let work: ContainedWorkspace;
+let home: ContainedWorkspace;
 
 add_task(async function setup() {
   await ww().ready;
-  work = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "dr-work", color: "blue", icon: "briefcase" })
-  );
-  home = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "dr-home", color: "green", icon: "tree" })
-  );
+  work = WorkspaceStore.addWorkspace({
+    name: "dr-work",
+    color: "blue",
+    icon: "briefcase",
+  }) as ContainedWorkspace;
+  home = WorkspaceStore.addWorkspace({
+    name: "dr-home",
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   await waitUntil(
     () => ww().model.workspaces.filter((w) => w.name.startsWith("dr-")).length === 2,
     "both workspaces are in the window",
@@ -70,7 +71,7 @@ add_task(async function setup() {
     VimmaHost.configure({ keymap: compileKeymap({}, { mac: AppConstants.platform === "macosx" }) });
     ww().switchTo({ id: def("main").id });
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     for (const w of [work, home]) await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   });
@@ -91,7 +92,7 @@ function tidy() {
   route([]);
   ww().switchTo({ id: def("main").id });
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
@@ -210,7 +211,7 @@ add_task(async function drop_on_the_only_matching_tab_does_nothing() {
 });
 
 add_task(async function drop_never_goes_to_an_agent_tab() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   Assert.ok(agent, "sanity: the agent workspace exists");
   const start = await inHome();
   const robot = await openAt("https://example.com/?agent", { userContextId: agent.userContextId });
@@ -224,7 +225,7 @@ add_task(async function drop_never_goes_to_an_agent_tab() {
 });
 
 add_task(async function drop_in_the_agent_workspace_leaves_for_the_users_tab() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   await inHome();
   const mine = await openAt("https://example.com/?mine", { userContextId: home.userContextId });
   const robot = await openAt("https://example.com/?agent", { userContextId: agent.userContextId });
@@ -266,7 +267,7 @@ add_task(async function drop_miss_opens_in_the_workspace_a_route_names() {
 });
 
 add_task(async function drop_miss_passes_over_a_route_to_the_agent_workspace() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const start = await inHome();
   route([{ domain: "example.net", workspace: agent.name }]);
   const opened = nextTab();
@@ -299,11 +300,8 @@ add_task(async function drop_with_a_second_argument_opens_it_when_no_tab_matches
 
 /**
  * Runs `line` from `start` and checks that it says `text` and opens nothing.
- * @param {string} line
- * @param {MozTabbrowserTab} start
- * @param {string} text
  */
-async function saysAndOpensNothing(line, start, text) {
+async function saysAndOpensNothing(line: string, start: MozTabbrowserTab, text: string) {
   clearNotice();
   const opens = countOpens();
   await runIn(line, start);

@@ -103,7 +103,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   page activity or split wrapper: in a window whose address bar has not been focused yet, the
   first `state` read starts listening to the bar's query controller, as that first focus would,
   so that `state.urlbar` can tell a query under way; reading starts no query and changes no text.
-  [`state_leaves_a_stale_resize_mode_as_it_found_it`](../../tests/browser/browser_vimma_control_state_read.js),
+  [`state_leaves_a_stale_resize_mode_as_it_found_it`](../../tests/browser/browser_vimma_control_state_read.ts),
   [`resize_mode_ends_when_the_last_pane_closes_or_the_split_hides`](../../tests/browser/browser_vimma_pane_swap_resize.ts),
   [`control_state_is_read_only`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`test_state_splits`](../../tests/browser/browser_vimma_control.js),
@@ -111,7 +111,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`controlUpdateState keeps only the fields the protocol names (m6a-updater 41)`](../../packages/vimma-core/test/control.test.ts),
   [`the_private_workspace_keeps_two_splits_and_state_names_no_page`](../../tests/browser/browser_vimma_private_workspace.ts),
   [`control_state_never_inserts_a_lazy_tab`](../../tests/browser/browser_vimma_security_invariants.ts),
-  [`state_lists_asleep_true_for_a_sleeping_tab_and_does_not_load_it`](../../tests/browser/browser_vimma_control_state_read.js),
+  [`state_lists_asleep_true_for_a_sleeping_tab_and_does_not_load_it`](../../tests/browser/browser_vimma_control_state_read.ts),
   [`ctl_state_marks_temporary_tabs`](../../tests/browser/browser_vimma_temporary_containers.ts),
   [`vimma_ctl_state_withholds_private_urls_and_titles`](../../tests/browser/browser_vimma_private_workspace.ts),
   [`vimma_ctl_state_says_whether_a_private_tab_is_loading`](../../tests/browser/browser_vimma_private_workspace.ts),

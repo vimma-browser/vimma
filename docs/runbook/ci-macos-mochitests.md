@@ -166,7 +166,7 @@ what a test waits for:
   document has drawn a text layer ([#1511](https://github.com/vimma-browser/vimma/issues/1511)).
 - The harness lists repeating timers once as the run starts, and a repeating timer is out of
   that list while it fires: ConfigHost's poll firing at that moment was reported as left by the
-  first file (`browser_vimma_a11y.js`). The poll is now a one-shot timer set again at each tick.
+  first file (`browser_vimma_a11y.ts`). The poll is now a one-shot timer set again at each tick.
 
 A new flake on this job is looked for in the same places first: an event or reply that a busy
 main thread delays, and a fixed wait that a test should replace with the condition it waits for.

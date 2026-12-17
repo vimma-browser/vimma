@@ -33,12 +33,12 @@ registerCleanupFunction(() => {
 });
 
 function overlay() {
-  return /** @type {HTMLDialogElement | null} */ (document.getElementById(OVERLAY_ID));
+  return document.getElementById(OVERLAY_ID) as HTMLDialogElement | null;
 }
 
 /** The overlay while it is open; a read through a missing one throws, as it did before. */
 function shown() {
-  return /** @type {HTMLDialogElement} */ (overlay());
+  return overlay() as HTMLDialogElement;
 }
 
 function isShown() {
@@ -53,25 +53,21 @@ function filterInput() {
 
 /**
  * A node the test's own lookup found; a read through a missing one throws, as it did before.
- * @template T
- * @param {T | null} node
  */
-function found(node) {
-  return /** @type {T} */ (node);
+function found<T>(node: T | null) {
+  return node as T;
 }
 
 /**
  * An action's row (help-overlay.mts makes each a <div>).
- * @param {Element} dialog
- * @param {string} name
  */
-function rowOf(dialog, name) {
-  return found(/** @type {HTMLElement | null} */ (dialog.querySelector(`[data-action="${name}"]`)));
+function rowOf(dialog: Element, name: string) {
+  return found(dialog.querySelector(`[data-action="${name}"]`) as HTMLElement | null);
 }
 
 /** Action names of the rows a user can see. */
 function visibleNames() {
-  return [.../** @type {NodeListOf<HTMLElement>} */ (shown().querySelectorAll("[data-action]"))]
+  return [...(shown().querySelectorAll("[data-action]") as NodeListOf<HTMLElement>)]
     .filter((row) => BrowserTestUtils.isVisible(row))
     .map((row) => row.dataset.action);
 }
@@ -93,10 +89,8 @@ async function closeHelp() {
 
 /**
  * Like pdfjs/test/head.js waitForPdfJS: resolves once the text layer has rendered.
- * @param {XULBrowserElement} browser
- * @param {string} url
  */
-function loadPdf(browser, url) {
+function loadPdf(browser: XULBrowserElement, url: string) {
   const rendered = BrowserTestUtils.waitForContentEvent(
     browser,
     "textlayerrendered",
@@ -166,8 +160,7 @@ add_task(async function a_filter_that_matches_nothing_says_so() {
     browser.focus();
     await openHelp();
     /** The line the overlay shows when no row is left; null while it has none. */
-    const emptyLine = () =>
-      /** @type {HTMLElement | null} */ (shown().querySelector(".vimma-help-empty"));
+    const emptyLine = () => shown().querySelector(".vimma-help-empty") as HTMLElement | null;
     Assert.ok(
       !emptyLine() || !BrowserTestUtils.isVisible(emptyLine()),
       "no empty-match line while every row shows",
@@ -227,18 +220,15 @@ add_task(async function the_record_row_is_listed_in_every_build() {
 
 /**
  * The text of a row's keys column.
- * @param {Element} dialog
- * @param {string} name
  */
-function keysOf(dialog, name) {
+function keysOf(dialog: Element, name: string) {
   return found(dialog.querySelector(`[data-action="${name}"] .vimma-help-keys`)).textContent;
 }
 
 /**
  * A HelpOverlay's dialog, which open() builds.
- * @param {InstanceType<typeof HelpOverlay>} help
  */
-function dialogOf(help) {
+function dialogOf(help: InstanceType<typeof HelpOverlay>) {
   return found(help.dialog);
 }
 
@@ -366,9 +356,8 @@ add_task(async function help_show_while_open_closes_it() {
  * ending with "z". A key that is not ours proves the listener works and flushes any in-flight
  * events. Gives up after 5 s, so a swallowed z fails the assertion instead of timing out the
  * whole file. (Not j: since M1 it scrolls in normal mode.)
- * @param {XULBrowserElement} browser
  */
-async function pageKeysThenZ(browser) {
+async function pageKeysThenZ(browser: XULBrowserElement) {
   EventUtils.synthesizeKey("z");
   await waitForPageKey(browser, ["z", "!z"]);
   return pageKeys(browser);
@@ -389,8 +378,7 @@ add_task(async function page_receives_no_keydown_for_the_chord() {
   });
 });
 
-/** @param {number} ms */
-function wait(ms) {
+function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -515,8 +503,7 @@ add_task(async function overrides_are_marked() {
   gBrowser.selectedBrowser.focus();
   help.open();
   try {
-    /** @param {string} name */
-    const marker = (name) =>
+    const marker = (name: string) =>
       found(dialogOf(help).querySelector(`[data-action="${name}"] .vimma-help-override`))
         .textContent;
     Assert.equal(marker("new_tab"), "*", "an overridden action is marked *");
@@ -531,8 +518,7 @@ add_task(async function rows_mark_what_the_host_can_run() {
   await BrowserTestUtils.withNewTab("about:preferences", async (browser) => {
     await SimpleTest.promiseFocus(browser.contentWindow);
     await openHelp();
-    /** @param {string} name */
-    const row = (name) => rowOf(shown(), name);
+    const row = (name: string) => rowOf(shown(), name);
     // Host actions and page actions (scroll, Esc/i) alike: the overlay is not about focus.
     for (const name of [
       "show_keybinds",
@@ -561,11 +547,9 @@ add_task(async function rows_mark_what_the_host_can_run() {
       Assert.equal(row(name).dataset.runnable, "false", `${name} is marked not yet`);
     }
     // Dimmed by colour, never by opacity, so the text keeps its contrast (spec m7-a11y).
-    /** @param {string} name */
-    const keys = (name) =>
+    const keys = (name: string) =>
       getComputedStyle(found(row(name).querySelector(".vimma-help-keys"))).color;
-    /** @param {string} name */
-    const opacity = (name) => Number(getComputedStyle(row(name)).opacity);
+    const opacity = (name: string) => Number(getComputedStyle(row(name)).opacity);
     Assert.equal(opacity("new_tab"), 1, "an implemented row is not dimmed");
     Assert.equal(opacity("history_back"), 1, "a not-yet row keeps full opacity");
     Assert.notEqual(keys("history_back"), keys("new_tab"), "a not-yet row is dimmed");
@@ -581,8 +565,7 @@ add_task(async function a_given_runnable_set_decides_the_marks() {
   gBrowser.selectedBrowser.focus();
   help.open();
   try {
-    /** @param {string} name */
-    const mark = (name) => rowOf(dialogOf(help), name).dataset.runnable;
+    const mark = (name: string) => rowOf(dialogOf(help), name).dataset.runnable;
     Assert.equal(mark("rename_tab"), "true", "an id in the set is implemented");
     Assert.equal(mark("new_tab"), "false", "an id outside it is not");
   } finally {

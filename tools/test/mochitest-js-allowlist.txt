@@ -4,33 +4,11 @@
 # and on a listed one that is gone: a conversion takes its files off the list. The scripts pages
 # load (file_vimma_*.js) and the .sjs handlers stay JavaScript and are not listed. The file goes
 # when the last test has converted.
-tests/browser/browser_vimma_a11y.js
 tests/browser/browser_vimma_about.js
 tests/browser/browser_vimma_agent_cli_codex.js
 tests/browser/browser_vimma_agent_cli_gemini.js
 tests/browser/browser_vimma_agent_cli_run.js
-tests/browser/browser_vimma_app_launcher.js
 tests/browser/browser_vimma_control.js
-tests/browser/browser_vimma_control_state_read.js
-tests/browser/browser_vimma_crash_reporter.js
-tests/browser/browser_vimma_drop.js
-tests/browser/browser_vimma_drop_windows.js
-tests/browser/browser_vimma_head_helpers.js
-tests/browser/browser_vimma_help_overlay.js
-tests/browser/browser_vimma_host_services.js
 tests/browser/browser_vimma_licence.js
-tests/browser/browser_vimma_live_grep.js
-tests/browser/browser_vimma_live_grep_layout.js
-tests/browser/browser_vimma_live_grep_windows.js
-tests/browser/browser_vimma_low_memory.js
-tests/browser/browser_vimma_mini_window.js
-tests/browser/browser_vimma_mozilla_services.js
-tests/browser/browser_vimma_notice_time.js
-tests/browser/browser_vimma_notification_bars.js
-tests/browser/browser_vimma_page_suggestions.js
-tests/browser/browser_vimma_password_prompt.js
-tests/browser/browser_vimma_passwords.js
-tests/browser/browser_vimma_perf.js
-tests/browser/browser_vimma_picker.js
 tests/browser/browser_vimma_setup_v2_flow.js
 tests/browser/browser_vimma_start_page.js

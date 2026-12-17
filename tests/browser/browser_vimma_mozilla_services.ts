@@ -15,8 +15,7 @@ const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppC
 const defaults = Services.prefs.getDefaultBranch("");
 const AS = "browser.newtabpage.activity-stream.";
 
-/** @type {Array<[string, boolean]>} */
-const OFF_BOOL_PREFS = [
+const OFF_BOOL_PREFS: Array<[string, boolean]> = [
   ["app.normandy.enabled", false],
   ["app.shield.optoutstudies.enabled", false],
   ["nimbus.rollouts.enabled", false],
@@ -43,7 +42,7 @@ const OFF_BOOL_PREFS = [
 
 /**
  * Security-critical services that must keep Firefox's defaults. Safe Browsing's prefs depend on
- * the build's Google key: browser_vimma_safebrowsing.js checks them (spec m0-safebrowsing-key).
+ * the build's Google key: browser_vimma_safebrowsing.ts checks them (spec m0-safebrowsing-key).
  */
 const KEPT_BOOL_PREFS = [
   "security.remote_settings.crlite_filters.enabled",
@@ -52,11 +51,7 @@ const KEPT_BOOL_PREFS = [
   "extensions.update.enabled",
 ];
 
-/**
- * @param {string} name
- * @returns {boolean | undefined}
- */
-function defaultBool(name) {
+function defaultBool(name: string): boolean | undefined {
   return Services.prefs.prefHasDefaultValue(name) ? defaults.getBoolPref(name) : undefined;
 }
 
@@ -141,9 +136,8 @@ add_task(async function test_sponsored_suggestions_survive_suggest_migrations() 
  * Whether the app ships the file behind a resource URL, without loading it: under the test
  * harness, loading a missing one crashes the browser on purpose ("Missing chrome or
  * resource URLs", CheckForBrokenChromeURL in netwerk/base/nsNetUtil.cpp).
- * @param {string} url
  */
-function shipsFile(url) {
+function shipsFile(url: string) {
   const handler = Cc["@mozilla.org/network/protocol;1?name=resource"].getService(
     Ci.nsIResProtocolHandler,
   );
@@ -188,7 +182,7 @@ function checkNimbusIsOff() {
   Assert.strictEqual(ExperimentAPI.rolloutsEnabled, false, "Nimbus rollouts are disabled");
 }
 
-// The crash-reporter flag is compiled into libxul: browser_vimma_crash_reporter.js, which artifact
+// The crash-reporter flag is compiled into libxul: browser_vimma_crash_reporter.ts, which artifact
 // builds skip (ADR-010).
 add_task(function test_no_telemetry_upload() {
   // A build with MOZILLA_OFFICIAL turns telemetry upload on; that must not slip in unnoticed.
@@ -226,9 +220,8 @@ add_task(function test_security_services_stay_on() {
  * MOZILLA_OFFICIAL is unset (configs/common/mozconfig), so all.js would give Vimma a local
  * build's devtools defaults; the branding prefs put back release Firefox's. The harness profile
  * sets user values for the dump pair, hence the default branch.
- * @type {Array<[string, boolean]>}
  */
-const OFFICIAL_DEVTOOLS_BOOL_PREFS = [
+const OFFICIAL_DEVTOOLS_BOOL_PREFS: Array<[string, boolean]> = [
   ["devtools.chrome.enabled", false],
   ["devtools.debugger.remote-enabled", false],
   ["browser.dom.window.dump.enabled", false],

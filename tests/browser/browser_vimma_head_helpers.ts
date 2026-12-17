@@ -61,7 +61,7 @@ add_task(async function shown_notice_text_reads_only_a_shown_notice() {
   notice.show("helpers: first");
   Assert.equal(shownNoticeText(), "helpers: first", "a shown notice is read");
   notice.hide();
-  const el = /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+  const el = document.getElementById("vimma-notice") as HTMLElement;
   Assert.equal(el.textContent, "helpers: first", "a hidden notice keeps its text");
   Assert.equal(shownNoticeText(), "", "but it is not read as shown");
 });
@@ -99,7 +99,7 @@ add_task(async function run_command_line_hides_the_notice_before_the_line() {
   // A word that is no command: its error shows in the command line, and no notice is given.
   await runCommandLine("nosuchhelper");
   Assert.equal(shownNoticeText(), "", "the notice from before the line is gone");
-  const line = /** @type {HTMLElement} */ (document.getElementById("vimma-cmdline"));
+  const line = document.getElementById("vimma-cmdline") as HTMLElement;
   Assert.ok(!line.hidden, "the line stays open on its error");
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => line.hidden, "Esc closes the line");
@@ -123,7 +123,7 @@ add_task(async function run_command_line_waits_for_normal_mode_and_runs_the_line
     await SpecialPowers.spawn(
       browser,
       [],
-      () => /** @type {HTMLInputElement} */ (content.document.getElementById("field")).value,
+      () => (content.document.getElementById("field") as HTMLInputElement).value,
     ),
     "",
     "nothing was typed into the page",

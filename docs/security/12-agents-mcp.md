@@ -1989,8 +1989,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`an_agent_listing_a_sleeping_agent_tab_wakes_it_with_a_new_id`](../../tests/browser/browser_vimma_agent_tab_sleep.ts),
   [`an_agent_connecting_during_a_check_keeps_its_tabs_loaded`](../../tests/browser/browser_vimma_agent_tab_sleep.ts),
   [`agent workspace tabs stay awake only while an agent is connected`](../../packages/vimma-core/test/tabsleep.test.ts),
-  [`low_memory_unloads_other_tabs_but_never_a_shown_pane_or_an_agents_tab`](../../tests/browser/browser_vimma_low_memory.js),
-  [`the_mark_follows_the_split_the_agent_and_the_config`](../../tests/browser/browser_vimma_low_memory.js)
+  [`low_memory_unloads_other_tabs_but_never_a_shown_pane_or_an_agents_tab`](../../tests/browser/browser_vimma_low_memory.ts),
+  [`the_mark_follows_the_split_the_agent_and_the_config`](../../tests/browser/browser_vimma_low_memory.ts)
 - M67. An agent's hover (`agent-hover`, `vimma_hover`, [hover](../specs/hover.md) decisions 3 and 9) **must** be the `hover` op of `Vimma:AgentElement`, sent only from `agent-hover` after the
   gate and handled by `AgentPage` (`actors/agent-page.mts`), whose events the child dispatches
   through `dispatchAsPage`, so the page sees every one untrusted, as an agent's click's mouse

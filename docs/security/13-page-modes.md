@@ -125,15 +125,15 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   results show and its field has focus, checked again at the press; the results are Firefox's
   own chrome, so no page takes part in that decision.
   [`suggestionListOpen`](../../packages/vimma-core/test/suggestions.test.ts),
-  [`ctrl_n_p_and_ctrl_j_k_move_an_aria_combobox`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`with_no_list_open_ctrl_j_is_enter_and_ctrl_k_is_the_pages`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`the_suggestion_keys_move_the_address_bars_results`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`a_pressed_arrow_key_runs_no_vimma_binding`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`a_page_that_takes_ctrl_n_keeps_it`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`a_late_reply_presses_no_arrow_key_in_another_tab`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`a_hidden_list_left_aria_expanded_is_not_open`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`the_caret_stays_where_it_was_in_an_open_list`](../../tests/browser/browser_vimma_page_suggestions.js),
-  [`the_caret_stays_where_it_was_in_an_open_contenteditable_list`](../../tests/browser/browser_vimma_page_suggestions.js)
+  [`ctrl_n_p_and_ctrl_j_k_move_an_aria_combobox`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`with_no_list_open_ctrl_j_is_enter_and_ctrl_k_is_the_pages`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`the_suggestion_keys_move_the_address_bars_results`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`a_pressed_arrow_key_runs_no_vimma_binding`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`a_page_that_takes_ctrl_n_keeps_it`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`a_late_reply_presses_no_arrow_key_in_another_tab`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`a_hidden_list_left_aria_expanded_is_not_open`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`the_caret_stays_where_it_was_in_an_open_list`](../../tests/browser/browser_vimma_page_suggestions.ts),
+  [`the_caret_stays_where_it_was_in_an_open_contenteditable_list`](../../tests/browser/browser_vimma_page_suggestions.ts)
 - K7. The content actor **must** attach only to http, https, file, `about:` and `view-source:`
   documents and Vimma's start page (`VimmaActors.register`); `moz-extension:`, `data:`, `blob:` and
   `chrome:` documents get none and stay in insert, though their `view-source:` forms match. A

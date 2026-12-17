@@ -28,32 +28,30 @@ const LOGIN = DIR + "file_vimma_login.html";
 const DELAY = 400;
 const VISIBLE = { visibilityProperty: true };
 
-const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const panel = () => PopupNotifications.panel;
-const hintOf = (/** @type {Element} */ n) => n.querySelector(".vimma-prompt-keys");
-const shows = (/** @type {Element | null} */ el) => el?.checkVisibility(VISIBLE) === true;
+const hintOf = (n: Element) => n.querySelector(".vimma-prompt-keys");
+const shows = (el: Element | null) => el?.checkVisibility(VISIBLE) === true;
 const mode = () => VimmaHost.status(window).mode;
 const usernames = async () => (await Services.logins.getAllLogins()).map((l) => l.username).sort();
 
-/** The keys line of `n` once it is armed. @param {Element} n */
-async function armedHint(n) {
+/** The keys line of `n` once it is armed. */
+async function armedHint(n: Element) {
   await waitUntil(() => shows(hintOf(n)), "the keys line shows once the prompt is armed");
   // The wait above saw the line.
-  return /** @type {Element} */ (hintOf(n)).textContent;
+  return (hintOf(n) as Element).textContent;
 }
 
 /**
  * Logs in on the fixture as `user`, typing as a user would, and resolves with the password prompt
  * once it shows. `stay`: the form posts into a frame and the page stays.
- * @param {string} user
- * @param {{ stay?: boolean }} [options]
  */
-async function logIn(user, { stay = false } = {}) {
+async function logIn(user: string, { stay = false }: { stay?: boolean } = {}) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, LOGIN + (stay ? "?stay" : ""));
   const browser = tab.linkedBrowser;
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("user")).focus(),
+    (content.document.getElementById("user") as HTMLElement).focus(),
   );
   await waitUntil(() => mode() === "insert", "insert mode in the username field");
   EventUtils.sendString(user);
@@ -62,7 +60,7 @@ async function logIn(user, { stay = false } = {}) {
   const shown = BrowserTestUtils.waitForEvent(panel(), "popupshown");
   EventUtils.synthesizeKey("KEY_Enter");
   await shown;
-  const n = /** @type {MozPopupNotification} */ (panel().firstElementChild);
+  const n = panel().firstElementChild as MozPopupNotification;
   Assert.equal(n.id, "password-notification", "the save password prompt is up");
   return { tab, browser, n };
 }
@@ -116,7 +114,7 @@ add_task(async function from_a_page_field_esc_comes_first() {
   const value = await SpecialPowers.spawn(
     browser,
     [],
-    () => /** @type {HTMLInputElement} */ (content.document.getElementById("pass")).value,
+    () => (content.document.getElementById("pass") as HTMLInputElement).value,
   );
   Assert.equal(value, "secret1yn", "they went into the field");
 
@@ -138,9 +136,9 @@ add_task(async function the_prompts_own_fields_take_their_keys() {
   const { tab, n } = await logIn("dave");
   await waitUntil(() => mode() === "normal", "normal mode");
   await armedHint(n);
-  const username = /** @type {LoginDoorhangerUsernameField} */ (
-    document.getElementById("password-notification-username")
-  );
+  const username = document.getElementById(
+    "password-notification-username",
+  ) as LoginDoorhangerUsernameField;
   username.focus();
   await waitUntil(() => !!username.shadowRoot?.activeElement, "focus in the prompt's username");
   EventUtils.synthesizeKey("KEY_End");

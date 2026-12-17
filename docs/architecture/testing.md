@@ -132,7 +132,7 @@ baseline".
 **What it proves.** The browser code in a real Firefox: key capture and dispatch, every runner,
 the actors in real pages, the UI, workspaces and panes over real tabs, the control socket and the
 agent gate, theme and config loading. The files are `tests/browser/browser_vimma_*.js` with their
-`file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.js`
+`file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.ts`
 also checks key-to-paint times against budgets set from CI runs.
 
 **Where.** Three jobs of `e2e.yml` on hosted Linux runners, `mochitest (artifact build, Linux,
