@@ -205,6 +205,25 @@ describe("sync-tests", () => {
     expect(entries(f.engine)).toEqual(["browser_vimma_t.js file"]);
   });
 
+  it("names a file it cannot link, and still links and erases the others", () => {
+    const f = folders({
+      "file_vimma_page.html": "<p>p</p>\n",
+      "browser_vimma_a.js": "a();\n",
+      "browser_vimma_size.ts": TEST,
+    });
+    mkdirSync(join(f.engine, "file_vimma_page.html"));
+    const e = thrown(() => syncTests(f.tests, f.engine));
+    expect(e.message).toBe(
+      `sync-tests: file_vimma_page.html: ${join(f.engine, "file_vimma_page.html")} is a folder; ` +
+        "run `npm run import`",
+    );
+    expect(entries(f.engine)).toEqual([
+      "browser_vimma_a.js link",
+      "browser_vimma_size.js file",
+      "file_vimma_page.html dir",
+    ]);
+  });
+
   it("does nothing with no .ts source", () => {
     const f = folders(
       { "browser_vimma_a.js": "a();\n" },

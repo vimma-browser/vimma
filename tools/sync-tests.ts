@@ -11,6 +11,9 @@
 // and a head file load as scripts: a leftover import or export is reported here, with its line,
 // instead of as a syntax error in every test that loads the file (decision 4).
 //
+// It links every other file of tests/browser/ there as Surfer does, so a checkout moved through
+// a commit that lacked a file gets its link back without `npm run import`.
+//
 // `npm run mochitest` runs the step on every run (through syncSources), and `npm run import`
 // after `surfer import`, whose links it replaces (decision 6).
 import {
@@ -231,10 +234,12 @@ export function syncTests(
     const at = join(engine, path);
     const source = resolve(tests, path);
     const kind = lstatOrNull(at);
-    if (kind?.isSymbolicLink() && existsSync(at) && realpathSync(at) === realpathSync(source)) {
-      continue;
-    }
     try {
+      // realpathSync throws on a source a checkout switch removed meanwhile: reported, as below.
+      if (kind?.isSymbolicLink() && existsSync(at) && realpathSync(at) === realpathSync(source)) {
+        continue;
+      }
+      // Surfer would make a missing subfolder; tests/browser/ has none, so an import makes it.
       if (kind?.isDirectory()) throw new Error(`${at} is a folder`);
       const parent = lstatOrNull(dirname(at));
       if (!parent?.isDirectory()) throw new Error(`${dirname(at)} is not a folder of its own`);
