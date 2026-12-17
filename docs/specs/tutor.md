@@ -2,7 +2,8 @@
 
 Status: accepted (sub-PRs 1 to 5 of 6 built: the lessons, the key fill, the checks and the
 progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`;
-lessons 9 and 10, find and copy; and lesson 11, the side panel and bookmarks) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+lessons 9 and 10, find and copy; and lesson 11, the side panel and bookmarks) · Area:
+`packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -200,12 +201,11 @@ the checks observe (behaviour 11).
     practised, so that the tutorial leaves no bookmark behind. Lessons 9 to 11 are built as
     follows (decisions 27 and 28):
 
-    | #   | Lesson | Keys taught (action)                                                                                                                                                                                                                                                      | Done when                                                                                                         |
-    | --- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-    | 9   | Find   | `/` (`find_forward`), `enter`, `n` (`find_next`), `N` (`find_previous`), `esc`; names `?` (`find_backward`) and `ctrl+b f g` (`live_grep`)                                                                                                                                | The practice word was selected, the selection went to another match and came back, and then nothing was selected. |
-    | 10  | Copy   | `yy` (`yank_url`); `F` (`focus_element`) then `y` (`element_yank`); `v` (`copy_mode`), `j` and `0` (`caret_down`, `caret_line_start`), `iw` (`select_inner_word`), `y` (`yank_selection`); `f` and a label (`follow_link`) into the practice field, `esc` (`normal_mode`) | The practice field holds the page's address, the practice paragraph and the practice word, in any order.          |
-
-| 11 | The side panel and bookmarks | `ctrl+b b` (`toggle_sidebar`), `j` `k` (`panel_down`, `panel_up`), `enter` (`panel_open`), `esc` (`panel_close`); `ctrl+b shift+b` (`toggle_bookmarks`); names `l` and `h` (`bookmarks_expand`, `bookmarks_collapse`) and `ctrl+b a` (`add_bookmark`) | The side panel was open and then closed, and the bookmarks panel was open and then closed, in either order. |
+    | #   | Lesson                       | Keys taught (action)                                                                                                                                                                                                                                                      | Done when                                                                                                         |
+    | --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+    | 9   | Find                         | `/` (`find_forward`), `enter`, `n` (`find_next`), `N` (`find_previous`), `esc`; names `?` (`find_backward`) and `ctrl+b f g` (`live_grep`)                                                                                                                                | The practice word was selected, the selection went to another match and came back, and then nothing was selected. |
+    | 10  | Copy                         | `yy` (`yank_url`); `F` (`focus_element`) then `y` (`element_yank`); `v` (`copy_mode`), `j` and `0` (`caret_down`, `caret_line_start`), `iw` (`select_inner_word`), `y` (`yank_selection`); `f` and a label (`follow_link`) into the practice field, `esc` (`normal_mode`) | The practice field holds the page's address, the practice paragraph and the practice word, in any order.          |
+    | 11  | The side panel and bookmarks | `ctrl+b b` (`toggle_sidebar`), `j` `k` (`panel_down`, `panel_up`), `enter` (`panel_open`), `esc` (`panel_close`); `ctrl+b shift+b` (`toggle_bookmarks`); names `l` and `h` (`bookmarks_expand`, `bookmarks_collapse`) and `ctrl+b a` (`add_bookmark`)                     | The side panel was open and then closed, and the bookmarks panel was open and then closed, in either order.       |
 
     Lesson 9's practice word, `marmot`, stands in three lines with a view's room between them, so
     that `n` visibly moves the page; the word in the lesson's own text is a match too, as the
@@ -220,8 +220,8 @@ the checks observe (behaviour 11).
     work while one is open, and that a click into the page closes it.
 
 28. **Reading (lessons 12 to 14).** Your keys (`:config`, a `[keys]` example, `:source`), colours
-(`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
-agents in two lines, the guide). They have no checks.
+    (`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
+    agents in two lines, the guide). They have no checks.
 
 ## Research
 

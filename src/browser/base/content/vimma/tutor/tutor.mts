@@ -6,15 +6,15 @@
 // the system principal (Tutor.sys.mjs), so every part of a lesson's text goes in through
 // textContent, split by core's textParts; no element is made from the text.
 //
-// The page only observes (decision 9): it adds no key listener, imports no host operation and
-// runs no action. It reads its own scroll position, address fragment, selection and practice
-// fields, the keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's
-// mode, whether the address bar or the page has the focus, whether the key list is open and
-// filtered, the ids of its workspace's tabs and of the split it is in, the window's workspaces
-// by name, and which of its two panels is open; it feeds what it sees through core's checks (decision 10), and writes its
+// The page only observes (decision 9): it adds no key listener, imports no host operation and runs
+// no action. It reads its own scroll position, address fragment, selection and practice fields, the
+// keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode, whether
+// the address bar or the page has the focus, whether the key list is open and filtered, the ids of
+// its workspace's tabs and of the split it is in, the window's workspaces by name, and which of its
+// two panels is open; it feeds what it sees through core's checks (decision 10), and writes its
 // progress through Tutor.sys.mjs, which writes nothing in a private window (behaviour 14). The
-// practice fields' text is read for its checks and never kept, and the selection only for
-// whether it is on lesson 9's practice word.
+// practice fields' text is read for its checks and never kept, and the selection only for whether
+// it is on lesson 9's practice word.
 
 import type { TutorCheck, TutorLesson, TutorObservation } from "../core/tutor.mjs";
 
