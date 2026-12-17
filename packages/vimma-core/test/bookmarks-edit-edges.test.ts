@@ -394,6 +394,25 @@ describe("editBookmarkLines: lines of every form, and every refusal", () => {
     expect(lines("x = 1", [{ op: "addTable", name: "b" }])).toBe("x = 1\n\n[bookmarks.b]\n");
   });
 
+  test("two tables added to a CRLF file without a final line break keep CRLF on every line", () => {
+    // The first table's own blank last line is where the second goes: the blank between them
+    // then gets the file's CR too, as it does when the file ends in a line break.
+    expect(
+      lines('[bookmarks.a]\r\n"x" = "https://x/"', [
+        { op: "addTable", name: "b" },
+        { op: "addTable", name: "c" },
+      ]),
+    ).toBe('[bookmarks.a]\r\n"x" = "https://x/"\r\n\r\n[bookmarks.b]\r\n\r\n[bookmarks.c]\r\n');
+  });
+
+  test("an operation the writer does not know changes nothing", () => {
+    // place() relies on it: what it returns for no lines is skipped, whatever it holds.
+    const text = '[bookmarks.a]\n"x" = "https://x/"\n';
+    const unknown = { op: "removeAll", name: "a" } as unknown as Ops[number];
+    expect(lines(text, [unknown])).toBe(text);
+    expect(lines(text, [unknown, { op: "remove", line: 2 }])).toBe("[bookmarks.a]\n");
+  });
+
   test("a CRLF file without a final line break: its last line, moved, keeps no CR at the end", () => {
     const text = '[bookmarks.a]\r\n"x" = "https://x/"\r\n[bookmarks.b]\r\n"y" = "https://y/"';
     expect(lines(text, [{ op: "move", line: 2, table: "b" }])).toBe(
