@@ -79,10 +79,8 @@ add_setup(async () => {
 /**
  * A throwaway config folder with the service file `fixture.toml` holding `entry`, in force for
  * `task` with the feature on.
- * @param {string} entry
- * @param {(dir: string) => Promise<void>} task
  */
-async function withApis(entry, task) {
+async function withApis(entry: string, task: (dir: string) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-allowance");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, `[api.fixture]\n${entry}`);
@@ -109,11 +107,8 @@ async function withApis(entry, task) {
   }
 }
 
-/**
- * The writes the fixture got, in the order they came.
- * @returns {Promise<{ n: number, method: string, body: string }[]>}
- */
-async function served() {
+/** The writes the fixture got, in the order they came. */
+async function served(): Promise<{ n: number; method: string; body: string }[]> {
   const r = await fetch(`${SERVICE}?log`, { cache: "no-store" });
   return r.json();
 }
@@ -122,7 +117,7 @@ async function served() {
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
@@ -131,24 +126,24 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/**
- * A single write of the fixture.
- * @param {number} n
- * @param {{ operation?: string, folder?: string, body?: Record<string, unknown> }} [o]
- */
+/** A single write of the fixture. */
 const write = (
-  n,
-  { operation = "addLabels", folder = FOLDER, body = { labels: ["triage"] } } = {},
+  n: number,
+  {
+    operation = "addLabels",
+    folder = FOLDER,
+    body = { labels: ["triage"] },
+  }: { operation?: string; folder?: string; body?: Record<string, unknown> } = {},
 ) => ({
   service: "fixture",
   operation,
@@ -156,27 +151,21 @@ const write = (
   body,
 });
 
-/**
- * Sends `call` and waits for its question, which it returns with the request's id.
- * @param {Client} c @param {Record<string, unknown>} call
- */
-async function asked(c, call) {
+/** Sends `call` and waits for its question, which it returns with the request's id. */
+async function asked(c: Client, call: Record<string, unknown>) {
   const id = c.request("agent-api-call", call);
   return { id, q: await question() };
 }
 
-/**
- * Sends `call`, which must run without a question, and returns its response.
- * @param {Client} c @param {Record<string, unknown>} call
- */
-async function unasked(c, call) {
+/** Sends `call`, which must run without a question, and returns its response. */
+async function unasked(c: Client, call: Record<string, unknown>) {
   const r = await c.call("agent-api-call", call);
   Assert.equal(AgentGate.waiting.length, 0, "it ran without a question");
   return r;
 }
 
-/** `m` on a write of `n`, after its question showed it. @param {Client} c @param {number} n */
-async function allow(c, n) {
+/** `m` on a write of `n`, after its question showed it. */
+async function allow(c: Client, n: number) {
   const { id, q } = await asked(c, write(n));
   Assert.equal(AgentGate.answer(q.id, { kind: "more" }), null);
   const r = await c.response(id);
@@ -187,7 +176,7 @@ async function allow(c, n) {
 /** The allowances in force, as `service operation left`. */
 const allowances = () =>
   AgentGate.writeAllowances().map((a) => {
-    const d = /** @type {{ service: string, op: string }} */ (a.data);
+    const d = a.data as { service: string; op: string };
     return `${d.service} ${d.op} ${a.left}`;
   });
 
@@ -242,7 +231,7 @@ add_task(async function a_write_of_another_operation_still_asks() {
     // Another operation of the same path and service asks, and offers its own `m`.
     // Three noes in a row would mute the agent (vimma-mcp decision 18): this one is a yes.
     const set = await asked(c, write(2, { operation: "setLabels" }));
-    Assert.equal(/** @type {{ op?: string }} */ (set.q.what.more)?.op, "setLabels");
+    Assert.equal((set.q.what.more as { op?: string })?.op, "setLabels");
     AgentGate.answer(set.q.id, { kind: "once" });
     Assert.equal((await c.response(set.id)).result?.status, 201);
     // An operation that reads as lasting, and a DELETE, ask and never offer `m`.
@@ -308,11 +297,10 @@ add_task(async function each_covered_write_is_a_log_row_a_notice_and_a_status_ba
       "each covered write is a notice with its fields and its number",
     );
     const rows = AgentGate.log.filter(
-      (/** @type {GateLogRow} */ e) =>
-        e.at >= start && e.tool === "vimma_api_call" && e.outcome === "allowance",
+      (e: GateLogRow) => e.at >= start && e.tool === "vimma_api_call" && e.outcome === "allowance",
     );
     Assert.deepEqual(
-      rows.map((/** @type {GateLogRow} */ e) => [e.detail, e.why]),
+      rows.map((e: GateLogRow) => [e.detail, e.why]),
       [
         [`fixture POST ${url}  labels ["triage"]`, "writes of addLabels, 2 of 10"],
         [
@@ -323,7 +311,7 @@ add_task(async function each_covered_write_is_a_log_row_a_notice_and_a_status_ba
       "a row each, with its method, whole address and body",
     );
     Assert.ok(
-      AgentGate.log.some((/** @type {GateLogRow} */ e) => e.outcome === "more"),
+      AgentGate.log.some((e: GateLogRow) => e.outcome === "more"),
       "the m is a row of its own",
     );
     Assert.equal(AgentUi.status()?.allowance, "▲ fixture 8 more writes");
@@ -359,7 +347,7 @@ add_task(async function a_changed_service_file_or_token_ends_the_allowance_befor
     c.close();
   });
   await withApis(`${ENTRY}auth = "token"\n`, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
+    const s = ApiHost.service("fixture") as { origin: string };
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
     const c = await agentClient();
     await grant(c);

@@ -65,10 +65,8 @@ registerCleanupFunction(async () => {
 /**
  * A throwaway config folder with the services of `apis` as files of apis/, in force for `task`
  * with the feature on.
- * @param {string} apis
- * @param {(dir: string) => Promise<void>} task
  */
-async function withApis(apis, task) {
+async function withApis(apis: string, task: (dir: string) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-headers");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, apis);
@@ -97,14 +95,14 @@ async function withApis(apis, task) {
 /** The fixture service's operation requests so far. */
 async function calls() {
   const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
 /** An agent connection after its hello, with MCP on, and a grant made on a find answered `a`. */
 async function grantedClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   const id = c.request("agent-api-find", {});
@@ -116,20 +114,16 @@ async function grantedClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** @typedef {Record<string, string | null>} Got  the headers the fixture got */
+/** The headers the fixture got. */
+type Got = Record<string, string | null>;
 
-/**
- * The headers the fixture answered with, from a call's result.
- * @param {{ result?: { body?: string } }} r
- */
-const gotOf = (r) => {
+/** The headers the fixture answered with, from a call's result. */
+const gotOf = (r: { result?: { body?: string } }) => {
   const body = String(r.result?.body ?? "");
-  return /** @type {Got} */ (
-    JSON.parse(body.slice(body.indexOf("\n") + 1, body.lastIndexOf("\n")))
-  );
+  return JSON.parse(body.slice(body.indexOf("\n") + 1, body.lastIndexOf("\n"))) as Got;
 };
 
 add_task(async function the_description_s_fixed_headers_and_the_headers_table_are_sent() {

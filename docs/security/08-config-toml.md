@@ -419,9 +419,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     JSON address until Enter is pressed; the question then shows that address whole, and the
     user's answer is the check, as for a typed address. A tab the user moved out of the agent
     workspace counts as the user's own.
-    [`api_add_without_an_address_takes_the_json_tabs_address`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
-    [`api_add_without_an_address_refuses_a_tab_without_a_json_description`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
-    [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
+    [`api_add_without_an_address_takes_the_json_tabs_address`](../../tests/browser/browser_vimma_agent_apis_add_tab.ts),
+    [`api_add_without_an_address_refuses_a_tab_without_a_json_description`](../../tests/browser/browser_vimma_agent_apis_add_tab.ts),
+    [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.ts)
     No agent command or page reaches `:api add` or `:api keep`, within what
     `:control on` grants (S13). The name is 1 to 32 of `a`-`z`, `0`-`9` and
     `-` and is the file's name, so it cannot hold a path; `spec` and `base` are `https`
@@ -436,8 +436,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     prefix of its paths, never other text; `purpose` is the one free text of an agent's that
     reaches a file, so it is shown to the user in the question and `:api` and never in a tool
     result, and neither is `only`.
-    [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-    [`the_kept_file_records_purpose_and_only`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+    [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+    [`the_kept_file_records_purpose_and_only`](../../tests/browser/browser_vimma_agent_apis_purpose.ts)
     No comment, summary, token, `auth`, `read_ops`, `sites` or other text from the agent or the
     description reaches the file. The text is checked to read back
     as exactly that read-only, proposed service, and written into a 0600 temporary file in the
@@ -488,11 +488,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     allowances and records end as for a removal, since its name leaves the services in force;
     the new file is added to `vimma/apis-seen.json` before the move, so the rename is not said
     as a new file.
-    [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
     [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
   - **Line edits.** `:api confirm <name>` (after a `y` to a question in Vimma's own question
     line that shows `base` and `spec` whole), `:api set <name> write on|off`,
@@ -549,19 +549,19 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     origin an agent chose reads only until the user has looked at it with `:api confirm`.
     [`confirm, set write and set auth each rewrite one line and keep the rest`](../../packages/vimma-core/test/apis-file.test.ts),
     [`a line the edit cannot rewrite safely, a broken file and other keys are refused`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`api_confirm_shows_base_and_removes_the_marker_on_y`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-    [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_confirm_shows_base_and_removes_the_marker_on_y`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
+    [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
     [`each form of set rewrites one line and keeps the rest`](../../packages/vimma-core/test/apis-file.test.ts),
     [`an array over several lines, and a value the rules refuse, are never written`](../../packages/vimma-core/test/apis-file.test.ts),
     [`set only removes or adds one entry and refuses to remove the last`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
-    [`api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
-    [`api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`](../../tests/browser/browser_vimma_agent_apis_set.js),
-    [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-    [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+    [`api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+    [`api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+    [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
+    [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
+    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
     [`a widening's keep rewrites only and purpose and keeps every other line`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+    [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.ts)
   - **`[headers]`** (Delivery 14, behaviour 52) is the one table a service file may hold: at
     most 8 header names (RFC 9110 tokens of at most 64 characters, each once in any case) with
     string values of 1 to 256 printable ASCII characters, so no value can carry a line break
@@ -585,7 +585,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a headers table refuses names that look like credentials`](../../packages/vimma-core/test/apis-file.test.ts),
     [`a command keeps the headers table and adds a key above it`](../../packages/vimma-core/test/apis-file.test.ts),
     [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
-    [`a_headers_table_that_holds_a_credential_puts_the_service_out_of_force`](../../tests/browser/browser_vimma_agent_apis_headers.js)
+    [`a_headers_table_that_holds_a_credential_puts_the_service_out_of_force`](../../tests/browser/browser_vimma_agent_apis_headers.ts)
   - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
     in the folder, and only while the file is there, so a file that goes and comes back is said
@@ -609,25 +609,25 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a proposal's file holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
     [`no service file text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
     [`a removed copy never takes the name of an earlier one, and restore takes the newest`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`api_keep_writes_the_tried_service_after_the_try_ended`](../../tests/browser/browser_vimma_agent_apis_try.js),
-    [`api_add_downloads_derives_base_and_name_and_asks`](../../tests/browser/browser_vimma_agent_apis_try.js),
-    [`api_add_refuses_a_local_base_and_a_taken_name_without_asking`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`api_keep_writes_the_tried_service_after_the_try_ended`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+    [`api_add_downloads_derives_base_and_name_and_asks`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+    [`api_add_refuses_a_local_base_and_a_taken_name_without_asking`](../../tests/browser/browser_vimma_agent_apis_try.ts),
     [`base comes from the first public https server, or from the description's own origin`](../../packages/vimma-core/test/api-propose.test.ts),
-    [`an_error_in_one_file_leaves_the_other_services_in_force`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`api_remove_and_restore_move_the_file_and_its_description`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_poll_in_flight_says_nothing_of_vimmas_own_writes`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.js)
+    [`an_error_in_one_file_leaves_the_other_services_in_force`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`api_remove_and_restore_move_the_file_and_its_description`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_poll_in_flight_says_nothing_of_vimmas_own_writes`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.ts)
 - F11. A kept recorded service ([recorded-apis](../specs/recorded-apis.md) behaviour 21,
   decision 10; 23-recorded-apis.md) is two files in `apis/`, `<name>.toml` and
   `<name>.recorded.json` (its shapes and the date of the recording), each mode 0600 and written

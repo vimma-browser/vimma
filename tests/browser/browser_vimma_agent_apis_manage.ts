@@ -91,10 +91,8 @@ add_setup(async () => {
  * A throwaway config folder with the services of `apis` (head_vimma_apis.js) and, beside them,
  * the files of `extra` as written, in force for `task` with the feature on; the cache, the rates,
  * the stored tokens and the fixture's counters are emptied before and after.
- * @param {string} apis @param {Record<string, string>} extra
- * @param {() => Promise<void>} task
  */
-async function withApis(apis, extra, task) {
+async function withApis(apis: string, extra: Record<string, string>, task: () => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-manage");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, apis);
@@ -124,15 +122,12 @@ async function withApis(apis, extra, task) {
   }
 }
 
-const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
-const view = () => /** @type {HTMLElement | null} */ (list()?.querySelector(".vimma-api-view"));
-const shown = (/** @type {HTMLElement | null | undefined} */ el) => !!el && !el.hidden;
+const list = () => document.getElementById(LIST_ID) as HTMLDialogElement | null;
+const view = () => list()?.querySelector(".vimma-api-view") as HTMLElement | null;
+const shown = (el: HTMLElement | null | undefined) => !!el && !el.hidden;
 
-/**
- * The view's lines as `label | text`, each with ` !` when it is in the error colour.
- * @returns {string[]}
- */
-function viewLines() {
+/** The view's lines as `label | text`, each with ` !` when it is in the error colour. */
+function viewLines(): string[] {
   return [...(view()?.querySelectorAll("li") ?? [])].map((li) => {
     const [label, text] = [...li.querySelectorAll("span")].map((s) => s.textContent ?? "");
     return `${label} | ${text}${li.classList.contains("vimma-picker-problem") ? " !" : ""}`;
@@ -140,13 +135,13 @@ function viewLines() {
 }
 
 /** Opens `:api` and waits for the row of `name`, then selects it with `j`. */
-async function openList(/** @type {string} */ name) {
+async function openList(name: string) {
   await runCommandLine("api");
   await selectRow(name);
 }
 
 /** In the open list, waits for the row of `name` and selects it with `j`. */
-async function selectRow(/** @type {string} */ name) {
+async function selectRow(name: string) {
   await waitUntil(
     () => list()?.open && list()?.textContent?.includes(name),
     ":api lists the service",
@@ -169,9 +164,8 @@ async function enterView() {
   return viewLines();
 }
 
-const tokenField = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
-const logPicker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LOG_ID));
+const tokenField = () => document.getElementById("vimma-api-token") as HTMLElement | null;
+const logPicker = () => document.getElementById(LOG_ID) as HTMLDialogElement | null;
 /** The rows `:mcp log` shows, as their middle cell's text. */
 const logRows = () =>
   [...(logPicker()?.querySelectorAll('[role="option"] .vimma-picker-title') ?? [])].map(
@@ -181,17 +175,16 @@ const logRows = () =>
 /**
  * An agent connection after its hello, with MCP on, and a grant made on a find answered `a`, so
  * that its reads run unasked.
- * @param {string} name
  */
-async function grantedClient(name) {
+async function grantedClient(name: string) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
@@ -199,15 +192,10 @@ async function grantedClient(name) {
   return c;
 }
 
-/**
- * One read of the fixture under the connection's grant: its status, or its error's reason.
- * @param {Client} c @param {Record<string, unknown>} [args]
- */
-async function read(c, args = {}) {
+/** One read of the fixture under the connection's grant: its status, or its error's reason. */
+async function read(c: Client, args: Record<string, unknown> = {}) {
   const r = await c.call("agent-api-call", { service: "fixture", operation: "listPets", args });
-  return r.error
-    ? r.error.reason
-    : /** @type {{ status: number }} */ (/** @type {unknown} */ (r.result)).status;
+  return r.error ? r.error.reason : (r.result as unknown as { status: number }).status;
 }
 
 // Behaviour 60, decision 53: a kept token service's view, with base and spec whole, where the
@@ -224,7 +212,7 @@ add_task(
     ApiHost.setTodayForTests("2026-12-01");
     try {
       await withApis(gh, { "broken.toml": broken }, async () => {
-        const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+        const s = ApiHost.service("gh") as { origin: string };
         const said = await ApiHost.storeToken("gh", TOKEN, s.origin, "2027-02-27");
         Assert.ok(!said.error, said.text);
         Assert.ok(!("error" in (await ApiHost.index("gh"))), "the description is indexed");
@@ -316,7 +304,7 @@ add_task(async function the_loop_breakers_pause_is_in_the_service_view() {
 
     await openList("fixture");
     const lines = await enterView();
-    const at = (/** @type {string} */ label) =>
+    const at = (label: string) =>
       lines.find((l) => l.startsWith(`${label} | `))?.slice(label.length + 3) ?? "";
     Assert.stringMatches(at("paused"), /^until \d\d:\d\d \(429\)$/, "the service's pause");
     Assert.stringMatches(
@@ -409,11 +397,13 @@ add_task(async function the_view_makes_no_request_and_decrypts_nothing() {
   await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
   const counted = `[api.counted]\nspec = "${ADD_SPEC}"\nbase = "${SERVICE_BASE}"\nauth = "token"\n`;
   await withApis(counted, {}, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("counted"));
+    const s = ApiHost.service("counted") as { origin: string };
     Assert.ok(!(await ApiHost.storeToken("counted", TOKEN, s.origin)).error, "a token is stored");
     const fetched = async () =>
-      /** @type {{ count: number }} */ (
-        await (await fetch(`${ADD_SPEC}?count`, { cache: "no-store" })).json()
+      (
+        (await (await fetch(`${ADD_SPEC}?count`, { cache: "no-store" })).json()) as {
+          count: number;
+        }
       ).count;
     const before = await fetched();
     const get = ApiKeys.get;
@@ -601,15 +591,14 @@ add_task(async function o_opens_the_service_file_as_a_read_only_view() {
 
     Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
     await VimmaControl.settled();
-    const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+    const agent = WorkspaceStore.agent as ContainedWorkspace;
     const agentTab = BrowserTestUtils.addTab(gBrowser, "about:blank", {
       userContextId: agent.userContextId,
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
     });
     const before = gBrowser.selectedTab;
     gBrowser.selectedTab = agentTab;
-    /** @type {string[]} */
-    const said = [];
+    const said: string[] = [];
     const tabs = gBrowser.tabs.length;
     runApiRowKey(window, "o", "gh.toml", { say: (t) => said.push(t), close: () => {} });
     Assert.equal(gBrowser.tabs.length, tabs, "no tab opens in the agent workspace");
@@ -636,8 +625,7 @@ add_task(async function mcp_log_with_text_and_api_log_list_only_matching_rows() 
     const r = await b.call("agent-api-call", { service: "other", operation: "listPets", args: {} });
     Assert.ok(!r.error, "b reads the other service");
 
-    /** @param {string} line @param {string} title */
-    const logOf = async (line, title) => {
+    const logOf = async (line: string, title: string) => {
       await runCommandLine(line);
       await waitUntil(() => logPicker()?.open, `${line} opens the log`);
       Assert.equal(logPicker()?.querySelector("h1")?.textContent, title, `${line}: its heading`);
@@ -708,11 +696,8 @@ add_task(async function mcp_log_with_text_and_api_log_list_only_matching_rows() 
 
 const { OSKeyStore } = ChromeUtils.importESModule("resource://gre/modules/OSKeyStore.sys.mjs");
 
-/**
- * Runs `task` with OSKeyStore's decrypt counted: what would ask for a keyring.
- * @param {(decrypted: () => number) => Promise<void>} task
- */
-async function countingDecrypts(task) {
+/** Runs `task` with OSKeyStore's decrypt counted: what would ask for a keyring. */
+async function countingDecrypts(task: (decrypted: () => number) => Promise<void>) {
   const decrypt = OSKeyStore.decrypt;
   let n = 0;
   OSKeyStore.decrypt = async (...args) => {
@@ -745,14 +730,14 @@ add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_succ
     `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n` +
     `auth = "token"\n`;
   await withApis(fixture, {}, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
+    const s = ApiHost.service("fixture") as { origin: string };
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error, "a token is stored");
     const a = await grantedClient("agent-a");
     const rowOf = async () => (await ApiHost.list()).find((r) => r.name === "fixture");
     // A token service's read asks under a grant until `a` covers the service (behaviour 16).
     const covered = a.request("agent-api-call", { service: "fixture", operation: "listPets" });
     await waitUntil(() => AgentGate.waiting.length > 0, "the first read asks");
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
       kind: "grant",
       minutes: null,
     });
@@ -820,13 +805,13 @@ add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_succ
 // under "Tokens without a service", with its name, the origin it is bound to and the date it was
 // entered, read without decrypting anything; `d` forgets it after a y/N question.
 add_task(async function tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one() {
-  const entry = (/** @type {string} */ base) =>
+  const entry = (base: string) =>
     `[api.gh]\nspec = "${SERVICE}?description"\nbase = "${base}"\nauth = "token"\n`;
   const gh = entry(SERVICE_BASE);
   ApiHost.setTodayForTests("2026-12-01");
   try {
     await withApis(gh, {}, async () => {
-      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      const s = ApiHost.service("gh") as { origin: string };
       Assert.ok(!(await ApiHost.storeToken("gh", TOKEN, s.origin)).error, "gh's token");
       // A token whose file was removed, and one stored before Vimma kept its record.
       await ApiKeys.set("old", TOKEN, "https://api.old.example", { entered: "2026-10-02" });
@@ -927,18 +912,15 @@ add_task(async function new_operations_under_only_show_a_notice() {
   );
   /** What `:messages` lists: this window's notices, oldest first. */
   const notices = () =>
-    /** @type {{ notice: { history: { text: string }[] } }} */ (
-      VimmaHost._state(window)
-    ).notice.history.map((n) => n.text);
+    (VimmaHost._state(window) as { notice: { history: { text: string }[] } }).notice.history.map(
+      (n) => n.text,
+    );
   // The history keeps the last 50 (NOTICE_HISTORY), so an earlier file of a full run can leave it
-  // full and a count of new notices would not grow: emptied, as browser_vimma_agent_apis_refresh.js
+  // full and a count of new notices would not grow: emptied, as browser_vimma_agent_apis_refresh.ts
   // does.
-  /** @type {{ notice: { history: { text: string }[] } }} */ (
-    VimmaHost._state(window)
-  ).notice.history = [];
+  (VimmaHost._state(window) as { notice: { history: { text: string }[] } }).notice.history = [];
   const FLIP = `${DIR}file_vimma_agent_apis.sjs`;
-  /** @param {string} name @param {string} more */
-  const flipped = (name, more) =>
+  const flipped = (name: string, more: string) =>
     `[api.${name}]\nspec = "${FLIP}?flip"\nbase = "https://example.com/api/v3"\n${more}`;
   await withApis(`${flipped("pets", 'only = ["pet"]\n')}${flipped("all", "")}`, {}, async () => {
     await fetch(`${FLIP}?reset`, { cache: "no-store" });

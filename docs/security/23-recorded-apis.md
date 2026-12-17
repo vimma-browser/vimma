@@ -60,7 +60,7 @@ to RA8 and RA12 hold as they are written.
   [`no API command takes an argument that asks for a recording`](../../packages/vimma-core/test/control-api.test.ts),
   [`only_the_record_tool_starts_a_recording_and_a_proposal_needs_no_address`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
   [`the_instructions_say_to_record_only_when_the_user_asked`](../../tools/vimma-ctl/src/mcp/instructions.rs),
-  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
   [`a_name_nobody_recorded_is_refused_with_the_users_command`](../../tests/browser/browser_vimma_api_record_propose.js),
   [`with_mcp_off_a_conversations_proposal_of_a_recording_is_refused`](../../tests/browser/browser_vimma_api_record_propose.js).
   No pref stands between a build and these rules, and one left in a profile by an earlier build
@@ -445,7 +445,7 @@ to RA8 and RA12 hold as they are written.
   before the turn is taken. The second is then counted again from the moment the channel has
   opened, so that the main thread held between the turn and the open (a garbage collection, a
   busy machine) cannot bring the next request closer than a second either
-  ([`a_channel_held_at_its_open_still_leaves_a_second_before_the_next`](../../tests/browser/browser_vimma_agent_apis_batch.js)).
+  ([`a_channel_held_at_its_open_still_leaves_a_second_before_the_next`](../../tests/browser/browser_vimma_agent_apis_batch.ts)).
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge) with the recorded status class, lacks a top-level field the shape holds (counted

@@ -56,20 +56,18 @@ const pastTheTimeout = () => new Promise((r) => setTimeout(r, ASK_MS * 4));
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** The agent workspace, with its container (containers are on in the browser tests). */
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
 
 /** The lines of conversation `id`'s transcript as `kind: text · outcome`. */
-const lines = (/** @type {number} */ id) =>
+const lines = (id: number) =>
   AgentChat.transcript(id).entries.map((e) => `${e.kind}: ${e.text} · ${e.outcome ?? ""}`);
 
 async function tidy() {
@@ -81,14 +79,13 @@ async function tidy() {
   for (const release of held.values()) release();
   held.clear();
   // Every window of these tests has its workspaces, main among them.
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.mcp.askTimeoutMs", ASK_MS]] });

@@ -113,9 +113,12 @@ async function filesIn() {
 /**
  * A throwaway config folder with `apis` as files of apis/, in force for `task` with the feature
  * and MCP on and the agent download folder set; emptied afterwards.
- * @param {string} apis @param {() => Promise<void>} task
  */
-async function withApis(apis, task, { downloadDir = quarantine } = {}) {
+async function withApis(
+  apis: string,
+  task: () => Promise<void>,
+  { downloadDir = quarantine } = {},
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-save");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, apis);
@@ -162,12 +165,12 @@ async function withApis(apis, task, { downloadDir = quarantine } = {}) {
 /** How many operation requests the fixture got. */
 async function served() {
   const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
 /** An agent connection after its hello. */
 async function agentClient() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
@@ -176,20 +179,19 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
 }
 
-/** @param {AskedQuestion} q */
-const lineText = (q) =>
+const lineText = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
-    .parts.map((/** @type {{ text: string }} */ p) => p.text)
+    .parts.map((p: { text: string }) => p.text)
     .join("");
 
 add_task(async function a_read_with_save_as_asks_after_the_reply_and_writes_the_csv() {
@@ -290,7 +292,7 @@ add_task(async function a_no_writes_nothing_and_returns_no_part_of_the_reply() {
 
 add_task(async function a_token_echoed_in_the_reply_is_not_in_the_file() {
   await withApis(TOKEN_ENTRY, async () => {
-    const s = /** @type {{ origin: string }} */ (ApiHost.service("petstore"));
+    const s = ApiHost.service("petstore") as { origin: string };
     const said = await ApiHost.storeToken("petstore", TOKEN, s.origin);
     Assert.ok(!said.error, said.text);
     const c = await agentClient();

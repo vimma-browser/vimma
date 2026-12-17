@@ -62,15 +62,15 @@ function listen() {
   const server = Cc["@mozilla.org/network/server-socket;1"].createInstance(Ci.nsIServerSocket);
   server.init(-1, true, -1);
   const seen = { accepted: 0, bytes: 0, closed: 0 };
-  /** @type {nsISocketTransport[]} kept alive while the test reads them */
-  const transports = [];
+  /** kept alive while the test reads them */
+  const transports: nsISocketTransport[] = [];
   server.asyncListen({
     onSocketAccepted(_server, transport) {
       seen.accepted++;
       transports.push(transport);
-      const input = /** @type {nsIAsyncInputStream} */ (
-        transport.openInputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncInputStream)
-      );
+      const input = transport
+        .openInputStream(0, 0, 0)
+        .QueryInterface(Ci.nsIAsyncInputStream) as nsIAsyncInputStream;
       const reader = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
       reader.setInputStream(input);
       const wait = () =>
@@ -119,9 +119,8 @@ async function direct() {
 /**
  * A plain chrome request to `url` with parentIpAddressSpace set to Public, as the spec's
  * Research proposed; resolves with the channel's status once it ends.
- * @param {string} url
  */
-function systemRequest(url) {
+function systemRequest(url: string) {
   const { NetUtil } = ChromeUtils.importESModule("resource://gre/modules/NetUtil.sys.mjs");
   const channel = NetUtil.newChannel({
     uri: url,
@@ -134,12 +133,10 @@ function systemRequest(url) {
     channel.asyncOpen({
       QueryInterface: ChromeUtils.generateQI(["nsIStreamListener", "nsIRequestObserver"]),
       onStartRequest() {},
-      /** @param {nsIRequest} _r @param {nsIInputStream} stream @param {number} _o @param {number} count */
-      onDataAvailable(_r, stream, _o, count) {
+      onDataAvailable(_r: nsIRequest, stream: nsIInputStream, _o: number, count: number) {
         NetUtil.readInputStream(stream, count);
       },
-      /** @param {nsIRequest} _r @param {number} status */
-      onStopRequest(_r, status) {
+      onStopRequest(_r: nsIRequest, status: number) {
         resolve(status);
       },
     });
@@ -191,12 +188,12 @@ add_task(
 add_task(async function no_request_is_sent_while_firefoxs_local_network_check_is_off() {
   await direct();
   const server = listen();
-  for (const pref of /** @type {[string, boolean | string][]} */ ([
+  for (const pref of [
     ["network.lna.enabled", false],
     ["network.lna.blocking", false],
     ["network.lna.skip-domains", NAME],
     ["network.lna.address_space.public.override", `127.0.0.1:${server.port}`],
-  ])) {
+  ] as [string, boolean | string][]) {
     await SpecialPowers.pushPrefEnv({ set: [pref] });
     try {
       const r = await ApiNet.send({
@@ -243,11 +240,11 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
     await ConfigHost.reload();
     await VimmaControl.settled();
     Assert.deepEqual(
-      ApiHost.services.map((/** @type {{ name: string }} */ s) => s.name),
+      ApiHost.services.map((s: { name: string }) => s.name),
       ["near"],
       "the name passes the service file's own check: only the check at connect time can stop it",
     );
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "local-agent" } });
     const id = c.request("agent-api-call", { service: "near", operation: "listPets" });
@@ -266,9 +263,7 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
     );
     Assert.equal(server.seen.bytes, 0, "nothing was written");
     Assert.ok(
-      AgentGate.log.some(
-        (/** @type {GateLogRow} */ e) => e.outcome === "stopped" && e.why === "local address",
-      ),
+      AgentGate.log.some((e: GateLogRow) => e.outcome === "stopped" && e.why === "local address"),
       ":mcp log says why it stopped",
     );
     c.close();
@@ -336,8 +331,8 @@ add_task(async function a_write_to_a_name_firefox_counts_public_but_vimma_local_
   override.addIPOverride(PUBLIC_NAME, "93.184.215.14");
   Services.dns.clearCache(true);
   let opened = 0;
-  const observe = (/** @type {nsISupports} */ subject) => {
-    const uri = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI;
+  const observe = (subject: nsISupports) => {
+    const uri = (subject.QueryInterface(Ci.nsIChannel) as nsIChannel).URI;
     if (uri.host === BENCH_NAME) opened++;
   };
   Services.obs.addObserver(observe, "http-on-opening-request");
@@ -368,8 +363,8 @@ add_task(async function vimma_api_call_write_to_a_name_vimma_counts_local_sends_
   override.addIPOverride(BENCH_NAME, "198.18.0.7");
   Services.dns.clearCache(true);
   let opened = 0;
-  const observe = (/** @type {nsISupports} */ subject) => {
-    const uri = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel)).URI;
+  const observe = (subject: nsISupports) => {
+    const uri = (subject.QueryInterface(Ci.nsIChannel) as nsIChannel).URI;
     if (uri.host === BENCH_NAME) opened++;
   };
   Services.obs.addObserver(observe, "http-on-opening-request");
@@ -404,7 +399,7 @@ add_task(async function vimma_api_call_write_to_a_name_vimma_counts_local_sends_
   try {
     await ConfigHost.reload();
     await VimmaControl.settled();
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "local-agent" } });
     const id = c.request("agent-api-call", {

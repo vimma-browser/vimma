@@ -58,8 +58,7 @@ const SERVICE_BASE = DIR.replace(/\/$/, "");
 /** The description on another origin than base: its download must not carry the token. */
 const SPEC = SERVICE.replace("https://example.com", "https://example.org");
 const TOKEN = "ghp_Vimma0Test1Token2/+=~xyz";
-/** @param {string} name @param {string} [more] */
-const tokenEntry = (name, more = "") =>
+const tokenEntry = (name: string, more: string = "") =>
   `[api.${name}]\nspec = "${SPEC}?description"\nbase = "${SERVICE_BASE}"\nauth = "token"\n${more}`;
 
 add_setup(async () => {
@@ -81,10 +80,11 @@ add_setup(async () => {
  * A throwaway config folder with config.toml and the services of `apis` as files of apis/
  * (head_vimma_apis.js), in force for `task` with the feature
  * on; the cache, the stored tokens and the fixture's counters are emptied before and after.
- * @param {{ apis: string }} files
- * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
  */
-async function withApis({ apis }, task) {
+async function withApis(
+  { apis }: { apis: string },
+  task: (paths: { dir: string; apis: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-token");
   const paths = { dir, apis: apisFolder(dir) };
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
@@ -111,10 +111,13 @@ async function withApis({ apis }, task) {
   }
 }
 
-/**
- * @typedef {{ count: number, description: string, elsewhere: number, key: string,
- *   authorization: string }} Served
- */
+type Served = {
+  count: number;
+  description: string;
+  elsewhere: number;
+  key: string;
+  authorization: string;
+};
 
 /**
  * The fixture's counters: operation requests, what the description and elsewhere got, and the
@@ -123,14 +126,14 @@ async function withApis({ apis }, task) {
 async function served() {
   const count = await (await fetch(`${SERVICE}?count`, { cache: "no-store" })).json();
   const seen = await (await fetch(`${SERVICE}?seen`, { cache: "no-store" })).json();
-  return /** @type {Served} */ ({ ...count, ...seen });
+  return { ...count, ...seen } as Served;
 }
 
 /** An agent connection after its hello, with MCP on. */
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
@@ -139,14 +142,15 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * `agent-api-call` with `args`, its question answered `answer`.
- * @param {Client} c @param {Record<string, unknown>} args @param {GateAnswer} [answer]
- */
-async function callAsked(c, args, answer = { kind: "once" }) {
+/** `agent-api-call` with `args`, its question answered `answer`. */
+async function callAsked(
+  c: Client,
+  args: Record<string, unknown>,
+  answer: GateAnswer = { kind: "once" },
+) {
   const id = c.request("agent-api-call", args);
   const q = await question();
   AgentGate.answer(q.id, answer);
@@ -155,7 +159,7 @@ async function callAsked(c, args, answer = { kind: "once" }) {
 
 /** Stores TOKEN for `name` as `:api token` would, bound to its base's origin. */
 async function storeToken(name = "gh") {
-  const s = /** @type {{ origin: string }} */ (ApiHost.service(name));
+  const s = ApiHost.service(name) as { origin: string };
   const said = await ApiHost.storeToken(name, TOKEN, s.origin);
   Assert.ok(!said.error, said.text);
   return said;
@@ -166,26 +170,22 @@ const consoleText = () =>
   (Services.console.getMessageArray() ?? []).map((m) => m.message).join("\n");
 
 /** Whether `text` holds the token in any spelling a check here could miss. */
-const holdsToken = (/** @type {string} */ text) =>
+const holdsToken = (text: string) =>
   text.includes(TOKEN) ||
   text.includes(encodeURIComponent(TOKEN)) ||
   text.includes(TOKEN.replace("/", "\\/"));
 
-const field = () =>
-  /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-api-token-input"));
-const fieldBox = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
+const field = () => document.getElementById("vimma-api-token-input") as HTMLInputElement | null;
+const fieldBox = () => document.getElementById("vimma-api-token") as HTMLElement | null;
 /** The expiry date's line and its input (behaviour 76). */
-const dateLine = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token-date-row"));
-const dateField = () =>
-  /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-api-token-date"));
+const dateLine = () => document.getElementById("vimma-api-token-date-row") as HTMLElement | null;
+const dateField = () => document.getElementById("vimma-api-token-date") as HTMLInputElement | null;
 
 add_task(async function api_token_opens_a_masked_field_that_names_where_the_token_goes() {
   await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
     await runCommandLine("api token gh");
     await waitUntil(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
-    let input = /** @type {HTMLInputElement} */ (field());
+    let input = field() as HTMLInputElement;
     Assert.equal(input.type, "password", "a masked field");
     Assert.equal(document.activeElement, input, "it has the keys");
     const info = fieldBox()?.textContent ?? "";
@@ -212,7 +212,7 @@ add_task(async function api_token_opens_a_masked_field_that_names_where_the_toke
     await waitUntil(() => !fieldBox()?.hidden, "open again");
     Assert.notEqual(field(), input, "a fresh input each time: no undo brings an old token back");
     const old = input;
-    input = /** @type {HTMLInputElement} */ (field());
+    input = field() as HTMLInputElement;
     Assert.ok(!old.isConnected, "the old input is gone");
     EventUtils.sendString(`  ${TOKEN}  `);
     EventUtils.synthesizeKey("KEY_Enter");
@@ -251,19 +251,16 @@ add_task(async function a_notice_sits_above_the_token_field() {
   const { VimmaHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
   );
-  const state = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
-    VimmaHost._state(window)
-  );
-  const toast = () => /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID));
+  const state = VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>;
+  const toast = () => document.getElementById(NOTICE_ID) as HTMLElement;
   const bar = () =>
-    /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")).getBoundingClientRect();
+    (document.getElementById("vimma-statusbar") as HTMLElement).getBoundingClientRect();
   const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   let fieldHeight = 0;
-  /** @param {string} when */
-  const above = async (when) => {
+  const above = async (when: string) => {
     await frames();
-    const panel = /** @type {Element} */ (
-      /** @type {HTMLElement} */ (fieldBox()).querySelector(".vimma-cmdline-panel")
+    const panel = (
+      (fieldBox() as HTMLElement).querySelector(".vimma-cmdline-panel") as Element
     ).getBoundingClientRect();
     fieldHeight = panel.height;
     Assert.greater(panel.height, 0, `${when}: the field shows`);
@@ -325,7 +322,7 @@ add_task(async function a_token_on_the_command_line_is_not_kept_and_the_field_op
       EventUtils.synthesizeKey("KEY_Escape");
       await waitUntil(() => fieldBox()?.hidden, "closed");
       // A service without auth = "token" opens the field too, saying that storing a token sets
-      // it (behaviour 45; browser_vimma_agent_apis_commands.js stores one).
+      // it (behaviour 45; browser_vimma_agent_apis_commands.ts stores one).
       await runCommandLine("api token open");
       await waitUntil(() => !fieldBox()?.hidden, "a service without auth = token");
       Assert.stringContains(fieldBox()?.textContent ?? "", 'also sets auth = "token"');
@@ -398,9 +395,7 @@ add_task(async function no_agent_command_opens_the_token_field() {
   await withApis({ apis: tokenEntry("gh") }, async () => {
     // No agent command takes a token or opens the field (decision 22).
     Assert.ok(
-      AGENT_COMMANDS.every(
-        (/** @type {string} */ c) => !/token|key/i.test(c) || c === "agent-keys",
-      ),
+      AGENT_COMMANDS.every((c: string) => !/token|key/i.test(c) || c === "agent-keys"),
       "no agent command is about tokens",
     );
     const c = await agentClient();
@@ -444,11 +439,11 @@ add_task(async function the_field_asks_for_an_expiry_date_after_the_token_shown_
       await runCommandLine("api token gh");
       await waitUntil(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
       Assert.ok(dateLine()?.hidden, "no date line before the token");
-      const input = /** @type {HTMLInputElement} */ (field());
+      const input = field() as HTMLInputElement;
       EventUtils.sendString(TOKEN);
       EventUtils.synthesizeKey("KEY_Enter");
       await waitUntil(() => dateLine() && !dateLine()?.hidden, "Enter asks for the date");
-      const date = /** @type {HTMLInputElement} */ (dateField());
+      const date = dateField() as HTMLInputElement;
       Assert.equal(date.type, "text", "a date is no secret: shown as typed");
       Assert.equal(document.activeElement, date, "the date line has the keys");
       Assert.stringContains(dateLine()?.textContent ?? "", "expires (YYYY-MM-DD, Enter skips)");
@@ -503,9 +498,7 @@ add_task(async function the_field_asks_for_an_expiry_date_after_the_token_shown_
       await runCommandLine("api list");
       // Only the open list: a closed one keeps its last rows until `:api list` has read new ones.
       const list = () => {
-        const dialog = /** @type {HTMLDialogElement | null} */ (
-          document.getElementById("vimma-api-list")
-        );
+        const dialog = document.getElementById("vimma-api-list") as HTMLDialogElement | null;
         return dialog?.open
           ? [...dialog.querySelectorAll(".vimma-picker-row")]
               .map((r) => r.textContent ?? "")
@@ -564,7 +557,7 @@ add_task(async function each_stage_is_said_once_and_an_expired_token_is_still_se
   ApiHost.setTodayForTests("2026-12-01");
   try {
     await withApis({ apis: tokenEntry("gh") }, async ({ apis }) => {
-      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      const s = ApiHost.service("gh") as { origin: string };
       const said = await ApiHost.storeToken("gh", TOKEN, s.origin, "2026-12-20");
       Assert.equal(
         said.text,
@@ -656,7 +649,7 @@ add_task(async function a_refused_token_or_a_pasted_non_date_keeps_the_field_ope
     await waitUntil(() => !dateLine()?.hidden, "a good token goes on to the date");
     Assert.ok(!(fieldBox()?.textContent ?? "").includes("printable ASCII"), "the refusal went");
     // A token pasted into the date line by mistake is never shown there.
-    const date = /** @type {HTMLInputElement} */ (dateField());
+    const date = dateField() as HTMLInputElement;
     Assert.equal(date.maxLength, 10, "a date is ten characters at most");
     const paste = new ClipboardEvent("paste", {
       clipboardData: new DataTransfer(),
@@ -682,7 +675,7 @@ add_task(async function a_stage_is_said_once_even_when_the_record_cannot_be_writ
   const kept = (await IOUtils.exists(path)) ? await IOUtils.read(path) : null;
   try {
     await withApis({ apis: tokenEntry("gh") }, async () => {
-      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      const s = ApiHost.service("gh") as { origin: string };
       await ApiHost.storeToken("gh", TOKEN, s.origin, "2026-12-20");
       // The record's path becomes a folder: every write of it fails from here on.
       await IOUtils.remove(path, { ignoreAbsent: true });
@@ -706,7 +699,7 @@ add_task(async function a_record_whose_login_is_gone_says_nothing_and_goes() {
   ApiHost.setTodayForTests("2026-12-01");
   try {
     await withApis({ apis: tokenEntry("gh") }, async () => {
-      const s = /** @type {{ origin: string }} */ (ApiHost.service("gh"));
+      const s = ApiHost.service("gh") as { origin: string };
       await ApiHost.storeToken("gh", TOKEN, s.origin, "2026-12-20");
       // The login is removed outside Vimma (about:logins): its record names no token.
       for (const l of await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" })) {
@@ -870,9 +863,9 @@ add_task(async function a_token_service_asks_once_under_a_grant() {
     await c.response(findId);
     const listed = await c.call("agent-api-find", {});
     Assert.deepEqual(
-      /** @type {{ services: { name: string, token: boolean }[] }} */ (
-        /** @type {unknown} */ (listed.result)
-      ).services.map((s) => [s.name, s.token]),
+      (listed.result as unknown as { services: { name: string; token: boolean }[] }).services.map(
+        (s) => [s.name, s.token],
+      ),
       [
         ["gh", true],
         ["gh2", true],
@@ -951,7 +944,7 @@ const { requestView } = ChromeUtils.importESModule(
 );
 
 /** Every place a call's address is shown or kept, as text: the checks below look in each. */
-async function shownEverywhere(/** @type {AskedQuestion} */ q, /** @type {unknown} */ r) {
+async function shownEverywhere(q: AskedQuestion, r: unknown) {
   return {
     question: JSON.stringify(q),
     "question line": document.getElementById("vimma-agent-prompt")?.textContent ?? "",
@@ -1074,7 +1067,7 @@ const PAIR = "ann:s3cret/+=~Pw";
 const PASSWORD = "s3cret/+=~Pw";
 
 /** Whether `text` holds the pair, the password or the encoded form in a spelling a check could miss. */
-const holdsBasic = (/** @type {string} */ text) =>
+const holdsBasic = (text: string) =>
   [PAIR, PASSWORD, btoa(PAIR)].some(
     (s) =>
       text.includes(s) ||
@@ -1089,7 +1082,7 @@ add_task(async function basic_authentication_is_sent_and_scrubbed_in_each_form()
   await withApis(
     { apis: tokenEntry("gb").replace('auth = "token"', 'auth = "basic"') },
     async ({ dir }) => {
-      const s = /** @type {{ origin: string }} */ (ApiHost.service("gb"));
+      const s = ApiHost.service("gb") as { origin: string };
       // The field says what it takes.
       await runCommandLine("api token gb");
       await waitUntil(() => fieldBox() && !fieldBox()?.hidden, "the field opens");
@@ -1138,9 +1131,9 @@ add_task(async function basic_authentication_is_sent_and_scrubbed_in_each_form()
       AgentGate.answer((await question()).id, { kind: "once" });
       const listed = await c.response(findId);
       Assert.deepEqual(
-        /** @type {{ services: { auth: string, token: boolean }[] }} */ (
-          /** @type {unknown} */ (listed.result)
-        ).services.map((x) => [x.auth, x.token]),
+        (listed.result as unknown as { services: { auth: string; token: boolean }[] }).services.map(
+          (x) => [x.auth, x.token],
+        ),
         [["token", true]],
       );
       // The pair is bound to basic authentication (the security review): a file changed to send

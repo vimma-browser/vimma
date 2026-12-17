@@ -949,7 +949,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`a_rate_limit_names_the_limit_and_the_wait`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_busy_denial_with_retry_after_is_a_rate_limit`](../../tools/vimma-ctl/src/mcp_serve.rs),
   [`a used-up rate`](../../packages/vimma-core/test/agent-results.test.ts),
-  [`test_a_used_up_rate_is_waited_out_not_reported_as_questions`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_a_used_up_rate_is_waited_out_not_reported_as_questions`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`calls_past_vimmas_four_in_flight_wait_here_and_all_run`](../../tools/vimma-ctl/tests/mcp.rs),
   [`test_loads_count_towards_the_load_rate`](../../tests/browser/browser_vimma_mcp_keys.js),
   [`test_follows_count_towards_the_load_rate`](../../tests/browser/browser_vimma_mcp_follow.js),
@@ -2115,20 +2115,20 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   Firefox lets through and the check once connected stops only after the request was written;
   and the user's own `network.lna.address_space.*.override` prefs for the private and local
   spaces, which only make the check stricter.
-  [`a_system_principal_request_with_a_public_parent_space_is_still_sent`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`a_name_that_resolves_to_a_local_address_is_refused_before_the_request_is_written`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`no_request_is_sent_while_firefoxs_local_network_check_is_off`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`vimma_api_call_to_a_name_of_a_local_address_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`the_request_carries_the_agent_container_and_no_cookie`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_call_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_reply_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_request_firefox_refuses_to_open_resolves_as_failed`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`a_write_to_a_name_firefox_counts_public_but_vimma_local_opens_no_channel`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`a_write_through_a_proxy_is_not_resolved_here`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`vimma_api_call_write_to_a_name_vimma_counts_local_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.js),
-  [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`no_service_and_proposals_off_leave_agents_no_api`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_system_principal_request_with_a_public_parent_space_is_still_sent`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`a_name_that_resolves_to_a_local_address_is_refused_before_the_request_is_written`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`no_request_is_sent_while_firefoxs_local_network_check_is_off`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`vimma_api_call_to_a_name_of_a_local_address_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`the_request_carries_the_agent_container_and_no_cookie`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_call_redirect_is_not_followed`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_reply_over_the_byte_limit_is_stopped`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_compressed_description_is_counted_unpacked`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_request_firefox_refuses_to_open_resolves_as_failed`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`a_write_to_a_name_firefox_counts_public_but_vimma_local_opens_no_channel`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`a_write_through_a_proxy_is_not_resolved_here`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`vimma_api_call_write_to_a_name_vimma_counts_local_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_local.ts),
+  [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`no_service_and_proposals_off_leave_agents_no_api`](../../tests/browser/browser_vimma_agent_apis.ts),
   [`the address is always under base`](../../packages/vimma-core/test/api-request.test.ts),
   [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
@@ -2253,10 +2253,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a path key's fragment is dropped and its ?name=value pairs are sent as they are`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`alternatives stay within their limits, and their labels are one short line`](../../packages/vimma-core/test/openapi-index.test.ts),
   [`a shared body of alternatives with a wide discriminator is read once`](../../packages/vimma-core/test/openapi-index.test.ts),
-  [`the_description_s_fixed_headers_and_the_headers_table_are_sent`](../../tests/browser/browser_vimma_agent_apis_headers.js),
-  [`a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`](../../tests/browser/browser_vimma_agent_apis_headers.js),
-  [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_page_tool_names_the_api_of_its_site_once`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`the_description_s_fixed_headers_and_the_headers_table_are_sent`](../../tests/browser/browser_vimma_agent_apis_headers.ts),
+  [`a_header_the_description_leaves_open_is_a_tool_error_until_headers_sets_it`](../../tests/browser/browser_vimma_agent_apis_headers.ts),
+  [`find_lists_services_and_operations`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_page_tool_names_the_api_of_its_site_once`](../../tests/browser/browser_vimma_agent_apis.ts),
   [`names each service whose sites hold the page's host, once per connection`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a page result names the API set up for its site, under its header`](../../packages/vimma-core/test/agent-results.test.ts),
   [`the API tools are listed only while a service is in force`](../../packages/vimma-core/test/agent-tools.test.ts),
@@ -2264,15 +2264,15 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`bad_api_arguments_are_tool_errors_and_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`bad_api_call_and_proposal_arguments_never_reach_vimma`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a_page_result_names_the_api_set_up_for_its_site`](../../tools/vimma-ctl/src/mcp/render.rs),
-  [`a_read_returns_the_reply_marked_untrusted_and_capped`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`fields_cut_the_reply`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`bad_arguments_and_token_services_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis.js),
-  [`a_grant_covers_reads_and_the_rate_holds`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_read_returns_the_reply_marked_untrusted_and_capped`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`fields_cut_the_reply`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`bad_arguments_and_token_services_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis.ts),
+  [`a_grant_covers_reads_and_the_rate_holds`](../../tests/browser/browser_vimma_agent_apis.ts),
   [`finds, reads and writes each have their own count`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a read is limited to api_per_minute a minute and 30 in any 10 seconds`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a read of a service an agent proposed is limited to 60, or less with api_per_minute`](../../packages/vimma-core/test/api-rate.test.ts),
   [`each limit holds for one connection and for one service across connections`](../../packages/vimma-core/test/api-rate.test.ts),
-  [`two_connections_share_the_rate_of_a_service`](../../tests/browser/browser_vimma_agent_apis_rate.js),
+  [`two_connections_share_the_rate_of_a_service`](../../tests/browser/browser_vimma_agent_apis_rate.ts),
   [`the description's text cannot close the delimiters early`](../../packages/vimma-core/test/api-agent.test.ts),
   [`parameter names are listed only inside the untrusted-content delimiters`](../../packages/vimma-core/test/api-request.test.ts),
   [`header and query names are named only inside the untrusted-content delimiters`](../../packages/vimma-core/test/api-request.test.ts),
@@ -2313,8 +2313,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   so a `--forget` or `:api drop` during the write is not undone. A try from an agent's proposal
   never takes one: the field is refused, naming `:api keep <name>` and then `:api token <name>`,
   since an agent chose its origin.
-  [`a_service_tried_after_api_add_holds_a_token_in_memory_until_the_try_ends`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-  [`a_service_tried_from_a_proposal_still_refuses_the_token_field`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+  [`a_service_tried_after_api_add_holds_a_token_in_memory_until_the_try_ends`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
+  [`a_service_tried_from_a_proposal_still_refuses_the_token_field`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
   [`a token is held with its expiry until the try ends, and dropped by name`](../../packages/vimma-core/test/api-tries.test.ts),
   [`each picked running try ends with its token, and is announced after it ended`](../../packages/vimma-core/test/api-tries.test.ts)
   `--forget` removes the token of any name, in force or not, and `:api remove <name>` removes the
@@ -2328,9 +2328,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   token is never replaced or sent to another service's `base`, and when the token cannot be
   moved the file moves back, so a token and its service keep one name. While a rename runs,
   its new name is taken for proposals and tries.
-  [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-  [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-  [`a_token_is_never_moved_over_another`](../../tests/browser/browser_vimma_agent_apis_rename.js) A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
+  [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+  [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+  [`a_token_is_never_moved_over_another`](../../tests/browser/browser_vimma_agent_apis_rename.ts) A token is printable ASCII without spaces, at most 4,096 characters, and **must** be
   stored only as a `chrome://vimma-api` login holding the token and the origin of the
   service's `base` when it was entered, encrypted with OSKeyStore, as M40's keys are
   (12-agents-mcp-built-in-agent.md, "API keys", for what protects it with and without a
@@ -2381,10 +2381,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   keyring, and kept when it is in fact bound to `base`'s origin (a record whose write failed is
   out of date; its record is then dropped) or cannot be read (a keyring refused). No agent command, key or question reaches the list
   or the forget.
-  [`a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
   [`a 401 sent with the token before it changed neither marks nor says`](../../packages/vimma-core/test/token-refusals.test.ts),
   [`a rename moves the mark, said already, and a reply under the old name says nothing`](../../packages/vimma-core/test/token-refusals.test.ts),
-  [`tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
   [`no file and no try, or a token bound to another origin than base names now`](../../packages/vimma-core/test/api-list.test.ts)
   `services/ApiKeys.sys.mts` reads and writes these logins, and only `ApiHost` imports it
   (`RESTRICTED` in `tools/layering/layers.ts`). `ApiHost` **must** attach a token only to a
@@ -2470,19 +2470,19 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `k`; and
   "the agent never sees the token" is a statement about Vimma's replies, since an agent host
   with a shell runs as the user (§11).
-  [`api_token_opens_a_masked_field_that_names_where_the_token_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_token_of_a_removed_entry_can_be_forgotten`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`api_token_opens_a_masked_field_that_names_where_the_token_goes`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_token_of_a_removed_entry_can_be_forgotten`](../../tests/browser/browser_vimma_agent_apis_token.ts),
   [`a token percent-encoded in part, strictly or in mixed case becomes [token]`](../../packages/vimma-core/test/api-reply.test.ts),
-  [`no_agent_command_opens_the_token_field`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`the_token_is_sent_only_under_base`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`token_header_sends_the_token_in_that_header`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_changed_base_has_no_token`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_reply_echoing_the_token_is_scrubbed`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`the_token_is_in_no_result_log_or_console_line`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_token_service_asks_once_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`basic_authentication_is_sent_and_scrubbed_in_each_form`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`no_agent_command_opens_the_token_field`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`the_token_is_sent_only_under_base`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`token_header_sends_the_token_in_that_header`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_changed_base_has_no_token`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_reply_echoing_the_token_is_scrubbed`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`the_token_is_in_no_result_log_or_console_line`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_token_service_asks_once_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_query_token_is_redacted_in_every_question_notice_log_row_result_and_error`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`basic_authentication_is_sent_and_scrubbed_in_each_form`](../../tests/browser/browser_vimma_agent_apis_token.ts),
   [`an agent's argument named as token_query is refused`](../../packages/vimma-core/test/api-request.test.ts),
   [`the token takes the place of [token] only at the end of the address`](../../packages/vimma-core/test/api-request.test.ts),
   [`token_query and token_header exclude each other`](../../packages/vimma-core/test/apis-file.test.ts),
@@ -2496,16 +2496,16 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a reconnect of the same session keeps the grant but asks again for the service`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`every occurrence of the token becomes [token], in the body, a redirect and a next page`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a word after the name still opens the field, and the result never holds the word`](../../packages/vimma-core/test/api-services.test.ts),
-  [`a_token_on_the_command_line_is_not_kept_and_the_field_opens`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`the_field_closing_on_a_focus_move_says_nothing_was_stored`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`the_field_asks_for_an_expiry_date_after_the_token_shown_as_typed`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`esc_on_the_date_line_stores_nothing_and_enter_skips_the_date`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`each_stage_is_said_once_and_an_expired_token_is_still_sent`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`a_token_on_the_command_line_is_not_kept_and_the_field_opens`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`the_field_closing_on_a_focus_move_says_nothing_was_stored`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`the_field_asks_for_an_expiry_date_after_the_token_shown_as_typed`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`esc_on_the_date_line_stores_nothing_and_enter_skips_the_date`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`each_stage_is_said_once_and_an_expired_token_is_still_sent`](../../tests/browser/browser_vimma_agent_apis_token.ts),
   [`a text that is not a calendar date is refused, naming the form`](../../packages/vimma-core/test/api-services.test.ts),
-  [`a_refused_token_or_a_pasted_non_date_keeps_the_field_open`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_stage_is_said_once_even_when_the_record_cannot_be_written`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_record_whose_login_is_gone_says_nothing_and_goes`](../../tests/browser/browser_vimma_agent_apis_token.js),
-  [`a_renamed_token_keeps_its_expiry_date`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+  [`a_refused_token_or_a_pasted_non_date_keeps_the_field_open`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_stage_is_said_once_even_when_the_record_cannot_be_written`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_record_whose_login_is_gone_says_nothing_and_goes`](../../tests/browser/browser_vimma_agent_apis_token.ts),
+  [`a_renamed_token_keeps_its_expiry_date`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
   [`an empty, long or non-ASCII token is refused, and the refusal never repeats it`](../../packages/vimma-core/test/api-services.test.ts),
   [`no :api token line is kept, so a token typed there never comes back`](../../packages/vimma-core/test/cmdline.test.ts),
   [`the gate's importers are exactly today's eight`](../../tools/layering/test/layering.test.ts)
@@ -2552,27 +2552,27 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   chooses a form's, and the guide advises a token that can make only the changes the task needs.
   A token removed and entered again for the same origin while the question waits is the one
   sent, since the question says only that the user's token goes.
-  [`a_write_asks_under_a_grant_with_method_address_and_body`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`a_long_body_says_it_is_not_shown_whole`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`a_write_asks_under_a_grant_with_method_address_and_body`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`a_long_body_says_it_is_not_shown_whole`](../../tests/browser/browser_vimma_agent_apis_write.ts),
   [`a write whose body is longer than 500 characters says it is not shown whole`](../../packages/vimma-core/test/api-batch.test.ts),
-  [`its_yes_makes_no_grant_and_the_body_shown_is_the_body_sent`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`n_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`write_false_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`three_noes_mute_as_for_page_tools`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`a_write_asks_under_the_cover_and_a_token_gone_meanwhile_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`its_yes_makes_no_grant_and_the_body_shown_is_the_body_sent`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`n_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`write_false_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`a_changed_entry_after_the_question_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`three_noes_mute_as_for_page_tools`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`a_write_asks_under_the_cover_and_a_token_gone_meanwhile_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_token.ts),
   [`each top-level field with its value cut at 40 columns, and the rest counted`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a field name the question cannot show plainly is quoted and escaped, never left out`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a decoy name or value cannot pass for another field, and none is hidden`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a body with more top-level fields than the question can show is refused`](../../packages/vimma-core/test/api-agent.test.ts),
-  [`a_body_with_more_fields_than_the_question_shows_is_refused`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`x_and_a_on_a_write_change_no_grant_or_mute`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`mcp_request_shows_the_waiting_write_whole`](../../tests/browser/browser_vimma_agent_apis_write.js),
-  [`the_request_view_follows_its_question_and_stays_out_of_private_windows`](../../tests/browser/browser_vimma_agent_apis_write.js),
+  [`a_body_with_more_fields_than_the_question_shows_is_refused`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`x_and_a_on_a_write_change_no_grant_or_mute`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`mcp_request_shows_the_waiting_write_whole`](../../tests/browser/browser_vimma_agent_apis_write.ts),
+  [`the_request_view_follows_its_question_and_stays_out_of_private_windows`](../../tests/browser/browser_vimma_agent_apis_write.ts),
   [`a JSON body is indented, nested values whole, invisible characters escaped`](../../packages/vimma-core/test/api-agent.test.ts),
   [`the headers a write sends are shown above its body`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a batch's question says that headers go with its requests`](../../packages/vimma-core/test/api-batch.test.ts),
-  [`a_write_shows_the_headers_it_sends_in_mcp_request`](../../tests/browser/browser_vimma_agent_apis_headers.js),
+  [`a_write_shows_the_headers_it_sends_in_mcp_request`](../../tests/browser/browser_vimma_agent_apis_headers.ts),
   [`its hint names :mcp request, which shows the whole body`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`its question is a checkpoint with the method, the whole address and the fields`](../../packages/vimma-core/test/agent-prompt.test.ts)
 - M73. A proposal of a service (`agent-api-propose`, [agent-apis](../specs/agent-apis.md)
@@ -2600,7 +2600,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`spec without base, or base without spec, is refused for that`](../../packages/vimma-core/test/control-api.test.ts),
   [`without spec and base, only is required: 1 to 20 ids of the recording's characters`](../../packages/vimma-core/test/control-api.test.ts),
   [`api_propose_of_a_recording_names_seen_operations`](../../tools/vimma-ctl/src/mcp/args.rs),
-  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.js)
+  [`a_proposal_without_spec_and_base_is_refused_and_counted`](../../tests/browser/browser_vimma_agent_apis_propose.ts)
   It is refused before anything is asked while
   `[mcp] api_propose` is `"off"` (default `"ask"`) or not known (before a good read of
   config.toml, at startup or while the file has errors: `ConfigHost` then hands `McpHost` no
@@ -2630,7 +2630,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   with `proposed = true` until `:api confirm`; a recorded service kept with `k` or `:api keep` is
   the user's from that keep), and **never** in a tool result, so that text a steered agent wrote
   does not reach later models.
-  [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
   [`purpose never reaches a tool result`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
   [`the question shows the purpose in quotes and the operations it holds`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`a service's purpose is shown after its base as an escaped string`](../../packages/vimma-core/test/api-list.test.ts)
@@ -2651,14 +2651,14 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   description's tags with their counts (at most 40) inside the untrusted-content delimiters,
   since they are the description's text. `[mcp] api_propose` and the connection are checked
   again after the download.
-  [`an_agent_without_a_grant_is_asked_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`the_description_is_downloaded_before_the_question_and_cached_only_when_kept`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`a_base_the_description_does_not_name_is_refused_without_a_question`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`a_large_service_without_only_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`proposals_turned_off_during_the_download_ask_nothing`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`a_proposal_before_config_toml_is_read_is_refused_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_config_unread_after_the_download_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_full_folder_is_refused_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`an_agent_without_a_grant_is_asked_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+  [`the_description_is_downloaded_before_the_question_and_cached_only_when_kept`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+  [`a_base_the_description_does_not_name_is_refused_without_a_question`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+  [`a_large_service_without_only_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+  [`proposals_turned_off_during_the_download_ask_nothing`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+  [`a_proposal_before_config_toml_is_read_is_refused_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`a_config_unread_after_the_download_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`a_full_folder_is_refused_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
   [`every entry of only keeps an operation, or the proposal is refused with the tags`](../../packages/vimma-core/test/api-propose.test.ts)
   After `t` (Delivery 10, behaviours 30 and 31), `ApiHost` holds the service in memory only (one
   `ApiTries` of `packages/vimma-core/src/api/api-tries.ts`, with the count of `:mcp revoke`s), for
@@ -2687,7 +2687,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service without `proposed` or a try that every agent calls unasked; the agent proposes it
   instead. A tab the user moves out of the agent workspace (`:wsmove`, `m` in the picker) is
   reopened in the user's container and then counts as the user's choice, by that act.
-  [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
+  [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.ts)
   `:api add` takes `base` from the description only when its servers name one usable address:
   several, or a template, are refused with the addresses listed and nothing asked, because
   taking the first (production or a sandbox, one region of several) would bind a token the user
@@ -2699,7 +2699,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `:api` and `vimma_api_find`'s list (`left_out`): a request goes only to `base` and the
   operation's path (behaviour 13), so such an operation would be sent, with the token, to an
   address the description does not give it.
-  [`api_add_lists_several_servers_and_takes_a_base`](../../tests/browser/browser_vimma_agent_apis_try.js),
+  [`api_add_lists_several_servers_and_takes_a_base`](../../tests/browser/browser_vimma_agent_apis_try.ts),
   [`several servers or a template are listed for the user, and a base given is held to behaviour 4`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an operation whose servers are not under base is left out and counted`](../../packages/vimma-core/test/openapi-index.test.ts)
   For an agent's proposal, the description
@@ -2725,7 +2725,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   the line by hand or confirms the entry with `:api confirm <name>` after a question that shows
   `base` whole (08-config-toml.md F10); no agent command removes it, and no agent command writes
   in `apis/` other than by creating a new file.
-  [`a_cover_given_before_the_token_step_does_not_cover_the_token`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+  [`a_cover_given_before_the_token_step_does_not_cover_the_token`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
   [`a cover made without a token does not cover the first read with one`](../../packages/vimma-core/test/agent-gate.test.ts) Removing a service (`:api remove`, `d` in `:api list`), restoring it and renaming
   it (`:api rename`) are the user's alone (08-config-toml.md F10): no agent command or page
   reaches them, within what `:control on` grants (S13). When a service leaves the services in
@@ -2733,7 +2733,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   for it and each connection's record of its proposal end, so a service added again under that
   name asks as a new one, and a question that waits for a call to it is denied as `changed` on
   its yes, with nothing sent.
-  [`rename_ends_the_old_names_allowance_and_a_waiting_question_is_changed`](../../tests/browser/browser_vimma_agent_apis_rename.js) A proposal comes only from an agent connection, whose questions are asked only in
+  [`rename_ends_the_old_names_allowance_and_a_waiting_question_is_changed`](../../tests/browser/browser_vimma_agent_apis_rename.ts) A proposal comes only from an agent connection, whose questions are asked only in
   a normal window, so no proposal is written from a private window. Not covered: one yes, given
   without reading the question, makes a steered agent's entry last across sessions under a name
   chosen to look trusted and with a `base` that may be the attacker's; within its session it adds
@@ -2744,25 +2744,25 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   reading lasts only for the agent that proposed it and writes nothing, so it outlives neither
   that agent nor Vimma unless the user types `:api keep`, which writes the same lines as
   `k`.
-  [`a_proposal_asks_with_t_k_and_n_and_a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_base_the_description_does_not_name_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-  [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),
+  [`a_proposal_asks_with_t_k_and_n_and_a_no_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`a_base_the_description_does_not_name_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+  [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
   [`a removed service's allowance ends on every connection; the grant stays`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`a_proposed_entry_asks_once_on_a_later_connection_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`a_taken_name_and_a_flood_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
+  [`a_proposed_entry_asks_once_on_a_later_connection_under_a_grant`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`a_taken_name_and_a_flood_are_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
   [`t, k and n answer a proposal, and y, a and a count do not`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`t_tries_the_service_for_the_proposing_agent_only_and_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_try.js),
-  [`a_tried_service_ends_with_its_connection_and_with_mcp_revoke`](../../tests/browser/browser_vimma_agent_apis_try.js),
-  [`a_tried_service_reads_only_and_has_no_token`](../../tests/browser/browser_vimma_agent_apis_try.js),
-  [`api_drop_ends_a_try_and_refuses_a_kept_service`](../../tests/browser/browser_vimma_agent_apis_try.js),
-  [`api_remove_ends_a_try_and_drop_is_the_same_command`](../../tests/browser/browser_vimma_agent_apis_set.js),
-  [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-  [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.js),
+  [`t_tries_the_service_for_the_proposing_agent_only_and_writes_nothing`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+  [`a_tried_service_ends_with_its_connection_and_with_mcp_revoke`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+  [`a_tried_service_reads_only_and_has_no_token`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+  [`api_drop_ends_a_try_and_refuses_a_kept_service`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+  [`api_remove_ends_a_try_and_drop_is_the_same_command`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+  [`api_propose_off_refuses_before_asking`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+  [`the_token_field_warns_on_a_proposed_entry`](../../tests/browser/browser_vimma_agent_apis_token.ts),
   [`spec and base must pass behaviour 4: https, not local, no user, query or fragment`](../../packages/vimma-core/test/api-propose.test.ts),
   [`an address not in its one form is refused with that form, never rewritten`](../../packages/vimma-core/test/api-propose.test.ts),
   [`base's origin must be an absolute server's, or spec's when the description names none`](../../packages/vimma-core/test/api-propose.test.ts),
@@ -2795,9 +2795,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   another agent's is refused until the first ends. The user's `:api keep <name>` writes it by
   rewriting the file's `only` and `purpose` lines (08-config-toml.md F10), whoever wrote the
   file, and only while it still reads as it did.
-  [`a_widening_offers_only_a_try_for_every_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-  [`api_drop_ends_a_widening_and_an_edit_ends_it_for_good`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a_widening_offers_only_a_try_for_every_file`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+  [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+  [`api_drop_ends_a_widening_and_an_edit_ends_it_for_good`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
   [`a widening whose file reads otherwise after the folder is read is forgotten for good`](../../packages/vimma-core/test/api-tries.test.ts),
   [`another agent's running widening of the file as it reads holds it`](../../packages/vimma-core/test/api-tries.test.ts),
   [`a widening offers only a try, and says what it adds and what the service may do`](../../packages/vimma-core/test/agent-prompt.test.ts)
@@ -2815,7 +2815,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   an attacker registered there. The service is then read-only and without a token, as any
   proposal is, and the question shows `base` whole; what remains is the agent reading that
   tenant's replies, or sending it what it puts in a request.
-  [`a_base_may_fit_a_servers_template_within_its_registrable_domain`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a_base_may_fit_a_servers_template_within_its_registrable_domain`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
   [`a base fits a servers template only within its registrable domain`](../../packages/vimma-core/test/api-propose.test.ts)
 - M81. A service's back-off ([agent-apis](../specs/agent-apis.md) behaviours 48 and 66,
   decisions 40 and 57): after a reply with status 429 or 529, a reply with status 403 or 503
@@ -2857,9 +2857,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a reset with a fraction is read rounded up, and an ISO 8601 reset as its time`](../../packages/vimma-core/test/api-rate.test.ts),
   [`OpenAI's and Sentry's rate headers are read, and the longest reset named holds`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a 529 is read as a 429, and a 403 without a wait or a spent count stays a failure`](../../packages/vimma-core/test/api-rate.test.ts),
-  [`a_paused_service_sends_nothing_and_says_how_long`](../../tests/browser/browser_vimma_agent_apis_rate.js),
-  [`each_measured_form_of_back_off_pauses_the_service`](../../tests/browser/browser_vimma_agent_apis_rate.js),
-  [`api_lists_a_paused_service`](../../tests/browser/browser_vimma_agent_apis_rate.js)
+  [`a_paused_service_sends_nothing_and_says_how_long`](../../tests/browser/browser_vimma_agent_apis_rate.ts),
+  [`each_measured_form_of_back_off_pauses_the_service`](../../tests/browser/browser_vimma_agent_apis_rate.ts),
+  [`api_lists_a_paused_service`](../../tests/browser/browser_vimma_agent_apis_rate.ts)
 - M82. The loop breaker ([agent-apis](../specs/agent-apis.md) behaviour 49, decision 41): on one
   connection and one service, a read whose method, address and body are byte for byte those of
   three reads sent in the last minute, and a call after five replies in a row with a status of
@@ -2889,12 +2889,12 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   and decrypts nothing.
   [`the fourth identical read in a minute and a call after five failures are refused`](../../packages/vimma-core/test/api-rate.test.ts),
   [`a reply below 400 ends a run of failures`](../../packages/vimma-core/test/api-rate.test.ts),
-  [`a_looping_agent_is_paused_and_another_agent_is_not`](../../tests/browser/browser_vimma_agent_apis_rate.js),
+  [`a_looping_agent_is_paused_and_another_agent_is_not`](../../tests/browser/browser_vimma_agent_apis_rate.ts),
   [`the service's loop pauses name each agent, the time they end and the rule`](../../packages/vimma-core/test/api-rate.test.ts),
-  [`the_loop_breakers_pause_is_in_the_service_view`](../../tests/browser/browser_vimma_agent_apis_manage.js),
-  [`a_call_refused_before_it_is_sent_is_not_the_last_call`](../../tests/browser/browser_vimma_agent_apis_manage.js),
-  [`enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`](../../tests/browser/browser_vimma_agent_apis_manage.js),
-  [`the_view_makes_no_request_and_decrypts_nothing`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`the_loop_breakers_pause_is_in_the_service_view`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
+  [`a_call_refused_before_it_is_sent_is_not_the_last_call`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
+  [`enter_opens_the_service_view_with_base_token_state_only_counts_and_the_file`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
+  [`the_view_makes_no_request_and_decrypts_nothing`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
   [`names, agents, files and errors are shown escaped`](../../packages/vimma-core/test/api-list.test.ts)
 - M83. The keys of `:api`'s list and of a service's view ([agent-apis](../specs/agent-apis.md)
   behaviours 61 and 62, decisions 53 and 54) **must** add no way in for an agent: `t`, `w`, `c`,
@@ -2920,10 +2920,10 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   token or a body, and the filter is the user's own text.
   [`a kept service: each key runs its command, opens the file, opens the log or copies`](../../packages/vimma-core/test/api-list.test.ts),
   [`a file with an error: the file opens and copies, the log opens, the rest says why`](../../packages/vimma-core/test/api-list.test.ts),
-  [`the_row_keys_run_their_commands_and_say_why_when_they_do_not_apply`](../../tests/browser/browser_vimma_agent_apis_manage.js),
-  [`o_opens_the_service_file_as_a_read_only_view`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`the_row_keys_run_their_commands_and_say_why_when_they_do_not_apply`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
+  [`o_opens_the_service_file_as_a_read_only_view`](../../tests/browser/browser_vimma_agent_apis_manage.ts),
   [`the log filter matches a row's service, agent or host without case`](../../packages/vimma-core/test/agent.test.ts),
-  [`mcp_log_with_text_and_api_log_list_only_matching_rows`](../../tests/browser/browser_vimma_agent_apis_manage.js)
+  [`mcp_log_with_text_and_api_log_list_only_matching_rows`](../../tests/browser/browser_vimma_agent_apis_manage.ts)
 - M84. A service the user turned off ([agent-apis](../specs/agent-apis.md) behaviour 58,
   decision 51): while its file says `enabled = false`, written by the user's
   `:api set <name> off` or by hand, the service **must** be in force for no agent:
@@ -2948,9 +2948,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service was turned off applies again once it is on; the user who wants those gone ends them
   with `:mcp revoke` or removes the service.
   [`enabled is a boolean that defaults to true`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
-  [`a_question_that_waits_is_denied_when_its_service_is_turned_off`](../../tests/browser/browser_vimma_agent_apis_set.js),
-  [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js)
+  [`api_set_off_hides_the_service_refuses_its_calls_and_keeps_its_token`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+  [`a_question_that_waits_is_denied_when_its_service_is_turned_off`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+  [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.ts)
 - M85. A batch of writes (`agent-api-call` with `calls`, [agent-apis](../specs/agent-apis.md)
   behaviours 38 and 51, decisions 34 and 44) is 2 to 20 writes of one service, each an operation
   with its arguments and body; `calls` replaces `operation`, `args` and `body`, and a call with
@@ -3034,24 +3034,24 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a range is shown only for whole numbers without a gap`](../../packages/vimma-core/test/api-batch.test.ts),
   [`a 429 or a 403 that names a wait of a minute or less is waited out once`](../../packages/vimma-core/test/api-batch.test.ts),
   [`a retry after an unknown outcome carries the same idempotency key, a new write a new one`](../../packages/vimma-core/test/api-batch.test.ts),
-  [`a_batch_of_one_operation_is_summed_up`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_429_with_a_short_wait_is_waited_out_and_the_request_sent_once_more`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_long_wait_or_a_second_refusal_stops_the_batch`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`an_idempotency_key_is_sent_where_the_operation_declares_one`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_withdrawal_ends_the_wait_after_a_429`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_batch_asks_once_under_a_grant_and_sends_every_request_in_order`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_batch_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`mcp_request_shows_every_body_of_the_batch`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`the_request_list_opens_with_a_batch_that_is_not_summed_up`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_changed_file_or_token_while_the_batch_waits_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_change_during_the_batch_stops_it_there`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`the_batch_stops_at_the_first_failed_request`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_timeout_is_reported_as_outcome_unknown`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`n_sends_nothing_and_counts_once_towards_the_mute`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_batch_over_the_write_rate_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_withdrawn_or_closed_batch_sends_nothing_more`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`two_batches_to_one_service_share_the_pace`](../../tests/browser/browser_vimma_agent_apis_batch.js),
-  [`a_batch_to_a_turned_off_service_is_refused_unasked`](../../tests/browser/browser_vimma_agent_apis_batch.js),
+  [`a_batch_of_one_operation_is_summed_up`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_429_with_a_short_wait_is_waited_out_and_the_request_sent_once_more`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_long_wait_or_a_second_refusal_stops_the_batch`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`an_idempotency_key_is_sent_where_the_operation_declares_one`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_withdrawal_ends_the_wait_after_a_429`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_batch_asks_once_under_a_grant_and_sends_every_request_in_order`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_batch_is_sent_one_request_a_second`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`mcp_request_shows_every_body_of_the_batch`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`the_request_list_opens_with_a_batch_that_is_not_summed_up`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_changed_file_or_token_while_the_batch_waits_sends_nothing`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_change_during_the_batch_stops_it_there`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`the_batch_stops_at_the_first_failed_request`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_timeout_is_reported_as_outcome_unknown`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`n_sends_nothing_and_counts_once_towards_the_mute`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_batch_over_the_write_rate_is_refused_before_asking`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_withdrawn_or_closed_batch_sends_nothing_more`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`two_batches_to_one_service_share_the_pace`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
+  [`a_batch_to_a_turned_off_service_is_refused_unasked`](../../tests/browser/browser_vimma_agent_apis_batch.ts),
   [`test_each_write_of_a_batch_is_recorded_with_its_status`](../../tests/browser/browser_vimma_agent_store.js),
   [`api_call_takes_a_batch_of_calls_or_one_operation_never_both`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M86. A standing allowance for writes of one operation ([agent-apis](../specs/agent-apis.md)
@@ -3171,7 +3171,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a held allowance covers a write only while the service is as it was and still offers it`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`an operation whose method or path template changed is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`an operation whose path key's fixed query changed is not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
-  [`an_operation_whose_method_changed_in_its_description_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
+  [`an_operation_whose_method_changed_in_its_description_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
   [`a covered write a pause stopped gives its count back`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a count given back goes only to the allowance it was taken from`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a path segment with two arguments offers no m, since its split is a guess`](../../packages/vimma-core/test/api-allowance.test.ts),
@@ -3181,18 +3181,18 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`a form's lines under other keys, and names a server reads otherwise, are not covered`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a form field named __proto__ is compared as any field is`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a body is read by the type it is sent with, as JSON exactly as Vimma writes it`](../../packages/vimma-core/test/api-allowance.test.ts),
-  [`a_list_body_is_refused_unasked_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`the_eleventh_write_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`each_covered_write_is_a_log_row_a_notice_and_a_status_bar_count`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`a_changed_service_file_or_token_ends_the_allowance_before_the_next_write`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`a_failed_covered_write_ends_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`revoke_and_the_end_of_a_chat_task_end_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`a_write_with_another_body_key_or_repository_asks_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`covered_writes_count_towards_the_write_rate`](../../tests/browser/browser_vimma_agent_apis_allowance.js),
-  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
+  [`a_list_body_is_refused_unasked_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`m_pressed_in_the_window_makes_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`m_sends_the_request_and_runs_the_next_writes_of_that_operation_unasked`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`a_write_of_another_operation_still_asks`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`the_eleventh_write_asks_again`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`each_covered_write_is_a_log_row_a_notice_and_a_status_bar_count`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`a_changed_service_file_or_token_ends_the_allowance_before_the_next_write`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`a_failed_covered_write_ends_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`revoke_and_the_end_of_a_chat_task_end_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`a_write_with_another_body_key_or_repository_asks_and_keeps_the_allowance`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`covered_writes_count_towards_the_write_rate`](../../tests/browser/browser_vimma_agent_apis_allowance.ts),
+  [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.ts),
   [`the_instructions_say_when_to_use_an_api_and_when_the_pages`](../../tools/vimma-ctl/src/mcp/instructions.rs),
   [`the_three_api_tools_fit_their_character_budget`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
 - M87. A recorded service ([recorded-apis](../specs/recorded-apis.md) behaviours 23, 24 and
@@ -4017,22 +4017,22 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`a save asks under a grant and its yes makes none: a checkpoint with y and n only`](../../packages/vimma-core/test/agent-save-gate.test.ts),
   [`a save's question takes only y and n`](../../packages/vimma-core/test/agent-save-gate.test.ts),
   [`agent-save validates its arguments: a name under behaviour 6's rules and a content`](../../packages/vimma-core/test/agent-save-gate.test.ts),
-  [`a_read_with_save_as_asks_after_the_reply_and_writes_the_csv`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`a_no_writes_nothing_and_returns_no_part_of_the_reply`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`a_token_echoed_in_the_reply_is_not_in_the_file`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`a_write_with_save_as_is_refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`a_failed_read_is_returned_as_without_save_as_and_nothing_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`save_as_counts_against_the_save_rate_before_the_read_is_sent`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`the_folder_is_checked_after_the_calls_question`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`a_save_question_that_times_out_says_the_read_was_sent`](../../tests/browser/browser_vimma_agent_apis_save.js),
-  [`the_next_pages_under_base_are_saved_as_one_file_after_one_question`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
-  [`a_next_page_elsewhere_is_not_requested_and_the_result_says_more_remain`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
-  [`following_stops_at_twenty_pages`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
-  [`a_page_that_fails_saves_nothing_and_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
-  [`each_page_carries_the_token_and_is_scrubbed_of_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
-  [`each_page_counts_against_the_rates_and_the_back_off`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
-  [`a_failed_page_is_the_last_reply_of_the_run_of_failures`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
-  [`a_token_changed_while_following_ends_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.js),
+  [`a_read_with_save_as_asks_after_the_reply_and_writes_the_csv`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`a_no_writes_nothing_and_returns_no_part_of_the_reply`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`a_token_echoed_in_the_reply_is_not_in_the_file`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`a_write_with_save_as_is_refused_before_anything_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`a_failed_read_is_returned_as_without_save_as_and_nothing_is_asked`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`save_as_counts_against_the_save_rate_before_the_read_is_sent`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`the_folder_is_checked_after_the_calls_question`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`a_save_question_that_times_out_says_the_read_was_sent`](../../tests/browser/browser_vimma_agent_apis_save.ts),
+  [`the_next_pages_under_base_are_saved_as_one_file_after_one_question`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
+  [`a_next_page_elsewhere_is_not_requested_and_the_result_says_more_remain`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
+  [`following_stops_at_twenty_pages`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
+  [`a_page_that_fails_saves_nothing_and_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
+  [`each_page_carries_the_token_and_is_scrubbed_of_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
+  [`each_page_counts_against_the_rates_and_the_back_off`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
+  [`a_failed_page_is_the_last_reply_of_the_run_of_failures`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
+  [`a_token_changed_while_following_ends_it`](../../tests/browser/browser_vimma_agent_apis_save_pages.ts),
   [`a target whose path a server could read as outside base is not followed`](../../packages/vimma-core/test/api-pages.test.ts),
   [`following stops before the pages' values pass the cap, as for bytes`](../../packages/vimma-core/test/api-pages.test.ts),
   [`a Link header that cannot be read whole says that more may remain`](../../packages/vimma-core/test/api-pages.test.ts),

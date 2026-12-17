@@ -57,10 +57,8 @@ registerCleanupFunction(async () => {
 /**
  * A throwaway config folder with config.toml (with `config` in it) and the fixture service, in
  * force for `task` with the feature on; the rates, pauses and caches are emptied before and after.
- * @param {string} config
- * @param {() => Promise<void>} task
  */
-async function withApis(config, task) {
+async function withApis(config: string, task: () => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-rate");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
   await writeApis(dir, SERVICE_ENTRY);
@@ -89,23 +87,22 @@ async function withApis(config, task) {
 /** The fixture service's operation requests so far. */
 async function calls() {
   const r = await fetch(`${SERVICE}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json()).count;
+  return ((await r.json()) as { count: number }).count;
 }
 
 /**
  * An agent connection after its hello, with MCP on, and a grant made on a find answered `a`, so
  * that its reads run unasked.
- * @param {string} name
  */
-async function grantedClient(name) {
+async function grantedClient(name: string) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
@@ -113,18 +110,17 @@ async function grantedClient(name) {
   return c;
 }
 
-/**
- * One read of the fixture under the connection's grant.
- * @param {Client} c @param {Record<string, unknown>} [args]
- * @returns {Promise<{ status?: number, error?: { code: string, reason?: string, message: string } }>}
- */
-async function read(c, args = {}) {
+/** One read of the fixture under the connection's grant. */
+async function read(
+  c: Client,
+  args: Record<string, unknown> = {},
+): Promise<{ status?: number; error?: { code: string; reason?: string; message: string } }> {
   const waiting = AgentGate.waiting.length;
   const r = await c.call("agent-api-call", { service: "fixture", operation: "listPets", args });
   Assert.equal(AgentGate.waiting.length, waiting, "nothing was asked");
   return r.error
     ? { error: r.error }
-    : { status: /** @type {{ status: number }} */ (/** @type {unknown} */ (r.result)).status };
+    : { status: (r.result as unknown as { status: number }).status };
 }
 
 // Behaviour 47, decision 39: a service's quota is one, so two agents on it draw on one count;
@@ -195,13 +191,13 @@ add_task(async function a_paused_service_sends_nothing_and_says_how_long() {
 // each pauses the service: OpenAI's duration, Sentry's names, Discord's reset with a fraction,
 // Jira's ISO 8601 reset on a 429, and Notion's 529.
 add_task(async function each_measured_form_of_back_off_pauses_the_service() {
-  for (const [args, status, cause] of /** @type {const} */ ([
+  for (const [args, status, cause] of [
     [{ case: "spent", as: "openai" }, 200, "rate headers"],
     [{ case: "spent", as: "sentry" }, 200, "rate headers"],
     [{ case: "spent", as: "discord" }, 200, "rate headers"],
     [{ case: "spent", as: "jira" }, 429, "429"],
     [{ case: "status", code: 529 }, 529, "529"],
-  ])) {
+  ] as const) {
     const form = JSON.stringify(args);
     await withApis("", async () => {
       const a = await grantedClient("agent-a");
@@ -228,8 +224,7 @@ add_task(async function api_lists_a_paused_service() {
     const a = await grantedClient("agent-a");
     Assert.equal((await read(a, { case: "status", code: 429 })).status, 429);
     await runCommandLine("api");
-    const list = () =>
-      /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
+    const list = () => document.getElementById("vimma-api-list") as HTMLDialogElement | null;
     // Open, not only filled: a closed list keeps the rows of the file's run before (--repeat).
     await waitUntil(
       () => list()?.open && list()?.textContent?.includes("fixture"),
@@ -311,7 +306,7 @@ add_task(async function a_call_asked_before_a_pause_is_not_sent_after_it() {
     await waitUntil(() => AgentGate.waiting.length > 0, "the write asks");
     Assert.equal((await read(b, { case: "status", code: 429 })).status, 429);
     const sent = await calls();
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
     const r = await a.response(id);
     Assert.equal(r.error?.reason, "busy", "the write is refused after the yes");
     Assert.stringContains(r.error?.message ?? "", "fixture asked Vimma to wait (429)");

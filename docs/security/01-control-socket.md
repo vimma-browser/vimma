@@ -22,7 +22,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   ticket ends.
   [`test_pref_starts_and_stops_the_server`](../../tests/browser/browser_vimma_control.js),
   [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S2. It **must** listen on 127.0.0.1 only, never on another interface.
   [`test_pref_starts_and_stops_the_server`](../../tests/browser/browser_vimma_control.js)
 - S3. The token file **must** be mode 0600 from its first byte, and `vimma-ctl` **must** refuse
@@ -47,7 +47,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`test_limits`](../../tests/browser/browser_vimma_control.js),
   [`test_vimma_ctl_end_to_end`](../../tests/browser/browser_vimma_control.js),
   [`test_agents_cannot_take_every_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
-  [`test_mcp_agents_cannot_keep_out_a_ticket`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_mcp_agents_cannot_keep_out_a_ticket`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S6. A token file left by a crash **must** be removed at start; a symlink or directory in its
   place is never followed. [`test_stale_discovery_file_removed_at_start`](../../tests/browser/browser_vimma_control.js)
 - S7. Only the commands of the connection's role **must** run (`full`: the four of protocol 1;
@@ -116,7 +116,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`vimma_ctl_state_withholds_private_urls_and_titles`](../../tests/browser/browser_vimma_private_workspace.js),
   [`vimma_ctl_state_says_whether_a_private_tab_is_loading`](../../tests/browser/browser_vimma_private_workspace.js),
   [`notice, prompt, chat and agent, when present, are flags and counts only`](../../packages/vimma-core/test/control.test.ts),
-  [`test_state_reports_the_window_and_the_notice_as_drawn`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_state_reports_the_window_and_the_notice_as_drawn`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_state_names_each_top_level_field`](../../tests/browser/browser_vimma_control.js),
   [`agent.armed is a flag, and downloads a word from a closed list or null`](../../packages/vimma-core/test/control.test.ts),
   [`test_state_reports_the_line_armed_as_drawn`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
@@ -169,7 +169,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.js),
   [`says_the_control_socket_is_off_when_only_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
-  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S13. While MCP is on, or while an agent CLI's one-time ticket is live (M51), a new `full`
   connection **must** get its welcome only after the user's `y` in the agent question line (no
   grant covers it, one waits at a time, three noes mute the question for a minute); a no, a
@@ -188,7 +188,7 @@ full control`; a client without one is "a client with no code"), so a racing cli
   restart, and **must** fail closed: an end time that is not a time ahead within 1441 minutes
   turns it off.
   [`test_full_control_asks_while_mcp_is_on`](../../tests/browser/browser_vimma_mcp_control.js),
-  [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`prints_and_sends_a_code_while_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
   [`sends_a_code_and_waits_when_the_file_says_full_control_asks`](../../tools/vimma-ctl/tests/cli.rs),
   [`the_code_is_shown_only_after_its_auth_was_sent`](../../tools/vimma-ctl/src/client.rs),

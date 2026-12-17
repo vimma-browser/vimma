@@ -211,7 +211,7 @@ addShopTask(async function the_users_stop_of_the_task_ends_its_recording_at_once
       const task = script([...START, { hold: true }, { reply: "never" }]);
       await AgentChat.send(id, task);
       const q = await startQuestion();
-      // Four times the 300 ms ask timeout, as browser_vimma_agent_checkpoint_wait.js waits.
+      // Four times the 300 ms ask timeout, as browser_vimma_agent_checkpoint_wait.ts waits.
       await new Promise((r) => setTimeout(r, 1200));
       Assert.ok(
         AgentGate.waiting.some((x) => x.id === q.id),

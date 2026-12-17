@@ -419,7 +419,7 @@ const FORM_TEXT = ["Search the catalogue", "Click agent fixture", "cats", "fixtu
 /**
  * A conversation sent with Enter whose task waits on the model while it sends a form, a
  * checkpoint asked on the conversation's connection as the agent commands ask it (the page and
- * the click are browser_vimma_agent_checkpoint_wait.js's); resolves with the conversation and
+ * the click are browser_vimma_agent_checkpoint_wait.ts's); resolves with the conversation and
  * its waiting question.
  */
 async function formAsked() {

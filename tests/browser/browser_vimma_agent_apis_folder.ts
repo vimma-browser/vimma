@@ -57,8 +57,7 @@ const PROPOSED = { spec: SPEC, base: BASE, purpose: "list the pets" };
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const TOKEN = "vimma-folder-test-token-7f3a";
 
-/** @param {string} name @param {string} [more] */
-const service = (name, more = "") =>
+const service = (name: string, more: string = "") =>
   `[api.${name}]\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n${more}`;
 
 registerCleanupFunction(async () => {
@@ -70,19 +69,18 @@ registerCleanupFunction(async () => {
 });
 
 const statusText = () => document.getElementById("vimma-statusbar")?.textContent ?? "";
-/** @param {string} path */
-const exists = (path) => IOUtils.exists(path);
-/** @param {string} path */
-const modeOf = async (path) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
+const exists = (path: string) => IOUtils.exists(path);
+const modeOf = async (path: string) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
 
 /**
  * A throwaway config folder with the services of `apis` (as `[api.<name>]` tables, written one
  * file each), in force for `task` with the feature on; the cache, the memory and the tokens are
  * emptied before and after.
- * @param {string | null} apis
- * @param {(paths: { dir: string, folder: string }) => Promise<void>} task
  */
-async function withApis(apis, task) {
+async function withApis(
+  apis: string | null,
+  task: (paths: { dir: string; folder: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-folder");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   if (apis !== null) await writeApis(dir, apis);
@@ -111,14 +109,13 @@ async function withApis(apis, task) {
 }
 
 /** The list's dialog. */
-const listDialog = () =>
-  /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
+const listDialog = () => document.getElementById("vimma-api-list") as HTMLDialogElement | null;
 /** The list's rows' text, one string a row. */
 const listRows = () =>
   [...(listDialog()?.querySelectorAll(".vimma-picker-row") ?? [])].map((r) => r.textContent ?? "");
 
-/** Opens `:api list` and waits for its rows. @param {number} rows */
-async function openList(rows) {
+/** Opens `:api list` and waits for its rows. */
+async function openList(rows: number) {
   await runCommandLine("api list");
   await waitUntil(() => listDialog()?.open && listRows().length === rows, "the list opens");
 }
@@ -127,7 +124,7 @@ async function openList(rows) {
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "folder-agent" } });
   return c;
@@ -136,17 +133,15 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /**
  * Every new-file notice (decision 61) ConfigHost takes from ApiHost while `task` runs, with what
  * is left after it.
- * @param {() => Promise<void>} task
  */
-async function newFileNotices(task) {
-  /** @type {string[]} */
-  const said = [];
+async function newFileNotices(task: () => Promise<void>) {
+  const said: string[] = [];
   const real = ApiHost.takeNewFilesNotice;
   ApiHost.takeNewFilesNotice = () => {
     const text = real.call(ApiHost);
@@ -265,7 +260,7 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
     Assert.ok(!(await exists(folder)), "no folder before the first kept service");
     const c = await agentClient();
     const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
-    const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    const asked = (await proposalQuestion(c, id)) as AskedQuestion;
     AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
     const r = await c.response(id);
     Assert.deepEqual(r.result, { added: "pets", operations: 1 });
@@ -288,7 +283,7 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
     // A file of that name, made while the question waited, is never replaced.
     const again = { ...PROPOSED, name: "cats" };
     const id2 = c.request("agent-api-propose", again);
-    const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id2));
+    const q = (await proposalQuestion(c, id2)) as AskedQuestion;
     const mine = `# mine\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
     await IOUtils.writeUTF8(PathUtils.join(folder, "cats.toml"), mine);
     AgentGate.answer(q.id, { kind: "once", choice: "keep" });
@@ -306,13 +301,9 @@ add_task(async function a_poll_during_vimmas_write_says_only_a_file_vimma_did_no
   await withApis(service("one"), async ({ folder }) => {
     ApiHost.takeNewFilesNotice(); // one.toml, said at the first read
     const c = await agentClient();
-    /** @type {Promise<void>[]} */
-    const polls = [];
-    /**
-     * A poll that read `read` lands inside the next write, before the file is there.
-     * @param {Awaited<ReturnType<typeof readApisFolder>>} read
-     */
-    const pollDuringWrite = (read) => {
+    const polls: Promise<void>[] = [];
+    /** A poll that read `read` lands inside the next write, before the file is there. */
+    const pollDuringWrite = (read: Awaited<ReturnType<typeof readApisFolder>>) => {
       ApiHost._duringProposalWriteForTests = () => {
         ApiHost._duringProposalWriteForTests = null;
         polls.push(ApiHost.folderRead(read));
@@ -322,7 +313,7 @@ add_task(async function a_poll_during_vimmas_write_says_only_a_file_vimma_did_no
       pollDuringWrite(await readApisFolder(folder));
       const said = await newFileNotices(async () => {
         const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
-        const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+        const asked = (await proposalQuestion(c, id)) as AskedQuestion;
         AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
         Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
         await Promise.all(polls);
@@ -339,7 +330,7 @@ add_task(async function a_poll_during_vimmas_write_says_only_a_file_vimma_did_no
       // A file of that name made while the question waited, which the poll saw: the keep is
       // refused and the file, not Vimma's, is said once.
       const id2 = c.request("agent-api-propose", { ...PROPOSED, name: "cats" });
-      const q = /** @type {AskedQuestion} */ (await proposalQuestion(c, id2));
+      const q = (await proposalQuestion(c, id2)) as AskedQuestion;
       const mine = `spec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
       await IOUtils.writeUTF8(PathUtils.join(folder, "cats.toml"), mine);
       pollDuringWrite(await readApisFolder(folder));
@@ -380,7 +371,7 @@ add_task(async function a_poll_in_flight_says_nothing_of_vimmas_own_writes() {
       await pollInFlight();
       const kept = await newFileNotices(async () => {
         const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
-        const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+        const asked = (await proposalQuestion(c, id)) as AskedQuestion;
         AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
         Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
         await ConfigHost.reload();
@@ -429,7 +420,7 @@ add_task(async function a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_s
     const c = await agentClient();
     try {
       const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
-      const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+      const asked = (await proposalQuestion(c, id)) as AskedQuestion;
       AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
       Assert.deepEqual((await c.response(id)).result, { added: "pets", operations: 1 });
       Assert.ok(deleted, "the file went before the write read the folder again");
@@ -468,15 +459,14 @@ add_task(async function api_list_shows_every_file_a_proposed_one_and_a_broken_on
       Assert.stringContains(rows[0], "broken.toml:2");
       // Behaviour 68: the error and its line in the error colour, as the state word is.
       const row = listDialog()?.querySelectorAll(".vimma-picker-row")[0];
-      const color = (/** @type {string} */ sel) =>
-        getComputedStyle(/** @type {Element} */ (row?.querySelector(sel))).color;
+      const color = (sel: string) => getComputedStyle(row?.querySelector(sel) as Element).color;
       const kept = listDialog()
         ?.querySelectorAll(".vimma-picker-row")[2]
         ?.querySelector(".vimma-picker-host");
       Assert.equal(color(".vimma-picker-host"), color(".vimma-picker-index"), "the error's colour");
       Assert.notEqual(
         color(".vimma-picker-host"),
-        getComputedStyle(/** @type {Element} */ (kept)).color,
+        getComputedStyle(kept as Element).color,
         "not a kept row's colour",
       );
       Assert.stringContains(rows[1], "proposed");
@@ -617,8 +607,8 @@ add_task(async function the_index_cache_never_touches_the_service_files() {
   }
 });
 
-/** A grant for `c`, made on a find answered `a`. @param {Client} c */
-async function grant(c) {
+/** A grant for `c`, made on a find answered `a`. */
+async function grant(c: Client) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
@@ -631,7 +621,7 @@ add_task(async function a_file_deleted_by_hand_ends_its_records_and_allowances()
     const c = await agentClient();
     await grant(c);
     const id = c.request("agent-api-propose", { ...PROPOSED, name: "pets" });
-    const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
+    const asked = (await proposalQuestion(c, id)) as AskedQuestion;
     AgentGate.answer(asked.id, { kind: "once", choice: "keep" });
     Assert.equal((await c.response(id)).result?.added, "pets");
     const call = () => c.call("agent-api-call", { service: "pets", operation: "listPets" });
@@ -673,7 +663,7 @@ add_task(async function a_token_that_cannot_be_forgotten_is_said() {
 
 /** The lines of the service's view in the open list, `label | text` each. */
 function viewLines() {
-  const view = /** @type {HTMLElement | null} */ (listDialog()?.querySelector(".vimma-api-view"));
+  const view = listDialog()?.querySelector(".vimma-api-view") as HTMLElement | null;
   if (!view || view.hidden) return [];
   return [...view.querySelectorAll("li")].map((li) => {
     const [label, text] = [...li.querySelectorAll("span")].map((s) => s.textContent ?? "");
@@ -782,8 +772,7 @@ add_task(async function api_shows_operations_added_since_the_user_last_confirmed
       // A rename moves the record with the file, also when a poll that listed the folder before
       // the move lands during it or at its end.
       const listed = await readApisFolder(folder);
-      /** @type {Promise<void>[]} */
-      const polls = [];
+      const polls: Promise<void>[] = [];
       ApiHost._duringRenameForTests = () => {
         ApiHost._duringRenameForTests = null;
         polls.push(ApiHost.folderRead(listed));

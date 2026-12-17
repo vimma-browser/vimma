@@ -78,18 +78,19 @@ add_setup(async () => {
 
 /** How many times the description was downloaded. */
 const downloads = async () =>
-  /** @type {{ count: number }} */ (await (await fetch(`${SPEC}?count`)).json()).count;
+  ((await (await fetch(`${SPEC}?count`)).json()) as { count: number }).count;
 /** How many operation requests reached the service. */
 const calls = async () =>
-  /** @type {{ count: number }} */ (await (await fetch(`${SERVICE}?count`)).json()).count;
+  ((await (await fetch(`${SERVICE}?count`)).json()) as { count: number }).count;
 
 /**
  * A throwaway config folder with `files` (name → text) in apis/, in force for `task` with the
  * feature on; every try, token and cached index ends before and after, as at a restart.
- * @param {Record<string, string>} files
- * @param {(paths: { folder: string }) => Promise<void>} task
  */
-async function withApis(files, task) {
+async function withApis(
+  files: Record<string, string>,
+  task: (paths: { folder: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-set");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, "");
@@ -128,7 +129,7 @@ async function withApis(files, task) {
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "set-agent" } });
   return c;
@@ -137,7 +138,7 @@ async function agentClient() {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** `:` in the selected page, in normal mode, with the notice cleared. */
@@ -155,11 +156,12 @@ async function openCommandLine() {
  * after the question, the keys raced it: its line opens by itself once no key has come for
  * QUIET_MS (1.5 s), and then takes every key, so a slow step before `:` left the command line
  * shut and the notice unsaid.
- * @template T
- * @param {() => T} send @param {string} line @param {string} text
- * @returns {Promise<{ sent: T, asked: AskedQuestion }>}
  */
-async function saidWhileAsked(send, line, text) {
+async function saidWhileAsked<T>(
+  send: () => T,
+  line: string,
+  text: string,
+): Promise<{ sent: T; asked: AskedQuestion }> {
   await openCommandLine();
   await waitUntil(() => VimmaHost.status(window).mode === "command", "the command line is open");
   const sent = send();
@@ -171,23 +173,18 @@ async function saidWhileAsked(send, line, text) {
   return { sent, asked };
 }
 
-/**
- * Runs `:line` and waits for the notice that says `text`.
- * @param {string} line @param {string} text
- */
-async function said(line, text) {
+/** Runs `:line` and waits for the notice that says `text`. */
+async function said(line: string, text: string) {
   await runCommandLine(line);
   await waitUntil(() => shownNoticeText().includes(text), `${line}: ${text}`);
 }
 
-/** The text of `name` in `folder`. @param {string} folder @param {string} [name] */
-const fileOf = (folder, name = "pets.toml") => IOUtils.readUTF8(PathUtils.join(folder, name));
+/** The text of `name` in `folder`. */
+const fileOf = (folder: string, name: string = "pets.toml") =>
+  IOUtils.readUTF8(PathUtils.join(folder, name));
 
-/**
- * `:api add` of the fixture's description as `name`, answered `t`: a try of the user's.
- * @param {string} name
- */
-async function tryAdded(name) {
+/** `:api add` of the fixture's description as `name`, answered `t`: a try of the user's. */
+async function tryAdded(name: string) {
   await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
   await runCommandLine(`api add ${SPEC} ${name}`);
   await waitUntil(() => shownPromptText().includes(`add API "${name}"`), "it asks");
@@ -378,7 +375,7 @@ add_task(async function api_set_off_hides_the_service_refuses_its_calls_and_keep
     const c = await agentClient();
     const id = c.request("agent-api-find", {});
     AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
-    const listed = /** @type {{ services: { name: string }[] }} */ ((await c.response(id)).result);
+    const listed = (await c.response(id)).result as { services: { name: string }[] };
     Assert.deepEqual(
       listed.services.map((s) => s.name),
       ["other"],
@@ -397,7 +394,7 @@ add_task(async function api_set_off_hides_the_service_refuses_its_calls_and_keep
     const opened = c.request("agent-open", { url: PAGE, elements: true });
     const shown = await c.response(opened);
     Assert.equal(
-      /** @type {{ api?: string[] }} */ (shown.result ?? {}).api,
+      ((shown.result ?? {}) as { api?: string[] }).api,
       undefined,
       "no hint for a service that is off",
     );
@@ -423,13 +420,13 @@ add_task(async function api_set_off_hides_the_service_refuses_its_calls_and_keep
     );
     const again = await c.call("agent-api-find", {});
     Assert.deepEqual(
-      /** @type {{ services: { name: string }[] }} */ (again.result).services.map((s) => s.name),
+      (again.result as { services: { name: string }[] }).services.map((s) => s.name),
       ["other", "pets"],
       "listed again",
     );
     const reopened = await c.call("agent-open", { url: PAGE, elements: true });
     Assert.deepEqual(
-      /** @type {{ api?: string[] }} */ (reopened.result ?? {}).api,
+      ((reopened.result ?? {}) as { api?: string[] }).api,
       ["pets"],
       "its site names it again",
     );

@@ -51,35 +51,34 @@ registerCleanupFunction(() => {
  * that a count of new notices grows.
  */
 const hostNotice = () =>
-  /** @type {{ notice: { history: { text: string }[] } }} */ (VimmaHost._state(window)).notice;
+  (VimmaHost._state(window) as { notice: { history: { text: string }[] } }).notice;
 /** What `:messages` lists: this window's notices, oldest first. */
 const notices = () =>
-  /** @type {{ notice: { history: { text: string }[] } }} */ (
-    VimmaHost._state(window)
-  ).notice.history.map((n) => n.text);
+  (VimmaHost._state(window) as { notice: { history: { text: string }[] } }).notice.history.map(
+    (n) => n.text,
+  );
 
-/** @param {string} name @param {string} spec @param {string} [more] */
-const entry = (name, spec, more = "") =>
+const entry = (name: string, spec: string, more: string = "") =>
   `[api.${name}]\nspec = ${JSON.stringify(spec)}\nbase = "${BASE}"\n${more}`;
 
 /** How many descriptions the fixture served (file_vimma_agent_apis.sjs `count`). */
 async function served() {
   const r = await fetch(`${SJS}?count`, { cache: "no-store" });
-  return /** @type {{ count: number }} */ (await r.json());
+  return (await r.json()) as { count: number };
 }
 
 /** `flip`'s version from now on: 1, 2 or down (file_vimma_agent_apis.sjs). */
-const flip = (/** @type {string} */ version) =>
-  fetch(`${SJS}?flip=${version}`, { cache: "no-store" });
+const flip = (version: string) => fetch(`${SJS}?flip=${version}`, { cache: "no-store" });
 
 /**
  * A throwaway config folder with the services of `apis` (head_vimma_apis.js), in force for
  * `task` with the feature on; the cache, the failures and the fixture's state are emptied before
- * and after. The 2 s poll is held off, as in browser_vimma_agent_apis.js.
- * @param {string} apis
- * @param {(paths: { dir: string, apis: string }) => Promise<void>} task
+ * and after. The 2 s poll is held off, as in browser_vimma_agent_apis.ts.
  */
-async function withApis(apis, task) {
+async function withApis(
+  apis: string,
+  task: (paths: { dir: string; apis: string }) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-agent-apis-refresh");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), "schema = 2\n");
   await writeApis(dir, apis);
@@ -105,11 +104,10 @@ async function withApis(apis, task) {
 }
 
 /** The detail line of `name`'s row in `:api`, read from the open list, which is then closed. */
-async function rowOf(/** @type {string} */ name) {
-  const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
+async function rowOf(name: string) {
+  const list = () => document.getElementById(LIST_ID) as HTMLDialogElement | null;
   await runCommandLine("api");
-  /** @returns {Element | undefined} */
-  const row = () =>
+  const row = (): Element | undefined =>
     [...(list()?.querySelectorAll('[role="option"]') ?? [])].find(
       (r) => r.querySelector(".vimma-picker-title")?.textContent === name,
     );
@@ -123,8 +121,8 @@ async function rowOf(/** @type {string} */ name) {
 /** The operation ids of the cached index of the only service, read from the file. */
 async function cachedIds() {
   const [file] = await IOUtils.getChildren(ApiHost.cacheDir);
-  const cached = await IOUtils.readJSON(/** @type {string} */ (file));
-  return cached.index.operations.map((/** @type {{ id: string }} */ o) => o.id).sort();
+  const cached = await IOUtils.readJSON(file as string);
+  return cached.index.operations.map((o: { id: string }) => o.id).sort();
 }
 
 // Behaviour 65, decision 56: a refresh says what it found; one that fails keeps the index in
@@ -184,9 +182,9 @@ add_task(async function a_failed_refresh_keeps_the_index_and_marks_the_row() {
     // row, and says nothing.
     await flip("down");
     const [file] = await IOUtils.getChildren(ApiHost.cacheDir);
-    const cached = await IOUtils.readJSON(/** @type {string} */ (file));
+    const cached = await IOUtils.readJSON(file as string);
     cached.checked = Date.now() - 2 * 24 * 60 * 60 * 1000;
-    await IOUtils.writeJSON(/** @type {string} */ (file), cached);
+    await IOUtils.writeJSON(file as string, cached);
     ApiHost.forgetMemoryForTests();
     const said = notices().length;
     const daily = await ApiHost.index("pets");

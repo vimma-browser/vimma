@@ -194,19 +194,19 @@ deletes it.
   [`an untimed checkpoint still counts towards the queue's limits`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`only while the conversation's task runs: its end gives the rest the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`at most 8 wait without a time limit in all; more ask with the timeout`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`test_stop_withdraws_a_conversations_download_question`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
-  [`test_a_question_left_at_the_tasks_end_gets_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
+  [`test_stop_withdraws_a_conversations_download_question`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
+  [`test_a_question_left_at_the_tasks_end_gets_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
   [`test_a_page_that_moves_on_during_a_later_payment_question_stops`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
-  [`test_a_tickets_keep_alive_is_not_a_step`](../../tests/browser/browser_vimma_agent_cli.js),
-  [`test_a_ticket_counts_its_calls_in_flight`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`test_a_tickets_keep_alive_is_not_a_step`](../../tests/browser/browser_vimma_agent_cli.ts),
+  [`test_a_ticket_counts_its_calls_in_flight`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`the clock stands while every call in flight waits on a checkpoint`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`the time a checkpoint waits is left out of max_minutes`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`is about 23 days, inside what a Node timer holds`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_a_conversations_checkpoint_waits_past_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
-  [`test_stop_withdraws_the_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
-  [`test_an_mcp_clients_checkpoint_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
-  [`test_a_per_step_question_under_ctrl_enter_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js),
-  [`test_a_timed_question_is_asked_before_a_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.js)
+  [`test_a_conversations_checkpoint_waits_past_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
+  [`test_stop_withdraws_the_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
+  [`test_an_mcp_clients_checkpoint_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
+  [`test_a_per_step_question_under_ctrl_enter_keeps_the_ask_timeout`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts),
+  [`test_a_timed_question_is_asked_before_a_waiting_checkpoint`](../../tests/browser/browser_vimma_agent_checkpoint_wait.ts)
 - M38. An `agent-hello` whose client name starts with `built-in` (in any case, with any
   separator or none, after invisible characters or in compatibility forms) **must** be shown
   with ` (mcp)` after it, so no other program passes as the built-in agent in a question, a
@@ -326,8 +326,8 @@ for the user.
   URLs, code spans and table cells are bidi-isolated, so right-to-left letters in them cannot
   reorder the characters the window puts around them. An agent CLI's own tool step shows the tool and one argument cut to 60
   characters, and its whole input only on `Enter`, as indented JSON, plain and cut.
-  [`test_reply_rendered_as_text`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_reply_markdown_drawn_from_text_and_fixed_elements`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_reply_rendered_as_text`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_reply_markdown_drawn_from_text_and_fixed_elements`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`HTML stays the characters it was written as`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`a link keeps its URL as text, a javascript: one included; an image is never one`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`a huge table keeps MAX_ROWS rows and MAX_COLUMNS columns and says what it left out`](../../packages/vimma-core/test/agent-markdown.test.ts),
@@ -337,8 +337,8 @@ for the user.
   [`marks closed only at the reply's end, and a heading's trailing spaces, parse in linear time`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`a reply of marks that stay text parses without garbage per mark`](../../packages/vimma-core/test/agent-markdown.test.ts),
   [`a reply of many full tables draws at most MAX_CELLS cells; the rest stays text`](../../packages/vimma-core/test/agent-markdown.test.ts),
-  [`test_gx_opens_a_replys_link_as_the_conversations_agent_tab`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_gx_never_opens_a_javascript_or_relative_link`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_gx_opens_a_replys_link_as_the_conversations_agent_tab`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_gx_never_opens_a_javascript_or_relative_link`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`%s does not open`](../../packages/vimma-core/test/agent-chat-links.test.ts),
   [`a URL longer than MAX_LINK_CHARS is refused, so the question it would need fits`](../../packages/vimma-core/test/agent-chat-links.test.ts),
   [`user name and password in a URL are refused, so none is sent unseen`](../../packages/vimma-core/test/agent-chat-links.test.ts),
@@ -357,18 +357,18 @@ for the user.
   from outside it; while it shows, the input **must** be read-only and
   `Enter` **must not** send; nothing typed in the input and nothing the model writes **must**
   answer a question, make a grant or fill the slot.
-  [`test_question_in_the_prompt_slot_and_never_answered_by_the_input`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_question_on_the_question_line_when_closed`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_slot_arms_again_when_focus_comes_back_into_the_window`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_shift_enter_adds_a_line_and_ctrl_enter_asks`](../../tests/browser/browser_vimma_agent_chat.js)
+  [`test_question_in_the_prompt_slot_and_never_answered_by_the_input`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_question_on_the_question_line_when_closed`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_slot_arms_again_when_focus_comes_back_into_the_window`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_shift_enter_adds_a_line_and_ctrl_enter_asks`](../../tests/browser/browser_vimma_agent_chat.ts)
 - M44. Giving a tab to a conversation (`P`, `:agent give`) **must** move a tab of another
   workspace to the agent workspace only after a `y`, reopened there with the agent workspace's
   container and without its history, and only if that tab is still selected and the agent
   workspace unchanged at the answer; a tab another conversation owns **must not** be given.
   Opening the window from a workspace **must not** let the agent read that workspace's tabs
   where they are: only a tab moved to the agent workspace reaches it.
-  [`test_give_moves_the_tab_after_y_and_makes_it_the_conversations`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_opened_from_another_workspace_reads_none_of_its_tabs`](../../tests/browser/browser_vimma_agent_chat.js)
+  [`test_give_moves_the_tab_after_y_and_makes_it_the_conversations`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_opened_from_another_workspace_reads_none_of_its_tabs`](../../tests/browser/browser_vimma_agent_chat.ts)
 - M45. Before a conversation's first task to an endpoint off this machine (and again after its
   provider changes), the window **must** say where page text, field values, screenshots and the
   user's messages go and send nothing without a `y` to that endpoint; `AgentChat.send` itself
@@ -385,7 +385,7 @@ for the user.
   the conversation that keeps it. Text put back goes before what the user typed since, never
   over it, and the notice says where it is. A conversation deleted while its message waits
   takes the message with it, and `:agent forget all` leaves no text for the next conversation.
-  [`test_external_provider_notice_before_first_task`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_external_provider_notice_before_first_task`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_a_send_waiting_for_its_key_hint_is_sent_only_if_the_user_stayed`](../../tests/browser/browser_vimma_agent_picker_race.js),
   [`test_a_second_enter_while_a_send_reads_its_key_sends_nothing_twice`](../../tests/browser/browser_vimma_agent_picker_race.js),
   [`test_a_message_kept_unsent_stays_with_its_own_conversation`](../../tests/browser/browser_vimma_agent_picker_race.js),
@@ -431,14 +431,14 @@ for the user.
   call that returns a key, passed straight through so that the registry holds no key, and
   provided once by `vimma.js` and never replaced (D4 says what the caller check is worth). Asked
   for before it is provided, no key is known, stored or deleted.
-  [`test_hosted_openai_compatible_provider_set_up_in_the_window`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_hosted_openai_compatible_provider_set_up_in_the_window`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_the_picker_shows_a_keys_end_and_x_deletes_it_after_y`](../../tests/browser/browser_vimma_agent_host.js),
   [`test_the_keys_service_is_agentkeys_without_a_way_to_read_a_key`](../../tests/browser/browser_vimma_host_services.js),
   [`test_code_named_vimma_js_cannot_replace_the_chat_windows_services`](../../tests/browser/browser_vimma_host_services.js),
   [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.js),
-  [`test_hosted_anthropic_provider_asks_for_its_key_before_the_task`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_a_key_typed_and_left_is_dropped_and_no_task_goes_keyless`](../../tests/browser/browser_vimma_agent_chat.js),
-  [`test_an_entered_key_is_never_shown_again_nor_copied_out`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_hosted_anthropic_provider_asks_for_its_key_before_the_task`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_a_key_typed_and_left_is_dropped_and_no_task_goes_keyless`](../../tests/browser/browser_vimma_agent_chat.ts),
+  [`test_an_entered_key_is_never_shown_again_nor_copied_out`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_every_way_out_of_the_key_field_empties_it`](../../tests/browser/browser_vimma_agent_picker_race.js),
   [`test_a_pick_left_while_its_model_is_prepared_leaves_the_key_field_alone`](../../tests/browser/browser_vimma_agent_picker_race.js),
   [`test_a_pick_whose_window_closed_while_it_was_prepared_is_not_used`](../../tests/browser/browser_vimma_agent_picker_race.js),
@@ -649,7 +649,7 @@ for the user.
   [`test_a_window_of_only_the_conversations_tabs_keeps_a_new_tab`](../../tests/browser/browser_vimma_agent_containers.js),
   [`test_a_conversations_container_asks_for_nothing_and_opens_no_popup`](../../tests/browser/browser_vimma_mcp_agent_pages.js),
   [`a_conversations_tab_stays_loaded_while_an_agent_is_connected`](../../tests/browser/browser_vimma_agent_tab_sleep.js),
-  [`a_conversations_call_carries_its_own_container`](../../tests/browser/browser_vimma_agent_apis.js),
+  [`a_conversations_call_carries_its_own_container`](../../tests/browser/browser_vimma_agent_apis.ts),
   [`a conversation's container is named by its id`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a tab in a conversation's container is listed for that conversation only`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`a container whose conversation is no longer stored is deleted at startup`](../../packages/vimma-core/test/agent-owners.test.ts)
@@ -709,9 +709,9 @@ own process, not a process group.
   **must** be refused before any proof is sent. A request id still in flight on the connection
   **must not** be taken again, so every waiting question stays reachable by `agent-cancel` and
   by the connection's end.
-  [`test_second_connection_with_a_ticket_is_refused`](../../tests/browser/browser_vimma_agent_cli.js),
-  [`test_a_request_id_in_flight_is_not_reused`](../../tests/browser/browser_vimma_agent_cli.js),
-  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`test_second_connection_with_a_ticket_is_refused`](../../tests/browser/browser_vimma_agent_cli.ts),
+  [`test_a_request_id_in_flight_is_not_reused`](../../tests/browser/browser_vimma_agent_cli.ts),
+  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`test_cli_that_ignores_sigterm_is_killed_and_takes_no_step`](../../tests/browser/browser_vimma_agent_cli_run.js)
   A message sent during a task of a CLI with no live input (Codex) **must** be held, never
   written to that run, and **must** start a run only after a task that ended done; after a
@@ -724,7 +724,7 @@ own process, not a process group.
   owns. Its `agent-hello` **must not** register an MCP agent or change the label, and its
   closing **must** withdraw only the questions it was waiting on, leaving the conversation, its
   grant and its tabs.
-  [`test_ticket_connection_acts_as_the_conversation`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_ticket_connection_acts_as_the_conversation`](../../tests/browser/browser_vimma_agent_cli.ts)
 - M53. Vimma **must never** write a ticket to a pref, `config.toml`, the discovery file or any
   file of the profile, a log, a notice or `:mcp log`; the one file that holds it is the run's
   0600 MCP configuration (M56). What the CLI itself logs of that configuration is its matter:
@@ -732,7 +732,7 @@ own process, not a process group.
   from `VIMMA_AGENT_TICKET` (with the port from `VIMMA_AGENT_PORT`), never print it, and with a
   ticket **must not** read the discovery file, so that process never holds the token. When its
   ticket's task has ended it **must** tell the model so, and **never** to turn MCP on.
-  [`test_ticket_never_in_prefs_files_notices_or_log`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`test_ticket_never_in_prefs_files_notices_or_log`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`mcp_connects_with_a_ticket_from_the_environment`](../../tools/vimma-ctl/tests/mcp.rs),
   [`the_ticket_is_never_printed`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_ticket_whose_task_ended_never_says_to_turn_on_mcp`](../../tools/vimma-ctl/tests/mcp.rs)
@@ -740,7 +740,7 @@ own process, not a process group.
   connections at once, before its grant ends, so no command a CLI sends after the stop reaches
   the browser; a question the connection waited on is withdrawn, and a step already past its
   question finishes, as any stopped task's does (Behaviour 16 of builtin-agent).
-  [`test_stop_and_delete_close_the_ticket_connection`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_stop_and_delete_close_the_ticket_connection`](../../tests/browser/browser_vimma_agent_cli.ts)
 - M55. An agent CLI **must** be started only when the user sends a task in the chat window, and
   only as the program at the path picked in setup (a pref, never `config.toml`), kept as `PATH`
   held it, links included, and run by that path, so a version manager's shim sees the CLI's
@@ -941,7 +941,7 @@ own process, not a process group.
   [`tools of another mcp server are the cli's own, listed and marked, not hidden`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a run with no reported tool list says its configuration decides`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`test_header_and_start_line_name_codexs_configuration`](../../tests/browser/browser_vimma_agent_cli_codex.js),
-  [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.ts)
 - M59. A CLI task's steps **must** be counted where they reach the gate, and the next one
   refused at `max_steps`, so a CLI cannot under-report them; `max_minutes` (default 30),
   less the time its checkpoints wait for the user (M74), **must** stop it; tokens the CLI reports (cached input included, as for a hosted provider)
