@@ -21,31 +21,23 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const TABLINE = "vimma.ui.tabline";
 const PAGE = "https://example.com/";
 
-/** @typedef {MozTabbrowserTab} Tab */
+type Tab = MozTabbrowserTab;
 
-const panel = () => /** @type {HostState} */ (VimmaHost._state(window)).panel;
-const line = () => /** @type {HTMLElement} */ (document.getElementById("vimma-tabline"));
-/** The tab line's entry for tab number `n`. @param {number} n */
-const entry = (n) =>
-  /** @type {HTMLElement | null} */ (
-    line().querySelector(`.vimma-tabline-tab[data-number="${n}"]`)
-  );
-/** The side panel's row for `tab`. @param {Tab} tab */
-const row = (tab) =>
-  [
-    .../** @type {NodeListOf<HTMLElement>} */ (
-      document.querySelectorAll("#vimma-panel .vimma-panel-row")
-    ),
-  ].find((r) => r.dataset.tabId === panelId(tab)) ?? null;
-/** @param {Tab} tab */
-const panelId = (tab) =>
-  /** @type {string} */ (
-    VimmaHost._state(window)
-      ?.panel.snapshot()
-      ?.rows.find((r) => r.display === tab.label)?.tabId
-  );
-/** @param {Tab} tab */
-const numberOf = (tab) => gBrowser.visibleTabs.indexOf(tab) + 1;
+const panel = () => (VimmaHost._state(window) as HostState).panel;
+const line = () => document.getElementById("vimma-tabline") as HTMLElement;
+/** The tab line's entry for tab number `n`. */
+const entry = (n: number) =>
+  line().querySelector(`.vimma-tabline-tab[data-number="${n}"]`) as HTMLElement | null;
+/** The side panel's row for `tab`. */
+const row = (tab: Tab) =>
+  [...(document.querySelectorAll("#vimma-panel .vimma-panel-row") as NodeListOf<HTMLElement>)].find(
+    (r) => r.dataset.tabId === panelId(tab),
+  ) ?? null;
+const panelId = (tab: Tab) =>
+  VimmaHost._state(window)
+    ?.panel.snapshot()
+    ?.rows.find((r) => r.display === tab.label)?.tabId as string;
+const numberOf = (tab: Tab) => gBrowser.visibleTabs.indexOf(tab) + 1;
 /** The theme's readable muted text colour, as computed. */
 function dimColour() {
   const probe = document.createElement("span");
@@ -55,18 +47,16 @@ function dimColour() {
   probe.remove();
   return colour;
 }
-/** @param {Element | null | undefined} el */
-const colour = (el) => (el ? getComputedStyle(el).color : "");
-/** @param {HTMLElement | null} el */
-const box = (el) => {
-  const r = /** @type {HTMLElement} */ (el).getBoundingClientRect();
+const colour = (el: Element | null | undefined) => (el ? getComputedStyle(el).color : "");
+const box = (el: HTMLElement | null) => {
+  const r = (el as HTMLElement).getBoundingClientRect();
   return { left: r.left, width: r.width, height: r.height };
 };
 
-/** A background tab, loaded and titled `title`. @param {string} title */
-async function background(title) {
+/** A background tab, loaded and titled `title`. */
+async function background(title: string) {
   const url = `${PAGE}?${title}`;
-  const t = /** @type {Tab} */ (BrowserTestUtils.addTab(gBrowser, url));
+  const t = BrowserTestUtils.addTab(gBrowser, url) as Tab;
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
   await SpecialPowers.spawn(t.linkedBrowser, [title], (name) => {
     content.document.title = name;
@@ -75,8 +65,7 @@ async function background(title) {
   return t;
 }
 
-/** @param {Tab} t */
-async function sleep(t) {
+async function sleep(t: Tab) {
   await gBrowser.prepareDiscardBrowser(t);
   Assert.ok(gBrowser.discardBrowser(t, false), "Firefox discards the tab");
   Assert.ok(!t.linkedPanel, "it has no loaded page");
@@ -84,10 +73,10 @@ async function sleep(t) {
 
 add_setup(async function () {
   await SpecialPowers.pushPrefEnv({ set: [[TABLINE, "always"]] });
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
   registerCleanupFunction(() => {
     panel()?.close();
-    while (gBrowser.tabs.length > 1) gBrowser.removeTab(/** @type {Tab} */ (gBrowser.tabs.at(-1)));
+    while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1) as Tab);
   });
 });
 
@@ -119,8 +108,8 @@ add_task(async function a_sleeping_tab_is_muted_and_described_asleep_until_it_wa
       entry(numberOf(b))?.querySelector(".vimma-tabline-name")?.textContent === "bravo",
     "the tab line and the side panel mark the sleeping tab, still by its title",
   );
-  const lineEntry = /** @type {HTMLElement} */ (entry(numberOf(b)));
-  const panelRow = /** @type {HTMLElement} */ (row(b));
+  const lineEntry = entry(numberOf(b)) as HTMLElement;
+  const panelRow = row(b) as HTMLElement;
   const dim = dimColour();
   Assert.equal(colour(lineEntry.querySelector(".vimma-tabline-name")), dim, "its name is muted");
   Assert.equal(colour(panelRow.querySelector(".vimma-panel-title")), dim, "its title is muted");

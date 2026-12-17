@@ -26,42 +26,32 @@ const STEP = 0.05;
 
 /** The window's split view, which VimmaHost made when it started the window. */
 function view() {
-  return /** @type {PaneView} */ (PaneViews.get(window));
+  return PaneViews.get(window) as PaneView;
 }
 
 /** The split's panes, which a test reads while its panes are split. */
 function panes() {
-  return /** @type {Panes} */ (view().panes);
+  return view().panes as Panes;
 }
 
 function tabpanels() {
-  return /** @type {Element} */ (document.getElementById("tabbrowser-tabpanels"));
+  return document.getElementById("tabbrowser-tabpanels") as Element;
 }
 
-/** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
+type Rect = { x: number; y: number; width: number; height: number };
 
 /**
  * A tab's panel rectangle relative to the content area.
- * @param {SplitTab} tab
- * @returns {Rect}
  */
-function rectOf(tab) {
+function rectOf(tab: SplitTab): Rect {
   const o = tabpanels().getBoundingClientRect();
-  const r = /** @type {Element} */ (
-    document.getElementById(tab.linkedPanel)
-  ).getBoundingClientRect();
+  const r = (document.getElementById(tab.linkedPanel) as Element).getBoundingClientRect();
   return { x: r.x - o.x, y: r.y - o.y, width: r.width, height: r.height };
 }
 
-/**
- * @param {Rect} a
- * @param {Rect} b
- */
-function maxDelta(a, b) {
+function maxDelta(a: Rect, b: Rect) {
   return Math.max(
-    .../** @type {(keyof Rect)[]} */ (["x", "y", "width", "height"]).map((k) =>
-      Math.abs(a[k] - b[k]),
-    ),
+    ...(["x", "y", "width", "height"] as (keyof Rect)[]).map((k) => Math.abs(a[k] - b[k])),
   );
 }
 
@@ -81,23 +71,15 @@ function focusedTab() {
 /** The root split's ratios (two side-by-side panes: [left, right]). */
 function ratios() {
   // The tests read it with two panes side by side, whose root is a split.
-  return /** @type {PaneSplit} */ (panes().root).ratios;
+  return (panes().root as PaneSplit).ratios;
 }
 
-/**
- * @param {string} key
- * @param {KeyEventOptions} [mods]
- */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
 
-/**
- * @param {string} key
- * @param {KeyEventOptions} [mods]
- */
-function ctrlW(key, mods = {}) {
+function ctrlW(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("w", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -106,8 +88,7 @@ function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(undefined))));
 }
 
-/** @param {string} id */
-function segText(id) {
+function segText(id: string) {
   return (
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
@@ -118,10 +99,9 @@ function notice() {
   return document.getElementById(NOTICE_ID);
 }
 
-/** @param {string} key */
-async function split(key) {
+async function split(key: string) {
   prefix(key);
-  const tab = /** @type {SplitTab} */ (gBrowser.selectedTab);
+  const tab = gBrowser.selectedTab as SplitTab;
   await waitUntil(
     () =>
       tab.linkedBrowser.currentURI.spec === START &&
@@ -131,11 +111,11 @@ async function split(key) {
   return tab;
 }
 
-/** @param {string} name */
-async function openPage(name) {
-  const tab = /** @type {SplitTab} */ (
-    await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${name}`)
-  );
+async function openPage(name: string) {
+  const tab = (await BrowserTestUtils.openNewForegroundTab(
+    gBrowser,
+    `${PAGE}?${name}`,
+  )) as SplitTab;
   await recordPageKeys(tab.linkedBrowser);
   await focusContent(tab.linkedBrowser);
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
@@ -144,16 +124,14 @@ async function openPage(name) {
 
 /**
  * Back on `tab`'s pane (ctrl+b h `times` times), its page focused and in normal mode.
- * @param {MozTabbrowserTab} tab
  */
-async function backTo(tab, times = 1) {
+async function backTo(tab: MozTabbrowserTab, times = 1) {
   for (let i = 0; i < times; i++) prefix("h");
   await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus is back on the page");
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
 }
 
-/** @param {MozTabbrowserTab} tab */
-async function pageKeysThenZ(tab) {
+async function pageKeysThenZ(tab: MozTabbrowserTab) {
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("z");
   await waitForPageKey(tab.linkedBrowser, ["z", "!z"]);
@@ -162,15 +140,14 @@ async function pageKeysThenZ(tab) {
 
 /**
  * The panel of each listed tab sits at core layout()'s rect, ±1 px.
- * @param {string} what
  */
-function assertLayout(what) {
+function assertLayout(what: string) {
   const o = tabpanels().getBoundingClientRect();
   const area = { x: 0, y: 0, width: Math.round(o.width), height: Math.round(o.height) };
   // Each laid-out pane's tab is a tab of the window, with its panel.
-  const byId = new Map(gBrowser.tabs.map((t) => [t.linkedPanel, /** @type {SplitTab} */ (t)]));
+  const byId = new Map(gBrowser.tabs.map((t) => [t.linkedPanel, t as SplitTab]));
   for (const { tab, rect } of Panes.layout(panes(), area)) {
-    const shown = /** @type {SplitTab} */ (byId.get(tab));
+    const shown = byId.get(tab) as SplitTab;
     const d = maxDelta(rectOf(shown), rect);
     Assert.lessOrEqual(d, TOLERANCE, `${what}: ${shown.label} is at its rect (Δ ${d})`);
   }
@@ -179,7 +156,7 @@ function assertLayout(what) {
 async function reset() {
   while (view().panes) view().close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   notice()?.hidePopover?.();
   await nextFrame();
@@ -291,13 +268,13 @@ add_task(async function ctrl_w_greater_than_widens_directly_in_normal_mode() {
 
 add_task(async function a_restored_pane_tree_swaps_and_resizes() {
   const a = await openPage("a");
-  const b = /** @type {SplitTab} */ (BrowserTestUtils.addTab(gBrowser, `${PAGE}?b`));
+  const b = BrowserTestUtils.addTab(gBrowser, `${PAGE}?b`) as SplitTab;
   await BrowserTestUtils.browserLoaded(b.linkedBrowser);
   // A tree as M3 persistence hands it over (WindowWorkspaces #restorePanes): a | b at .7 / .3,
   // focus on a.
   const one = Panes.createPanes(a.linkedPanel);
   let tree = Panes.split(one, one.focus, "vertical", b.linkedPanel);
-  tree = Panes.focusPane(tree, /** @type {string} */ (Panes.paneOfTab(tree, a.linkedPanel)));
+  tree = Panes.focusPane(tree, Panes.paneOfTab(tree, a.linkedPanel) as string);
   tree = Panes.resize(tree, "wider", 0.2);
   const { WindowWorkspaces } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
@@ -345,7 +322,7 @@ add_task(async function resize_mode_ends_when_the_last_pane_closes_or_the_split_
 
   prefix("r");
   Assert.equal(VimmaHost.status(window).mode, "resize", "resize mode again");
-  const c = /** @type {SplitTab} */ (BrowserTestUtils.addTab(gBrowser, `${PAGE}?c`));
+  const c = BrowserTestUtils.addTab(gBrowser, `${PAGE}?c`) as SplitTab;
   await BrowserTestUtils.browserLoaded(c.linkedBrowser);
   gBrowser.selectedTab = c;
   await waitUntil(() => view().hidden, "picking another tab hides the split");

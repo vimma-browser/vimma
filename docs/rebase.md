@@ -414,7 +414,7 @@ malware and unwanted lists must arrive.
 
 ## 7. Split-view contract: the canary (M4)
 
-`tests/browser/browser_vimma_split_contract.js` (M4 sub-spec 1, ADR-013) pins the upstream
+`tests/browser/browser_vimma_split_contract.ts` (M4 sub-spec 1, ADR-013) pins the upstream
 split-view behaviour we rely on without a patch (spec m4-split-panes, Contract). It always uses
 wrappers of three and four tabs, never only two. It covers an L shape of three and a 2×2 grid of
 four placed at vimma-core's `layout()` rectangles, focus and the URL bar following the pane, the
@@ -422,8 +422,8 @@ find bar and notifications per pane, zoom, and `removeTab` on a member of a thre
 it first on both builds, before the rest of the suite:
 
 ```sh
-npm run mochitest -- tests/browser/browser_vimma_split_contract.js
-npm run mochitest -- --artifact tests/browser/browser_vimma_split_contract.js
+npm run mochitest -- tests/browser/browser_vimma_split_contract.ts
+npm run mochitest -- --artifact tests/browser/browser_vimma_split_contract.ts
 ```
 
 **Decide:** if it fails, Firefox changed its split view (renames, a two-tab limit, panel

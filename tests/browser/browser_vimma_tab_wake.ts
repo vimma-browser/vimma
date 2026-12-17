@@ -34,29 +34,29 @@ const LONG = `${ROOT}file_vimma_insert_scroll.html`;
 const PAGE = "https://example.com/";
 const OTHER_WS = "wakeother";
 
-/** @typedef {MozTabbrowserTab} Tab */
+type Tab = MozTabbrowserTab;
 
-/** @param {Tab} t */
-const asleep = (t) => !t.linkedPanel || t.hasAttribute("pending");
+const asleep = (t: Tab) => !t.linkedPanel || t.hasAttribute("pending");
 
-/** Loaded again: a browser, nothing left to restore, done loading. @param {Tab} t */
-const awake = (t) => !asleep(t) && !t.hasAttribute("busy");
+/** Loaded again: a browser, nothing left to restore, done loading. */
+const awake = (t: Tab) => !asleep(t) && !t.hasAttribute("busy");
 
-/** @param {BrowserWindow} [win] */
-const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
 
-/** @type {Tab[]} */
-const opened = [];
+const opened: Tab[] = [];
 
 /**
  * A background tab on `url`, loaded.
- * @param {string} url
- * @param {{ win?: BrowserWindow, userContextId?: number }} [options]
  */
-async function background(url, { win = window, userContextId } = {}) {
-  const t = /** @type {Tab} */ (
-    BrowserTestUtils.addTab(win.gBrowser, url, userContextId ? { userContextId } : {})
-  );
+async function background(
+  url: string,
+  { win = window, userContextId }: { win?: BrowserWindow; userContextId?: number } = {},
+) {
+  const t = BrowserTestUtils.addTab(
+    win.gBrowser,
+    url,
+    userContextId ? { userContextId } : {},
+  ) as Tab;
   opened.push(t);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
   await waitUntil(() => !t.hasAttribute("busy"), "the tab is done loading");
@@ -69,7 +69,7 @@ async function longPage() {
   BrowserTestUtils.startLoadingURIString(t.linkedBrowser, LONG);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, LONG);
   await SpecialPowers.spawn(t.linkedBrowser, [], () => {
-    const field = /** @type {HTMLInputElement} */ (content.document.getElementById("text"));
+    const field = content.document.getElementById("text") as HTMLInputElement;
     field.value = "kept";
     field.dispatchEvent(new content.Event("input", { bubbles: true }));
     content.scrollTo(0, 1200);
@@ -77,20 +77,18 @@ async function longPage() {
   return t;
 }
 
-/** @param {Tab} t */
-async function readLong(t) {
+async function readLong(t: Tab) {
   return SpecialPowers.spawn(t.linkedBrowser, [], () => ({
     y: content.scrollY,
-    text: /** @type {HTMLInputElement | null} */ (content.document.getElementById("text"))?.value,
+    text: (content.document.getElementById("text") as HTMLInputElement | null)?.value,
     back: content.history.length,
   }));
 }
 
 /**
  * Puts `tabs` to sleep as `:sleep N` does, each of `win`.
- * @param {Tab[]} tabs @param {BrowserWindow} [win]
  */
-async function sleep(tabs, win = window) {
+async function sleep(tabs: Tab[], win: BrowserWindow = window) {
   await TabSleep.sleepTabs(
     tabs.map((tab) => ({ win, tab })),
     "named",
@@ -108,23 +106,21 @@ async function otherWorkspace() {
     "a second workspace",
   );
   const def = WorkspaceStore.definitions.workspaces.find((w) => w.name === OTHER_WS);
-  return /** @type {{ userContextId: number }} */ (def).userContextId;
+  return (def as { userContextId: number }).userContextId;
 }
 
 /**
  * `:line` run in `win`, then the notice it shows, which must be `says`.
- * @param {string} line @param {string} says @param {BrowserWindow} [win]
  */
-async function run(line, says, win = window) {
+async function run(line: string, says: string, win: BrowserWindow = window) {
   await runCommandLine(line, win);
   await waitForNotice(says, win);
 }
 
-/** @param {Tab} t */
-const windowOf = (t) => /** @type {BrowserWindow | null} */ (t.ownerDocument?.defaultView ?? null);
+const windowOf = (t: Tab) => (t.ownerDocument?.defaultView ?? null) as BrowserWindow | null;
 
-/** The number `{N}gt` gives `t` in this window. @param {Tab} t */
-const numberOf = (t) => gBrowser.visibleTabs.indexOf(t) + 1;
+/** The number `{N}gt` gives `t` in this window. */
+const numberOf = (t: Tab) => gBrowser.visibleTabs.indexOf(t) + 1;
 
 function closeOpened() {
   for (const t of opened.splice(0)) {
@@ -214,7 +210,7 @@ add_task(async function wake_all_reaches_every_workspace_and_window_but_the_agen
     userContextId: await otherWorkspace(),
   });
   const agentTab = await background(`${PAGE}?all-agent`, {
-    userContextId: /** @type {ContainedWorkspace} */ (WorkspaceStore.agent).userContextId,
+    userContextId: (WorkspaceStore.agent as ContainedWorkspace).userContextId,
   });
   await waitUntil(() => agentTab.hidden, "the agent workspace's tab is hidden");
   await sleep([here, elsewhere, agentTab]);
@@ -241,8 +237,7 @@ add_task(async function wake_all_reaches_every_workspace_and_window_but_the_agen
 add_task(async function wake_all_asks_before_loading_more_than_20_tabs() {
   const shown = await background(`${PAGE}?ask-shown`);
   await BrowserTestUtils.switchTab(gBrowser, shown);
-  /** @type {Tab[]} */
-  const tabs = [];
+  const tabs: Tab[] = [];
   for (let i = 0; i < 21; i++) tabs.push(await background(`${PAGE}?ask-${i}`));
   await sleep(tabs);
 
@@ -256,11 +251,11 @@ add_task(async function wake_all_asks_before_loading_more_than_20_tabs() {
   // How many of them load at once: given a browser, and not yet restored.
   let loading = 0;
   let most = 0;
-  const onInsert = (/** @type {Event} */ e) => {
-    if (tabs.includes(/** @type {Tab} */ (e.target))) most = Math.max(most, ++loading);
+  const onInsert = (e: Event) => {
+    if (tabs.includes(e.target as Tab)) most = Math.max(most, ++loading);
   };
-  const onRestored = (/** @type {Event} */ e) => {
-    if (tabs.includes(/** @type {Tab} */ (e.target))) loading--;
+  const onRestored = (e: Event) => {
+    if (tabs.includes(e.target as Tab)) loading--;
   };
   gBrowser.tabContainer.addEventListener("TabBrowserInserted", onInsert);
   gBrowser.tabContainer.addEventListener("SSTabRestored", onRestored);
@@ -284,7 +279,7 @@ add_task(async function wake_all_asks_before_loading_more_than_20_tabs() {
 
 // Typed in the agent workspace, `:wake` wakes its tabs: the user is there.
 add_task(async function wake_typed_in_the_agent_workspace_wakes_its_tabs() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const first = await background(`${PAGE}?in-agent-1`, { userContextId: agent.userContextId });
   const second = await background(`${PAGE}?in-agent-2`, { userContextId: agent.userContextId });
   await waitUntil(() => first.hidden && second.hidden, "the agent workspace's tabs are hidden");
@@ -311,13 +306,12 @@ add_task(async function wake_typed_in_the_agent_workspace_wakes_its_tabs() {
 add_task(async function a_tab_closed_while_queued_or_named_twice_does_not_hold_the_queue() {
   const shown = await background(`${PAGE}?q-shown`);
   await BrowserTestUtils.switchTab(gBrowser, shown);
-  /** @type {Tab[]} */
-  const tabs = [];
+  const tabs: Tab[] = [];
   for (let i = 0; i < 6; i++) tabs.push(await background(`${PAGE}?q-${i}`));
   await sleep(tabs);
   await run("wake", "6 tabs waking");
   // The last waits its turn behind three loading.
-  const gone = /** @type {Tab} */ (tabs.pop());
+  const gone = tabs.pop() as Tab;
   gBrowser.removeTab(gone);
   await waitUntil(() => tabs.every(awake), "the others all load");
 

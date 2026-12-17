@@ -184,7 +184,7 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   focused field, closes nothing. A double press on the tab line, under `[ui] tabline_mouse`, is
   the one close that is not a key: it acts only for the user's own press on the chrome element
   (C5 of [chrome UI rendering](06-chrome-ui-rendering.md)).
-  [`a_ctrl_w_the_page_dispatches_closes_nothing`](../../tests/browser/browser_vimma_close_active_tab.js)
+  [`a_ctrl_w_the_page_dispatches_closes_nothing`](../../tests/browser/browser_vimma_close_active_tab.ts)
 - K13. `:siteunbind` and `:sitebind` ([site-unbind-command](../specs/site-unbind-command.md))
   change which keys a site keeps, and with `--save` or `--delete` write `config.toml`, so they
   **must** run only from the user's `:` line or the user's own binding: `vimma_keys` refuses `:`

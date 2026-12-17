@@ -20,15 +20,14 @@ const TABS = 15;
 /** Every tab this file opened is closed again, even when a task fails half-way. */
 registerCleanupFunction(() => {
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
 /**
  * Selects `tab` and focuses its page, so bare keys are normal mode's.
- * @param {MozTabbrowserTab} tab
  */
-async function selectPage(tab) {
+async function selectPage(tab: MozTabbrowserTab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
   await focusContent(tab.linkedBrowser);
   Assert.equal(VimmaHost.status(window).mode, "normal", "sanity: the page is in normal mode");
@@ -98,7 +97,7 @@ add_task(async function tab_completes_the_tabs_by_number_and_title() {
   EventUtils.sendString("tab 12");
   const rows = () => [...document.querySelectorAll("#vimma-cmdline [role=option]")];
   await TestUtils.waitForCondition(() => rows().length > 0, "the list shows tab 12");
-  const row = /** @type {HTMLElement} */ (rows()[0]);
+  const row = rows()[0] as HTMLElement;
   Assert.equal(row.dataset.value, "tab 12", "the first candidate is tab 12");
   Assert.equal(
     row.querySelector(".vimma-cmdline-description")?.textContent,

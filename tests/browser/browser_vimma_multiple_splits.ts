@@ -34,131 +34,97 @@ const PANEL_ID = "vimma-panel";
 
 /**
  * The window's split view, which VimmaHost made when it started the window.
- * @param {BrowserWindow} [win]
  */
-const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
+const view = (win: BrowserWindow = window) => PaneViews.get(win) as PaneView;
 /**
  * The window's workspaces, which VimmaHost made when it started the window.
- * @param {BrowserWindow} [win]
  */
-const workspaces = (win = window) =>
-  /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win));
+const workspaces = (win: BrowserWindow = window) =>
+  WindowWorkspaces.get(win) as WindowWorkspacesImpl;
 /**
  * The window's workspaces once their model is built.
- * @param {BrowserWindow} [win]
  */
-const live = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-/** @param {Window} [win] */
-const panel = (win = window) =>
-  /** @type {HTMLElement | null} */ (win.document.getElementById(PANEL_ID));
+const live = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
+const panel = (win: Window = window) => win.document.getElementById(PANEL_ID) as HTMLElement | null;
 /**
  * The side panel, which a test reads while it is open.
- * @param {Window} [win]
  */
-const shownPanel = (win = window) => /** @type {HTMLElement} */ (panel(win));
-/** @param {Window} [win] */
-const isOpen = (win = window) =>
+const shownPanel = (win: Window = window) => panel(win) as HTMLElement;
+const isOpen = (win: Window = window) =>
   !!panel(win) && !shownPanel(win).hidden && BrowserTestUtils.isVisible(shownPanel(win));
 /**
  * The panel's rows (side-panel.mts makes each an <li>).
- * @param {Window} [win]
  */
-const rows = (win = window) => [
-  .../** @type {NodeListOf<HTMLElement> | never[]} */ (
-    panel(win)?.querySelectorAll("[role=option]") ?? []
-  ),
+const rows = (win: Window = window) => [
+  ...((panel(win)?.querySelectorAll("[role=option]") ?? []) as NodeListOf<HTMLElement> | never[]),
 ];
-/** @param {Element} row */
-const titleOf = (row) => row.querySelector(".vimma-panel-title")?.textContent ?? "";
-/**
- * @param {string} name
- * @param {Window} [win]
- */
-const rowOf = (name, win = window) => rows(win).find((r) => titleOf(r) === name);
+const titleOf = (row: Element) => row.querySelector(".vimma-panel-title")?.textContent ?? "";
+const rowOf = (name: string, win: Window = window) => rows(win).find((r) => titleOf(r) === name);
 /**
  * The listed row titled `name`.
- * @param {string} name
  */
-const listedRow = (name) => /** @type {HTMLElement} */ (rowOf(name));
-/** @param {Window} [win] */
-const selected = (win = window) =>
-  /** @type {HTMLElement | null} */ (
-    shownPanel(win).querySelector("[role=option][aria-selected=true]")
-  );
-/** @param {Window} [win] */
-const count = (win = window) =>
-  /** @type {Element} */ (shownPanel(win).querySelector(".vimma-panel-count")).textContent;
-/** @param {Window} [win] */
-const markedTitles = (win = window) =>
+const listedRow = (name: string) => rowOf(name) as HTMLElement;
+const selected = (win: Window = window) =>
+  shownPanel(win).querySelector("[role=option][aria-selected=true]") as HTMLElement | null;
+const count = (win: Window = window) =>
+  (shownPanel(win).querySelector(".vimma-panel-count") as Element).textContent;
+const markedTitles = (win: Window = window) =>
   rows(win)
     .filter((r) => r.getAttribute("aria-checked") === "true")
     .map(titleOf);
 
-/** @param {Window} [win] */
-function nextFrame(win = window) {
+function nextFrame(win: Window = window) {
   return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
 }
 
-/** @type {Map<string, SplitTab>} */
-const byName = new Map();
+const byName: Map<string, SplitTab> = new Map();
 /**
  * The tab a test named: page() names each tab it opens.
- * @param {string} name
  */
-const tab = (name) => /** @type {SplitTab} */ (byName.get(name));
-/** @param {MozTabbrowserTab | undefined} t */
-const nameOf = (t) => [...byName].find(([, x]) => x === t)?.[0] ?? t?.label;
+const tab = (name: string) => byName.get(name) as SplitTab;
+const nameOf = (t: MozTabbrowserTab | undefined) =>
+  [...byName].find(([, x]) => x === t)?.[0] ?? t?.label;
 /**
  * The tab of a tree's id: its panel, or for a lazy tab of a split that is not shown, its uuid.
- * @param {string} id
- * @param {BrowserWindow} [win]
  */
-const tabOf = (id, win = window) =>
+const tabOf = (id: string, win: BrowserWindow = window) =>
   win.gBrowser.tabs.find(
     (t) => t.linkedPanel === id || SessionStore.getCustomTabValue(t, "vimma-tab") === id,
   );
 
 /**
  * A tree with each leaf named by its tab: `x[a,b]`; none: "".
- * @param {Panes | null} panes
- * @param {BrowserWindow} [win]
  */
-function shape(panes, win = window) {
-  /** @type {(n: Panes["root"]) => string | undefined} */
-  const walk = (n) =>
+function shape(panes: Panes | null, win: BrowserWindow = window) {
+  const walk: (n: Panes["root"]) => string | undefined = (n) =>
     n.type === "leaf" ? nameOf(tabOf(n.tab, win)) : `${n.axis}[${n.children.map(walk).join(",")}]`;
   return panes ? walk(panes.root) : "";
 }
 
 /**
  * The ratios of the root of a tree that a test has split.
- * @param {Panes | null | undefined} panes
- * @param {string} what
  */
-function rootRatios(panes, what) {
+function rootRatios(panes: Panes | null | undefined, what: string) {
   const root = panes?.root;
   Assert.equal(root?.type, "split", `${what} is split`);
   // A leaf or no tree fails above, then throws here.
-  return /** @type {PaneSplit} */ (root).ratios;
+  return (root as PaneSplit).ratios;
 }
 
 /**
  * Every split as `S<n>:<shape>`, and which one shows.
- * @param {BrowserWindow} [win]
  */
-function splitsOf(win = window) {
+function splitsOf(win: BrowserWindow = window) {
   const { splits, shown } = view(win).splits;
   return { all: splits.map((x) => `S${x.number}:${shape(x, win)}`).join(" "), shown };
 }
 
 /**
  * A loaded page titled `name` in `win`.
- * @param {string} name
- * @param {BrowserWindow} [win]
  */
-async function page(name, win = window) {
+async function page(name: string, win: BrowserWindow = window) {
   // A loaded tab has its panel.
-  const t = /** @type {SplitTab} */ (BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${name}`));
+  const t = BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${name}`) as SplitTab;
   await BrowserTestUtils.browserLoaded(t.linkedBrowser);
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
     content.document.title = n;
@@ -170,16 +136,13 @@ async function page(name, win = window) {
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
- * @param {Window} [win]
  */
-function prefix(key, win = window) {
+function prefix(key: string, win: Window = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, {}, win);
 }
 
-/** @param {BrowserWindow} [win] */
-async function openPanel(win = window) {
+async function openPanel(win: BrowserWindow = window) {
   const browser = win.gBrowser.selectedBrowser;
   await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   if (win === window) await focusContent(browser);
@@ -197,18 +160,15 @@ async function openPanel(win = window) {
 
 /**
  * The place of the highlighted row; -1 with none, as indexOf of a missing row gives.
- * @param {Window} win
  */
-function selectedAt(win) {
-  return rows(win).indexOf(/** @type {HTMLElement} */ (selected(win)));
+function selectedAt(win: Window) {
+  return rows(win).indexOf(selected(win) as HTMLElement);
 }
 
 /**
  * j / k until the highlight is on the row titled `name`.
- * @param {string} name
- * @param {Window} [win]
  */
-async function goTo(name, win = window) {
+async function goTo(name: string, win: Window = window) {
   const at = rows(win).findIndex((r) => titleOf(r) === name);
   Assert.greaterOrEqual(at, 0, `${name} is listed`);
   for (let i = 0; i < 30 && selectedAt(win) !== at; i++) {
@@ -216,17 +176,15 @@ async function goTo(name, win = window) {
   }
   // With no highlight, titleOf throws and the wait fails, as before.
   await waitUntil(
-    () => titleOf(/** @type {HTMLElement} */ (selected(win))) === name,
+    () => titleOf(selected(win) as HTMLElement) === name,
     `the highlight is on ${name}`,
   );
 }
 
 /**
  * `space` on each named row.
- * @param {string[]} names
- * @param {Window} [win]
  */
-async function mark(names, win = window) {
+async function mark(names: string[], win: Window = window) {
   for (const n of names) {
     await goTo(n, win);
     EventUtils.synthesizeKey(" ", {}, win);
@@ -236,10 +194,8 @@ async function mark(names, win = window) {
 
 /**
  * Marks `names` in the panel and presses Enter: a new split on a lone tab.
- * @param {string[]} names
- * @param {BrowserWindow} [win]
  */
-async function newSplit(names, win = window) {
+async function newSplit(names: string[], win: BrowserWindow = window) {
   await openPanel(win);
   Assert.deepEqual(markedTitles(win), [], "on a lone tab nothing starts marked");
   await mark(names, win);
@@ -249,32 +205,23 @@ async function newSplit(names, win = window) {
 
 /**
  * Selects `t` and waits for its split to settle.
- * @param {MozTabbrowserTab} t
- * @param {BrowserWindow} [win]
  */
-async function pick(t, win = window) {
+async function pick(t: MozTabbrowserTab, win: BrowserWindow = window) {
   win.gBrowser.selectedTab = t;
   await nextFrame(win);
 }
 
 /**
  * The tab's panel is laid out on screen (its rectangle has a size).
- * @param {SplitTab} t
- * @param {Window} [win]
  */
-function laidOut(t, win = window) {
-  const r = /** @type {Element} */ (
-    win.document.getElementById(t.linkedPanel)
-  ).getBoundingClientRect();
+function laidOut(t: SplitTab, win: Window = window) {
+  const r = (win.document.getElementById(t.linkedPanel) as Element).getBoundingClientRect();
   return r.width > 50 && r.height > 50;
 }
 
-/** @type {string[]} */
-const created = [];
-/** @type {Window[]} */
-const windows = [];
-/** @type {SplitTab[]} */
-const opened = [];
+const created: string[] = [];
+const windows: Window[] = [];
+const opened: SplitTab[] = [];
 
 registerCleanupFunction(async () => {
   for (let i = 0; i < 3 && isOpen(); i++) EventUtils.synthesizeKey("KEY_Escape", {});
@@ -304,7 +251,7 @@ add_task(async function marking_tabs_on_a_lone_tab_makes_a_second_split() {
   Assert.equal(count(), "split: 2 panes (hidden)", "one hidden split reads as before");
   Assert.equal(listedRow("a").dataset.split, "1", "a's row carries S1");
   // A row of a split has its label, and its text is checked here.
-  const label = /** @type {Element} */ (listedRow("a").querySelector(".vimma-panel-split"));
+  const label = listedRow("a").querySelector(".vimma-panel-split") as Element;
   Assert.equal(label.textContent, "S1", "as text");
   Assert.equal(label.getAttribute("aria-label"), ", split 1", "and in its accessible name");
   Assert.ok(!listedRow("e").dataset.split, "e is in no split");
@@ -333,8 +280,8 @@ add_task(async function selecting_a_tab_of_a_split_shows_that_split_whole() {
   await waitUntil(() => splitsOf().shown === 1, "S1 shows");
   Assert.equal(shape(view().panes), "x[a,b]", "whole");
   // S1 shows, so the view has panes, and a tree has leaves.
-  const last = Panes.leaves(/** @type {Panes} */ (view().panes)).at(-1);
-  Assert.equal(nameOf(tabOf(/** @type {{ tab: string }} */ (last).tab)), "b", "b is its last pane");
+  const last = Panes.leaves(view().panes as Panes).at(-1);
+  Assert.equal(nameOf(tabOf((last as { tab: string }).tab)), "b", "b is its last pane");
   Assert.equal(gBrowser.selectedTab, tab("b"), "focus on b's pane");
   await waitUntil(() => laidOut(tab("a")) && laidOut(tab("b")), "S1 is laid out");
   await waitUntil(
@@ -354,14 +301,12 @@ add_task(async function selecting_a_tab_of_a_split_shows_that_split_whole() {
  * Runs `fn` while the layers the async tab switcher waits for are held back, then hands them
  * over late, as a slow compositor does (#605): the switcher is still loading the tab selected
  * first when the next one is selected.
- * @param {() => Promise<void>} fn
  */
-async function withLayersLate(fn) {
-  /** @type {Element[]} */
-  const held = [];
-  const hold = (/** @type {Event} */ e) => {
+async function withLayersLate(fn: () => Promise<void>) {
+  const held: Element[] = [];
+  const hold = (e: Event) => {
     e.stopImmediatePropagation();
-    held.push(/** @type {Element} */ (e.originalTarget));
+    held.push(e.originalTarget as Element);
   };
   window.addEventListener("MozLayerTreeReady", hold, true);
   try {
@@ -378,10 +323,8 @@ async function withLayersLate(fn) {
  * The compositor has cleared the layers of `tabs`, put to sleep by an earlier switch. A tab still
  * holding layers when it is selected again counts as loaded at once (AsyncTabSwitcher's
  * getTabState and setTabState read `hasLayers`), so the switcher would never load it.
- * @param {SplitTab[]} tabs
- * @param {string} names
  */
-function layersCleared(tabs, names) {
+function layersCleared(tabs: SplitTab[], names: string) {
   return waitUntil(
     () => tabs.every((t) => !t.linkedBrowser.hasLayers),
     `${names}'s layers are cleared`,
@@ -393,25 +336,21 @@ function layersCleared(tabs, names) {
  * not told yet, still loads it. The switcher gives up on a load after 400 ms
  * (TAB_SWITCH_TIMEOUT), sooner than a slow runner may paint; its timer is stretched so the
  * load stays pending until the held layers are handed over.
- * @param {SplitTab} t
- * @param {string} name
  */
-async function pickStillLoading(t, name) {
+async function pickStillLoading(t: SplitTab, name: string) {
   gBrowser.selectedTab = t;
   const switcher = gBrowser._switcher;
   Assert.equal(switcher?.loadingTab, t, `the switcher loads ${name}`);
   // It loads t, so it has a switcher and its load timer runs: either missing throws.
-  /** @type {nsITimer} */ (/** @type {AsyncTabSwitcher} */ (switcher).loadTimer).delay = 60_000;
+  ((switcher as AsyncTabSwitcher).loadTimer as nsITimer).delay = 60_000;
   await waitUntil(() => t.linkedBrowser.hasLayers, `${name}'s page has painted`);
   Assert.equal(gBrowser._switcher?.loadingTab, t, `${name}'s page is still loading`);
 }
 
 /**
  * The switch is done, and `t`'s page is the one painting.
- * @param {SplitTab} t
- * @param {string} name
  */
-async function assertShown(t, name) {
+async function assertShown(t: SplitTab, name: string) {
   await waitUntil(() => !gBrowser._switcher, `the switch to ${name} is done`);
   Assert.ok(t.linkedBrowser.docShellIsActive, `${name}'s page is live`);
   Assert.ok(t.linkedBrowser.renderLayers, `${name}'s page is painted`);
@@ -454,7 +393,7 @@ add_task(async function a_lone_tab_picked_before_a_split_paints_ends_the_switch(
   await waitUntil(() => splitsOf().shown === 1, "S1 shows");
   await waitUntil(() => !gBrowser._switcher, "the switch to b is done");
   await layersCleared([tab("c"), tab("d")], "S2");
-  const number = (/** @type {string} */ name) => gBrowser.visibleTabs.indexOf(tab(name)) + 1;
+  const number = (name: string) => gBrowser.visibleTabs.indexOf(tab(name)) + 1;
   for (const name of ["d", "f"]) {
     Assert.ok(number(name) >= 1 && number(name) <= 8, `${name} has a tab number for ctrl+b N`);
   }
@@ -482,7 +421,7 @@ add_task(async function a_lone_tab_picked_before_a_split_paints_ends_the_switch(
   await assertShown(tab("e"), "e");
 });
 
-// Splitting the lone tab itself (docs/specs/split-from-lone-tab.md): browser_vimma_split_lone_tab.js.
+// Splitting the lone tab itself (docs/specs/split-from-lone-tab.md): browser_vimma_split_lone_tab.ts.
 add_task(async function a_lone_tab_hides_both() {
   await pick(tab("f"));
   Assert.equal(splitsOf().shown, null, "no split shows");
@@ -504,9 +443,7 @@ add_task(async function marking_a_tab_of_another_split_moves_it_and_ends_that_sp
   );
   Assert.ok(!tab("b").splitview, "b is in no split");
   // b's panel, a XUL <hbox>, which getElementById types as an HTML element.
-  const bPanel = /** @type {XULElement} */ (
-    /** @type {Element} */ (document.getElementById(tab("b").linkedPanel))
-  );
+  const bPanel = document.getElementById(tab("b").linkedPanel) as Element as XULElement;
   Assert.equal(bPanel.style.getPropertyValue("--vimma-pane-w"), "", "b's panel lost S1's size");
   Assert.ok(!bPanel.classList.contains("split-view-panel"), "and its place in a split view");
   Assert.ok(tab("a").splitview, "a is in a wrapper");
@@ -569,8 +506,7 @@ add_task(async function a_workspace_switch_and_a_session_restore_keep_every_spli
   await waitUntil(() => !!workspaces(win).model, "the new window has its workspaces");
   live(win).switchTo({ id: A.id });
   await waitUntil(() => win.gBrowser.selectedTab.userContextId === A.userContextId, "A shows");
-  /** @type {SplitTab[]} */
-  const pages = [];
+  const pages: SplitTab[] = [];
   for (const n of ["p", "q", "r", "s", "t"]) pages.push(await page(n, win));
   Assert.ok(view(win).showTabs([tab("p"), tab("q")], tab("p")).ok, "S1: p | q");
   await pick(tab("t"), win);
@@ -587,8 +523,7 @@ add_task(async function a_workspace_switch_and_a_session_restore_keep_every_spli
   Assert.equal(splitsOf(win).all, "S1:x[p,q] S2:x[r,s]", "both splits came back with A");
   await waitUntil(() => laidOut(tab("p"), win) && laidOut(tab("q"), win), "S1 is laid out");
 
-  const uuid = (/** @type {MozTabbrowserTab} */ t) =>
-    SessionStore.getCustomTabValue(t, "vimma-tab");
+  const uuid = (t: MozTabbrowserTab) => SessionStore.getCustomTabValue(t, "vimma-tab");
   const ids = new Map(pages.map((t) => [uuid(t), nameOf(t)]));
   await TabStateFlusher.flushWindow(win);
   await TestUtils.waitForTick();
@@ -596,9 +531,10 @@ add_task(async function a_workspace_switch_and_a_session_restore_keep_every_spli
    * SessionStore's state, as much of it as this test reads.
    * It mirrors engine/browser/components/sessionstore: SessionStore.sys.mjs (a window's winData),
    * TabState.sys.mjs (a tab) and SessionHistory.sys.mjs (its entries).
-   * @type {{ windows: { tabs: { entries: { url: string }[] }[] }[] }}
    */
-  const state = JSON.parse(SessionStore.getBrowserState());
+  const state: { windows: { tabs: { entries: { url: string }[] }[] }[] } = JSON.parse(
+    SessionStore.getBrowserState(),
+  );
   const winState = state.windows.find((w) =>
     w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?t`)),
   );
@@ -614,8 +550,7 @@ add_task(async function a_workspace_switch_and_a_session_restore_keep_every_spli
   await TestUtils.waitForTick();
   // ids has the name of each page the test opened.
   for (const t of w2.gBrowser.tabs) {
-    if (ids.has(uuid(t)))
-      byName.set(/** @type {string} */ (ids.get(uuid(t))), /** @type {SplitTab} */ (t));
+    if (ids.has(uuid(t))) byName.set(ids.get(uuid(t)) as string, t as SplitTab);
   }
   await waitUntil(() => view(w2).splits.splits.length === 2, "both splits are restored");
   Assert.equal(splitsOf(w2).all, "S1:x[p,q] S2:x[r,s]", "with their numbers");

@@ -32,26 +32,25 @@ const Panes = ChromeUtils.importESModule("chrome://browser/content/vimma/core/pa
 
 /**
  * Pane trees use each tab's linkedPanel as its tab id.
- * @param {PaneTab} tab
  */
-function idOf(tab) {
+function idOf(tab: PaneTab) {
   return tab.linkedPanel;
 }
 
 /**
  * x[a, y[b, c]]: split a right, then split the new pane down.
- * @param {SplitTab[]} tabs  a, b and c
+ * @param tabs a, b and c
  */
-function lShape([a, b, c]) {
+function lShape([a, b, c]: SplitTab[]) {
   const s = Panes.split(Panes.createPanes(idOf(a)), "p1", "vertical", idOf(b));
   return Panes.split(s, "p2", "horizontal", idOf(c));
 }
 
 /**
  * a | b | c: split right twice (core halves the focused pane, so .5 / .25 / .25).
- * @param {SplitTab[]} tabs  a, b and c
+ * @param tabs a, b and c
  */
-function row([a, b, c]) {
+function row([a, b, c]: SplitTab[]) {
   const s = Panes.split(Panes.createPanes(idOf(a)), "p1", "vertical", idOf(b));
   return Panes.split(s, "p2", "vertical", idOf(c));
 }
@@ -59,9 +58,9 @@ function row([a, b, c]) {
 /**
  * x[y[g1, g3], y[g2, g4]], resized to uneven ratios so the edges are rounded
  * (1280 × .37 = 473.6, 760 × .61 = 463.6).
- * @param {SplitTab[]} tabs  g1 to g4
+ * @param tabs g1 to g4
  */
-function grid([g1, g2, g3, g4]) {
+function grid([g1, g2, g3, g4]: SplitTab[]) {
   let s = Panes.split(Panes.createPanes(idOf(g1)), "p1", "vertical", idOf(g2));
   s = Panes.split(s, "p1", "horizontal", idOf(g3));
   s = Panes.split(s, "p2", "horizontal", idOf(g4));
@@ -72,61 +71,51 @@ function grid([g1, g2, g3, g4]) {
   return Panes.resize(s, "taller", 0.11);
 }
 
-/** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
+type Rect = { x: number; y: number; width: number; height: number };
 
 /**
  * core layout() of a pane state over the content area, keyed by tab.
- * @param {Panes} state
- * @param {SplitTab[]} tabs  the tabs of its panes
- * @returns {Map<SplitTab, Rect>}
+ * @param tabs the tabs of its panes
  */
-function rectsOf(state, tabs) {
+function rectsOf(state: Panes, tabs: SplitTab[]): Map<SplitTab, Rect> {
   const byId = new Map(tabs.map((t) => [idOf(t), t]));
   // Every pane of the state shows one of `tabs`.
-  return new Map(
-    Panes.layout(state, area()).map((r) => [/** @type {SplitTab} */ (byId.get(r.tab)), r.rect]),
-  );
+  return new Map(Panes.layout(state, area()).map((r) => [byId.get(r.tab) as SplitTab, r.rect]));
 }
 
 /**
  * The rect `rects` gives a tab, which rectsOf gives each tab of a pane.
- * @param {Map<SplitTab, Rect>} rects
- * @param {SplitTab} tab
  */
-function rectOf(rects, tab) {
-  return /** @type {Rect} */ (rects.get(tab));
+function rectOf(rects: Map<SplitTab, Rect>, tab: SplitTab) {
+  return rects.get(tab) as Rect;
 }
 
 /**
  * Names for a list of tabs, panels or browsers: Assert.deepEqual compares DOM elements
  * structurally (any two are "equal"), so lists of elements are compared by name.
- * @param {Iterable<Element>} els
  */
-function names(els) {
+function names(els: Iterable<Element>) {
   return [...els].map((el) => {
-    if (el.localName === "tab") return /** @type {MozTabbrowserTab} */ (el).label;
+    if (el.localName === "tab") return (el as MozTabbrowserTab).label;
     if (el.localName === "browser") {
       // The browsers named here are tabs' browsers.
-      const browser = /** @type {MozBrowser} */ (el);
-      return /** @type {MozTabbrowserTab} */ (gBrowser.getTabForBrowser(browser)).label;
+      const browser = el as MozBrowser;
+      return (gBrowser.getTabForBrowser(browser) as MozTabbrowserTab).label;
     }
     return el.id;
   });
 }
 
 function tabpanels() {
-  return /** @type {Element} */ (document.getElementById("tabbrowser-tabpanels"));
+  return document.getElementById("tabbrowser-tabpanels") as Element;
 }
 
 /**
  * A tab's panel, a XUL <hbox>: a tab of these tests is loaded, so it has one.
- * @param {SplitTab} tab
  */
-function panelOf(tab) {
+function panelOf(tab: SplitTab) {
   // getElementById types it as an HTML element.
-  return /** @type {XULElement} */ (
-    /** @type {Element} */ (document.getElementById(tab.linkedPanel))
-  );
+  return document.getElementById(tab.linkedPanel) as Element as XULElement;
 }
 
 /** The content area as an integer rect at 0,0, as the host passes it to layout(). */
@@ -137,35 +126,24 @@ function area() {
 
 /**
  * An element's rect relative to #tabbrowser-tabpanels.
- * @param {Element} el
- * @returns {Rect}
  */
-function relRect(el) {
+function relRect(el: Element): Rect {
   const o = tabpanels().getBoundingClientRect();
   const r = el.getBoundingClientRect();
   return { x: r.x - o.x, y: r.y - o.y, width: r.width, height: r.height };
 }
 
-/**
- * @param {Rect} a
- * @param {Rect} b
- */
-function maxDelta(a, b) {
+function maxDelta(a: Rect, b: Rect) {
   return Math.max(
-    .../** @type {(keyof Rect)[]} */ (["x", "y", "width", "height"]).map((k) =>
-      Math.abs(a[k] - b[k]),
-    ),
+    ...(["x", "y", "width", "height"] as (keyof Rect)[]).map((k) => Math.abs(a[k] - b[k])),
   );
 }
 
 /**
  * Asserts panel and browser of every tab sit at their rect within ±1 px; returns the deltas.
- * @param {Map<SplitTab, Rect>} rects
- * @param {string} what
  */
-function assertRects(rects, what) {
-  /** @type {number[]} */
-  const deltas = [];
+function assertRects(rects: Map<SplitTab, Rect>, what: string) {
+  const deltas: number[] = [];
   for (const [tab, want] of rects) {
     const label = tab.linkedBrowser.currentURI.spec.match(/<title>(\w+)/)?.[1] ?? tab.label;
     const panel = relRect(panelOf(tab));
@@ -180,11 +158,7 @@ function assertRects(rects, what) {
   return Math.max(...deltas);
 }
 
-/**
- * @param {SplitTab[]} tabs
- * @param {string} what
- */
-function assertActive(tabs, what) {
+function assertActive(tabs: SplitTab[], what: string) {
   for (const tab of tabs) {
     Assert.ok(tab.linkedBrowser.docShellIsActive, `${what}: ${tab.label}'s docshell is active`);
     Assert.ok(
@@ -206,23 +180,19 @@ async function setWindowSize() {
   );
 }
 
-/** @param {string} name */
-function pageURL(name) {
+function pageURL(name: string) {
   return `data:text/html,<title>${name}</title><body style="height:5000px">${name}</body>`;
 }
 
-/** @type {SplitTab[]} */
-const opened = [];
+const opened: SplitTab[] = [];
 /**
  * Opens one loaded background tab per name.
- * @param {string[]} names
  */
-async function openTabs(...names) {
-  /** @type {SplitTab[]} */
-  const tabs = [];
+async function openTabs(...names: string[]) {
+  const tabs: SplitTab[] = [];
   for (const name of names) {
     // A loaded tab has its panel.
-    const tab = /** @type {SplitTab} */ (BrowserTestUtils.addTab(gBrowser, pageURL(name)));
+    const tab = BrowserTestUtils.addTab(gBrowser, pageURL(name)) as SplitTab;
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
     tab.label = name;
     tabs.push(tab);
@@ -233,9 +203,8 @@ async function openTabs(...names) {
 
 /**
  * Selects tabs[0], then puts every tab into one split view.
- * @param {SplitTab[]} tabs
  */
-async function split(tabs) {
+async function split(tabs: SplitTab[]) {
   await BrowserTestUtils.switchTab(gBrowser, tabs[0]);
   const activated = BrowserTestUtils.waitForEvent(window, "TabSplitViewActivate");
   const wrapper = gBrowser.addTabSplitView(tabs, { insertBefore: tabs[0] });
@@ -244,37 +213,29 @@ async function split(tabs) {
   return wrapper;
 }
 
-/** @param {SplitTab[]} tabs */
-function cleanup(tabs) {
+function cleanup(tabs: SplitTab[]) {
   clearLayout(window, tabs);
   for (const tab of tabs) if (!tab.closing && tab.parentNode) gBrowser.removeTab(tab);
 }
 
-/**
- * @param {MozBrowser} browser
- * @param {number} y
- */
-async function scrollPage(browser, y) {
+async function scrollPage(browser: MozBrowser, y: number) {
   await SpecialPowers.spawn(browser, [y], (top) => {
     content.scrollTo(0, top);
   });
 }
 
-/** @param {MozBrowser} browser */
-function scrollYOf(browser) {
+function scrollYOf(browser: MozBrowser) {
   return SpecialPowers.spawn(browser, [], () => content.scrollY);
 }
 
 /** Console errors (not warnings) while it runs. */
 function collectErrors() {
-  /** @type {string[]} */
-  const errors = [];
+  const errors: string[] = [];
   const listener = {
-    /** @param {nsIConsoleMessage} msg */
-    observe(msg) {
+    observe(msg: nsIConsoleMessage) {
       if (!(msg instanceof Ci.nsIScriptError)) return;
       // The instanceof above: a script error.
-      const err = /** @type {nsIScriptError} */ (msg);
+      const err = msg as nsIScriptError;
       if (!(err.flags & Ci.nsIScriptError.warningFlag)) {
         errors.push(`${err.errorMessage} (${err.sourceName}:${err.lineNumber})`);
       }
@@ -291,9 +252,8 @@ function collectErrors() {
 
 /**
  * The computed colour of a CSS colour expression in the chrome document.
- * @param {string} value
  */
-function colourOf(value) {
+function colourOf(value: string) {
   const probe = document.createElement("div");
   probe.style.color = value;
   document.documentElement.append(probe);
@@ -309,38 +269,30 @@ function focusWidth() {
 
 /**
  * A tab's .browserContainer: every tab's panel has one.
- * @param {SplitTab} tab
  */
-function containerOf(tab) {
-  return /** @type {Element} */ (panelOf(tab).querySelector(".browserContainer"));
+function containerOf(tab: SplitTab) {
+  return panelOf(tab).querySelector(".browserContainer") as Element;
 }
 
 /**
  * The outline a tab's .browserContainer draws.
- * @param {SplitTab} tab
  */
-function outlineOf(tab) {
+function outlineOf(tab: SplitTab) {
   const style = getComputedStyle(containerOf(tab));
   return { color: style.outlineColor, width: style.outlineWidth, style: style.outlineStyle };
 }
 
 /**
  * The frame a tab's .browserContainer::after draws over its page, or null when it has none.
- * @param {SplitTab} tab
  */
-function frameOf(tab) {
+function frameOf(tab: SplitTab) {
   const style = getComputedStyle(containerOf(tab), "::after");
   if (style.content === "none" || style.borderTopStyle === "none") return null;
-  /** @type {("Top" | "Right" | "Bottom" | "Left")[]} */
-  const sides = ["Top", "Right", "Bottom", "Left"];
+  const sides: ("Top" | "Right" | "Bottom" | "Left")[] = ["Top", "Right", "Bottom", "Left"];
   return {
-    widths: [...new Set(sides.map((s) => style[/** @type {const} */ (`border${s}Width`)]))].join(
-      " ",
-    ),
+    widths: [...new Set(sides.map((s) => style[`border${s}Width` as const]))].join(" "),
     style: style.borderTopStyle,
-    color: [...new Set(sides.map((s) => style[/** @type {const} */ (`border${s}Color`)]))].join(
-      " ",
-    ),
+    color: [...new Set(sides.map((s) => style[`border${s}Color` as const]))].join(" "),
     position: style.position,
     inset: [style.top, style.right, style.bottom, style.left].join(" "),
     pointerEvents: style.pointerEvents,
@@ -349,9 +301,8 @@ function frameOf(tab) {
 
 /**
  * Whether a tab's pane draws the focus border: a 3 px frame in the focus colour.
- * @param {SplitTab} tab
  */
-function hasBorder(tab) {
+function hasBorder(tab: SplitTab) {
   const f = frameOf(tab);
   return !!f && f.widths === "3px" && f.color === colourOf("var(--focus-outline-color)");
 }
@@ -360,11 +311,8 @@ function hasBorder(tab) {
  * Asserts `focused` has the focus border (docs/specs/pane-focus-highlight.md: 3 px on all four
  * edges, inside its rect, in the theme's focus colour) and every other tab keeps the 1 px
  * separator outline in another colour and no frame.
- * @param {SplitTab[]} tabs
- * @param {SplitTab} focused
- * @param {string} what
  */
-function assertBorders(tabs, focused, what) {
+function assertBorders(tabs: SplitTab[], focused: SplitTab, what: string) {
   const focusColor = colourOf("var(--focus-outline-color)");
   Assert.equal(focusWidth(), "3px", `${what}: --vimma-pane-focus-width is 3px`);
   for (const tab of tabs) {
@@ -396,16 +344,14 @@ function assertBorders(tabs, focused, what) {
  * The colour painted at a point of the window, in client CSS px, with the pages' remote content
  * composited in: what the user sees, which getComputedStyle cannot tell (a style on the
  * container can be covered by the page).
- * @param {number} x
- * @param {number} y
  */
-async function paintedAt(x, y) {
-  const bitmap = await /** @type {WindowGlobalParent} */ (
-    window.browsingContext.currentWindowGlobal
+async function paintedAt(x: number, y: number) {
+  const bitmap = await (
+    window.browsingContext.currentWindowGlobal as WindowGlobalParent
   ).drawSnapshot(new DOMRect(x, y, 1, 1), 1, "black");
   const canvas = new OffscreenCanvas(1, 1);
   // null only for a context type the canvas does not support, or a canvas with another context.
-  const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
   ctx.drawImage(bitmap, 0, 0);
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
   return `rgb(${r}, ${g}, ${b})`;
@@ -414,11 +360,8 @@ async function paintedAt(x, y) {
 /**
  * Asserts the border is painted: 1 px inside the focused pane's left edge, halfway down, the
  * window shows the focus colour, and at the same place in every other pane it does not.
- * @param {SplitTab[]} tabs
- * @param {SplitTab} focused
- * @param {string} what
  */
-async function assertPaintedBorder(tabs, focused, what) {
+async function assertPaintedBorder(tabs: SplitTab[], focused: SplitTab, what: string) {
   const focusColor = colourOf("var(--focus-outline-color)");
   for (const tab of tabs) {
     const r = panelOf(tab).getBoundingClientRect();
@@ -438,20 +381,18 @@ function nextFrame() {
 
 /**
  * A tab's find bar, which a test reads once gBrowser.isFindBarInitialized(tab) says it is made.
- * @param {SplitTab} tab
  */
-function madeFindBar(tab) {
-  return /** @type {MozFindbar} */ (gBrowser.getCachedFindBar(tab));
+function madeFindBar(tab: SplitTab) {
+  return gBrowser.getCachedFindBar(tab) as MozFindbar;
 }
 
 // This file pins Firefox's split view on its own. Vimma's PaneView adopts any split made with
 // Firefox's API (sub-spec 6), so its listeners are off while this file runs. VimmaHost made the
 // test window's PaneView when it started the window.
-const paneView = /** @type {PaneView} */ (PaneViews.get(window));
+const paneView = PaneViews.get(window) as PaneView;
 for (const type of PANE_VIEW_EVENTS) window.removeEventListener(type, paneView);
 
-/** @type {[number, number]} */
-const startSize = [window.outerWidth, window.outerHeight];
+const startSize: [number, number] = [window.outerWidth, window.outerHeight];
 registerCleanupFunction(() => {
   for (const type of PANE_VIEW_EVENTS) window.addEventListener(type, paneView);
   window.resizeTo(...startSize);
@@ -537,7 +478,7 @@ add_task(async function the_focus_outline_find_bar_and_notifications_belong_to_t
   // Not the key itself: [firefox] disable = "all" turns accel+f off in insert mode
   // (docs/specs/firefox-keys.md decision 16).
   // null only when the window or tab closes first.
-  /** @type {MozFindbar} */ (await gBrowser.getFindBar()).open();
+  ((await gBrowser.getFindBar()) as MozFindbar).open();
   await TestUtils.waitForCondition(
     () => gBrowser.isFindBarInitialized(n3) && !madeFindBar(n3).hidden,
     "n3's find bar opens",
@@ -570,7 +511,7 @@ add_task(async function the_focus_outline_find_bar_and_notifications_belong_to_t
     priority: box.PRIORITY_INFO_LOW,
   });
   // appendNotification made the box's stack.
-  const stack = /** @type {Element} */ (box._stack);
+  const stack = box._stack as Element;
   Assert.equal(
     stack.parentNode,
     gBrowser.getBrowserContainer(n2.linkedBrowser),
@@ -663,9 +604,8 @@ add_task(async function zoom_hides_the_other_panes_visually_and_unzoom_restores_
   gBrowser.selectedTab = z2;
   /**
    * The element at the centre of a tab's unzoomed rect.
-   * @param {SplitTab} tab
    */
-  const hitAt = (tab) => {
+  const hitAt = (tab: SplitTab) => {
     const o = tabpanels().getBoundingClientRect();
     const r = rectOf(rects, tab);
     return document.elementFromPoint(o.x + r.x + r.width / 2, o.y + r.y + r.height / 2);
@@ -857,9 +797,9 @@ add_task(async function removeTab_on_a_member_of_a_three_tab_split_does_not_thro
 
 /**
  * Rebuild r[a, b, c] as [a, c] in one task, sampling docshell states, and return the samples.
- * @param {boolean} hostDeactivates  the host sets docShellIsActive = false on the dropped tab
+ * @param hostDeactivates the host sets docShellIsActive = false on the dropped tab
  */
-async function rebuild(hostDeactivates) {
+async function rebuild(hostDeactivates: boolean) {
   await setWindowSize();
   const tabs = await openTabs("a", "b", "c");
   const [a, b, c] = tabs;
@@ -872,20 +812,16 @@ async function rebuild(hostDeactivates) {
   // the split, and only its timing decided whether that came before the samples (#1873, the
   // macOS runner).
   await TestUtils.waitForCondition(() => !gBrowser._switcher, "the switch to c is done");
-  /** @type {string[]} */
-  const deactivates = [];
-  /** @param {Event} e  tabsplitview.mjs fires it as a CustomEvent with the wrapper's tabs */
-  const onDeactivate = (e) =>
+  const deactivates: string[] = [];
+  /** @param e tabsplitview.mjs fires it as a CustomEvent with the wrapper's tabs */
+  const onDeactivate = (e: Event) =>
     deactivates.push(
-      /** @type {CustomEvent<{ tabs: MozTabbrowserTab[] }>} */ (e).detail.tabs
-        .map((t) => t.label)
-        .join(","),
+      (e as CustomEvent<{ tabs: MozTabbrowserTab[] }>).detail.tabs.map((t) => t.label).join(","),
     );
   window.addEventListener("TabSplitViewDeactivate", onDeactivate);
   const errors = collectErrors();
   const states = () => tabs.map((t) => t.linkedBrowser.docShellIsActive);
-  /** @type {Record<string, boolean[]>} */
-  const samples = {};
+  const samples: Record<string, boolean[]> = {};
 
   wrapper.unsplitTabs();
   samples.afterUnsplit = states();
@@ -985,8 +921,7 @@ add_task(
     const domOrder = () =>
       [...tabpanels().children].filter((p) => tabs.some((t) => panelOf(t) === p));
     // domOrder() holds the panels of `tabs` only.
-    const tabOfPanel = (/** @type {Element} */ p) =>
-      /** @type {SplitTab} */ (tabs.find((t) => panelOf(t) === p));
+    const tabOfPanel = (p: Element) => tabs.find((t) => panelOf(t) === p) as SplitTab;
     info(`DOM order: ${domOrder().map((p) => tabOfPanel(p).label)}`);
     Assert.notDeepEqual(
       names(domOrder()),
@@ -1000,7 +935,7 @@ add_task(
       const panel = panelOf(reading[i]);
       // A panel's parent is #tabbrowser-tabpanels.
       if (prev.nextElementSibling !== panel)
-        /** @type {Element} */ (prev.parentNode).moveBefore(panel, prev.nextElementSibling);
+        (prev.parentNode as Element).moveBefore(panel, prev.nextElementSibling);
     }
     Assert.deepEqual(
       names(domOrder()),

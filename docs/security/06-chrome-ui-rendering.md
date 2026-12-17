@@ -282,12 +282,12 @@ text that pages, add-ons and bookmarks choose.
   (a title sets its entry's width), so that press switches to a neighbour of the tab meant; the
   reader sees it become current before a second press closes it, and a closed tab reopens with
   `ctrl+shift+t`.
-  [`a_press_a_page_dispatches_changes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_second_press_on_another_tab_closes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_triple_press_closes_one_tab`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_fourth_press_waits_for_the_pointer_to_move`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_beforeunload_question_keeps_the_tab_when_refused`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`off_by_default_a_press_does_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
+  [`a_press_a_page_dispatches_changes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_second_press_on_another_tab_closes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_triple_press_closes_one_tab`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_fourth_press_waits_for_the_pointer_to_move`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_beforeunload_question_keeps_the_tab_when_refused`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`off_by_default_a_press_does_nothing`](../../tests/browser/browser_vimma_tabline_mouse.ts),
   [`a second press on another tab does nothing`](../../packages/vimma-core/test/tabline.test.ts)
 - C6. The tutorial, `about:vimma-tutor` ([tutor](../specs/tutor.md), decisions 9, 17 and 18),
   is a privileged page that **only observes**. It is registered as about:vimma-whatsnew is, and

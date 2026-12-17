@@ -24,12 +24,11 @@ const NOTICE_ID = "vimma-notice";
 const CMDLINE_ERROR = ".vimma-cmdline-error";
 const HELP_ID = "vimma-help";
 
-const view = () => /** @type {PaneView} */ (PaneViews.get(window));
-const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
+const view = () => PaneViews.get(window) as PaneView;
+const picker = () => document.getElementById(PICKER_ID) as HTMLDialogElement | null;
 const isOpen = () => !!picker()?.open;
-const rows = () =>
-  /** @type {HTMLElement[]} */ ([...(picker()?.querySelectorAll("[role=option]") ?? [])]);
-const cells = (/** @type {Element} */ row) =>
+const rows = () => [...(picker()?.querySelectorAll("[role=option]") ?? [])] as HTMLElement[];
+const cells = (row: Element) =>
   [".vimma-picker-index", ".vimma-picker-title", ".vimma-picker-host"].map(
     (c) => row.querySelector(c)?.textContent ?? "",
   );
@@ -44,18 +43,15 @@ function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
-/**
- * A tab as the test and PaneView both use it: a real tab, with its panel.
- * @typedef {MozTabbrowserTab & PaneTab} SplitTab
- */
+/** A tab as the test and PaneView both use it: a real tab, with its panel. */
+type SplitTab = MozTabbrowserTab & PaneTab;
 
-/** @type {Map<string, SplitTab>} */
-const byName = new Map();
-const tab = (/** @type {string} */ name) => /** @type {SplitTab} */ (byName.get(name));
+const byName: Map<string, SplitTab> = new Map();
+const tab = (name: string) => byName.get(name) as SplitTab;
 const shown = () => view().splits.shown;
 
-/** A loaded page titled `name`. @param {string} name */
-async function page(name) {
+/** A loaded page titled `name`. */
+async function page(name: string) {
   const t = BrowserTestUtils.addTab(gBrowser, `${PAGE}?${name}`);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser);
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
@@ -63,18 +59,17 @@ async function page(name) {
   });
   await waitUntil(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
   // Loaded, it has its panel.
-  byName.set(name, /** @type {SplitTab} */ (t));
+  byName.set(name, t as SplitTab);
   return t;
 }
 
-/** Selects `t` and waits for its split to settle. @param {MozTabbrowserTab} t */
-async function pick(t) {
+/** Selects `t` and waits for its split to settle. */
+async function pick(t: MozTabbrowserTab) {
   gBrowser.selectedTab = t;
   await nextFrame();
 }
 
-/** @type {MozTabbrowserTab[]} */
-const opened = [];
+const opened: MozTabbrowserTab[] = [];
 
 registerCleanupFunction(async () => {
   for (let i = 0; i < 3 && isOpen(); i++) EventUtils.synthesizeKey("KEY_Escape", {});
@@ -83,8 +78,8 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref("sidebar.verticalTabs.dragToPinPromo.dismissed");
 });
 
-/** `keys` typed on the page in normal mode. @param {string} keys */
-async function normal(keys) {
+/** `keys` typed on the page in normal mode. */
+async function normal(keys: string) {
   const browser = gBrowser.selectedBrowser;
   // A split just shown may still have its panels suspended; focusing an inactive browser never
   // settles on macOS (SpecialPowers' EnsureFocus waits on it until the test times out).
@@ -98,7 +93,7 @@ async function normal(keys) {
 }
 
 add_task(async function without_splits_the_picker_and_steps_say_so() {
-  await /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as LiveWorkspaces).ready;
   for (const n of ["a", "b", "c", "d", "e", "f"]) opened.push(await page(n));
   await pick(tab("f"));
   await runCommandLine("split_picker");
@@ -128,11 +123,7 @@ add_task(async function the_picker_lists_the_splits_and_a_digit_shows_one() {
     ],
     "one row per split: label, the panes' titles, the pane count",
   );
-  Assert.equal(
-    cells(/** @type {Element} */ (selectedRow()))[0],
-    "S2",
-    "the shown split is selected",
-  );
+  Assert.equal(cells(selectedRow() as Element)[0], "S2", "the shown split is selected");
   Assert.equal(
     rows()[0].style.getPropertyValue("--vimma-picker-swatch"),
     "var(--vimma-split-1)",
@@ -192,10 +183,10 @@ add_task(async function the_help_overlay_lists_the_split_keys() {
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("?", { shiftKey: true });
-  const help = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(HELP_ID));
+  const help = () => document.getElementById(HELP_ID) as HTMLDialogElement | null;
   await waitUntil(() => !!help()?.open, "ctrl+b ? opens the help overlay");
   for (const name of ["split_picker", "next_split", "previous_split"]) {
-    const row = /** @type {HTMLDialogElement} */ (help()).querySelector(`[data-action="${name}"]`);
+    const row = (help() as HTMLDialogElement).querySelector(`[data-action="${name}"]`);
     Assert.ok(row && BrowserTestUtils.isVisible(row), `the overlay lists ${name}`);
   }
   EventUtils.synthesizeKey("KEY_Escape", {});

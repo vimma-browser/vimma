@@ -36,69 +36,54 @@ const HEIGHT = 800;
 
 /**
  * The window's split view, which VimmaHost made when it started the window.
- * @param {BrowserWindow} [win]
  */
-const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
+const view = (win: BrowserWindow = window) => PaneViews.get(win) as PaneView;
 /**
  * The window's split tree, read while the test has a split. With none, every read of it below
  * (leaves, `.root`, `.layout`) throws, as before.
  */
-const panes = () => /** @type {Panes} */ (view().panes);
+const panes = () => view().panes as Panes;
 /**
  * The window's workspaces, which VimmaHost made when it started the window.
- * @param {BrowserWindow} [win]
  */
-const workspaces = (win = window) =>
-  /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win));
+const workspaces = (win: BrowserWindow = window) =>
+  WindowWorkspaces.get(win) as WindowWorkspacesImpl;
 /**
  * The window's workspaces once their model is built (the same object as workspaces(win)).
- * @param {BrowserWindow} [win]
  */
-const live = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-/** @param {Window} [win] */
-const panel = (win = window) =>
-  /** @type {HTMLElement | null} */ (win.document.getElementById(PANEL_ID));
+const live = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
+const panel = (win: Window = window) => win.document.getElementById(PANEL_ID) as HTMLElement | null;
 /**
  * The side panel, which a test reads while it is open.
- * @param {Window} [win]
  */
-const shownPanel = (win = window) => /** @type {HTMLElement} */ (panel(win));
-/** @param {Window} [win] */
-const isOpen = (win = window) =>
+const shownPanel = (win: Window = window) => panel(win) as HTMLElement;
+const isOpen = (win: Window = window) =>
   !!panel(win) && !shownPanel(win).hidden && BrowserTestUtils.isVisible(shownPanel(win));
 /**
  * The panel's rows (side-panel.mts makes each an <li>).
- * @param {Window} [win]
  */
-const rows = (win = window) => [
-  .../** @type {NodeListOf<HTMLElement> | never[]} */ (
-    panel(win)?.querySelectorAll("[role=option]") ?? []
-  ),
+const rows = (win: Window = window) => [
+  ...((panel(win)?.querySelectorAll("[role=option]") ?? []) as NodeListOf<HTMLElement> | never[]),
 ];
-/** @param {Element} row */
-const titleOf = (row) => row.querySelector(".vimma-panel-title")?.textContent ?? "";
-/** @param {string} name */
-const rowOf = (name) => rows().find((r) => titleOf(r) === name);
+const titleOf = (row: Element) => row.querySelector(".vimma-panel-title")?.textContent ?? "";
+const rowOf = (name: string) => rows().find((r) => titleOf(r) === name);
 /**
  * The listed row titled `name`; reading a missing one throws, as before.
- * @param {string} name
  */
-const listedRow = (name) => /** @type {HTMLElement} */ (rowOf(name));
-/** @param {string} name */
-const gutterOf = (name) => rowOf(name)?.querySelector(".vimma-panel-mark")?.textContent ?? "";
+const listedRow = (name: string) => rowOf(name) as HTMLElement;
+const gutterOf = (name: string) =>
+  rowOf(name)?.querySelector(".vimma-panel-mark")?.textContent ?? "";
 /**
  * The highlighted row. With none, indexOf gives -1 and titleOf throws, as before.
  */
 const selected = () =>
-  /** @type {HTMLElement} */ (shownPanel().querySelector("[role=option][aria-selected=true]"));
+  shownPanel().querySelector("[role=option][aria-selected=true]") as HTMLElement;
 /**
  * The panel header's count, which the open panel has.
- * @param {Window} [win]
  */
-const count = (win = window) =>
-  /** @type {Element} */ (shownPanel(win).querySelector(".vimma-panel-count"));
-/** @param {Window} [win] */
-const markedTitles = (win = window) =>
+const count = (win: Window = window) =>
+  shownPanel(win).querySelector(".vimma-panel-count") as Element;
+const markedTitles = (win: Window = window) =>
   rows(win)
     .filter((r) => r.getAttribute("aria-checked") === "true")
     .map(titleOf);
@@ -112,62 +97,51 @@ function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
-/** @type {Map<string, SplitTab>} */
-const byName = new Map();
+const byName: Map<string, SplitTab> = new Map();
 /**
  * The tab a test named: page() names each tab it opens.
- * @param {string} name
  */
-const tab = (name) => /** @type {SplitTab} */ (byName.get(name));
-/** @param {MozTabbrowserTab} t */
-const nameOf = (t) => [...byName].find(([, x]) => x === t)?.[0] ?? t.label;
+const tab = (name: string) => byName.get(name) as SplitTab;
+const nameOf = (t: MozTabbrowserTab) => [...byName].find(([, x]) => x === t)?.[0] ?? t.label;
 /**
  * The tab of a pane's panel. With none, nameOf reads `label` off undefined and throws, as before.
- * @param {string} panelId
  */
-const tabOf = (panelId) =>
-  /** @type {MozTabbrowserTab} */ (gBrowser.tabs.find((t) => t.linkedPanel === panelId));
+const tabOf = (panelId: string) =>
+  gBrowser.tabs.find((t) => t.linkedPanel === panelId) as MozTabbrowserTab;
 /**
  * The pane that shows `t`. With none, closePane throws on the missing pane, as before.
- * @param {Panes} p
- * @param {SplitTab} t
  */
-const paneOf = (p, t) => /** @type {string} */ (Panes.paneOfTab(p, t.linkedPanel));
+const paneOf = (p: Panes, t: SplitTab) => Panes.paneOfTab(p, t.linkedPanel) as string;
 
 /**
  * The shown tree with each leaf named by its tab: `x[a,y[b,c]]`; one pane: "".
- * @param {Panes | null} [panes]
  */
-function shape(panes = view().panes) {
-  /** @type {(n: Panes["root"]) => string} */
-  const walk = (n) =>
+function shape(panes: Panes | null = view().panes) {
+  const walk: (n: Panes["root"]) => string = (n) =>
     n.type === "leaf" ? nameOf(tabOf(n.tab)) : `${n.axis}[${n.children.map(walk).join(",")}]`;
   return panes ? walk(panes.root) : "";
 }
 
 /**
  * Every split's ratios, depth first.
- * @param {Panes["root"]} node
- * @returns {number[][]}
  */
-function ratios(node) {
+function ratios(node: Panes["root"]): number[][] {
   return node.type === "leaf" ? [] : [node.ratios.slice(), ...node.children.flatMap(ratios)];
 }
 
 function focusedName() {
   const p = panes();
   // The focused pane is a leaf of the tree; a missing one throws on `.tab`, as before.
-  const focused = /** @type {PaneLeaf} */ (Panes.leaves(p).find((l) => l.pane === p.focus));
+  const focused = Panes.leaves(p).find((l) => l.pane === p.focus) as PaneLeaf;
   return nameOf(tabOf(focused.tab));
 }
 
 /**
  * A page titled `name` with a tall body, a text field and a JS marker.
- * @param {string} name
  */
-async function page(name) {
+async function page(name: string) {
   // A loaded tab has its panel.
-  const t = /** @type {SplitTab} */ (BrowserTestUtils.addTab(gBrowser, `${PAGE}?${name}`));
+  const t = BrowserTestUtils.addTab(gBrowser, `${PAGE}?${name}`) as SplitTab;
   await BrowserTestUtils.browserLoaded(t.linkedBrowser);
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
     const doc = content.document;
@@ -188,9 +162,8 @@ async function page(name) {
 
 /**
  * What a reload or a recreated page would change.
- * @param {SplitTab[]} tabs
  */
-function identity(tabs) {
+function identity(tabs: SplitTab[]) {
   return tabs.map((t) => ({
     browser: t.linkedBrowser,
     outerWindowID: t.linkedBrowser.outerWindowID,
@@ -200,11 +173,12 @@ function identity(tabs) {
 
 /**
  * No page reloaded: same browser and document, marker, scroll and typed text.
- * @param {SplitTab[]} tabs
- * @param {ReturnType<typeof identity>} before
- * @param {string} what
  */
-async function assertNotReloaded(tabs, before, what) {
+async function assertNotReloaded(
+  tabs: SplitTab[],
+  before: ReturnType<typeof identity>,
+  what: string,
+) {
   const now = identity(tabs);
   for (const [i, t] of tabs.entries()) {
     const n = nameOf(t);
@@ -213,8 +187,7 @@ async function assertNotReloaded(tabs, before, what) {
     Assert.equal(now[i].innerWindowId, before[i].innerWindowId, `${what}: ${n}'s document`);
     const state = await SpecialPowers.spawn(t.linkedBrowser, [], () => ({
       marker: content.wrappedJSObject.vimmaMarker,
-      field: /** @type {HTMLInputElement | null} */ (content.document.getElementById("field"))
-        ?.value,
+      field: (content.document.getElementById("field") as HTMLInputElement | null)?.value,
       scrolled: content.scrollY,
     }));
     Assert.equal(state.marker, n, `${what}: ${n}'s page state survives`);
@@ -225,11 +198,8 @@ async function assertNotReloaded(tabs, before, what) {
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
- * @param {Window} [win]
- * @param {KeyEventOptions} [modifiers]
  */
-function prefix(key, win = window, modifiers = {}) {
+function prefix(key: string, win: Window = window, modifiers: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, modifiers, win);
 }
@@ -244,9 +214,8 @@ async function openPanel() {
 
 /**
  * j / k until the highlight is on the row titled `name`.
- * @param {string} name
  */
-async function goTo(name) {
+async function goTo(name: string) {
   const at = rows().findIndex((r) => titleOf(r) === name);
   Assert.greaterOrEqual(at, 0, `${name} is listed`);
   for (let i = 0; i < 20 && rows().indexOf(selected()) !== at; i++) {
@@ -257,9 +226,8 @@ async function goTo(name) {
 
 /**
  * `space` on each named row, which flips its mark.
- * @param {...string} names
  */
-async function toggle(...names) {
+async function toggle(...names: string[]) {
   for (const n of names) {
     await goTo(n);
     const was = markedTitles().includes(n);
@@ -276,10 +244,8 @@ async function enter() {
 
 /**
  * Shows the named tabs as the panes (no panel), focus on `focus`.
- * @param {string[]} names
- * @param {string} [focus]
  */
-async function split(names, focus = names[0]) {
+async function split(names: string[], focus: string = names[0]) {
   const result = view().showTabs(names.map(tab), tab(focus));
   Assert.ok(result.ok, `split ${names.join(", ")}`);
   await waitUntil(() => gBrowser.selectedTab === tab(focus), `${focus}'s pane is selected`);
@@ -288,15 +254,12 @@ async function split(names, focus = names[0]) {
 
 /** The tab strip's order of the workspace's tabs we made. */
 const tabOrder = () => {
-  /** @type {MozTabbrowserTab[]} */
-  const made = [...byName.values()];
+  const made: MozTabbrowserTab[] = [...byName.values()];
   return gBrowser.tabs.filter((t) => made.includes(t)).map(nameOf);
 };
 
-/** @type {SplitTab[]} */
-const opened = [];
-/** @type {[number, number]} */
-const startSize = [window.outerWidth, window.outerHeight];
+const opened: SplitTab[] = [];
+const startSize: [number, number] = [window.outerWidth, window.outerHeight];
 
 async function reset() {
   for (let i = 0; i < 3 && isOpen(); i++) EventUtils.synthesizeKey("KEY_Escape", {});
@@ -494,8 +457,7 @@ add_task(async function unmarking_every_pane_shows_the_highlighted_tab_alone() {
 
 // Revision (decisions 20-27): a split kept as a hidden view.
 const hiddenView = () => view().panes?.hidden === true;
-/** @param {string} id */
-const segText = (id) =>
+const segText = (id: string) =>
   document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
     ?.textContent ?? null;
 
@@ -516,7 +478,7 @@ add_task(async function the_users_flow_space_on_c_enter_on_c_shows_c_alone() {
   await waitUntil(() => segText("pane") === "split 2 hidden", "the status bar says so");
   for (const n of ["a", "b"]) {
     // A pane's tab has its panel; a missing one throws on `.classList`, as before.
-    const panel = /** @type {Element} */ (document.getElementById(tab(n).linkedPanel));
+    const panel = document.getElementById(tab(n).linkedPanel) as Element;
     Assert.ok(
       !panel.classList.contains("split-view-panel-active"),
       `${n}'s panel is suspended, not drawn over c`,
@@ -562,7 +524,7 @@ add_task(async function every_route_to_an_outside_tab_shows_it_alone() {
   // ctrl+b n / p step through the tab order: a view's tab shows the view, any other alone.
   const order = gBrowser.visibleTabs;
   // The tab after a is another of the test's loaded pages, with its panel.
-  const next = /** @type {SplitTab} */ (order[order.indexOf(gBrowser.selectedTab) + 1]);
+  const next = order[order.indexOf(gBrowser.selectedTab) + 1] as SplitTab;
   await focusContent(gBrowser.selectedBrowser);
   prefix("n");
   await waitUntil(() => gBrowser.selectedTab === next, "ctrl+b n moves on");
@@ -573,7 +535,7 @@ add_task(async function every_route_to_an_outside_tab_shows_it_alone() {
   await focusContent(gBrowser.selectedBrowser);
   prefix("g");
   await waitUntil(
-    () => /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"))?.open,
+    () => (document.getElementById("vimma-picker") as HTMLDialogElement | null)?.open,
     "the picker opens",
   );
   EventUtils.synthesizeKey("e"); // it opens typing (docs/specs/tab-search.md)
@@ -601,10 +563,9 @@ add_task(async function another_workspace_in_the_panel_shows_its_own_split() {
   await waitUntil(() => !!ww.model, "the new window has its workspaces");
   /** The active workspace's id, read once the model is built (above). */
   const active = () => live(win).model.active;
-  /** @param {string} q */
-  const add = async (q) => {
+  const add = async (q: string) => {
     // A loaded tab has its panel.
-    const t = /** @type {SplitTab} */ (BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${q}`));
+    const t = BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${q}`) as SplitTab;
     await BrowserTestUtils.browserLoaded(t.linkedBrowser);
     return t;
   };
@@ -639,11 +600,11 @@ add_task(async function another_workspace_in_the_panel_shows_its_own_split() {
 
 /**
  * Follows a new link from a's page with gF (switching) while a | b shows, a's pane focused.
- * @param {string} name  the new tab's name in byName
- * @param {"alone" | "pane"} newTab  config `[panes] new_tab`
- * @returns {Promise<SplitTab>} the new tab, selected
+ * @param name the new tab's name in byName
+ * @param newTab config `[panes] new_tab`
+ * @returns the new tab, selected
  */
-async function followWithSwitch(name, newTab) {
+async function followWithSwitch(name: string, newTab: "alone" | "pane"): Promise<SplitTab> {
   await reset();
   view().newTab = newTab;
   await split(["a", "b"], "a");
@@ -660,13 +621,13 @@ async function followWithSwitch(name, newTab) {
   EventUtils.synthesizeKey("F", { shiftKey: true });
   await waitUntil(() => VimmaHost._hints(window)?.hints.length, "gF labels the links");
   // The hints are up (above), and one is on the link; a missing one throws, as before.
-  const hints = /** @type {HostHints} */ (VimmaHost._hints(window)).hints;
-  const { label } = /** @type {HostHint} */ (hints.find((h) => h.target.href === target));
+  const hints = (VimmaHost._hints(window) as HostHints).hints;
+  const { label } = hints.find((h) => h.target.href === target) as HostHint;
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, target, true);
   for (const c of label.slice(0, -1)) EventUtils.synthesizeKey(c, {});
   EventUtils.synthesizeKey(label.slice(-1).toUpperCase(), { shiftKey: true });
   // A loaded tab has its panel.
-  const followed = /** @type {SplitTab} */ (await opened);
+  const followed = (await opened) as SplitTab;
   byName.set(name, followed);
   await waitUntil(() => gBrowser.selectedTab === followed, "the new tab is selected");
   return followed;
@@ -730,7 +691,7 @@ add_task(async function a_reopened_tab_keeps_its_place_during_a_split() {
   await waitUntil(() => !closing.parentNode, "a is closed");
   await split(["b", "c"], "b");
   const restored = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "SSTabRestored");
-  const reopened = /** @type {SplitTab} */ (SessionStore.undoCloseTab(window, 0));
+  const reopened = SessionStore.undoCloseTab(window, 0) as SplitTab;
   byName.set("a", reopened);
   opened[slot] = reopened;
   await restored;

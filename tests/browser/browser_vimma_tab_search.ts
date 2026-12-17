@@ -39,55 +39,40 @@ const LEAVE =
   "file_vimma_leave_page.html";
 const PICKER_ID = "vimma-picker";
 
-/** @type {string[]} */
-const created = [];
+const created: string[] = [];
 registerCleanupFunction(async () => {
   for (const win of BrowserWindowTracker.orderedWindows) {
-    /** @type {HTMLDialogElement | null} */ (win.document.getElementById(PICKER_ID))?.close?.();
+    (win.document.getElementById(PICKER_ID) as HTMLDialogElement | null)?.close?.();
     if (win !== window) await BrowserTestUtils.closeWindow(win);
   }
   await SimpleTest.promiseFocus(window);
   const main = WorkspaceStore.definitions.workspaces.find((w) => w.name === "main");
-  if (main) /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).switchTo({ id: main.id });
+  if (main) (WindowWorkspaces.get(window) as LiveWorkspaces).switchTo({ id: main.id });
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
-  while (gBrowser.tabs.length > 1)
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   forgetClosed();
 });
 
-/**
- * An option of the picker: ui/picker.mts gives each its item's id.
- * @typedef {HTMLElement & { dataset: DOMStringMap & { id: string } }} PickerRow
- */
+/** An option of the picker: ui/picker.mts gives each its item's id. */
+type PickerRow = HTMLElement & { dataset: DOMStringMap & { id: string } };
 
-/** @param {Window} [win] */
-const picker = (win = window) =>
-  /** @type {HTMLDialogElement | null} */ (win.document.getElementById(PICKER_ID));
+const picker = (win: Window = window) =>
+  win.document.getElementById(PICKER_ID) as HTMLDialogElement | null;
 /** The picker, which a test reads once it opened it (a missing one fails the read). */
-const shown = () => /** @type {HTMLDialogElement} */ (picker());
-/** @param {Window} [win] */
-const isOpen = (win = window) => !!picker(win)?.open;
-/** @param {Window} [win] */
-const options = (win = window) =>
-  /** @type {PickerRow[]} */ ([...(picker(win)?.querySelectorAll("[role=option]") ?? [])]);
-/** @param {Window} [win] */
-const headings = (win = window) =>
+const shown = () => picker() as HTMLDialogElement;
+const isOpen = (win: Window = window) => !!picker(win)?.open;
+const options = (win: Window = window) =>
+  [...(picker(win)?.querySelectorAll("[role=option]") ?? [])] as PickerRow[];
+const headings = (win: Window = window) =>
   [...(picker(win)?.querySelectorAll(".vimma-picker-heading") ?? [])].map((h) => h.textContent);
-/** @param {Window} [win] */
-const selected = (win = window) =>
-  /** @type {PickerRow | null} */ (
-    picker(win)?.querySelector("[role=option][aria-selected=true]") ?? null
-  );
-/** @param {string | null} id @param {Window} [win] */
-const rowFor = (id, win = window) => options(win).find((r) => r.dataset.id === id);
-const titleOf = (/** @type {Element} */ row) =>
-  /** @type {Element} */ (row.querySelector(".vimma-picker-title")).textContent;
-const metaOf = (/** @type {Element} */ row) =>
-  row.querySelector(".vimma-picker-meta")?.textContent ?? "";
-/** @param {BrowserWindow} [win] */
-const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-const def = (/** @type {string} */ name) =>
-  WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
+const selected = (win: Window = window) =>
+  (picker(win)?.querySelector("[role=option][aria-selected=true]") ?? null) as PickerRow | null;
+const rowFor = (id: string | null, win: Window = window) =>
+  options(win).find((r) => r.dataset.id === id);
+const titleOf = (row: Element) => (row.querySelector(".vimma-picker-title") as Element).textContent;
+const metaOf = (row: Element) => row.querySelector(".vimma-picker-meta")?.textContent ?? "";
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
+const def = (name: string) => WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 
 /** Every recently closed tab and window: each task starts from an empty "Recently closed". */
 function forgetClosed() {
@@ -97,23 +82,27 @@ function forgetClosed() {
   while (SessionStore.getClosedWindowCount()) SessionStore.forgetClosedWindow(0);
 }
 
-/** @param {string} key @param {KeyEventOptions} [mods] @param {Window} [win] */
-function prefix(key, mods = {}, win = window) {
+function prefix(key: string, mods: KeyEventOptions = {}, win: Window = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, mods, win);
 }
 
-/** Types `text` one key at a time. @param {string} text @param {Window} [win] */
-function type(text, win = window) {
+/** Types `text` one key at a time. */
+function type(text: string, win: Window = window) {
   for (const ch of text) EventUtils.synthesizeKey(ch, {}, win);
 }
 
 /**
  * A tab with `title` in `win`'s current workspace (or `userContextId`), loaded.
- * @param {string} title
- * @param {{ win?: BrowserWindow, userContextId?: number, url?: string }} [opts]
  */
-async function openTitled(title, { win = window, userContextId, url } = {}) {
+async function openTitled(
+  title: string,
+  {
+    win = window,
+    userContextId,
+    url,
+  }: { win?: BrowserWindow; userContextId?: number; url?: string } = {},
+) {
   const gB = win.gBrowser;
   const tab = gB.addTab(url ?? `${PAGE}?${encodeURIComponent(title)}`, {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -131,13 +120,10 @@ async function openTitled(title, { win = window, userContextId, url } = {}) {
 /**
  * Moves the selection to `row` with ctrl+n / ctrl+p (letters type). Rows are rendered anew on
  * every move, so they are compared by id.
- * @param {PickerRow} row
- * @param {Window} [win]
  */
-function selectRow(row, win = window) {
+function selectRow(row: PickerRow, win: Window = window) {
   const id = row.dataset.id;
-  const at = (/** @type {string | undefined} */ r) =>
-    options(win).findIndex((o) => o.dataset.id === r);
+  const at = (r: string | undefined) => options(win).findIndex((o) => o.dataset.id === r);
   for (let i = 0; i < 500 && selected(win)?.dataset.id !== id; i++) {
     const down = at(selected(win)?.dataset.id) < at(id);
     EventUtils.synthesizeKey(down ? "n" : "p", { ctrlKey: true }, win);
@@ -145,8 +131,7 @@ function selectRow(row, win = window) {
   Assert.equal(selected(win)?.dataset.id, id, "the row is selected");
 }
 
-/** @param {BrowserWindow} [win] */
-async function focusPage(win = window) {
+async function focusPage(win: BrowserWindow = window) {
   await SimpleTest.promiseFocus(win);
   await focusContent(win.gBrowser.selectedBrowser);
 }
@@ -161,15 +146,13 @@ add_task(async function setup() {
 add_task(async function the_current_workspace_comes_first_under_headings() {
   const here = await openTitled("Here tab");
   const other = await openTitled("Elsewhere tab", {
-    userContextId: /** @type {ContainedWorkspace} */ (def("tsother")).userContextId,
+    userContextId: (def("tsother") as ContainedWorkspace).userContextId,
   });
   await focusPage();
   prefix("g");
   await waitUntil(isOpen, "ctrl+b g opens tab search");
   Assert.equal(shown().getAttribute("aria-label"), "Tabs", "its heading is Tabs");
-  const current = /** @type {WorkspaceState} */ (
-    ww().model.workspaces.find((w) => w.id === ww().model.active)
-  );
+  const current = ww().model.workspaces.find((w) => w.id === ww().model.active) as WorkspaceState;
   Assert.ok(
     headings()[0].startsWith(`${current.name} · `),
     `the current workspace's heading comes first (${headings()[0]})`,
@@ -203,7 +186,7 @@ add_task(async function it_opens_typing_and_esc_closes_at_once() {
   await focusPage();
   prefix("g");
   await waitUntil(isOpen, "ctrl+b g opens tab search");
-  const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
+  const query = shown().querySelector(".vimma-picker-query") as Element;
   Assert.equal(query.textContent, "/", "typing at once: the prompt is shown");
   type("jira");
   Assert.equal(query.textContent, "/jira", "j and the rest are typed, not moves");
@@ -223,7 +206,7 @@ add_task(async function it_opens_typing_and_esc_closes_at_once() {
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(isOpen, ":tabsearch opens it");
   Assert.equal(query.textContent, "/jira", "with its text as the query");
-  Assert.equal(titleOf(/** @type {PickerRow} */ (selected())), "Jira 412", "the match is selected");
+  Assert.equal(titleOf(selected() as PickerRow), "Jira 412", "the match is selected");
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => !isOpen(), "Enter closes it");
   Assert.equal(gBrowser.selectedTab, jira, "and goes to the tab");
@@ -240,8 +223,8 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   prefix("g");
   await waitUntil(isOpen, "ctrl+b g opens tab search");
   type("kilo");
-  const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
-  const top = /** @type {PickerRow} */ (selected()).dataset.id;
+  const query = shown().querySelector(".vimma-picker-query") as Element;
+  const top = (selected() as PickerRow).dataset.id;
   Assert.equal(top, options()[0].dataset.id, "the best match is selected");
   EventUtils.synthesizeKey("j", { ctrlKey: true });
   Assert.equal(selected()?.dataset.id, options()[1].dataset.id, "ctrl+j moves down");
@@ -263,9 +246,9 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   forgetClosed();
 });
 
-/** The row of `tab`, selected; ctrl+x on it. @param {MozTabbrowserTab} tab @param {Window} [win] */
-function closeRow(tab, win = window) {
-  selectRow(/** @type {PickerRow} */ (rowFor(tab.linkedPanel, win)), win);
+/** The row of `tab`, selected; ctrl+x on it. */
+function closeRow(tab: MozTabbrowserTab, win: Window = window) {
+  selectRow(rowFor(tab.linkedPanel, win) as PickerRow, win);
   EventUtils.synthesizeKey("x", { ctrlKey: true }, win);
 }
 
@@ -277,7 +260,7 @@ add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open()
   const bravo = await openTitled("Xray bravo");
   const charlie = await openTitled("Xray charlie");
   const delta = await openTitled("Xray delta", {
-    userContextId: /** @type {ContainedWorkspace} */ (def("tsother")).userContextId,
+    userContextId: (def("tsother") as ContainedWorkspace).userContextId,
   });
   gBrowser.selectedTab = alpha;
   await focusPage();
@@ -285,8 +268,8 @@ add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open()
   prefix("g");
   await waitUntil(isOpen, "tab search is open");
   type("xray");
-  const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
-  const bravoRow = /** @type {PickerRow} */ (rowFor(bravo.linkedPanel));
+  const query = shown().querySelector(".vimma-picker-query") as Element;
+  const bravoRow = rowFor(bravo.linkedPanel) as PickerRow;
   selectRow(bravoRow);
   const ids = options().map((r) => r.dataset.id);
   const next = ids[ids.indexOf(bravoRow.dataset.id) + 1];
@@ -316,9 +299,7 @@ add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open()
   Assert.equal(query.textContent, "/xray", "with its query");
 
   // A recently closed row: nothing happens.
-  const closed = /** @type {PickerRow} */ (
-    options().find((r) => r.dataset.id.startsWith("closed:"))
-  );
+  const closed = options().find((r) => r.dataset.id.startsWith("closed:")) as PickerRow;
   selectRow(closed);
   const count = SessionStore.getClosedTabCount();
   const rows = options().length;
@@ -347,7 +328,7 @@ add_task(async function ctrl_x_on_a_page_that_asks_closes_the_list_for_the_quest
   prefix("g");
   await waitUntil(isOpen, "tab search is open");
   type("vimma leave");
-  selectRow(/** @type {PickerRow} */ (rowFor(leave.linkedPanel)));
+  selectRow(rowFor(leave.linkedPanel) as PickerRow);
   const shown = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
   // Firefox asks in a nested event loop: the key is pressed on its own turn.
   setTimeout(() => EventUtils.synthesizeKey("x", { ctrlKey: true }), 0);
@@ -434,7 +415,7 @@ add_task(async function another_windows_tab_is_listed_as_w2_and_enter_goes_there
     "under a heading that names window 2",
   );
   Assert.stringContains(
-    /** @type {string} */ (row.getAttribute("aria-label")),
+    row.getAttribute("aria-label") as string,
     "window 2",
     "its name says window 2",
   );
@@ -450,7 +431,7 @@ add_task(async function another_windows_tab_is_listed_as_w2_and_enter_goes_there
 
 add_task(async function a_closed_tab_reopens_with_enter_in_its_container_with_its_history() {
   forgetClosed();
-  const container = /** @type {ContainedWorkspace} */ (def("tsother")).userContextId;
+  const container = (def("tsother") as ContainedWorkspace).userContextId;
   const first = await openTitled("Closed first");
   const second = await openTitled("Closed second", { userContextId: container });
   // Two history entries, which a reopen keeps.
@@ -475,24 +456,20 @@ add_task(async function a_closed_tab_reopens_with_enter_in_its_container_with_it
     EventUtils.synthesizeKey("KEY_Tab");
   }
   Assert.equal(
-    titleOf(/** @type {PickerRow} */ (selected())),
+    titleOf(selected() as PickerRow),
     "Closed third",
     "Tab reaches it; the newest first",
   );
   Assert.equal(
-    /** @type {Element} */ (shown().querySelector(".vimma-picker-query")).textContent,
+    (shown().querySelector(".vimma-picker-query") as Element).textContent,
     "/",
     "still typing",
   );
   EventUtils.synthesizeKey("KEY_ArrowDown");
-  Assert.equal(
-    titleOf(/** @type {PickerRow} */ (selected())),
-    "Closed second",
-    "Down the next one",
-  );
-  Assert.stringContains(metaOf(/** @type {PickerRow} */ (selected())), "closed", "marked closed");
+  Assert.equal(titleOf(selected() as PickerRow), "Closed second", "Down the next one");
+  Assert.stringContains(metaOf(selected() as PickerRow), "closed", "marked closed");
   Assert.stringContains(
-    /** @type {string} */ (/** @type {PickerRow} */ (selected()).getAttribute("aria-label")),
+    (selected() as PickerRow).getAttribute("aria-label") as string,
     "recently closed",
     "and named so",
   );
@@ -502,14 +479,14 @@ add_task(async function a_closed_tab_reopens_with_enter_in_its_container_with_it
   const reopened = gBrowser.selectedTab;
   Assert.equal(reopened.userContextId, container, "in its workspace's container");
   await waitUntil(
-    () => ww().model.active === /** @type {WorkspaceDefinition} */ (def("tsother")).id,
+    () => ww().model.active === (def("tsother") as WorkspaceDefinition).id,
     "whose workspace is now current",
   );
   await waitUntil(
     () => reopened.linkedBrowser.browsingContext?.sessionHistory?.count === 2,
     "with its back/forward history",
   );
-  ww().switchTo({ id: /** @type {WorkspaceDefinition} */ (def("main")).id });
+  ww().switchTo({ id: (def("main") as WorkspaceDefinition).id });
   gBrowser.removeTab(reopened);
   forgetClosed();
 });
@@ -564,8 +541,7 @@ add_task(async function a_lazy_tab_is_listed_and_stays_unloaded() {
 add_task(async function unloaded_private_tabs_are_listed_apart_and_enter_selects_each() {
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   const titles = ["Private one", "Private two", "Private three"];
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+  const tabs: MozTabbrowserTab[] = [];
   for (const title of titles) tabs.push(await openTitled(title, { win: priv }));
   priv.gBrowser.selectedTab = tabs[0];
   // Firefox's "Unload Tab" (tab context menu): the browser goes lazy, its panel is gone.
@@ -600,11 +576,9 @@ add_task(async function two_private_windows_list_their_unloaded_tabs_apart() {
   const second = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   const firstTitles = ["First one", "First two", "First three"];
   const secondTitles = ["Second one", "Second two", "Second three"];
-  /** @type {MozTabbrowserTab[]} */
-  const firstTabs = [];
+  const firstTabs: MozTabbrowserTab[] = [];
   for (const title of firstTitles) firstTabs.push(await openTitled(title, { win: first }));
-  /** @type {MozTabbrowserTab[]} */
-  const secondTabs = [];
+  const secondTabs: MozTabbrowserTab[] = [];
   for (const title of secondTitles) secondTabs.push(await openTitled(title, { win: second }));
   first.gBrowser.selectedTab = firstTabs[2];
   second.gBrowser.selectedTab = secondTabs[0];
@@ -624,16 +598,16 @@ add_task(async function two_private_windows_list_their_unloaded_tabs_apart() {
   const ids = options(first).map((r) => r.dataset.id);
   Assert.equal(new Set(ids).size, ids.length, "no id repeats across the two windows");
   Assert.equal(
-    titleOf(/** @type {PickerRow} */ (selected(first))),
+    titleOf(selected(first) as PickerRow),
     "First three",
     "it opens on this window's tab",
   );
   Assert.notEqual(
     options(first)[0],
-    /** @type {PickerRow} */ (selected(first)),
+    selected(first) as PickerRow,
     "which is not merely the first row",
   );
-  selectRow(/** @type {PickerRow} */ (listed.find((r) => titleOf(r) === "Second three")), first);
+  selectRow(listed.find((r) => titleOf(r) === "Second three") as PickerRow, first);
   EventUtils.synthesizeKey("KEY_Enter", {}, first);
   await waitUntil(
     () => second.gBrowser.selectedTab === secondTabs[2],
@@ -655,15 +629,11 @@ add_task(async function tab_search_opens_on_the_selected_tab() {
   prefix("g");
   await waitUntil(isOpen, "open");
   Assert.equal(
-    titleOf(/** @type {PickerRow} */ (selected())),
+    titleOf(selected() as PickerRow),
     "Selected here",
     "the selected tab's row is selected",
   );
-  Assert.notEqual(
-    options()[0],
-    /** @type {PickerRow} */ (selected()),
-    "which is not merely the first row",
-  );
+  Assert.notEqual(options()[0], selected() as PickerRow, "which is not merely the first row");
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !isOpen(), "closed");
   gBrowser.removeTab(after);
@@ -680,19 +650,17 @@ add_task(async function audio_and_mute_are_marked_and_searchable() {
   prefix("g");
   await waitUntil(isOpen, "open");
   Assert.stringContains(
-    metaOf(/** @type {PickerRow} */ (rowFor(loud.linkedPanel))),
+    metaOf(rowFor(loud.linkedPanel) as PickerRow),
     "♪",
     "a playing tab shows ♪",
   );
   Assert.stringContains(
-    metaOf(/** @type {PickerRow} */ (rowFor(quiet.linkedPanel))),
+    metaOf(rowFor(quiet.linkedPanel) as PickerRow),
     "muted",
     "a muted tab says muted",
   );
   Assert.stringContains(
-    /** @type {string} */ (
-      /** @type {PickerRow} */ (rowFor(loud.linkedPanel)).getAttribute("aria-label")
-    ),
+    (rowFor(loud.linkedPanel) as PickerRow).getAttribute("aria-label") as string,
     "playing",
     "♪ is read as playing",
   );
@@ -706,7 +674,7 @@ add_task(async function audio_and_mute_are_marked_and_searchable() {
 });
 
 add_task(async function agent_tabs_are_marked_and_last_and_a_closed_one_reopens_there() {
-  const agent = /** @type {ContainedWorkspace | null} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace | null;
   Assert.ok(agent, "sanity: the agent workspace exists");
   const robot = await openTitled("Robot tab", { userContextId: agent.userContextId });
   const gone = await openTitled("Robot closed", { userContextId: agent.userContextId });
@@ -720,18 +688,18 @@ add_task(async function agent_tabs_are_marked_and_last_and_a_closed_one_reopens_
   await focusPage();
   prefix("g");
   await waitUntil(isOpen, "open");
-  const robotRow = /** @type {PickerRow} */ (rowFor(robot.linkedPanel));
+  const robotRow = rowFor(robot.linkedPanel) as PickerRow;
   Assert.stringContains(metaOf(robotRow), `◇ ${agent.name}`, "the agent's tab is marked ◇");
   const windowRows = options().filter((r) => !r.dataset.id.startsWith("closed"));
   Assert.equal(windowRows.at(-1), robotRow, "and comes after the user's workspaces");
-  const closedRow = /** @type {PickerRow} */ (options().find((r) => titleOf(r) === "Robot closed"));
+  const closedRow = options().find((r) => titleOf(r) === "Robot closed") as PickerRow;
   Assert.stringContains(metaOf(closedRow), "◇", "a closed agent tab is marked too");
   selectRow(closedRow);
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => gBrowser.selectedTab.label === "Robot closed", "Enter reopens it");
   Assert.equal(gBrowser.selectedTab.userContextId, agent.userContextId, "in the agent container");
   const back = gBrowser.selectedTab;
-  ww().switchTo({ id: /** @type {WorkspaceDefinition} */ (def("main")).id });
+  ww().switchTo({ id: (def("main") as WorkspaceDefinition).id });
   gBrowser.removeTab(back);
   gBrowser.removeTab(robot);
   forgetClosed();
@@ -753,7 +721,7 @@ add_task(async function search_closed_puts_closed_matches_last_ranks_them_or_lea
     "closed",
   );
   /** The rows tab search lists for "kettle", by title, with the setting given. */
-  const rowsFor = async (/** @type {"last" | "ranked" | "off"} */ value) => {
+  const rowsFor = async (value: "last" | "ranked" | "off") => {
     TabSearch.configure(value);
     await focusPage();
     prefix("g");

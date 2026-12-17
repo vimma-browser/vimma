@@ -32,27 +32,27 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const PAGE = "https://example.com/";
 const OTHER_WS = "sleepother";
 
-/** @typedef {MozTabbrowserTab} Tab */
+type Tab = MozTabbrowserTab;
 
-/** @param {Tab} t */
-const asleep = (t) => !t.linkedPanel || t.hasAttribute("pending");
+const asleep = (t: Tab) => !t.linkedPanel || t.hasAttribute("pending");
 
-/** @param {BrowserWindow} [win] */
-const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
 
-/** @type {Tab[]} */
-const opened = [];
+const opened: Tab[] = [];
 
 /**
  * A background tab on `PAGE?name`, loaded and titled `name`.
- * @param {string} name
- * @param {{ win?: BrowserWindow, userContextId?: number }} [options]
  */
-async function background(name, { win = window, userContextId } = {}) {
+async function background(
+  name: string,
+  { win = window, userContextId }: { win?: BrowserWindow; userContextId?: number } = {},
+) {
   const url = `${PAGE}?${name}`;
-  const t = /** @type {Tab} */ (
-    BrowserTestUtils.addTab(win.gBrowser, url, userContextId ? { userContextId } : {})
-  );
+  const t = BrowserTestUtils.addTab(
+    win.gBrowser,
+    url,
+    userContextId ? { userContextId } : {},
+  ) as Tab;
   opened.push(t);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
   await SpecialPowers.spawn(t.linkedBrowser, [name], (title) => {
@@ -67,18 +67,16 @@ async function background(name, { win = window, userContextId } = {}) {
 
 /**
  * `:line` run in `win`, then the notice it shows, which must be `says`.
- * @param {string} line @param {string} says @param {BrowserWindow} [win]
  */
-async function run(line, says, win = window) {
+async function run(line: string, says: string, win: BrowserWindow = window) {
   await runCommandLine(line, win);
   await waitForNotice(says, win);
 }
 
-/** @param {Tab} t */
-const windowOf = (t) => /** @type {BrowserWindow | null} */ (t.ownerDocument?.defaultView ?? null);
+const windowOf = (t: Tab) => (t.ownerDocument?.defaultView ?? null) as BrowserWindow | null;
 
-/** The number `{N}gt` gives `t` in this window. @param {Tab} t */
-const numberOf = (t) => gBrowser.visibleTabs.indexOf(t) + 1;
+/** The number `{N}gt` gives `t` in this window. */
+const numberOf = (t: Tab) => gBrowser.visibleTabs.indexOf(t) + 1;
 
 function closeOpened() {
   for (const t of opened.splice(0)) {
@@ -107,7 +105,7 @@ add_task(async function sleep_puts_the_workspaces_other_tabs_to_sleep_and_report
   const b2 = await background("b2");
   // Two pages that are not web pages, so that their reason is the most common one.
   for (const url of ["about:robots", "about:mozilla"]) {
-    const t = /** @type {Tab} */ (BrowserTestUtils.addTab(gBrowser, url));
+    const t = BrowserTestUtils.addTab(gBrowser, url) as Tab;
     opened.push(t);
     await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
   }
@@ -121,7 +119,7 @@ add_task(async function sleep_puts_the_workspaces_other_tabs_to_sleep_and_report
   );
   const def = WorkspaceStore.definitions.workspaces.find((w) => w.name === OTHER_WS);
   const elsewhere = await background("elsewhere", {
-    userContextId: /** @type {{ userContextId: number }} */ (def).userContextId,
+    userContextId: (def as { userContextId: number }).userContextId,
   });
   await waitUntil(() => elsewhere.hidden, "the other workspace's tab is hidden");
 
@@ -151,7 +149,7 @@ add_task(async function sleep_all_reaches_every_workspace_of_every_window() {
   );
   const def = WorkspaceStore.definitions.workspaces.find((w) => w.name === OTHER_WS);
   const elsewhere = await background("all-elsewhere", {
-    userContextId: /** @type {{ userContextId: number }} */ (def).userContextId,
+    userContextId: (def as { userContextId: number }).userContextId,
   });
   const second = await BrowserTestUtils.openNewBrowserWindow();
   await ww(second).ready;
@@ -169,7 +167,7 @@ add_task(async function sleep_all_reaches_every_workspace_of_every_window() {
   Assert.ok(asleep(elsewhere), "another workspace's tab sleeps");
   Assert.ok(asleep(there), "another window's background tab sleeps");
   Assert.ok(!asleep(shown), "this window's shown tab stays");
-  Assert.ok(!asleep(/** @type {Tab} */ (second.gBrowser.selectedTab)), "so does the other's");
+  Assert.ok(!asleep(second.gBrowser.selectedTab as Tab), "so does the other's");
   Assert.ok(!asleep(privTab), "a private window is left alone");
 
   await BrowserTestUtils.closeWindow(priv);
@@ -204,11 +202,11 @@ add_task(async function panel_sleep_sleeps_the_highlighted_or_the_marked_tabs() 
   const a = await background("z-a");
   const b = await background("z-b");
   const c = await background("z-c");
-  const panel = /** @type {HostState} */ (VimmaHost._state(window)).panel;
-  /** `t`'s row in the panel, by its title. @param {Tab} t */
-  const rowOf = (t) => panel.state?.rows.find((r) => r.display === t.label);
-  /** The highlight on `t`'s row, by `j` / `k` from where it is. @param {Tab} t */
-  const highlight = async (t) => {
+  const panel = (VimmaHost._state(window) as HostState).panel;
+  /** `t`'s row in the panel, by its title. */
+  const rowOf = (t: Tab) => panel.state?.rows.find((r) => r.display === t.label);
+  /** The highlight on `t`'s row, by `j` / `k` from where it is. */
+  const highlight = async (t: Tab) => {
     const want = panel.state?.rows.findIndex((r) => r.display === t.label) ?? -1;
     Assert.greater(want, -1, `the panel lists ${t.label}`);
     const at = () => panel.state?.selected ?? -1;
@@ -260,7 +258,7 @@ add_task(async function sleep_keeps_the_shown_splits_panes_awake() {
   await BrowserTestUtils.switchTab(gBrowser, left);
   const right = await background("pane-right");
   const other = await background("pane-other");
-  const panel = /** @type {HostState} */ (VimmaHost._state(window)).panel;
+  const panel = (VimmaHost._state(window) as HostState).panel;
   Assert.ok(panel.open(), "the side panel opens");
   await waitUntil(() => VimmaHost.status(window).mode === "panel", "panel mode");
   const rows = () => panel.state?.rows ?? [];

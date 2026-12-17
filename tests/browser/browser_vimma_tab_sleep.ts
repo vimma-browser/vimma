@@ -44,30 +44,25 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-tab-sleep-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 const saveDir = PathUtils.join(dir, "downloads");
 
-/** @typedef {MozTabbrowserTab} Tab */
+type Tab = MozTabbrowserTab;
 
-/** @param {BrowserWindow} [win] */
-function nextFrame(win = window) {
+function nextFrame(win: BrowserWindow = window) {
   return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
 }
 
-/** @param {BrowserWindow} [win] */
-const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
+const view = (win: BrowserWindow = window) => PaneViews.get(win) as PaneView;
 
 /** A check `hours` from now: every tab not seen since is past the default two hours. */
 const check = (hours = 3) => TabSleep._check(Date.now() + hours * HOUR);
 
-/** @param {Tab} t */
-const asleep = (t) => !t.linkedPanel;
+const asleep = (t: Tab) => !t.linkedPanel;
 
-/** @type {Tab[]} */
-const opened = [];
-/** @type {Window[]} */
-const windows = [];
+const opened: Tab[] = [];
+const windows: Window[] = [];
 
 function closeOpened() {
   for (const t of opened.splice(0)) {
-    const win = /** @type {BrowserWindow | null} */ (t.ownerDocument?.defaultView ?? null);
+    const win = (t.ownerDocument?.defaultView ?? null) as BrowserWindow | null;
     if (win && !win.closed && !t.closing && t.parentNode) win.gBrowser.removeTab(t);
   }
 }
@@ -88,11 +83,9 @@ registerCleanupFunction(async () => {
 
 /**
  * A background tab loaded with `url`.
- * @param {string} url
- * @param {BrowserWindow} [win]
  */
-async function background(url, win = window) {
-  const t = /** @type {Tab} */ (BrowserTestUtils.addTab(win.gBrowser, url));
+async function background(url: string, win: BrowserWindow = window) {
+  const t = BrowserTestUtils.addTab(win.gBrowser, url) as Tab;
   opened.push(t);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
   await waitUntil(() => !t.hasAttribute("busy"), "the tab is done loading");
@@ -105,7 +98,7 @@ async function longPage() {
   BrowserTestUtils.startLoadingURIString(t.linkedBrowser, LONG);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, LONG);
   await SpecialPowers.spawn(t.linkedBrowser, [], () => {
-    const field = /** @type {HTMLInputElement} */ (content.document.getElementById("text"));
+    const field = content.document.getElementById("text") as HTMLInputElement;
     field.value = "kept";
     field.dispatchEvent(new content.Event("input", { bubbles: true }));
     content.scrollTo(0, 1200);
@@ -113,29 +106,27 @@ async function longPage() {
   return t;
 }
 
-/** @param {Tab} t */
-async function readLong(t) {
+async function readLong(t: Tab) {
   try {
     return await SpecialPowers.spawn(t.linkedBrowser, [], () => ({
       y: content.scrollY,
-      text: /** @type {HTMLInputElement | null} */ (content.document.getElementById("text"))?.value,
+      text: (content.document.getElementById("text") as HTMLInputElement | null)?.value,
     }));
   } catch {
     return null;
   }
 }
 
-/** Writes config.toml and waits until it is in force. @param {string} text */
-async function config(text) {
+/** Writes config.toml and waits until it is in force. */
+async function config(text: string) {
   await IOUtils.writeUTF8(configFile, text);
   await ConfigHost.reload();
 }
 
-/** Counts the TabBrowserDiscarded events of `win` until `stop`. @param {BrowserWindow} [win] */
-function discards(win = window) {
-  /** @type {Tab[]} */
-  const seen = [];
-  const on = (/** @type {Event} */ e) => seen.push(/** @type {Tab} */ (e.target));
+/** Counts the TabBrowserDiscarded events of `win` until `stop`. */
+function discards(win: BrowserWindow = window) {
+  const seen: Tab[] = [];
+  const on = (e: Event) => seen.push(e.target as Tab);
   win.addEventListener("TabBrowserDiscarded", on);
   return { seen, stop: () => win.removeEventListener("TabBrowserDiscarded", on) };
 }
@@ -151,7 +142,7 @@ add_task(async function setup() {
     ],
   });
   await config("");
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
 });
 
 add_task(async function a_background_tab_unseen_past_sleep_after_is_discarded() {
@@ -164,7 +155,7 @@ add_task(async function a_background_tab_unseen_past_sleep_after_is_discarded() 
   Assert.ok(t.isConnected && !t.closing, "the tab stays in the strip");
   const state = JSON.parse(SessionStore.getTabState(t));
   Assert.deepEqual(
-    state.entries.map((/** @type {{ url: string }} */ e) => e.url),
+    state.entries.map((e: { url: string }) => e.url),
     [`${PAGE}?back`, LONG],
     "its back and forward history is kept",
   );
@@ -175,7 +166,7 @@ add_task(async function a_background_tab_unseen_past_sleep_after_is_discarded() 
 add_task(async function selecting_a_sleeping_tab_restores_its_page() {
   const t = opened.find((x) => asleep(x));
   Assert.ok(t, "the tab the last task put to sleep");
-  const tab = /** @type {Tab} */ (t);
+  const tab = t as Tab;
   await BrowserTestUtils.switchTab(gBrowser, tab);
   await waitUntil(
     () => !asleep(tab) && !tab.hasAttribute("pending"),
@@ -193,10 +184,7 @@ add_task(async function the_selected_tab_and_every_pane_of_the_shown_split_stay_
   const b = await background(`${PAGE}?b`);
   const c = await background(`${PAGE}?c`);
   await BrowserTestUtils.switchTab(gBrowser, a);
-  Assert.ok(
-    view().showTabs(/** @type {SplitTab[]} */ ([a, b, c]), /** @type {SplitTab} */ (a)).ok,
-    "a | b | c",
-  );
+  Assert.ok(view().showTabs([a, b, c] as SplitTab[], a as SplitTab).ok, "a | b | c");
   await waitUntil(() => view().panes && !view().hidden, "the split shows");
   view().zoom();
   await nextFrame();
@@ -216,10 +204,7 @@ add_task(async function a_pane_watched_without_focus_sleeps_only_after_its_split
   const b = await background(`${PAGE}?b`);
   const c = await background(`${PAGE}?c`);
   await BrowserTestUtils.switchTab(gBrowser, a);
-  Assert.ok(
-    view().showTabs(/** @type {SplitTab[]} */ ([a, b]), /** @type {SplitTab} */ (a)).ok,
-    "a | b, focus on a",
-  );
+  Assert.ok(view().showTabs([a, b] as SplitTab[], a as SplitTab).ok, "a | b, focus on a");
   await waitUntil(() => view().panes && !view().hidden, "the split shows");
   // b is watched without focus for three hours: its lastAccessed stays at the start.
   const watched = Date.now() + 3 * HOUR;
@@ -257,7 +242,7 @@ add_task(async function a_pane_watched_without_focus_sleeps_only_after_its_split
 add_task(async function pinned_sound_and_private_tabs_stay_loaded() {
   // Vimma unpins a tab pinned while workspaces are on (m3-workspaces decision 11); a pinned tab
   // still exists without them, and the rule holds for it.
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.unpinsPinnedTabs = false;
   const pinned = await background(`${PAGE}?pinned`);
   gBrowser.pinTab(pinned);
@@ -288,7 +273,7 @@ add_task(async function a_page_with_unsaved_input_stays_loaded_and_asks_nothing(
   await SpecialPowers.spawn(t.linkedBrowser, [], () => {
     // A beforeunload request counts only after the user used the page.
     content.document.notifyUserGestureActivation();
-    const draft = /** @type {HTMLTextAreaElement} */ (content.document.getElementById("draft"));
+    const draft = content.document.getElementById("draft") as HTMLTextAreaElement;
     draft.value = "unsaved";
   });
   let prompts = 0;
@@ -301,7 +286,7 @@ add_task(async function a_page_with_unsaved_input_stays_loaded_and_asks_nothing(
   Assert.ok(!slept.includes(t) && !asleep(t), "the page with unsaved input stays loaded");
   Assert.equal(prompts, 0, "and no prompt was shown");
   await SpecialPowers.spawn(t.linkedBrowser, [], () => {
-    /** @type {HTMLTextAreaElement} */ (content.document.getElementById("draft")).value = "";
+    (content.document.getElementById("draft") as HTMLTextAreaElement).value = "";
   });
   closeOpened();
 });
@@ -351,12 +336,10 @@ add_task(async function the_interval_set_by_vimma_tabs_sleepCheckMs_runs_a_check
 
 add_task(async function a_download_started_from_a_tab_continues_while_the_tab_sleeps() {
   const from = await background(`${PAGE}?download`);
-  /** @type {Promise<FirefoxDownload>} */
-  const added = new Promise((resolve) => {
+  const added: Promise<FirefoxDownload> = new Promise((resolve) => {
     Downloads.getList(Downloads.ALL).then((list) => {
       const v = {
-        /** @param {FirefoxDownload} d */
-        onDownloadAdded(d) {
+        onDownloadAdded(d: FirefoxDownload) {
           list.removeView(v);
           resolve(d);
         },

@@ -6,7 +6,7 @@
 // with several normal windows a value that would quit closes only the window, which reopens with
 // its workspaces from ctrl+shift+n; private tabs are asked about before a quit; the private
 // workspace's last tab closes the private workspace, never Vimma. Quits are cancelled by a
-// `quit-application-requested` observer, as in browser_vimma_close_last_tab.js.
+// `quit-application-requested` observer, as in browser_vimma_close_last_tab.ts.
 
 "use strict";
 
@@ -29,34 +29,28 @@ const PAGE = "https://example.com/";
 const PICKER_ID = "vimma-workspace-picker";
 const PROMPT_ID = "vimma-rename";
 
-/** @type {number} quits asked for, each cancelled */
-let quits = 0;
-const quitObserver = (/** @type {nsISupports} */ subject) => {
+/** quits asked for, each cancelled */
+let quits: number = 0;
+const quitObserver = (subject: nsISupports) => {
   quits++;
   subject.QueryInterface(Ci.nsISupportsPRBool).data = true;
 };
 Services.obs.addObserver(quitObserver, "quit-application-requested");
 
-const def = (/** @type {string} */ name) =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === name,
-    )
-  );
-const ww = (/** @type {BrowserWindow} */ win = window) =>
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const def = (name: string) =>
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === name,
+  ) as ContainedWorkspace;
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
 
-const byId = (/** @type {BrowserWindow} */ win, /** @type {string} */ id) =>
-  win.document.getElementById(id);
-const picker = (/** @type {BrowserWindow} */ win = window) =>
-  /** @type {HTMLDialogElement | null} */ (byId(win, PICKER_ID));
-const pickerOpen = (/** @type {BrowserWindow} */ win = window) => !!picker(win)?.open;
-const rowNames = (/** @type {BrowserWindow} */ win = window) =>
+const byId = (win: BrowserWindow, id: string) => win.document.getElementById(id);
+const picker = (win: BrowserWindow = window) => byId(win, PICKER_ID) as HTMLDialogElement | null;
+const pickerOpen = (win: BrowserWindow = window) => !!picker(win)?.open;
+const rowNames = (win: BrowserWindow = window) =>
   [...(picker(win)?.querySelectorAll("[role=option] .vimma-picker-title") ?? [])].map(
     (r) => r.textContent,
   );
-const promptOpen = (/** @type {BrowserWindow} */ win = window) =>
-  byId(win, PROMPT_ID)?.hidden === false;
+const promptOpen = (win: BrowserWindow = window) => byId(win, PROMPT_ID)?.hidden === false;
 
 function privateWindows() {
   return [...Services.wm.getEnumerator("navigator:browser")].filter(
@@ -75,22 +69,20 @@ registerCleanupFunction(async () => {
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
   ww().switchTo({ id: def("main").id });
   for (const w of WorkspaceStore.definitions.workspaces.filter(
-    (/** @type {WorkspaceDefinition} */ d) =>
-      d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
+    (d: WorkspaceDefinition) => d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
   )) {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 300));
 
 /**
  * Makes `query`'s page the only shown tab of `win`, focused for keys.
- * @param {BrowserWindow} win @param {string} query
  */
-async function onlyTab(win, query) {
+async function onlyTab(win: BrowserWindow, query: string) {
   await SimpleTest.promiseFocus(win);
   const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, `${PAGE}?${query}`);
   for (const t of [...win.gBrowser.visibleTabs]) if (t !== tab) win.gBrowser.removeTab(t);
@@ -100,9 +92,8 @@ async function onlyTab(win, query) {
 
 /**
  * head.js's focusContent, for a browser in any window.
- * @param {XULBrowserElement} browser
  */
-async function focusContent(browser) {
+async function focusContent(browser: XULBrowserElement) {
   await SimpleTest.promiseFocus(browser);
   await waitUntil(
     () => browser.ownerDocument.activeElement === browser,
@@ -116,9 +107,8 @@ async function focusContent(browser) {
 
 /**
  * The new tab Firefox opened in `win` in the closed one's place, loaded and focused for keys.
- * @param {BrowserWindow} win
  */
-async function focusNewTab(win) {
+async function focusNewTab(win: BrowserWindow) {
   const browser = win.gBrowser.selectedBrowser;
   await waitUntil(
     () =>
@@ -133,9 +123,8 @@ async function focusNewTab(win) {
 /**
  * One page in workspace `id` of `win`, which then shows main again: the workspace's start page
  * (an empty workspace opens one) is replaced by the page, so the workspace holds one tab.
- * @param {BrowserWindow} win @param {string} id @param {string} query
  */
-async function pageIn(win, id, query) {
+async function pageIn(win: BrowserWindow, id: string, query: string) {
   ww(win).switchTo({ id });
   await waitUntil(
     () =>
@@ -153,8 +142,7 @@ async function pageIn(win, id, query) {
   await waitUntil(() => ww(win).model.active === def("main").id, "main is shown again");
 }
 
-/** @param {MozTabbrowserTab} tab */
-const isClosed = (tab) => tab.closing || !tab.isConnected;
+const isClosed = (tab: MozTabbrowserTab) => tab.closing || !tab.isConnected;
 
 /** A second normal window with Vimma's workspaces ready. */
 async function secondWindow() {
@@ -170,8 +158,8 @@ async function openPrivate() {
   return win;
 }
 
-/** `x` in `win`, waiting for `tab` to close. @param {BrowserWindow} win @param {MozTabbrowserTab} tab */
-async function pressX(win, tab) {
+/** `x` in `win`, waiting for `tab` to close. */
+async function pressX(win: BrowserWindow, tab: MozTabbrowserTab) {
   EventUtils.synthesizeKey("x", {}, win);
   await waitUntil(() => isClosed(tab), "x closes the last tab");
 }
@@ -186,7 +174,7 @@ add_task(async function setup() {
 // in it and "quit" close only that window.
 add_task(async function a_window_that_is_not_the_last_closes_and_vimma_stays() {
   for (const value of ["picker", "quit"]) {
-    CloseLastTab.configure(/** @type {"picker" | "quit"} */ (value));
+    CloseLastTab.configure(value as "picker" | "quit");
     const win = await secondWindow();
     const tab = await onlyTab(win, `close-${value}`);
     const gone = BrowserTestUtils.domWindowClosed(win);
@@ -218,7 +206,7 @@ add_task(async function picker_in_another_window_offers_close_this_window() {
   await focusContent(gBrowser.selectedBrowser);
   const reopened = BrowserTestUtils.waitForNewWindow();
   EventUtils.synthesizeKey("N", { ctrlKey: true, shiftKey: true });
-  const back = /** @type {BrowserWindow} */ (await reopened);
+  const back = (await reopened) as BrowserWindow;
   await ww(back).ready;
   const otherTabs = () =>
     ww(back).model?.workspaces.find((w) => w.id === def("other").id)?.tabs.length ?? 0;
@@ -261,7 +249,7 @@ add_task(async function ask_in_another_window_asks_close_this_window() {
 
 add_task(async function new_tab_and_keep_leave_both_windows_open() {
   for (const value of ["new_tab", "keep"]) {
-    CloseLastTab.configure(/** @type {"new_tab" | "keep"} */ (value));
+    CloseLastTab.configure(value as "new_tab" | "keep");
     const win = await secondWindow();
     const tab = await onlyTab(win, `stay-${value}`);
     EventUtils.synthesizeKey("x", {}, win);
@@ -315,7 +303,7 @@ add_task(async function a_stopped_window_close_keeps_the_new_tab_and_popups_clos
   await SpecialPowers.spawn(opener.linkedBrowser, [`${PAGE}?popup`], (url) => {
     content.open(url, "", "popup,width=400,height=300");
   });
-  const popup = /** @type {BrowserWindow} */ (await popupOpened);
+  const popup = (await popupOpened) as BrowserWindow;
   Assert.equal(popup.toolbar.visible, false, "a pop-up without a toolbar");
   await focusContent(popup.gBrowser.selectedBrowser);
   const gone = BrowserTestUtils.domWindowClosed(popup);
@@ -375,9 +363,7 @@ add_task(async function the_private_workspaces_last_tab_closes_it_not_vimma() {
     incognitoOverride: "spanning",
     background() {
       // The extension's own global `browser`, which a test file's scope does not have.
-      const { browser } = /** @type {typeof globalThis & { browser: WebExtensionApi }} */ (
-        globalThis
-      );
+      const { browser } = globalThis as typeof globalThis & { browser: WebExtensionApi };
       browser.tabs.onActivated.addListener(() => {});
       browser.tabs.onRemoved.addListener(() => {});
     },
@@ -395,7 +381,7 @@ add_task(async function the_private_workspaces_last_tab_closes_it_not_vimma() {
   await BrowserTestUtils.closeWindow(priv);
 
   for (const value of ["picker", "ask", "quit"]) {
-    CloseLastTab.configure(/** @type {"picker" | "ask" | "quit"} */ (value));
+    CloseLastTab.configure(value as "picker" | "ask" | "quit");
     priv = await openPrivate();
     const gone = BrowserTestUtils.domWindowClosed(priv);
     let opened = 0;

@@ -41,55 +41,43 @@ const PAGE = "https://example.com/";
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-tabline-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 
-/** @param {Window} [win] */
-const line = (win = window) =>
-  /** @type {HTMLElement} */ (win.document.getElementById("vimma-tabline"));
-/** @param {Window} [win] */
-const drawn = (win = window) => !!line(win) && !line(win).hidden && line(win).clientHeight > 0;
-/** @param {Window} [win] */
-const entries = (win = window) => [
-  .../** @type {NodeListOf<HTMLElement>} */ (line(win).querySelectorAll(".vimma-tabline-tab")),
+const line = (win: Window = window) => win.document.getElementById("vimma-tabline") as HTMLElement;
+const drawn = (win: Window = window) =>
+  !!line(win) && !line(win).hidden && line(win).clientHeight > 0;
+const entries = (win: Window = window) => [
+  ...(line(win).querySelectorAll(".vimma-tabline-tab") as NodeListOf<HTMLElement>),
 ];
-/** @param {Window} [win] */
-const numbers = (win = window) => entries(win).map((e) => Number(e.dataset.number));
-/** @param {Window} [win] */
-const names = (win = window) =>
+const numbers = (win: Window = window) => entries(win).map((e) => Number(e.dataset.number));
+const names = (win: Window = window) =>
   entries(win).map((e) => e.querySelector(".vimma-tabline-name")?.textContent ?? "");
-/** @param {Window} [win] */
-const current = (win = window) => entries(win).find((e) => e.hasAttribute("current"));
-/** @param {"before" | "after"} side */
-const hidden = (side) =>
+const current = (win: Window = window) => entries(win).find((e) => e.hasAttribute("current"));
+const hidden = (side: "before" | "after") =>
   Number(
     line()
       .querySelector(`.vimma-tabline-more[data-side="${side}"]`)
       ?.textContent?.replace(/[‹›]/g, "") ?? 0,
   );
 const labels = () => [
-  .../** @type {NodeListOf<HTMLElement>} */ (line().querySelectorAll(".vimma-tabline-label")),
+  ...(line().querySelectorAll(".vimma-tabline-label") as NodeListOf<HTMLElement>),
 ];
-/** @param {BrowserWindow} [win] */
-const mode = (win = window) => VimmaHost.status(win).mode;
-/** @param {string} id */
-const segText = (id) =>
+const mode = (win: BrowserWindow = window) => VimmaHost.status(win).mode;
+const segText = (id: string) =>
   document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
     ?.textContent ?? null;
 const liveText = () =>
   document.getElementById("vimma-statusbar")?.querySelector(".vimma-sb-live")?.textContent ?? "";
 /**
  * The side panel's rows for this window: the line's source.
- * @param {BrowserWindow} [win]
  */
-const panelRows = (win = window) => VimmaHost._state(win)?.panel.snapshot()?.rows ?? [];
-/** @param {Element} el */
-const rect = (el) => el.getBoundingClientRect();
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const panelRows = (win: BrowserWindow = window) =>
+  VimmaHost._state(win)?.panel.snapshot()?.rows ?? [];
+const rect = (el: Element) => el.getBoundingClientRect();
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 
 /**
  * Opens `${PAGE}?<title>` selected, titled `title`.
- * @param {string} title
- * @param {BrowserWindow} [win]
  */
-async function openPage(title, win = window) {
+async function openPage(title: string, win: BrowserWindow = window) {
   const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, `${PAGE}?${title}`);
   await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
     content.document.title = t;
@@ -100,24 +88,21 @@ async function openPage(title, win = window) {
 
 /**
  * Leaves only the first tab of the window.
- * @param {BrowserWindow} [win]
  */
-function closeOthers(win = window) {
+function closeOthers(win: BrowserWindow = window) {
   while (win.gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (win.gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(win.gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
-/** @param {BrowserWindow} [win] */
-async function focusPage(win = window) {
+async function focusPage(win: BrowserWindow = window) {
   const browser = win.gBrowser.selectedBrowser;
   await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
   await waitUntil(() => mode(win) === "normal", "normal mode");
 }
 
-/** @param {string} keys */
-function type(keys) {
+function type(keys: string) {
   for (const k of keys) EventUtils.synthesizeKey(k);
 }
 
@@ -164,7 +149,7 @@ add_task(async function always_draws_the_workspace_tabs() {
     "in tab order, by title",
   );
   Assert.equal(current()?.dataset.number, String(panelRows().length), "the current tab marked");
-  const cur = /** @type {HTMLElement} */ (current());
+  const cur = current() as HTMLElement;
   Assert.notEqual(
     getComputedStyle(cur).backgroundColor,
     getComputedStyle(line()).backgroundColor,
@@ -172,8 +157,7 @@ add_task(async function always_draws_the_workspace_tabs() {
   );
   Assert.equal(
     getComputedStyle(line()).backgroundColor,
-    getComputedStyle(/** @type {Element} */ (document.getElementById("vimma-statusbar")))
-      .backgroundColor,
+    getComputedStyle(document.getElementById("vimma-statusbar") as Element).backgroundColor,
     "in the status bar's colours",
   );
   await SpecialPowers.popPrefEnv();
@@ -184,8 +168,8 @@ add_task(async function line_sits_above_the_address_bar() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "always"]] });
   await openPage("a");
   await waitUntil(drawn, "drawn");
-  const navBar = /** @type {Element} */ (document.getElementById("nav-bar"));
-  const browser = /** @type {Element} */ (document.getElementById("browser"));
+  const navBar = document.getElementById("nav-bar") as Element;
+  const browser = document.getElementById("browser") as Element;
   // The toolbar is hidden by default (toolbar-toggle decision 3): ctrl+b u shows it first.
   Services.prefs.setBoolPref(TOOLBAR_PREF, false);
   await waitUntil(() => navBar.checkVisibility({ visibilityProperty: true }), "ctrl+b u shows it");
@@ -267,8 +251,7 @@ add_task(async function config_reload_applies() {
     ],
   });
   let n = 0;
-  const write = (/** @type {string} */ text) =>
-    IOUtils.writeUTF8(configFile, `${text}\n${"#".repeat(++n)}\n`);
+  const write = (text: string) => IOUtils.writeUTF8(configFile, `${text}\n${"#".repeat(++n)}\n`);
   await openPage("a long title for the cut");
   await write(`[ui]\ntabline = "always"\ntabline_width = 6`);
   await waitUntil(() => ConfigHost.config?.ui.tabline === "always", "the poll reads the file");
@@ -397,11 +380,9 @@ add_task(async function gb_with_the_line_off() {
  * webProgress reports. A focus wait (SpecialPowers' EnsureFocus) on a tab whose document is
  * replaced under it fails with "Actor 'SpecialPowers' destroyed", as it did on the slower macOS
  * runner (issue #1350).
- * @param {number} n
  */
-async function fillTo(n) {
-  /** @type {{ browser: XULBrowserElement, url: string }[]} */
-  const added = [];
+async function fillTo(n: number) {
+  const added: { browser: XULBrowserElement; url: string }[] = [];
   for (let i = gBrowser.visibleTabs.length + 1; i <= n; i++) {
     const url = `about:blank?${i}`;
     const tab = BrowserTestUtils.addTab(gBrowser, url, { skipAnimation: true });
@@ -433,7 +414,7 @@ for (const n of [30, 120]) {
       [],
       "each new tab has its own page's document, not the initial about:blank",
     );
-    gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs[14]);
+    gBrowser.selectedTab = gBrowser.visibleTabs[14] as MozTabbrowserTab;
     await waitUntil(() => current()?.dataset.number === "15", `${n}: the current tab is in view`);
     Assert.equal(hidden("before") + entries().length + hidden("after"), n, "the counts add up");
     Assert.greater(hidden("before"), 0, "tabs hidden before it");
@@ -443,18 +424,18 @@ for (const n of [30, 120]) {
       numbers().map((_, i) => (numbers()[0] ?? 0) + i),
       "two-digit numbers drawn whole, in order",
     );
-    gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs[n - 1]);
+    gBrowser.selectedTab = gBrowser.visibleTabs[n - 1] as MozTabbrowserTab;
     await waitUntil(() => current()?.dataset.number === String(n), "the last tab in view");
     Assert.equal(hidden("after"), 0, "nothing after it");
     Assert.equal(hidden("before"), n - entries().length, "the rest before it");
     Assert.lessOrEqual(
-      rect(/** @type {HTMLElement} */ (current())).right,
+      rect(current() as HTMLElement).right,
       rect(line()).right + 0.5,
       "the last entry is not cut off",
     );
 
     // {N}gb past 9.
-    gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs[0]);
+    gBrowser.selectedTab = gBrowser.visibleTabs[0] as MozTabbrowserTab;
     await focusPage();
     type("12gb");
     await waitUntil(() => gBrowser.selectedTab === gBrowser.visibleTabs[11], "12gb goes to tab 12");
@@ -463,13 +444,13 @@ for (const n of [30, 120]) {
     await focusPage();
     type("gb");
     await waitUntil(() => labels().length > 0, "labels");
-    const session = /** @type {{ labels: readonly { tabId: string, label: string }[] }} */ (
-      VimmaHost._state(window)?.tabLabels
-    );
+    const session = VimmaHost._state(window)?.tabLabels as {
+      labels: readonly { tabId: string; label: string }[];
+    };
     Assert.equal(session.labels.length, n, "a label for each of the tabs");
     Assert.equal(new Set(session.labels.map((l) => l.label)).size, n, "all different");
     const target = session.labels[n - 2];
-    const { label, tabId } = /** @type {{ label: string, tabId: string }} */ (target);
+    const { label, tabId } = target as { label: string; tabId: string };
     Assert.greater(label.length, 1, "several letters, as link hints have them");
     Assert.ok(
       !entries().some((e) => e.dataset.number === String(n - 1)),
@@ -512,7 +493,7 @@ add_task(async function private_and_agent_workspaces_list_their_own() {
   const agent = WorkspaceStore.agent;
   Assert.ok(agent, "the agent workspace exists");
   const home = ww().model.active;
-  ww().switchTo({ id: /** @type {{ id: string }} */ (agent).id });
+  ww().switchTo({ id: (agent as { id: string }).id });
   await waitUntil(() => ww().model.active === agent?.id, "in the agent workspace");
   const agentTab = await openPage("agent page");
   await waitUntil(() => names().includes("agent page"), "its tab is listed");
@@ -538,7 +519,7 @@ add_task(async function a_title_is_text_never_markup() {
   const title = '<img src=x onerror="alert(1)"><b>x</b>';
   await openPage(title);
   await waitUntil(() => names().at(-1)?.startsWith("<img src=x"), "the title is listed");
-  const name = /** @type {Element} */ (entries().at(-1)?.querySelector(".vimma-tabline-name"));
+  const name = entries().at(-1)?.querySelector(".vimma-tabline-name") as Element;
   Assert.equal(name.textContent, `${title.slice(0, 13)}…`, "the raw text, cut");
   Assert.equal(name.childElementCount, 0, "no element made from it");
   Assert.equal(line().querySelectorAll("img, b").length, 0, "nor anywhere in the line");
@@ -551,11 +532,8 @@ add_task(async function split_marks_pane_tabs() {
   const a = await openPage("left");
   const b = await openPage("right");
   await openPage("alone");
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
-  Assert.ok(
-    view.showTabs(/** @type {PaneTab[]} */ ([a, b]), /** @type {PaneTab} */ (a)).ok,
-    "a and b shown together",
-  );
+  const view = PaneViews.get(window) as PaneView;
+  Assert.ok(view.showTabs([a, b] as PaneTab[], a as PaneTab).ok, "a and b shown together");
   await waitUntil(
     () =>
       entries().filter((e) => e.querySelector(".vimma-tabline-glyph")?.textContent === "▪")

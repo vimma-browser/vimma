@@ -124,7 +124,7 @@ Tests: `prefix_parens_show_one_workspace_and_restore_its_tab` and
 `a_split_hides_as_a_whole_and_comes_back_laid_out` in
 [browser_vimma_workspace_switching.ts](../../tests/browser/browser_vimma_workspace_switching.ts);
 `each_workspace_keeps_its_panes_and_focus_across_switches` in
-[browser_vimma_pane_workspaces.js](../../tests/browser/browser_vimma_pane_workspaces.js).
+[browser_vimma_pane_workspaces.ts](../../tests/browser/browser_vimma_pane_workspaces.ts).
 
 ## 2. The split view
 
@@ -145,9 +145,9 @@ every switch, ends in `PaneView.reconcile`:
 4. `onChange` tells `WindowWorkspaces`, which schedules a save.
 
 Firefox decides which browsers are live and which tab is selected; the tree decides the geometry.
-Tests: [browser_vimma_split_contract.js](../../tests/browser/browser_vimma_split_contract.js),
+Tests: [browser_vimma_split_contract.ts](../../tests/browser/browser_vimma_split_contract.ts),
 for example `a_two_by_two_grid_of_four_tabs_puts_every_active_panel_at_its_rect`;
-[browser_vimma_pane_keys.js](../../tests/browser/browser_vimma_pane_keys.js).
+[browser_vimma_pane_keys.ts](../../tests/browser/browser_vimma_pane_keys.ts).
 
 ## 3. Saving
 
@@ -206,7 +206,7 @@ Tests: `gate_2_workspaces_tabs_panes_labels_and_scroll_come_back`,
 `a_failed_reconcile_keeps_the_windows_tabs` in
 [browser_vimma_workspace_restore.ts](../../tests/browser/browser_vimma_workspace_restore.ts);
 `a_session_restore_brings_back_every_workspaces_layout_and_focus` in
-[browser_vimma_pane_workspaces.js](../../tests/browser/browser_vimma_pane_workspaces.js); the e2e
+[browser_vimma_pane_workspaces.ts](../../tests/browser/browser_vimma_pane_workspaces.ts); the e2e
 scenarios `m3-restart-restore` and `m3-crash-restore`, which restart a real build on the same
 profile.
 

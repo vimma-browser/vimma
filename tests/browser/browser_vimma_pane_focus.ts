@@ -23,16 +23,15 @@ const TITLES = ["Alpha", "Bravo", "Charlie"];
 
 /** The window's split view, which VimmaHost made when it started the window. */
 function view() {
-  return /** @type {PaneView} */ (PaneViews.get(window));
+  return PaneViews.get(window) as PaneView;
 }
 
 /** The split's panes, which a test reads while its panes are split. */
 function panes() {
-  return /** @type {Panes} */ (view().panes);
+  return view().panes as Panes;
 }
 
-/** @param {string} pane */
-function tabOfPane(pane) {
+function tabOfPane(pane: string) {
   const leaf = leaves(panes()).find((l) => l.pane === pane);
   return gBrowser.tabs.find((t) => t.linkedPanel === leaf?.tab);
 }
@@ -41,8 +40,7 @@ function focusedTab() {
   return tabOfPane(panes().focus);
 }
 
-/** @param {string} id */
-function segText(id) {
+function segText(id: string) {
   return (
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
@@ -61,9 +59,8 @@ async function settle() {
 
 /** TabSelect events from now on, by tab. */
 function countSelects() {
-  /** @type {(EventTarget | null)[]} */
-  const seen = [];
-  const listener = (/** @type {Event} */ e) => seen.push(e.target);
+  const seen: (EventTarget | null)[] = [];
+  const listener = (e: Event) => seen.push(e.target);
   gBrowser.tabContainer.addEventListener("TabSelect", listener);
   registerCleanupFunction(() => gBrowser.tabContainer.removeEventListener("TabSelect", listener));
   return {
@@ -72,11 +69,7 @@ function countSelects() {
   };
 }
 
-/**
- * @param {string} key
- * @param {KeyEventOptions} [mods]
- */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -84,15 +77,14 @@ function prefix(key, mods = {}) {
 /** Three example.com panes side by side, titled Alpha | Bravo | Charlie; Alpha focused. */
 async function threePanes() {
   await reset(); // a failed task leaves its panes behind
-  /** @type {SplitTab[]} */
-  const tabs = [];
+  const tabs: SplitTab[] = [];
   for (const [i, title] of TITLES.entries()) {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${i}`);
     await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
       content.document.title = t;
     });
     await waitUntil(() => tab.linkedBrowser.contentTitle === title, `title ${title}`);
-    tabs.push(/** @type {SplitTab} */ (tab));
+    tabs.push(tab as SplitTab);
   }
   const [a, b, c] = tabs;
   await BrowserTestUtils.switchTab(gBrowser, a);
@@ -111,11 +103,8 @@ async function threePanes() {
 
 /**
  * Core, Firefox, the URL bar and the status bar agree that `tab`'s pane (n of 3) has focus.
- * @param {MozTabbrowserTab} tab
- * @param {number} n
- * @param {string} what
  */
-async function assertFocused(tab, n, what) {
+async function assertFocused(tab: MozTabbrowserTab, n: number, what: string) {
   Assert.equal(focusedTab(), tab, `${what}: core's focus is on the pane`);
   Assert.equal(panes().mru[0], panes().focus, `${what}: it heads the MRU`);
   Assert.equal(gBrowser.selectedTab, tab, `${what}: its tab is selected`);
@@ -129,7 +118,7 @@ async function assertFocused(tab, n, what) {
 async function reset() {
   while (view().panes) view().close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   await settle();
 }
@@ -158,7 +147,7 @@ add_task(async function the_picker_selecting_pane_2s_tab_focuses_pane_2() {
   const selects = countSelects();
   prefix("g");
   await waitUntil(
-    () => /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"))?.open,
+    () => (document.getElementById("vimma-picker") as HTMLDialogElement | null)?.open,
     "the picker opens",
   );
   for (const ch of "bravo") EventUtils.synthesizeKey(ch); // typing at once (tab-search)

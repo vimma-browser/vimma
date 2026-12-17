@@ -144,7 +144,7 @@ what a test waits for:
   the `<browser>` again, and Vimma waited for a reply that never came. Vimma now runs the key
   from that second keypress (`browser_vimma_browser_keys.js`,
   `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting`; it was the tabstrip file's
-  first `ctrl+l`, right after `browser_vimma_tab_search.js` started new processes).
+  first `ctrl+l`, right after `browser_vimma_tab_search.ts` started new processes).
 - A Hyprland request timed out when the main thread was held past its 500 ms (a window opening)
   with the reply already queued behind the timer. The 500 ms now count in steps of at most
   50 ms, so time the main thread was held does not use them up (`HyprIpc.sys.mts`;
@@ -156,7 +156,7 @@ what a test waits for:
   `about:blank`, and its page then replaces that document with a new window global, after the
   tab shows in the side panel and while `webProgress` reports no load. SpecialPowers'
   `EnsureFocus`, sent to the first document, failed with "Actor 'SpecialPowers' destroyed".
-  `browser_vimma_tabline.js` now waits until each tab it opens has its page's document
+  `browser_vimma_tabline.ts` now waits until each tab it opens has its page's document
   ([#1350](https://github.com/vimma-browser/vimma/issues/1350)).
 - A wait for a reload ended on the document the reload was about to replace. pdf.js sends
   `textlayerrendered` once for each page it draws, page 2 a few milliseconds after page 1; a wait

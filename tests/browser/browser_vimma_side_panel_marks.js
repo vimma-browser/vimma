@@ -7,7 +7,7 @@
 // then closes; `Enter` with marks shows the marked tabs together as the workspace's panes, in the
 // workspace's layout, without reloading a page. Past `[panes] max` it is refused.
 // With a split the panel opens with its panes marked (docs/specs/side-panel-unsplit.md, tested in
-// browser_vimma_side_panel_unsplit.js); these tasks unmark them first to choose a whole new set.
+// browser_vimma_side_panel_unsplit.ts); these tasks unmark them first to choose a whole new set.
 
 "use strict";
 
