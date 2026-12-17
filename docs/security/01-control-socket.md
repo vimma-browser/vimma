@@ -104,7 +104,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   first `state` read starts listening to the bar's query controller, as that first focus would,
   so that `state.urlbar` can tell a query under way; reading starts no query and changes no text.
   [`state_leaves_a_stale_resize_mode_as_it_found_it`](../../tests/browser/browser_vimma_control_state_read.js),
-  [`resize_mode_ends_when_the_last_pane_closes_or_the_split_hides`](../../tests/browser/browser_vimma_pane_swap_resize.js),
+  [`resize_mode_ends_when_the_last_pane_closes_or_the_split_hides`](../../tests/browser/browser_vimma_pane_swap_resize.ts),
   [`control_state_is_read_only`](../../tests/browser/browser_vimma_security_invariants.js),
   [`test_state_splits`](../../tests/browser/browser_vimma_control.js),
   [`test_state_update`](../../tests/browser/browser_vimma_control.js),

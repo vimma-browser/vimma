@@ -35,22 +35,20 @@ registerCleanupFunction(defaultKeys);
 
 /**
  * Binds `user`'s keys for the rest of the task.
- * @param {Parameters<typeof compileKeymap>[0]} user
  */
-function bind(user) {
+function bind(user: Parameters<typeof compileKeymap>[0]) {
   VimmaHost.configure({ keymap: compileKeymap(user, { mac: MAC }) });
 }
 
 /**
  * Opens the fixture in a foreground tab with "foo bar" typed in its field, in insert mode.
- * @returns {Promise<MozTabbrowserTab>}
  */
-async function openTyping() {
+async function openTyping(): Promise<MozTabbrowserTab> {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   const browser = tab.linkedBrowser;
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () => {
-    const field = /** @type {HTMLInputElement} */ (content.document.getElementById("text"));
+    const field = content.document.getElementById("text") as HTMLInputElement;
     field.focus();
     field.value = "foo bar";
     field.setSelectionRange(7, 7);
@@ -59,12 +57,11 @@ async function openTyping() {
   return tab;
 }
 
-/** @param {XULBrowserElement} browser */
-const fieldValue = (browser) =>
+const fieldValue = (browser: XULBrowserElement) =>
   SpecialPowers.spawn(
     browser,
     [],
-    () => /** @type {HTMLInputElement} */ (content.document.getElementById("text")).value,
+    () => (content.document.getElementById("text") as HTMLInputElement).value,
   );
 
 add_task(async function insert_ctrl_w_bound_to_tab_close_closes_the_tab_not_the_word() {
@@ -85,7 +82,7 @@ add_task(async function a_ctrl_w_the_page_dispatches_closes_nothing() {
   const tab = await openTyping();
   const browser = tab.linkedBrowser;
   const sent = await SpecialPowers.spawn(browser, [], () => {
-    const page = /** @type {{ fakeCtrlW(): void, sent: string[] }} */ (content.wrappedJSObject);
+    const page = content.wrappedJSObject as { fakeCtrlW(): void; sent: string[] };
     page.fakeCtrlW();
     return [...page.sent];
   });
@@ -109,16 +106,15 @@ add_task(async function by_default_ctrl_w_in_a_field_still_deletes_the_word() {
 });
 
 const PANEL_ID = "vimma-panel";
-const panel = () => /** @type {HTMLElement | null} */ (document.getElementById(PANEL_ID));
+const panel = () => document.getElementById(PANEL_ID) as HTMLElement | null;
 const isOpen = () => !!panel() && !panel()?.hidden && BrowserTestUtils.isVisible(panel());
 const selectedRow = () => panel()?.querySelector("[role=option][aria-selected=true]");
 const selectedTitle = () => selectedRow()?.querySelector(".vimma-panel-title")?.textContent ?? "";
 
 /**
  * A foreground tab titled `title`.
- * @param {string} title
  */
-async function openTitled(title) {
+async function openTitled(title: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${title}`);
   await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
     content.document.title = t;
@@ -128,7 +124,7 @@ async function openTitled(title) {
 }
 
 add_task(async function panel_close_active_tab_closes_the_shown_tab_and_keeps_the_panel() {
-  await /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as LiveWorkspaces).ready;
   bind({ modal: { panel: { "<C-w>": "panel.close_active_tab" } } });
   const one = await openTitled("cat-one");
   const two = await openTitled("cat-two");
@@ -179,7 +175,7 @@ add_task(async function panel_close_active_tab_closes_the_shown_tab_and_keeps_th
 // Decision 2: a pinned tab is in no workspace, so the model's active tab stays on the last
 // unpinned one; the key must not close that one while the pinned tab is shown.
 add_task(async function panel_close_active_tab_on_a_shown_pinned_tab_closes_nothing() {
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   await ww.ready;
   bind({ modal: { panel: { "<C-w>": "panel.close_active_tab" } } });
   // m3-workspaces decision 11 unpins a tab pinned in a window with workspaces; a window that

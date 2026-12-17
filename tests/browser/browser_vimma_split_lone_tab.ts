@@ -35,78 +35,63 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 const PAGE = "https://example.com/";
 const NOTICE_ID = "vimma-notice";
 
-/** @param {BrowserWindow} [win] */
-const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
+const view = (win: BrowserWindow = window) => PaneViews.get(win) as PaneView;
 
-/** @param {Window} [win] */
-function notice(win = window) {
+function notice(win: Window = window) {
   const n = win.document.getElementById(NOTICE_ID);
   return n && n.matches(":popover-open") ? n.textContent : null;
 }
 
-/** @param {Window} [win] */
-function nextFrame(win = window) {
+function nextFrame(win: Window = window) {
   return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
 }
 
-/** @type {Map<string, SplitTab>} */
-const byName = new Map();
-/** @param {string} name */
-const tab = (name) => /** @type {SplitTab} */ (byName.get(name));
-/** @param {MozTabbrowserTab | undefined} t */
-const nameOf = (t) => [...byName].find(([, x]) => x === t)?.[0] ?? "new";
+const byName: Map<string, SplitTab> = new Map();
+const tab = (name: string) => byName.get(name) as SplitTab;
+const nameOf = (t: MozTabbrowserTab | undefined) =>
+  [...byName].find(([, x]) => x === t)?.[0] ?? "new";
 /**
  * The tab of a tree's id: its panel, or for a lazy tab of a split that is not shown, its uuid.
- * @param {string} id
- * @param {BrowserWindow} [win]
  */
-const tabOf = (id, win = window) =>
+const tabOf = (id: string, win: BrowserWindow = window) =>
   win.gBrowser.tabs.find(
     (t) => t.linkedPanel === id || SessionStore.getCustomTabValue(t, "vimma-tab") === id,
   );
 
 /**
  * A tree with each leaf named by its tab, a tab no test named as `new`: `x[a,new]`.
- * @param {Panes} panes
- * @param {BrowserWindow} [win]
  */
-function shape(panes, win = window) {
-  /** @type {(n: Panes["root"]) => string | undefined} */
-  const walk = (n) =>
+function shape(panes: Panes, win: BrowserWindow = window) {
+  const walk: (n: Panes["root"]) => string | undefined = (n) =>
     n.type === "leaf" ? nameOf(tabOf(n.tab, win)) : `${n.axis}[${n.children.map(walk).join(",")}]`;
   return walk(panes.root);
 }
 
 /**
  * Every split as `S<n>:<shape>`, and which one shows.
- * @param {BrowserWindow} [win]
  */
-function splitsOf(win = window) {
+function splitsOf(win: BrowserWindow = window) {
   const { splits, shown } = view(win).splits;
   return { all: splits.map((x) => `S${x.number}:${shape(x, win)}`).join(" "), shown };
 }
 
 /**
  * The tab of split `number`'s focused pane.
- * @param {number} number
- * @param {BrowserWindow} [win]
  */
-function focusedTabOf(number, win = window) {
+function focusedTabOf(number: number, win: BrowserWindow = window) {
   const x = view(win).splits.splits.find((y) => y.number === number);
   const id = x && leaves(x).find((l) => l.pane === x.focus)?.tab;
   return id ? tabOf(id, win) : undefined;
 }
 
-/** Tabs a split opened, closed at the end. @type {MozTabbrowserTab[]} */
-const opened = [];
+/** Tabs a split opened, closed at the end. */
+const opened: MozTabbrowserTab[] = [];
 
 /**
  * A loaded page titled `name` in `win`.
- * @param {string} name
- * @param {BrowserWindow} [win]
  */
-async function page(name, win = window) {
-  const t = /** @type {SplitTab} */ (BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${name}`));
+async function page(name: string, win: BrowserWindow = window) {
+  const t = BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${name}`) as SplitTab;
   await BrowserTestUtils.browserLoaded(t.linkedBrowser);
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
     content.document.title = n;
@@ -119,18 +104,16 @@ async function page(name, win = window) {
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
  */
-function prefix(key) {
+function prefix(key: string) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, {});
 }
 
 /**
  * Shows `t` alone, every split hidden, with keyboard focus in its page.
- * @param {SplitTab} t
  */
-async function showAlone(t) {
+async function showAlone(t: SplitTab) {
   gBrowser.selectedTab = t;
   await waitUntil(() => view().hidden, `${nameOf(t)} shows alone, the splits hidden`);
   await nextFrame();
@@ -139,17 +122,15 @@ async function showAlone(t) {
 
 /**
  * Runs `split` on the lone tab and waits for split `number` to show; returns the new tab.
- * @param {() => void} split
- * @param {number} number
  */
-async function newSplitBy(split, number) {
+async function newSplitBy(split: () => void, number: number) {
   const before = new Set(gBrowser.tabs);
   split();
   await waitUntil(() => view().splits.shown === number, `S${number} shows`);
   // A tab a split opened, loaded into a pane: it has its panel.
-  const fresh = /** @type {SplitTab | undefined} */ (gBrowser.tabs.find((t) => !before.has(t)));
+  const fresh = gBrowser.tabs.find((t) => !before.has(t)) as SplitTab | undefined;
   Assert.ok(fresh, "a new tab opened");
-  opened.push(/** @type {SplitTab} */ (fresh));
+  opened.push(fresh as SplitTab);
   Assert.equal(focusedTabOf(number), fresh, "the new pane has focus");
   await waitUntil(() => gBrowser.selectedTab === fresh, "and its tab is selected");
   Assert.equal(notice(), null, "nothing is refused");
@@ -165,7 +146,7 @@ registerCleanupFunction(async () => {
 });
 
 add_task(async function setup_pages_and_a_split() {
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
   for (const n of ["a", "b", "c", "d", "e", "f"]) await page(n);
   Assert.ok(view().showTabs([tab("a"), tab("b")], tab("a")).ok, "S1: a | b");
   await waitUntil(() => splitsOf().shown === 1, "S1 shows");
@@ -253,7 +234,7 @@ add_task(async function the_private_workspace_starts_a_new_split_the_same_way() 
   const fresh = priv.gBrowser.tabs.find((t) => !before.has(t));
   Assert.ok(fresh, "a new tab opened in the private window");
   Assert.ok(
-    PrivateBrowsingUtils.isBrowserPrivate(/** @type {MozTabbrowserTab} */ (fresh).linkedBrowser),
+    PrivateBrowsingUtils.isBrowserPrivate((fresh as MozTabbrowserTab).linkedBrowser),
     "and it is private",
   );
   Assert.equal(splitsOf(priv).all, "S1:x[pa,pb] S2:x[plone,new]", "private S1 kept, S2 new");
@@ -267,7 +248,7 @@ add_task(async function the_private_workspace_starts_a_new_split_the_same_way() 
 // made from the side panel's marks.
 add_task(async function a_split_started_from_a_key_survives_a_session_restore() {
   const win = await BrowserTestUtils.openNewBrowserWindow();
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).ready;
+  await (WindowWorkspaces.get(win) as WindowWorkspacesImpl).ready;
   const pages = [];
   for (const q of ["rx", "ry", "rlone"]) pages.push(await page(q, win));
   const [x, y, lone] = pages;
@@ -278,17 +259,17 @@ add_task(async function a_split_started_from_a_key_survives_a_session_restore() 
   await waitUntil(() => view(win).splits.shown === 2, "S2 shows");
   Assert.equal(splitsOf(win).all, "S1:x[rx,ry] S2:x[rlone,new]", "before the restore");
 
-  const uuid = (/** @type {MozTabbrowserTab} */ t) =>
-    SessionStore.getCustomTabValue(t, "vimma-tab");
+  const uuid = (t: MozTabbrowserTab) => SessionStore.getCustomTabValue(t, "vimma-tab");
   const ids = new Map(pages.map((t) => [uuid(t), nameOf(t)]));
   await TabStateFlusher.flushWindow(win);
   await TestUtils.waitForTick();
   /**
    * SessionStore's state, as much of it as this test reads (SessionStore.sys.mjs's winData,
    * TabState.sys.mjs's tab and SessionHistory.sys.mjs's entries).
-   * @type {{ windows: { tabs: { entries: { url: string }[] }[] }[] }}
    */
-  const state = JSON.parse(SessionStore.getBrowserState());
+  const state: { windows: { tabs: { entries: { url: string }[] }[] }[] } = JSON.parse(
+    SessionStore.getBrowserState(),
+  );
   const winState = state.windows.find((w) =>
     w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?rlone`)),
   );
@@ -297,15 +278,14 @@ add_task(async function a_split_started_from_a_key_survives_a_session_restore() 
   await BrowserTestUtils.closeWindow(win);
 
   const w2 = await BrowserTestUtils.openNewBrowserWindow();
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(w2)).ready;
+  await (WindowWorkspaces.get(w2) as WindowWorkspacesImpl).ready;
   const restored = BrowserTestUtils.waitForEvent(w2, "SSWindowRestored");
   SessionStore.setWindowState(w2, JSON.stringify({ windows: [winState] }), true);
   await restored;
   await TestUtils.waitForTick();
   for (const t of w2.gBrowser.tabs) {
     // The pages this test named, with their panels once their splits show.
-    if (ids.has(uuid(t)))
-      byName.set(/** @type {string} */ (ids.get(uuid(t))), /** @type {SplitTab} */ (t));
+    if (ids.has(uuid(t))) byName.set(ids.get(uuid(t)) as string, t as SplitTab);
   }
   await waitUntil(() => view(w2).splits.splits.length === 2, "both splits are restored");
   Assert.equal(splitsOf(w2).all, "S1:x[rx,ry] S2:x[rlone,new]", "with their numbers and tabs");

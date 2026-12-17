@@ -165,7 +165,7 @@ npm test                 # Vitest: vimma-core and tools (fast, no browser)
 npm run typecheck        # tsc --checkJs: browser code, tools/, core tests, then the mochitests
 npm run lint             # eslint, prettier, wording, spec, architecture and changelog checks
 npm run mochitest -- tests/browser/                       # browser tests on your full build
-npm run mochitest -- tests/browser/browser_vimma_tabstrip.js
+npm run mochitest -- tests/browser/browser_vimma_tabstrip.ts
 npm run sites -- --offline --artifact                     # recorded pages, no network: the PR gate
 ```
 

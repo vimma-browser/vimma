@@ -31,67 +31,57 @@ const PAGE = "https://example.com/";
 // macOS, where Option types a character (docs/specs/macos-build.md decision 29).
 const TAB_DIGIT = Services.appinfo.OS === "Darwin" ? { metaKey: true } : { altKey: true };
 
-/** @type {string[]} */
-const created = [];
-/** @type {Window[]} */
-const windows = [];
+const created: string[] = [];
+const windows: Window[] = [];
 
 /**
  * The window's split view, which VimmaHost made when it started the window.
- * @param {BrowserWindow} [win]
  */
-const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
+const view = (win: BrowserWindow = window) => PaneViews.get(win) as PaneView;
 
 /**
  * A loaded background tab; a loaded tab has its panel.
- * @param {string} name
- * @param {BrowserWindow} [win]
  */
-async function page(name, win = window) {
+async function page(name: string, win: BrowserWindow = window) {
   const tab = BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${name}`);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
-  return /** @type {SplitTab} */ (tab);
+  return tab as SplitTab;
 }
 
 /**
  * Names for messages: each tab's URL query, "start" for a page without one.
- * @param {(MozTabbrowserTab | undefined)[]} tabs
  */
-function names(tabs) {
+function names(tabs: (MozTabbrowserTab | undefined)[]) {
   return tabs.map((t) => t?.linkedBrowser.currentURI.spec.split("?")[1] ?? "start");
 }
 
 /**
  * The shown split's tabs in reading order (the order of `pane n/m`).
- * @param {BrowserWindow} [win]
  */
-function reading(win = window) {
+function reading(win: BrowserWindow = window) {
   const panes = view(win).panes;
   if (!panes) return [];
   // Each pane shows a tab of the window.
   return leaves(panes).map(
-    (l) => /** @type {MozTabbrowserTab} */ (win.gBrowser.tabs.find((t) => t.linkedPanel === l.tab)),
+    (l) => win.gBrowser.tabs.find((t) => t.linkedPanel === l.tab) as MozTabbrowserTab,
   );
 }
 
 /**
  * The tabs of `tab`'s wrapper in tab-strip order.
- * @param {MozTabbrowserTab} tab
  */
-function block(tab) {
+function block(tab: MozTabbrowserTab) {
   return tab.splitview ? [...tab.splitview.tabs] : [];
 }
 
 /**
  * The block of the shown split is in reading order.
- * @param {string} what
- * @param {BrowserWindow} [win]
  */
-function assertOrdered(what, win = window) {
+function assertOrdered(what: string, win: BrowserWindow = window) {
   const order = reading(win);
   Assert.greaterOrEqual(order.length, 2, `${what}: a split shows`);
   Assert.deepEqual(names(block(order[0])), names(order), `${what}: the block is in reading order`);
-  const at = (/** @type {MozTabbrowserTab} */ t) => win.gBrowser.tabs.indexOf(t);
+  const at = (t: MozTabbrowserTab) => win.gBrowser.tabs.indexOf(t);
   Assert.ok(
     order.every((t, i) => i === 0 || at(t) === at(order[i - 1]) + 1),
     `${what}: and in the strip`,
@@ -100,12 +90,10 @@ function assertOrdered(what, win = window) {
 
 /**
  * Records the tabs that fire TabMove from now on.
- * @param {BrowserWindow} [win]
  */
-function recordMoves(win = window) {
-  /** @type {MozTabbrowserTab[]} */
-  const moved = [];
-  const onMove = (/** @type {Event} */ e) => moved.push(/** @type {MozTabbrowserTab} */ (e.target));
+function recordMoves(win: BrowserWindow = window) {
+  const moved: MozTabbrowserTab[] = [];
+  const onMove = (e: Event) => moved.push(e.target as MozTabbrowserTab);
   win.gBrowser.tabContainer.addEventListener("TabMove", onMove);
   return {
     moved,
@@ -114,7 +102,7 @@ function recordMoves(win = window) {
 }
 
 /** Focuses the selected tab's page in normal mode, then types `keys` (key, modifiers). */
-async function pressOnPage(/** @type {[string, KeyEventOptions?][]} */ ...keys) {
+async function pressOnPage(...keys: [string, KeyEventOptions?][]) {
   const tab = gBrowser.selectedTab;
   await focusContent(tab.linkedBrowser);
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
@@ -123,9 +111,8 @@ async function pressOnPage(/** @type {[string, KeyEventOptions?][]} */ ...keys) 
 
 /**
  * Presses `keys` on the selected tab's page and returns the tab selected afterwards.
- * @param {[string, KeyEventOptions?][]} keys
  */
-async function walk(...keys) {
+async function walk(...keys: [string, KeyEventOptions?][]) {
   const from = gBrowser.selectedTab;
   await pressOnPage(...keys);
   await waitUntil(() => gBrowser.selectedTab !== from, "another tab is selected");
@@ -134,10 +121,10 @@ async function walk(...keys) {
 
 async function reset() {
   for (let i = 0; i < 10 && view().panes; i++) view().close();
-  view().showAlone(/** @type {SplitTab} */ (gBrowser.tabs[0]));
+  view().showAlone(gBrowser.tabs[0] as SplitTab);
   for (const t of [...gBrowser.tabs]) if (t.pinned) gBrowser.unpinTab(t);
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   await TestUtils.waitForTick();
 }
@@ -152,9 +139,8 @@ registerCleanupFunction(async () => {
 
 /**
  * a | b, then split right on a with c: the screen shows a | c | b.
- * @param {BrowserWindow} [win]
  */
-async function aCb(win = window) {
+async function aCb(win: BrowserWindow = window) {
   const a = await page("a", win);
   const b = await page("b", win);
   const c = await page("c", win);
@@ -180,7 +166,7 @@ add_task(async function a_split_puts_the_new_tab_after_its_pane() {
   Assert.equal(await walk(["g"], ["t"]), b, "gt from c goes to b, the right pane");
   Assert.equal(await walk(["g"], ["T", { shiftKey: true }]), c, "gT goes back to c");
   Assert.equal(await walk(["VK_TAB", { ctrlKey: true }]), b, "ctrl+tab from c goes to b");
-  const number = (/** @type {MozTabbrowserTab} */ t) => String(gBrowser.visibleTabs.indexOf(t) + 1);
+  const number = (t: MozTabbrowserTab) => String(gBrowser.visibleTabs.indexOf(t) + 1);
   Assert.equal(await walk([number(c), TAB_DIGIT]), c, "alt+N of the middle pane is c's");
   Assert.equal(Number(number(c)), Number(number(a)) + 1, "a pane's number follows the screen");
   await reset();
@@ -240,7 +226,7 @@ add_task(async function a_layout_preset_reorders_the_block() {
   const moves = recordMoves();
   const name = view().panes?.layout;
   // The tree's layout is the name of the preset last applied.
-  const preset = /** @type {Parameters<PaneView["arrange"]>[0]} */ (name);
+  const preset = name as Parameters<PaneView["arrange"]>[0];
   Assert.ok(name && view().arrange(preset).ok, "the same preset again");
   moves.stop();
   Assert.deepEqual(names(moves.moved), [], "a preset that keeps the order moves no tab");
@@ -300,13 +286,13 @@ add_task(async function a_tab_that_leaves_sits_right_after_the_block() {
   // block); c, from the middle, guards the case it already gets right.
   for (const leaving of ["a", "c"]) {
     const tabs = await aCb();
-    const out = tabs[/** @type {"a" | "c"} */ (leaving)];
+    const out = tabs[leaving as "a" | "c"];
     const after = await page("after");
     if (gBrowser.selectedTab !== out) await BrowserTestUtils.switchTab(gBrowser, out);
     view().close();
     Assert.equal(reading().length, 2, `${leaving}'s pane closed`);
     assertOrdered(`after ${leaving} left`);
-    const last = /** @type {MozTabbrowserTab} */ (reading().at(-1));
+    const last = reading().at(-1) as MozTabbrowserTab;
     Assert.equal(
       gBrowser.tabs.indexOf(out),
       gBrowser.tabs.indexOf(last) + 1,
@@ -363,8 +349,7 @@ add_task(async function each_split_keeps_its_own_order() {
   await reset();
 });
 
-/** @param {string} name */
-function workspace(name) {
+function workspace(name: string) {
   const w = WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
   created.push(w.id);
   return w;
@@ -375,8 +360,8 @@ add_task(async function a_parked_split_is_ordered_when_its_workspace_shows() {
   const B = workspace("po-b");
   const win = await BrowserTestUtils.openNewBrowserWindow();
   windows.push(win);
-  const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).ready;
+  const ww = () => WindowWorkspaces.get(win) as LiveWorkspaces;
+  await (WindowWorkspaces.get(win) as WindowWorkspacesImpl).ready;
   await waitUntil(() => !!ww().model, "the new window has its workspaces");
   ww().switchTo({ id: A.id });
   await waitUntil(() => win.gBrowser.selectedTab.userContextId === A.userContextId, "A shows");

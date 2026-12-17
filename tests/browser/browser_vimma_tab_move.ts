@@ -26,15 +26,14 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const PAGE = "https://example.com/";
 const mac = { mac: Services.appinfo.OS === "Darwin" };
 
-/** @type {string[]} */
-const created = [];
+const created: string[] = [];
 
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 
 registerCleanupFunction(async () => {
   VimmaHost.configure({ keymap: compileKeymap({}, mac) });
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
@@ -42,9 +41,8 @@ registerCleanupFunction(async () => {
 
 /**
  * Names for messages: each tab's URL query, "start" for a page without one.
- * @param {MozTabbrowserTab[]} tabs
  */
-function names(tabs) {
+function names(tabs: MozTabbrowserTab[]) {
   return tabs.map((t) => t.linkedBrowser.currentURI.spec.split("?")[1] ?? "start");
 }
 
@@ -53,14 +51,12 @@ const shown = () => names(gBrowser.visibleTabs);
 
 /**
  * Closes every tab but the first, then opens loaded tabs `t1`..`t{n}` after it.
- * @param {number} n
  */
-async function fresh(n) {
+async function fresh(n: number) {
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+  const tabs: MozTabbrowserTab[] = [];
   for (let i = 1; i <= n; i++) {
     const tab = BrowserTestUtils.addTab(gBrowser, `${PAGE}?t${i}`);
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
@@ -71,9 +67,8 @@ async function fresh(n) {
 
 /**
  * Selects `tab` and focuses its page, so bare keys are normal mode's.
- * @param {MozTabbrowserTab} tab
  */
-async function selectPage(tab) {
+async function selectPage(tab: MozTabbrowserTab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
   await focusContent(tab.linkedBrowser);
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
@@ -81,10 +76,8 @@ async function selectPage(tab) {
 
 /**
  * `:line` Enter on the selected page; waits for the notice `said`.
- * @param {string} line
- * @param {string} said
  */
-async function run(line, said) {
+async function run(line: string, said: string) {
   // runCommandLine hides a notice still showing, so this command's must show anew.
   await runCommandLine(line);
   await waitForNotice(said);

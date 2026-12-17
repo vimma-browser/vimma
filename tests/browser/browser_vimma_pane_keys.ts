@@ -29,12 +29,12 @@ const NOTICE_ID = "vimma-notice";
 
 /** The window's split view, which VimmaHost made when it started the window. */
 function view() {
-  return /** @type {PaneView} */ (PaneViews.get(window));
+  return PaneViews.get(window) as PaneView;
 }
 
 /** The split's panes, which a test reads while its panes are split. */
 function panes() {
-  return /** @type {Panes} */ (view().panes);
+  return view().panes as Panes;
 }
 
 /** Leaves of the window's pane tree (1 without a split). */
@@ -49,7 +49,7 @@ function paneTabs() {
   if (!p) return [gBrowser.selectedTab];
   // Each pane shows a tab of the window.
   return leaves(p).map(
-    (l) => /** @type {MozTabbrowserTab} */ (gBrowser.tabs.find((t) => t.linkedPanel === l.tab)),
+    (l) => gBrowser.tabs.find((t) => t.linkedPanel === l.tab) as MozTabbrowserTab,
   );
 }
 
@@ -61,10 +61,8 @@ function focusedTab() {
 
 /**
  * ctrl+b, then `key` with `mods`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -72,9 +70,8 @@ function prefix(key, mods = {}) {
 /**
  * ctrl+b `key` (v or -) and the new pane's tab, once its start page has loaded: a key sent to
  * a pane whose document is still being replaced is lost (Firefox's focus, not ours).
- * @param {string} key
  */
-async function split(key) {
+async function split(key: string) {
   prefix(key);
   const tab = gBrowser.selectedTab;
   await waitUntil(
@@ -88,17 +85,15 @@ async function split(key) {
 
 /**
  * ctrl+w, then `key` (Vim's window commands, normal mode).
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function ctrlW(key, mods = {}) {
+function ctrlW(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("w", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
 
 /** The status bar's notice, which Vimma's chrome always has. */
 function notice() {
-  return /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID));
+  return document.getElementById(NOTICE_ID) as HTMLElement;
 }
 
 function noticeShown() {
@@ -106,8 +101,7 @@ function noticeShown() {
   return !!n && n.matches(":popover-open") && BrowserTestUtils.isVisible(n);
 }
 
-/** @param {string} id */
-function segText(id) {
+function segText(id: string) {
   return (
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
@@ -120,9 +114,8 @@ function nextFrame() {
 
 /**
  * An example.com tab, selected and focused, its keys recorded, in normal mode.
- * @param {string} name
  */
-async function openPage(name) {
+async function openPage(name: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${name}`);
   await recordPageKeys(tab.linkedBrowser);
   await focusContent(tab.linkedBrowser);
@@ -132,9 +125,8 @@ async function openPage(name) {
 
 /**
  * Presses z (unbound) in `tab`'s page; every key it saw, ending with "z".
- * @param {MozTabbrowserTab} tab
  */
-async function pageKeysThenZ(tab) {
+async function pageKeysThenZ(tab: MozTabbrowserTab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("z");
@@ -144,10 +136,8 @@ async function pageKeysThenZ(tab) {
 
 /**
  * Focus moved to `tab`'s pane: selected, its browser focused, URL bar and status bar follow.
- * @param {MozTabbrowserTab} tab
- * @param {string} what
  */
-async function assertFocused(tab, what) {
+async function assertFocused(tab: MozTabbrowserTab, what: string) {
   Assert.equal(focusedTab(), tab, `${what}: core's focus is on the pane`);
   Assert.equal(gBrowser.selectedTab, tab, `${what}: its tab is selected`);
   Assert.equal(document.activeElement, tab.linkedBrowser, `${what}: its page has focus`);
@@ -167,7 +157,7 @@ async function assertFocused(tab, what) {
 async function reset() {
   while (view().panes) view().close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   view().max = PANES_MAX_DEFAULT;
   notice()?.hidePopover?.();
@@ -287,9 +277,9 @@ add_task(async function x_closes_the_pane_then_the_last_pane_closes_the_tab() {
 // Issue #1426: tab.close on a pane's tab selects the pane core focuses next, never the tab right
 // of the split in the strip, which Firefox would pick and which would hide the split.
 add_task(async function x_on_a_panes_tab_keeps_the_split_on_screen() {
-  const a = /** @type {SplitTab} */ (await openPage("a"));
-  const b = /** @type {SplitTab} */ (await openPage("b"));
-  const c = /** @type {SplitTab} */ (await openPage("c"));
+  const a = (await openPage("a")) as SplitTab;
+  const b = (await openPage("b")) as SplitTab;
+  const c = (await openPage("c")) as SplitTab;
   const d = await openPage("d");
   Assert.ok(view().showTabs([a, b, c], c).ok, "a | b | c, c focused, d alone to the right");
   await focusContent(c.linkedBrowser);
@@ -319,7 +309,7 @@ add_task(async function x_on_the_last_pane_of_a_pinned_tab_follows_tab_close() {
   const a = await openPage("a");
   const pinned = await openPage("pinned");
   // Decision 11 unpins it in a window with workspaces; this checks the guard other windows keep.
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).unpinsPinnedTabs = false;
+  (WindowWorkspaces.get(window) as LiveWorkspaces).unpinsPinnedTabs = false;
   gBrowser.pinTab(pinned);
   Assert.equal(gBrowser.selectedTab, pinned, "sanity: the pinned tab is selected");
   await focusContent(pinned.linkedBrowser);
@@ -332,7 +322,7 @@ add_task(async function x_on_the_last_pane_of_a_pinned_tab_follows_tab_close() {
     "and selects the first unpinned tab, as tab.close does",
   );
   gBrowser.unpinTab(pinned);
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).unpinsPinnedTabs = true;
+  (WindowWorkspaces.get(window) as LiveWorkspaces).unpinsPinnedTabs = true;
   Assert.ok(a.isConnected, "sanity");
   await reset();
 });

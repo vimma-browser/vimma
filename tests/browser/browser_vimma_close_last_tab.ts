@@ -8,7 +8,7 @@
 // Firefox's new tab; "ask" quits after a y/N; "quit" quits; "keep" refuses. Every quit is
 // caught here by a `quit-application-requested` observer that cancels it, so the window keeps
 // the new tab Firefox opened (behaviour 9). Windows and the private workspace:
-// browser_vimma_close_last_tab_windows.js.
+// browser_vimma_close_last_tab_windows.ts.
 
 "use strict";
 
@@ -31,9 +31,9 @@ const PAGE = "https://example.com/";
 const PICKER_ID = "vimma-workspace-picker";
 const PROMPT_ID = "vimma-rename";
 
-/** @type {string[]} the quit sources asked for, each cancelled */
-const quits = [];
-const quitObserver = (/** @type {nsISupports} */ subject) => {
+/** the quit sources asked for, each cancelled */
+const quits: string[] = [];
+const quitObserver = (subject: nsISupports) => {
   quits.push(
     Cc["@mozilla.org/browser/browserglue;1"].getService(Ci.nsISupports).wrappedJSObject._quitSource,
   );
@@ -41,25 +41,21 @@ const quitObserver = (/** @type {nsISupports} */ subject) => {
 };
 Services.obs.addObserver(quitObserver, "quit-application-requested");
 
-const def = (/** @type {string} */ name) =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === name,
-    )
-  );
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const def = (name: string) =>
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === name,
+  ) as ContainedWorkspace;
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const active = () => ww().model.active;
-const tabsOf = (/** @type {string} */ id) =>
-  /** @type {WorkspaceState} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === id)
-  ).tabs;
+const tabsOf = (id: string) =>
+  (ww().model.workspaces.find((w: WorkspaceState) => w.id === id) as WorkspaceState).tabs;
 
-const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
+const picker = () => document.getElementById(PICKER_ID) as HTMLDialogElement | null;
 const pickerOpen = () => !!picker()?.open;
 const heading = () => picker()?.querySelector("h1")?.textContent ?? "";
 const rows = () => [...(picker()?.querySelectorAll("[role=option]") ?? [])];
 const rowNames = () =>
-  rows().map((r) => /** @type {Element} */ (r.querySelector(".vimma-picker-title")).textContent);
+  rows().map((r) => (r.querySelector(".vimma-picker-title") as Element).textContent);
 const selectedName = () =>
   picker()?.querySelector("[role=option][aria-selected=true] .vimma-picker-title")?.textContent ??
   "";
@@ -74,13 +70,12 @@ registerCleanupFunction(async () => {
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
   ww().switchTo({ id: def("main").id });
   for (const w of WorkspaceStore.definitions.workspaces.filter(
-    (/** @type {WorkspaceDefinition} */ d) =>
-      d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
+    (d: WorkspaceDefinition) => d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
   )) {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
 /** Runs the event loop until what a key set off has run. */
@@ -88,9 +83,8 @@ const settle = () => new Promise((r) => setTimeout(r, 300));
 
 /**
  * Makes `query`'s page the only tab of the shown workspace, loaded and focused for keys.
- * @param {string} query
  */
-async function onlyTab(query) {
+async function onlyTab(query: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${query}`);
   for (const t of [...gBrowser.visibleTabs]) if (t !== tab) gBrowser.removeTab(t);
   await focusContent(tab.linkedBrowser);
@@ -110,20 +104,18 @@ async function focusNewTab() {
   return gBrowser.selectedTab;
 }
 
-/** @param {MozTabbrowserTab} tab */
-const isClosed = (tab) => tab.closing || !tab.isConnected;
+const isClosed = (tab: MozTabbrowserTab) => tab.closing || !tab.isConnected;
 
 /**
  * `x` on `tab`, the shown workspace's only tab, then waits for it to close.
- * @param {MozTabbrowserTab} tab
  */
-async function closeWithX(tab) {
+async function closeWithX(tab: MozTabbrowserTab) {
   EventUtils.synthesizeKey("x");
   await waitUntil(() => isClosed(tab), "x closes the last tab");
 }
 
 /** The workspace `name` with `n` tabs, made once; the window stays on main. */
-async function workspaceWithTabs(/** @type {string} */ name, n = 2) {
+async function workspaceWithTabs(name: string, n = 2) {
   if (!def(name)) WorkspaceStore.newWorkspace(name);
   await waitUntil(() => ww().model.workspaces.some((w) => w.name === name), `${name} is listed`);
   const id = def(name).id;
@@ -140,7 +132,7 @@ async function workspaceWithTabs(/** @type {string} */ name, n = 2) {
 }
 
 /** Closes every tab of workspace `name`, which stays as an empty workspace. */
-async function emptyWorkspace(/** @type {string} */ name) {
+async function emptyWorkspace(name: string) {
   const id = def(name)?.id;
   if (!id) return;
   for (const tabId of [...tabsOf(id)]) {
@@ -167,7 +159,7 @@ add_task(async function picker_lists_the_workspaces_with_tabs_and_enter_switches
   Assert.equal(heading(), "last tab closed", "headed last tab closed");
   Assert.deepEqual(rowNames(), ["other", "quit Vimma"], "only workspaces with tabs, then quit");
   Assert.equal(selectedName(), "other", "the first workspace is selected");
-  const otherRow = /** @type {Element} */ (rows()[0]);
+  const otherRow = rows()[0] as Element;
   Assert.equal(otherRow.querySelector(".vimma-picker-index")?.textContent, "2", "its number");
   Assert.equal(otherRow.querySelector(".vimma-picker-host")?.textContent, "2 tabs", "its count");
   Assert.equal(active(), main, "still in main, on the new tab");
@@ -368,9 +360,10 @@ add_task(async function closes_that_are_not_the_users_keep_firefoxs_behaviour() 
   CloseLastTab.configure("keep");
   clearNotice();
   const other = await onlyTab("contextmenu");
-  const menu = /** @type {{ contextTab: MozTabbrowserTab, closeContextTabs(): void }} */ (
-    /** @type {{ TabContextMenu: unknown }} */ (/** @type {unknown} */ (window)).TabContextMenu
-  );
+  const menu = (window as unknown as { TabContextMenu: unknown }).TabContextMenu as {
+    contextTab: MozTabbrowserTab;
+    closeContextTabs(): void;
+  };
   menu.contextTab = other;
   menu.closeContextTabs();
   await waitUntil(() => isClosed(other), "the context menu closes it");

@@ -49,40 +49,32 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-tabline-mouse-${Date.now()}
 const configFile = PathUtils.join(dir, "config.toml");
 
 /** Two frames: a press's events and the redraw it schedules have run. */
-const twoFrames = (/** @type {Window} */ win = window) =>
+const twoFrames = (win: Window = window) =>
   new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
 
-/** @param {Window} [win] */
-const line = (win = window) =>
-  /** @type {HTMLElement} */ (win.document.getElementById("vimma-tabline"));
-/** @param {Window} [win] */
-const drawn = (win = window) => !!line(win) && !line(win).hidden && line(win).clientHeight > 0;
-/** @param {Window} [win] */
-const entries = (win = window) => [
-  .../** @type {NodeListOf<HTMLElement>} */ (line(win).querySelectorAll(".vimma-tabline-tab")),
+const line = (win: Window = window) => win.document.getElementById("vimma-tabline") as HTMLElement;
+const drawn = (win: Window = window) =>
+  !!line(win) && !line(win).hidden && line(win).clientHeight > 0;
+const entries = (win: Window = window) => [
+  ...(line(win).querySelectorAll(".vimma-tabline-tab") as NodeListOf<HTMLElement>),
 ];
-/** @param {Window} [win] */
-const names = (win = window) =>
+const names = (win: Window = window) =>
   entries(win).map((e) => e.querySelector(".vimma-tabline-name")?.textContent ?? "");
-/** @param {string} name @param {Window} [win] */
-const entryOf = (name, win = window) =>
+const entryOf = (name: string, win: Window = window) =>
   entries(win).find((e) => e.querySelector(".vimma-tabline-name")?.textContent === name);
-/** @param {BrowserWindow} [win] */
-const mode = (win = window) => VimmaHost.status(win).mode;
+const mode = (win: BrowserWindow = window) => VimmaHost.status(win).mode;
 const liveText = () =>
   document.getElementById("vimma-statusbar")?.querySelector(".vimma-sb-live")?.textContent ?? "";
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
-/** Whether the line has a listener for `type`. @param {string} type @param {Window} [win] */
-const listens = (type, win = window) => Services.els.hasListenersFor(line(win), type);
-/** @param {MozTabbrowserTab} tab */
-const isClosed = (tab) => !tab.isConnected || tab.closing;
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
+/** Whether the line has a listener for `type`. */
+const listens = (type: string, win: Window = window) =>
+  Services.els.hasListenersFor(line(win), type);
+const isClosed = (tab: MozTabbrowserTab) => !tab.isConnected || tab.closing;
 
 /**
  * Opens `${PAGE}?<title>` selected, titled `title`.
- * @param {string} title
- * @param {BrowserWindow} [win]
  */
-async function openPage(title, win = window) {
+async function openPage(title: string, win: BrowserWindow = window) {
   const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, `${PAGE}?${title}`);
   await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
     content.document.title = t;
@@ -91,15 +83,13 @@ async function openPage(title, win = window) {
   return tab;
 }
 
-/** @param {BrowserWindow} [win] */
-function closeOthers(win = window) {
+function closeOthers(win: BrowserWindow = window) {
   while (win.gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (win.gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(win.gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
-/** @param {BrowserWindow} [win] */
-async function focusPage(win = window) {
+async function focusPage(win: BrowserWindow = window) {
   const browser = win.gBrowser.selectedBrowser;
   await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
@@ -109,9 +99,8 @@ async function focusPage(win = window) {
 let writes = 0;
 /**
  * Writes config.toml's `[ui] tabline_mouse`, or leaves it out (null), and waits for the read.
- * @param {boolean | null} on
  */
-async function setMouse(on) {
+async function setMouse(on: boolean | null) {
   const body = on === null ? "" : `[ui]\ntabline_mouse = ${on}\n`;
   await IOUtils.writeUTF8(configFile, `${body}${"#".repeat(++writes)}\n`);
   await ConfigHost.reload();
@@ -121,43 +110,38 @@ async function setMouse(on) {
 /**
  * The centre of an entry, relative to the line: a second press goes to the same place, as a
  * hand that does not move between the two presses.
- * @param {string} name
- * @param {Window} [win]
  */
-async function spotOf(name, win = window) {
+async function spotOf(name: string, win: Window = window) {
   await waitUntil(() => entryOf(name, win), `${name} has an entry`);
-  const e = /** @type {HTMLElement} */ (entryOf(name, win)).getBoundingClientRect();
+  const e = (entryOf(name, win) as HTMLElement).getBoundingClientRect();
   const l = line(win).getBoundingClientRect();
   return { x: e.left - l.left + e.width / 2, y: e.top - l.top + e.height / 2 };
 }
 
 /**
  * A press of the primary button (or `button`) at a spot of the line.
- * @param {{ x: number, y: number }} spot
- * @param {{ clickCount?: number, button?: number }} [options]
- * @param {Window} [win]
  */
-function pressAt(spot, options = {}, win = window) {
+function pressAt(
+  spot: { x: number; y: number },
+  options: { clickCount?: number; button?: number } = {},
+  win: Window = window,
+) {
   EventUtils.synthesizeMouse(line(win), spot.x, spot.y, { type: "mousemove" }, win);
   EventUtils.synthesizeMouse(line(win), spot.x, spot.y, options, win);
 }
 
 /**
  * A press with no pointer move before it, as the fourth click of a burst.
- * @param {{ x: number, y: number }} spot
- * @param {{ clickCount?: number }} [options]
  */
-function pressStill(spot, options = {}) {
+function pressStill(spot: { x: number; y: number }, options: { clickCount?: number } = {}) {
   EventUtils.synthesizeMouse(line(), spot.x, spot.y, options);
 }
 
 /**
  * Adds `count` background tabs and waits until each has loaded and its entry has its title, so
  * the entries' widths no longer change.
- * @param {string} prefix
- * @param {number} count
  */
-async function addLoaded(prefix, count) {
+async function addLoaded(prefix: string, count: number) {
   const loads = [];
   for (let i = 1; i <= count; i++) {
     const tab = BrowserTestUtils.addTab(gBrowser, `${PAGE}?${prefix}-${i}`);
@@ -170,10 +154,8 @@ async function addLoaded(prefix, count) {
 
 /**
  * A press on `name`'s entry, then a second press at the same place once the line has redrawn.
- * @param {string} name
- * @param {Window} [win]
  */
-async function doublePress(name, win = window) {
+async function doublePress(name: string, win: Window = window) {
   const spot = await spotOf(name, win);
   pressAt(spot, {}, win);
   await twoFrames(win);
@@ -294,11 +276,11 @@ add_task(async function a_second_press_on_another_tab_closes_nothing() {
   });
   await waitUntil(() => names()[1] === "mv-a with a l…", "the longer title is drawn");
   await twoFrames();
-  const under = /** @type {Element} */ (
+  const under = (
     document.elementFromPoint(
       line().getBoundingClientRect().left + spot.x,
       line().getBoundingClientRect().top + spot.y,
-    )
+    ) as Element
   ).closest(".vimma-tabline-tab");
   Assert.ok(
     under && !under.textContent?.includes("mv-b"),
@@ -374,7 +356,7 @@ add_task(async function a_double_press_closes_a_tab_without_a_browser() {
   await waitUntil(() => !asleep.linkedPanel, "put to sleep");
   for (const tab of [lazy, asleep]) {
     await waitUntil(() => entries().some((e) => !e.hasAttribute("current")), "drawn");
-    const entry = /** @type {HTMLElement} */ (entries()[gBrowser.visibleTabs.indexOf(tab)]);
+    const entry = entries()[gBrowser.visibleTabs.indexOf(tab)] as HTMLElement;
     const r = entry.getBoundingClientRect();
     const l = line().getBoundingClientRect();
     const spot = { x: r.left - l.left + r.width / 2, y: r.top - l.top + r.height / 2 };
@@ -393,7 +375,7 @@ add_task(async function the_entries_hold_still_in_a_line_that_overflows() {
   await setMouse(true);
   await addLoaded("hold", 30);
   const tabs = gBrowser.tabs.slice(1);
-  gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (tabs[14]);
+  gBrowser.selectedTab = tabs[14] as MozTabbrowserTab;
   await waitUntil(
     () => line().querySelector('.vimma-tabline-more[data-side="after"]'),
     "overflows",
@@ -402,9 +384,9 @@ add_task(async function the_entries_hold_still_in_a_line_that_overflows() {
   const shown = () => entries().map((e) => e.dataset.number);
   await twoFrames();
   const before = shown();
-  const last = /** @type {HTMLElement} */ (entries().at(-1));
+  const last = entries().at(-1) as HTMLElement;
   const lastNumber = Number(last.dataset.number);
-  const target = /** @type {MozTabbrowserTab} */ (gBrowser.tabs[lastNumber - 1]);
+  const target = gBrowser.tabs[lastNumber - 1] as MozTabbrowserTab;
   const r = last.getBoundingClientRect();
   const l = line().getBoundingClientRect();
   const spot = { x: r.left - l.left + r.width / 2, y: r.top - l.top + r.height / 2 };
@@ -433,7 +415,7 @@ add_task(async function a_press_keeps_focus_and_mode() {
   );
   await waitUntil(() => entryOf("focus-field"), "listed");
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const f = /** @type {HTMLInputElement} */ (content.document.getElementById("f"));
+    const f = content.document.getElementById("f") as HTMLInputElement;
     f.focus();
     f.setSelectionRange(3, 3);
   });
@@ -441,7 +423,7 @@ add_task(async function a_press_keeps_focus_and_mode() {
   await waitUntil(() => mode() === "insert", "insert mode in the field");
   const caret = () =>
     SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-      const f = /** @type {HTMLInputElement} */ (content.document.getElementById("f"));
+      const f = content.document.getElementById("f") as HTMLInputElement;
       return [content.document.activeElement === f, f.selectionStart, f.selectionEnd];
     });
   pressAt(await spotOf("focus-field"));
@@ -469,7 +451,7 @@ add_task(async function a_press_keeps_focus_and_mode() {
 add_task(async function marks_gaps_and_other_buttons_do_nothing() {
   await setMouse(true);
   await addLoaded("mark", 30);
-  gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.tabs[15]);
+  gBrowser.selectedTab = gBrowser.tabs[15] as MozTabbrowserTab;
   await waitUntil(
     () => line().querySelector('.vimma-tabline-more[data-side="after"]'),
     "overflows",
@@ -477,20 +459,18 @@ add_task(async function marks_gaps_and_other_buttons_do_nothing() {
   await waitUntil(() => line().querySelector('.vimma-tabline-more[data-side="before"]'), "both");
   const selected = gBrowser.selectedTab;
   const count = gBrowser.tabs.length;
-  const unchanged = async (/** @type {string} */ what) => {
+  const unchanged = async (what: string) => {
     await twoFrames();
     Assert.equal(gBrowser.selectedTab, selected, `${what}: no switch`);
     Assert.equal(gBrowser.tabs.length, count, `${what}: no close`);
   };
   for (const side of ["before", "after"]) {
-    const mark = /** @type {HTMLElement} */ (
-      line().querySelector(`.vimma-tabline-more[data-side="${side}"]`)
-    );
+    const mark = line().querySelector(`.vimma-tabline-more[data-side="${side}"]`) as HTMLElement;
     EventUtils.synthesizeMouseAtCenter(mark, {});
     EventUtils.synthesizeMouseAtCenter(mark, { clickCount: 2 });
     await unchanged(`the ${side} mark`);
   }
-  const other = /** @type {HTMLElement} */ (entries().find((e) => !e.hasAttribute("current")));
+  const other = entries().find((e) => !e.hasAttribute("current")) as HTMLElement;
   let menus = 0;
   const onMenu = () => menus++;
   window.addEventListener("popupshowing", onMenu);
@@ -511,9 +491,8 @@ add_task(async function a_press_under_an_open_surface_does_nothing() {
   await setMouse(true);
   const a = await openPage("surf-a");
   const b = await openPage("surf-b");
-  const state = /** @type {HostState} */ (VimmaHost._state(window));
-  /** @type {{ name: string, keys: () => void, mode: ReturnType<typeof mode> }[]} */
-  const surfaces = [
+  const state = VimmaHost._state(window) as HostState;
+  const surfaces: { name: string; keys: () => void; mode: ReturnType<typeof mode> }[] = [
     {
       name: "the help overlay",
       keys: () => {
@@ -576,7 +555,7 @@ add_task(async function the_last_tab_follows_close_last() {
   await setMouse(true);
   closeOthers();
   CloseLastTab.configure("keep");
-  const only = /** @type {MozTabbrowserTab} */ (gBrowser.tabs[0]);
+  const only = gBrowser.tabs[0] as MozTabbrowserTab;
   BrowserTestUtils.startLoadingURIString(only.linkedBrowser, `${PAGE}?last`);
   await BrowserTestUtils.browserLoaded(only.linkedBrowser);
   await SpecialPowers.spawn(only.linkedBrowser, [], () => {
@@ -595,11 +574,8 @@ add_task(async function a_pane_tab_closes_as_by_key() {
   const a = await openPage("pane-left");
   const b = await openPage("pane-right");
   await openPage("pane-alone");
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
-  Assert.ok(
-    view.showTabs(/** @type {PaneTab[]} */ ([a, b]), /** @type {PaneTab} */ (a)).ok,
-    "a and b shown together",
-  );
+  const view = PaneViews.get(window) as PaneView;
+  Assert.ok(view.showTabs([a, b] as PaneTab[], a as PaneTab).ok, "a and b shown together");
   await waitUntil(() => gBrowser.selectedTab === a, "the split shows");
   await doublePress("pane-right");
   await waitUntil(() => isClosed(b), "the pane's tab closes");
@@ -622,7 +598,7 @@ add_task(async function a_beforeunload_question_keeps_the_tab_when_refused() {
   const shown = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
   // Firefox asks in a nested event loop: the second press runs on its own turn.
   setTimeout(() => pressAt(spot, { clickCount: 2 }), 0);
-  const w = /** @type {Window} */ (await shown);
+  const w = (await shown) as Window;
   // While the question is up, another double press does nothing: a second close of the tab
   // would skip the question (Tabbrowser #tabsPendingPermitUnload).
   pressAt(spot);
@@ -638,7 +614,7 @@ add_task(async function a_beforeunload_question_keeps_the_tab_when_refused() {
   // The same question from a close by key: a double press on the line waits for it too.
   const again = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
   setTimeout(() => gBrowser.removeTab(tab), 0);
-  const w2 = /** @type {Window} */ (await again);
+  const w2 = (await again) as Window;
   pressAt(spot);
   pressAt(spot, { clickCount: 2 });
   await twoFrames();
@@ -708,7 +684,7 @@ add_task(async function private_and_agent_workspaces_act_on_their_own_tabs() {
   await ww().ready;
   const agent = WorkspaceStore.agent;
   const home = ww().model.active;
-  ww().switchTo({ id: /** @type {{ id: string }} */ (agent).id });
+  ww().switchTo({ id: (agent as { id: string }).id });
   await waitUntil(() => ww().model.active === agent?.id, "in the agent workspace");
   const g1 = await openPage("agent-1");
   await openPage("agent-2");
@@ -734,22 +710,21 @@ add_task(async function the_line_is_outside_the_drag_region() {
   await setMouse(true);
   await openPage("drag");
   await waitUntil(() => entryOf("drag"), "listed");
-  /** @param {Element} el */
-  const declared = (el) =>
+  const declared = (el: Element) =>
     InspectorUtils.getMatchingCSSRules(el).flatMap((r) =>
       r instanceof CSSStyleRule ? [r.style] : [],
     );
   for (const [what, el] of [
     ["the line", line()],
-    ["an entry", /** @type {Element} */ (entryOf("drag"))],
+    ["an entry", entryOf("drag") as Element],
   ]) {
-    const styles = declared(/** @type {Element} */ (el));
+    const styles = declared(el as Element);
     Assert.ok(
       !styles.some((s) => [...s].includes("-moz-window-dragging")),
       `${what}: no rule makes it a drag area`,
     );
     Assert.equal(
-      /** @type {Element} */ (el).closest("toolbar, .browser-titlebar"),
+      (el as Element).closest("toolbar, .browser-titlebar"),
       null,
       `${what}: not in a toolbar or the title bar`,
     );
@@ -774,7 +749,7 @@ add_task(async function a_press_a_page_dispatches_changes_nothing() {
   await SpecialPowers.spawn(
     b.linkedBrowser,
     [l.left + spot.x, l.top + spot.y],
-    (/** @type {number} */ x, /** @type {number} */ y) => {
+    (x: number, y: number) => {
       for (const detail of [1, 2]) {
         content.document.dispatchEvent(
           new content.MouseEvent("mousedown", { bubbles: true, detail, clientX: x, clientY: y }),

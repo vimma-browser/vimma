@@ -11,19 +11,17 @@ const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppC
 const PREF = "vimma.ui.tabstrip.hidden";
 const ROOT_ATTR = "vimma-tabstrip-hidden";
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 /**
  * A XUL element of browser.xhtml that every browser window has, which getElementById types as an
  * HTML element; a read of a missing one throws, as before.
- * @param {string} id
  */
-const known = (id) => /** @type {XULElement} */ (/** @type {Element} */ ($(id)));
+const known = (id: string) => $(id) as Element as XULElement;
 
 /**
  * Non-zero size, like Firefox's isElementVisible (what gTabsPanel.canOpen uses).
- * @param {Element | null} el
  */
-function hasSize(el) {
+function hasSize(el: Element | null) {
   if (!el) return false;
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0;
@@ -33,13 +31,11 @@ function stripShown() {
   return hasSize($("TabsToolbar"));
 }
 
-/** @param {boolean} value */
-async function setPref(value) {
+async function setPref(value: boolean) {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, value]] });
 }
 
-/** @param {number} n */
-async function openTabs(n) {
+async function openTabs(n: number) {
   const tabs = [];
   for (let i = 0; i < n; i++) {
     tabs.push(await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank"));
@@ -49,7 +45,7 @@ async function openTabs(n) {
 
 function closeAllButFirst() {
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
@@ -106,9 +102,8 @@ add_task(async function pref_toggles_the_strip_live() {
  * On Linux it also shows GTK's close button, so the window controls have something to lay out:
  * without GTK settings (headless) Firefox 161 shows no titlebar button at all, while Firefox 160's
  * headless look-and-feel had a close button (Mozilla bug 2088285 removed it).
- * @param {() => Promise<void>} fn
  */
-async function withCustomTitlebar(fn) {
+async function withCustomTitlebar(fn: () => Promise<void>) {
   const root = document.documentElement;
   const simulated = !root.hasAttribute("customtitlebar");
   if (simulated) {
@@ -139,8 +134,7 @@ function clearToolboxState() {
   known("nav-bar").classList.remove("browser-titlebar");
 }
 
-/** @param {string} label */
-function assertToolboxHidden(label) {
+function assertToolboxHidden(label: string) {
   Assert.ok(window.gNavToolbox.hasAttribute("tabs-hidden"), `${label}: toolbox has tabs-hidden`);
   Assert.ok(
     known("nav-bar").classList.contains("browser-titlebar"),
@@ -158,7 +152,7 @@ add_task(async function ctrl_t_and_closing_the_tab_still_work() {
     const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
     // ctrl+t is Vimma's new_tab on every platform; cmd+t, accel on a Mac, is off there (#385).
     EventUtils.synthesizeKey("t", { ctrlKey: true });
-    const tab = /** @type {MozTabbrowserTab} */ ((await opened).target);
+    const tab = (await opened).target as MozTabbrowserTab;
     await TestUtils.waitForCondition(() => gBrowser.selectedTab === tab, "new tab is selected");
     Assert.equal(gBrowser.tabs.length, before + 1, "ctrl+t opened a tab");
     Assert.ok(!stripShown(), "the strip stays hidden with two tabs");
@@ -226,7 +220,7 @@ add_task(async function list_all_tabs_waits_for_m2_while_hidden() {
   );
   Assert.equal(rows.length, gBrowser.tabs.length, "the panel lists every tab");
   // The shown view is in its <panel>.
-  const panel = /** @type {Element} */ (view.closest("panel"));
+  const panel = view.closest("panel") as Element;
   const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
   window.gTabsPanel.hideAllTabsPanel();
   await hidden;
@@ -264,7 +258,7 @@ add_task(async function window_controls_move_to_the_nav_bar() {
     const tabsControls = known("TabsToolbar").querySelector(".titlebar-buttonbox-container");
     Assert.notEqual(
       // getComputedStyle throws on a missing box, as before.
-      getComputedStyle(/** @type {Element} */ (navControls)).display,
+      getComputedStyle(navControls as Element).display,
       "none",
       "nav bar shows the controls",
     );
@@ -328,7 +322,7 @@ add_task(async function vertical_tabs_are_hidden_too() {
     ],
   });
   // gBrowser.tabContainer is the <tabs id="tabbrowser-tabs"> element, a MozTabbrowserTabs.
-  const tabStrip = /** @type {MozTabbrowserTabs} */ (gBrowser.tabContainer);
+  const tabStrip = gBrowser.tabContainer as MozTabbrowserTabs;
   await TestUtils.waitForCondition(() => tabStrip.verticalMode, "tabs moved to the vertical strip");
   // hasSize() is false for a missing element too.
   Assert.ok($("vertical-tabs"), "the vertical tab list exists");
@@ -353,14 +347,11 @@ add_task(async function help_overlay_still_opens() {
     browser.focus();
     EventUtils.synthesizeKey("b", { ctrlKey: true });
     EventUtils.synthesizeKey("?", { shiftKey: true });
-    const dialog = () => /** @type {HTMLDialogElement | null} */ ($("vimma-help"));
+    const dialog = () => $("vimma-help") as HTMLDialogElement | null;
     await TestUtils.waitForCondition(() => !!dialog()?.open, "ctrl+b ? opens the help overlay");
     Assert.ok(BrowserTestUtils.isVisible(dialog()), "overlay is visible");
     EventUtils.synthesizeKey("KEY_Escape");
-    await TestUtils.waitForCondition(
-      () => !(/** @type {HTMLDialogElement} */ (dialog()).open),
-      "Esc closes it",
-    );
+    await TestUtils.waitForCondition(() => !(dialog() as HTMLDialogElement).open, "Esc closes it");
   });
 });
 
@@ -383,13 +374,10 @@ add_task(async function vimma_keys_survive_a_failing_tab_strip() {
     browser.focus();
     EventUtils.synthesizeKey("b", { ctrlKey: true });
     EventUtils.synthesizeKey("?", { shiftKey: true });
-    const dialog = () => /** @type {HTMLDialogElement | null} */ ($("vimma-help"));
+    const dialog = () => $("vimma-help") as HTMLDialogElement | null;
     await TestUtils.waitForCondition(() => !!dialog()?.open, "ctrl+b ? opens help anyway");
     EventUtils.synthesizeKey("KEY_Escape");
-    await TestUtils.waitForCondition(
-      () => !(/** @type {HTMLDialogElement} */ (dialog()).open),
-      "Esc closes it",
-    );
+    await TestUtils.waitForCondition(() => !(dialog() as HTMLDialogElement).open, "Esc closes it");
   });
   VimmaHost.uninit(window);
   VimmaHost.init(window);

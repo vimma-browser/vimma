@@ -4,7 +4,7 @@
 
 // The control socket's `state` is a read (docs/security/01-control-socket.md S9): it changes
 // no mode, a resize mode with no panes left included. Resize mode ends where the panes go
-// (browser_vimma_pane_swap_resize.js), never on a read.
+// (browser_vimma_pane_swap_resize.ts), never on a read.
 
 "use strict";
 

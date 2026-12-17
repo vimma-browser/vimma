@@ -22,7 +22,7 @@ const PAGE = "https://example.com/";
 /** Every tab this file opened is closed again, even when a task fails half-way. */
 registerCleanupFunction(() => {
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
@@ -31,23 +31,22 @@ registerCleanupFunction(() => {
 
 /**
  * Selects `tab`; BrowserTestUtils.switchTab never resolves for the tab already selected.
- * @param {MozTabbrowserTab} tab
  */
-async function select(tab) {
+async function select(tab: MozTabbrowserTab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
 }
 
 /**
  * The next TabOpen. Not BrowserTestUtils.waitForNewTab: it waits for a location other than
  * about:blank, which is what the new-tab page is under the test harness's prefs.
- * @returns {Promise<MozTabbrowserTab | null>} the tab (a TabOpen's target), or null after 5 s
+ * @returns the tab (a TabOpen's target), or null after 5 s
  */
-function tabOpened() {
+function tabOpened(): Promise<MozTabbrowserTab | null> {
   const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
   // Bounded, so a key that opens nothing fails an assertion instead of timing out the file.
   return Promise.race([
-    opened.then((e) => /** @type {MozTabbrowserTab} */ (e.target)),
-    new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    opened.then((e) => e.target as MozTabbrowserTab),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
   ]);
 }
 
@@ -55,9 +54,8 @@ function tabOpened() {
  * Selects `tab`, presses z (unbound, so never ours outside help; not j, which scrolls in normal
  * mode) in its page and returns every key the page saw, ending with "z". Content events arrive
  * in order, so a leaked chord key would be listed before the z.
- * @param {MozTabbrowserTab} tab
  */
-async function pageKeysThenZ(tab) {
+async function pageKeysThenZ(tab: MozTabbrowserTab) {
   await select(tab);
   const browser = tab.linkedBrowser;
   await focusContent(browser);
@@ -68,9 +66,8 @@ async function pageKeysThenZ(tab) {
 
 /**
  * Opens `n` example.com tabs, each recording its keys, and selects the first of them.
- * @param {number} n
  */
-async function openTabs(n) {
+async function openTabs(n: number) {
   const tabs = [];
   for (let i = 0; i < n; i++) {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?tab=${i}`);
@@ -82,16 +79,14 @@ async function openTabs(n) {
   return tabs;
 }
 
-function closeTabs(/** @type {MozTabbrowserTab[]} */ tabs) {
+function closeTabs(tabs: MozTabbrowserTab[]) {
   for (const tab of tabs) if (!tab.closing && tab.isConnected) BrowserTestUtils.removeTab(tab);
 }
 
 /**
  * ctrl+b, then `key` with `mods`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
  */
-function prefix(key, mods = {}) {
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -128,7 +123,7 @@ add_task(async function prefix_n_and_p_cycle_through_visible_tabs_and_wrap() {
   prefix("p");
   Assert.equal(visibleIndex(), start, "ctrl+b p selects the previous tab");
 
-  await select(/** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs.at(-1)));
+  await select(gBrowser.visibleTabs.at(-1) as MozTabbrowserTab);
   prefix("n");
   Assert.equal(visibleIndex(), 0, "ctrl+b n on the last tab wraps to the first");
   prefix("p");
@@ -232,7 +227,7 @@ add_task(async function unimplemented_prefix_action_shows_a_notice_that_hides() 
   Assert.ok(noticeShown(), "ctrl+b o shows a notice");
   Assert.equal(shownNoticeText(), UNBUILT, "naming the action");
   // Through the notice's polite live region; the toast itself is aria-hidden (spec m7-a11y).
-  const live = /** @type {HTMLElement} */ (document.getElementById("vimma-notice-live"));
+  const live = document.getElementById("vimma-notice-live") as HTMLElement;
   Assert.equal(live?.getAttribute("role"), "status", "announced politely");
   await TestUtils.waitForCondition(() => live.textContent === UNBUILT, "the region says it");
   Assert.equal(document.activeElement, tabs[0].linkedBrowser, "the notice takes no focus");
@@ -285,10 +280,8 @@ add_task(async function no_notice_over_dom_fullscreen() {
 
 /**
  * Like pdfjs/test/head.js waitForPdfJS: resolves once the text layer has rendered.
- * @param {MozTabBrowser} browser
- * @param {string} url
  */
-function loadPdf(browser, url) {
+function loadPdf(browser: MozTabBrowser, url: string) {
   const rendered = BrowserTestUtils.waitForContentEvent(
     browser,
     "textlayerrendered",
@@ -323,7 +316,7 @@ add_task(async function tab_keys_work_from_the_pdf_viewer() {
 add_task(async function pinned_tabs_count_first_and_are_not_closed() {
   const tabs = await openTabs(3);
   // Decision 11 unpins it in a window with workspaces; this checks the guard other windows keep.
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).unpinsPinnedTabs = false;
+  (WindowWorkspaces.get(window) as LiveWorkspaces).unpinsPinnedTabs = false;
   gBrowser.pinTab(tabs[2]);
   Assert.equal(gBrowser.visibleTabs[0], tabs[2], "sanity: a pinned tab moves to the front");
   prefix("1");
@@ -331,7 +324,7 @@ add_task(async function pinned_tabs_count_first_and_are_not_closed() {
   prefix("p");
   Assert.equal(
     gBrowser.selectedTab,
-    /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs.at(-1)),
+    gBrowser.visibleTabs.at(-1) as MozTabbrowserTab,
     "ctrl+b p wraps to the last",
   );
   prefix("n");
@@ -352,7 +345,7 @@ add_task(async function pinned_tabs_count_first_and_are_not_closed() {
   Assert.equal(gBrowser.tabs.length, count, "x on a pinned tab closes nothing either");
   Assert.equal(gBrowser.selectedTab, gBrowser.tabs[gBrowser.pinnedTabCount], "it moves on");
   gBrowser.unpinTab(tabs[2]);
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).unpinsPinnedTabs = true;
+  (WindowWorkspaces.get(window) as LiveWorkspaces).unpinsPinnedTabs = true;
   closeTabs(tabs);
 });
 
@@ -369,7 +362,7 @@ add_task(async function normal_mode_t_x_gt_gT() {
   // The new tab's URL bar has focus (insert): go back to a page in normal mode for bare keys.
   await select(tabs[1]);
   await focusContent(tabs[1].linkedBrowser);
-  const last = /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs.at(-1));
+  const last = gBrowser.visibleTabs.at(-1) as MozTabbrowserTab;
   Assert.equal(last, tab, "sanity: the new tab is last");
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("t");

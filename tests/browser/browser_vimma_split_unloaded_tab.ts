@@ -50,29 +50,22 @@ const TAB_KEY = "vimma-tab";
 
 /**
  * A window's split view, which VimmaHost made when it started the window.
- * @param {BrowserWindow} [win]
  */
-const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
+const view = (win: BrowserWindow = window) => PaneViews.get(win) as PaneView;
 /**
  * A window's workspaces once their model is built.
- * @param {BrowserWindow} win
  */
-const live = (win) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const live = (win: BrowserWindow) => WindowWorkspaces.get(win) as LiveWorkspaces;
 
-/** @param {BrowserWindow} [win] */
-function nextFrame(win = window) {
+function nextFrame(win: BrowserWindow = window) {
   return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
 }
 
-/** @type {SplitTab[]} */
-const opened = [];
-/** @type {Window[]} */
-const windows = [];
-/** @type {string[]} */
-const created = [];
+const opened: SplitTab[] = [];
+const windows: Window[] = [];
+const created: string[] = [];
 
-/** @param {SplitTab} t */
-const winOf = (t) => /** @type {BrowserWindow | null} */ (t.ownerDocument?.defaultView ?? null);
+const winOf = (t: SplitTab) => (t.ownerDocument?.defaultView ?? null) as BrowserWindow | null;
 
 function closeOpened() {
   for (const t of opened.splice(0)) {
@@ -89,11 +82,9 @@ registerCleanupFunction(async () => {
 
 /**
  * A loaded page titled `name`.
- * @param {string} name
- * @param {BrowserWindow} [win]
  */
-async function page(name, win = window) {
-  const t = /** @type {SplitTab} */ (BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${name}`));
+async function page(name: string, win: BrowserWindow = window) {
+  const t = BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${name}`) as SplitTab;
   opened.push(t);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser);
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
@@ -105,14 +96,13 @@ async function page(name, win = window) {
 
 /**
  * The long page, scrolled to 1200 with text typed into its field.
- * @param {BrowserWindow} [win]
  */
-async function longPage(win = window) {
-  const t = /** @type {SplitTab} */ (BrowserTestUtils.addTab(win.gBrowser, LONG));
+async function longPage(win: BrowserWindow = window) {
+  const t = BrowserTestUtils.addTab(win.gBrowser, LONG) as SplitTab;
   opened.push(t);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser);
   await SpecialPowers.spawn(t.linkedBrowser, [], () => {
-    const field = /** @type {HTMLInputElement} */ (content.document.getElementById("text"));
+    const field = content.document.getElementById("text") as HTMLInputElement;
     field.value = "kept";
     field.dispatchEvent(new content.Event("input", { bubbles: true }));
     content.scrollTo(0, 1200);
@@ -123,13 +113,12 @@ async function longPage(win = window) {
 /**
  * The long page's scroll position and typed text; null while its document is not the page yet
  * (a restore that still moves it to its content process fails the read).
- * @param {SplitTab} t
  */
-async function readLong(t) {
+async function readLong(t: SplitTab) {
   try {
     return await SpecialPowers.spawn(t.linkedBrowser, [], () => ({
       y: content.scrollY,
-      text: /** @type {HTMLInputElement | null} */ (content.document.getElementById("text"))?.value,
+      text: (content.document.getElementById("text") as HTMLInputElement | null)?.value,
     }));
   } catch {
     return null;
@@ -139,9 +128,8 @@ async function readLong(t) {
 /**
  * S1 of `a` and the long page, then S2 of `c` and `d` made on a lone tab: S2 is on screen, S1 is
  * not.
- * @param {BrowserWindow} [win]
  */
-async function twoSplits(win = window) {
+async function twoSplits(win: BrowserWindow = window) {
   // A task that failed half-way leaves its tabs.
   if (win === window) closeOpened();
   const a = await page("a", win);
@@ -161,9 +149,8 @@ async function twoSplits(win = window) {
 
 /**
  * The tab's panel is laid out on screen (its rectangle has a size).
- * @param {SplitTab} t
  */
-function laidOut(t) {
+function laidOut(t: SplitTab) {
   const doc = t.ownerDocument;
   const panel = t.linkedPanel && doc.getElementById(t.linkedPanel);
   if (!panel) return false;
@@ -173,19 +160,16 @@ function laidOut(t) {
 
 /**
  * The tabs of the split on screen, in pane order.
- * @param {BrowserWindow} win
  */
-function shownTabs(win) {
+function shownTabs(win: BrowserWindow) {
   const panes = view(win).panes;
   return panes ? leaves(panes).map((l) => view(win).tabOf(l.tab)) : [];
 }
 
 /**
  * How many times the view reconciles over `ms`: none once it has settled.
- * @param {BrowserWindow} win
- * @param {number} ms
  */
-async function reconcilesOver(win, ms) {
+async function reconcilesOver(win: BrowserWindow, ms: number) {
   let n = 0;
   const stop = PaneViews.watch(win, () => n++);
   // A quiet period is the point: a reconcile loop shows as calls within it.
@@ -197,11 +181,12 @@ async function reconcilesOver(win, ms) {
 /**
  * After `tab` was selected: S1 shows whole, focused on `tab`, laid out and live; S2 is off screen;
  * the long page keeps its scroll position and typed text; and the view settles.
- * @param {{ a: SplitTab, long: SplitTab, c: SplitTab }} tabs
- * @param {SplitTab} tab
  */
-async function assertS1Shows({ a, long, c }, tab) {
-  const win = /** @type {BrowserWindow} */ (winOf(tab));
+async function assertS1Shows(
+  { a, long, c }: { a: SplitTab; long: SplitTab; c: SplitTab },
+  tab: SplitTab,
+) {
+  const win = winOf(tab) as BrowserWindow;
   await waitUntil(() => win.gBrowser.selectedTab === tab, "the unloaded tab is selected");
   await waitUntil(() => view(win).splits.shown === 1, "its split shows");
   Assert.deepEqual(shownTabs(win), [a, long], "whole");
@@ -228,9 +213,8 @@ async function assertS1Shows({ a, long, c }, tab) {
 
 /**
  * Unloads `t` as Firefox does (head.js, unloadTab).
- * @param {SplitTab} t
  */
-async function unload(t) {
+async function unload(t: SplitTab) {
   // A tab SessionStore is still restoring is not unloaded, or is woken again at once (#1342).
   await waitUntil(() => !SessionStore.isTabRestoring(t), "the tab has restored");
   Assert.ok(await unloadTab(t), "Firefox unloads the tab");
@@ -245,16 +229,15 @@ async function focusPage() {
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
 }
 
-/** @param {string} keys */
-function type(keys) {
+function type(keys: string) {
   for (const k of keys) EventUtils.synthesizeKey(k);
 }
 
-/** @param {SplitTab} t  its number among the workspace's tabs, as `:tab N` counts */
-const numberOf = (t) => gBrowser.visibleTabs.indexOf(t) + 1;
+/** @param t its number among the workspace's tabs, as `:tab N` counts */
+const numberOf = (t: SplitTab) => gBrowser.visibleTabs.indexOf(t) + 1;
 
 add_task(async function firefox_selecting_an_unloaded_tab_shows_its_split() {
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
+  await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
   const tabs = await twoSplits();
   await unload(tabs.a);
   // The tab strip, ctrl+tab, alt+N and the tab line's click all select this way.
@@ -308,7 +291,7 @@ add_task(async function tab_search_on_an_unloaded_tab_shows_its_split() {
   await unload(tabs.a);
   const item = gotoItems(window).find((i) => i.title === "a");
   Assert.ok(item, "tab search lists a, unloaded");
-  goToTab(window, window, /** @type {{ tabId: string }} */ (item).tabId);
+  goToTab(window, window, (item as { tabId: string }).tabId);
   await assertS1Shows(tabs, tabs.a);
 });
 
@@ -318,15 +301,12 @@ add_task(async function side_panel_enter_on_an_unloaded_tab_shows_its_split() {
   await focusPage();
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("b");
-  const panel = () => /** @type {HTMLElement | null} */ (document.getElementById(PANEL_ID));
+  const panel = () => document.getElementById(PANEL_ID) as HTMLElement | null;
   await waitUntil(() => panel() && !panel()?.hidden, "ctrl+b b opens the side panel");
   const rows = () => [
-    .../** @type {NodeListOf<HTMLElement>} */ (
-      /** @type {HTMLElement} */ (panel()).querySelectorAll("[role=option]")
-    ),
+    ...((panel() as HTMLElement).querySelectorAll("[role=option]") as NodeListOf<HTMLElement>),
   ];
-  const title = (/** @type {Element} */ r) =>
-    r.querySelector(".vimma-panel-title")?.textContent ?? "";
+  const title = (r: Element) => r.querySelector(".vimma-panel-title")?.textContent ?? "";
   const at = rows().findIndex((r) => title(r) === "a");
   Assert.greaterOrEqual(at, 0, "the panel lists a");
   const highlighted = () => rows().findIndex((r) => r.getAttribute("aria-selected") === "true");
@@ -342,7 +322,7 @@ add_task(async function side_panel_enter_on_an_unloaded_tab_shows_its_split() {
 async function openWindow() {
   const win = await BrowserTestUtils.openNewBrowserWindow();
   windows.push(win);
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).ready;
+  await (WindowWorkspaces.get(win) as WindowWorkspacesImpl).ready;
   await waitUntil(() => !!live(win).model, "the new window has its workspaces");
   return win;
 }
@@ -350,9 +330,11 @@ async function openWindow() {
 // The case the issue was found in: after a restore S1 is lazy; shown, then put away again, and
 // one of its tabs unloaded (#1332 kept it unloaded), selecting that tab shows S1.
 add_task(async function after_a_restore_an_unloaded_tab_of_the_hidden_split_shows_it() {
-  const M = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "su-m", color: "blue", icon: "briefcase" })
-  );
+  const M = WorkspaceStore.addWorkspace({
+    name: "su-m",
+    color: "blue",
+    icon: "briefcase",
+  }) as ContainedWorkspace;
   created.push(M.id);
   const w1 = await openWindow();
   live(w1).switchTo({ id: M.id });
@@ -364,7 +346,7 @@ add_task(async function after_a_restore_an_unloaded_tab_of_the_hidden_split_show
   await TabStateFlusher.flushWindow(w1);
   await TestUtils.waitForTick();
   const winState = JSON.parse(SessionStore.getBrowserState()).windows.find(
-    (/** @type {{ tabs: { entries: { url: string }[] }[] }} */ w) =>
+    (w: { tabs: { entries: { url: string }[] }[] }) =>
       w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?a`)),
   );
   await BrowserTestUtils.closeWindow(w1);
@@ -378,9 +360,7 @@ add_task(async function after_a_restore_an_unloaded_tab_of_the_hidden_split_show
   await waitUntil(() => view(w2).splits.shown === 2, "S2 is on screen");
   const [a, long, c] = uuids.map(
     (u) =>
-      /** @type {SplitTab} */ (
-        w2.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === u)
-      ),
+      w2.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === u) as SplitTab,
   );
   Assert.ok(!a.linkedPanel && !long.linkedPanel, "S1 comes back lazy");
   w2.gBrowser.selectedTab = long;
