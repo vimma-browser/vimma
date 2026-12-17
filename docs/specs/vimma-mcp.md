@@ -1321,12 +1321,12 @@ m7-a11y.
 
 ### Mochitests (`tests/browser/`)
 
-- `browser_vimma_mcp.ts`: a fresh profile has `main` and an empty `agent` with its own container
+- `browser_vimma_mcp.js`: a fresh profile has `main` and an empty `agent` with its own container
   and no content process; a profile from before has `agent` after a restart, other workspaces
   unchanged; the cycle skips it and the picker lists it last; closing it keeps its container and
   a cookie set in it; `:mcp forget` clears the cookie; renaming is refused; `:mcp on` with an
   existing workspace `agent` names it and makes no second one.
-- `browser_vimma_mcp_agent.ts` and `browser_vimma_mcp_agent_grants.ts` (split by area, #1135): the switches and `role-off`; each role runs only its commands;
+- `browser_vimma_mcp_agent.js` and `browser_vimma_mcp_agent_grants.js` (split by area, #1135): the switches and `role-off`; each role runs only its commands;
   the agent sees only the agent workspace (a `work` tab's id is `invalid-args` with no question;
   a private window's tab is never listed); opens are background and checked (`javascript:`,
   `data:`, `file:`, `about:config` are `invalid-args` before any question; no `[[routes]]` rule
@@ -1336,15 +1336,15 @@ m7-a11y.
   tab is loaded in the background; the selection is marked and fits the line; replies are
   well-formed Unicode; grants cannot flood; the read checks last; confinement edges; agents
   cannot take every connection.
-- `browser_vimma_mcp_prompt.ts`, `browser_vimma_mcp_prompt_guards.ts`: the question's keys and
+- `browser_vimma_mcp_prompt.js`, `browser_vimma_mcp_prompt_guards.js`: the question's keys and
   arming; a field keeps focus and every typed character while the question waits, then
   `ctrl+b shift+a` opens it. `browser_vimma_a11y.js`: the question is an `alertdialog` with an
   accessible name.
-- `browser_vimma_mcp_control.ts`: full control asks while MCP is on, the code, `:control on`;
+- `browser_vimma_mcp_control.js`: full control asks while MCP is on, the code, `:control on`;
   an unfocused window gets `getAttention` and one alert with no URL (alerts service mocked).
-- `browser_vimma_mcp_agent_pages.ts`: permissions refused, pop-ups blocked, no external app.
+- `browser_vimma_mcp_agent_pages.js`: permissions refused, pop-ups blocked, no external app.
   (Since changed: and no tab or window from a modified click, issue #1568.)
-- `browser_vimma_mcp_downloads.ts` (served by `file_vimma_agent_download.sjs`): the question
+- `browser_vimma_mcp_downloads.js` (served by `file_vimma_agent_download.sjs`): the question
   shows name, size, type and host and no URL; `y` saves to the quarantine, mode 0600, not
   opened; `n` saves nothing; `.sh`, ELF and zip-with-ELF need `!`; `http:` refused; over the
   cap cancelled and removed; a fake `clamscan` (exit 0, 1, 2) releases, deletes, or asks; stale

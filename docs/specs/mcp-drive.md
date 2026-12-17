@@ -568,25 +568,25 @@ Written first and seen to fail, by layer. Each names the rule it holds.
 
 ### Mochitests (`tests/browser/`)
 
-- `browser_vimma_mcp_keys.ts`: `test_keys_scroll_a_background_tab_without_touching_the_window`
+- `browser_vimma_mcp_keys.js`: `test_keys_scroll_a_background_tab_without_touching_the_window`
   (scroll, `gg`, `G` in a hidden agent tab; the window's selected tab, workspace, focus and mode
   unchanged; M17); `test_keys_find_uses_the_tabs_finder` (a match is found and selected in the
   agent tab while the user's find bar keeps its query; M17);
   `test_keys_back_and_forward_stay_in_the_tab`; `test_keys_refuses_a_non_agent_tab` (M2);
   `test_keys_in_use_while_the_user_types_in_the_tab` (M17); `test_keys_stop_when_the_tab_leaves`.
-- `browser_vimma_mcp_follow.ts`: `test_f_lists_links_with_labels_marked_untrusted` (M21);
+- `browser_vimma_mcp_follow.js`: `test_f_lists_links_with_labels_marked_untrusted` (M21);
   `test_follow_loads_the_href_without_a_click` (a page's click handler never runs; M18);
   `test_follow_refuses_javascript_and_data_hrefs`; `test_stale_labels_are_refused`;
   `test_agent_hints_leave_the_users_hint_mode_alone` (the user in hint mode in the same window
   keeps it; D12); `test_cross_site_follow_asks_as_vimma_open` (M18);
   `test_follows_count_towards_the_open_rate` (M20).
-- `browser_vimma_mcp_show.ts`: `test_show_switches_to_the_agent_tab_and_ctrl_caret_returns`
+- `browser_vimma_mcp_show.js`: `test_show_switches_to_the_agent_tab_and_ctrl_caret_returns`
   (with a split in the user's workspace restored; D3); `test_show_always_asks_even_under_a_grant`
   (M19); `test_show_waits_while_the_user_types`; `test_show_never_touches_a_private_window`;
   `test_show_never_focuses_a_window` (M19).
-- `browser_vimma_mcp_control.ts`: `test_control_on_says_it_reaches_beyond_agent_while_mcp_is_on`
+- `browser_vimma_mcp_control.js`: `test_control_on_says_it_reaches_beyond_agent_while_mcp_is_on`
   (M22).
-- `browser_vimma_mcp_log.ts`: `test_mcp_log_lists_asked_and_granted_calls` and its clearing on
+- `browser_vimma_mcp_log.js`: `test_mcp_log_lists_asked_and_granted_calls` and its clearing on
   `:mcp off` (M23).
 - `browser_vimma_security_invariants.js`: the agent role never reaches `mcp.answer`, `:` or the
   prefix through `agent-keys` (M16).

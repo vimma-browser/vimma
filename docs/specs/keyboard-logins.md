@@ -988,8 +988,8 @@ popup`.
   `ctrl_b_s_runs_the_login_key_in_normal_and_insert_mode`;
   `login_and_addoncommands_are_commands_and_complete`;
   `ctrl_b_question_mark_and_about_vimma_list_both_actions`; `an_addons_keys_binding_runs_its_target`.
-- `browser_vimma_mcp_elements.ts`: `test_an_agents_list_has_nothing_from_an_extension_frame`;
-  `browser_vimma_mcp_keys.ts`: `test_keys_refuses_the_login_key`.
+- `browser_vimma_mcp_elements.js`: `test_an_agents_list_has_nothing_from_an_extension_frame`;
+  `browser_vimma_mcp_keys.js`: `test_keys_refuses_the_login_key`.
 - `browser_vimma_login_guard.js` (new), with a fixture add-on that draws a list of logins in a
   closed shadow root of the page when the username field takes focus, and closes it on
   `Escape` in the field and on a click outside it, as KeePassXC-Browser does:
@@ -1004,7 +1004,7 @@ popup`.
   workspace gets the command's own refusal);
   `a_key_that_focuses_no_field_waits_only_a_moment`;
   `esc_in_an_extensions_frame_reaches_the_frame_first`.
-- `browser_vimma_mcp_screenshot.ts`, with the fixture extension's frame:
+- `browser_vimma_mcp_screenshot.js`, with the fixture extension's frame:
   `test_screenshot_refused_while_an_extension_frame_is_in_the_page` (the refusal's own text;
   the frame drawn, hidden, and in a cross-origin frame of the page), which
   today is refused with F21's text (measured in the top page, read for a frame of it);

@@ -893,7 +893,7 @@ Written first and seen to fail, by layer. Each names the rule it holds.
 
 ### Mochitests (`tests/browser/`)
 
-- `browser_vimma_mcp_elements.ts`: `test_elements_lists_kinds_fields_and_forms`;
+- `browser_vimma_mcp_elements.js`: `test_elements_lists_kinds_fields_and_forms`;
   `test_password_and_card_fields_are_sensitive_without_values` (including a field switched from
   `password` to `text`, and a card form without `autocomplete`; M31);
   `test_agent_labels_leave_the_users_hint_mode_alone` (F4);
@@ -901,22 +901,22 @@ Written first and seen to fail, by layer. Each names the rule it holds.
   `test_labels_of_a_gone_element_are_refused` (F4, through a follow from the list);
   `test_elements_only_on_web_pages_and_agent_tabs` (F2, M25);
   `test_elements_under_a_grant_notice_log_and_rate` (F26, F28; M32).
-- `browser_vimma_mcp_activate.ts`: `test_activate_clicks_a_button_in_a_background_tab` (the
+- `browser_vimma_mcp_activate.js`: `test_activate_clicks_a_button_in_a_background_tab` (the
   window's tab, focus and mode unchanged; M25);
   `test_activate_gives_the_page_no_user_activation` (a `navigator.clipboard.writeText` in the
   click handler rejects, `hasValidTransientUserGestureActivation` stays false; M26);
   `test_activate_refuses_a_cross_site_link` (M29); `test_activate_reports_a_dialog`;
   `test_activate_in_use_while_the_user_types`.
-- `browser_vimma_mcp_fill.ts`: `test_fill_sets_values_and_fires_input_and_change`;
+- `browser_vimma_mcp_fill.js`: `test_fill_sets_values_and_fires_input_and_change`;
   `test_fill_never_focuses_the_field`; `test_fill_refuses_password_card_otp_and_file_fields`
   (M27); `test_fill_stops_when_a_field_turns_sensitive`.
-- `browser_vimma_mcp_submit.ts`: `test_submit_asks_under_a_grant` (M28);
+- `browser_vimma_mcp_submit.js`: `test_submit_asks_under_a_grant` (M28);
   `test_page_script_submit_after_a_click_is_cancelled` (M28);
   `test_users_own_submit_in_an_agent_tab_goes_through`.
-- `browser_vimma_mcp_screenshot.ts`: `test_screenshot_of_a_background_tab_shows_its_page` (the
+- `browser_vimma_mcp_screenshot.js`: `test_screenshot_of_a_background_tab_shows_its_page` (the
   measurement of F18, written first); `test_screenshot_fits_the_reply_line`;
   `test_screenshot_draws_labels`.
-- `browser_vimma_mcp_console.ts`: `test_console_returns_uncaught_errors_and_console_errors`;
+- `browser_vimma_mcp_console.js`: `test_console_returns_uncaught_errors_and_console_errors`;
   `test_console_returns_failed_requests_with_status`;
   `test_console_runs_no_page_code` (an argument with a throwing getter and `toString` is copied
   as its type; M30).

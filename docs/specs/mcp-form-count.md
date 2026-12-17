@@ -101,7 +101,7 @@ otherwise; the rules are M28, M33 and M97 of [§12](../security/12-agents-mcp.md
 - `agent-checkpoint.test.ts`: `the words of a purchase's last step are pay phrases`,
   `a button that only leads to a checkout is not a pay phrase`.
 - `agent-prompt.test.ts`: `the allowance's notice and log outcome` (the notice's count).
-- `browser_vimma_mcp_checkpoint.ts`: `test_a_allows_that_button_on_that_site` (the notice).
+- `browser_vimma_mcp_checkpoint.js`: `test_a_allows_that_button_on_that_site` (the notice).
 
 ## Docs and changelog
 

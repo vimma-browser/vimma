@@ -355,7 +355,7 @@ Rust (`tools/vimma-ctl`):
 - `hrefs` on `vimma_elements` and `elements: true`, and `read` on `vimma_open`, `vimma_activate`
   and `vimma_fill`, checked and passed on.
 
-Mochitest (`tests/browser/browser_vimma_mcp_agent.ts`):
+Mochitest (`tests/browser/browser_vimma_mcp_agent.js`):
 
 - `test_agent_read_overview_holds_the_outline_forms_counts_and_opening`
 - `test_agent_read_section_find_and_range_of_a_hidden_tab`
@@ -363,7 +363,7 @@ Mochitest (`tests/browser/browser_vimma_mcp_agent.ts`):
 - `test_agent_read_with_a_format_returns_the_whole_text`
 - `test_agent_read_over_the_socket_without_a_part_returns_the_whole_text`
 
-Mochitest (`tests/browser/browser_vimma_mcp_step_read.ts`), for Design 13:
+Mochitest (`tests/browser/browser_vimma_mcp_step_read.js`), for Design 13:
 
 - `test_open_with_read_gives_the_overview_of_the_page_it_loaded`
 - `test_a_read_after_a_click_that_left_the_site_asks_of_the_new_page`

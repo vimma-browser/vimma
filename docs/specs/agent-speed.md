@@ -378,7 +378,7 @@ label, text, caption or name holds all its words`; `a sensitive field's value is
 
 ### Mochitests
 
-- `browser_vimma_mcp_elements.ts`: `test_repeated_list_leaves_out_unchanged_lines` (a left-out
+- `browser_vimma_mcp_elements.js`: `test_repeated_list_leaves_out_unchanged_lines` (a left-out
   line's label still activates its element), `test_compact_list_keeps_delimiters_and_sensitive_rules`,
   `test_elements_query_and_kinds` (Behaviour 4, M31).
 

@@ -201,12 +201,12 @@ never offers a`, the allowance's notice and log outcome, the new grant notice.
 
 ### Mochitests (`tests/browser/`)
 
-- `browser_vimma_mcp_checkpoint.ts`: `test_basket_form_runs_under_a_grant`,
+- `browser_vimma_mcp_checkpoint.js`: `test_basket_form_runs_under_a_grant`,
   `test_message_form_asks_under_a_grant`, `test_a_allows_that_button_on_that_site`,
   `test_a_is_not_offered_on_a_pay_step`.
-- `browser_vimma_mcp_submit.ts`: the existing tests that a submission asks without a grant stay
+- `browser_vimma_mcp_submit.js`: the existing tests that a submission asks without a grant stay
   green.
-- `browser_vimma_mcp_face.ts` (Since changed, #1053): a form-associated custom element's entry
+- `browser_vimma_mcp_face.js` (Since changed, #1053): a form-associated custom element's entry
   asks and is named unread, one with no name sends nothing, a file or FormData value asks, and so
   does a form whose page handles `formdata`, whose listener the check does not run.
 
