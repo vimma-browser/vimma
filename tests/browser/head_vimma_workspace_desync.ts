@@ -15,19 +15,16 @@
 // One name for every helper: each head file's top-level names are declared to every test's type
 // check (tools/gen-mochitest-head.ts), and live grep's head has its own `PAGE`.
 const WorkspaceDesync = (() => {
-  /** @type {VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"]} */
-  const WindowWorkspaces = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
-  ).WindowWorkspaces;
-  /** @type {VimmaModules["chrome://browser/content/vimma/host/goto.mjs"]["pickerWorkspaces"]} */
-  const pickerWorkspaces = ChromeUtils.importESModule(
-    "chrome://browser/content/vimma/host/goto.mjs",
-  ).pickerWorkspaces;
+  const WindowWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"] =
+    ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+    ).WindowWorkspaces;
+  const pickerWorkspaces: VimmaModules["chrome://browser/content/vimma/host/goto.mjs"]["pickerWorkspaces"] =
+    ChromeUtils.importESModule("chrome://browser/content/vimma/host/goto.mjs").pickerWorkspaces;
 
   const PAGE = "https://example.com/";
 
-  /** @type {BrowserWindow[]} */
-  const windows = [];
+  const windows: BrowserWindow[] = [];
 
   registerCleanupFunction(async () => {
     for (const w of windows) if (!w.closed) await BrowserTestUtils.closeWindow(w);
@@ -38,23 +35,20 @@ const WorkspaceDesync = (() => {
   async function openWindow() {
     const win = await BrowserTestUtils.openNewBrowserWindow();
     windows.push(win);
-    await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).ready;
+    await (WindowWorkspaces.get(win) as WindowWorkspacesImpl).ready;
     await waitUntil(
-      () => !!(/** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).model),
+      () => !!(WindowWorkspaces.get(win) as WindowWorkspacesImpl).model,
       "the new window has its workspaces",
     );
     return win;
   }
 
-  /**
-   * What is out of step between the window's model and its live tabs; [] when nothing is.
-   * @param {BrowserWindow} win
-   */
-  function outOfStep(win) {
-    const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+  /** What is out of step between the window's model and its live tabs; [] when nothing is. */
+  function outOfStep(win: BrowserWindow) {
+    const ww = WindowWorkspaces.get(win) as LiveWorkspaces;
     const model = ww.model;
     const problems = [];
-    const inModel = new Set(model.workspaces.flatMap((/** @type {WorkspaceState} */ w) => w.tabs));
+    const inModel = new Set(model.workspaces.flatMap((w: WorkspaceState) => w.tabs));
     for (const tab of win.gBrowser.tabs) {
       if (tab.pinned || tab.closing || !tab.isConnected) continue;
       const id = ww.idOf(tab);
@@ -76,9 +70,8 @@ const WorkspaceDesync = (() => {
   /**
    * Opens tabs the way the maintainer's report did: `t` (foreground), `gF` (background) and a
    * link opened in the background.
-   * @param {BrowserWindow} win
    */
-  async function useWindow(win) {
+  async function useWindow(win: BrowserWindow) {
     await BrowserTestUtils.openNewForegroundTab(win.gBrowser, `${PAGE}?t`);
     win.gBrowser.addTab(`${PAGE}?gF`, { triggeringPrincipal: system(), inBackground: true });
     win.gBrowser.addTab(`${PAGE}?link`, {

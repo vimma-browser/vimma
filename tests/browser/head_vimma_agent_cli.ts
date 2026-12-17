@@ -13,9 +13,10 @@
  * The programs the fake runs by name (python3 for its own `#!/usr/bin/env python3`, and sleep),
  * each a script in a folder of its own that runs the system's copy. A PATH of the fake's folder
  * and this one holds no agent CLI the machine has installed, where `/usr/bin` may hold claude or
- * codex. @param {string} dir  the fake's folder
+ * codex.
+ * @param dir  the fake's folder
  */
-async function installTools(dir) {
+async function installTools(dir: string) {
   const tools = PathUtils.join(dir, "tools");
   await IOUtils.makeDirectory(tools, { permissions: 0o700 });
   for (const name of ["python3", "sleep"]) {

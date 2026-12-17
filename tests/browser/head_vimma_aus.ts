@@ -16,11 +16,9 @@ const AUS_HOST = "aus5.mozilla.org";
  * regression fails the test instead of reaching the network (which the harness forbids).
  */
 function watchUpdateServer() {
-  /** @type {string[]} */
-  const seen = [];
+  const seen: string[] = [];
   const observer = {
-    /** @param {nsISupports} subject */
-    observe(subject) {
+    observe(subject: nsISupports) {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       if (channel.URI.host == AUS_HOST) {
         seen.push(channel.URI.spec);
@@ -35,5 +33,4 @@ function watchUpdateServer() {
   };
 }
 
-/** @param {number} ms */
-const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

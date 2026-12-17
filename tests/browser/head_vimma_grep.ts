@@ -15,34 +15,28 @@
 /* exported closedTitle, closeTitled, closeWindowTitled, ctrlS, openFixture, reset */
 /* exported openGrep, type, clearQuery, resultsSettle, setupSecondWorkspace, shownDialog */
 
-/** @type {VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"]} */
-const VimmaHost = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
-).VimmaHost;
-/** @type {VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"]} */
-const WorkspaceStore = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
-).WorkspaceStore;
-/** @type {VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"]} */
-const WindowWorkspaces = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
-).WindowWorkspaces;
-/** @type {VimmaModules["chrome://browser/content/vimma/split/PaneView.mjs"]["PaneViews"]} */
-const PaneViews = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/split/PaneView.mjs",
-).PaneViews;
-/** @type {VimmaModules["chrome://browser/content/vimma/core/panes.mjs"]["leaves"]} */
-const leaves = ChromeUtils.importESModule("chrome://browser/content/vimma/core/panes.mjs").leaves;
+const VimmaHost: VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"] =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/host/VimmaHost.sys.mjs").VimmaHost;
+const WorkspaceStore: VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"] =
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+  ).WorkspaceStore;
+const WindowWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"] =
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+  ).WindowWorkspaces;
+const PaneViews: VimmaModules["chrome://browser/content/vimma/split/PaneView.mjs"]["PaneViews"] =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/split/PaneView.mjs").PaneViews;
+const leaves: VimmaModules["chrome://browser/content/vimma/core/panes.mjs"]["leaves"] =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/core/panes.mjs").leaves;
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
 const { TabStateFlusher } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
 );
-/** @type {VimmaModules["chrome://browser/content/vimma/actors/grep-matcher.mjs"]["GrepMatcher"]} */
-const GrepMatcher = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/actors/grep-matcher.mjs",
-).GrepMatcher;
+const GrepMatcher: VimmaModules["chrome://browser/content/vimma/actors/grep-matcher.mjs"]["GrepMatcher"] =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/actors/grep-matcher.mjs").GrepMatcher;
 
 const DIR = getRootDirectory(gTestPath).replace("chrome://mochitests/content", "");
 const PAGE = `https://example.com${DIR}file_vimma_grep.html`;
@@ -52,63 +46,48 @@ const FRAME_URL = `${OTHER_SITE}?t=${encodeURIComponent("needle in frame")}`;
 const GREP_ID = "vimma-grep";
 const OTHER_WS = "grepother";
 
-/** @returns {WorkspaceDefinition | undefined} */
-const def = (/** @type {string} */ name) =>
+const def = (name: string): WorkspaceDefinition | undefined =>
   WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 
-/** @param {Window} [win] */
-const dialog = (win = window) =>
-  /** @type {HTMLDialogElement | null} */ (win.document.getElementById(GREP_ID));
+const dialog = (win: Window = window) =>
+  win.document.getElementById(GREP_ID) as HTMLDialogElement | null;
 /**
  * The dialog, which a test reads once openGrep has opened it (were it missing, the read would
  * throw and fail the test).
- * @param {Window} [win]
  */
-const shownDialog = (win = window) => /** @type {HTMLDialogElement} */ (dialog(win));
-/** @param {Window} [win] */
-const isOpen = (win = window) => !!dialog(win)?.open;
+const shownDialog = (win: Window = window) => dialog(win) as HTMLDialogElement;
+const isOpen = (win: Window = window) => !!dialog(win)?.open;
 /** The result rows, best first (the DOM lists them best first; CSS shows them bottom up). */
-/** @param {Window} [win] */
-const rows = (win = window) =>
-  /** @type {HTMLElement[]} */ ([...(dialog(win)?.querySelectorAll("[role=option]") ?? [])]);
-const textOf = (/** @type {Element} */ row) =>
-  row.querySelector(".vimma-grep-text")?.textContent ?? "";
-/** @param {Window} [win] */
-const texts = (win = window) => rows(win).map(textOf);
+const rows = (win: Window = window) =>
+  [...(dialog(win)?.querySelectorAll("[role=option]") ?? [])] as HTMLElement[];
+const textOf = (row: Element) => row.querySelector(".vimma-grep-text")?.textContent ?? "";
+const texts = (win: Window = window) => rows(win).map(textOf);
 const selectedRow = () => dialog()?.querySelector("[role=option][aria-selected=true]");
 const countText = () => dialog()?.querySelector(".vimma-grep-count")?.textContent ?? "";
 const flagsText = () => dialog()?.querySelector(".vimma-grep-flags")?.textContent ?? "";
 /** The scope box: its title (on its border) and its lines, one per window. */
-/** @param {Window} [win] */
-const scopeTitle = (win = window) =>
+const scopeTitle = (win: Window = window) =>
   dialog(win)?.querySelector(".vimma-grep-scope .vimma-grep-title")?.textContent ?? "";
-/** @param {Window} [win] */
-const scopeLines = (win = window) =>
+const scopeLines = (win: Window = window) =>
   [...(dialog(win)?.querySelectorAll(".vimma-grep-scope-line") ?? [])].map((l) => l.textContent);
 /** A closed row's title: its text before the URL. */
-const closedTitle = (/** @type {Element} */ row) => {
+const closedTitle = (row: Element) => {
   const text = row.querySelector(".vimma-grep-text");
   const all = text?.textContent ?? "";
   const url = text?.querySelector(".vimma-grep-url")?.textContent;
   return url === undefined ? all : all.slice(0, all.length - url.length - 1);
 };
 
-/**
- * Closes a fixture tab of this window with that title, kept by SessionStore.
- * @param {string} title
- */
-async function closeTitled(title) {
+/** Closes a fixture tab of this window with that title, kept by SessionStore. */
+async function closeTitled(title: string) {
   const tab = await openFixture({ title, t: "no match in the text" });
   await TabStateFlusher.flush(tab.linkedBrowser);
   BrowserTestUtils.removeTab(tab);
 }
 
-/**
- * Opens a normal window on a fixture with that title and closes it, kept by SessionStore.
- * @param {string} title
- */
-async function closeWindowTitled(title) {
+/** Opens a normal window on a fixture with that title and closes it, kept by SessionStore. */
+async function closeWindowTitled(title: string) {
   const newest = () => SessionStore.getClosedWindowData()[0]?.closedId;
   const before = newest();
   const win = await BrowserTestUtils.openNewBrowserWindow();
@@ -122,19 +101,14 @@ async function closeWindowTitled(title) {
   await SimpleTest.promiseFocus(window);
 }
 
-/** @param {Window} win @param {number} n */
-function ctrlS(win = window, n = 1) {
+function ctrlS(win: Window = window, n: number = 1) {
   for (let i = 0; i < n; i++) EventUtils.synthesizeKey("s", { ctrlKey: true }, win);
 }
 
-/**
- * A fixture tab in the current workspace, loaded, with its frames.
- * @param {Record<string, string | number>} params
- * @param {string} [base]
- */
-async function openFixture(params, base = PAGE) {
+/** A fixture tab in the current workspace, loaded, with its frames. */
+async function openFixture(params: Record<string, string | number>, base: string = PAGE) {
   // URLSearchParams turns the numbers into strings, as it does any value.
-  const url = `${base}?${new URLSearchParams(/** @type {Record<string, string>} */ (params))}`;
+  const url = `${base}?${new URLSearchParams(params as Record<string, string>)}`;
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   if (params.frame) {
     await waitUntil(
@@ -152,13 +126,12 @@ async function openFixture(params, base = PAGE) {
 /** Back to one tab in `main`, the picker closed. */
 async function reset() {
   for (let i = 0; i < 3 && isOpen(); i++) EventUtils.synthesizeKey("KEY_Escape");
-  while (PaneViews.get(window)?.panes) /** @type {PaneView} */ (PaneViews.get(window)).close();
-  ww().switchTo({ id: /** @type {WorkspaceDefinition} */ (def("main")).id });
+  while (PaneViews.get(window)?.panes) (PaneViews.get(window) as PaneView).close();
+  ww().switchTo({ id: (def("main") as WorkspaceDefinition).id });
   for (const tab of gBrowser.tabs.slice(1)) {
     if (tab !== gBrowser.selectedTab) gBrowser.removeTab(tab);
   }
-  if (gBrowser.tabs.length > 1)
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  if (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 }
 
 registerCleanupFunction(async () => {
@@ -167,8 +140,8 @@ registerCleanupFunction(async () => {
   if (other) await WorkspaceStore.deleteWorkspace(other.id, { confirmed: true });
 });
 
-/** ctrl+b f g from the selected page; waits for the dialog. @param {BrowserWindow} [win] */
-async function openGrep(win = window) {
+/** ctrl+b f g from the selected page; waits for the dialog. */
+async function openGrep(win: BrowserWindow = window) {
   const browser = win.gBrowser.selectedBrowser;
   await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   if (win === window) await focusContent(browser);
@@ -179,8 +152,7 @@ async function openGrep(win = window) {
   await waitUntil(() => isOpen(win), "ctrl+b f g opens live grep");
 }
 
-/** @param {string} text @param {Window} [win] */
-function type(text, win = window) {
+function type(text: string, win: Window = window) {
   for (const ch of text) EventUtils.synthesizeKey(ch, {}, win);
 }
 
@@ -189,12 +161,8 @@ function clearQuery() {
   for (let i = 0; i < 6; i++) EventUtils.synthesizeKey("w", { ctrlKey: true });
 }
 
-/**
- * Waits until the list shows `n` rows and the search has settled.
- * @param {number} n
- * @param {BrowserWindow} [win]
- */
-async function resultsSettle(n, win = window) {
+/** Waits until the list shows `n` rows and the search has settled. */
+async function resultsSettle(n: number, win: BrowserWindow = window) {
   try {
     await waitUntil(
       () => rows(win).length === n && !dialog(win)?.hasAttribute("busy"),
@@ -217,5 +185,5 @@ async function setupSecondWorkspace() {
   await ww().ready;
   if (!def(OTHER_WS)) WorkspaceStore.newWorkspace(OTHER_WS);
   await waitUntil(() => !!ww().model.workspaces.find((w) => w.name === OTHER_WS), "grepother");
-  ww().switchTo({ id: /** @type {WorkspaceDefinition} */ (def("main")).id });
+  ww().switchTo({ id: (def("main") as WorkspaceDefinition).id });
 }

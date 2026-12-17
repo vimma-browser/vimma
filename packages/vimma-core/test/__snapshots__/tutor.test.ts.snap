@@ -139,17 +139,16 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "goal": "Show tabs side by side, move between them and close them again.",
     "n": 7,
     "notes": [
-      "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
       "<kbd>ctrl+b x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
     ],
     "steps": [
       {
         "id": "three",
-        "text": "Press <kbd>ctrl+b enter</kbd>: a pane opens beside this one, on the start page and with the focus, and this page names the focus key that leads back here. Come back with it, go to the new pane again with its opposite, and there press <kbd>ctrl+b v</kbd> or <kbd>ctrl+b -</kbd> to make a third pane, to the right or below.",
+        "text": "Press <kbd>ctrl+b enter</kbd>: a pane opens beside this one, on the start page and with the focus. A focus key leads back here: <kbd>ctrl+b h</kbd>, <kbd>ctrl+b j</kbd>, <kbd>ctrl+b k</kbd> or <kbd>ctrl+b l</kbd>, by where the pane went. In the new pane, <kbd>ctrl+b v</kbd> or <kbd>ctrl+b -</kbd> makes a third pane, to the right or below.",
       },
       {
         "id": "zoom",
-        "text": "Come back to this pane and press <kbd>ctrl+b z</kbd>: it fills the window.",
+        "text": "Back in this pane, press <kbd>ctrl+b z</kbd>: it fills the window.",
       },
       {
         "id": "unzoom",
@@ -161,11 +160,11 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       },
       {
         "id": "close",
-        "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+b shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
+        "text": "Last, close the practice panes and their tabs, so that this pane is the only one left.",
       },
     ],
     "tmux": [
-      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
+      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane along the focused pane's longer side, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
       "A pane is a tab shown beside another, as tmux shows panes side by side.",
     ],
   },
@@ -174,7 +173,6 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "n": 8,
     "notes": [
       "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
-      "A private window has no workspaces to practise with: try this lesson in another window.",
     ],
     "steps": [
       {
@@ -187,7 +185,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       },
       {
         "id": "enter",
-        "text": "Press <kbd>ctrl+b )</kbd> to go to the next workspace, again until the one you made shows, and <kbd>ctrl+b (</kbd> as often to come back here.",
+        "text": "Press <kbd>ctrl+b )</kbd> to go to the next workspace and <kbd>ctrl+b (</kbd> to come back.",
       },
       {
         "id": "picker",
@@ -345,17 +343,16 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "goal": "Show tabs side by side, move between them and close them again.",
     "n": 7,
     "notes": [
-      "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
       "<kbd>ctrl+b x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
     ],
     "steps": [
       {
         "id": "three",
-        "text": "Press <kbd>ctrl+b enter</kbd>: a pane opens beside this one, on the start page and with the focus, and this page names the focus key that leads back here. Come back with it, go to the new pane again with its opposite, and there press <kbd>ctrl+b v</kbd> or <kbd>ctrl+b -</kbd> to make a third pane, to the right or below.",
+        "text": "Press <kbd>ctrl+b enter</kbd>: a pane opens beside this one, on the start page and with the focus. A focus key leads back here: <kbd>ctrl+b h</kbd>, <kbd>ctrl+b j</kbd>, <kbd>ctrl+b k</kbd> or <kbd>ctrl+b l</kbd>, by where the pane went. In the new pane, <kbd>ctrl+b v</kbd> or <kbd>ctrl+b -</kbd> makes a third pane, to the right or below.",
       },
       {
         "id": "zoom",
-        "text": "Come back to this pane and press <kbd>ctrl+b z</kbd>: it fills the window.",
+        "text": "Back in this pane, press <kbd>ctrl+b z</kbd>: it fills the window.",
       },
       {
         "id": "unzoom",
@@ -367,11 +364,11 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       },
       {
         "id": "close",
-        "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+b shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
+        "text": "Last, close the practice panes and their tabs, so that this pane is the only one left.",
       },
     ],
     "tmux": [
-      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
+      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane along the focused pane's longer side, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
       "A pane is a tab shown beside another, as tmux shows panes side by side.",
     ],
   },
@@ -380,7 +377,6 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "n": 8,
     "notes": [
       "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
-      "A private window has no workspaces to practise with: try this lesson in another window.",
     ],
     "steps": [
       {
@@ -393,7 +389,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       },
       {
         "id": "enter",
-        "text": "Press <kbd>ctrl+b )</kbd> to go to the next workspace, again until the one you made shows, and <kbd>ctrl+b (</kbd> as often to come back here.",
+        "text": "Press <kbd>ctrl+b )</kbd> to go to the next workspace and <kbd>ctrl+b (</kbd> to come back.",
       },
       {
         "id": "picker",
@@ -543,17 +539,16 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "goal": "Show tabs side by side, move between them and close them again.",
     "n": 7,
     "notes": [
-      "<kbd>ctrl+a enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
       "<kbd>ctrl+a x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
     ],
     "steps": [
       {
         "id": "three",
-        "text": "Press <kbd>ctrl+a enter</kbd>: a pane opens beside this one, on the start page and with the focus, and this page names the focus key that leads back here. Come back with it, go to the new pane again with its opposite, and there press <kbd>ctrl+a v</kbd> or <kbd>ctrl+a -</kbd> to make a third pane, to the right or below.",
+        "text": "Press <kbd>ctrl+a enter</kbd>: a pane opens beside this one, on the start page and with the focus. A focus key leads back here: <kbd>ctrl+a h</kbd>, <kbd>ctrl+a j</kbd>, <kbd>ctrl+a k</kbd> or <kbd>ctrl+a l</kbd>, by where the pane went. In the new pane, <kbd>ctrl+a v</kbd> or <kbd>ctrl+a -</kbd> makes a third pane, to the right or below.",
       },
       {
         "id": "zoom",
-        "text": "Come back to this pane and press <kbd>ctrl+a z</kbd>: it fills the window.",
+        "text": "Back in this pane, press <kbd>ctrl+a z</kbd>: it fills the window.",
       },
       {
         "id": "unzoom",
@@ -565,7 +560,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       },
       {
         "id": "close",
-        "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+a shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
+        "text": "Last, close the practice panes and their tabs, so that this pane is the only one left.",
       },
     ],
     "tmux": [],
@@ -575,7 +570,6 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "n": 8,
     "notes": [
       "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
-      "A private window has no workspaces to practise with: try this lesson in another window.",
     ],
     "steps": [
       {
@@ -588,7 +582,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       },
       {
         "id": "enter",
-        "text": "Press <kbd>ctrl+a )</kbd> to go to the next workspace, again until the one you made shows, and <kbd>ctrl+a (</kbd> as often to come back here.",
+        "text": "Press <kbd>ctrl+a )</kbd> to go to the next workspace and <kbd>ctrl+a (</kbd> to come back.",
       },
       {
         "id": "picker",

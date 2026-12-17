@@ -17,26 +17,28 @@
 /**
  * One command of a fixture add-on: its name alone, or with the description and the shortcut its
  * manifest declares (`suggested_key.default`).
- * @typedef {string | { name: string, description?: string, shortcut?: string }} FixtureCommand
  */
+type FixtureCommand = string | { name: string; description?: string; shortcut?: string };
 /**
  * What a command sent: `n` counts the commands the add-on has run since it started, so a run that
  * should not have happened shows as a count one too high; `tabUrl` is the tab the event named
  * (null without `activeTab` on it); `page` is the selected tab's address as a script the add-on
  * ran there read it, or `refused: <why>` when Firefox would not let it.
- * @typedef {{ n: number, tabUrl: string | null, page: string }} FixtureCommandRun
  */
-/**
- * @typedef {object} FixtureAddon
- * @property {string} id
- * @property {ExtensionWrapper} ext
- * @property {(name: string) => Promise<FixtureCommandRun>} command  the next run of `name`
- * @property {() => Promise<string>} probe  the selected tab's address as the add-on's own script
- *   reads it now, outside a command, or `refused: <why>`
- */
+type FixtureCommandRun = { n: number; tabUrl: string | null; page: string };
+type FixtureAddon = {
+  id: string;
+  ext: ExtensionWrapper;
+  /** the next run of `name` */
+  command: (name: string) => Promise<FixtureCommandRun>;
+  /**
+   * the selected tab's address as the add-on's own script reads it now, outside a command, or
+   * `refused: <why>`
+   */
+  probe: () => Promise<string>;
+};
 
-/** @type {{ id: string, ext: ExtensionWrapper }[]} */
-const fixtureExtensions = [];
+const fixtureExtensions: { id: string; ext: ExtensionWrapper }[] = [];
 
 // A disabled fixture refuses unload(); it is uninstalled through the AddonManager instead, so no
 // add-on outlives its test file.
@@ -52,11 +54,11 @@ registerCleanupFunction(async () => {
 
 /**
  * The background script: every argument is JSON, so nothing a test writes runs as code.
- * @param {boolean} click  the button has no popup and reports its click
- * @param {string | null} fieldCommand  the command that adds a field to the selected tab's page
- *   and focuses it, as a password manager's fill does
+ * @param click  the button has no popup and reports its click
+ * @param fieldCommand  the command that adds a field to the selected tab's page and focuses it,
+ *   as a password manager's fill does
  */
-function fixtureBackground(click, fieldCommand) {
+function fixtureBackground(click: boolean, fieldCommand: string | null) {
   return `"use strict";
 let runs = 0;
 async function probe() {
@@ -87,21 +89,18 @@ browser.test.sendMessage("background-ready");
 }
 
 /**
- * Installs a fixture add-on and waits for its background script.
- * @param {object} options
- * @param {string} options.id
- * @param {string} [options.name]  the add-on's name; its id when left out
- * @param {FixtureCommand[]} [options.commands]
- * @param {boolean} [options.popup]  the button opens a popup (`popup.html`, which has a field and
- *   sends `popup-ready`); false: the button's click sends `clicked`
- * @param {boolean} [options.button]  false: no toolbar button at all
- * @param {string} [options.fieldCommand]  one of `commands` that, run, adds a field to the
- *   selected tab's page and focuses it before it reports its run
- * @param {boolean} [options.privateAllowed]  allowed in private windows
- * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
- * @param {Record<string, string>} [options.files]  more files (a content script), or one that
- *   replaces the fixture's own; a background script of its own sends `background-ready` too
- * @returns {Promise<FixtureAddon>}
+ * Installs a fixture add-on and waits for its background script. Its options:
+ *
+ * - `name`: the add-on's name; its id when left out
+ * - `popup`: the button opens a popup (`popup.html`, which has a field and sends `popup-ready`);
+ *   false: the button's click sends `clicked`
+ * - `button`: false: no toolbar button at all
+ * - `fieldCommand`: one of `commands` that, run, adds a field to the selected tab's page and
+ *   focuses it before it reports its run
+ * - `privateAllowed`: allowed in private windows
+ * - `manifest`: more manifest keys (a `page_action`)
+ * - `files`: more files (a content script), or one that replaces the fixture's own; a background
+ *   script of its own sends `background-ready` too
  */
 async function installFixtureAddon({
   id,
@@ -113,9 +112,19 @@ async function installFixtureAddon({
   fieldCommand,
   manifest = {},
   files = {},
-}) {
-  /** @type {Record<string, { description?: string, suggested_key?: { default: string } }>} */
-  const declared = {};
+}: {
+  id: string;
+  name?: string;
+  commands?: FixtureCommand[];
+  popup?: boolean;
+  button?: boolean;
+  fieldCommand?: string;
+  privateAllowed?: boolean;
+  manifest?: Record<string, unknown>;
+  files?: Record<string, string>;
+}): Promise<FixtureAddon> {
+  const declared: Record<string, { description?: string; suggested_key?: { default: string } }> =
+    {};
   for (const c of commands) {
     const { name: command, description, shortcut } = typeof c === "string" ? { name: c } : c;
     declared[command] = {
@@ -123,8 +132,7 @@ async function installFixtureAddon({
       ...(shortcut === undefined ? {} : { suggested_key: { default: shortcut } }),
     };
   }
-  /** @type {ExtensionWrapper} */
-  const ext = ExtensionTestUtils.loadExtension({
+  const ext: ExtensionWrapper = ExtensionTestUtils.loadExtension({
     useAddonManager: "permanent",
     incognitoOverride: privateAllowed ? "spanning" : "not_allowed",
     manifest: {
@@ -150,30 +158,25 @@ async function installFixtureAddon({
   return {
     id,
     ext,
-    command: (command) =>
-      /** @type {Promise<FixtureCommandRun>} */ (ext.awaitMessage(`command:${command}`)),
+    command: (command) => ext.awaitMessage(`command:${command}`) as Promise<FixtureCommandRun>,
     probe: async () => {
       const reply = ext.awaitMessage("probe");
       ext.sendMessage("probe");
-      return /** @type {string} */ (await reply);
+      return (await reply) as string;
     },
   };
 }
 
-/**
- * Whether focus is inside an add-on's popup in `win`.
- * @param {Window} [win]
- */
-function fixturePopupFocused(win = window) {
+/** Whether focus is inside an add-on's popup in `win`. */
+function fixturePopupFocused(win: Window = window) {
   return !!win.document.activeElement?.classList?.contains("webextension-popup-browser");
 }
 
 /**
  * head.js's focusContent for a browser of any window (a private one): focuses it and resolves
  * once its page has focus.
- * @param {XULBrowserElement} browser
  */
-async function focusWindowContent(browser) {
+async function focusWindowContent(browser: XULBrowserElement) {
   await SimpleTest.promiseFocus(browser);
   Assert.equal(browser.ownerDocument.activeElement, browser, "focus is in the content browser");
   Assert.ok(

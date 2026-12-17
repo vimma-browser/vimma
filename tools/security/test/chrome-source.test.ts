@@ -422,9 +422,8 @@ describe("chrome code", () => {
   // only observes. Its page and its host module import core, the theme and each other, and only
   // the host module reads the keymap's owner (ConfigHost.keymap), the host's state as the control
   // socket's read has it (VimmaHost.socketStatus and its change callback), the key list's two
-  // flags (VimmaHost.keyList), the split the tutorial is in by ids (VimmaHost.splitOf), the
-  // workspaces by name (VimmaHost.workspaceList), nothing else of the host's, the prefs and the
-  // chrome window (to tell a private one, where its focus is and which tabs its tab line shows);
+  // flags (VimmaHost.keyList), nothing else of the host's, the prefs and the chrome window (to
+  // tell a private one, where its focus is and which tabs its tab line shows);
   // every import names its module as a plain literal, so this list sees it. They add no key
   // listener, notify no topic, and write only the progress prefs.
   test("the tutorial imports no host operation, listens for no key, writes only its progress", () => {
@@ -491,17 +490,12 @@ describe("chrome code", () => {
     expect(host.match(/topChromeWindow/g)?.length, "read in one place").toBe(1);
     // The module's code, its comments left out.
     const code = host.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    // Every VimmaHost but the import's is one of the five reads, so neither a bracketed member
+    // Every VimmaHost but the import's is one of the three reads, so neither a bracketed member
     // nor the object passed on slips past.
     const hostUses = code.replace(/import \{ VimmaHost \} from "[^"]+";/, "");
     expect(
-      [
-        ...hostUses.matchAll(
-          /\bVimmaHost\b(?!\.(?:socketStatus|onStateChange|keyList|splitOf|workspaceList)\()/g,
-        ),
-      ].length,
-      "the host's state is only read: VimmaHost.socketStatus(, .onStateChange(, .keyList(, " +
-        ".splitOf( and .workspaceList( only",
+      [...hostUses.matchAll(/\bVimmaHost\b(?!\.(?:socketStatus|onStateChange|keyList)\()/g)].length,
+      "the host's state is only read: VimmaHost.socketStatus(, .onStateChange( and .keyList( only",
     ).toBe(0);
     // The tab line's events it listens for, and only those: none carries what a page shows.
     expect(code).toContain(
@@ -565,72 +559,6 @@ describe("chrome code", () => {
       "keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {",
     );
     expect(vimmaHost).toContain("return { open: !!help?.isOpen, filtered: !!help?.filtered };");
-    // VimmaHost.splitOf hands over browser ids, a preset's name, a flag and a direction, and
-    // VimmaHost.workspaceList workspace ids, the shown one's name and a flag. Each is held whole,
-    // signature and body, so that no field and no read is added to either without this test.
-    const member = (name: string) => {
-      const at = vimmaHost.indexOf(`\n  ${name}(`);
-      expect(at, `VimmaHost.${name}`).toBeGreaterThan(-1);
-      return vimmaHost.slice(at + 1, vimmaHost.indexOf("\n  },\n", at) + "\n  },".length);
-    };
-    expect(member("splitOf")).toBe(
-      [
-        "  splitOf(",
-        "    win: BrowserWindow,",
-        "    browser: MozBrowser,",
-        "  ): {",
-        "    shown: string[];",
-        "    layout: string;",
-        "    zoomed: boolean;",
-        "    back: Direction | null;",
-        '    newPane: "dwindle" | "manual";',
-        "  } {",
-        "    const view = PaneViews.get(win);",
-        '    const newPane = view?.mode ?? "dwindle";',
-        "    const panes = view?.panes;",
-        "    const tab = win.gBrowser?.getTabForBrowser(browser);",
-        "    const own =",
-        "      panes && !view.hidden && tab?.linkedPanel ? paneOfTab(panes, tab.linkedPanel) : undefined;",
-        '    if (!panes || !own) return { shown: [], layout: "", zoomed: false, back: null, newPane };',
-        "    const shown = leaves(panes).flatMap((l) => {",
-        "      const t = view.tabOf(l.tab);",
-        "      return t?.linkedBrowser ? [String(t.linkedBrowser.browserId)] : [];",
-        "    });",
-        "    const back =",
-        "      panes.focus === own",
-        "        ? null",
-        "        : (DIRECTIONS.find((d) => focusToward(panes, d).focus === own) ?? null);",
-        '    return { shown, layout: panes.layout ?? "", zoomed: panes.zoom !== null, back, newPane };',
-        "  },",
-      ].join("\n"),
-    );
-    expect(member("workspaceList")).toBe(
-      [
-        "  workspaceList(win: BrowserWindow): {",
-        "    ids: string[];",
-        "    shown: { id: string; name: string } | null;",
-        "    agent: string | null;",
-        "    picker: boolean;",
-        "  } | null {",
-        "    const model = WindowWorkspaces.get(win)?.model;",
-        "    if (!model) return null;",
-        "    const active = model.workspaces.find((w) => w.id === model.active);",
-        "    return {",
-        "      ids: model.workspaces.map((w) => w.id),",
-        "      shown: active ? { id: active.id, name: active.name } : null,",
-        "      agent: WorkspaceStore.agent?.id ?? null,",
-        "      picker: !!states.get(win)?.wsPicker.isOpen,",
-        "    };",
-        "  },",
-      ].join("\n"),
-    );
-    for (const name of ["splitOf", "workspaceList"]) {
-      expect(member(name), `${name} reads no page`).not.toMatch(
-        /currentURI|URI\b|[tT]itle|label|contentDocument|contentPrincipal|documentURI/,
-      );
-    }
-    expect(code).toContain("const { shown, layout, zoomed, back } = VimmaHost.splitOf(top, b);");
-    expect(code).toContain("const { ids, shown, agent, picker } = list;");
     expect(host, "Services.prefs is never kept under another name").not.toMatch(
       /=\s*Services\.prefs\b(?!\.)/,
     );

@@ -31,11 +31,8 @@ const PROBE_DIR = getRootDirectory(gTestPath).replace("chrome://mochitests/conte
 /** The fixture shop page, whose scripts call its JSON endpoints with fetch and XMLHttpRequest. */
 const PROBE_PAGE = `${PROBE_DIR}file_vimma_api_record_probe.html`;
 
-/**
- * The fixture endpoint's address for one case, with `params` in its query.
- * @param {string} kind @param {Record<string, string>} [params]
- */
-function probeUrl(kind, params = {}) {
+/** The fixture endpoint's address for one case, with `params` in its query. */
+function probeUrl(kind: string, params: Record<string, string> = {}) {
   const query = new URLSearchParams({ case: kind, ...params });
   return `${PROBE_DIR}file_vimma_api_record_probe.sjs?${query}`;
 }
@@ -47,23 +44,19 @@ function agentContainer() {
   return id;
 }
 
-/**
- * The container of a workspace of the user's own, made for the test and deleted after it.
- * @param {string} name
- */
-function otherContainer(name) {
-  const w = /** @type {ContainedWorkspace} */ (
-    ProbeWorkspaces.addWorkspace({ name, color: "green", icon: "tree" })
-  );
+/** The container of a workspace of the user's own, made for the test and deleted after it. */
+function otherContainer(name: string) {
+  const w = ProbeWorkspaces.addWorkspace({
+    name,
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   registerCleanupFunction(() => ProbeWorkspaces.deleteWorkspace(w.id, { confirmed: true }));
   return w.userContextId;
 }
 
-/**
- * Opens `url` in a background tab of the container `userContextId` and waits for its load.
- * @param {number} userContextId @param {string} url
- */
-async function loadInContainer(userContextId, url) {
+/** Opens `url` in a background tab of the container `userContextId` and waits for its load. */
+async function loadInContainer(userContextId: number, url: string) {
   const tab = gBrowser.addTab(url, {
     userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -72,22 +65,16 @@ async function loadInContainer(userContextId, url) {
   return tab;
 }
 
-/** @param {number} userContextId */
-function clearProbeCookies(userContextId) {
+function clearProbeCookies(userContextId: number) {
   Services.cookies.removeCookiesWithOriginAttributes(
     JSON.stringify({ userContextId }),
     "example.com",
   );
 }
 
-/**
- * The site's cookies in the container `userContextId`, by name and value.
- * @param {number} userContextId
- * @returns {Record<string, string>}
- */
-function probeCookies(userContextId) {
-  /** @type {Record<string, string>} */
-  const out = {};
+/** The site's cookies in the container `userContextId`, by name and value. */
+function probeCookies(userContextId: number): Record<string, string> {
+  const out: Record<string, string> = {};
   for (const c of Services.cookies.getCookiesFromHost("example.com", { userContextId })) {
     out[c.name] = c.value;
   }
@@ -97,9 +84,8 @@ function probeCookies(userContextId) {
 /**
  * Has the site set its `SameSite=Strict`, `Lax` and `None` cookies and its anti-forgery cookie
  * in the container, by loading its page there, as signing in does; each value is `tag`.
- * @param {number} userContextId @param {string} tag
  */
-async function setProbeCookies(userContextId, tag) {
+async function setProbeCookies(userContextId: number, tag: string) {
   clearProbeCookies(userContextId);
   const tab = await loadInContainer(userContextId, probeUrl("set", { tag }));
   BrowserTestUtils.removeTab(tab);
@@ -115,9 +101,8 @@ async function setProbeCookies(userContextId, tag) {
  * A principal by the name a probe gives it, in the container `userContextId`:
  * `system`; `api`, the agent APIs' own request principal (api-net.mts, REQUEST_ORIGIN);
  * `site`, the probed site's origin; `elsewhere`, another site's origin.
- * @param {"system" | "api" | "site" | "elsewhere"} kind @param {number} userContextId
  */
-function probePrincipal(kind, userContextId) {
+function probePrincipal(kind: "system" | "api" | "site" | "elsewhere", userContextId: number) {
   const ssm = Services.scriptSecurityManager;
   if (kind === "system") return ssm.getSystemPrincipal();
   const origin = { api: API_REQUEST_ORIGIN, site: PROBE_ORIGIN, elsewhere: "https://example.org" }[
@@ -126,31 +111,37 @@ function probePrincipal(kind, userContextId) {
   return ssm.createContentPrincipal(Services.io.newURI(origin), { userContextId });
 }
 
-/**
- * @typedef {object} ParentRequest
- * @property {string} url
- * @property {number} userContextId  the container whose origin attributes the channel gets
- * @property {string} [method]
- * @property {string | null} [body]
- * @property {string} [contentType]
- * @property {Record<string, string>} [headers]  set with setRequestHeader
- * @property {"system" | "site"} [loading]  the loading principal
- * @property {"system" | "api" | "site" | "elsewhere"} [triggering]  the triggering principal
- * @property {boolean} [anonymous]  LOAD_ANONYMOUS, as the agent APIs send today
- * @property {string | null} [referrer]  a referrer set with referrerInfo
- * @property {boolean} [jar]  give the channel cookie jar settings made for the request's own
- *   site (nsICookieJarSettings.initWithURI), as Firefox's downloads do for a download an
- *   extension starts (DownloadCore.sys.mjs): a channel made without a document gets settings
- *   that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
- */
+type ParentRequest = {
+  url: string;
+  /** the container whose origin attributes the channel gets */
+  userContextId: number;
+  method?: string;
+  body?: string | null;
+  contentType?: string;
+  /** set with setRequestHeader */
+  headers?: Record<string, string>;
+  /** the loading principal */
+  loading?: "system" | "site";
+  /** the triggering principal */
+  triggering?: "system" | "api" | "site" | "elsewhere";
+  /** LOAD_ANONYMOUS, as the agent APIs send today */
+  anonymous?: boolean;
+  /** a referrer set with referrerInfo */
+  referrer?: string | null;
+  /**
+   * give the channel cookie jar settings made for the request's own site
+   * (nsICookieJarSettings.initWithURI), as Firefox's downloads do for a download an extension
+   * starts (DownloadCore.sys.mjs): a channel made without a document gets settings that block
+   * every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
+   */
+  jar?: boolean;
+};
 
 /**
  * Sends one request from the parent on a channel made as api-net.mts's `send` makes its own
  * (TYPE_OTHER, no caching, no service worker, no redirect, `Connection: close`, the address
  * space `Public`), with the principals, LOAD_ANONYMOUS, the referrer and the cookie jar
  * settings as given.
- * @param {ParentRequest} request
- * @returns {Promise<{ status: number, text: string }>}
  */
 function parentRequest({
   url,
@@ -164,16 +155,14 @@ function parentRequest({
   anonymous = false,
   referrer = null,
   jar = true,
-}) {
-  const channel = /** @type {nsIHttpChannel} */ (
-    ProbeNetUtil.newChannel({
-      uri: url,
-      loadingPrincipal: probePrincipal(loading, userContextId),
-      triggeringPrincipal: probePrincipal(triggering, userContextId),
-      securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
-      contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
-    }).QueryInterface(Ci.nsIHttpChannel)
-  );
+}: ParentRequest): Promise<{ status: number; text: string }> {
+  const channel = ProbeNetUtil.newChannel({
+    uri: url,
+    loadingPrincipal: probePrincipal(loading, userContextId),
+    triggeringPrincipal: probePrincipal(triggering, userContextId),
+    securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+    contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
+  }).QueryInterface(Ci.nsIHttpChannel) as nsIHttpChannel;
   channel.loadInfo.originAttributes = { userContextId };
   if (jar) {
     const settings = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(Ci.nsICookieJarSettings);
@@ -199,9 +188,13 @@ function parentRequest({
       Ci.nsIStringInputStream,
     );
     stream.setUTF8Data(body);
-    /** @type {nsIUploadChannel2} */ (
-      channel.QueryInterface(Ci.nsIUploadChannel2)
-    ).explicitSetUploadStream(stream, contentType, -1, method, false);
+    (channel.QueryInterface(Ci.nsIUploadChannel2) as nsIUploadChannel2).explicitSetUploadStream(
+      stream,
+      contentType,
+      -1,
+      method,
+      false,
+    );
   } else {
     channel.requestMethod = method;
   }
@@ -223,37 +216,43 @@ function parentRequest({
   });
 }
 
-/**
- * @typedef {object} ProbeRecord  one request a NetworkObserver reported
- * @property {string} url
- * @property {string | null} requestBody  addRequestPostData's text
- * @property {{ text?: string } | null} response  addResponseContent's response (its `text`
- *   is the decoded body)
- * @property {{ truncated: boolean } | null} complete  addResponseContentComplete's details
- * @property {boolean} fromCache  addCacheDetails said the reply came from the HTTP cache
- * @property {boolean} fromServiceWorker  addCacheDetails said a service worker made the reply
- */
+/** One request a NetworkObserver reported. */
+type ProbeRecord = {
+  url: string;
+  /** addRequestPostData's text */
+  requestBody: string | null;
+  /** addResponseContent's response (its `text` is the decoded body) */
+  response: { text?: string } | null;
+  /** addResponseContentComplete's details */
+  complete: { truncated: boolean } | null;
+  /** addCacheDetails said the reply came from the HTTP cache */
+  fromCache: boolean;
+  /** addCacheDetails said a service worker made the reply */
+  fromServiceWorker: boolean;
+};
 
 /** The owner a NetworkObserver hands each request's details to, kept in a ProbeRecord. */
 class ProbeOwner {
-  /** @param {ProbeRecord} record */
-  constructor(record) {
+  declare record: ProbeRecord;
+  constructor(record: ProbeRecord) {
     this.record = record;
   }
-  /** @param {{ text: string }} data */
-  addRequestPostData(data) {
+  addRequestPostData(data: { text: string }) {
     this.record.requestBody = data.text;
   }
-  /** @param {{ text?: string }} response */
-  addResponseContent(response) {
+  addResponseContent(response: { text?: string }) {
     this.record.response = response;
   }
-  /** @param {{ truncated: boolean }} details */
-  addResponseContentComplete(details) {
+  addResponseContentComplete(details: { truncated: boolean }) {
     this.record.complete = details;
   }
-  /** @param {{ fromCache: boolean, fromServiceWorker: boolean }} details */
-  addCacheDetails({ fromCache, fromServiceWorker }) {
+  addCacheDetails({
+    fromCache,
+    fromServiceWorker,
+  }: {
+    fromCache: boolean;
+    fromServiceWorker: boolean;
+  }) {
     this.record.fromCache = fromCache;
     this.record.fromServiceWorker = fromServiceWorker;
   }
@@ -271,28 +270,22 @@ class ProbeOwner {
  * private browsing, as the recorder's filter would (docs/specs/recorded-apis.md, Research):
  * `records` gets each kept request with its bodies, and `ignored` the address of each request
  * the filter turned away. The observer is destroyed when the test ends.
- * @param {number} userContextId
  */
-function recordContainer(userContextId) {
+function recordContainer(userContextId: number) {
   const { NetworkObserver } = ChromeUtils.importESModule(
     "resource://devtools/shared/network-observer/NetworkObserver.sys.mjs",
   );
-  /** @type {ProbeRecord[]} */
-  const records = [];
-  /** @type {string[]} */
-  const ignored = [];
+  const records: ProbeRecord[] = [];
+  const ignored: string[] = [];
   const observer = new NetworkObserver({
-    /** @param {nsIChannel} channel */
-    ignoreChannelFunction(channel) {
+    ignoreChannelFunction(channel: nsIChannel) {
       const attrs = channel.loadInfo?.originAttributes;
       const keep = attrs?.userContextId === userContextId && !attrs?.privateBrowsingId;
       if (!keep) ignored.push(channel.URI.spec);
       return !keep;
     },
-    /** @param {unknown} _event @param {nsIChannel} channel */
-    onNetworkEvent(_event, channel) {
-      /** @type {ProbeRecord} */
-      const record = {
+    onNetworkEvent(_event: unknown, channel: nsIChannel) {
+      const record: ProbeRecord = {
         url: channel.URI.spec,
         requestBody: null,
         response: null,
@@ -311,10 +304,12 @@ function recordContainer(userContextId) {
 /**
  * Calls the fixture page's function `name` in `tab` with `args` and returns what the page's
  * script received: its status and its text.
- * @param {MozTabbrowserTab} tab @param {string} name @param {unknown[]} args
- * @returns {Promise<{ status: number, text: string }>}
  */
-function callPage(tab, name, args) {
+function callPage(
+  tab: MozTabbrowserTab,
+  name: string,
+  args: unknown[],
+): Promise<{ status: number; text: string }> {
   return SpecialPowers.spawn(tab.linkedBrowser, [name, args], async (fn, list) => {
     // Objects go into the page's own compartment, where its script can read them.
     const r = await content.wrappedJSObject[fn](...Cu.cloneInto(list, content));

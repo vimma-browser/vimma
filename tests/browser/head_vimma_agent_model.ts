@@ -16,30 +16,33 @@ const { HttpServer } = ChromeUtils.importESModule("resource://testing-common/htt
 /**
  * A message of a request to the model, in OpenAI's shape; an Anthropic request's `content` is a
  * string or a list of blocks.
- * @typedef {{ role: string, content?: unknown }} ModelMessage
  */
-/**
- * A request's JSON body: the model it asks for and the conversation so far.
- * @typedef {{ model?: string, messages: ModelMessage[] }} ModelRequestBody
- */
-/**
- * A step of a script (see chatCompletions).
- * @typedef {{ call?: string, args?: Record<string, unknown>, say?: string, reply?: string,
- *   hold?: boolean }} ScriptStep
- */
+type ModelMessage = { role: string; content?: unknown };
+/** A request's JSON body: the model it asks for and the conversation so far. */
+type ModelRequestBody = { model?: string; messages: ModelMessage[] };
+/** A step of a script (see chatCompletions). */
+type ScriptStep = {
+  call?: string;
+  args?: Record<string, unknown>;
+  say?: string;
+  reply?: string;
+  hold?: boolean;
+};
 
 /**
  * What the scripted model was sent: path, the headers that matter, and the body (null for the
  * paths that only record that they were asked).
- * @type {{ path: string, cookie: string | null, authorization: string | null,
- *   body: ModelRequestBody | null, apiKey?: string | null }[]}
  */
-const requests = [];
+const requests: {
+  path: string;
+  cookie: string | null;
+  authorization: string | null;
+  body: ModelRequestBody | null;
+  apiKey?: string | null;
+}[] = [];
 /** Replies held back until the test releases them, by the task text that asked. */
-/** @type {Map<string, () => void>} */
-const held = new Map();
-/** @type {nsIHttpServer} */
-const server = new HttpServer();
+const held: Map<string, () => void> = new Map();
+const server: nsIHttpServer = new HttpServer();
 
 /**
  * The scripted model. A task is `SCRIPT:` and a JSON list of steps: `{ call, args }` for a tool
@@ -50,44 +53,40 @@ const server = new HttpServer();
  * completions format, or in Anthropic's Messages format (`anthropic`), whose requests it reads
  * into the same shape first.
  */
-function chatCompletions(/** @type {nsIHttpRequest} */ req, /** @type {nsIHttpResponse} */ res) {
+function chatCompletions(req: nsIHttpRequest, res: nsIHttpResponse) {
   scripted(req, res, "openai");
 }
 
 /** Anthropic's Messages API, as the scripted model. */
-function anthropicMessages(/** @type {nsIHttpRequest} */ req, /** @type {nsIHttpResponse} */ res) {
+function anthropicMessages(req: nsIHttpRequest, res: nsIHttpResponse) {
   scripted(req, res, "anthropic");
 }
 
 /**
  * An Anthropic request's messages in OpenAI's shape: a tool result block becomes a `tool`
  * message with its text.
- * @param {ModelMessage[]} messages
- * @returns {ModelMessage[]}
  */
-const fromAnthropic = (messages) =>
+const fromAnthropic = (messages: ModelMessage[]): ModelMessage[] =>
   messages.flatMap((m) => {
     if (m.role === "assistant") return [{ role: "assistant" }];
     if (typeof m.content === "string") return [{ role: "user", content: m.content }];
     // Anthropic's other content is a list of blocks.
-    return /** @type {{ type: string, content?: unknown }[]} */ (m.content)
+    return (m.content as { type: string; content?: unknown }[])
       .filter((b) => b.type === "tool_result")
       .map((b) => ({
         role: "tool",
         content: (Array.isArray(b.content) ? b.content : [{ text: String(b.content) }])
-          .map((/** @type {{ text?: string }} */ c) => c.text ?? "")
+          .map((c: { text?: string }) => c.text ?? "")
           .join("\n"),
       }));
   });
 
-/**
- * @param {nsIHttpRequest} req @param {nsIHttpResponse} res @param {"openai" | "anthropic"} format
- */
-function scripted(req, res, format) {
+function scripted(req: nsIHttpRequest, res: nsIHttpResponse, format: "openai" | "anthropic") {
   const stream = req.bodyInputStream;
-  /** @type {ModelRequestBody} */
-  const body = JSON.parse(NetUtil.readInputStreamToString(stream, stream.available()));
-  const header = (/** @type {string} */ h) => (req.hasHeader(h) ? req.getHeader(h) : null);
+  const body: ModelRequestBody = JSON.parse(
+    NetUtil.readInputStreamToString(stream, stream.available()),
+  );
+  const header = (h: string) => (req.hasHeader(h) ? req.getHeader(h) : null);
   requests.push({
     path: req.path,
     cookie: header("Cookie"),
@@ -101,12 +100,11 @@ function scripted(req, res, format) {
   );
   // The task's text: findLastIndex matched it as a string that starts with SCRIPT:.
   const task = String(messages[at].content);
-  /** @type {ScriptStep[]} */
-  const script = JSON.parse(task.slice("SCRIPT:".length));
+  const script: ScriptStep[] = JSON.parse(task.slice("SCRIPT:".length));
   const after = messages.slice(at + 1);
   const step = script[after.filter((m) => m.role === "assistant").length] ?? { reply: "done" };
   const results = after.filter((m) => m.role === "tool").map((m) => String(m.content));
-  const resolve = (/** @type {unknown} */ v) => {
+  const resolve = (v: unknown) => {
     if (typeof v !== "string") return v;
     // `@@` stands for a dot, so that a script can name a host its task's text does not
     // (docs/specs/agent-task-sites.md T2: the hosts of the user's message are the task's).
@@ -193,14 +191,13 @@ server.start(-1);
 const PORT = server.identity.primaryPort;
 const PROVIDER = {
   name: "scripted",
-  kind: /** @type {"openai"} */ ("openai"),
+  kind: "openai" as const,
   endpoint: `http://127.0.0.1:${PORT}/v1`,
   model: "scripted",
   vision: false,
 };
 
-/** @param {ScriptStep[]} steps */
-const script = (steps) => `SCRIPT:${JSON.stringify(steps)}`;
-const openStep = (/** @type {string} */ url) => ({ call: "vimma_open", args: { url } });
+const script = (steps: ScriptStep[]) => `SCRIPT:${JSON.stringify(steps)}`;
+const openStep = (url: string) => ({ call: "vimma_open", args: { url } });
 
 registerCleanupFunction(() => new Promise((resolve) => server.stop(() => resolve(undefined))));

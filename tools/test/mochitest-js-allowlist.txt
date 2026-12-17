@@ -303,15 +303,3 @@ tests/browser/browser_vimma_workspace_routes_windows.js
 tests/browser/browser_vimma_workspace_routing.js
 tests/browser/browser_vimma_workspace_store.js
 tests/browser/browser_vimma_workspace_switching.js
-tests/browser/head_vimma_agent_cli.js
-tests/browser/head_vimma_agent_model.js
-tests/browser/head_vimma_api_record.js
-tests/browser/head_vimma_api_record_probe.js
-tests/browser/head_vimma_apis.js
-tests/browser/head_vimma_aus.js
-tests/browser/head_vimma_drop.js
-tests/browser/head_vimma_extension_frames.js
-tests/browser/head_vimma_extensions.js
-tests/browser/head_vimma_grep.js
-tests/browser/head_vimma_setup_chapters.js
-tests/browser/head_vimma_workspace_desync.js

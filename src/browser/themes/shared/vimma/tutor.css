@@ -85,13 +85,6 @@ section[data-lesson]:last-of-type {
   outline: 2px solid var(--vimma-text-accent, #2cf5d2);
 }
 
-/* lines drawn from what the window shows: lessons 7 and 8 */
-.tutor-live {
-  color: var(--vimma-fg-bright, #c0caf5);
-  border-inline-start: 2px solid var(--vimma-text-accent, #2cf5d2);
-  padding-inline-start: 1rem;
-}
-
 #tutor-bottom {
   margin-top: 2rem;
 }

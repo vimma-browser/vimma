@@ -55,7 +55,7 @@ import { boundChords, firefoxShortcuts, pageFirst } from "../core/firefox-keys.m
 import { focusedChromeField, runChromeEdit } from "./edit-keys.mjs";
 import { hasPanes, splitStatus } from "./pane-ops.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
-import { focus as focusToward, leaves, paneOfTab } from "../core/panes.mjs";
+import { leaves } from "../core/panes.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { privateStatus, privateTabCount } from "./private-ops.mjs";
@@ -114,7 +114,6 @@ import type { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
 import type { OutlinePanel } from "../ui/pdf-outline.mjs";
 import type { AgentChatWindow } from "../ui/agent-chat.mjs";
 import type { GrepSession } from "./grep.mjs";
-import type { Direction } from "../core/panes.mjs";
 import type { AgentPrompt } from "../ui/agent-prompt.mjs";
 import type { Chord } from "../core/keys.mjs";
 import type { ConfigError } from "../core/config.mjs";
@@ -142,8 +141,6 @@ const DEBUG_PREF = "vimma.debug.keys";
 const MAX_RECORDED = 50;
 const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
 const MAC = (Services.appinfo as { OS?: string }).OS === "Darwin";
-/** The focus keys' directions, for splitOf's `back`. */
-const DIRECTIONS: readonly Direction[] = ["left", "down", "up", "right"];
 /** After the page, as Firefox's own key handlers (Tabbrowser's, the keysets). */
 const SYSTEM_GROUP = { mozSystemGroup: true } as AddEventListenerOptions;
 /** Before the page and before every chrome handler, as GlobalKeyListener's reply request. */
@@ -1311,66 +1308,6 @@ export const VimmaHost = {
   keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {
     const help = states.get(win)?.help;
     return { open: !!help?.isOpen, filtered: !!help?.filtered };
-  },
-
-  /**
-   * The split `browser`'s tab is shown in, for the tutorial's lesson 7 (docs/specs/tutor.md,
-   * decisions 24 and 25): its tabs as their browsers' ids in reading order, the last preset it
-   * was arranged in, whether a pane is zoomed, and the direction of the focus key that leads from
-   * the focused pane to that tab's (null from its own, or when no one key does); none while the
-   * tab is shown in no split. With `[panes] layout`, where `prefix+enter` splits. Ids, flags and
-   * fixed words only, and nothing is changed by the read.
-   */
-  splitOf(
-    win: BrowserWindow,
-    browser: MozBrowser,
-  ): {
-    shown: string[];
-    layout: string;
-    zoomed: boolean;
-    back: Direction | null;
-    newPane: "dwindle" | "manual";
-  } {
-    const view = PaneViews.get(win);
-    const newPane = view?.mode ?? "dwindle";
-    const panes = view?.panes;
-    const tab = win.gBrowser?.getTabForBrowser(browser);
-    const own =
-      panes && !view.hidden && tab?.linkedPanel ? paneOfTab(panes, tab.linkedPanel) : undefined;
-    if (!panes || !own) return { shown: [], layout: "", zoomed: false, back: null, newPane };
-    const shown = leaves(panes).flatMap((l) => {
-      const t = view.tabOf(l.tab);
-      return t?.linkedBrowser ? [String(t.linkedBrowser.browserId)] : [];
-    });
-    const back =
-      panes.focus === own
-        ? null
-        : (DIRECTIONS.find((d) => focusToward(panes, d).focus === own) ?? null);
-    return { shown, layout: panes.layout ?? "", zoomed: panes.zoom !== null, back, newPane };
-  },
-
-  /**
-   * The window's workspaces by id, the one shown with its name, the agent workspace's id and
-   * whether the workspace picker is open, for the tutorial's lesson 8 (docs/specs/tutor.md,
-   * decisions 24 and 25): ids, so a workspace renamed is never taken for a new one, and the
-   * shown one's name, which the page names for deletion only when the lesson made it; null in a
-   * window without workspaces (a private one). Nothing is changed by the read.
-   */
-  workspaceList(win: BrowserWindow): {
-    ids: string[];
-    shown: { id: string; name: string } | null;
-    agent: string | null;
-    picker: boolean;
-  } | null {
-    const model = WindowWorkspaces.get(win)?.model;
-    if (!model) return null;
-    const active = model.workspaces.find((w) => w.id === model.active);
-    return {
-      ids: model.workspaces.map((w) => w.id),
-      shown: active ? { id: active.id, name: active.name } : null,
-      agent: WorkspaceStore.agent?.id ?? null,
-      picker: !!states.get(win)?.wsPicker.isOpen,
-    };
   },
 
   /**

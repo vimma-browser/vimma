@@ -6,7 +6,7 @@
 // 14): a scenario's `model` maps a task, as typed into the chat window, to the turns that answer
 // it, and the harness serves them as an OpenAI-compatible provider on 127.0.0.1 with the promo's
 // server (tools/promo/agent.ts startModelServer, through the agent bench's scriptedFetch), as
-// tests/browser/head_vimma_agent_model.js serves the mochitests' `SCRIPT:` tasks. The script
+// tests/browser/head_vimma_agent_model.ts serves the mochitests' `SCRIPT:` tasks. The script
 // sits in the scenario rather than in the typed text, so a task types as a person would type it.
 
 import { startModelServer } from "../promo/agent.ts";

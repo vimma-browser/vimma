@@ -190,9 +190,9 @@ another. It stops with the interpreters it found when none fits. Set `VIMMA_MACH
 interpreter's path to choose one yourself.
 
 The mochitests are moving to TypeScript ([ADR-029](docs/adr/029-mochitests-typescript-erased.md),
-#2443): `head.ts`, `head_vimma_control.ts` and the first tests are converted, and the rest follow
-in batches by area. `npm run mochitest` and `npm run import` run `tools/sync-tests.ts`, which
-erases each `tests/browser/<name>.ts` into a real `<name>.js` in
+#2443): every head file (`head.ts`, `head_vimma_*.ts`) and the first tests are converted, and the
+rest follow in batches by area. `npm run mochitest` and `npm run import` run `tools/sync-tests.ts`,
+which erases each `tests/browser/<name>.ts` into a real `<name>.js` in
 `engine/browser/base/zen-components/tests/browser/`, in place of Surfer's link. So `browser.toml`,
 `loadSubScript` URLs and support-file lists keep the `.js` names, and a failure reported at
 `browser_vimma_x.js:120` is line 120, same column, of `browser_vimma_x.ts`.

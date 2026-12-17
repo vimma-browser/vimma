@@ -203,9 +203,9 @@ the tests read of it: `types/firefox-modules.d.ts` for a module the product impo
 gives `unknown`, as in the product's check, and `tools/test/vimma-modules.test.ts` fails on a
 literal one. A head file's own imports reach the tests through `head.d.ts`, whose generator
 emits a destructured `importESModule` as `any`; a head file that
-shares a Vimma module with its tests types it by name instead (`/** @type
-{VimmaModules["<url>"]["<export>"]} */ const X = ChromeUtils.importESModule("<url>").X;`, as
-`head_vimma_grep.js` does), and `head.d.ts` keeps that type. The declarations themselves are
+shares a Vimma module with its tests types it by name instead
+(`const X: VimmaModules["<url>"]["<export>"] = ChromeUtils.importESModule("<url>").X;`, as
+`head_vimma_grep.ts` does), and `head.d.ts` keeps that type. The declarations themselves are
 checked too:
 `tests/tsconfig.json` turns off the root's `skipLibCheck`, because an error in a
 `types/mochitest/*.d.ts` file (a wrong import path, a member read off a type that may be null) would
