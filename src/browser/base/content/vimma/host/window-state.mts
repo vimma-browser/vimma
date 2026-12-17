@@ -113,7 +113,6 @@ import {
 } from "./private-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { UpdateUi } from "./update-ui.mjs";
-import { tutorHiddenIds, tutorHiddenNames } from "./tutor-ops.mjs";
 import {
   addonNames,
   addonOp,
@@ -311,13 +310,13 @@ export function newWindowState(
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    // docs/specs/tutor.md behaviour 7: no tutor row while its feature is off.
     help: new HelpOverlay(
       win,
       keymap,
       env.runnable,
       () => state.firefoxKeys?.status().on ?? [],
-      tutorHiddenNames,
+      // No row is hidden: no unfinished feature waits behind a pref now.
+      () => [],
       () => host._emit(state),
     ),
     notice: new Notice(win),
@@ -336,8 +335,6 @@ export function newWindowState(
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
       }),
-      // docs/specs/tutor.md behaviour 7: no `:tutor` while its feature is off.
-      hidden: tutorHiddenIds,
     }),
     tabStrip: null,
     toolbar: null,

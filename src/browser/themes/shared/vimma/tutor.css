@@ -124,6 +124,12 @@ section[data-lesson]:last-of-type {
   padding-inline-start: 1rem;
 }
 
+/* behaviour 8: between the halves, and after the last lesson */
+.tutor-bridge {
+  color: var(--vimma-fg-bright, #c0caf5);
+  margin-block: 2rem;
+}
+
 #tutor-bottom {
   margin-top: 2rem;
 }

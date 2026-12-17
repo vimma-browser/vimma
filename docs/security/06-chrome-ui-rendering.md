@@ -290,9 +290,10 @@ text that pages, add-ons and bookmarks choose.
   [`off_by_default_a_press_does_nothing`](../../tests/browser/browser_vimma_tabline_mouse.ts),
   [`a second press on another tab does nothing`](../../packages/vimma-core/test/tabline.test.ts)
 - C6. The tutorial, `about:vimma-tutor` ([tutor](../specs/tutor.md), decisions 9, 17 and 18),
-  is a privileged page that **only observes**. It is registered as about:vimma-whatsnew is, and
-  only while `vimma.feature.tutor` is on: a `chrome://` document in the parent process with
-  `ALLOW_SCRIPT | IS_SECURE_CHROME_UI` and **neither** `URI_SAFE_FOR_UNTRUSTED_CONTENT` nor
+  is a privileged page that **only observes**. It is registered as about:vimma-whatsnew is, in
+  every profile with no pref to turn it off (Delivery 6 removed `vimma.feature.tutor`, so the
+  page is reachable from `:tutor` and from about:vimma's link for every user): a `chrome://`
+  document in the parent process with `ALLOW_SCRIPT | IS_SECURE_CHROME_UI` and **neither** `URI_SAFE_FOR_UNTRUSTED_CONTENT` nor
   `MAKE_LINKABLE`, under the start page's content security policy, so no web page can load, link
   to or frame it. An agent cannot open it (`agent-open` loads only http and https), and `:tutor`
   run in the agent workspace opens it in the workspace shown before, never in the agent
@@ -335,8 +336,11 @@ text that pages, add-ons and bookmarks choose.
   is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
   from the lesson table only (S9). Lessons 12 to 14 are read and add no read of their own: they
   describe `config.toml` and `:theme`, and the page writes no `config.toml` and sets no theme
-  (decision 29). Its one address out of the browser is the guide on GitHub, linked from lesson 14:
-  an ordinary navigation the reader makes, and nothing is requested before it (behaviour 17).
+  (decision 29). Its one address out of the browser is the guide on GitHub, linked from the
+  line after lesson 8 and from lesson 14: an ordinary navigation the reader makes, and nothing is
+  requested before it (behaviour 17). The setup's welcome and last screens and the start page
+  name the page without opening it; about:vimma links to it, which only a privileged page can
+  do; the start page reads `vimma.tutor.opened` to hide its item and writes nothing.
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
   [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_address_a_paragraph_and_a_word_pasted_tick_lesson_ten`](../../tests/browser/browser_vimma_tutor_find_copy.ts),
@@ -346,11 +350,13 @@ text that pages, add-ons and bookmarks choose.
   [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),
   [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.ts),
   [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),
-  [`with_the_feature_off_there_is_no_command_page_or_row`](../../tests/browser/browser_vimma_tutor.ts),
+  [`the_tutorial_is_there_with_no_pref`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_address_bar_and_back_and_tutor_five_tick_lesson_four`](../../tests/browser/browser_vimma_tutor_lessons.ts),
   [`the_checks_follow_the_tab_to_another_window`](../../tests/browser/browser_vimma_tutor_lessons.ts),
   [`the_key_list_opened_filtered_and_closed_ticks_lesson_five`](../../tests/browser/browser_vimma_tutor_window.ts),
   [`a_tab_of_another_workspace_or_window_ticks_nothing`](../../tests/browser/browser_vimma_tutor_window.ts),
   [`a_pane_showing_the_readers_tab_is_closed_with_ctrl_b_x`](../../tests/browser/browser_vimma_tutor_panes.ts),
   [`the_page_names_the_workspace_made_whatever_its_name_and_no_other`](../../tests/browser/browser_vimma_tutor_workspaces.ts),
-  [`turning_the_pref_off_unregisters_the_page`](../../tests/browser/browser_vimma_tutor.ts)
+  [`tutor_opens_lesson_one_and_selects_the_open_page`](../../tests/browser/browser_vimma_tutor.ts),
+  [`it_links_to_the_tutorial_beside_the_setup`](../../tests/browser/browser_vimma_about.js),
+  [`the_tutor_item_shows_until_the_tutorial_was_opened`](../../tests/browser/browser_vimma_start_page.js)

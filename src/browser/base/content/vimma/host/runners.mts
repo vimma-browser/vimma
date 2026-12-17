@@ -638,7 +638,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       const said = openWhatsNew(s);
       if (said) s.notice.show(said, { error: true });
     },
-    // `:tutor [N]` (docs/specs/tutor.md behaviour 1), behind its feature pref.
+    // `:tutor [N]` (docs/specs/tutor.md behaviour 1).
     "app.tutor": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const said = openTutor(s, text);

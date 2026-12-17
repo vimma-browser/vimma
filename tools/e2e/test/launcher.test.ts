@@ -182,6 +182,8 @@ describe("profile", () => {
     // Nor the release notes page after an update (docs/specs/whats-new.md, Tests): a seen
     // version newer than every build is a downgrade at each start, which opens nothing.
     expect(compareVersions(String(prefs["vimma.whatsnew.seen"]), "999.999.999")).toBeGreaterThan(0);
+    // The start page's `:tutor` item would sit in every baseline that shows a start page.
+    expect(prefs["vimma.tutor.opened"]).toBe(true);
     expect(prefs["browser.shell.checkDefaultBrowser"]).toBe(false);
     expect(prefs["browser.startup.homepage_override.mstone"]).toBe("ignore");
     expect(prefs["datareporting.policy.dataSubmissionEnabled"]).toBe(false);

@@ -329,11 +329,41 @@ function drawLive(): void {
   );
 }
 
+/** Behaviour 8: the line between the halves, after the last lesson of the first. */
+const halfWay = () =>
+  el(
+    "p",
+    { class: "tutor-bridge" },
+    "You can now read and follow pages from the keyboard. The second half is the window: " +
+      "tabs, panes and workspaces, after the prefix.",
+  );
+
+/**
+ * Behaviour 8: the line after the second half, lesson 8, with the link to the guide, the page's
+ * one address out of the browser (behaviour 17), as lesson 14's is.
+ */
+const theRest = () =>
+  el(
+    "p",
+    { class: "tutor-bridge" },
+    "The first steps are done. The rest is there when you want it: the lessons below on " +
+      "finding, copying, the side panel and bookmarks, your own keys and colours, and ",
+    el("a", { href: GUIDE_URL }, "the guide"),
+    ".",
+  );
+
 /** Draws the page for the keymap in force; config.toml read again draws it again (behaviour 10). */
 function draw(): void {
   drawContents();
+  const lastOf = (half: TutorLesson["half"]) => lessons.filter((l) => l.half === half).at(-1)?.n;
+  const lastOfFirst = lastOf("page");
+  const lastOfSecond = lastOf("window");
   (document.getElementById("tutor-lessons") as HTMLElement).replaceChildren(
-    ...lessons.map(drawLesson),
+    ...lessons.flatMap((l) => [
+      drawLesson(l),
+      ...(l.n === lastOfFirst ? [halfWay()] : []),
+      ...(l.n === lastOfSecond ? [theRest()] : []),
+    ]),
   );
   drawTicks();
   drawLive();

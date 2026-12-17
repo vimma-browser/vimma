@@ -9,7 +9,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode -- from head.js */
-/* global FEATURE, DONE, isPage, state, ticked, lessonInView, tidy, openTutor, hintFor,
+/* global DONE, isPage, state, ticked, lessonInView, tidy, openTutor, hintFor,
    typeLabel -- from head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -44,7 +44,6 @@ async function blockLabel(el: Element) {
 const findText = (text: string) => EventUtils.sendString(`/${text}`);
 
 add_task(async function find_next_previous_and_cancel_tick_lesson_nine() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 9");
     await waitUntil(() => lessonInView(doc) === "9", "behaviour 1: :tutor 9 opens lesson 9");
@@ -94,12 +93,10 @@ add_task(async function find_next_previous_and_cancel_tick_lesson_nine() {
   } finally {
     gBrowser.getCachedFindBar()?.close(true);
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function the_address_a_paragraph_and_a_word_pasted_tick_lesson_ten() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 10");
     const browser = tab.linkedBrowser;
@@ -172,6 +169,5 @@ add_task(async function the_address_a_paragraph_and_a_word_pasted_tick_lesson_te
   } finally {
     gBrowser.getCachedFindBar()?.close(true);
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });

@@ -1,10 +1,7 @@
 # Spec: tutor
 
-Status: accepted (sub-PRs 1 to 5 of 6 built: the lessons, the key fill, the checks and the
-progress value in core; the page, `:tutor` and lessons 1 to 8 behind `vimma.feature.tutor`;
-lessons 9 and 10, find and copy; lesson 11, the side panel and bookmarks; and lessons 12 to
-14, to read) · Area:
-`packages/vimma-core/src/system/tutor.ts` (new),
+Status: implemented (sub-PRs 1 to 6 and the later lessons 9 to 14; on with no pref since
+Delivery 6) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -28,7 +25,8 @@ build is marked **not run**.
 `:tutor` opens a local page that teaches Vimma's keys by having the user press them: eight short
 lessons, about ten minutes, in two halves that follow the guide's two layers. The first half is
 the Vim-style keys that act on the page, the second the tmux-style keys that act on the window
-after the prefix. The page shows the keys in force, so a remapped key, prefix or leader shows as
+after the prefix. Six later lessons follow on the same page: three for every day (find, copy, the
+side panel and bookmarks) and three to read (decisions 21, 26 and 29). The page shows the keys in force, so a remapped key, prefix or leader shows as
 the user bound it, and a lesson is ticked when its result is there, whichever key produced it.
 The tutorial is offered and never starts by itself.
 
@@ -54,7 +52,8 @@ The tutorial is offered and never starts by itself.
 
 Every behaviour holds only while `vimma.feature.tutor` is `true`, until Delivery 6 removes the
 pref. While it is `false` there is no command, action, page, key list row, start page item or
-line on the setup page (behaviour 7).
+line on the setup page (behaviour 7). (Since changed: Delivery 6 removed the pref, so every
+behaviour holds in every profile and behaviour 7 no longer applies.)
 
 ### Starting it
 
@@ -70,8 +69,8 @@ line on the setup page (behaviour 7).
    link of behaviour 6. No start of Vimma, no end of the setup and no update opens it or shows
    anything that has to be dismissed.
 4. **The setup page.** The setup's welcome screen and its last stop screen ("The setup is
-   done") each carry one line that names `:tutor` and says that it teaches the keys in about
-   ten minutes. The setup **must not** open the tutorial.
+   done") each carry one line that names `:tutor` and says that it teaches the first steps in
+   about ten minutes, the time of the first eight lessons. The setup **must not** open the tutorial.
 5. **The start page.** The start page's hint line has one more item, `:tutor` first steps, until
    the tutorial has been opened once in the profile. After that the item is not shown.
 6. **`about:vimma`.** The page links to `about:vimma-tutor` beside its link to the setup.
@@ -583,7 +582,9 @@ the checks observe (behaviour 11).
 
 - **A privileged page that cannot be reached from the web.** The registration is
   `about:vimma-whatsnew`'s (decision 17): no web page can link to or frame it, and an agent can
-  neither open it nor see it in the agent workspace (decision 18).
+  neither open it nor see it in the agent workspace (decision 18). (Since changed: from
+  Delivery 6 the page is registered in every profile, and about:vimma, itself privileged, links
+  to it.)
 - **No host commands.** The page's script and its host module **must not** import a host
   operation or run an action: they read the keymap and window state and write the two progress
   prefs. That is a smaller surface than the setup page, which installs add-ons and writes
@@ -648,12 +649,12 @@ Written first and seen to fail.
   as that key, and `config.toml` is unchanged; every link out goes to the guide.
 - **Mochitest (`browser_vimma_start_page.js`, `browser_vimma_setup*.js`):** the start page item
   shows until the tutorial was opened and not after; the setup's welcome and last stop screens name `:tutor` and neither opens it.
-- **e2e (`tests/e2e/scenarios/tutor.json` and `tutor-omarchy.json`):** one scenario walks the
-  eight lessons by keys, waiting on `state.tutor`, with baselines in the built-in palette and
+- **e2e (`tests/e2e/scenarios/issue-2436-tutor.json` and `issue-2436-tutor-omarchy.json`):** one
+  scenario walks lessons 1 to 11, the lessons with steps, by keys, waiting on `state.tutor`, with baselines in the built-in palette and
   in Omarchy: the contents list, a lesson with ticks, the split with the tutorial in its left
   pane, and the finished contents list.
 - **`tools/test/feature-prefs.test.ts`** already fails if the pref's default is not `false`.
-- **Manual:** one pass of the eight lessons on macOS before Delivery 6, and one with a screen
+- **Manual:** one pass of the lessons on macOS before Delivery 6, and one with a screen
   reader (Orca).
 
 ## Docs and changelog
@@ -728,6 +729,14 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    guide section and "Features at a glance", the e2e scenarios with their baselines, the pref
    and its reads removed, the changelog line, and this spec `implemented`. It stops at ready
    with notes on how to try it, after the manual pass on macOS.
+   Built as follows. The start page's item names the command, since `tutor` has no default key,
+   and follows `vimma.tutor.opened` while the page is open. The e2e harness's profile sets
+   `vimma.tutor.opened`, so the item shows only in the scenarios that turn it back off and no
+   other baseline changes. The two lines of behaviour 8, between the halves and after lesson 8,
+   are drawn with the lessons; the second names the lessons below it, which were finished before
+   this sub-PR, and links to `docs/guide.md` on GitHub, the guide this spec names, as lesson 14
+   does, in the same tab, so `H` comes back. The setup's lines say the first steps take about ten minutes,
+   because the first eight lessons do and the fourteen take longer.
 
 After the first version, each as one finished pull request: lessons 9 and 10, lesson 11, then
 lessons 12 to 14 (decision 21). Lessons 9 and 10 were finished before Delivery 6 and are shown with
