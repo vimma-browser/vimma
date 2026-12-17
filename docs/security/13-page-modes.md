@@ -25,7 +25,7 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   [`after_i_the_page_blurring_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`after_gi_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`explicit_insert_ends_with_the_page`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`after_the_key_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_login_fill.js)
+  [`after_the_key_the_page_moving_focus_off_the_field_keeps_insert`](../../tests/browser/browser_vimma_login_fill.ts)
 - K3. `i` **must** focus only a field of its own tab: the field the user last used, asked of the
   frame and document that reported it (still in the tab, not discarded, same inner window), which
   focuses only a connected, visible, editable element of that document; otherwise the top frame's
@@ -61,10 +61,10 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   `gen` fields and `Vimma:Click` come from the content process, so a compromised one can do what
   K1 allows, no more.
   [`after_esc_a_page_refocusing_its_field_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`a_run_ends_the_hold_of_esc`](../../tests/browser/browser_vimma_addon_run.js),
-  [`a_menu_the_command_focuses_before_the_page_answered_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.js),
-  [`after_esc_the_key_puts_typing_in_the_field`](../../tests/browser/browser_vimma_login_fill.js),
-  [`after_esc_the_key_runs_the_manager_and_its_field_takes_the_keys`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`a_run_ends_the_hold_of_esc`](../../tests/browser/browser_vimma_addon_run.ts),
+  [`a_menu_the_command_focuses_before_the_page_answered_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.ts),
+  [`after_esc_the_key_puts_typing_in_the_field`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`after_esc_the_key_runs_the_manager_and_its_field_takes_the_keys`](../../tests/browser/browser_vimma_login_fill_addons.ts),
   [`after_esc_on_a_trapping_page_i_click_and_tab_enter_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_right_after_tab_into_a_cross_origin_frame_stays_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`tab_right_after_esc_on_a_busy_page_keeps_its_focus`](../../tests/browser/browser_vimma_insert_focus.js),
@@ -74,10 +74,10 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   [`gi_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_i_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_and_gi_sent_together_end_in_insert`](../../tests/browser/browser_vimma_insert_focus.js),
-  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill.js),
-  [`the_key_and_esc_sent_together_from_insert_end_in_normal`](../../tests/browser/browser_vimma_login_fill.js),
-  [`esc_and_the_key_sent_together_end_in_insert`](../../tests/browser/browser_vimma_login_fill.js),
-  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`the_key_and_esc_sent_together_from_insert_end_in_normal`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`esc_and_the_key_sent_together_end_in_insert`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`the_key_and_esc_sent_together_end_in_normal`](../../tests/browser/browser_vimma_login_fill_addons.ts),
   [`a_key_the_page_gets_after_esc_types_on_in_the_field_it_refocused`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_esc_closes_a_dialog_that_listens_on_itself`](../../tests/browser/browser_vimma_insert_focus.js),
   [`esc_in_an_editable_dialog_leaves_no_editable_focus`](../../tests/browser/browser_vimma_insert_focus.js),
@@ -282,15 +282,15 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   page's actor sends when its window loses focus (the frame has no actor to report its own
   focus), carries nothing; it only makes the status bar read the mode again, at most one look
   per tab at a time.
-  [`focus_in_an_extension_frame_is_insert_mode`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`a_letter_reaches_the_frame_and_runs_no_vimma_action`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`a_page_cannot_claim_an_extension_frame`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`a_script_focusing_the_frame_shows_insert`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`focus_leaving_the_frame_by_script_shows_normal`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`after_esc_a_script_focusing_the_frame_stays_in_normal`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`a_frame_the_page_focused_does_not_hold_an_agent_back`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.js)
+  [`focus_in_an_extension_frame_is_insert_mode`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`a_letter_reaches_the_frame_and_runs_no_vimma_action`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`a_page_cannot_claim_an_extension_frame`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`a_script_focusing_the_frame_shows_insert`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`focus_leaving_the_frame_by_script_shows_normal`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`after_esc_a_script_focusing_the_frame_stays_in_normal`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`a_frame_the_page_focused_does_not_hold_an_agent_back`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`the_users_frame_stays_theirs_while_they_read_it`](../../tests/browser/browser_vimma_extension_frames.ts)
 - K18. The `VimmaFrameHints` actor, a child of its own for `moz-extension:` documents in every
   frame, **must** answer nothing in a top-level document, and the parent **must** ask it only in
   a frame that `isEmbeddedExtensionFrame` names from its own principal and its top's (a frame of
@@ -320,13 +320,13 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   [`a reply with a text, an address or a value is refused whole`](../../packages/vimma-core/test/frame-hints.test.ts),
   [`one key more on the reply, a target or a rect refuses the whole reply`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
   [`never throws, and no string of the input but a kind reaches the output`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
-  [`f_labels_the_buttons_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`a_label_presses_the_button`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`a_label_into_the_frame_after_esc_is_insert`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`the_reply_carries_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
+  [`f_labels_the_buttons_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`a_label_presses_the_button`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`a_label_into_the_frame_after_esc_is_insert`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`the_reply_carries_no_text`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.ts),
+  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.ts),
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).
@@ -351,10 +351,10 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   every other insert mode `Esc` stays Vimma's alone, and the address bar's `Esc` is not a
   page's. The page learns only that the user pressed `Esc` in a field of its own, which it sees
   of every other key typed there.
-  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
-  [`a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`](../../tests/browser/browser_vimma_login_guard.js),
-  [`esc_in_an_extensions_frame_reaches_the_frame_first`](../../tests/browser/browser_vimma_login_guard.js),
-  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.js)
+  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`a_page_that_focuses_a_field_on_esc_stays_in_normal_mode`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`esc_in_an_extensions_frame_reaches_the_frame_first`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.ts)
 - K20. With `[modal] hint_filter = "text"` ([hint-text-filter](../specs/hint-text-filter.md),
   decision 6) the user's hint collection asks each frame for what its targets say: the content
   actor sends up to 128 code units per target (`Vimma:CollectHints` with `filterTexts`), read
@@ -383,5 +383,5 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   [`a_unique_field_is_focused_and_the_guarded_keys_are_not_typed_into_it`](../../tests/browser/browser_vimma_hints_text.js),
   [`esc_and_ctrl_b_end_the_guard`](../../tests/browser/browser_vimma_hints_text.js),
   [`filter_keys_are_dots_in_the_last_keys_and_digits_are_named`](../../tests/browser/browser_vimma_hints_text.js),
-  [`with_text_filtering_the_frames_targets_get_numbers_and_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`with_text_filtering_the_frames_targets_get_numbers_and_no_text`](../../tests/browser/browser_vimma_extension_frames.ts),
   [`an_agents_f_still_gets_letter_labels_with_text_filtering`](../../tests/browser/browser_vimma_mcp_follow.ts)

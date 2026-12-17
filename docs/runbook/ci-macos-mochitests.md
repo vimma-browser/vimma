@@ -162,7 +162,7 @@ what a test waits for:
   `textlayerrendered` once for each page it draws, page 2 a few milliseconds after page 1; a wait
   for that event, set for the next reload before the previous load had drawn page 2, took page 2's
   event, and the focus wait that followed failed with "Actor 'SpecialPowers' destroyed" when the reload replaced the
-  document. `browser_vimma_pdf_keys.js` now waits until the window global is replaced and the new
+  document. `browser_vimma_pdf_keys.ts` now waits until the window global is replaced and the new
   document has drawn a text layer ([#1511](https://github.com/vimma-browser/vimma/issues/1511)).
 - The harness lists repeating timers once as the run starts, and a repeating timer is out of
   that list while it fires: ConfigHost's poll firing at that moment was reported as left by the

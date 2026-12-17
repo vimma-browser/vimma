@@ -21,15 +21,15 @@ bindings, so it is accepted here.
   `schemeIs("resource")` and `originNoSuffix === "resource://pdf.js"`, Firefox's own test
   (`nsContentUtils::IsPDFJS`), so that it holds in every container; never on the content type,
   the URL or the presence of `window.PDFViewerApplication`.
-  [`a_page_that_defines_PDFViewerApplication_gets_no_pdf_keys`](../../tests/browser/browser_vimma_pdf_status.js),
-  [`pdf_keys_work_in_a_workspace_container`](../../tests/browser/browser_vimma_pdf_status.js)
+  [`a_page_that_defines_PDFViewerApplication_gets_no_pdf_keys`](../../tests/browser/browser_vimma_pdf_status.ts),
+  [`pdf_keys_work_in_a_workspace_container`](../../tests/browser/browser_vimma_pdf_status.ts)
 - V2. The parent **must** decide the `pdf` keymap context from the top `WindowGlobalParent`'s
   `documentPrincipal` with the same test, and **must** accept state only from the actor of that
   window global; a pdf.js document in a frame or `<embed>` **must not** set the context or
   report state. A document that only inherits pdf.js's principal (an `about:blank`, `blob:` or
   `data:` page the viewer opens) is not the viewer: the parent also requires an `http`, `https`
   or `file` document URI, which the viewer keeps from the PDF it shows.
-  [`a_pdf_in_a_frame_gets_no_pdf_context`](../../tests/browser/browser_vimma_pdf_status.js)
+  [`a_pdf_in_a_frame_gets_no_pdf_context`](../../tests/browser/browser_vimma_pdf_status.ts)
 - V3. The adapter **must** pass pdf.js only functions made with `Cu.exportFunction`, arrays and
   objects of primitives made with `Cu.cloneInto` into the viewer's window as `PdfJsChild` does (a
   mark's `XYZ` destination and the history and scroll arguments that go with it, an internal
@@ -43,8 +43,8 @@ bindings, so it is accepted here.
   keystrokes from another frame (`nsFocusManager::SetFocusInner`); that gives no more than the
   viewer's own `focus` here, because the call never raises a window and the viewer's CSP
   (`default-src 'none'`) allows it no subframe of another origin.
-  [`a_hostile_viewer_gets_only_primitives_through`](../../tests/browser/browser_vimma_pdf_status.js),
-  [`a_hostile_viewer_cannot_turn_the_text_layers_focus`](../../tests/browser/browser_vimma_pdf_marks.js)
+  [`a_hostile_viewer_gets_only_primitives_through`](../../tests/browser/browser_vimma_pdf_status.ts),
+  [`a_hostile_viewer_cannot_turn_the_text_layers_focus`](../../tests/browser/browser_vimma_pdf_marks.ts)
 - V4. Exported callbacks **must** read their arguments through Xrays, never waived, and only the
   fields they need; the child **must** keep only values whose `typeof` is `number`, `boolean` or
   `string` before `sendAsyncMessage`, and **must not** `await` a value returned by pdf.js. An
@@ -56,13 +56,13 @@ bindings, so it is accepted here.
   through a `Cu.exportFunction` callback passed to the promise's own `then` seen through Xrays, so
   that a viewer's object with a `then` of its own is never called; the result is read by the same
   rules.
-  [`a_hostile_viewer_gets_only_primitives_through`](../../tests/browser/browser_vimma_pdf_status.js),
-  [`a_hostile_outline_gets_only_primitives_through`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`hostile_named_destinations_are_bounded`](../../tests/browser/browser_vimma_pdf_outline.js)
+  [`a_hostile_viewer_gets_only_primitives_through`](../../tests/browser/browser_vimma_pdf_status.ts),
+  [`a_hostile_outline_gets_only_primitives_through`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`hostile_named_destinations_are_bounded`](../../tests/browser/browser_vimma_pdf_outline.ts)
 - V5. Bursts of pdf.js callbacks and of chrome-only events (`pagesloaded`, which the viewer can
   fire at will through `FirefoxCom.request("dispatchGlobalEvent")`) **must** be coalesced to at
   most one state message per 100 ms per document.
-  [`a_flood_of_pagesloaded_is_coalesced`](../../tests/browser/browser_vimma_pdf_status.js)
+  [`a_flood_of_pagesloaded_is_coalesced`](../../tests/browser/browser_vimma_pdf_status.ts)
 - V6. The parent **must** parse every state record with `parsePdfState`, which bounds every
   number, drops a page label over 32 characters and strips control and Unicode format characters
   (categories Cc and Cf: bidirectional overrides and isolates, zero-width characters), and the
@@ -81,9 +81,9 @@ bindings, so it is accepted here.
   [`pdf state outside its bounds is dropped`](../../packages/vimma-core/test/pdf.test.ts),
   [`a page label cannot carry bidi or zero-width characters`](../../packages/vimma-core/test/pdf.test.ts),
   [`a report with no usable zoom is never drawn`](../../packages/vimma-core/test/pdf.test.ts),
-  [`a_viewer_whose_pdfViewer_getter_throws_still_reports_each_operation`](../../tests/browser/browser_vimma_pdf_status.js),
-  [`a_full_zoom_change_is_not_drawn_until_the_viewer_redraws`](../../tests/browser/browser_vimma_pdf_status.js),
-  [`a_zoom_change_that_keeps_the_layout_still_turns_drawn`](../../tests/browser/browser_vimma_pdf_status.js)
+  [`a_viewer_whose_pdfViewer_getter_throws_still_reports_each_operation`](../../tests/browser/browser_vimma_pdf_status.ts),
+  [`a_full_zoom_change_is_not_drawn_until_the_viewer_redraws`](../../tests/browser/browser_vimma_pdf_status.ts),
+  [`a_zoom_change_that_keeps_the_layout_still_turns_drawn`](../../tests/browser/browser_vimma_pdf_status.ts)
 - V7. The parent **must** send the viewer only operations: a name from `PDF_OPS` and one bounded
   integer, checked by `parsePdfOp` in the parent before sending and again in the child before the
   adapter touches pdf.js; `go` (a mark) also carries a position, exactly four bounded numbers
@@ -101,9 +101,9 @@ bindings, so it is accepted here.
   pushes many same-document entries makes them step through each; a count (`9ctrl+o`) or the
   toolbar's back button still leaves, so it is a nuisance, not a trap.
   [`the parent sends only operations and numbers`](../../packages/vimma-core/test/pdf.test.ts),
-  [`the_parent_sends_only_operations_and_numbers`](../../tests/browser/browser_vimma_pdf_keys.js),
+  [`the_parent_sends_only_operations_and_numbers`](../../tests/browser/browser_vimma_pdf_keys.ts),
   [`pdf marks`](../../packages/vimma-core/test/pdf.test.ts),
-  [`marks`](../../tests/browser/browser_vimma_pdf_marks.js)
+  [`marks`](../../tests/browser/browser_vimma_pdf_marks.ts)
 - V8. The adapter **must** read the outline only when the parent asks (the `outline` operation):
   for the user's `Tab` in the PDF viewer, and once per document when the viewer reports its first
   state in the selected tab with `[ui] pdf_outline` shown (pdf-mode decision 19). That read is
@@ -131,30 +131,30 @@ bindings, so it is accepted here.
   entry follows nothing. A link target from `F` or `c` is shown in the notice or copied as text
   only when it parses as a URL, as the URL parser writes it, without control or format
   characters, and never followed.
-  [`the_outline_is_read_only_on_the_users_key`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`the_outline_is_shown_when_a_pdf_with_one_opens`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`the_outline_read_as_a_pdf_opens_waits_for_its_pages`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`tab_does_not_wait_for_every_page`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`tab_while_the_opening_read_waits`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`pdf_outline_hidden_keeps_it_closed`](../../tests/browser/browser_vimma_pdf_outline.js),
+  [`the_outline_is_read_only_on_the_users_key`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`the_outline_is_shown_when_a_pdf_with_one_opens`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`the_outline_read_as_a_pdf_opens_waits_for_its_pages`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`tab_does_not_wait_for_every_page`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`tab_while_the_opening_read_waits`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`pdf_outline_hidden_keeps_it_closed`](../../tests/browser/browser_vimma_pdf_outline.ts),
   [`an outline outside its bounds is dropped`](../../packages/vimma-core/test/pdfoutline.test.ts),
-  [`each_kind_of_entry`](../../tests/browser/browser_vimma_pdf_outline.js),
+  [`each_kind_of_entry`](../../tests/browser/browser_vimma_pdf_outline.ts),
   [`outlineUrlAllowed`](../../packages/vimma-core/test/pdfoutline.test.ts),
-  [`links`](../../tests/browser/browser_vimma_pdf_marks.js)
+  [`links`](../../tests/browser/browser_vimma_pdf_marks.ts)
 - V9. Presentation mode **may** go full screen without user activation, as Firefox allows the
   pdf.js principal (`dom/base/Element.cpp`); Vimma **must** request it only for the user's own
   key or `:present` command in the PDF viewer, so it adds no spoofing surface: a page cannot
   reach it, the content process cannot ask the parent for it, and Firefox's full-screen warning
   still shows.
-  [`presentation_only_on_the_users_key`](../../tests/browser/browser_vimma_pdf_keys.js),
-  [`presentation`](../../tests/browser/browser_vimma_pdf_keys.js)
+  [`presentation_only_on_the_users_key`](../../tests/browser/browser_vimma_pdf_keys.ts),
+  [`presentation`](../../tests/browser/browser_vimma_pdf_keys.ts)
 
 - V10. Vimma **must not** write any `pdfjs.*` pref other than the defaults
   `pdfjs.featuresNotificationImpressionLimit = 0` and `pdfjs.sidebarViewOnLoad = 0`
   (`firefox-branding.js`; the second only stops pdf.js opening its sidebar by itself), and never
   one that
   changes scripting, fetching or sandboxing (`pdfjs.enableScripting`, `pdfjs.disabled`).
-  [`pdf_mode_writes_no_pdfjs_prefs`](../../tests/browser/browser_vimma_pdf_status.js)
+  [`pdf_mode_writes_no_pdfjs_prefs`](../../tests/browser/browser_vimma_pdf_status.ts)
 
 - V11. The parsed outline **must** stay in the parent's memory, for the tab's current document
   only, and **must** be dropped when the tab navigates or closes, or pdf.js opens another PDF in
@@ -162,10 +162,10 @@ bindings, so it is accepted here.
   with it. Marks **must** stay in the parent's memory too, by document URL without its
   fragment, at most 1,000 documents; a private window's marks are kept apart and dropped when
   the last private window closes. Neither is ever written.
-  [`the_outline_is_read_only_on_the_users_key`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`another_pdf_in_the_same_viewer_drops_the_outline`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`a_read_under_way_does_not_outlive_its_document`](../../tests/browser/browser_vimma_pdf_outline.js),
-  [`private_marks_go_with_the_private_windows`](../../tests/browser/browser_vimma_pdf_marks.js)
+  [`the_outline_is_read_only_on_the_users_key`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`another_pdf_in_the_same_viewer_drops_the_outline`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`a_read_under_way_does_not_outlive_its_document`](../../tests/browser/browser_vimma_pdf_outline.ts),
+  [`private_marks_go_with_the_private_windows`](../../tests/browser/browser_vimma_pdf_marks.ts)
 
 - V12. The viewer's look (pdf-mode decisions 18 and 20) **must** be CSS only: the child loads, with
   `windowUtils.loadSheetUsingURIString` as author sheets of the viewer's top document (after V1's
@@ -178,6 +178,6 @@ bindings, so it is accepted here.
   own computed style; they are the colours of the user's desktop theme, which any page shown under
   `prefers-color-scheme` already narrows down, and no web page can read the viewer's document
   (another principal).
-  [`the_viewer_follows_the_theme`](../../tests/browser/browser_vimma_pdf_look.js),
-  [`pdfjs_sidebar_stays_closed`](../../tests/browser/browser_vimma_pdf_look.js),
-  [`the_theme_reaches_only_the_viewer`](../../tests/browser/browser_vimma_pdf_look.js)
+  [`the_viewer_follows_the_theme`](../../tests/browser/browser_vimma_pdf_look.ts),
+  [`pdfjs_sidebar_stays_closed`](../../tests/browser/browser_vimma_pdf_look.ts),
+  [`the_theme_reaches_only_the_viewer`](../../tests/browser/browser_vimma_pdf_look.ts)

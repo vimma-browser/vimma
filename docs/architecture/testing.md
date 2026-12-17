@@ -160,14 +160,14 @@ a page").
 that runs about 15 s on a quiet runner can pass that on a loaded machine, so heavy pages get
 files of their own: each `about:preferences` tab builds its pane on the parent's main thread,
 which takes seconds under load, so the Settings tests are in
-`browser_vimma_firefox_settings_trim.js` and `browser_vimma_firefox_settings_hidden.js`, and a
+`browser_vimma_firefox_settings_trim.ts` and `browser_vimma_firefox_settings_hidden.ts`, and a
 test opens each pane once (#992). `requestLongerTimeout(N)` is the last resort, with its reason
 in a comment; both files take `2` for their Settings tabs.
 
 **Hidden surfaces.** A test that Vimma hides one of Firefox's surfaces shows that Vimma's rule is
 what hides it: a bare `display: none` check passes whatever Vimma's rules say once Firefox hides
 the element itself (`hidden`, a group's `data-hidden-by-setting-group`, a pane not shown).
-`browser_vimma_firefox_settings_hidden.js` takes `firefox-pages.css` off the page, waits for
+`browser_vimma_firefox_settings_hidden.ts` takes `firefox-pages.css` off the page, waits for
 Firefox to show the surface, then asserts `display: none` with the sheet back (#997);
 `browser_vimma_settings_managed.js` checks only an element with nothing on it or above it that
 Firefox hides.

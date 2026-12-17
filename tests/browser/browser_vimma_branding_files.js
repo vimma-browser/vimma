@@ -187,7 +187,7 @@ add_task(async function logins_empty_state_shows_no_fox() {
 
 add_task(async function history_import_promo_brought_back_shows_no_kit() {
   // Off by default (browser.tabs.firefox-view.importHistory.dismissed, see
-  // browser_vimma_firefox_surfaces_trim.js); with Firefox's value it comes back without Kit.
+  // browser_vimma_firefox_surfaces_trim.ts); with Firefox's value it comes back without Kit.
   await SpecialPowers.pushPrefEnv({
     set: [
       ["browser.tabs.firefox-view.importHistory.dismissed", false],

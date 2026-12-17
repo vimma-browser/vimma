@@ -215,14 +215,14 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   busy machine is not missed), and a key or click meanwhile does not cancel it, so a slow frame's
   field can take focus after the user has moved on within the tab; it does not once the tab is
   no longer the selected one or that frame shows another document.
-  [`the_key_focuses_the_username_field_and_opens_the_list`](../../tests/browser/browser_vimma_login_fill.js),
-  [`nothing_is_filled_before_enter`](../../tests/browser/browser_vimma_login_fill.js),
-  [`enter_fills_the_selected_login`](../../tests/browser/browser_vimma_login_fill.js),
-  [`an_insecure_page_selects_no_row`](../../tests/browser/browser_vimma_login_fill.js),
-  [`a_list_without_a_login_selects_no_row`](../../tests/browser/browser_vimma_login_fill.js),
-  [`the_field_in_a_cross_origin_frame_is_found`](../../tests/browser/browser_vimma_login_fill.js),
-  [`no_saved_login_says_so`](../../tests/browser/browser_vimma_login_fill.js),
-  [`counting_the_logins_asks_for_no_primary_password`](../../tests/browser/browser_vimma_login_fill.js),
-  [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.js),
+  [`the_key_focuses_the_username_field_and_opens_the_list`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`nothing_is_filled_before_enter`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`enter_fills_the_selected_login`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`an_insecure_page_selects_no_row`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`a_list_without_a_login_selects_no_row`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`the_field_in_a_cross_origin_frame_is_found`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`no_saved_login_says_so`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`counting_the_logins_asks_for_no_primary_password`](../../tests/browser/browser_vimma_login_fill.ts),
+  [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.ts),
   [`parseLoginFieldReply`](../../packages/vimma-core/test/logins.test.ts),
   [`reads saved logins only for its own keys, never a site's`](../../tools/security/test/chrome-source.test.ts).

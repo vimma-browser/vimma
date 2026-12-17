@@ -47,7 +47,7 @@ add_task(async () => {
     ],
   });
   // The wizard lists only Firefox's test migrator, so it never reads the browsers installed on
-  // this machine (as browser_vimma_firefox_wizard_theme.js).
+  // this machine (as browser_vimma_firefox_wizard_theme.ts).
   const sandbox = sinon.createSandbox();
   sandbox
     .stub(MigrationUtils, "availableMigratorKeys")

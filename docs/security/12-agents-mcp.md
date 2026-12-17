@@ -358,12 +358,12 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   the parent's view of the tab, which can lag a same-site navigation in the same process, so a page
   that navigates itself at that moment can receive the script, still with its own web principal
   ([bookmarklets](../specs/bookmarklets.md), Security and privacy).
-  [`agent_is_refused_below_agent_without_a_question`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`agent_asks_every_time_and_runs_on_yes`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`agent_names_exactly_one_stored_bookmarklet`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`agent_runs_nothing_when_the_tab_changed_after_the_question`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`agent_runs_nothing_when_the_bookmark_changed_after_the_question`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`agent_runs_nothing_when_the_level_dropped_during_the_question`](../../tests/browser/browser_vimma_bookmarklets.js),
+  [`agent_is_refused_below_agent_without_a_question`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`agent_asks_every_time_and_runs_on_yes`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`agent_names_exactly_one_stored_bookmarklet`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`agent_runs_nothing_when_the_tab_changed_after_the_question`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`agent_runs_nothing_when_the_bookmark_changed_after_the_question`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`agent_runs_nothing_when_the_level_dropped_during_the_question`](../../tests/browser/browser_vimma_bookmarklets.ts),
   [`takes a tab and a title, and nothing else: no url, no script`](../../packages/vimma-core/test/bookmarklets-agent.test.ts),
   [`no grant covers it and its answer makes none`](../../packages/vimma-core/test/bookmarklets-agent.test.ts),
   [`an agent is refused at %s, naming the setting`](../../packages/vimma-core/test/bookmarklets.test.ts),
@@ -3734,9 +3734,9 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 14 and Security and privacy). Only
   the user's own `f` and login key ([05-add-ons](05-add-ons.md), A7) ask that actor.
   [`test_an_agents_list_has_nothing_from_an_extension_frame`](../../tests/browser/browser_vimma_mcp_elements.ts),
-  [`an_agents_collection_holds_nothing_of_the_frame`](../../tests/browser/browser_vimma_extension_frames.js),
+  [`an_agents_collection_holds_nothing_of_the_frame`](../../tests/browser/browser_vimma_extension_frames.ts),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts),
-  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.js).
+  [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.ts).
   `agent-screenshot` **must** be refused, and no image returned, while a frame of an
   extension is embedded in the tab's page or in any frame of it, drawn or hidden, because
   Firefox paints such a frame into the same image as the page that embeds it, and a password
@@ -3784,14 +3784,14 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   and its list may stay drawn (not covered); showing another document only holds it in
   abeyance. Commands that name no tab (`agent-tabs`, an `agent-open` of a new tab, the API
   commands) still run.
-  [`every_agent_command_on_the_tab_waits_while_the_user_fills_a_login`](../../tests/browser/browser_vimma_login_guard.js),
-  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
-  [`a_click_out_of_the_field_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
-  [`a_page_moving_focus_while_the_user_types_does_not_end_the_wait`](../../tests/browser/browser_vimma_login_guard.js),
-  [`a_question_asked_before_the_key_is_refused_after_the_yes`](../../tests/browser/browser_vimma_login_guard.js),
-  [`a_command_running_when_the_key_comes_gets_the_refusal`](../../tests/browser/browser_vimma_login_guard.js),
-  [`another_page_suspends_the_wait_which_holds_only_its_own_tab`](../../tests/browser/browser_vimma_login_guard.js),
-  [`a_key_that_focuses_no_field_waits_only_a_moment`](../../tests/browser/browser_vimma_login_guard.js)
+  [`every_agent_command_on_the_tab_waits_while_the_user_fills_a_login`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`esc_closes_the_managers_list_and_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`a_click_out_of_the_field_ends_the_wait`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`a_page_moving_focus_while_the_user_types_does_not_end_the_wait`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`a_question_asked_before_the_key_is_refused_after_the_yes`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`a_command_running_when_the_key_comes_gets_the_refusal`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`another_page_suspends_the_wait_which_holds_only_its_own_tab`](../../tests/browser/browser_vimma_login_guard.ts),
+  [`a_key_that_focuses_no_field_waits_only_a_moment`](../../tests/browser/browser_vimma_login_guard.ts)
 - M95. Under a grant, a call that sends what an agent wrote itself to a site outside its task's
   sites ([agent-task-sites](../specs/agent-task-sites.md) T1 to T6) **must** ask, once per
   site (a registrable domain): `agent-open` of an address, into a new tab or an agent tab;
