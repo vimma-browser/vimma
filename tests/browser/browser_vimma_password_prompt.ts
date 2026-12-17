@@ -39,7 +39,7 @@ const usernames = async () => (await Services.logins.getAllLogins()).map((l) => 
 async function armedHint(n: Element) {
   await waitUntil(() => shows(hintOf(n)), "the keys line shows once the prompt is armed");
   // The wait above saw the line.
-  return ((hintOf(n)) as Element).textContent;
+  return (hintOf(n) as Element).textContent;
 }
 
 /**
@@ -51,7 +51,7 @@ async function logIn(user: string, { stay = false }: { stay?: boolean } = {}) {
   const browser = tab.linkedBrowser;
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () =>
-    ((content.document.getElementById("user")) as HTMLElement).focus(),
+    (content.document.getElementById("user") as HTMLElement).focus(),
   );
   await waitUntil(() => mode() === "insert", "insert mode in the username field");
   EventUtils.sendString(user);
@@ -60,7 +60,7 @@ async function logIn(user: string, { stay = false }: { stay?: boolean } = {}) {
   const shown = BrowserTestUtils.waitForEvent(panel(), "popupshown");
   EventUtils.synthesizeKey("KEY_Enter");
   await shown;
-  const n = ((panel().firstElementChild) as MozPopupNotification);
+  const n = panel().firstElementChild as MozPopupNotification;
   Assert.equal(n.id, "password-notification", "the save password prompt is up");
   return { tab, browser, n };
 }
@@ -114,7 +114,7 @@ add_task(async function from_a_page_field_esc_comes_first() {
   const value = await SpecialPowers.spawn(
     browser,
     [],
-    () => ((content.document.getElementById("pass")) as HTMLInputElement).value,
+    () => (content.document.getElementById("pass") as HTMLInputElement).value,
   );
   Assert.equal(value, "secret1yn", "they went into the field");
 
@@ -136,9 +136,9 @@ add_task(async function the_prompts_own_fields_take_their_keys() {
   const { tab, n } = await logIn("dave");
   await waitUntil(() => mode() === "normal", "normal mode");
   await armedHint(n);
-  const username = ((
-    document.getElementById("password-notification-username")
-  ) as LoginDoorhangerUsernameField);
+  const username = document.getElementById(
+    "password-notification-username",
+  ) as LoginDoorhangerUsernameField;
   username.focus();
   await waitUntil(() => !!username.shadowRoot?.activeElement, "focus in the prompt's username");
   EventUtils.synthesizeKey("KEY_End");

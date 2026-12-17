@@ -33,12 +33,12 @@ registerCleanupFunction(() => {
 });
 
 function overlay() {
-  return ((document.getElementById(OVERLAY_ID)) as HTMLDialogElement | null);
+  return document.getElementById(OVERLAY_ID) as HTMLDialogElement | null;
 }
 
 /** The overlay while it is open; a read through a missing one throws, as it did before. */
 function shown() {
-  return ((overlay()) as HTMLDialogElement);
+  return overlay() as HTMLDialogElement;
 }
 
 function isShown() {
@@ -53,22 +53,21 @@ function filterInput() {
 
 /**
  * A node the test's own lookup found; a read through a missing one throws, as it did before.
- * @template T
  */
-function found(node: T | null) {
-  return ((node) as T);
+function found<T>(node: T | null) {
+  return node as T;
 }
 
 /**
  * An action's row (help-overlay.mts makes each a <div>).
  */
 function rowOf(dialog: Element, name: string) {
-  return found(((dialog.querySelector(`[data-action="${name}"]`)) as HTMLElement | null));
+  return found(dialog.querySelector(`[data-action="${name}"]`) as HTMLElement | null);
 }
 
 /** Action names of the rows a user can see. */
 function visibleNames() {
-  return [...((shown().querySelectorAll("[data-action]")) as NodeListOf<HTMLElement>)]
+  return [...(shown().querySelectorAll("[data-action]") as NodeListOf<HTMLElement>)]
     .filter((row) => BrowserTestUtils.isVisible(row))
     .map((row) => row.dataset.action);
 }
@@ -161,8 +160,7 @@ add_task(async function a_filter_that_matches_nothing_says_so() {
     browser.focus();
     await openHelp();
     /** The line the overlay shows when no row is left; null while it has none. */
-    const emptyLine = () =>
-      ((shown().querySelector(".vimma-help-empty")) as HTMLElement | null);
+    const emptyLine = () => shown().querySelector(".vimma-help-empty") as HTMLElement | null;
     Assert.ok(
       !emptyLine() || !BrowserTestUtils.isVisible(emptyLine()),
       "no empty-match line while every row shows",

@@ -72,20 +72,29 @@ const arrows = (log: string[]) => log.filter((e) => /:Arrow(Down|Up):/.test(e));
 /**
  * Focuses `id` in `target` and waits for insert mode.
  */
-async function focusField(browser: XULBrowserElement, target: XULBrowserElement | BrowsingContext, id: string) {
+async function focusField(
+  browser: XULBrowserElement,
+  target: XULBrowserElement | BrowsingContext,
+  id: string,
+) {
   await SpecialPowers.spawn(target, [id], (i) =>
-    ((content.document.getElementById(i)) as HTMLElement).focus(),
+    (content.document.getElementById(i) as HTMLElement).focus(),
   );
   await TestUtils.waitForCondition(() => VimmaHost._browserMode(browser) === "insert", "insert");
 }
 
-function waitForValue(target: XULBrowserElement | BrowsingContext, id: string, want: string, msg: string) {
+function waitForValue(
+  target: XULBrowserElement | BrowsingContext,
+  id: string,
+  want: string,
+  msg: string,
+) {
   return TestUtils.waitForCondition(
     async () =>
       (await SpecialPowers.spawn(
         target,
         [id],
-        (i) => ((content.document.getElementById(i)) as HTMLInputElement).value,
+        (i) => (content.document.getElementById(i) as HTMLInputElement).value,
       )) === want,
     msg,
   );
@@ -97,15 +106,19 @@ const ctrl = (key: string) => EventUtils.synthesizeKey(key, { ctrlKey: true });
 const MAC = Services.appinfo.OS === "Darwin";
 
 /** A main-thread turn: what a key already dispatched set off in this process has run. */
-const turn = () =>
-  ((new Promise((r) => Services.tm.dispatchToMainThread(r))) as Promise<void>);
+const turn = () => new Promise((r) => Services.tm.dispatchToMainThread(r)) as Promise<void>;
 
 /**
  * Gives field `id` the text `text` with the caret at `at`.
  */
-function setField(target: XULBrowserElement | BrowsingContext, id: string, text: string, at: number) {
+function setField(
+  target: XULBrowserElement | BrowsingContext,
+  id: string,
+  text: string,
+  at: number,
+) {
   return SpecialPowers.spawn(target, [id, text, at], (i, t, a) => {
-    const el = ((content.document.getElementById(i)) as HTMLInputElement);
+    const el = content.document.getElementById(i) as HTMLInputElement;
     el.value = t;
     el.setSelectionRange(a, a);
   });
@@ -116,7 +129,7 @@ function setField(target: XULBrowserElement | BrowsingContext, id: string, text:
  */
 function caretOf(target: XULBrowserElement | BrowsingContext, id: string): Promise<string> {
   return SpecialPowers.spawn(target, [id], (i) => {
-    const el = ((content.document.getElementById(i)) as HTMLInputElement);
+    const el = content.document.getElementById(i) as HTMLInputElement;
     return `${el.selectionStart}-${el.selectionEnd}`;
   });
 }
@@ -126,7 +139,12 @@ function caretOf(target: XULBrowserElement | BrowsingContext, id: string): Promi
  * is bound to printing alone): it prints. On macOS the field keeps the key instead: Cocoa's
  * moveUp:, which in a one-line field puts the caret at the start, and nothing prints.
  */
-async function ctrlPOutsideAList(browser: XULBrowserElement, id: string, prints: () => number, msg: string) {
+async function ctrlPOutsideAList(
+  browser: XULBrowserElement,
+  id: string,
+  prints: () => number,
+  msg: string,
+) {
   if (!MAC) {
     ctrl("p");
     await TestUtils.waitForCondition(() => prints() === 1, msg);
@@ -163,7 +181,7 @@ async function windowsOpenedBy(fn: () => Promise<void>): Promise<number> {
 /**
  * Presses ctrl+n in a field with no list open: the page gets it, and no window opens.
  * @param id the focused field, as the page logs it
-*/
+ */
 async function ctrlNOpensNoWindow(browser: XULBrowserElement, id: string) {
   const opened = await windowsOpenedBy(async () => {
     ctrl("n");
@@ -197,7 +215,7 @@ for (const [down, up] of [
               browser,
               [],
               () =>
-                ((content.document.getElementById("combo")) as HTMLElement).getAttribute(
+                (content.document.getElementById("combo") as HTMLElement).getAttribute(
                   "aria-expanded",
                 ) === "true",
             ),
@@ -233,10 +251,10 @@ add_task(async function the_caret_stays_where_it_was_in_an_open_list() {
     await focusContent(browser);
     // A one-line field, then a <textarea> with the caret in its middle line (Cocoa moves a
     // line there, not to an end).
-    for (const [id, text, at] of (([
+    for (const [id, text, at] of [
       ["keeps", "abc", 1],
       ["area", "one\ntwo\nthree", 5],
-    ]) as const)) {
+    ] as const) {
       await focusField(browser, browser, id);
       await setField(browser, id, text, at);
       ctrl("p");
@@ -264,19 +282,16 @@ add_task(async function the_caret_stays_where_it_was_in_an_open_contenteditable_
     /** The caret, as the text of its line and its offset there. */
     const caret = () =>
       SpecialPowers.spawn(browser, [], () => {
-        const sel = ((content.getSelection()) as Selection);
+        const sel = content.getSelection() as Selection;
         return `${sel.anchorNode?.textContent?.trim()}:${sel.anchorOffset}:${sel.isCollapsed}`;
       });
     // In the middle line, so that a line up and a line down both show.
     const start = await SpecialPowers.spawn(browser, [], () => {
-      const rich = ((content.document.getElementById("rich")) as HTMLElement);
+      const rich = content.document.getElementById("rich") as HTMLElement;
       const two = [...rich.childNodes].find((n) => n.textContent?.trim() === "two");
-      const text = ((two?.textContent) as string);
-      ((content.getSelection()) as Selection).collapse(
-        ((two) as Node),
-        text.indexOf("two") + 1,
-      );
-      const sel = ((content.getSelection()) as Selection);
+      const text = two?.textContent as string;
+      (content.getSelection() as Selection).collapse(two as Node, text.indexOf("two") + 1);
+      const sel = content.getSelection() as Selection;
       return `${sel.anchorNode?.textContent?.trim()}:${sel.anchorOffset}:${sel.isCollapsed}`;
     });
     Assert.ok(start.startsWith("two:"), `the caret is in the middle line (${start})`);
@@ -374,17 +389,14 @@ add_task(async function a_late_reply_presses_no_arrow_key_in_another_tab() {
   );
   await BrowserTestUtils.withNewTab(COMBO, async (browser) => {
     await SpecialPowers.spawn(browser, [], () => {
-      ((content.document.getElementById("plain")) as HTMLElement).addEventListener(
-        "keydown",
-        (e) => {
-          if (!e.ctrlKey || e.key !== "n") return;
-          const end = Date.now() + 1500;
-          while (Date.now() < end) {
-            // Holds the reply back, as a busy page does.
-          }
-          content.wrappedJSObject.log.push("busy-done");
-        },
-      );
+      (content.document.getElementById("plain") as HTMLElement).addEventListener("keydown", (e) => {
+        if (!e.ctrlKey || e.key !== "n") return;
+        const end = Date.now() + 1500;
+        while (Date.now() < end) {
+          // Holds the reply back, as a busy page does.
+        }
+        content.wrappedJSObject.log.push("busy-done");
+      });
     });
     await focusContent(browser);
     await focusField(browser, browser, "plain");
@@ -501,7 +513,7 @@ add_task(async function with_no_list_open_ctrl_j_is_enter_and_ctrl_k_is_the_page
         await SpecialPowers.spawn(
           browser,
           [id],
-          (i) => ((content.document.getElementById(i)) as HTMLInputElement).value,
+          (i) => (content.document.getElementById(i) as HTMLInputElement).value,
         ),
         MAC ? "a" : "abc",
         MAC ? `${id}: ctrl+k is the field's own on macOS` : `${id}: ctrl+k edits nothing`,
@@ -521,9 +533,9 @@ for (const [down, up] of [
       await focusContent(browser);
       await focusField(browser, browser, "dl");
       // A XUL autocomplete popup, which getElementById types as an HTML element.
-      const popup = ((
-        /** @type {Element} */ (document.getElementById("PopupAutoComplete"))
-      ) as AutoCompletePopupElement);
+      const popup = document.getElementById(
+        "PopupAutoComplete",
+      ) as Element as AutoCompletePopupElement;
       const shown = BrowserTestUtils.waitForPopupEvent(popup, "shown");
       EventUtils.synthesizeKey("KEY_ArrowDown");
       await shown;
@@ -533,9 +545,10 @@ for (const [down, up] of [
       await SpecialPowers.spawn(browser, [], () =>
         ContentTaskUtils.waitForCondition(
           () =>
-            ((
-              content.windowGlobalChild?.getActor("AutoComplete")
-            ) as { popupOpen?: boolean } | undefined)?.popupOpen === true,
+            (
+              content.windowGlobalChild?.getActor("AutoComplete") as
+                { popupOpen?: boolean } | undefined
+            )?.popupOpen === true,
           "the frame knows its popup is open",
         ),
       );
@@ -551,7 +564,7 @@ for (const [down, up] of [
       await waitForValue(browser, "dl", "banana", "Enter fills the field");
       // With the popup closed ctrl+n opens neither the popup nor a window.
       await SpecialPowers.spawn(browser, [], () => {
-        ((content.document.getElementById("dl")) as HTMLInputElement).value = "";
+        (content.document.getElementById("dl") as HTMLInputElement).value = "";
       });
       await focusField(browser, browser, "dl");
       await ctrlNOpensNoWindow(browser, "dl");
@@ -616,13 +629,13 @@ add_task(async function the_suggestion_keys_move_the_address_bars_results() {
         Assert.greaterOrEqual(UrlbarTestUtils.getResultCount(window), 4, "the rows show");
         const selected = () => UrlbarTestUtils.getSelectedRowIndex(window);
         Assert.equal(selected(), 0, "the first row is selected");
-        const steps = (([
+        const steps = [
           ["j", 1],
           ["j", 2],
           ["k", 1],
           ["n", 2],
           ["p", 1],
-        ]) as const);
+        ] as const;
         for (const [key, want] of steps) {
           ctrl(key);
           await TestUtils.waitForCondition(() => selected() === want, `ctrl+${key}: row ${want}`);

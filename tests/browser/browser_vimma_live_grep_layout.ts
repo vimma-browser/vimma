@@ -33,7 +33,7 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
   shownDialog().style.width = "930px";
   type("needle");
   await resultsSettle(6);
-  const preview = ((shownDialog().querySelector(".vimma-grep-preview")) as HTMLElement);
+  const preview = shownDialog().querySelector(".vimma-grep-preview") as HTMLElement;
   Assert.ok(BrowserTestUtils.isVisible(preview), "the preview is shown at this width");
   /**
    * Whether `mark` lies wholly inside `box`, with at least three characters of `box` before it.
@@ -48,10 +48,7 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
   await waitUntil(
     () =>
       rows().every((row) =>
-        inView(
-          ((row.querySelector(".vimma-grep-where")) as Element),
-          row.querySelector("mark"),
-        ),
+        inView(row.querySelector(".vimma-grep-where") as Element, row.querySelector("mark")),
       ),
     "every row shows its match, with some of the line before it",
   );
@@ -59,17 +56,14 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
     Assert.equal(row.querySelector("mark")?.textContent, "needle", `row ${i} marks its match`);
     Assert.ok(textOf(row).includes(`needle${i}`), `row ${i} shows its own line`);
   }
-  const body = ((preview.querySelector(".vimma-grep-preview-body")) as Element);
+  const body = preview.querySelector(".vimma-grep-preview-body") as Element;
   await waitUntil(
     () => inView(body, preview.querySelector(".vimma-grep-preview-match mark")),
     "the preview shows the match, with some of the line before it",
   );
   const rowsInView = () =>
     rows().every((row) =>
-      inView(
-        ((row.querySelector(".vimma-grep-where")) as Element),
-        row.querySelector("mark"),
-      ),
+      inView(row.querySelector(".vimma-grep-where") as Element, row.querySelector("mark")),
     );
   // Wider, then narrow again: the lines are fitted again to the new width each time.
   const narrow = rows().map(textOf);

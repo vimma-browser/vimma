@@ -24,8 +24,7 @@ const OWN = "/usr/lib/vimma/vimma-open";
 function fakeEnv(vars: Record<string, string> = {}) {
   return {
     vars,
-    /** @type {string[]} */
-    log: [],
+    log: [] as string[],
     get(name: string) {
       return this.vars[name] ?? "";
     },
@@ -39,10 +38,21 @@ function fakeEnv(vars: Record<string, string> = {}) {
 /**
  * Runs init with a fake environment and records what the shell service would have read.
  */
-function run({ vars = {}, platform = "linux", exists = true, marker = "", running = false }: { vars?: Record<string, string>, platform?: string, exists?: boolean, marker?: string, running?: boolean } = {}) {
+function run({
+  vars = {},
+  platform = "linux",
+  exists = true,
+  marker = "",
+  running = false,
+}: {
+  vars?: Record<string, string>;
+  platform?: string;
+  exists?: boolean;
+  marker?: string;
+  running?: boolean;
+} = {}) {
   const env = fakeEnv({ ...vars });
-  /** @type {string[]} */
-  const seen = [];
+  const seen: string[] = [];
   const started = AppLauncher.init({
     platform,
     env,
@@ -228,7 +238,12 @@ function throughRouter({
   router = "omarchy-browser.desktop",
   vars = { HOME: "/home/u", XDG_CURRENT_DESKTOP: "Hyprland" },
   appPath = OWN,
-}: { files?: Record<string, string>, router?: string, vars?: Record<string, string>, appPath?: string } = {}) {
+}: {
+  files?: Record<string, string>;
+  router?: string;
+  vars?: Record<string, string>;
+  appPath?: string;
+} = {}) {
   const read: string[] = [];
   const all: Record<string, string> = { ...ENTRIES, ...files };
   const result = AppLauncher.isDefaultThroughRouter({
@@ -312,11 +327,11 @@ add_task(async function test_the_wrapped_check_keeps_firefox_s_answer_and_side_e
   let native = false;
   let routed = true;
   const target = {
-    isDefaultBrowser(/** @type {unknown[]} */ ...args) {
+    isDefaultBrowser(...args: unknown[]) {
       calls.push(args);
       return native;
     },
-    async isDefaultBrowserAsync(/** @type {unknown[]} */ ...args) {
+    async isDefaultBrowserAsync(...args: unknown[]) {
       calls.push(args);
       return native;
     },
@@ -440,19 +455,23 @@ function fakeGio(installed: string) {
   };
 }
 
-async function setDefaultLate({ installed = OWN, allowed = true, flatpak = false }: { installed?: string, allowed?: boolean, flatpak?: boolean } = {}) {
+async function setDefaultLate({
+  installed = OWN,
+  allowed = true,
+  flatpak = false,
+}: { installed?: string; allowed?: boolean; flatpak?: boolean } = {}) {
   const original: unknown[][] = [];
   const prefs: Record<string, unknown> = {};
   const target = {
     _attemptedSetDefaultThisSession: false,
-    async setDefaultBrowser(/** @type {unknown[]} */ ...args) {
+    async setDefaultBrowser(...args: unknown[]) {
       original.push(args);
     },
   };
   const gio = fakeGio(installed);
   gio.isRunningUnderFlatpak = flatpak;
   AppLauncher.wrapSetDefault(target, OWN, {
-    gio: () => ((/** @type {unknown} */ (gio)) as nsIGIOService),
+    gio: () => gio as unknown as nsIGIOService,
     allowed: () => allowed,
     setPref: (name: string, value: unknown) => {
       prefs[name] = value;

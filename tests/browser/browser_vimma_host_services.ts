@@ -137,7 +137,7 @@ add_task(function test_only_vimma_js_provides_and_nothing_swaps_a_service() {
   );
   Assert.throws(
     () => {
-      ((HostServices) as Record<string, unknown>).isAgentDownload = mine;
+      (HostServices as Record<string, unknown>).isAgentDownload = mine;
     },
     TypeError,
     "nor assign one",
@@ -242,12 +242,12 @@ add_task(function test_the_conversations_service_is_agentchat_without_tickets_or
     );
   }
   // No model: chosen is only read back, never sent to.
-  const provider = (({
+  const provider = {
     name: "host-services-chosen",
     kind: "openai",
     endpoint: "",
     vision: false,
-  }) as AgentProviderConfig);
+  } as AgentProviderConfig;
   try {
     AgentChat.choose(provider);
     Assert.equal(chat.chosen, provider, "chosen is read when asked");
@@ -331,12 +331,12 @@ add_task(async function test_before_it_is_provided_each_service_does_the_least()
     // No model: the call refuses before it reads the provider.
     () =>
       chat.create({
-        provider: (({
+        provider: {
           name: "p",
           kind: "openai",
           endpoint: "",
           vision: false,
-        }) as AgentProviderConfig),
+        } as AgentProviderConfig,
       }),
     () => chat.transcript(1),
   ]) {
@@ -355,15 +355,12 @@ add_task(async function test_before_it_is_provided_each_service_does_the_least()
   Assert.equal(chat.clear(1), "the built-in agent is not started", "nothing cleared");
   Assert.equal(
     // No model: the call refuses before it reads the provider.
-    chat.setProvider(
-      1,
-      (({
-        name: "p",
-        kind: "openai",
-        endpoint: "",
-        vision: false,
-      }) as AgentProviderConfig),
-    ),
+    chat.setProvider(1, {
+      name: "p",
+      kind: "openai",
+      endpoint: "",
+      vision: false,
+    } as AgentProviderConfig),
     "the built-in agent is not started",
     "no model switched",
   );
@@ -428,7 +425,7 @@ add_task(function test_each_service_is_provided_once() {
    * Lets a test pass `provide` a shape its type refuses, as an unchecked caller could, so the
    * run-time check is what refuses it.
    */
-  const wrongShape = (value: unknown) => ((value) as Parameters<typeof services.provide>[0]);
+  const wrongShape = (value: unknown) => value as Parameters<typeof services.provide>[0];
   const first = () => true;
   const second = () => false;
   services.provide({ isAgentDownload: first });
@@ -486,8 +483,8 @@ add_task(function test_each_service_is_provided_once() {
   );
   // Each member the unprovided services have is one a provided service must have: the two are
   // one list, so a member added to the type and its default is asked for at provide.
-  for (const name of ((["agentChat", "agentCli", "agentKeys"]) as const)) {
-    const whole = (({ ...services[name] }) as Record<string, unknown>);
+  for (const name of ["agentChat", "agentCli", "agentKeys"] as const) {
+    const whole = { ...services[name] } as Record<string, unknown>;
     for (const member of Object.keys(whole)) {
       const rest = { ...whole };
       delete rest[member];

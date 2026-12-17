@@ -24,10 +24,9 @@ const LINE = "Tab buttons · Esc close";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
  */
-function found(value: T | null | undefined) {
-  return ((value) as T);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,9 +42,7 @@ const lineShows = (text: string) =>
   getComputedStyle(found(line())).visibility === "visible";
 /** The bar's buttons: XUL `<button>`s up to Firefox 161, `<moz-button>`s from 162. */
 const buttons = () => [
-  ...((
-    bar()?.querySelectorAll(".notification-button") ?? []
-  ) as NodeListOf<HTMLButtonElement>),
+  ...((bar()?.querySelectorAll(".notification-button") ?? []) as NodeListOf<HTMLButtonElement>),
 ];
 
 /**
@@ -97,7 +94,7 @@ add_task(async function setup() {
   });
   registerCleanupFunction(() => {
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
 });
@@ -174,7 +171,7 @@ add_task(async function keys_typed_in_a_field_are_the_fields() {
       input.id = id;
       content.document.body.append(input);
     }
-    ((content.document.getElementById("a")) as HTMLInputElement).focus();
+    (content.document.getElementById("a") as HTMLInputElement).focus();
   });
   await showBar();
   await waitUntil(
@@ -247,7 +244,7 @@ add_task(async function tab_waits_while_firefox_restarts_the_bars_own_delay() {
   await waitUntil(() => !buttons()[0].disabled, "Firefox's delay ends");
   gBrowser.selectedBrowser.focus();
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    ((content.document.activeElement) as HTMLElement).blur();
+    (content.document.activeElement as HTMLElement).blur();
   });
   await wait(DELAY + 100);
   EventUtils.synthesizeKey("KEY_Tab");

@@ -220,9 +220,8 @@ add_task(function test_security_services_stay_on() {
  * MOZILLA_OFFICIAL is unset (configs/common/mozconfig), so all.js would give Vimma a local
  * build's devtools defaults; the branding prefs put back release Firefox's. The harness profile
  * sets user values for the dump pair, hence the default branch.
- * @type {Array<[string, boolean]>}
  */
-const OFFICIAL_DEVTOOLS_BOOL_PREFS = [
+const OFFICIAL_DEVTOOLS_BOOL_PREFS: Array<[string, boolean]> = [
   ["devtools.chrome.enabled", false],
   ["devtools.debugger.remote-enabled", false],
   ["browser.dom.window.dump.enabled", false],

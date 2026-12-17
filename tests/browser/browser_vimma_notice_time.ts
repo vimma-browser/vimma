@@ -23,10 +23,9 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-notice-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 
 const notice = () =>
-  ((VimmaHost._state(window)) as NonNullable<ReturnType<typeof VimmaHost._state>>).notice;
+  (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>).notice;
 const toastOpen = () => !!document.getElementById("vimma-notice")?.matches(":popover-open");
-const messages = () =>
-  ((document.getElementById(MESSAGES_ID)) as HTMLDialogElement | null);
+const messages = () => document.getElementById(MESSAGES_ID) as HTMLDialogElement | null;
 const rows = () =>
   [...(messages()?.querySelectorAll("[role=option]") ?? [])].map((r) =>
     [...r.children].map((c) => c.textContent),

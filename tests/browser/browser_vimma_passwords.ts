@@ -54,8 +54,8 @@ function fields(browser: MozBrowser): Promise<[string, string]> {
   return SpecialPowers.spawn(browser, [], () => {
     const doc = content.document;
     return [
-      ((doc.getElementById("user")) as HTMLInputElement).value,
-      ((doc.getElementById("pass")) as HTMLInputElement).value,
+      (doc.getElementById("user") as HTMLInputElement).value,
+      (doc.getElementById("pass") as HTMLInputElement).value,
     ];
   });
 }
@@ -145,11 +145,11 @@ add_task(async function fill_on_load_false_leaves_a_saved_login_unfilled_until_i
   const browser = tab.linkedBrowser;
   Assert.deepEqual(await fields(browser), ["", ""], "nothing is filled as the page loads");
 
-  const popup = ((document.getElementById("PopupAutoComplete")) as Element);
+  const popup = document.getElementById("PopupAutoComplete") as Element;
   const shown = BrowserTestUtils.waitForEvent(popup, "popupshown");
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () =>
-    ((content.document.getElementById("user")) as HTMLElement).focus(),
+    (content.document.getElementById("user") as HTMLElement).focus(),
   );
   await shown;
   Assert.deepEqual(await fields(browser), ["", ""], "the list opens, and still nothing is filled");
@@ -182,13 +182,13 @@ add_task(async function save_false_neither_fills_nor_lists_a_saved_login() {
   const browser = tab.linkedBrowser;
   // No FormProcessed: with saving off Firefox does not look at the form at all
   // (LoginManagerChild.sys.mjs, #fetchLoginsFromParentAndFillForm).
-  const popup = ((document.getElementById("PopupAutoComplete")) as Element);
+  const popup = document.getElementById("PopupAutoComplete") as Element;
   let shown = false;
   const onShown = () => (shown = true);
   popup.addEventListener("popupshown", onShown);
   await focusContent(browser);
   await SpecialPowers.spawn(browser, [], () =>
-    ((content.document.getElementById("user")) as HTMLElement).focus(),
+    (content.document.getElementById("user") as HTMLElement).focus(),
   );
   // A round trip to the content process and back after the focus, by which the list would show.
   await SpecialPowers.spawn(

@@ -37,9 +37,8 @@ const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppC
  * (ubuntu-24.04, headless artifact build; action / paint): pane-focus 8.7 / 37.9 and
  * 10.6 / 40.7, workspace-200-in 9.2 / 55.4 and 12.8 / 76.4, workspace-200-out 9.4 / 36.6 and
  * 12.8 / 56.5; floor paint 35.1 and 36.2. Re-record from CI, never from a laptop (runbook).
- * @type {Record<string, { action: number | null, paint: number | null }>}
  */
-const LINUX_BUDGETS = {
+const LINUX_BUDGETS: Record<string, { action: number | null; paint: number | null }> = {
   floor: { action: null, paint: null },
   "key-floor": { action: null, paint: null },
   "pane-focus": { action: 25, paint: 85 },
@@ -69,10 +68,9 @@ const BUDGETS =
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
  */
-function found(value: T | null | undefined) {
-  return ((value) as T);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 // The window's workspaces and pane view, which Vimma made when it started this window.
@@ -88,7 +86,7 @@ registerCleanupFunction(async () => {
   if (main) ww().switchTo({ id: main.id });
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
 });
@@ -115,11 +113,15 @@ async function settle() {
  * returns. `paint`: from just before the key to the first MozAfterPaint of this window after
  * which `done()` holds (the paint that can show the result).
  * @param options paint: false when the press changes nothing on screen
-*/
-async function timePress(press: () => void, done: () => boolean, { paint: waitPaint = true }: { paint?: boolean } = {}) {
+ */
+async function timePress(
+  press: () => void,
+  done: () => boolean,
+  { paint: waitPaint = true }: { paint?: boolean } = {},
+) {
   await settle();
   let painted: (t: number) => void = () => {};
-  const paint = new Promise((r) => (painted = r));
+  const paint = new Promise<number>((r) => (painted = r));
   const onPaint = () => {
     if (done()) painted(performance.now());
   };
@@ -132,7 +134,7 @@ async function timePress(press: () => void, done: () => boolean, { paint: waitPa
     if (!waitPaint) return { action: t1 - t0, paint: Number.NaN };
     const t2 = await Promise.race([
       paint,
-      new Promise((r) => setTimeout(() => r(Number.NaN), 5000)),
+      new Promise<number>((r) => setTimeout(() => r(Number.NaN), 5000)),
     ]);
     return { action: t1 - t0, paint: t2 - t0 };
   } finally {
@@ -145,7 +147,7 @@ function quantile(xs: number[], q: number) {
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
 }
 
-function report(name: string, samples: Array<{ action: number, paint: number }>) {
+function report(name: string, samples: Array<{ action: number; paint: number }>) {
   const stats = (k: "action" | "paint") => {
     const xs = samples.map((s) => s[k]).filter(Number.isFinite);
     if (xs.length === 0) return null;
@@ -164,7 +166,7 @@ function report(name: string, samples: Array<{ action: number, paint: number }>)
     `${name}: every press was followed by a paint`,
   );
   const budget = BUDGETS[name];
-  for (const k of ((["action", "paint"]) as const)) {
+  for (const k of ["action", "paint"] as const) {
     const limit = budget?.[k];
     if (limit === null || limit === undefined) continue;
     Assert.lessOrEqual(
@@ -188,7 +190,7 @@ function prefix(key: string, mods: KeyEventOptions = {}) {
 // Key-to-paint can only be read against it: the refresh driver paints on its own clock, so even
 // a change that costs nothing waits for the next tick.
 add_task(async function paint_floor_without_a_key() {
-  const bar = ((document.getElementById("vimma-statusbar")) as HTMLElement);
+  const bar = document.getElementById("vimma-statusbar") as HTMLElement;
   const samples = [];
   let on = false;
   for (let i = 0; i < SAMPLES; i++) {
@@ -231,9 +233,7 @@ add_task(async function key_floor_prefix_then_escape() {
 
 add_task(async function key_to_paint_pane_focus_across_two_live_panes() {
   const a = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?a`);
-  const b = ((
-    await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?b`)
-  ) as SplitTab);
+  const b = (await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?b`)) as SplitTab;
   await BrowserTestUtils.switchTab(gBrowser, a);
   Assert.ok(view().split("vertical", { tab: b }).ok, "split a | b");
   view().focus("left");

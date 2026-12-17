@@ -33,11 +33,11 @@ async function popTab() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
   const opened = BrowserTestUtils.domWindowOpenedAndLoaded(null);
   const popping = MiniWindowManager.popTab(tab, "tab_context_menu");
-  const win = ((await opened) as BrowserWindow);
+  const win = (await opened) as BrowserWindow;
   const mini = await popping;
   Assert.ok(mini, "the tab popped into a mini window");
   Assert.ok(win.document.documentElement.hasAttribute("mini-window"), "it is a mini window");
-  return { win, mini: ((mini) as NonNullable<typeof mini>) };
+  return { win, mini: mini as NonNullable<typeof mini> };
 }
 
 async function closeMini(win: BrowserWindow, mini: { close(method?: string): void }) {
@@ -46,14 +46,14 @@ async function closeMini(win: BrowserWindow, mini: { close(method?: string): voi
   await closed;
   // close() discards the tab in the window it came from; any left over is ours to remove.
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
 registerCleanupFunction(async () => {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
     if (win.document.documentElement.hasAttribute("mini-window")) {
-      await BrowserTestUtils.closeWindow(((win) as BrowserWindow));
+      await BrowserTestUtils.closeWindow(win as BrowserWindow);
     }
   }
 });
@@ -111,12 +111,12 @@ add_task(async function gb_labels_nothing_in_a_mini_window() {
 
 add_task(async function a_mini_window_keeps_its_own_toolbar() {
   const { win, mini } = await popTab();
-  const toolbox = ((win.document.getElementById("navigator-toolbox")) as Element);
+  const toolbox = win.document.getElementById("navigator-toolbox") as Element;
   // The mini window reveals its toolbar on its own (MiniWindow.revealToolbar: on opening, at the
   // top edge, on scrolling up); the class is what its stylesheet slides the bar in on.
   toolbox.classList.add("mini-window-revealed");
   for (const id of ["urlbar", "mini-window-restore-button", "mini-window-close-button"]) {
-    const el = ((win.document.getElementById(id)) as Element);
+    const el = win.document.getElementById(id) as Element;
     await TestUtils.waitForCondition(
       () => hasSize(el) && el.checkVisibility(VISIBLE),
       `the revealed mini window toolbar shows #${id}`,

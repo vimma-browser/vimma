@@ -135,8 +135,7 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
   await openGrep(priv);
   type("lazyneedle", priv);
   await resultsSettle(3, priv);
-  const tabTitle = (r: Element) =>
-    r.querySelector(".vimma-grep-tab")?.textContent ?? "";
+  const tabTitle = (r: Element) => r.querySelector(".vimma-grep-tab")?.textContent ?? "";
   const unloaded = rows(priv).filter((r) => r.dataset.kind === "unloaded");
   Assert.deepEqual(
     unloaded.map((r) => titles.find((t) => tabTitle(r).includes(t))),
@@ -161,14 +160,13 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
 
 add_task(async function the_scope_box_lists_the_windows_and_tabs_searched() {
   await reset();
-  ww().switchTo({ id: ((def(OTHER_WS)) as WorkspaceDefinition).id });
+  ww().switchTo({ id: (def(OTHER_WS) as WorkspaceDefinition).id });
   await openFixture({ title: "Delta", t: "delta scopeneedle" });
-  ww().switchTo({ id: ((def("main")) as WorkspaceDefinition).id });
+  ww().switchTo({ id: (def("main") as WorkspaceDefinition).id });
   await openFixture({ title: "Alpha", t: "alpha scopeneedle" });
   await openGrep();
-  const mainTabs = ((
-    ww().model.workspaces.find((w) => w.name === "main")
-  ) as WorkspaceState).tabs.length;
+  const mainTabs = (ww().model.workspaces.find((w) => w.name === "main") as WorkspaceState).tabs
+    .length;
   Assert.deepEqual(
     scopeLines(),
     [`w1 this window: main · ${mainTabs} tabs`],
@@ -181,8 +179,8 @@ add_task(async function the_scope_box_lists_the_windows_and_tabs_searched() {
   const [line] = scopeLines();
   Assert.ok(line.startsWith("w1 this window: main "), "this window's workspaces by name");
   Assert.ok(new RegExp(`${OTHER_WS} \\d+`).test(line), "with their tab counts");
-  const scope = ((shownDialog().querySelector(".vimma-grep-scope")) as Element);
-  const results = ((shownDialog().querySelector(".vimma-grep-results")) as Element);
+  const scope = shownDialog().querySelector(".vimma-grep-scope") as Element;
+  const results = shownDialog().querySelector(".vimma-grep-results") as Element;
   Assert.ok(
     scope.getBoundingClientRect().bottom <= results.getBoundingClientRect().top + 1,
     "the scope box sits above the results",
@@ -200,13 +198,11 @@ add_task(async function rows_name_their_window_tab_and_host() {
   const row = rows()[0];
   Assert.equal(row.querySelector(".vimma-grep-win")?.textContent, "w1", "its window");
   Assert.ok(
-    ((row.querySelector(".vimma-grep-tab")) as Element).textContent.includes("Hosted"),
+    (row.querySelector(".vimma-grep-tab") as Element).textContent.includes("Hosted"),
     "its tab",
   );
   Assert.equal(row.querySelector(".vimma-grep-host")?.textContent, "example.com", "its host");
-  const where = ((
-    shownDialog().querySelector(".vimma-grep-preview .vimma-grep-title")
-  ) as Element);
+  const where = shownDialog().querySelector(".vimma-grep-preview .vimma-grep-title") as Element;
   await waitUntil(() => where.textContent.includes("Hosted"), "the preview names the result's tab");
   Assert.equal(where.textContent.split(" · ").at(-1), "example.com", "and its host, last");
   Assert.ok(where.textContent.includes("w1"), "and its window");
@@ -232,7 +228,7 @@ add_task(async function all_windows_searches_the_other_windows_and_enter_goes_th
   await resultsSettle(2);
   Assert.deepEqual(texts(), ["farneedle here", "farneedle over there"], "this window first");
   Assert.equal(
-    ((rows()[1].querySelector(".vimma-grep-win")) as Element).textContent,
+    (rows()[1].querySelector(".vimma-grep-win") as Element).textContent,
     "w2",
     "marked w2",
   );
@@ -295,12 +291,12 @@ add_task(async function closed_tabs_and_windows_match_on_title_and_url_and_enter
   Assert.ok(textOf(rows()[0]).includes("Zulu closedneedle"), "matched on its title");
   Assert.equal(rows()[0].querySelector("mark")?.textContent, "closedneedle", "marked");
   Assert.equal(
-    ((rows()[0].querySelector(".vimma-grep-tab")) as Element).textContent,
+    (rows()[0].querySelector(".vimma-grep-tab") as Element).textContent,
     "closed",
     "labelled",
   );
   Assert.equal(
-    ((rows()[1].querySelector(".vimma-grep-tab")) as Element).textContent,
+    (rows()[1].querySelector(".vimma-grep-tab") as Element).textContent,
     "closed window",
     "the window labelled",
   );
@@ -308,7 +304,7 @@ add_task(async function closed_tabs_and_windows_match_on_title_and_url_and_enter
     scopeLines().some((l) => l.startsWith("recently closed: ")),
     "the scope box says what recently closed holds",
   );
-  const body = ((shownDialog().querySelector(".vimma-grep-preview-body")) as Element);
+  const body = shownDialog().querySelector(".vimma-grep-preview-body") as Element;
   await waitUntil(() => body.textContent.includes("Recently closed tab"), "the closed preview");
 
   const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
@@ -317,7 +313,7 @@ add_task(async function closed_tabs_and_windows_match_on_title_and_url_and_enter
   // focus check) aborts. Wait for the restore itself, listened for before it can happen.
   const restored = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "SSTabRestored");
   EventUtils.synthesizeKey("KEY_Enter");
-  const reopened = (((await opened).target) as MozTabbrowserTab);
+  const reopened = (await opened).target as MozTabbrowserTab;
   Assert.equal((await restored).target, reopened, "the reopened tab is restored");
   await waitUntil(() => gBrowser.selectedTab === reopened, "Enter reopens it and goes there");
   await waitUntil(() => reopened.label === "Zulu closedneedle", "the closed tab is back");
@@ -388,7 +384,7 @@ add_task(async function enter_on_a_closed_row_already_gone_says_so() {
   await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
   type("staleneedle");
   await resultsSettle(1);
-  const closedId = Number(((rows()[0].dataset.tabId) as string).split(":")[1]);
+  const closedId = Number((rows()[0].dataset.tabId as string).split(":")[1]);
   SessionStore.forgetClosedTabById(closedId);
   const tabs = gBrowser.tabs.length;
   EventUtils.synthesizeKey("KEY_Enter");
@@ -411,16 +407,16 @@ add_task(async function the_grep_list_drops_a_closed_windows_lines() {
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => !isOpen(), "jumped");
-  const session = ((VimmaHost._grep(window)) as GrepSession);
+  const session = VimmaHost._grep(window) as GrepSession;
   Assert.equal(
-    ((session.list) as NonNullable<GrepSession["list"]>).rows.length,
+    (session.list as NonNullable<GrepSession["list"]>).rows.length,
     2,
     "the list reaches both windows",
   );
   await BrowserTestUtils.closeWindow(other);
   await SimpleTest.promiseFocus(window);
   Assert.equal(
-    ((session.list) as NonNullable<GrepSession["list"]>).rows.length,
+    (session.list as NonNullable<GrepSession["list"]>).rows.length,
     1,
     "the closed window's lines are gone",
   );
@@ -467,7 +463,7 @@ add_task(async function the_panel_starts_at_the_page_top_and_follows_the_toolbar
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
 
-  const navBar = ((document.getElementById("nav-bar")) as HTMLElement);
+  const navBar = document.getElementById("nav-bar") as HTMLElement;
   navBar.setAttribute("collapsed", "true");
   try {
     await waitUntil(() => content().top < 10, "without the toolbar the page starts at the top");
@@ -482,7 +478,7 @@ add_task(async function the_panel_starts_at_the_page_top_and_follows_the_toolbar
 
 add_task(async function agent_tabs_only_in_window_scope_marked_and_last() {
   await reset();
-  const agent = ((WorkspaceStore.agent) as ContainedWorkspace | null);
+  const agent = WorkspaceStore.agent as ContainedWorkspace | null;
   Assert.ok(agent, "the profile has the agent workspace");
   const url = `${PAGE}?t=${encodeURIComponent("agentneedle from an agent")}`;
   const agentTab = gBrowser.addTab(url, {

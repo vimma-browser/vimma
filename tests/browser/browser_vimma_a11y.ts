@@ -31,22 +31,23 @@ const START = "chrome://browser/content/vimma/start/start.html";
 const { nsIAccessibleRole: Role, nsIAccessibleStates: States } = Ci;
 
 /** null once the cleanup lets the service go */
-let accService: nsIAccessibilityService | null = Cc["@mozilla.org/accessibilityService;1"].getService(Ci.nsIAccessibilityService);
+let accService: nsIAccessibilityService | null = Cc[
+  "@mozilla.org/accessibilityService;1"
+].getService(Ci.nsIAccessibilityService);
 /** The service, which every task runs with: the cleanup drops it after the last one. */
-const service = () => ((accService) as nsIAccessibilityService);
+const service = () => accService as nsIAccessibilityService;
 
 /**
  * A <dialog> of Vimma's by id (help-overlay.mts and picker.mts make one), or null.
  */
-const dialogById = (id: string) => ((document.getElementById(id)) as HTMLDialogElement | null);
+const dialogById = (id: string) => document.getElementById(id) as HTMLDialogElement | null;
 
 /**
  * A node the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, and accOf() of a missing one times out, as they did before.
- * @template T
  */
-function found(node: T | null) {
-  return ((node) as T);
+function found<T>(node: T | null) {
+  return node as T;
 }
 
 registerCleanupFunction(async () => {
@@ -65,7 +66,7 @@ registerCleanupFunction(async () => {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(((gBrowser.tabs.at(-1)) as MozTabbrowserTab));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   // Let the accessibility service shut down, so later test files run without it.
   accService = null;
@@ -90,7 +91,7 @@ async function accOf(node: Node | null, what: string) {
     `${what} is accessible`,
   );
   // The wait resolves with the accessible it found.
-  return ((acc) as nsIAccessible);
+  return acc as nsIAccessible;
 }
 
 function stateOf(acc: nsIAccessible) {
@@ -99,8 +100,8 @@ function stateOf(acc: nsIAccessible) {
   acc.getState(state, extra);
   // XPConnect sets `value` on the object of each out parameter.
   return {
-    state: ((state.value) as number),
-    extra: ((extra.value) as number),
+    state: state.value as number,
+    extra: extra.value as number,
   };
 }
 
@@ -222,9 +223,10 @@ add_task(async function hint_labels_stay_out_of_the_accessible_tree() {
   const tab = await openPage();
   EventUtils.synthesizeKey("f");
   // The wait resolves with the layer it found.
-  const layer = ((
-    await waitUntil(() => document.getElementById("vimma-hints"), "hint labels are drawn")
-  ) as HTMLElement);
+  const layer = (await waitUntil(
+    () => document.getElementById("vimma-hints"),
+    "hint labels are drawn",
+  )) as HTMLElement;
   Assert.equal(layer.getAttribute("aria-hidden"), "true", "the labels are hidden from AT");
   Assert.strictEqual(service().getAccessibleFor(layer), null, "so no accessible for the layer");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -274,12 +276,10 @@ add_task(async function help_overlay_is_a_named_modal_dialog_that_returns_focus(
   const tab = await openPage();
   prefix("?", { shiftKey: true });
   // The wait resolves with the open dialog.
-  const dialog = ((
-    await waitUntil(() => {
-      const d = dialogById("vimma-help");
-      return d?.open && d;
-    }, "the overlay opens")
-  ) as HTMLDialogElement);
+  const dialog = (await waitUntil(() => {
+    const d = dialogById("vimma-help");
+    return d?.open && d;
+  }, "the overlay opens")) as HTMLDialogElement;
   Assert.equal(dialog.getAttribute("aria-modal"), "true", "aria-modal");
   const acc = await accOf(dialog, "the overlay");
   expectRole(acc, Role.ROLE_DIALOG, "Key bindings", "help overlay");
@@ -297,12 +297,10 @@ add_task(async function help_overlay_is_a_named_modal_dialog_that_returns_focus(
  */
 async function expectPicker(id: string, title: string, listName: string) {
   // The wait resolves with the open dialog.
-  const dialog = ((
-    await waitUntil(() => {
-      const d = dialogById(id);
-      return d?.open && d;
-    }, `${title} opens`)
-  ) as HTMLDialogElement);
+  const dialog = (await waitUntil(() => {
+    const d = dialogById(id);
+    return d?.open && d;
+  }, `${title} opens`)) as HTMLDialogElement;
   Assert.equal(dialog.getAttribute("aria-modal"), "true", `${title}: aria-modal`);
   const acc = await accOf(dialog, title);
   expectRole(acc, Role.ROLE_DIALOG, title, title);
@@ -325,8 +323,8 @@ add_task(async function tab_search_is_a_listbox_whose_focus_follows_ctrl_n_and_c
   const lastAcc = await accOf(last, "the active option");
   // The test window has workspaces, one of them active; without either, a read below throws,
   // as before.
-  const model = ((WindowWorkspaces.get(window)) as LiveWorkspaces).model;
-  const main = ((model.workspaces.find((w) => w.id === model.active)) as WorkspaceState);
+  const model = (WindowWorkspaces.get(window) as LiveWorkspaces).model;
+  const main = model.workspaces.find((w) => w.id === model.active) as WorkspaceState;
   Assert.ok(lastAcc.name, "the active option has a name");
   Assert.stringContains(lastAcc.name, `, ${main.name}`, "an option's name says its workspace");
   for (const heading of dialog.querySelectorAll(".vimma-picker-heading")) {
@@ -393,12 +391,10 @@ add_task(async function side_panel_is_a_named_region_around_a_focused_listbox() 
   const tab = await openPage();
   prefix("b");
   // The wait resolves with the shown panel.
-  const panel = ((
-    await waitUntil(() => {
-      const p = document.getElementById("vimma-panel");
-      return p && !p.hidden && p;
-    }, "the side panel opens")
-  ) as HTMLElement);
+  const panel = (await waitUntil(() => {
+    const p = document.getElementById("vimma-panel");
+    return p && !p.hidden && p;
+  }, "the side panel opens")) as HTMLElement;
   const acc = await accOf(panel, "the side panel");
   expectRole(acc, Role.ROLE_REGION, "Side panel", "side panel");
   const list = found(panel.querySelector("[role=listbox]"));
@@ -428,9 +424,8 @@ add_task(async function bookmarks_panel_is_a_tree_with_levels_and_expanded_state
   // give it a folder to show.
   // The test window has workspaces, one of them active; without either, these reads throw,
   // as before.
-  const model = ((WindowWorkspaces.get(window)) as LiveWorkspaces).model;
-  const active = ((model.workspaces.find((w) => w.id === model.active)) as WorkspaceState)
-    .name;
+  const model = (WindowWorkspaces.get(window) as LiveWorkspaces).model;
+  const active = (model.workspaces.find((w) => w.id === model.active) as WorkspaceState).name;
   const folder0 = await PlacesUtils.bookmarks
     .insertTree({
       guid: PlacesUtils.bookmarks.toolbarGuid,
@@ -444,17 +439,15 @@ add_task(async function bookmarks_panel_is_a_tree_with_levels_and_expanded_state
     })
     // insertTree resolves with the inserted items, the workspace's folder first
     // (Bookmarks.sys.mjs).
-    .then((/** @type {[{ guid: string }]} */ [f]) => f);
+    .then(([f]: [{ guid: string }]) => f);
   registerCleanupFunction(() => PlacesUtils.bookmarks.remove(folder0.guid).catch(() => {}));
   const tab = await openPage();
   prefix("B", { shiftKey: true });
   // The wait resolves with the shown panel.
-  const panel = ((
-    await waitUntil(() => {
-      const p = document.getElementById("vimma-bookmarks");
-      return p && !p.hidden && p;
-    }, "the bookmarks panel opens")
-  ) as HTMLElement);
+  const panel = (await waitUntil(() => {
+    const p = document.getElementById("vimma-bookmarks");
+    return p && !p.hidden && p;
+  }, "the bookmarks panel opens")) as HTMLElement;
   const acc = await accOf(panel, "the bookmarks panel");
   expectRole(acc, Role.ROLE_REGION, "Bookmarks", "bookmarks panel");
   const tree = panel.querySelector("[role=tree]");
@@ -488,9 +481,7 @@ add_task(async function command_line_is_a_combobox_with_completions_and_an_alert
   const tab = await openPage();
   EventUtils.synthesizeKey(":", { shiftKey: true });
   // cmdline.mts makes an <input>; without it the wait below times out, as before.
-  const input = found(
-    ((document.getElementById("vimma-cmdline-input")) as HTMLInputElement | null),
-  );
+  const input = found(document.getElementById("vimma-cmdline-input") as HTMLInputElement | null);
   await waitUntil(() => document.activeElement === input, "the command line takes focus");
   const inputAcc = await accOf(input, "the command line");
   expectRole(inputAcc, Role.ROLE_EDITCOMBOBOX, "Command line", "command line");
@@ -510,9 +501,7 @@ add_task(async function command_line_is_a_combobox_with_completions_and_an_alert
   EventUtils.sendString("nosuchcommand");
   EventUtils.synthesizeKey("KEY_Enter");
   const error = found(
-    ((
-      document.querySelector("#vimma-cmdline .vimma-cmdline-error")
-    ) as HTMLElement | null),
+    document.querySelector("#vimma-cmdline .vimma-cmdline-error") as HTMLElement | null,
   );
   await waitUntil(() => !error.hidden, "the error shows");
   expectRole(await accOf(error, "the error"), Role.ROLE_ALERT, undefined, "command error");

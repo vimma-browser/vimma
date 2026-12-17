@@ -40,11 +40,11 @@ registerCleanupFunction(async () => {
 add_task(async function state_leaves_a_stale_resize_mode_as_it_found_it() {
   Services.prefs.setBoolPref(ENABLED_PREF, true);
   await VimmaControl.settled();
-  const c = new Client(((VimmaControl.port) as number));
+  const c = new Client(VimmaControl.port as number);
   Assert.equal((await c.handshake({ protocol: 1 }))?.type, "welcome", "a full connection");
   Assert.ok(!PaneViews.get(window)?.panes, "one pane");
 
-  const state = ((VimmaHost._state(window)) as { resize: boolean });
+  const state = VimmaHost._state(window) as { resize: boolean };
   // What a missed reset would leave: the flag on with no panes to resize.
   state.resize = true;
   try {
@@ -70,13 +70,14 @@ add_task(async function state_lists_asleep_true_for_a_sleeping_tab_and_does_not_
   const tab = BrowserTestUtils.addTab(gBrowser, url);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   await TestUtils.waitForCondition(() => !tab.hasAttribute("busy"), "the tab is done loading");
-  const c = new Client(((VimmaControl.port) as number));
+  const c = new Client(VimmaControl.port as number);
   try {
     Assert.equal((await c.handshake({ protocol: 1 }))?.type, "welcome", "a full connection");
-    const tabs = async (): Promise<{ url: string | null, asleep?: boolean }[]> => (await c.call("state")).result.tabs;
+    const tabs = async (): Promise<{ url: string | null; asleep?: boolean }[]> =>
+      (await c.call("state")).result.tabs;
     const awake = (await tabs()).find((t) => t.url === url);
     Assert.ok(awake, "the tab is listed");
-    Assert.ok(!("asleep" in ((awake) as object)), "an awake tab has no asleep field");
+    Assert.ok(!("asleep" in (awake as object)), "an awake tab has no asleep field");
 
     await gBrowser.prepareDiscardBrowser(tab);
     Assert.ok(gBrowser.discardBrowser(tab, false), "Firefox discards the tab");
@@ -179,7 +180,7 @@ async function restoreStarted(win: BrowserWindow) {
   }
   const tab = restoring();
   Assert.ok(tab, "SessionStore restores the window's tab");
-  return ((tab) as MozTabbrowserTab);
+  return tab as MozTabbrowserTab;
 }
 
 /**
@@ -192,7 +193,7 @@ const pageThere = (browser: MozBrowser) =>
 /**
  * `tab` as `state` lists it, found by its browser's id (the state is the top window's).
  */
-const listedIn = (tab: MozTabbrowserTab): { loading: boolean, asleep?: boolean } | undefined =>
+const listedIn = (tab: MozTabbrowserTab): { loading: boolean; asleep?: boolean } | undefined =>
   VimmaControl._commands.state().tabs.find((t) => t.id === String(tab.linkedBrowser.browserId));
 
 /**
