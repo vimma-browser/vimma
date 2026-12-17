@@ -635,6 +635,39 @@ describe("bookmarks.toml merge: order", () => {
     ]);
   });
 
+  test("when the file's order wins, a Places addition still goes where Places has it", () => {
+    // #2476: the file reorders the folder and Places adds a bookmark in the same merge. The
+    // addition follows the item before it in Places, as it does when the two land in separate
+    // merges, rather than going to the end of the folder.
+    const flat = [
+      "[bookmarks.work]",
+      '"Calendar" = "https://calendar.example.com/"',
+      '"Mail" = "https://mail.example.com/"',
+      '"News" = "https://news.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(flat);
+    const file = [
+      "[bookmarks.work]",
+      '"News" = "https://news.example/"',
+      '"Mail" = "https://mail.example.com/"',
+      '"Calendar" = "https://calendar.example.com/"',
+      "",
+    ].join("\n");
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.splice(2, 0, bm("pub00000001", "public", "https://public.example/"));
+      find("work").children?.unshift(bm("fst00000001", "first", "https://first.example/"));
+    });
+    const r = ok(merge({ text: file, base, places: changed }));
+    expect(tables(r.text as string).work).toEqual([
+      "first https://first.example/",
+      "News https://news.example/",
+      "Mail https://mail.example.com/",
+      "public https://public.example/",
+      "Calendar https://calendar.example.com/",
+    ]);
+  });
+
   test("the file's own new lines stay after the line they followed when Places reorders", () => {
     const { base, tree } = agreed(NESTED);
     const file = NESTED.replace(

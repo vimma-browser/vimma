@@ -998,7 +998,36 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const fileRel = d.fileKids.map((n) => n.id).filter((id) => id !== null && wasSet.has(id));
       const fileSet = new Set(fileRel);
       const baseRel = was.filter((id) => fileSet.has(id));
-      if (!samePath(fileRel as string[], baseRel)) continue; // the file's order wins
+      if (!samePath(fileRel as string[], baseRel)) {
+        // The file's order wins, and what Places put in the folder still goes where Places has
+        // it: after the item before it there. Appended instead, a Places addition would land at
+        // the end or in its place depending on whether the file's reorder was read in this
+        // merge or an earlier one (#2476).
+        const own = new Set(d.fileKids);
+        const extra = new Set(d.children.filter((c) => !own.has(c)));
+        if (!extra.size) continue;
+        const hung = new Map<MNode | null, MNode[]>();
+        let prev: MNode | null = null;
+        // Stryker disable next-line ArrayDeclaration: porder holds every folder of P
+        for (const id of porder.get(pid) ?? []) {
+          const n = nodeOf.get(id);
+          if (!n || n.parent !== d) continue;
+          if (!extra.delete(n)) {
+            prev = n;
+            continue;
+          }
+          const list = hung.get(prev) ?? [];
+          list.push(n);
+          hung.set(prev, list);
+        }
+        const kept = d.children.filter((c) => own.has(c));
+        d.children = [
+          ...(hung.get(null) ?? []),
+          ...kept.flatMap((n) => [n, ...(hung.get(n) ?? [])]),
+          ...extra,
+        ];
+        continue;
+      }
       // Stryker disable next-line ArrayDeclaration: porder holds every folder of P
       const result: MNode[] = (porder.get(pid) ?? [])
         .map((id) => nodeOf.get(id)!)
