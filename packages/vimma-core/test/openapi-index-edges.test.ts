@@ -748,6 +748,19 @@ describe("bodies of alternatives", () => {
     expect(s2.body?.variants?.map((v) => v.label)).toEqual(["kind: a, b", "B"]);
   });
 
+  test("a reference that is not text is picked by no mapping value, even an equal one", () => {
+    // `$ref: 5` resolves to nothing, so the alternative is read as one without properties; the
+    // mapping's value 5 is the same JSON value, but only a reference written as text is matched.
+    const o = bodyOf(
+      {
+        discriminator: { propertyName: "kind", mapping: { five: 5 } },
+        oneOf: [{ $ref: 5 }, { $ref: "#/components/schemas/B" }],
+      },
+      { B: withField("y") },
+    );
+    expect(o.body?.variants?.map((v) => v.label)).toEqual(["", "B"]);
+  });
+
   test("an alternative that requires a field of the body's own marks it required", () => {
     const o = bodyOf({
       properties: { shared: { type: "string" }, kept: { type: "string" } },
