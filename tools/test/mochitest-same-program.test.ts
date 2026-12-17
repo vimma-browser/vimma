@@ -84,6 +84,85 @@ describe("programDifferences", () => {
     ]);
   });
 
+  // Parentheses are not nodes in the syntax tree, but the tree's shape records the grouping they
+  // chose, so a regrouping that changes the program is a difference wherever its parentheses were.
+  it("finds a regrouping that changes the program, with or without a cast in it", () => {
+    for (const [js, ts] of [
+      ["x = (a + b) * c;", "x = a + b * c;"],
+      ["x = -(a ** b);", "x = (-a as number) ** b;"],
+      ["x = /** @type {T} */ (a ?? b).c;", "x = a ?? (b as T).c;"],
+      ["x = /** @type {T} */ (a?.b).c;", "x = a?.b!.c;"],
+      ["x = /** @type {T} */ (a?.b)();", "x = a?.b!();"],
+      ["x = !/** @type {T} */ (a).b;", "x = (!a as T).b;"],
+      ["x = typeof /** @type {T} */ (a) === b;", "x = typeof (a === b as T);"],
+      ["new (/** @type {T} */ (a()))();", "new (a as T)();"],
+    ] as [string, string][]) {
+      expect(programDifferences(js, ts, FILE), ts).toEqual([
+        `${FILE}:1: the program differs from the .js at line 1`,
+      ]);
+    }
+  });
+
+  // A JSDoc cast types the parenthesised expression it precedes; in TypeScript `as`, `satisfies`
+  // and `!` bind tighter than `??`, `||`, `&&`, equality and assignment, and looser than member
+  // access, so a cast written without its parentheses can move to another expression and leave the
+  // program unchanged. The types are then not the ones the .js had.
+  it("finds a cast that moved to another expression, though the program is the same", () => {
+    for (const [js, ts] of [
+      ["x = /** @type {T} */ (a ?? b);", "x = a ?? b as T;"],
+      ["x = /** @type {T} */ (a || b);", "x = a || b satisfies T;"],
+      ["x = /** @type {T} */ (a === b);", "x = a === b as T;"],
+      ["x = /** @type {T} */ (c ? a : b);", "x = c ? a : b as T;"],
+      ["x = /** @type {T} */ (a).b;", "x = a.b as T;"],
+      ["x = /** @type {T} */ (a.b).c;", "x = a.b.c!;"],
+      ["x = !/** @type {T} */ (a.b);", "x = !a.b as T;"],
+      ["async () => /** @type {T} */ (await a);", "async () => await (a as T);"],
+    ] as [string, string][]) {
+      expect(programDifferences(js, ts, FILE), ts).toEqual([
+        `${FILE}:1: the cast at line 1 of the .js types another expression here`,
+      ]);
+    }
+  });
+
+  it("keeps a cast that stays on its expression, in any of its spellings", () => {
+    for (const [js, ts] of [
+      ["x = /** @type {T} */ (a ?? b);", "x = (a ?? b) as T;"],
+      ["x = /** @type {T} */ (a ?? b);", "x = ((a ?? b)) satisfies T;"],
+      ["x = /** @type {T} */ (a).b;", "x = (a as T).b;"],
+      ["x = /** @type {T} */ (a).b;", "x = a!.b;"],
+      ["x = /** @type {T} */ (a?.b).c;", "x = (a?.b)!.c;"],
+      ["x = /** @satisfies {T} */ ({ a });", "x = { a } satisfies T;"],
+      ["async () => f(/** @type {T} */ (await a()));", "async () => f((await a()) as T);"],
+      ["const g = () => /** @type {T} */ ({});", "const g = () => ({}) as T;"],
+      ["x = /** @type {U} */ (/** @type {unknown} */ (a));", "x = a as unknown as U;"],
+      // A cast that goes, for an annotation, and one that comes, are not moves.
+      ["const y = /** @type {T} */ (a);", "const y: T = a;"],
+      ["x = a.b.c;", "x = a.b!.c;"],
+      ["x = /** @type {T} */ (f(() => a.b));", "x = f(() => a.b!);"],
+      // A cast that is a whole statement, and one broken over a line.
+      ["/** @type {T} */ (a)", "a as T"],
+      ["x = /** @type {T} */ (a ??\n  b);", "x = (a ??\n  b) as {\n  c: 1;\n};"],
+      // Neither a definite assignment nor an `as` inside a mapped type is a cast.
+      ["let y;\nx = /** @type {T} */ (a);", "let y!: T;\nx = a as T;"],
+      ["x = /** @type {T} */ (a);", "type M = { [K in keyof T as `g${K}`]: 1 };\nx = a as T;"],
+    ] as [string, string][]) {
+      expect(programDifferences(js, ts, FILE), ts).toEqual([]);
+    }
+  });
+
+  it("finds a cast that moved since the base, when the file was .ts there", () => {
+    expect(programDifferences("x = (a ?? b) as T;", "x = a ?? b as T;", FILE, ".ts")).toEqual([
+      `${FILE}:1: the cast at line 1 of the .ts types another expression here`,
+    ]);
+  });
+
+  it("says where a cast it cannot place is", () => {
+    // `as` stands in as `<`, whose result cannot be assigned to.
+    expect(programDifferences("x;\n/** @type {T} */ (a) = 1;", "x;\n(a as T) = 1;", FILE)).toEqual([
+      `${FILE}:2: the casts cannot be placed: Assigning to rvalue`,
+    ]);
+  });
+
   it("reports syntax that cannot be erased", () => {
     expect(programDifferences(JS, "enum E { A }\n", FILE)[0]).toMatch(
       /^same-program: tests\/browser\/browser_vimma_x\.ts:1:/,

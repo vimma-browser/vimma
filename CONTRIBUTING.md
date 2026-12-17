@@ -452,9 +452,10 @@ passes (`erasableSyntaxOnly`): annotations, `as`, `satisfies`, `type` aliases an
   `@param {T}` becomes its annotation, and a description stays in the comment
   (`@param pane  the hash`).
 - `node tools/mochitest-same-program.ts origin/main` proves it: each `.ts` file, with its types
-  erased, must parse to the program its `.js` was at that commit. Run the converted tests in a
-  lane as well and compare each file's pass count with `main`'s, because the check does not see
-  how a file is loaded.
+  erased, must parse to the program its `.js` was at that commit, and each cast must type the
+  expression it typed there: `/** @type {T} */ (a ?? b)` is `(a ?? b) as T`, because
+  `a ?? b as T` casts only `b`. Run the converted tests in a lane as well and compare each file's
+  pass count with `main`'s, because the check does not see how a file is loaded.
 - Take the converted files off the allowlist, run `npm run gen-mochitest-head` after converting a
   head file, and rewrite links to the files in `docs/security/` (`npm run security-links` fails
   on the old `.js` name).
