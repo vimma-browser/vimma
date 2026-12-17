@@ -37,11 +37,13 @@ const UNBOUND = "z";
 
 /**
  * Opens `url` in a new tab with content focus and records the page's keydowns, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
- * @param {string} [url]
- * @param {"normal" | "insert"} [mode] the mode the page opens in
+ * @param mode the mode the page opens in
  */
-async function withPage(fn, url = PAGE, mode = "normal") {
+async function withPage(
+  fn: (browser: XULBrowserElement) => Promise<void>,
+  url: string = PAGE,
+  mode: "normal" | "insert" = "normal",
+) {
   await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await recordPageKeys(browser);
@@ -51,40 +53,31 @@ async function withPage(fn, url = PAGE, mode = "normal") {
   });
 }
 
-/** @param {XULBrowserElement | BrowsingContext} target */
-function activeId(target) {
+function activeId(target: XULBrowserElement | BrowsingContext) {
   return SpecialPowers.spawn(target, [], () => content.document.activeElement?.id ?? "");
 }
 
-/**
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} id
- */
-function waitForActive(target, id) {
+function waitForActive(target: XULBrowserElement | BrowsingContext, id: string) {
   return TestUtils.waitForCondition(async () => (await activeId(target)) === id, `#${id} focused`);
 }
 
 /**
  * Focuses `#id` from the page's own script, with no user input.
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} id
  */
-function pageFocuses(target, id) {
+function pageFocuses(target: XULBrowserElement | BrowsingContext, id: string) {
   return SpecialPowers.spawn(target, [id], (i) =>
-    /** @type {HTMLElement} */ (content.document.getElementById(i)).focus(),
+    (content.document.getElementById(i) as HTMLElement).focus(),
   );
 }
 
-/** @param {XULBrowserElement} browser */
-function pageScrollY(browser) {
+function pageScrollY(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.scrollY);
 }
 
 /**
  * Leaves insert with Esc and waits for normal mode. The page's blur can still be on its way.
- * @param {XULBrowserElement} browser
  */
-async function leaveInsert(browser) {
+async function leaveInsert(browser: XULBrowserElement) {
   EventUtils.synthesizeKey("KEY_Escape");
   await waitForMode(browser, "normal");
 }
@@ -122,7 +115,7 @@ add_task(async function after_i_the_page_blurring_the_field_keeps_insert() {
     await waitForMode(browser, "insert");
     await waitForActive(browser, "first");
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLElement} */ (content.document.activeElement).blur(),
+      (content.document.activeElement as HTMLElement).blur(),
     );
     EventUtils.synthesizeKey("j");
     Assert.ok(await waitForPageKey(browser, ["j"]), "j reached the page");
@@ -202,7 +195,7 @@ add_task(async function i_focuses_the_field_last_used_in_a_cross_origin_frame() 
         SpecialPowers.spawn(
           frame,
           [],
-          () => /** @type {HTMLInputElement} */ (content.document.activeElement).value === "j",
+          () => (content.document.activeElement as HTMLInputElement).value === "j",
         ),
       "j is typed into the frame's field",
     );
@@ -218,7 +211,7 @@ add_task(async function i_falls_back_to_the_first_field_when_the_last_frame_navi
     const before = windowGlobalOf(frame).innerWindowId;
     // The page loads a new document into its frame; the field the user typed in is gone.
     await SpecialPowers.spawn(browser, [], async () => {
-      const el = /** @type {HTMLIFrameElement} */ (content.document.getElementById("frame"));
+      const el = content.document.getElementById("frame") as HTMLIFrameElement;
       const loaded = new Promise((resolve) => el.addEventListener("load", resolve, { once: true }));
       el.src = el.src + "?again";
       await loaded;
@@ -244,7 +237,7 @@ add_task(async function i_falls_back_to_the_first_field_when_the_last_is_gone() 
     await waitForMode(browser, "insert");
     await leaveInsert(browser);
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLElement} */ (content.document.getElementById("second")).remove(),
+      (content.document.getElementById("second") as HTMLElement).remove(),
     );
     EventUtils.synthesizeKey("i");
     await waitForMode(browser, "insert");
@@ -265,7 +258,7 @@ add_task(async function an_autofocused_login_form_opens_in_insert_and_enter_keep
           SpecialPowers.spawn(
             browser,
             [],
-            () => /** @type {HTMLInputElement} */ (content.document.activeElement).value === "j",
+            () => (content.document.activeElement as HTMLInputElement).value === "j",
           ),
         "j is typed into the password field",
       );
@@ -303,14 +296,12 @@ add_task(async function explicit_insert_ends_with_the_page() {
 
 /**
  * Counts the focusin events `#id` gets from now on, in the page.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-function countFocusins(browser, id) {
+function countFocusins(browser: XULBrowserElement, id: string) {
   return SpecialPowers.spawn(browser, [id], (i) => {
     const win = content.wrappedJSObject;
     win.vimmaFocusins = 0;
-    /** @type {HTMLElement} */ (content.document.getElementById(i)).addEventListener(
+    (content.document.getElementById(i) as HTMLElement).addEventListener(
       "focusin",
       () => win.vimmaFocusins++,
     );
@@ -321,10 +312,8 @@ function countFocusins(browser, id) {
  * Resolves once `#id` has had a focusin since countFocusins and has focus, and the parent has
  * handled the page's focus report for it: a report is sent in the focusin, and a task answers
  * after the messages the page process sent before it.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function waitForPageRefocus(browser, id) {
+async function waitForPageRefocus(browser: XULBrowserElement, id: string) {
   await TestUtils.waitForCondition(
     () =>
       SpecialPowers.spawn(
@@ -340,14 +329,12 @@ async function waitForPageRefocus(browser, id) {
 
 /**
  * The value of the field `#id`.
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} id
  */
-function fieldValue(target, id) {
+function fieldValue(target: XULBrowserElement | BrowsingContext, id: string) {
   return SpecialPowers.spawn(
     target,
     [id],
-    (i) => /** @type {HTMLInputElement} */ (content.document.getElementById(i)).value,
+    (i) => (content.document.getElementById(i) as HTMLInputElement).value,
   );
 }
 
@@ -374,8 +361,7 @@ add_task(async function after_esc_a_page_refocusing_its_field_stays_in_normal() 
           SpecialPowers.spawn(
             browser,
             [],
-            () =>
-              !(/** @type {HTMLDialogElement} */ (content.document.getElementById("dialog")).open),
+            () => !(content.document.getElementById("dialog") as HTMLDialogElement).open,
           ),
         "the page's Esc closes its dialog",
       );
@@ -391,12 +377,10 @@ add_task(async function after_esc_a_page_refocusing_its_field_stays_in_normal() 
 // answer does not undo it (#1873: on a busy runner a test's Esc came between them).
 add_task(async function esc_before_gi_s_answer_stays_in_normal() {
   const focusNthInput = VimmaActors.focusNthInput;
-  /** @type {() => void} */
-  let release = () => {};
+  let release: () => void = () => {};
   const held = new Promise((resolve) => (release = () => resolve(undefined)));
-  /** @type {Promise<boolean> | null} */
-  let answered = null;
-  VimmaActors.focusNthInput = (/** @type {Parameters<typeof focusNthInput>} */ ...args) =>
+  let answered: Promise<boolean> | null = null;
+  VimmaActors.focusNthInput = (...args: Parameters<typeof focusNthInput>) =>
     (answered = (async () => {
       const took = await focusNthInput.apply(VimmaActors, args);
       await held;
@@ -425,9 +409,8 @@ add_task(async function esc_before_gi_s_answer_stays_in_normal() {
 /**
  * Waits until the page has had Esc and Esc's blur has run there: nothing is focused, and the
  * blur's own focus report has reached the parent, since it was sent before the last answer.
- * @param {XULBrowserElement} browser
  */
-async function escapeBlurred(browser) {
+async function escapeBlurred(browser: XULBrowserElement) {
   await TestUtils.waitForCondition(
     async () => (await pageKeys(browser)).includes("Escape"),
     "the page had the Esc",
@@ -460,10 +443,8 @@ add_task(async function gi_and_esc_sent_together_end_in_normal() {
 /**
  * Presses Esc in normal mode and then `keys` before the page's reply to the Esc, and waits until
  * every message the parent sent after that reply has reached the page.
- * @param {XULBrowserElement} browser
- * @param {string[]} keys
  */
-async function escThen(browser, keys) {
+async function escThen(browser: XULBrowserElement, keys: string[]) {
   EventUtils.synthesizeKey("KEY_Escape");
   for (const key of keys) EventUtils.synthesizeKey(key);
   await TestUtils.waitForCondition(
@@ -476,10 +457,8 @@ async function escThen(browser, keys) {
 
 /**
  * The tab is in insert with `#id` focused, and typed text goes into it.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function typesInto(browser, id) {
+async function typesInto(browser: XULBrowserElement, id: string) {
   Assert.equal(VimmaHost._browserMode(browser), "insert", "the last key, i or gi, enters insert");
   Assert.equal(await activeId(browser), id, "its field keeps its focus");
   EventUtils.sendString("ab");
@@ -559,11 +538,8 @@ add_task(async function a_page_focusing_a_field_after_a_click_enters_insert() {
     // A click on the page, then its script focuses a field: the user acted after the Esc.
     await SpecialPowers.spawn(browser, [], () => {
       const doc = content.document;
-      /** @type {HTMLElement} */ (doc.getElementById("button")).addEventListener("click", () => {
-        content.setTimeout(
-          () => /** @type {HTMLElement} */ (doc.getElementById("second")).focus(),
-          0,
-        );
+      (doc.getElementById("button") as HTMLElement).addEventListener("click", () => {
+        content.setTimeout(() => (doc.getElementById("second") as HTMLElement).focus(), 0);
       });
     });
     await BrowserTestUtils.synthesizeMouseAtCenter("#button", {}, browser);
@@ -586,10 +562,7 @@ add_task(async function a_page_focusing_a_field_after_a_click_on_no_control_ente
       item.textContent = "item";
       item.addEventListener("mousedown", (e) => e.preventDefault());
       item.addEventListener("click", () => {
-        content.setTimeout(
-          () => /** @type {HTMLElement} */ (doc.getElementById("second")).focus(),
-          0,
-        );
+        content.setTimeout(() => (doc.getElementById("second") as HTMLElement).focus(), 0);
       });
       doc.body.prepend(item);
     });
@@ -601,9 +574,8 @@ add_task(async function a_page_focusing_a_field_after_a_click_on_no_control_ente
 
 /**
  * Notes in `frame` when its field gets focus, for `frameHadFocus`.
- * @param {BrowsingContext} frame
  */
-function noteFrameFocus(frame) {
+function noteFrameFocus(frame: BrowsingContext) {
   return SpecialPowers.spawn(frame, [], () => {
     const win = content.wrappedJSObject;
     win.vimmaFocused = false;
@@ -616,9 +588,8 @@ function noteFrameFocus(frame) {
 /**
  * Waits until the field of `frame` has had focus since `noteFrameFocus`, whether or not it
  * still has it.
- * @param {BrowsingContext} frame
  */
-function frameHadFocus(frame) {
+function frameHadFocus(frame: BrowsingContext) {
   return SpecialPowers.spawn(frame, [], () =>
     ContentTaskUtils.waitForCondition(
       () => content.wrappedJSObject.vimmaFocused,
@@ -636,8 +607,7 @@ add_task(async function esc_right_after_tab_into_a_cross_origin_frame_stays_in_n
     await noteFrameFocus(frame);
     EventUtils.synthesizeKey("KEY_Tab");
     // Esc before the frame's process has reported the focus Tab gave it.
-    /** @type {string[]} */
-    const seen = [];
+    const seen: string[] = [];
     const original = VimmaHost.onModeChange;
     VimmaHost.onModeChange = (b, mode) => {
       if (b === browser) seen.push(mode);
@@ -673,19 +643,17 @@ add_task(async function the_blur_after_the_frame_took_the_tab_focus_takes_it() {
     await waitForMode(browser, "insert");
     // Esc's blur, kept from the page until the frame has the Tab's focus.
     const actor = windowGlobalOf(contextOf(browser)).getActor("Vimma");
-    /** @type {{ blur: { gen?: number; keys?: number } | null }} */
-    const held = { blur: null };
+    const held: { blur: { gen?: number; keys?: number } | null } = { blur: null };
     const send = actor.sendAsyncMessage;
     actor.sendAsyncMessage = function (name, data) {
       if (name === "Vimma:Blur" && !held.blur) {
-        held.blur = /** @type {{ gen?: number; keys?: number }} */ (data);
+        held.blur = data as { gen?: number; keys?: number };
         return undefined;
       }
       return send.call(this, name, data);
     };
     EventUtils.synthesizeKey("KEY_Tab");
-    /** @type {string[]} */
-    const seen = [];
+    const seen: string[] = [];
     const original = VimmaHost.onModeChange;
     VimmaHost.onModeChange = (b, mode) => {
       if (b === browser) seen.push(mode);
@@ -699,9 +667,9 @@ add_task(async function the_blur_after_the_frame_took_the_tab_focus_takes_it() {
       await waitForActive(frame, "framed");
       // The child's own handling of a blur that came late, as the parent's message would run.
       await SpecialPowers.spawn(browser, [held.blur], (data) => {
-        const child = /** @type {{ receiveMessage(msg: object): unknown }} */ (
-          /** @type {unknown} */ (content.windowGlobalChild?.getActor("Vimma"))
-        );
+        const child = content.windowGlobalChild?.getActor("Vimma") as unknown as {
+          receiveMessage(msg: object): unknown;
+        };
         child.receiveMessage({ name: "Vimma:Blur", data });
       });
       await TestUtils.waitForCondition(
@@ -746,12 +714,10 @@ add_task(async function after_esc_tab_into_a_cross_origin_frame_enters_insert() 
 
 /**
  * Whether `#id` has focus and draws its keyboard focus ring.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-function focusVisible(browser, id) {
+function focusVisible(browser: XULBrowserElement, id: string) {
   return SpecialPowers.spawn(browser, [id], (i) => {
-    const el = /** @type {HTMLElement} */ (content.document.getElementById(i));
+    const el = content.document.getElementById(i) as HTMLElement;
     return content.document.activeElement === el && el.matches(":focus-visible");
   });
 }
@@ -785,9 +751,8 @@ add_task(async function esc_in_normal_mode_blurs_what_tab_focused() {
 /**
  * Keeps the page's process busy for half a second from its next task, so that the keys pressed next
  * and Esc's blur all wait there: the process then handles input first (#850).
- * @param {XULBrowserElement} browser
  */
-function busyPage(browser) {
+function busyPage(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     content.setTimeout(() => {
       const end = Date.now() + 500;
@@ -804,9 +769,8 @@ function busyPage(browser) {
  * keys is not enough: a page whose refresh driver waits for its next tick runs messages, a
  * test's read among them, ahead of the keys it has received (`animatingPage`), and the read
  * then sees the blur's focus before the Tab's (the macOS runner's `"" == "button"`).
- * @param {XULBrowserElement} browser
  */
-async function tabFocusAfterTheBlur(browser) {
+async function tabFocusAfterTheBlur(browser: XULBrowserElement) {
   // Each read is a message sent after the blur, which runs, or is held, before it.
   await waitForActive(browser, "button");
   // A held blur is a task of input priority (VimmaChild, #afterInput): one queued after it.
@@ -837,9 +801,8 @@ add_task(async function tab_right_after_esc_on_a_busy_page_keeps_its_focus() {
       for (const type of ["keydown", "focusin", "focusout"]) {
         content.addEventListener(
           type,
-          (/** @type {Event} */ e) => {
-            const what =
-              e instanceof content.KeyboardEvent ? e.key : /** @type {Element} */ (e.target).id;
+          (e: Event) => {
+            const what = e instanceof content.KeyboardEvent ? e.key : (e.target as Element).id;
             win.vimmaOrder.push(`${type} ${what}`);
           },
           true,
@@ -864,9 +827,8 @@ add_task(async function tab_right_after_esc_on_a_busy_page_keeps_its_focus() {
  * waits for the next tick, its process runs messages (Vimma:Blur, a test's reads) ahead of the
  * keys it has received, as a page with an animation does (InputTaskManager.cpp,
  * GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment).
- * @param {XULBrowserElement} browser
  */
-function animatingPage(browser) {
+function animatingPage(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     const tick = () => content.requestAnimationFrame(tick);
     tick();
@@ -932,14 +894,13 @@ add_task(async function a_key_right_after_esc_on_a_busy_page_still_blurs() {
  * and Esc's blur then arrive while it paints, and wait there together. Within a refresh interval
  * of its last paint the process runs messages, such as the blur, before input
  * (InputTaskManager, GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment).
- * @param {XULBrowserElement} browser
  */
-async function busyFrames(browser) {
+async function busyFrames(browser: XULBrowserElement) {
   await SpecialPowers.spawn(browser, [], () => {
     const win = content;
-    /** @type {{ vimmaBusyFrames?: boolean }} */ (win.wrappedJSObject).vimmaBusyFrames = true;
+    (win.wrappedJSObject as { vimmaBusyFrames?: boolean }).vimmaBusyFrames = true;
     const frame = () => {
-      if (!(/** @type {{ vimmaBusyFrames?: boolean }} */ (win.wrappedJSObject).vimmaBusyFrames)) {
+      if (!(win.wrappedJSObject as { vimmaBusyFrames?: boolean }).vimmaBusyFrames) {
         return;
       }
       const end = win.performance.now() + 12;
@@ -953,8 +914,7 @@ async function busyFrames(browser) {
   return {
     stop: () =>
       SpecialPowers.spawn(browser, [], () => {
-        /** @type {{ vimmaBusyFrames?: boolean }} */ (content.wrappedJSObject).vimmaBusyFrames =
-          false;
+        (content.wrappedJSObject as { vimmaBusyFrames?: boolean }).vimmaBusyFrames = false;
       }),
   };
 }
@@ -1012,28 +972,25 @@ add_task(async function a_vimma_key_right_after_esc_on_a_busy_page_comes_after_t
   });
 });
 
-/**
- * @typedef {{ sendAsyncMessage(name: string, data?: object): void,
- *   sendQuery(name: string, data?: object): Promise<unknown> }} PageActor
- */
+type PageActor = {
+  sendAsyncMessage(name: string, data?: object): void;
+  sendQuery(name: string, data?: object): Promise<unknown>;
+};
 
 /**
  * The parent's side of the page's actor, to send Esc's blur as the parent does, with `keys` above
  * any count the page can have, so that the page holds it (behaviour 10).
- * @param {XULBrowserElement} browser
- * @returns {PageActor}
  */
-function pageActor(browser) {
+function pageActor(browser: XULBrowserElement): PageActor {
   const actor = browser.browsingContext?.currentWindowGlobal?.getActor("Vimma");
-  return /** @type {PageActor} */ (/** @type {unknown} */ (actor));
+  return actor as unknown as PageActor;
 }
 
 /**
  * Resolves once the page has painted two more frames: input tasks still waiting have run by then,
  * since the page runs input ahead of a waiting refresh.
- * @param {XULBrowserElement} browser
  */
-function twoFrames(browser) {
+function twoFrames(browser: XULBrowserElement) {
   return SpecialPowers.spawn(
     browser,
     [],
@@ -1095,23 +1052,21 @@ add_task(async function esc_the_page_takes_keeps_its_focus() {
 
 /**
  * The caret of the text field `#id`: its selection's start and end.
- * @param {XULBrowserElement} browser
- * @param {string} id
- * @returns {Promise<{ start: number, end: number, length: number }>}
  */
-function fieldCaret(browser, id) {
+function fieldCaret(
+  browser: XULBrowserElement,
+  id: string,
+): Promise<{ start: number; end: number; length: number }> {
   return SpecialPowers.spawn(browser, [id], (i) => {
-    const el = /** @type {HTMLInputElement} */ (content.document.getElementById(i));
+    const el = content.document.getElementById(i) as HTMLInputElement;
     return { start: el.selectionStart ?? -1, end: el.selectionEnd ?? -1, length: el.value.length };
   });
 }
 
 /**
  * Asserts that `#id`'s caret is collapsed at the end of its text.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function assertCaretAtEnd(browser, id) {
+async function assertCaretAtEnd(browser: XULBrowserElement, id: string) {
   const { start, end, length } = await fieldCaret(browser, id);
   Assert.deepEqual([start, end], [length, length], `#${id}'s caret is at the end of its text`);
 }
@@ -1151,8 +1106,8 @@ add_task(async function gi_puts_the_caret_at_the_end_of_an_editor() {
     await waitForActive(browser, "editor");
     const after = await SpecialPowers.spawn(browser, [], () => {
       const doc = content.document;
-      const editor = /** @type {HTMLElement} */ (doc.getElementById("editor"));
-      const sel = /** @type {Selection} */ (doc.getSelection());
+      const editor = doc.getElementById("editor") as HTMLElement;
+      const sel = doc.getSelection() as Selection;
       if (!sel.isCollapsed || !sel.focusNode) return null;
       const rest = doc.createRange();
       rest.setStart(sel.focusNode, sel.focusOffset);
@@ -1181,10 +1136,7 @@ add_task(async function i_keeps_the_caret_the_user_left_in_the_last_field() {
     await waitForMode(browser, "insert");
     await waitForActive(browser, "query");
     await SpecialPowers.spawn(browser, [], () =>
-      /** @type {HTMLInputElement} */ (content.document.getElementById("query")).setSelectionRange(
-        5,
-        5,
-      ),
+      (content.document.getElementById("query") as HTMLInputElement).setSelectionRange(5, 5),
     );
     EventUtils.synthesizeKey("KEY_ArrowRight");
     await TestUtils.waitForCondition(
@@ -1203,9 +1155,8 @@ add_task(async function i_keeps_the_caret_the_user_left_in_the_last_field() {
 
 /**
  * Presses `<count>gi`.
- * @param {number} count
  */
-function countGi(count) {
+function countGi(count: number) {
   EventUtils.synthesizeKey(String(count));
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("i");
@@ -1225,7 +1176,7 @@ add_task(async function gi_puts_the_caret_at_the_end_of_an_editor_s_last_block()
       "the editor has the typed text",
     );
     const blocks = await SpecialPowers.spawn(browser, [], () => {
-      const editor = /** @type {HTMLElement} */ (content.document.getElementById("blocks"));
+      const editor = content.document.getElementById("blocks") as HTMLElement;
       return [...editor.children].map((p) => p.textContent);
     });
     Assert.deepEqual(blocks, ["one", "twox"], "the text went at the end of the last paragraph");
@@ -1264,7 +1215,7 @@ add_task(async function gi_scrolls_a_long_textarea_to_its_caret() {
     await TestUtils.waitForCondition(
       () =>
         SpecialPowers.spawn(browser, [], () => {
-          const el = /** @type {HTMLTextAreaElement} */ (content.document.getElementById("long"));
+          const el = content.document.getElementById("long") as HTMLTextAreaElement;
           // Its last line is in view; the field's bottom padding may stay below it.
           return el.scrollTop > 0 && el.scrollTopMax - el.scrollTop < el.clientHeight;
         }),
@@ -1281,12 +1232,10 @@ add_task(async function a_hint_on_a_prefilled_field_puts_the_caret_at_the_end() 
       "hints are drawn",
     );
     const rect = await SpecialPowers.spawn(browser, [], () => {
-      const r = /** @type {HTMLElement} */ (
-        content.document.getElementById("query")
-      ).getBoundingClientRect();
+      const r = (content.document.getElementById("query") as HTMLElement).getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
-    const hint = /** @type {HostHints} */ (VimmaHost._hints(window)).hints.find(
+    const hint = (VimmaHost._hints(window) as HostHints).hints.find(
       (h) =>
         rect.x >= h.target.rect.x &&
         rect.x <= h.target.rect.x + h.target.rect.width &&
@@ -1294,7 +1243,7 @@ add_task(async function a_hint_on_a_prefilled_field_puts_the_caret_at_the_end() 
         rect.y <= h.target.rect.y + h.target.rect.height,
     );
     Assert.ok(hint, "the field has a label");
-    for (const c of /** @type {HostHint} */ (hint).label) EventUtils.synthesizeKey(c);
+    for (const c of (hint as HostHint).label) EventUtils.synthesizeKey(c);
     await waitForMode(browser, "insert");
     await waitForActive(browser, "query");
     await assertCaretAtEnd(browser, "query");
@@ -1303,9 +1252,8 @@ add_task(async function a_hint_on_a_prefilled_field_puts_the_caret_at_the_end() 
 
 /**
  * Clicks `#query` at its left edge, before its text, and waits for the caret the click puts at 0.
- * @param {XULBrowserElement} browser
  */
-async function clickBeforeQueryText(browser) {
+async function clickBeforeQueryText(browser: XULBrowserElement) {
   await BrowserTestUtils.synthesizeMouse("#query", 2, 8, {}, browser);
   await waitForActive(browser, "query");
   const { start, end } = await fieldCaret(browser, "query");
@@ -1315,9 +1263,8 @@ async function clickBeforeQueryText(browser) {
 /**
  * Leaves insert, presses `i`, and asserts that `#query`'s caret is still at 0, where the user put
  * it: a caret at 0 is the one `i` moves unless the field counts as been in.
- * @param {XULBrowserElement} browser
  */
-async function assertIKeepsCaretAtStart(browser) {
+async function assertIKeepsCaretAtStart(browser: XULBrowserElement) {
   await leaveInsert(browser);
   await waitForActive(browser, "");
   EventUtils.synthesizeKey("i");
@@ -1373,7 +1320,7 @@ add_task(async function gi_puts_the_caret_after_a_non_editable_chip_at_an_editor
       "the editor has the typed text",
     );
     const parts = await SpecialPowers.spawn(browser, [], () => {
-      const chip = /** @type {HTMLElement} */ (content.document.getElementById("chip"));
+      const chip = content.document.getElementById("chip") as HTMLElement;
       return [chip.textContent, chip.querySelector("span")?.textContent];
     });
     Assert.deepEqual(parts, ["Hi @alicex", "@alice"], "the text went after the chip");
@@ -1389,7 +1336,7 @@ add_task(async function gi_scrolls_the_caret_at_the_end_of_a_tall_editor_into_vi
       () =>
         SpecialPowers.spawn(browser, [], () => {
           const doc = content.document;
-          const sel = /** @type {Selection} */ (doc.getSelection());
+          const sel = doc.getSelection() as Selection;
           if (!sel.isCollapsed || sel.focusNode?.textContent !== "paragraph 80") return false;
           // The caret's own box: the line it is on is on screen.
           const caret = sel.getRangeAt(0).getBoundingClientRect();
@@ -1402,14 +1349,12 @@ add_task(async function gi_scrolls_the_caret_at_the_end_of_a_tall_editor_into_vi
 
 /**
  * The text of `#id`, an editor.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-function editorText(browser, id) {
+function editorText(browser: XULBrowserElement, id: string) {
   return SpecialPowers.spawn(
     browser,
     [id],
-    (i) => /** @type {HTMLElement} */ (content.document.getElementById(i)).textContent,
+    (i) => (content.document.getElementById(i) as HTMLElement).textContent,
   );
 }
 
@@ -1440,7 +1385,7 @@ add_task(async function a_key_the_page_gets_after_esc_types_on_in_the_field_it_r
         await SpecialPowers.spawn(
           browser,
           [],
-          () => /** @type {HTMLElement} */ (content.document.getElementById("messages")).scrollTop,
+          () => (content.document.getElementById("messages") as HTMLElement).scrollTop,
         ),
         0,
         `${variant}: d did not scroll the list`,
@@ -1469,7 +1414,7 @@ add_task(async function esc_esc_closes_a_dialog_that_listens_on_itself() {
           SpecialPowers.spawn(
             browser,
             [],
-            () => /** @type {HTMLElement} */ (content.document.getElementById("dialog")).hidden,
+            () => (content.document.getElementById("dialog") as HTMLElement).hidden,
           ),
         "the second Esc closes the dialog",
       );
@@ -1482,9 +1427,8 @@ add_task(async function esc_esc_closes_a_dialog_that_listens_on_itself() {
 
 /**
  * Esc in the dialog fixture's field, then a key the page gets: the tab stays in normal.
- * @param {XULBrowserElement} browser
  */
-async function escThenAPageKeyStaysNormal(browser) {
+async function escThenAPageKeyStaysNormal(browser: XULBrowserElement) {
   await waitForActive(browser, "search");
   await leaveInsert(browser);
   await TestUtils.waitForCondition(

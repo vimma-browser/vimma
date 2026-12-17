@@ -44,11 +44,9 @@ const UNBOUND = "z";
 
 /**
  * A value the test's own lookup found.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 add_setup(async function () {
@@ -68,9 +66,8 @@ add_setup(async function () {
 
 /**
  * A DOM mutation recorder over the whole page.
- * @param {XULBrowserElement} browser
  */
-async function recordMutations(browser) {
+async function recordMutations(browser: XULBrowserElement) {
   await SpecialPowers.spawn(browser, [], () => {
     const win = content.wrappedJSObject;
     win.vimmaMutations = [];
@@ -87,13 +84,10 @@ async function recordMutations(browser) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function mutations(browser) {
+function mutations(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     const win = content.wrappedJSObject;
-    win.vimmaObserver
-      .takeRecords()
-      .forEach((/** @type {MutationRecord} */ r) => win.vimmaMutations.push(r.type));
+    win.vimmaObserver.takeRecords().forEach((r: MutationRecord) => win.vimmaMutations.push(r.type));
     return [...win.vimmaMutations];
   });
 }
@@ -101,10 +95,8 @@ function mutations(browser) {
 /**
  * Opens `url` in a new tab with content focus and its frame loaded, records the page's keys and
  * mutations, waits for normal mode, then runs `fn`.
- * @param {string} url
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(url, fn) {
+async function withPage(url: string, fn: (browser: XULBrowserElement) => Promise<void>) {
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     if (url.startsWith(PAGE)) {
       await TestUtils.waitForCondition(
@@ -137,19 +129,18 @@ async function withPage(url, fn) {
 function drawnLabels() {
   const overlay = document.getElementById("vimma-hints");
   if (!overlay) return [];
-  return /** @type {HTMLElement[]} */ ([
-    ...overlay.querySelectorAll(".vimma-hint:not([hidden])"),
-  ]).map((el) => /** @type {string} */ (el.textContent));
+  return ([...overlay.querySelectorAll(".vimma-hint:not([hidden])")] as HTMLElement[]).map(
+    (el) => el.textContent as string,
+  );
 }
 
 /** The window's hint session (VimmaHost._hints). */
-const session = () => /** @type {HostHints} */ (VimmaHost._hints(window));
+const session = () => VimmaHost._hints(window) as HostHints;
 
 /**
  * Presses `keys` and waits for the hints.
- * @param {string} [keys]
  */
-async function startHints(keys = "f") {
+async function startHints(keys: string = "f") {
   for (const k of keys) EventUtils.synthesizeKey(k, k === "F" ? { shiftKey: true } : {});
   await TestUtils.waitForCondition(
     () => VimmaHost._hints(window)?.hints.length && drawnLabels().length,
@@ -158,24 +149,22 @@ async function startHints(keys = "f") {
   return session();
 }
 
-/** @param {string} keys */
-function type(keys) {
+function type(keys: string) {
   for (const c of keys) EventUtils.synthesizeKey(c);
 }
 
 /**
  * The hint on the element with this id in the top page, by its link's address.
- * @param {string} hash
  */
-const hintFor = (hash) =>
+const hintFor = (hash: string) =>
   session().hints.find((h) => new URL(h.target.href ?? "about:blank").hash === hash);
 
 /** The status bar's hint segment. */
 const segment = () =>
   document.querySelector('#vimma-statusbar [data-segment="hint"]')?.textContent ?? null;
 
-/** @param {XULBrowserElement} browser */
-const pageHash = (browser) => SpecialPowers.spawn(browser, [], () => content.location.hash);
+const pageHash = (browser: XULBrowserElement) =>
+  SpecialPowers.spawn(browser, [], () => content.location.hash);
 
 add_task(async function f_draws_digits_with_text_filtering_and_letters_without() {
   await withPage(PAGE, async () => {
@@ -308,7 +297,7 @@ add_task(async function a_unique_field_is_focused_and_the_guarded_keys_are_not_t
       await SpecialPowers.spawn(
         browser,
         [],
-        () => /** @type {HTMLInputElement} */ (content.document.getElementById("field")).value,
+        () => (content.document.getElementById("field") as HTMLInputElement).value,
       ),
       "secret-value-xyz",
       "r, c, h are not in the field",
@@ -353,7 +342,7 @@ add_task(async function a_fields_value_is_not_in_the_reply_and_its_placeholder_i
     const sent = JSON.stringify(raw);
     Assert.ok(!sent.includes("secret-value-xyz"), "the field's value is not sent");
     Assert.ok(sent.includes("search the docs"), "its placeholder is");
-    const texts = /** @type {{ targets: { text?: string }[] }} */ (raw).targets.map((t) => t.text);
+    const texts = (raw as { targets: { text?: string }[] }).targets.map((t) => t.text);
     for (const t of ["Guide", "Release notes", "Zebra mail", "Zebra stripes", "Quokka button"]) {
       Assert.ok(texts.includes(t), `"${t}" is a target's text`);
     }
@@ -362,9 +351,7 @@ add_task(async function a_fields_value_is_not_in_the_reply_and_its_placeholder_i
       .currentWindowGlobal?.getActor("Vimma")
       .sendQuery("Vimma:CollectHints", { gen: 2, linksOnly: false });
     Assert.ok(
-      /** @type {{ targets: { text?: string }[] }} */ (plain).targets.every(
-        (t) => t.text === undefined,
-      ),
+      (plain as { targets: { text?: string }[] }).targets.every((t) => t.text === undefined),
       "without the flag no text is collected",
     );
   });
@@ -375,11 +362,11 @@ add_task(async function a_fields_value_is_not_in_the_reply_and_its_placeholder_i
 add_task(async function no_field_or_editable_text_is_in_the_reply() {
   await withPage(FIELDS, async (browser) => {
     const actor = contextOf(browser).currentWindowGlobal?.getActor("Vimma");
-    for (const [gen, data] of /** @type {[number, object][]} */ ([
+    for (const [gen, data] of [
       [1, { linksOnly: false }],
       [2, { linksOnly: false, blocks: true }],
       [3, { linksOnly: false, hover: true }],
-    ])) {
+    ] as [number, object][]) {
       const raw = await actor?.sendQuery("Vimma:CollectHints", { gen, ...data, filterTexts: true });
       const sent = JSON.stringify(raw);
       for (const secret of [
@@ -394,9 +381,7 @@ add_task(async function no_field_or_editable_text_is_in_the_reply() {
       ]) {
         Assert.ok(!sent.includes(secret), `${JSON.stringify(data)}: no "${secret}"`);
       }
-      const texts = /** @type {{ targets: { text?: string }[] }} */ (raw).targets.map(
-        (t) => t.text,
-      );
+      const texts = (raw as { targets: { text?: string }[] }).targets.map((t) => t.text);
       Assert.ok(
         texts.every((t) => typeof t === "string"),
         `${JSON.stringify(data)}: every target has its text`,
@@ -594,23 +579,21 @@ add_task(async function a_key_bound_in_modal_hint_runs_its_binding_with_a_filter
 });
 
 add_task(async function two_thousand_links_with_text_stay_within_the_collection_budget() {
-  // As browser_vimma_hints.js's budget for the same page without text: generous, to catch an
+  // As browser_vimma_hints.ts's budget for the same page without text: generous, to catch an
   // order-of-magnitude regression without flaking on a loaded runner.
-  /** @type {Record<string, number>} */
-  const BUDGETS_MS = { "?dense": 1000, "": 250 };
+  const BUDGETS_MS: Record<string, number> = { "?dense": 1000, "": 250 };
   for (const variant of ["?dense", ""]) {
     const budget = BUDGETS_MS[variant];
     await withPage(MANY + variant, async (browser) => {
       const times = [];
-      /** @type {Awaited<ReturnType<typeof VimmaActors.collectHints>>} */
-      let targets = [];
+      let targets: Awaited<ReturnType<typeof VimmaActors.collectHints>> = [];
       for (let i = 0; i < 5; i++) {
         const t0 = performance.now();
         targets = await VimmaActors.collectHints(browser, "hint.follow", { filterTexts: true });
         times.push(performance.now() - t0);
       }
       times.sort((a, b) => a - b);
-      const median = /** @type {number} */ (times[2]);
+      const median = times[2] as number;
       info(`2000 links${variant} with text: median ${median.toFixed(1)} ms`);
       if (variant) Assert.equal(targets.length, 2000, "all 2000 are on screen");
       Assert.ok(

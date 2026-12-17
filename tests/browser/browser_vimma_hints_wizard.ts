@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/m1-hints.md. Apart from browser_vimma_hints.js, which is near the harness's
+// Spec: docs/specs/m1-hints.md. Apart from browser_vimma_hints.ts, which is near the harness's
 // time limit for a file on a two-CPU runner.
 
 "use strict";
@@ -20,11 +20,9 @@ const PAGE =
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** Presses `f` and waits for the labels. */
@@ -36,11 +34,10 @@ async function startHints() {
 
 /**
  * The label of the innermost hint whose target rect holds the point, or undefined.
- * @param {HostHints} hints VimmaHost._hints(window)
- * @param {{ x: number, y: number }} c
+ * @param hints VimmaHost._hints(window)
  */
-function labelAt(hints, c) {
-  const area = (/** @type {HostHint} */ h) => h.target.rect.width * h.target.rect.height;
+function labelAt(hints: HostHints, c: { x: number; y: number }) {
+  const area = (h: HostHint) => h.target.rect.width * h.target.rect.height;
   return hints.hints
     .filter(
       (h) =>
@@ -52,8 +49,7 @@ function labelAt(hints, c) {
     .sort((a, b) => area(a) - area(b))[0]?.label;
 }
 
-/** @param {string} label */
-function type(label) {
+function type(label: string) {
   for (const c of label) EventUtils.synthesizeKey(c);
 }
 
@@ -79,10 +75,8 @@ add_task(async function a_label_opens_the_import_wizards_browser_list() {
   const deviceName = Services.prefs.prefHasUserValue(DEVICE_PREF)
     ? Services.prefs.getStringPref(DEVICE_PREF)
     : null;
-  /** @type {MozTabbrowserTab | undefined} */
-  let from;
-  /** @type {MozTabbrowserTab | undefined} */
-  let tab;
+  let from: MozTabbrowserTab | undefined;
+  let tab: MozTabbrowserTab | undefined;
   try {
     // Only the test migrator: the wizard would otherwise read the browsers installed here.
     sandbox
@@ -92,8 +86,8 @@ add_task(async function a_label_opens_the_import_wizards_browser_list() {
       .stub(proto, "getSourceProfiles")
       .resolves([InternalTestingProfileMigrator.testProfile, second]);
     sandbox.stub(proto, "getResources").callsFake(
-      /** @this {object} the migrator */
-      function () {
+      /** `this` is the migrator. */
+      function (this: object) {
         return resources.call(this, InternalTestingProfileMigrator.testProfile);
       },
     );
@@ -105,8 +99,8 @@ add_task(async function a_label_opens_the_import_wizards_browser_list() {
       url.startsWith("about:preferences"),
     );
     // The route of `:firefox cmd_file_importFromAnotherBrowser`.
-    /** @type {XULElement} */ (
-      /** @type {Element} */ (document.getElementById("cmd_file_importFromAnotherBrowser"))
+    (
+      document.getElementById("cmd_file_importFromAnotherBrowser") as Element as XULElement
     ).doCommand();
     tab = await opened;
     await ready;
@@ -115,12 +109,10 @@ add_task(async function a_label_opens_the_import_wizards_browser_list() {
       found(browser.contentDocument).querySelector("#migrationWizardDialog migration-wizard"),
     );
     const shadow = found(wizard.openOrClosedShadowRoot);
-    const selector = /** @type {MigrationWizardSelector} */ (
-      shadow.querySelector("#browser-profile-selector")
-    );
-    const list = /** @type {PanelListElement} */ (shadow.querySelector("panel-list"));
+    const selector = shadow.querySelector("#browser-profile-selector") as MigrationWizardSelector;
+    const list = shadow.querySelector("panel-list") as PanelListElement;
     // In a chrome document the wizard puts its list in a XUL <panel> (migration-wizard.mjs).
-    const panel = /** @type {XULPopupElement} */ (/** @type {Element} */ (list.parentElement));
+    const panel = list.parentElement as Element as XULPopupElement;
     await TestUtils.waitForCondition(
       () =>
         selector.selectedPanelItem?.profile?.id === InternalTestingProfileMigrator.testProfile.id,
@@ -139,14 +131,13 @@ add_task(async function a_label_opens_the_import_wizards_browser_list() {
       BrowserTestUtils.waitForEvent(list, "shown"),
       BrowserTestUtils.waitForPopupEvent(panel, "shown"),
     ]);
-    type(/** @type {string} */ (label));
+    type(label as string);
     await shown;
     Assert.equal(panel.state, "open", "the label opened the list");
     // The label's mousedown has no input source, which panel-list counts as the keyboard's: the
     // first entry has focus, so Down moves to the second.
     Assert.equal(
-      /** @type {MigrationWizardItem | null} */ (list.querySelector("panel-item:focus"))?.profile
-        ?.id,
+      (list.querySelector("panel-item:focus") as MigrationWizardItem | null)?.profile?.id,
       InternalTestingProfileMigrator.testProfile.id,
       "the first entry has focus",
     );

@@ -209,8 +209,8 @@ text that pages, add-ons and bookmarks choose.
   buttons, so a button Firefox keeps disabled stays so. A page can open a dialog under a typing
   hand; the wait is what keeps that typing from answering it.
   [`dialogKey`](../../packages/vimma-core/test/prompt-keys.test.ts),
-  [`leave_page_n_stays_y_leaves`](../../tests/browser/browser_vimma_dialog_keys.js),
-  [`prompt_field_types`](../../tests/browser/browser_vimma_dialog_keys.js)
+  [`leave_page_n_stays_y_leaves`](../../tests/browser/browser_vimma_dialog_keys.ts),
+  [`prompt_field_types`](../../tests/browser/browser_vimma_dialog_keys.ts)
 - The external protocol questions over a tab (`permissionDialog.xhtml`, "Allow this site to
   open the link with ...?", and `appChooser.xhtml`, the application list) take the same keys
   under the same wait: `y` opens another application, so a page that follows a link under a
@@ -222,8 +222,8 @@ text that pages, add-ons and bookmarks choose.
   `security.dialog_enable_delay` (`EnableDelayHelper`): it is swallowed, never queued, while the
   button is disabled. Only `SubDialog` frames (`.dialogFrame`) are taken. `n` (Cancel) opens nothing. A checkbox ("Always allow") is not a text
   field, so the keys answer from it, and the box's state is the user's, never changed by them.
-  [`protocol_permission_n_cancels_y_opens`](../../tests/browser/browser_vimma_dialog_keys.js),
-  [`protocol_app_chooser`](../../tests/browser/browser_vimma_dialog_keys.js)
+  [`protocol_permission_n_cancels_y_opens`](../../tests/browser/browser_vimma_dialog_keys.ts),
+  [`protocol_app_chooser`](../../tests/browser/browser_vimma_dialog_keys.ts)
 - The download question (`unknownContentType.xhtml`, a window of its own opened over the
   browser window) takes the same keys under the same wait, from the window's `load` and again
   each time it becomes the active window: `y`
@@ -231,7 +231,7 @@ text that pages, add-ons and bookmarks choose.
   the OK button Firefox keeps disabled (`EnableDelayHelper`), and `n` cancels the download.
   Only a window whose opener is the browser window and whose document is the download question
   is taken; its keys are read in that window, never from a page.
-  [`download_n_cancels_y_saves`](../../tests/browser/browser_vimma_dialog_keys.js)
+  [`download_n_cancels_y_saves`](../../tests/browser/browser_vimma_dialog_keys.ts)
 - Accepted, low: a page can time a reveal under the pointer (a permission request shows the
   prompt bar, a download the full toolbar); there is no hover reveal. See the spec's Security
   section.

@@ -767,10 +767,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a bad step in a binding is a KeymapError at the binding's path with a suggestion`](../../packages/vimma-core/test/command-chains.test.ts),
   [`the command table marks the commands that end a chain, and drop only with a title`](../../packages/vimma-core/test/command-chains.test.ts),
   [`vimma_keys refuses a key the user bound to a chain, and the default keymap binds none`](../../packages/vimma-core/test/command-chains.test.ts),
-  [`a_chain_with_a_bad_step_in_config_toml_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.js),
-  [`a_step_that_asks_a_question_ends_the_chain_and_no_later_step_runs`](../../tests/browser/browser_vimma_command_chains.js),
-  [`a_chain_does_not_answer_a_question`](../../tests/browser/browser_vimma_command_chains.js),
-  [`a_failed_step_ends_the_chain_and_the_notice_names_it`](../../tests/browser/browser_vimma_command_chains.js).
+  [`a_chain_with_a_bad_step_in_config_toml_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts),
+  [`a_step_that_asks_a_question_ends_the_chain_and_no_later_step_runs`](../../tests/browser/browser_vimma_command_chains.ts),
+  [`a_chain_does_not_answer_a_question`](../../tests/browser/browser_vimma_command_chains.ts),
+  [`a_failed_step_ends_the_chain_and_the_notice_names_it`](../../tests/browser/browser_vimma_command_chains.ts).
 - F15. `[commands]` names a command line (spec: [command-chains](../specs/command-chains.md),
   behaviours 13 to 19). A name **must** be 1 to 32 characters, a lower-case letter followed by
   lower-case letters, digits and `_`, and **must not** be one of Vimma's commands, their aliases
@@ -796,4 +796,4 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a line runs at most 16 commands, counting each named command's steps`](../../packages/vimma-core/test/named-commands.test.ts),
   [`without the table the name is not a command, and a reload replaces the names`](../../packages/vimma-core/test/named-commands.test.ts),
   [`vimma_keys refuses a key bound to a named command, and never reads [commands]`](../../packages/vimma-core/test/named-commands.test.ts),
-  [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.js).
+  [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts).

@@ -27,9 +27,8 @@ const START = "chrome://browser/content/vimma/start/start.html";
 
 /**
  * Opens the fixture with content focus in normal mode, then runs `fn`.
- * @param {(browser: MozTabBrowser) => Promise<void>} fn
  */
-async function withPage(fn) {
+async function withPage(fn: (browser: MozTabBrowser) => Promise<void>) {
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     await focusContent(browser);
     await waitForMode(browser, "normal");
@@ -42,22 +41,15 @@ async function withPage(fn) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function selectedText(browser) {
+function selectedText(browser: XULBrowserElement) {
   // A window that shows a document has its selection.
-  return SpecialPowers.spawn(browser, [], () =>
-    /** @type {Selection} */ (content.getSelection()).toString(),
-  );
+  return SpecialPowers.spawn(browser, [], () => (content.getSelection() as Selection).toString());
 }
 
 /**
  * Drags the mouse over `selector` from x0 to x1 (CSS pixels from its left), at mid-height.
- * @param {XULBrowserElement} browser
- * @param {string} selector
- * @param {number} x0
- * @param {number} x1
  */
-async function drag(browser, selector, x0, x1) {
+async function drag(browser: XULBrowserElement, selector: string, x0: number, x1: number) {
   const y = 8;
   await BrowserTestUtils.synthesizeMouse(selector, x0, y, { type: "mousedown" }, browser);
   for (const x of [x0 + (x1 - x0) / 3, x0 + ((x1 - x0) * 2) / 3, x1]) {
@@ -68,12 +60,8 @@ async function drag(browser, selector, x0, x1) {
 
 /**
  * Clicks `count` times in a row at (x, 8) in `selector` (2: a double click).
- * @param {XULBrowserElement} browser
- * @param {string} selector
- * @param {number} x
- * @param {number} count
  */
-async function clicks(browser, selector, x, count) {
+async function clicks(browser: XULBrowserElement, selector: string, x: number, count: number) {
   for (let n = 1; n <= count; n++) {
     await BrowserTestUtils.synthesizeMouse(selector, x, 8, { clickCount: n }, browser);
   }
@@ -82,9 +70,8 @@ async function clicks(browser, selector, x, count) {
 /**
  * Lets every message the page's actors sent so far reach the parent: a round trip on the same
  * window's channel arrives after them.
- * @param {XULBrowserElement} browser
  */
-async function settle(browser) {
+async function settle(browser: XULBrowserElement) {
   await SpecialPowers.spawn(browser, [], () => new Promise((r) => content.setTimeout(r, 0)));
   await SpecialPowers.spawn(browser, [], () => {});
 }
@@ -139,9 +126,7 @@ add_task(async function ctrl_c_and_the_context_menu_copy_a_mouse_selection() {
     Assert.equal(VimmaHost._browserMode(browser), "visual", "ctrl+c leaves copy mode on");
     SpecialPowers.clipboardCopyString("something else");
     // The page's context menu, a XUL <menupopup> of every browser window.
-    const menu = /** @type {XULPopupElement} */ (
-      /** @type {Element} */ (document.getElementById("contentAreaContextMenu"))
-    );
+    const menu = document.getElementById("contentAreaContextMenu") as Element as XULPopupElement;
     const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
     await BrowserTestUtils.synthesizeMouse(
       "#words",
@@ -153,7 +138,7 @@ add_task(async function ctrl_c_and_the_context_menu_copy_a_mouse_selection() {
     await shown;
     const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
     await SimpleTest.promiseClipboardChange("alpha", () =>
-      menu.activateItem(/** @type {Element} */ (document.getElementById("context-copy"))),
+      menu.activateItem(document.getElementById("context-copy") as Element),
     );
     await hidden;
   });
@@ -194,8 +179,8 @@ add_task(async function a_click_without_a_selection_stays_in_normal_mode() {
 add_task(async function a_page_that_selects_by_itself_does_not_enter_copy_mode() {
   await withPage(async (browser) => {
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {Selection} */ (content.getSelection()).selectAllChildren(
-        /** @type {HTMLElement} */ (content.document.getElementById("words")),
+      (content.getSelection() as Selection).selectAllChildren(
+        content.document.getElementById("words") as HTMLElement,
       );
     });
     await settle(browser);
@@ -250,9 +235,9 @@ add_task(async function mouse_selection_works_in_a_split_pane() {
   });
   await waitForMode(right, "normal");
   // PaneViews made this window's view when the window opened.
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   while (view.panes) view.close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });

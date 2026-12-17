@@ -31,12 +31,12 @@ const FIELDS = `https://example.com/document-builder.sjs?html=${encodeURICompone
 )}`;
 
 /** This window's pane view, which PaneViews made when the window opened. */
-const paneView = () => /** @type {PaneView} */ (PaneViews.get(window));
+const paneView = () => PaneViews.get(window) as PaneView;
 
 registerCleanupFunction(async () => {
   while (paneView().panes) paneView().close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
   Services.prefs.clearUserPref("sidebar.verticalTabs.dragToPinPromo.dismissed");
@@ -44,9 +44,8 @@ registerCleanupFunction(async () => {
 
 /**
  * A foreground tab on `url`, focused, recording its page's keys.
- * @param {string} url
  */
-async function openPage(url) {
+async function openPage(url: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await recordPageKeys(tab.linkedBrowser);
   await focusContent(tab.linkedBrowser);
@@ -55,7 +54,7 @@ async function openPage(url) {
   return tab;
 }
 
-function press(/** @type {string[]} */ keys) {
+function press(keys: string[]) {
   for (const key of keys) EventUtils.synthesizeKey(key);
 }
 
@@ -63,11 +62,8 @@ function press(/** @type {string[]} */ keys) {
  * Presses `keys` in the focused page and resolves with where `browser` loads next, or null if
  * it does not load `url` within 5 s (a key that does nothing fails an assertion instead of
  * timing out the file).
- * @param {MozTabBrowser} browser
- * @param {string[]} keys
- * @param {string} url
  */
-async function loadsAfter(browser, keys, url) {
+async function loadsAfter(browser: MozTabBrowser, keys: string[], url: string) {
   const loaded = BrowserTestUtils.browserLoaded(browser, false, url, true).then(() => true);
   press(keys);
   const timedOut = new Promise((resolve) => setTimeout(() => resolve(false), 5000));
@@ -75,7 +71,7 @@ async function loadsAfter(browser, keys, url) {
 }
 
 /** Puts `text` on the clipboard and waits until it is there. */
-async function copy(/** @type {string} */ text) {
+async function copy(text: string) {
   await SimpleTest.promiseClipboardChange(text, () => SpecialPowers.clipboardCopyString(text));
 }
 
@@ -167,7 +163,7 @@ add_task(async function p_and_shift_p_refuse_javascript_and_data_urls() {
 });
 
 /** The id of the focused element in `browser`'s page. */
-function focusedId(/** @type {XULBrowserElement} */ browser) {
+function focusedId(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.document.activeElement?.id ?? "");
 }
 
@@ -221,11 +217,11 @@ add_task(async function gi_and_i_skip_a_field_that_cannot_take_focus() {
   const tab = await openPage(UNFOCUSABLE_FIRST);
   const browser = tab.linkedBrowser;
 
-  for (const [keys, id] of /** @type {[string[], string][]} */ ([
+  for (const [keys, id] of [
     [["i"], "a"],
     [["g", "i"], "a"],
     [["2", "g", "i"], "b"],
-  ])) {
+  ] as [string[], string][]) {
     press(keys);
     await TestUtils.waitForCondition(
       async () => (await focusedId(browser)) === id,
@@ -254,7 +250,7 @@ add_task(async function gi_with_only_a_field_that_cannot_take_focus_stays_normal
 add_task(async function gu_and_shift_gu_walk_up_the_url() {
   const tab = await openPage("https://example.com/a/b/c?x=1#h");
   const browser = tab.linkedBrowser;
-  const up = (/** @type {string[]} */ keys, /** @type {string} */ want) =>
+  const up = (keys: string[], want: string) =>
     loadsAfter(browser, keys, want).then(async (got) => {
       await recordPageKeys(browser);
       await focusContent(browser);
@@ -310,10 +306,7 @@ add_task(async function in_a_split_the_keys_act_on_the_focused_pane() {
   const right = await openPage(rightUrl);
   await BrowserTestUtils.switchTab(gBrowser, left);
   const view = paneView();
-  Assert.ok(
-    view.split("vertical", { tab: /** @type {SplitTab} */ (right) }).ok,
-    "split left | right",
-  );
+  Assert.ok(view.split("vertical", { tab: right as SplitTab }).ok, "split left | right");
   await TestUtils.waitForCondition(() => gBrowser.selectedTab === right, "the right pane focused");
   const [lb, rb] = [left.linkedBrowser, right.linkedBrowser];
   await recordPageKeys(lb);
@@ -351,7 +344,7 @@ add_task(async function in_insert_mode_the_keys_are_typed() {
     content.document.body.append(content.document.createElement("input"));
   });
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLInputElement} */ (content.document.querySelector("input")).focus(),
+    (content.document.querySelector("input") as HTMLInputElement).focus(),
   );
   await TestUtils.waitForCondition(
     () => VimmaHost._browserMode(browser) === "insert",
@@ -365,7 +358,7 @@ add_task(async function in_insert_mode_the_keys_are_typed() {
     SpecialPowers.spawn(
       browser,
       [],
-      () => /** @type {HTMLInputElement} */ (content.document.querySelector("input")).value,
+      () => (content.document.querySelector("input") as HTMLInputElement).value,
     );
   await TestUtils.waitForCondition(
     async () => (await value()).length >= typed.length,

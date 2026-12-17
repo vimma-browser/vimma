@@ -25,14 +25,12 @@ const LINE_CLASS = "vimma-prompt-keys";
 /** The next commonDialog's window, once Firefox has built it (CommonDialog.onLoad). */
 const nextDialog = () => TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
 
-/** @param {Window} w  a commonDialog window */
-const line = (w) => w.document.querySelector(`.${LINE_CLASS}`);
+/** @param w a commonDialog window */
+const line = (w: Window) => w.document.querySelector(`.${LINE_CLASS}`);
 /**
  * The line says `text` and shows: armed, and visible.
- * @param {Window} w
- * @param {string} text
  */
-const lineShows = (w, text) => {
+const lineShows = (w: Window, text: string) => {
   const el = line(w);
   return (
     el?.textContent === text &&
@@ -42,28 +40,24 @@ const lineShows = (w, text) => {
 };
 /**
  * The line is there, keeping its place, but hidden while the keys wait.
- * @param {Window} w
  */
-const lineWaits = (w) => {
+const lineWaits = (w: Window) => {
   const el = line(w);
   return !!el && !el.hasAttribute("armed") && w.getComputedStyle(el).visibility === "hidden";
 };
 
-/** @param {number} ms */
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** @param {Window} w */
-const gone = (w) => waitUntil(() => w.closed || !w.document?.documentElement, "the dialog closed");
+const gone = (w: Window) =>
+  waitUntil(() => w.closed || !w.document?.documentElement, "the dialog closed");
 
-/** @param {string} key @param {Window} w */
-const press = (key, w) => EventUtils.synthesizeKey(key, {}, w);
+const press = (key: string, w: Window) => EventUtils.synthesizeKey(key, {}, w);
 
 /**
  * Closes `tab` as the user would, asking its page first. Firefox asks in a nested event loop
  * (browser-custom-element.mjs, permitUnload), so the close runs on its own turn.
  */
-const closeTab = (/** @type {MozTabbrowserTab} */ tab) =>
-  setTimeout(() => gBrowser.removeTab(tab), 0);
+const closeTab = (tab: MozTabbrowserTab) => setTimeout(() => gBrowser.removeTab(tab), 0);
 
 add_task(async function setup() {
   await SpecialPowers.pushPrefEnv({
@@ -110,9 +104,8 @@ add_task(async function leave_page_n_stays_y_leaves() {
 
 /**
  * A page's confirm(), alert() or prompt() over the selected tab; resolves with its result.
- * @param {"confirm" | "alert" | "prompt"} kind
  */
-async function pageDialog(kind) {
+async function pageDialog(kind: "confirm" | "alert" | "prompt") {
   const browser = gBrowser.selectedBrowser;
   const shown = nextDialog();
   const result = SpecialPowers.spawn(browser, [kind], (k) =>
@@ -163,17 +156,15 @@ add_task(async function prompt_field_types() {
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
-const cmdline = () => /** @type {HTMLElement | null} */ (document.getElementById("vimma-cmdline"));
-const cmdInput = () =>
-  /** @type {HTMLInputElement} */ (document.getElementById("vimma-cmdline-input"));
-const lineOpen = () => !!cmdline() && !(/** @type {HTMLElement} */ (cmdline()).hidden);
+const cmdline = () => document.getElementById("vimma-cmdline") as HTMLElement | null;
+const cmdInput = () => document.getElementById("vimma-cmdline-input") as HTMLInputElement;
+const lineOpen = () => !!cmdline() && !(cmdline() as HTMLElement).hidden;
 const mode = () => VimmaHost.status(window).mode;
 
 /**
  * Opens a tab on `url`, focuses its page (normal mode), then opens the `:` line and types `tab`.
- * @param {string} url
  */
-async function typeOnTheLine(url) {
+async function typeOnTheLine(url: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await SimpleTest.promiseFocus(tab.linkedBrowser);
   await waitUntil(() => mode() === "normal", "the page is in normal mode");
@@ -186,9 +177,8 @@ async function typeOnTheLine(url) {
 /**
  * The dialog `w` was answered: focus comes back to the line, still open with `tab` on it, in
  * command mode; then Esc, j and : work as in normal mode.
- * @param {MozTabbrowserTab} tab
  */
-async function backOnTheLine(tab) {
+async function backOnTheLine(tab: MozTabbrowserTab) {
   await waitUntil(() => document.activeElement === cmdInput(), "focus is back on the line");
   Assert.ok(lineOpen(), "the line is still open");
   Assert.equal(cmdInput().value, "tab", "with what was typed on it");
@@ -201,9 +191,8 @@ async function backOnTheLine(tab) {
 
 /**
  * Focus is on `tab`'s page in normal mode, where j scrolls and : opens the line.
- * @param {MozTabbrowserTab} tab
  */
-async function normalKeysWork(tab) {
+async function normalKeysWork(tab: MozTabbrowserTab) {
   await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus is back on the page");
   Assert.equal(mode(), "normal", "normal mode");
 
@@ -241,10 +230,10 @@ add_task(async function alert_over_the_command_line() {
 
 add_task(async function confirm_over_the_command_line_takes_y_and_esc() {
   const tab = await typeOnTheLine(PAGE);
-  for (const [key, answer] of /** @type {const} */ ([
+  for (const [key, answer] of [
     ["y", true],
     ["KEY_Escape", false],
-  ])) {
+  ] as const) {
     const shown = nextDialog();
     await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
       content.setTimeout(() => {
@@ -323,13 +312,12 @@ add_task(async function leave_page_over_the_command_line() {
 
 add_task(async function window_dialog() {
   // Firefox's own questions over the window (gDialogBox), such as the caret browsing one.
-  for (const [key, expected] of /** @type {[string, boolean][]} */ ([
+  for (const [key, expected] of [
     ["n", false],
     ["y", true],
-  ])) {
+  ] as [string, boolean][]) {
     const shown = nextDialog();
-    /** @type {boolean | undefined} */
-    let answer;
+    let answer: boolean | undefined;
     // Services.prompt.confirm spins a nested event loop until the dialog closes.
     setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
     const w = await shown;
@@ -351,8 +339,7 @@ add_task(async function a_dialog_closed_gives_focus_back_to_the_hidden_address_b
   gURLBar.focus();
   await waitUntil(() => gURLBar.focused, "the address bar has focus");
   const shown = nextDialog();
-  /** @type {boolean | undefined} */
-  let answer;
+  let answer: boolean | undefined;
   setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
   const w = await shown;
   await waitUntil(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
@@ -375,12 +362,11 @@ add_task(async function a_window_dialog_slow_to_close_gives_focus_back_to_the_hi
   gURLBar.focus();
   await waitUntil(() => gURLBar.focused, "the address bar has focus");
   const shown = nextDialog();
-  /** @type {boolean | undefined} */
-  let answer;
+  let answer: boolean | undefined;
   setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
   const w = await shown;
   await waitUntil(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
-  const modal = /** @type {HTMLDialogElement} */ (document.getElementById("window-modal-dialog"));
+  const modal = document.getElementById("window-modal-dialog") as HTMLDialogElement;
   modal.close = () => setTimeout(() => HTMLDialogElement.prototype.close.call(modal), 200);
   try {
     press("n", w);
@@ -405,8 +391,7 @@ add_task(async function a_window_dialog_slow_to_close_gives_focus_back_to_the_hi
 add_task(async function a_window_dialog_asked_again_gives_focus_back_to_the_address_bar() {
   gURLBar.focus();
   await waitUntil(() => gURLBar.focused, "the address bar has focus");
-  /** @type {(boolean | undefined)[]} */
-  const answers = [];
+  const answers: (boolean | undefined)[] = [];
   let shown = nextDialog();
   setTimeout(() => {
     answers[0] = Services.prompt.confirm(window, "Vimma", "First?");
@@ -436,8 +421,7 @@ add_task(async function a_dialog_closed_behind_another_window_gives_the_address_
   gURLBar.focus();
   await waitUntil(() => gURLBar.focused, "the address bar has focus");
   const shown = nextDialog();
-  /** @type {boolean | undefined} */
-  let answer;
+  let answer: boolean | undefined;
   setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
   const w = await shown;
   await waitUntil(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
@@ -467,9 +451,8 @@ const APP_CHOOSER = "chrome://mozapps/content/handling/appChooser.xhtml";
 
 /**
  * A web handler for SCHEME, as a user who picked one has; removed when the test ends.
- * @param {{ alwaysAsk: boolean }} options
  */
-function storeHandler({ alwaysAsk }) {
+function storeHandler({ alwaysAsk }: { alwaysAsk: boolean }) {
   const handlers = Cc["@mozilla.org/uriloader/handler-service;1"].getService(Ci.nsIHandlerService);
   const info = Cc["@mozilla.org/uriloader/external-protocol-service;1"]
     .getService(Ci.nsIExternalProtocolService)
@@ -487,26 +470,23 @@ function storeHandler({ alwaysAsk }) {
 
 /**
  * The next SubDialog of the window that loads `url`, once SubDialog has shown it.
- * @param {string} url
  */
-async function nextSubDialog(url) {
+async function nextSubDialog(url: string) {
   const e = await BrowserTestUtils.waitForEvent(
-    /** @type {Element} */ (document.documentElement),
+    document.documentElement as Element,
     "dialogopen",
     true,
-    /** @param {CustomEvent<{ dialog: SubDialog }>} ev */
-    (ev) => ev.detail.dialog?._openedURL === url,
+    (ev: CustomEvent<{ dialog: SubDialog }>) => ev.detail.dialog?._openedURL === url,
   );
   // The dialog has loaded (SubDialog fires dialogopen from its frame's load), so its frame, a
   // parent-process browser, has a window.
-  return /** @type {Window} */ (e.detail.dialog._frame.contentWindow);
+  return e.detail.dialog._frame.contentWindow as Window;
 }
 
 /**
  * The page follows a SCHEME link, as a click on one does.
- * @param {MozTabBrowser} browser
  */
-function followLink(browser) {
+function followLink(browser: MozTabBrowser) {
   return SpecialPowers.spawn(browser, [SCHEME], (s) => {
     const a = content.document.createElement("a");
     a.href = `${s}://x`;
@@ -518,12 +498,9 @@ function followLink(browser) {
 /**
  * The dialog's OK button is enabled. Its <dialog> is a XUL one, which querySelector types as an
  * HTML element.
- * @param {Window} w
  */
-const acceptEnabled = (w) => {
-  const dialog = /** @type {MozDialogElement} */ (
-    /** @type {Element} */ (w.document.querySelector("dialog"))
-  );
+const acceptEnabled = (w: Window) => {
+  const dialog = w.document.querySelector("dialog") as Element as MozDialogElement;
   return !dialog.getButton("accept").disabled;
 };
 
@@ -538,7 +515,7 @@ add_task(async function protocol_permission_n_cancels_y_opens() {
   Assert.ok(lineWaits(w), "the keys line waits while the question is not armed");
   await waitUntil(() => lineShows(w, "y open link · n cancel"), "the line names the keys");
   // The "always allow" checkbox is no text field: the keys answer from it.
-  /** @type {HTMLInputElement} */ (w.document.getElementById("remember")).focus();
+  (w.document.getElementById("remember") as HTMLInputElement).focus();
   press("n", w);
   await gone(w);
   await wait(100);
@@ -611,8 +588,7 @@ function mockLauncher() {
     );
     if (handlers.exists(mime)) handlers.remove(mime);
   });
-  /** @type {string[]} */
-  const calls = [];
+  const calls: string[] = [];
   const launcher = {
     MIMEInfo: mime,
     source: Services.io.newURI("https://example.com/report.vimmatest"),
@@ -634,9 +610,8 @@ function mockLauncher() {
 
 /**
  * Shows the download question for `launcher` over this window; resolves with its window.
- * @param {ReturnType<typeof mockLauncher>["launcher"]} launcher
  */
-async function downloadDialog(launcher) {
+async function downloadDialog(launcher: ReturnType<typeof mockLauncher>["launcher"]) {
   const opened = BrowserTestUtils.domWindowOpenedAndLoaded(
     null,
     (w) => w.document.documentURI === DOWNLOAD_DIALOG,
@@ -666,9 +641,7 @@ add_task(async function download_n_cancels_y_saves() {
   Assert.ok(!w.closed && calls.length === 0, "y before the question is armed waits");
   await waitUntil(() => lineShows(w, "y ok · n cancel") && acceptEnabled(w), "armed");
   // A XUL <radiogroup>, which getElementById types as an HTML element.
-  const mode = /** @type {MozRadiogroupElement} */ (
-    /** @type {Element} */ (w.document.getElementById("mode"))
-  );
+  const mode = w.document.getElementById("mode") as Element as MozRadiogroupElement;
   mode.selectedItem = w.document.getElementById("save");
   closed = BrowserTestUtils.windowClosed(w);
   press("y", w);

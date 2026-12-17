@@ -5,7 +5,7 @@ link targets for hints, which chrome must treat as untrusted.
 
 - U1. `p`/`P` **never** open `javascript:` or `data:` URLs, however disguised (case, tabs,
   newlines, `view-source:`).
-  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.js),
+  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.ts),
   [`refuses %j`](../../packages/vimma-core/test/pageurl.test.ts)
 - U2. Clipboard text over 8,192 characters **must** be refused, not truncated.
   [`text over the cap is refused, not truncated`](../../packages/vimma-core/test/pageurl.test.ts)
@@ -40,8 +40,8 @@ link targets for hints, which chrome must treat as untrusted.
   keyword resolves to (`file:`, `about:`) load as they would if typed: there is no allowlist like
   the bookmarks panel's. The query goes to the tab it was typed in (or a new tab in its
   container), even when the workspace changes while the keyword is looked up.
-  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.js),
-  [`data_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.js),
+  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
+  [`data_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
   [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
   [`a_keyword_page_never_inherits_the_current_page`](../../tests/browser/browser_vimma_search.js),
   [`a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed`](../../tests/browser/browser_vimma_search.js)
@@ -80,7 +80,7 @@ link targets for hints, which chrome must treat as untrusted.
   around it, with the documents they had when the block was chosen.
   [`%s: a kind from the closed list, a length and a box`](../../packages/vimma-core/test/hints.test.ts),
   [`yank: the text, and whether the page marks it unselectable`](../../packages/vimma-core/test/hints.test.ts),
-  [`malformed_block_messages_are_refused`](../../tests/browser/browser_vimma_element.js)
+  [`malformed_block_messages_are_refused`](../../tests/browser/browser_vimma_element.ts)
   A hover target ([hover](../specs/hover.md), `gh`) **must** be of kind `hover` with a sub-kind
   from the closed list and carry nothing else; a hover target in any other collection, or another
   kind in a hover collection, refuses the whole reply. The answer to `Vimma:Hover` **must** be
@@ -97,9 +97,9 @@ link targets for hints, which chrome must treat as untrusted.
   [`refuses an unknown or missing sub-kind, another kind, and extra fields`](../../packages/vimma-core/test/hover.test.ts),
   [`a hover target is refused in every other collection`](../../packages/vimma-core/test/hover.test.ts),
   [`refuses anything else`](../../packages/vimma-core/test/hover.test.ts),
-  [`test_hover_malformed_messages`](../../tests/browser/browser_vimma_hover.js),
-  [`test_hover_bfcache`](../../tests/browser/browser_vimma_hover.js),
-  [`test_hover_keeps_devtools_locks`](../../tests/browser/browser_vimma_hover.js)
+  [`test_hover_malformed_messages`](../../tests/browser/browser_vimma_hover.ts),
+  [`test_hover_bfcache`](../../tests/browser/browser_vimma_hover.ts),
+  [`test_hover_keeps_devtools_locks`](../../tests/browser/browser_vimma_hover.ts)
   A page's answer to `Vimma:HintsMoved` (whether a wheel moved the labelled targets) **must**
   only choose between keeping the labels drawn and collecting them again: only `false` keeps
   them, and any other answer, none within 2 s, or an error collects them again through the
@@ -110,7 +110,7 @@ link targets for hints, which chrome must treat as untrusted.
   subframe the top frame's process learns a scroll direction and those keys' state, which
   only a compromised content process could read. Whether the page cancelled the wheel, read
   in the system group, likewise only chooses between the two outcomes (issue #1375).
-  [`a_wheel_the_page_takes_keeps_the_labels_and_the_keys_typed`](../../tests/browser/browser_vimma_hints_scroll.js)
+  [`a_wheel_the_page_takes_keeps_the_labels_and_the_keys_typed`](../../tests/browser/browser_vimma_hints_scroll.ts)
 - U7. Text pasted on the command line **must** be read in bounded time: a megabyte never
   freezes the window.
   [`a pasted megabyte is parsed and completed in bounded time`](../../packages/vimma-core/test/fuzz/cmdline.fuzz.test.ts),
@@ -131,8 +131,8 @@ link targets for hints, which chrome must treat as untrusted.
   [`typed_and_keyword_bookmarklets_refuse_at_every_level`](../../tests/browser/browser_vimma_bookmarklets.ts),
   [`typed_text_never_opens_or_runs`](../../tests/browser/browser_vimma_bookmark_open.ts),
   [`the typed text is only compared with titles: a URL or script typed matches nothing`](../../packages/vimma-core/test/bookmark-open.test.ts),
-  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.js),
-  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.js),
+  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.ts),
+  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
   [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
   [`test_server_checks_the_scheme_itself`](../../tests/browser/browser_vimma_control.js),
   [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.ts),
