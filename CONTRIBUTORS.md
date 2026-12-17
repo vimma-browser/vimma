@@ -10,29 +10,51 @@ entry, listing their issues, and carries a `Co-authored-by:` trailer with their 
 address, so GitHub also shows them as a contributor. Below five, each implemented issue is thanked
 on the issue itself. The threshold rewards sustained help rather than a single report, and keeps
 this list from inviting reports made only to be listed. Entries added before this rule stay as
-they are. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to take part.
+they are. Each issue or pull request is written as a full link, such as
+[#1612](https://github.com/vimma-browser/vimma/issues/1612), because GitHub does not link a bare
+`#N` in a file it renders from the repository. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to
+take part.
 
 ## Thanks
 
-- [@quintrino](https://github.com/quintrino) reported problems and proposed features across much
-  of the keyboard layer:
-  - Panes: a second split (#1215), closing a pane keeping focus on that pane (#1426), closing the
-    last tab or pane closing Vimma (#1428), and moving between panes in the order they appear on
-    screen (#2184).
-  - Tabs: a new tab pushing an existing tab out of its pane (#1059), closing the active tab from
-    insert mode and the side panel (#1223), a new tab from the side panel entering insert mode
-    (#1481), moving a tab to a set position (#2356), and loading sleeping tabs (#2357).
-  - Tab search: closing the selected tab without switching to it (#2332), and a setting to list
-    open tabs before closed ones (#2333).
-  - Bookmarks and bookmarklets: a command to open bookmarks (#1219), bookmark names with spaces
-    (#1425), running bookmarklets from the command line (#1220), and switching to a bookmark's
-    tab when it is already open (#2272).
-  - Per-site settings and navigation: per-site unbinds (#1224), a scroll speed setting (#1074),
-    and keyboard navigation (#1473).
-  - Command line: moving through it with the down arrow (#1222), the arrows wrapping at both ends
-    of the completion list (#2355), chaining several commands under one name (#2360), and the
-    `:whatsnew` command missing after an update (#2364).
-  - Workspaces and packaging: containers interfering with an extension's sign-in (#1221), and
-    broken automated Homebrew updates (#1063).
-- [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on
-  digit keys, which still started a count, and tested the fix (#1612).
+- [@quintrino](https://github.com/quintrino) reported problems and proposed features across much of
+  the keyboard layer:
+  - Panes: a second split ([#1215](https://github.com/vimma-browser/vimma/issues/1215)), closing a
+    pane keeping focus on that pane ([#1426](https://github.com/vimma-browser/vimma/issues/1426)),
+    closing the last tab or pane closing Vimma
+    ([#1428](https://github.com/vimma-browser/vimma/issues/1428)), and moving between panes in the
+    order they appear on screen ([#2184](https://github.com/vimma-browser/vimma/issues/2184)).
+  - Tabs: a new tab pushing an existing tab out of its pane
+    ([#1059](https://github.com/vimma-browser/vimma/issues/1059)), closing the active tab from
+    insert mode and the side panel ([#1223](https://github.com/vimma-browser/vimma/issues/1223)), a
+    new tab from the side panel entering insert mode
+    ([#1481](https://github.com/vimma-browser/vimma/issues/1481)), moving a tab to a set position
+    ([#2356](https://github.com/vimma-browser/vimma/issues/2356)), and loading sleeping tabs
+    ([#2357](https://github.com/vimma-browser/vimma/issues/2357)).
+  - Tab search: closing the selected tab without switching to it
+    ([#2332](https://github.com/vimma-browser/vimma/issues/2332)), and a setting to list open tabs
+    before closed ones ([#2333](https://github.com/vimma-browser/vimma/issues/2333)).
+  - Bookmarks and bookmarklets: a command to open bookmarks
+    ([#1219](https://github.com/vimma-browser/vimma/issues/1219)), bookmark names with spaces
+    ([#1425](https://github.com/vimma-browser/vimma/issues/1425)), running bookmarklets from the
+    command line ([#1220](https://github.com/vimma-browser/vimma/issues/1220)), and switching to a
+    bookmark's tab when it is already open
+    ([#2272](https://github.com/vimma-browser/vimma/issues/2272)).
+  - Per-site settings and navigation: per-site unbinds
+    ([#1224](https://github.com/vimma-browser/vimma/issues/1224)), a scroll speed setting
+    ([#1074](https://github.com/vimma-browser/vimma/issues/1074)), and keyboard navigation
+    ([#1473](https://github.com/vimma-browser/vimma/issues/1473)).
+  - Command line: moving through it with the down arrow
+    ([#1222](https://github.com/vimma-browser/vimma/issues/1222)), the arrows wrapping at both ends
+    of the completion list ([#2355](https://github.com/vimma-browser/vimma/issues/2355)), chaining
+    several commands under one name ([#2360](https://github.com/vimma-browser/vimma/issues/2360)),
+    and the `:whatsnew` command missing after an update
+    ([#2364](https://github.com/vimma-browser/vimma/issues/2364)).
+  - Workspaces and packaging: containers interfering with an extension's sign-in
+    ([#1221](https://github.com/vimma-browser/vimma/issues/1221)), and broken automated Homebrew
+    updates ([#1063](https://github.com/vimma-browser/vimma/issues/1063)).
+  - Documentation: issue numbers on this page that did not link to their issues
+    ([#2458](https://github.com/vimma-browser/vimma/issues/2458)).
+- [@conradbeach](https://github.com/conradbeach) diagnosed why a site unbind had no effect on digit
+  keys, which still started a count, and tested the fix
+  ([#1612](https://github.com/vimma-browser/vimma/issues/1612)).
