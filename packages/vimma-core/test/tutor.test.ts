@@ -7,6 +7,7 @@ import {
   HALVES,
   LESSONS,
   NO_CHECK,
+  backLine,
   checkLesson,
   fillTutorText,
   formatDone,
@@ -15,6 +16,8 @@ import {
   modeKeys,
   parseDone,
   startLesson,
+  strayLine,
+  strayPane,
   taughtKeys,
   tmuxLines,
   tutorLesson,
@@ -71,19 +74,36 @@ const parses = (key: string) => {
 const run = (n: number, observations: readonly TutorObservation[], from: TutorCheck = NO_CHECK) =>
   observations.reduce((state, obs) => checkLesson(lesson(n), state, obs), from);
 
-/** A window observation: the tutorial's workspace has `tabs`, one pane, no picker. */
-const win = (over: Partial<Extract<TutorObservation, { kind: "window" }>> = {}) =>
+type PanesObs = Extract<TutorObservation, { kind: "panes" }>;
+/**
+ * A panes observation: the tutorial's workspace has `tabs`, and its split `panes` panes, the
+ * tutorial's and others' (none with one pane), unless `shown` names them.
+ */
+const pane = ({ panes = 1, ...over }: Partial<PanesObs> & { panes?: number } = {}) =>
   ({
-    kind: "window",
+    kind: "panes",
     tabs: ["tutor"],
-    selected: "tutor",
-    panes: 1,
-    layout: "dwindle",
+    self: "tutor",
+    shown: panes > 1 ? ["tutor", ...Array.from({ length: panes - 1 }, (_, i) => `pane${i}`)] : [],
+    layout: "",
     zoomed: false,
+    back: null,
+    ...over,
+  }) as const satisfies TutorObservation;
+
+/**
+ * A workspaces observation by id: the window has `workspaces`, `workspace` shown under its id as
+ * its name, no picker, and the tutorial selected while `main` shows.
+ */
+const ws = (over: Partial<Extract<TutorObservation, { kind: "workspaces" }>> = {}) =>
+  ({
+    kind: "workspaces",
     workspaces: ["main"],
-    workspace: "main",
+    workspace: over.workspace ?? "main",
+    name: over.workspace ?? "main",
     picker: false,
     agent: null,
+    tutorial: (over.workspace ?? "main") === "main",
     ...over,
   }) as const satisfies TutorObservation;
 
@@ -125,24 +145,24 @@ const WALKS: Record<number, TutorObservation[]> = {
     tabs(["a", "tutor", "b"], "b"),
   ],
   7: [
-    win({ tabs: ["a", "tutor"] }),
-    win({ tabs: ["a", "tutor", "p1"], selected: "p1", panes: 2 }),
-    win({ tabs: ["a", "tutor", "p1", "p2"], selected: "p2", panes: 3 }),
-    win({ tabs: ["a", "tutor", "p1", "p2"], panes: 3, zoomed: true }),
-    win({ tabs: ["a", "tutor", "p1", "p2"], panes: 3 }),
-    win({ tabs: ["a", "tutor", "p1", "p2"], panes: 3, layout: "columns" }),
-    win({ tabs: ["a", "tutor", "p2"], panes: 2, layout: "columns" }),
-    win({ tabs: ["a", "tutor"], panes: 1, layout: "columns" }),
+    pane({ tabs: ["a", "tutor"] }),
+    pane({ tabs: ["a", "tutor", "p1"], panes: 2 }),
+    pane({ tabs: ["a", "tutor", "p1", "p2"], panes: 3 }),
+    pane({ tabs: ["a", "tutor", "p1", "p2"], panes: 3, zoomed: true }),
+    pane({ tabs: ["a", "tutor", "p1", "p2"], panes: 3 }),
+    pane({ tabs: ["a", "tutor", "p1", "p2"], panes: 3, layout: "columns" }),
+    pane({ tabs: ["a", "tutor", "p2"], panes: 2, layout: "columns" }),
+    pane({ tabs: ["a", "tutor"], panes: 1, layout: "columns" }),
   ],
   8: [
-    win({ workspaces: ["main", "work"] }),
-    win({ workspaces: ["main", "work", "practice"], workspace: "practice" }),
-    win({ workspaces: ["main", "work", "practice"] }),
-    win({ workspaces: ["main", "work", "practice"], workspace: "practice" }),
-    win({ workspaces: ["main", "work", "practice"] }),
-    win({ workspaces: ["main", "work", "practice"], picker: true }),
-    win({ workspaces: ["main", "work", "practice"] }),
-    win({ workspaces: ["main", "work"] }),
+    ws({ workspaces: ["main", "work"] }),
+    ws({ workspaces: ["main", "work", "practice"], workspace: "practice" }),
+    ws({ workspaces: ["main", "work", "practice"] }),
+    ws({ workspaces: ["main", "work", "practice"], workspace: "practice" }),
+    ws({ workspaces: ["main", "work", "practice"] }),
+    ws({ workspaces: ["main", "work", "practice"], picker: true }),
+    ws({ workspaces: ["main", "work", "practice"] }),
+    ws({ workspaces: ["main", "work"] }),
   ],
 };
 
@@ -206,6 +226,7 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
         "focus_pane_right [normal]",
         "zoom [normal]",
         "next_layout [normal]",
+        "close_tab [normal]",
         "close_pane [normal]",
       ],
       [
@@ -281,6 +302,8 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
     expect(flat(5)).toMatch(/<kbd>\?<\/kbd> alone searches backwards/);
     expect(flat(6)).toMatch(/<code>:tutor 6<\/code> comes back to this lesson from anywhere/);
     expect(flat(7)).toMatch(/keeps its tab open/);
+    expect(flat(7)).toMatch(/<kbd>ctrl\+b enter<\/kbd> splits the focused pane along its longer/);
+    expect(flat(8)).toMatch(/A private window has no workspaces to practise with/);
     expect(flat(8)).toMatch(/<code>agent<\/code> row is the agent workspace/);
   });
 });
@@ -387,7 +410,9 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   ] as const)("under the defaults every note and tmux line shows (%s)", (_, keymap) => {
     for (const l of LESSONS) {
       const t = lessonText(l, keymap);
-      expect(t.notes.length, `${l.n}`).toBe(l.notes.length);
+      // Of lesson 7's two notes on [panes] layout, the one for the default shows.
+      const layoutNotes = l.notes.filter((n) => n.includes("{if:manual}")).length;
+      expect(t.notes.length, `${l.n}`).toBe(l.notes.length - layoutNotes);
       expect(t.tmux.length, `${l.n}`).toBe(l.tmux ? 2 : 0);
     }
   });
@@ -439,6 +464,45 @@ describe("the tmux lines (behaviour 26)", () => {
 
   test("none for lessons 1 to 4", () => {
     for (const n of [1, 2, 3, 4]) expect(tmuxLines(lesson(n), linux)).toEqual([]);
+  });
+});
+
+describe("lesson 7's text follows the panes (behaviour 24, decision 25)", () => {
+  const notes = (newPane?: "dwindle" | "manual") =>
+    lessonText(lesson(7), linux, newPane ? { newPane } : {}).notes.join("\n");
+
+  test("the longer side only while [panes] layout is dwindle, the default", () => {
+    expect(notes()).toMatch(/along its longer side/);
+    expect(notes("dwindle")).toBe(notes());
+    expect(notes()).not.toMatch(/to the right/);
+  });
+
+  test('with "manual", ctrl+b enter splits right', () => {
+    expect(notes("manual")).toMatch(
+      /<kbd>ctrl\+b enter<\/kbd> splits the focused pane to the right/,
+    );
+    expect(notes("manual")).not.toMatch(/longer side/);
+  });
+
+  test("a line with {if:} shows for its layout only, in any lesson's notes", () => {
+    const l = lesson(7);
+    expect(fillTutorText(l, "{if:manual}x", linux)).toBeNull();
+    expect(fillTutorText(l, "{if:manual}x", linux, { newPane: "manual" })).toBe("x");
+    expect(fillTutorText(l, "{if:dwindle}x", linux, { newPane: "manual" })).toBeNull();
+  });
+
+  test("the key back to the tutorial and its opposite, by where the new pane went", () => {
+    expect(kbds(backLine(linux, "left"))).toEqual(["ctrl+b h", "ctrl+b l"]);
+    expect(kbds(backLine(linux, "up"))).toEqual(["ctrl+b k", "ctrl+b j"]);
+    expect(kbds(backLine(remapped, "right"))).toEqual(["ctrl+a l", "ctrl+a h"]);
+  });
+
+  test("the practice panes close with their tabs, never with close_pane on one pane", () => {
+    const close = lessonText(lesson(7), linux).steps.find((s) => s.id === "close")?.text ?? "";
+    expect(kbds(close)).toEqual(["ctrl+b shift+x"]);
+    expect(close).toMatch(/not here/);
+    expect(kbds(strayLine(linux))).toEqual(["ctrl+b x"]);
+    expect(kbds(strayLine(remapped))).toEqual(["ctrl+a x"]);
   });
 });
 
@@ -604,7 +668,7 @@ describe("the checks (decision 10, behaviour 11)", () => {
 
   test("lesson 7: one pane left with a practice tab behind it is not done", () => {
     const [...walk] = WALKS[7] ?? [];
-    walk[walk.length - 1] = win({ tabs: ["a", "tutor", "p2"], layout: "columns" });
+    walk[walk.length - 1] = pane({ tabs: ["a", "tutor", "p2"], layout: "columns" });
     const end = run(7, walk);
     expect(end.ticked).not.toContain("close");
     expect(lessonDone(lesson(7), end)).toBe(false);
@@ -612,69 +676,149 @@ describe("the checks (decision 10, behaviour 11)", () => {
 
   test("lesson 7: started in a split, the tabs at the start are the reader's own", () => {
     const obs = [
-      win({ tabs: ["tutor", "x"], panes: 2 }),
-      win({ tabs: ["tutor", "x", "p"], panes: 3 }),
-      win({ tabs: ["tutor", "x", "p"], panes: 3, zoomed: true }),
-      win({ tabs: ["tutor", "x", "p"], panes: 3 }),
-      win({ tabs: ["tutor", "x", "p"], panes: 3, layout: "columns" }),
-      win({ tabs: ["tutor", "x"], panes: 1, layout: "columns" }),
+      pane({ tabs: ["tutor", "x"], panes: 2 }),
+      pane({ tabs: ["tutor", "x", "p"], panes: 3 }),
+      pane({ tabs: ["tutor", "x", "p"], panes: 3, zoomed: true }),
+      pane({ tabs: ["tutor", "x", "p"], panes: 3 }),
+      pane({ tabs: ["tutor", "x", "p"], panes: 3, layout: "columns" }),
+      pane({ tabs: ["tutor", "x"], panes: 1, layout: "columns" }),
     ];
     expect(lessonDone(lesson(7), run(7, obs))).toBe(true);
   });
 
   test("lesson 7: a pane closed with its tab kept leaves a practice tab, even before three", () => {
     const obs = [
-      win({ tabs: ["a", "tutor"] }),
-      win({ tabs: ["a", "tutor", "p1"], panes: 2 }),
-      win({ tabs: ["a", "tutor", "p1"] }),
-      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3 }),
-      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3, zoomed: true }),
-      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3 }),
-      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3, layout: "columns" }),
-      win({ tabs: ["a", "tutor", "p1"], layout: "columns" }),
+      pane({ tabs: ["a", "tutor"] }),
+      pane({ tabs: ["a", "tutor", "p1"], panes: 2 }),
+      pane({ tabs: ["a", "tutor", "p1"] }),
+      pane({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3 }),
+      pane({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3, zoomed: true }),
+      pane({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3 }),
+      pane({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3, layout: "columns" }),
+      pane({ tabs: ["a", "tutor", "p1"], layout: "columns" }),
     ];
     expect(lessonDone(lesson(7), run(7, obs))).toBe(false);
   });
 
+  // Open question 1, answered A: a pane left showing a tab the reader had is closed with
+  // close_pane, which keeps the tab, and the lesson ends with no practice tab.
+  test("lesson 7: a pane showing the reader's tab is named, and closing it finishes", () => {
+    const own = ["x", "tutor"];
+    const all = [...own, "p1", "p2"];
+    const obs = [
+      pane({ tabs: own }),
+      pane({ tabs: all, shown: ["tutor", "p1", "p2"] }),
+      pane({ tabs: all, shown: ["tutor", "p1", "p2"], zoomed: true }),
+      pane({ tabs: all, shown: ["tutor", "p1", "p2"] }),
+      pane({ tabs: all, shown: ["tutor", "p1", "p2"], layout: "tiled" }),
+      pane({ tabs: ["x", "tutor", "p2"], shown: ["tutor", "x", "p2"], layout: "tiled" }),
+    ];
+    const mid = run(7, obs);
+    expect(strayPane(mid, obs.at(-1) as TutorObservation)).toBe(true);
+    expect(mid.ticked).not.toContain("close");
+    const after = [
+      pane({ tabs: ["x", "tutor"], shown: ["tutor", "x"], layout: "tiled" }),
+      pane({ tabs: own, layout: "tiled" }),
+    ];
+    expect(strayPane(run(7, after.slice(0, 1), mid), after[0] as TutorObservation)).toBe(true);
+    const end = run(7, after, mid);
+    expect(strayPane(end, after[1] as TutorObservation)).toBe(false);
+    expect(lessonDone(lesson(7), end)).toBe(true);
+  });
+
+  test("lesson 7: practice panes, the tutorial's own and one pane are never a stray pane", () => {
+    const start = run(7, [pane({ tabs: ["x", "tutor"] })]);
+    const split = pane({ tabs: ["x", "tutor", "p1"], shown: ["tutor", "p1"] });
+    expect(strayPane(start, split)).toBe(false);
+    expect(strayPane(start, pane({ tabs: ["x", "tutor"] }))).toBe(false);
+    expect(strayPane(NO_CHECK, split)).toBe(false);
+    expect(strayPane(start, { kind: "tabs", tabs: ["x"], selected: "x" })).toBe(false);
+  });
+
   test("lesson 7: two panes are not three", () => {
-    const obs = [win(), win({ tabs: ["tutor", "p1"], panes: 2 })];
+    const obs = [pane(), pane({ tabs: ["tutor", "p1"], panes: 2 })];
     expect(run(7, obs).ticked).toEqual([]);
   });
 
   test("lesson 8: the workspace made is remembered, whatever its name", () => {
     const obs = [
-      win({ workspaces: ["main"] }),
-      win({ workspaces: ["main", "mine"], workspace: "mine" }),
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main", "mine"], workspace: "mine" }),
     ];
     expect(run(8, obs).practice).toBe("mine");
   });
 
   test("lesson 8: a workspace that appears without being entered is not the one made", () => {
     const obs = [
-      win({ workspaces: ["main"] }),
-      win({ workspaces: ["main", "agent"] }),
-      win({ workspaces: ["main", "agent", "practice"], workspace: "practice" }),
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main", "agent"] }),
+      ws({ workspaces: ["main", "agent", "practice"], workspace: "practice" }),
     ];
     const end = run(8, obs);
     expect(end.practice).toBe("practice");
     expect(end.ticked).toEqual(["make"]);
   });
 
+  // Seen in a build: the window lists the new workspace before it shows it.
+  test("lesson 8: a workspace listed before it is shown is still the one made", () => {
+    const obs = [
+      ws({ workspaces: ["main", "agent"] }),
+      ws({ workspaces: ["main", "practice", "agent"] }),
+      ws({ workspaces: ["main", "practice", "agent"], workspace: "practice", agent: "agent" }),
+    ];
+    const end = run(8, obs);
+    expect(end.practice).toBe("practice");
+    expect(end.ticked).toEqual(["make"]);
+  });
+
+  test("lesson 8: a workspace renamed is the reader's, by its id", () => {
+    const obs = [
+      ws({ workspaces: ["main", "w1"] }),
+      ws({ workspaces: ["main", "w1"], workspace: "w1", name: "renamed" }),
+    ];
+    expect(run(8, obs).practice).toBeNull();
+  });
+
+  test("lesson 8: a workspace made away from the tutorial is the reader's", () => {
+    const obs = [
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main"], tutorial: false }),
+      ws({ workspaces: ["main", "work"], workspace: "work" }),
+      ws({ workspaces: ["main", "work"] }),
+      ws({ workspaces: ["main", "work"], workspace: "work" }),
+    ];
+    const end = run(8, obs);
+    expect(end.practice).toBeNull();
+    expect(end.ticked).toEqual([]);
+  });
+
+  test("lesson 8: the name kept is the one the workspace made shows", () => {
+    const obs = [
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main", "w2"], workspace: "w2", name: "practice" }),
+      ws({ workspaces: ["main", "w2"] }),
+      ws({ workspaces: ["main", "w2"], workspace: "w2", name: "renamed" }),
+    ];
+    const end = run(8, obs);
+    expect(end.practice).toBe("w2");
+    expect(end.name).toBe("renamed");
+  });
+
   test("lesson 8: the agent workspace is never the one made", () => {
     const obs = [
-      win({ workspaces: ["main"] }),
-      win({ workspaces: ["main", "agent"], workspace: "agent", agent: "agent" }),
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main", "agent"], workspace: "agent", agent: "agent" }),
     ];
     expect(run(8, obs).practice).toBeNull();
   });
 
   test("lesson 8: deleted before it was entered again, the lesson starts over, the picker kept", () => {
     const obs = [
-      win({ workspaces: ["main"], picker: true }),
-      win({ workspaces: ["main"] }),
-      win({ workspaces: ["main", "practice"], workspace: "practice" }),
-      win({ workspaces: ["main", "practice"] }),
-      win({ workspaces: ["main"] }),
+      ws({ workspaces: ["main"], picker: true }),
+      ws({ workspaces: ["main"] }),
+      ws({ workspaces: ["main", "practice"], workspace: "practice" }),
+      ws({ workspaces: ["main", "practice"] }),
+      ws({ workspaces: ["main"] }),
     ];
     const end = run(8, obs);
     expect(end.ticked).toEqual(["picker"]);
@@ -682,7 +826,7 @@ describe("the checks (decision 10, behaviour 11)", () => {
   });
 
   test("lesson 8: deleting a workspace the reader already had ticks nothing", () => {
-    const obs = [win({ workspaces: ["main", "work"] }), win({ workspaces: ["main"] })];
+    const obs = [ws({ workspaces: ["main", "work"] }), ws({ workspaces: ["main"] })];
     const end = run(8, obs);
     expect(end.ticked).toEqual([]);
     expect(end.practice).toBeNull();
@@ -691,8 +835,8 @@ describe("the checks (decision 10, behaviour 11)", () => {
   test("lesson 8: the picker before the workspace is made", () => {
     const walk = WALKS[8] ?? [];
     const obs = [
-      win({ workspaces: ["main", "work"], picker: true }),
-      win({ workspaces: ["main", "work"] }),
+      ws({ workspaces: ["main", "work"], picker: true }),
+      ws({ workspaces: ["main", "work"] }),
       ...walk.slice(0, 5),
       walk.at(-1) as TutorObservation,
     ];
