@@ -8,9 +8,9 @@ text that pages, add-ons and bookmarks choose.
   builds itself to the project on GitHub only, **must** be set as text (`textContent`),
   **never** parsed as HTML.
   [`page_titles_with_html_stay_text`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`names_with_html_are_text`](../../tests/browser/browser_vimma_addons.js),
-  [`test_names_with_html_stay_text`](../../tests/browser/browser_vimma_downloads.js),
-  [`toggles_in_the_side_panels_slot_one_panel_at_a_time`](../../tests/browser/browser_vimma_bookmarks.js),
+  [`names_with_html_are_text`](../../tests/browser/browser_vimma_addons.ts),
+  [`test_names_with_html_stay_text`](../../tests/browser/browser_vimma_downloads.ts),
+  [`toggles_in_the_side_panels_slot_one_panel_at_a_time`](../../tests/browser/browser_vimma_bookmarks.ts),
   [`whatsnew_opens_the_page_since_the_seen_version`](../../tests/browser/browser_vimma_whats_new.js),
   [`never parses strings as HTML: page titles, add-on and bookmark names stay text`](../../tools/security/test/chrome-source.test.ts)
 - C2. Chrome code **never** builds code from text (`eval`, `Function`) and **never** starts a
@@ -63,8 +63,8 @@ text that pages, add-ons and bookmarks choose.
   [`starts the AppImage only once the old process has exited, with no arguments`](../../packages/vimma-core/test/restart.test.ts),
   [`never calls native code, but statx, lstat or readlink for a file's owner, mode or link`](../../tools/security/test/chrome-source.test.ts),
   [`opens and reveals downloads only through Firefox's Download, from download-ops`](../../tools/security/test/chrome-source.test.ts),
-  [`test_enter_and_o_open_through_launchDownload`](../../tests/browser/browser_vimma_downloads.js),
-  [`test_an_executable_asks_firefoxs_prompt_first`](../../tests/browser/browser_vimma_downloads.js)
+  [`test_enter_and_o_open_through_launchDownload`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_an_executable_asks_firefoxs_prompt_first`](../../tests/browser/browser_vimma_downloads.ts)
 - C3. With Firefox's toolbar hidden ([toolbar-toggle](../specs/toolbar-toggle.md)), the default
   since 19 Nov 2026 (decision 3), the status bar is the only origin indicator: the page reaches
   the window's top, so there is no line of death. The cues below hold with the default, nothing
@@ -262,10 +262,10 @@ text that pages, add-ons and bookmarks choose.
   flags, which puts Firefox's page in the parent, where it does not work and the web cannot
   reach it. Firefox keeps one privilegedabout process alive, so either needs that process to
   crash or the keep-alive pref set to 0.
-  [`typed_firefox_pages_open_the_start_page`](../../tests/browser/browser_vimma_firefox_surfaces_trim.js),
-  [`firefox_flags_stay_until_a_privilegedabout_process_ends`](../../tests/browser/browser_vimma_firefox_page_process.js),
-  [`firefox_flags_stay_while_its_page_is_on_its_way`](../../tests/browser/browser_vimma_firefox_page_process.js),
-  [`turning_the_start_page_on_keeps_firefox_new_tab_alive`](../../tests/browser/browser_vimma_firefox_page_process.js)
+  [`typed_firefox_pages_open_the_start_page`](../../tests/browser/browser_vimma_firefox_surfaces_trim.ts),
+  [`firefox_flags_stay_until_a_privilegedabout_process_ends`](../../tests/browser/browser_vimma_firefox_page_process.ts),
+  [`firefox_flags_stay_while_its_page_is_on_its_way`](../../tests/browser/browser_vimma_firefox_page_process.ts),
+  [`turning_the_start_page_on_keeps_firefox_new_tab_alive`](../../tests/browser/browser_vimma_firefox_page_process.ts)
 - C5. A press on the tab line ([tab-line-mouse](../specs/tab-line-mouse.md)) **must** act only
   while `[ui] tabline_mouse` is on, and only for a mouse event on the chrome element itself:
   its `mousedown` listener is added without `wantsUntrusted`, and no code of Vimma's dispatches

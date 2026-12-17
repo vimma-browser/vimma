@@ -140,7 +140,7 @@ async function fillSavedLogin(win: BrowserWindow, insert: LoginInsert): Promise<
   const { bc, wg, origin } = found;
   let count = 1;
   try {
-    // A count reads no login and asks for no primary password (browser_vimma_login_fill.js).
+    // A count reads no login and asks for no primary password (browser_vimma_login_fill.ts).
     const counts = await Promise.all(
       // "" for the realm as well: Firefox's list offers a site's HTTP-auth logins too
       // (LoginManagerParent.searchAndDedupeLogins with ignoreActionAndRealm).

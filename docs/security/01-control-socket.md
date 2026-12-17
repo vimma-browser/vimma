@@ -120,7 +120,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`test_state_names_each_top_level_field`](../../tests/browser/browser_vimma_control.js),
   [`agent.armed is a flag, and downloads a word from a closed list or null`](../../packages/vimma-core/test/control.test.ts),
   [`test_state_reports_the_line_armed_as_drawn`](../../tests/browser/browser_vimma_mcp_prompt_guards.ts),
-  [`test_state_reports_the_segment_as_drawn`](../../tests/browser/browser_vimma_downloads.js),
+  [`test_state_reports_the_segment_as_drawn`](../../tests/browser/browser_vimma_downloads.ts),
   [`grep and urlbar are one flag each, or null`](../../packages/vimma-core/test/control.test.ts),
   [`test_state_reports_live_grep_as_drawn`](../../tests/browser/browser_vimma_state_waits.js),
   [`test_state_reports_the_suggestion_list_as_drawn`](../../tests/browser/browser_vimma_state_waits.js),

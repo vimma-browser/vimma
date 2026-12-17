@@ -292,7 +292,7 @@ failures. Tests marked `skip-if = ["artifact"]` (crash reporter, updater) run on
 Our patches change upstream behaviour (e.g. `tab-bar-visibility-mjs.patch`), and so do the
 prefs, so a green import alone is not enough: run the whole directory, not a subset.
 
-When a bump fails here, read `tests/browser/browser_vimma_firefox_coverage.js` first: it compares
+When a bump fails here, read `tests/browser/browser_vimma_firefox_coverage.ts` first: it compares
 Firefox's keysets, `ShortcutUtils` and the menu bar with `FIREFOX_SHORTCUTS` in
 `packages/vimma-core/src/keys/firefox-keys.ts`, and each failure names the row to add (with a fate)
 or drop. On a Mac it compares them with `FIREFOX_SHORTCUTS_MACOS`, the same rows with macOS's

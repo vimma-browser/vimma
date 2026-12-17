@@ -180,7 +180,7 @@ addShopTask(async function acknowledged_exports_and_tracker_beacons_are_telemetr
 
 /**
  * Keeps the process of `bc` busy for `ms`, from before the next message Vimma sends there, as a
- * heavy frame or a busy machine would (browser_vimma_login_fill.js has the same): once a spawn
+ * heavy frame or a busy machine would (browser_vimma_login_fill.ts has the same): once a spawn
  * sent after it has come back from `other`, the busy one is on its way to `bc`'s process.
  */
 async function busyFrame(bc: BrowsingContext, ms: number, other: BrowsingContext) {
