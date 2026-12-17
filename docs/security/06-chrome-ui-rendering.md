@@ -7,11 +7,11 @@ text that pages, add-ons and bookmarks choose.
   verdicts and paths (D1), and the release notes on about:vimma-whatsnew, whose links the page
   builds itself to the project on GitHub only, **must** be set as text (`textContent`),
   **never** parsed as HTML.
-  [`page_titles_with_html_stay_text`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`names_with_html_are_text`](../../tests/browser/browser_vimma_addons.js),
-  [`test_names_with_html_stay_text`](../../tests/browser/browser_vimma_downloads.js),
-  [`toggles_in_the_side_panels_slot_one_panel_at_a_time`](../../tests/browser/browser_vimma_bookmarks.js),
-  [`whatsnew_opens_the_page_since_the_seen_version`](../../tests/browser/browser_vimma_whats_new.js),
+  [`page_titles_with_html_stay_text`](../../tests/browser/browser_vimma_security_invariants.ts),
+  [`names_with_html_are_text`](../../tests/browser/browser_vimma_addons.ts),
+  [`test_names_with_html_stay_text`](../../tests/browser/browser_vimma_downloads.ts),
+  [`toggles_in_the_side_panels_slot_one_panel_at_a_time`](../../tests/browser/browser_vimma_bookmarks.ts),
+  [`whatsnew_opens_the_page_since_the_seen_version`](../../tests/browser/browser_vimma_whats_new.ts),
   [`never parses strings as HTML: page titles, add-on and bookmark names stay text`](../../tools/security/test/chrome-source.test.ts)
 - C2. Chrome code **never** builds code from text (`eval`, `Function`) and **never** starts a
   process, with three exceptions. First, the system's ClamAV scanners, `clamscan` (only
@@ -63,13 +63,13 @@ text that pages, add-ons and bookmarks choose.
   [`starts the AppImage only once the old process has exited, with no arguments`](../../packages/vimma-core/test/restart.test.ts),
   [`never calls native code, but statx, lstat or readlink for a file's owner, mode or link`](../../tools/security/test/chrome-source.test.ts),
   [`opens and reveals downloads only through Firefox's Download, from download-ops`](../../tools/security/test/chrome-source.test.ts),
-  [`test_enter_and_o_open_through_launchDownload`](../../tests/browser/browser_vimma_downloads.js),
-  [`test_an_executable_asks_firefoxs_prompt_first`](../../tests/browser/browser_vimma_downloads.js)
+  [`test_enter_and_o_open_through_launchDownload`](../../tests/browser/browser_vimma_downloads.ts),
+  [`test_an_executable_asks_firefoxs_prompt_first`](../../tests/browser/browser_vimma_downloads.ts)
 - C3. With Firefox's toolbar hidden ([toolbar-toggle](../specs/toolbar-toggle.md)), the default
   since 19 Nov 2026 (decision 3), the status bar is the only origin indicator: the page reaches
   the window's top, so there is no line of death. The cues below hold with the default, nothing
   set, and `ctrl+b u` reaches the site's identity block and panel.
-  [`the_default_hidden_toolbar_keeps_the_security_cues`](../../tests/browser/browser_vimma_toolbar.js)
+  [`the_default_hidden_toolbar_keeps_the_security_cues`](../../tests/browser/browser_vimma_toolbar.ts)
 - The status bar **must** always show the selected page's real address with its registrable
   domain whole: truncation **never** cuts inside it (the path, then the leftmost labels go
   first), also for a `blob:` or `view-source:` address (the origin it carries), and **never**
@@ -87,21 +87,21 @@ text that pages, add-ons and bookmarks choose.
   loads); a malformed `about:reader` address shows as it is, and the security cue stays the
   reader page's own, never a lock the reader page does not have.
   [`the URL keeps its registrable domain while the toolbar is hidden`](../../packages/vimma-core/test/statusbar.test.ts),
-  [`the_status_bar_keeps_the_registrable_domain`](../../tests/browser/browser_vimma_toolbar.js),
-  [`an_about_blank_a_page_wrote_says_so`](../../tests/browser/browser_vimma_toolbar.js),
-  [`a_blob_page_shows_its_origin`](../../tests/browser/browser_vimma_toolbar.js),
-  [`reader_view_shows_and_yanks_the_article_url`](../../tests/browser/browser_vimma_reader_url.js),
-  [`a_malformed_reader_address_stays_as_it_is`](../../tests/browser/browser_vimma_reader_url.js),
-  [`the_hidden_toolbar_shows_no_lock_and_no_warning_for_the_reader`](../../tests/browser/browser_vimma_reader_url.js),
-  [`an_article_with_credentials_shows_and_copies_none`](../../tests/browser/browser_vimma_reader_url.js),
-  [`an_about_blank_names_its_writer_after_the_opener_leaves`](../../tests/browser/browser_vimma_toolbar.js),
+  [`the_status_bar_keeps_the_registrable_domain`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`an_about_blank_a_page_wrote_says_so`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`a_blob_page_shows_its_origin`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`reader_view_shows_and_yanks_the_article_url`](../../tests/browser/browser_vimma_reader_url.ts),
+  [`a_malformed_reader_address_stays_as_it_is`](../../tests/browser/browser_vimma_reader_url.ts),
+  [`the_hidden_toolbar_shows_no_lock_and_no_warning_for_the_reader`](../../tests/browser/browser_vimma_reader_url.ts),
+  [`an_article_with_credentials_shows_and_copies_none`](../../tests/browser/browser_vimma_reader_url.ts),
+  [`an_about_blank_names_its_writer_after_the_opener_leaves`](../../tests/browser/browser_vimma_toolbar.ts),
   [`the security cues outrank the kept URL`](../../packages/vimma-core/test/statusbar.test.ts)
 - It **must** say `not secure` wherever Firefox's address bar would warn (plain http, a
   certificate error page or exception, mixed content), read from the browser's security state,
   never from the hidden address bar, and `private` in a private window.
   [`securityFromState`](../../packages/vimma-core/test/statusbar.test.ts),
-  [`not_secure_comes_from_the_browser_state`](../../tests/browser/browser_vimma_toolbar.js),
-  [`the_status_bar_says_not_secure_and_private`](../../tests/browser/browser_vimma_toolbar.js)
+  [`not_secure_comes_from_the_browser_state`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`the_status_bar_says_not_secure_and_private`](../../tests/browser/browser_vimma_toolbar.ts)
 - It **must** say which devices the selected page uses (camera, microphone, screen, location,
   XR, serial; `paused` where Firefox says so), the cues the hidden address bar and tab strip
   carried. It does not cover background tabs or the other pane of a split (only the selected
@@ -109,16 +109,16 @@ text that pages, add-ons and bookmarks choose.
   after a stream ends; on Linux the desktop's global WebRTC indicator still shows background
   capture.
   [`sharing: devices in use while the toolbar is hidden`](../../packages/vimma-core/test/statusbar.test.ts),
-  [`the_status_bar_shows_camera_and_mic_in_use`](../../tests/browser/browser_vimma_toolbar.js)
+  [`the_status_bar_shows_camera_and_mic_in_use`](../../tests/browser/browser_vimma_toolbar.ts)
 - A permission prompt **must** hang from its own icon in the address bar, next to the site's
   identity and address, as with the toolbar shown (the prompt bar), and **never** open
   unanchored: if its icon cannot be revealed, the toolbar comes back first. The minimal bar for
   typing an address shows no identity; the status bar above is the origin indicator then. Pop-up
   windows **must** keep their read-only address bar.
-  [`a_permission_prompt_hangs_from_its_icon`](../../tests/browser/browser_vimma_toolbar.js),
-  [`the_identity_panel_shows_the_site_identity`](../../tests/browser/browser_vimma_toolbar.js),
-  [`a_failed_reveal_for_a_prompt_shows_the_toolbar`](../../tests/browser/browser_vimma_toolbar.js),
-  [`exclusions`](../../tests/browser/browser_vimma_toolbar.js)
+  [`a_permission_prompt_hangs_from_its_icon`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`the_identity_panel_shows_the_site_identity`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`a_failed_reveal_for_a_prompt_shows_the_toolbar`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`exclusions`](../../tests/browser/browser_vimma_toolbar.ts)
 - Vimma's keys for a permission prompt (`y`, `n`, `Tab`; toolbar shown or hidden) **must
   not** answer it before it has shown for `security.notification_enable_delay` with no key in
   between (any key restarts the wait), **never** from a text field (the page's, the chrome's,
@@ -155,7 +155,7 @@ text that pages, add-ons and bookmarks choose.
   the notice and `y` and `p` stay the page's: `Esc` there is taken from the page while the armed
   notice is open, as Firefox's own `Esc` is for its doorhangers, and OK only closes the notice.
   [`Esc closes a notice without an Esc of its own, once armed`](../../packages/vimma-core/test/prompt-keys.test.ts),
-  [`esc_closes_the_addon_installed_notice`](../../tests/browser/browser_vimma_toolbar.js)
+  [`esc_closes_the_addon_installed_notice`](../../tests/browser/browser_vimma_toolbar.ts)
   Firefox's passkey and security key (WebAuthn) prompts take the keys under the same rules, but
   their main button is Cancel: `n` presses the button `Esc` runs (Cancel, also in the notices
   whose `Esc` only hides them) and `y` the answer that goes ahead (the passkey, Continue or
@@ -163,17 +163,17 @@ text that pages, add-ons and bookmarks choose.
   and `n` are the list's, so neither answers from behind the highlighted row; the list's own keys
   (the arrow keys, `Enter`, `Esc` and Firefox's digit access keys for its rows) stay Firefox's.
   [`doorhangerButtons`](../../packages/vimma-core/test/prompt-keys.test.ts),
-  [`choosing_a_passkey_from_the_keyboard`](../../tests/browser/browser_vimma_webauthn_prompts.js),
-  [`the_passkey_notices_cancel_with_n`](../../tests/browser/browser_vimma_webauthn_prompts.js),
+  [`choosing_a_passkey_from_the_keyboard`](../../tests/browser/browser_vimma_webauthn_prompts.ts),
+  [`the_passkey_notices_cancel_with_n`](../../tests/browser/browser_vimma_webauthn_prompts.ts),
   [`doorhangerKey`](../../packages/vimma-core/test/prompt-keys.test.ts),
-  [`permission_prompts_answer_y_and_n`](../../tests/browser/browser_vimma_toolbar.js),
-  [`prompt_keys_arm_on_firefoxs_own_delay`](../../tests/browser/browser_vimma_toolbar.js),
-  [`prompt_keys_leave_live_grep_and_find_their_keys`](../../tests/browser/browser_vimma_toolbar.js),
+  [`permission_prompts_answer_y_and_n`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`prompt_keys_arm_on_firefoxs_own_delay`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`prompt_keys_leave_live_grep_and_find_their_keys`](../../tests/browser/browser_vimma_toolbar.ts),
   [`KEY_KEEPING_MODES`](../../packages/vimma-core/test/modes.test.ts),
-  [`prompt_keys_leave_hint_copy_and_element_mode_their_keys`](../../tests/browser/browser_vimma_toolbar.js),
-  [`the_addon_install_prompt_answers_y_and_n`](../../tests/browser/browser_vimma_toolbar.js),
-  [`the_addon_installed_notice_answers_p_and_y`](../../tests/browser/browser_vimma_toolbar.js),
-  [`the_prompts_own_fields_take_their_keys`](../../tests/browser/browser_vimma_password_prompt.js)
+  [`prompt_keys_leave_hint_copy_and_element_mode_their_keys`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`the_addon_install_prompt_answers_y_and_n`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`the_addon_installed_notice_answers_p_and_y`](../../tests/browser/browser_vimma_toolbar.ts),
+  [`the_prompts_own_fields_take_their_keys`](../../tests/browser/browser_vimma_password_prompt.ts)
 - Firefox's pop-up blocked bar takes the same keys (`y` allows the site, `n` blocks it, `Esc`
   closes the bar; docs/specs/popup-blocked.md) under the same rules. They count only from the
   later of the moment Vimma first sees the bar and the last key pressed in the window, plus
@@ -194,12 +194,12 @@ text that pages, add-ons and bookmarks choose.
   which keeps it for the private session only in a private window (PermissionManager forces
   `EXPIRE_SESSION` for private principals).
   [`popupBarKey`](../../packages/vimma-core/test/prompt-keys.test.ts),
-  [`y_answers_only_once_the_bar_is_armed_and_allows_the_site`](../../tests/browser/browser_vimma_popups.js),
-  [`n_blocks_the_site_and_esc_only_closes_the_bar`](../../tests/browser/browser_vimma_popups.js),
-  [`keys_typed_in_a_field_or_the_command_line_are_theirs`](../../tests/browser/browser_vimma_popups.js),
-  [`a_row_never_lands_on_a_site_the_page_navigated_to`](../../tests/browser/browser_vimma_popups.js),
-  [`a_locked_popup_pref_leaves_the_site_permission_alone`](../../tests/browser/browser_vimma_popups.js),
-  [`the_agent_workspace_refuses_and_grants_nothing`](../../tests/browser/browser_vimma_popups.js)
+  [`y_answers_only_once_the_bar_is_armed_and_allows_the_site`](../../tests/browser/browser_vimma_popups.ts),
+  [`n_blocks_the_site_and_esc_only_closes_the_bar`](../../tests/browser/browser_vimma_popups.ts),
+  [`keys_typed_in_a_field_or_the_command_line_are_theirs`](../../tests/browser/browser_vimma_popups.ts),
+  [`a_row_never_lands_on_a_site_the_page_navigated_to`](../../tests/browser/browser_vimma_popups.ts),
+  [`a_locked_popup_pref_leaves_the_site_permission_alone`](../../tests/browser/browser_vimma_popups.ts),
+  [`the_agent_workspace_refuses_and_grants_nothing`](../../tests/browser/browser_vimma_popups.ts)
 - Firefox's dialogs over a tab or the window (`commonDialog.xhtml`: leave page, a page's
   `alert`, `confirm` and `prompt`, a sign-in; docs/specs/firefox-dialogs.md) take `y` (the
   main button) and `n` (the button `Esc` runs) under the same wait: from the later of the
@@ -209,8 +209,8 @@ text that pages, add-ons and bookmarks choose.
   buttons, so a button Firefox keeps disabled stays so. A page can open a dialog under a typing
   hand; the wait is what keeps that typing from answering it.
   [`dialogKey`](../../packages/vimma-core/test/prompt-keys.test.ts),
-  [`leave_page_n_stays_y_leaves`](../../tests/browser/browser_vimma_dialog_keys.js),
-  [`prompt_field_types`](../../tests/browser/browser_vimma_dialog_keys.js)
+  [`leave_page_n_stays_y_leaves`](../../tests/browser/browser_vimma_dialog_keys.ts),
+  [`prompt_field_types`](../../tests/browser/browser_vimma_dialog_keys.ts)
 - The external protocol questions over a tab (`permissionDialog.xhtml`, "Allow this site to
   open the link with ...?", and `appChooser.xhtml`, the application list) take the same keys
   under the same wait: `y` opens another application, so a page that follows a link under a
@@ -222,8 +222,8 @@ text that pages, add-ons and bookmarks choose.
   `security.dialog_enable_delay` (`EnableDelayHelper`): it is swallowed, never queued, while the
   button is disabled. Only `SubDialog` frames (`.dialogFrame`) are taken. `n` (Cancel) opens nothing. A checkbox ("Always allow") is not a text
   field, so the keys answer from it, and the box's state is the user's, never changed by them.
-  [`protocol_permission_n_cancels_y_opens`](../../tests/browser/browser_vimma_dialog_keys.js),
-  [`protocol_app_chooser`](../../tests/browser/browser_vimma_dialog_keys.js)
+  [`protocol_permission_n_cancels_y_opens`](../../tests/browser/browser_vimma_dialog_keys.ts),
+  [`protocol_app_chooser`](../../tests/browser/browser_vimma_dialog_keys.ts)
 - The download question (`unknownContentType.xhtml`, a window of its own opened over the
   browser window) takes the same keys under the same wait, from the window's `load` and again
   each time it becomes the active window: `y`
@@ -231,7 +231,7 @@ text that pages, add-ons and bookmarks choose.
   the OK button Firefox keeps disabled (`EnableDelayHelper`), and `n` cancels the download.
   Only a window whose opener is the browser window and whose document is the download question
   is taken; its keys are read in that window, never from a page.
-  [`download_n_cancels_y_saves`](../../tests/browser/browser_vimma_dialog_keys.js)
+  [`download_n_cancels_y_saves`](../../tests/browser/browser_vimma_dialog_keys.ts)
 - Accepted, low: a page can time a reveal under the pointer (a permission request shows the
   prompt bar, a download the full toolbar); there is no hover reveal. See the spec's Security
   section.
@@ -262,10 +262,10 @@ text that pages, add-ons and bookmarks choose.
   flags, which puts Firefox's page in the parent, where it does not work and the web cannot
   reach it. Firefox keeps one privilegedabout process alive, so either needs that process to
   crash or the keep-alive pref set to 0.
-  [`typed_firefox_pages_open_the_start_page`](../../tests/browser/browser_vimma_firefox_surfaces_trim.js),
-  [`firefox_flags_stay_until_a_privilegedabout_process_ends`](../../tests/browser/browser_vimma_firefox_page_process.js),
-  [`firefox_flags_stay_while_its_page_is_on_its_way`](../../tests/browser/browser_vimma_firefox_page_process.js),
-  [`turning_the_start_page_on_keeps_firefox_new_tab_alive`](../../tests/browser/browser_vimma_firefox_page_process.js)
+  [`typed_firefox_pages_open_the_start_page`](../../tests/browser/browser_vimma_firefox_surfaces_trim.ts),
+  [`firefox_flags_stay_until_a_privilegedabout_process_ends`](../../tests/browser/browser_vimma_firefox_page_process.ts),
+  [`firefox_flags_stay_while_its_page_is_on_its_way`](../../tests/browser/browser_vimma_firefox_page_process.ts),
+  [`turning_the_start_page_on_keeps_firefox_new_tab_alive`](../../tests/browser/browser_vimma_firefox_page_process.ts)
 - C5. A press on the tab line ([tab-line-mouse](../specs/tab-line-mouse.md)) **must** act only
   while `[ui] tabline_mouse` is on, and only for a mouse event on the chrome element itself:
   its `mousedown` listener is added without `wantsUntrusted`, and no code of Vimma's dispatches
@@ -282,12 +282,12 @@ text that pages, add-ons and bookmarks choose.
   (a title sets its entry's width), so that press switches to a neighbour of the tab meant; the
   reader sees it become current before a second press closes it, and a closed tab reopens with
   `ctrl+shift+t`.
-  [`a_press_a_page_dispatches_changes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_second_press_on_another_tab_closes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_triple_press_closes_one_tab`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_fourth_press_waits_for_the_pointer_to_move`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`a_beforeunload_question_keeps_the_tab_when_refused`](../../tests/browser/browser_vimma_tabline_mouse.js),
-  [`off_by_default_a_press_does_nothing`](../../tests/browser/browser_vimma_tabline_mouse.js),
+  [`a_press_a_page_dispatches_changes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_second_press_on_another_tab_closes_nothing`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_triple_press_closes_one_tab`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_fourth_press_waits_for_the_pointer_to_move`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`a_beforeunload_question_keeps_the_tab_when_refused`](../../tests/browser/browser_vimma_tabline_mouse.ts),
+  [`off_by_default_a_press_does_nothing`](../../tests/browser/browser_vimma_tabline_mouse.ts),
   [`a second press on another tab does nothing`](../../packages/vimma-core/test/tabline.test.ts)
 - C6. The tutorial, `about:vimma-tutor` ([tutor](../specs/tutor.md), decisions 9, 17 and 18),
   is a privileged page that **only observes**. It is registered as about:vimma-whatsnew is, in

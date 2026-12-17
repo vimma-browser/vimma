@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_apis_propose.js: the description an agent proposes, served
+// Fixture for browser_vimma_agent_apis_propose.ts: the description an agent proposes, served
 // from an address without a query, since a proposal's spec may not have one (agent-apis
 // behaviours 4 and 22). Its one operation is file_vimma_agent_apis_service.sjs's listPets, on
 // that file's path under this folder, so the entry a proposal writes can be called. What it says

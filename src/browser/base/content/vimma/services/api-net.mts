@@ -14,7 +14,7 @@
 // triggering principal (nsHttpChannel::ProcessLNAActions). A request from chrome has the
 // address space `Local`, so it is never checked, and the system principal is allowed every
 // permission, so setting the request's address space to `Public` on a system-principal request
-// only delays it (browser_vimma_agent_apis_local.js shows both). The request is therefore made
+// only delays it (browser_vimma_agent_apis_local.ts shows both). The request is therefore made
 // with a principal of its own, `https://agent-api.vimma.invalid` in the request's container,
 // which holds a session-only deny for the loopback and local network permissions, and with the
 // address space `Public`: a loopback or private peer is refused by Firefox before a byte is

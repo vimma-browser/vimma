@@ -686,7 +686,7 @@ add_task(async function test_state_splits_with_lazy_tabs() {
 
 // docs/specs/m6a-updater.md, decision 41: `state.update` is the update check's outcome and how far
 // the offered build got, read live, and nothing of the check's diagnostics. Firefox's updater is
-// faked as in browser_vimma_update_verify.js: its real download would write into this build.
+// faked as in browser_vimma_update_verify.ts: its real download would write into this build.
 add_task(async function test_state_update() {
   const { VimmaUpdates } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",

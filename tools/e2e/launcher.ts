@@ -94,7 +94,7 @@ export const PROFILE_PREFS: ReadonlyArray<Pref> = Object.freeze([
   // already inside the profile; this keeps baselines stable if that ever changes).
   ["vimma.theme.source", "builtin"],
   // No first-run config.toml under the profile's HOME: its "created …" notice would sit in the
-  // first screenshots. browser_vimma_config_first_run.js covers the first run.
+  // first screenshots. browser_vimma_config_first_run.ts covers the first run.
   ["vimma.config.firstRunDone", true],
   // first run, default browser, welcome and what's-new pages
   ["browser.shell.checkDefaultBrowser", false],

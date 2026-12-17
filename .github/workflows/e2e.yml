@@ -3,7 +3,7 @@
 # front end; the compiled binaries are Mozilla's own build of that exact release (the revision
 # in engine/sourcestamp.txt), downloaded from Taskcluster by `mach build`. No self-hosted runner,
 # no secrets: safe for pull requests from forks once the repo is public (read-only token). So no
-# Google Safe Browsing key either: the build is keyless, as browser_vimma_safebrowsing.js checks
+# Google Safe Browsing key either: the build is keyless, as browser_vimma_safebrowsing.ts checks
 # (spec m0-safebrowsing-key). Never add SAFEBROWSING_API_KEY here.
 # Spec m0-e2e-harness: the e2e job of `suites` builds vimma-ctl and runs the e2e harness's own
 # tests (fake control server, real Xvfb) first, and the socket-driven scenarios on the artifact
@@ -579,7 +579,7 @@ jobs:
       # cores; the hosted runner is a virtual machine without them, where they starved, and the
       # tests that load and read hidden tabs timed out on every run (15 failures against 1 with
       # the pref off, docs/runbook/ci-macos-mochitests.md "macOS mochitests"). Agent commands raise their own tab
-      # (agent-commands.mts, raisePriority), which browser_vimma_mcp_agent.js checks either way.
+      # (agent-commands.mts, raisePriority), which browser_vimma_mcp_agent.ts checks either way.
       # --shard=N/3 runs this shard's files of tests/browser/ (tools/mochitest-shards.ts).
       # Issue #1570: each file's time limit is 68 s here, 1.5 times the harness's 45 s (and a file's
       # requestLongerTimeout scales it alike), because this shared runner's speed varies by up to

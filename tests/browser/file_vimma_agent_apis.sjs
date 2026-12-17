@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_apis.js: a cut-down OpenAPI description (three operations of
+// Fixture for browser_vimma_agent_apis.ts: a cut-down OpenAPI description (three operations of
 // Petstore) and the ways a server can misbehave. The query names the case: `ok` (with an ETag,
 // and 304 when asked with it), `redirect` (302 to another origin), `big` (a description larger
 // than the test's byte limit), `slow` (answers after 3 s), `yaml`, `swagger` (the same three

@@ -181,7 +181,7 @@ describe("expectSafeBrowsingKey", () => {
 });
 
 // docs/specs/private-swap.md: a test browser must never reach the developer's own Hyprland,
-// even with --headed; browser_vimma_private_swap.js brings its own fake.
+// even with --headed; browser_vimma_private_swap.ts brings its own fake.
 describe("childEnv", () => {
   it("drops HYPRLAND_INSTANCE_SIGNATURE and keeps the rest", () => {
     const env = childEnv(

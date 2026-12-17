@@ -165,7 +165,7 @@ npm test                 # Vitest: vimma-core and tools (fast, no browser)
 npm run typecheck        # tsc --checkJs: browser code, tools/, core tests, then the mochitests
 npm run lint             # eslint, prettier, wording, spec, architecture and changelog checks
 npm run mochitest -- tests/browser/                       # browser tests on your full build
-npm run mochitest -- tests/browser/browser_vimma_tabstrip.js
+npm run mochitest -- tests/browser/browser_vimma_tabstrip.ts
 npm run sites -- --offline --artifact                     # recorded pages, no network: the PR gate
 ```
 
@@ -190,9 +190,9 @@ another. It stops with the interpreters it found when none fits. Set `VIMMA_MACH
 interpreter's path to choose one yourself.
 
 The mochitests are moving to TypeScript ([ADR-029](docs/adr/029-mochitests-typescript-erased.md),
-#2443): `head.ts`, `head_vimma_control.ts` and the first tests are converted, and the rest follow
-in batches by area. `npm run mochitest` and `npm run import` run `tools/sync-tests.ts`, which
-erases each `tests/browser/<name>.ts` into a real `<name>.js` in
+#2443): every head file (`head.ts`, `head_vimma_*.ts`) and the first tests are converted, and the
+rest follow in batches by area. `npm run mochitest` and `npm run import` run `tools/sync-tests.ts`,
+which erases each `tests/browser/<name>.ts` into a real `<name>.js` in
 `engine/browser/base/zen-components/tests/browser/`, in place of Surfer's link. So `browser.toml`,
 `loadSubScript` URLs and support-file lists keep the `.js` names, and a failure reported at
 `browser_vimma_x.js:120` is line 120, same column, of `browser_vimma_x.ts`.
@@ -452,9 +452,10 @@ passes (`erasableSyntaxOnly`): annotations, `as`, `satisfies`, `type` aliases an
   `@param {T}` becomes its annotation, and a description stays in the comment
   (`@param pane  the hash`).
 - `node tools/mochitest-same-program.ts origin/main` proves it: each `.ts` file, with its types
-  erased, must parse to the program its `.js` was at that commit. Run the converted tests in a
-  lane as well and compare each file's pass count with `main`'s, because the check does not see
-  how a file is loaded.
+  erased, must parse to the program its `.js` was at that commit, and each cast must type the
+  expression it typed there: `/** @type {T} */ (a ?? b)` is `(a ?? b) as T`, because
+  `a ?? b as T` casts only `b`. Run the converted tests in a lane as well and compare each file's
+  pass count with `main`'s, because the check does not see how a file is loaded.
 - Take the converted files off the allowlist, run `npm run gen-mochitest-head` after converting a
   head file, and rewrite links to the files in `docs/security/` (`npm run security-links` fails
   on the old `.js` name).

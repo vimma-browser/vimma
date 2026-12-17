@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The update host for browser_vimma_update_check.js (docs/specs/m6a-updater.md): POST ?set
+// The update host for browser_vimma_update_check.ts (docs/specs/m6a-updater.md): POST ?set
 // stores the manifest to serve (an empty body answers 404); GET ?log returns every manifest
 // request so far (its query, its headers, whether it carried a Cookie header); GET ?reset clears
 // both. ?redirect=http|host answers 302 to http:// or another host; ?big a 1 MiB body with its
@@ -22,7 +22,7 @@ let held;
 
 /** @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
 function handleRequest(request, response) {
-  // Firefox's checker adds force=1 to a check started by hand (browser_vimma_update_verify.js).
+  // Firefox's checker adds force=1 to a check started by hand (browser_vimma_update_verify.ts).
   const query = request.queryString.replace(/&force=1$/, "");
   response.setHeader("Cache-Control", "no-cache", false);
   if (query === "set") {

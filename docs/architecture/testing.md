@@ -132,7 +132,7 @@ baseline".
 **What it proves.** The browser code in a real Firefox: key capture and dispatch, every runner,
 the actors in real pages, the UI, workspaces and panes over real tabs, the control socket and the
 agent gate, theme and config loading. The files are `tests/browser/browser_vimma_*.js` with their
-`file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.js`
+`file_vimma_*` fixtures, each listed in `tests/browser/browser.toml`. `browser_vimma_perf.ts`
 also checks key-to-paint times against budgets set from CI runs.
 
 **Where.** Three jobs of `e2e.yml` on hosted Linux runners, `mochitest (artifact build, Linux,
@@ -160,16 +160,16 @@ a page").
 that runs about 15 s on a quiet runner can pass that on a loaded machine, so heavy pages get
 files of their own: each `about:preferences` tab builds its pane on the parent's main thread,
 which takes seconds under load, so the Settings tests are in
-`browser_vimma_firefox_settings_trim.js` and `browser_vimma_firefox_settings_hidden.js`, and a
+`browser_vimma_firefox_settings_trim.ts` and `browser_vimma_firefox_settings_hidden.ts`, and a
 test opens each pane once (#992). `requestLongerTimeout(N)` is the last resort, with its reason
 in a comment; both files take `2` for their Settings tabs.
 
 **Hidden surfaces.** A test that Vimma hides one of Firefox's surfaces shows that Vimma's rule is
 what hides it: a bare `display: none` check passes whatever Vimma's rules say once Firefox hides
 the element itself (`hidden`, a group's `data-hidden-by-setting-group`, a pane not shown).
-`browser_vimma_firefox_settings_hidden.js` takes `firefox-pages.css` off the page, waits for
+`browser_vimma_firefox_settings_hidden.ts` takes `firefox-pages.css` off the page, waits for
 Firefox to show the surface, then asserts `display: none` with the sheet back (#997);
-`browser_vimma_settings_managed.js` checks only an element with nothing on it or above it that
+`browser_vimma_settings_managed.ts` checks only an element with nothing on it or above it that
 Firefox hides.
 
 **Type checking.** `npm run typecheck` checks the mochitests and their helpers too, without a
@@ -203,9 +203,9 @@ the tests read of it: `types/firefox-modules.d.ts` for a module the product impo
 gives `unknown`, as in the product's check, and `tools/test/vimma-modules.test.ts` fails on a
 literal one. A head file's own imports reach the tests through `head.d.ts`, whose generator
 emits a destructured `importESModule` as `any`; a head file that
-shares a Vimma module with its tests types it by name instead (`/** @type
-{VimmaModules["<url>"]["<export>"]} */ const X = ChromeUtils.importESModule("<url>").X;`, as
-`head_vimma_grep.js` does), and `head.d.ts` keeps that type. The declarations themselves are
+shares a Vimma module with its tests types it by name instead
+(`const X: VimmaModules["<url>"]["<export>"] = ChromeUtils.importESModule("<url>").X;`, as
+`head_vimma_grep.ts` does), and `head.d.ts` keeps that type. The declarations themselves are
 checked too:
 `tests/tsconfig.json` turns off the root's `skipLibCheck`, because an error in a
 `types/mochitest/*.d.ts` file (a wrong import path, a member read off a type that may be null) would
@@ -309,7 +309,7 @@ ARCHITECTURE.md.
   screenshots, in the smoke jobs of `macos.yml` and `release.yml`.
 - **Window managers and desktops.** The e2e browser runs on X11 under Xvfb at one size and one pixel
   ratio, so Wayland and HiDPI screens are not exercised there. Hyprland is a fake made of two Unix
-  sockets in `browser_vimma_private_swap.js`; the Omarchy hook script runs with fake `busctl`,
+  sockets in `browser_vimma_private_swap.ts`; the Omarchy hook script runs with fake `busctl`,
   `vimma-ctl` and `vimma` in `tools/omarchy/test/`.
 - **Real sites and real accounts.** Only the recorded pages gate; the live suite is a report,
   and no test logs in to a real account.

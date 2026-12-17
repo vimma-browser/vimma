@@ -850,7 +850,7 @@ export class WindowWorkspacesImpl {
    * This relies on that engine order (tabbox.js MozTabs `set selectedIndex`, then
    * `getRelatedElement` inserting the browser, then tabpanels' select event running
    * Tabbrowser's updateCurrentBrowser); after a Firefox bump that changes it,
-   * browser_vimma_split_unloaded_tab.js selecting_it_with_focus_nowhere_shows_its_split fails.
+   * browser_vimma_split_unloaded_tab.ts selecting_it_with_focus_nowhere_shows_its_split fails.
    */
   #midSelection() {
     const tab = this.#gBrowser?.selectedTab;

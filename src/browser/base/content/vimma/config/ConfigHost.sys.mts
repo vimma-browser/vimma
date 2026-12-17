@@ -1407,7 +1407,7 @@ ApiHost.connectFile({
 
 export const ConfigHost = {
   /**
-   * Test-only (browser_vimma_routes_file.js): run, with the file's path, while `:route add`
+   * Test-only (browser_vimma_routes_file.ts): run, with the file's path, while `:route add`
    * computes the new text, so that a test can change the file meanwhile; read only in
    * automation (`Cu.isInAutomation`).
    */

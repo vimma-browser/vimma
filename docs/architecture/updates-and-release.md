@@ -202,10 +202,10 @@ What happens to an offer depends on the install type (`installInfo`, core `insta
   the command that updates them (`updateSteps`).
 
 Tests: [updates.test.ts](../../packages/vimma-core/test/updates.test.ts),
-[browser_vimma_update_check.js](../../tests/browser/browser_vimma_update_check.js),
-[browser_vimma_update_verify.js](../../tests/browser/browser_vimma_update_verify.js),
-[browser_vimma_update_appimage.js](../../tests/browser/browser_vimma_update_appimage.js) and
-[browser_vimma_updater.js](../../tests/browser/browser_vimma_updater.js); rules UP1 to UP6, UP8 to
+[browser_vimma_update_check.ts](../../tests/browser/browser_vimma_update_check.ts),
+[browser_vimma_update_verify.ts](../../tests/browser/browser_vimma_update_verify.ts),
+[browser_vimma_update_appimage.ts](../../tests/browser/browser_vimma_update_appimage.ts) and
+[browser_vimma_updater.ts](../../tests/browser/browser_vimma_updater.ts); rules UP1 to UP6, UP8 to
 UP11 and UP13.
 
 ## The nightly channel

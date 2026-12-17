@@ -54,7 +54,7 @@ version. On stop the file goes before the socket (`stopServer`), so it never nam
 nothing behind it. Tests: `test_pref_starts_and_stops_the_server` in
 [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js),
 `test_agent_role_has_its_own_switch` in
-[browser_vimma_mcp_agent.js](../../tests/browser/browser_vimma_mcp_agent.js).
+[browser_vimma_mcp_agent.ts](../../tests/browser/browser_vimma_mcp_agent.ts).
 
 ## 1. The MCP client starts `vimma-ctl mcp`
 
@@ -118,7 +118,7 @@ Tests: `test_handshake` in [browser_vimma_control.js](../../tests/browser/browse
 `mcp_off_says_to_run_mcp_on_without_connecting` in
 [tests/mcp.rs](../../tools/vimma-ctl/tests/mcp.rs); `refuses_a_file_others_can_read` in
 `discovery.rs`; `test_agents_cannot_take_every_connection` in
-[browser_vimma_mcp_agent_grants.js](../../tests/browser/browser_vimma_mcp_agent_grants.js). The rules are S1 to
+[browser_vimma_mcp_agent_grants.ts](../../tests/browser/browser_vimma_mcp_agent_grants.ts). The rules are S1 to
 S14 in security.md §1.
 
 ## 4. The request reaches the agent commands
@@ -182,11 +182,11 @@ command as an `AgentError` with code `denied` and a reason (`user`, `timeout`, `
 [agent-gate.test.ts](../../packages/vimma-core/test/agent-gate.test.ts),
 [agent-checkpoint.test.ts](../../packages/vimma-core/test/agent-checkpoint.test.ts),
 `test_denials_timeouts_queue_and_mute` and `test_one_grant_covers_every_tool_of_its_connection` in
-[browser_vimma_mcp_agent_grants.js](../../tests/browser/browser_vimma_mcp_agent_grants.js),
+[browser_vimma_mcp_agent_grants.ts](../../tests/browser/browser_vimma_mcp_agent_grants.ts),
 `test_submit_asks_under_a_grant` in
-[browser_vimma_mcp_submit.js](../../tests/browser/browser_vimma_mcp_submit.js), and
+[browser_vimma_mcp_submit.ts](../../tests/browser/browser_vimma_mcp_submit.ts), and
 `test_a_allows_that_button_on_that_site` in
-[browser_vimma_mcp_checkpoint.js](../../tests/browser/browser_vimma_mcp_checkpoint.js).
+[browser_vimma_mcp_checkpoint.ts](../../tests/browser/browser_vimma_mcp_checkpoint.ts).
 
 ## 6. After the yes: the page
 
@@ -204,9 +204,9 @@ list's generation and id. Its `#agentActivate` answers `gone` for an element no 
 `changed` for one that no longer submits to the method and address the question named, and
 otherwise `ok`, then clicks with the element's own `click()`, never synthesised input, so the page
 gets no user activation (M26). Tests:
-[browser_vimma_mcp_activate.js](../../tests/browser/browser_vimma_mcp_activate.js),
+[browser_vimma_mcp_activate.ts](../../tests/browser/browser_vimma_mcp_activate.ts),
 `test_a_submit_sent_elsewhere_than_asked_is_stopped` in
-[browser_vimma_mcp_submit.js](../../tests/browser/browser_vimma_mcp_submit.js).
+[browser_vimma_mcp_submit.ts](../../tests/browser/browser_vimma_mcp_submit.ts).
 
 A read takes a different last step: `COMMANDS["agent-read"]` (`ctl/agent-page-commands.mts`) loads a
 lazy tab, reads the text through Firefox's own `PageExtractor` actor and the selection through
@@ -254,7 +254,7 @@ payment steps, `vimma_show` and the downloads that always ask still ask under it
 client cannot pass as a conversation: `mcpClientName` adds ` (mcp)` to any client name that
 starts with `built-in`, or as an agent CLI conversation's label does (`claude-code · …`)
 (M38). Test: `test_enter_grants_and_the_transcript_shows_each_step` in
-[browser_vimma_agent_chat.js](../../tests/browser/browser_vimma_agent_chat.js).
+[browser_vimma_agent_chat.ts](../../tests/browser/browser_vimma_agent_chat.ts).
 
 An agent CLI that the built-in agent runs ([builtin-agent-cli](../specs/builtin-agent-cli.md))
 comes back in through steps 1 to 3 with a one-time ticket instead of the token:

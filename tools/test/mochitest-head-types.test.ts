@@ -14,7 +14,23 @@ import { tempDir } from "./temp-dir.ts";
 describe("types/mochitest/head.d.ts (#959)", () => {
   it("covers every head file in tests/browser", () => {
     expect(headFiles()).toEqual(
-      expect.arrayContaining(["tests/browser/head.ts", "tests/browser/head_vimma_control.ts"]),
+      expect.arrayContaining([
+        "tests/browser/head.ts",
+        "tests/browser/head_vimma_agent_cli.ts",
+        "tests/browser/head_vimma_agent_model.ts",
+        "tests/browser/head_vimma_api_record.ts",
+        "tests/browser/head_vimma_api_record_probe.ts",
+        "tests/browser/head_vimma_apis.ts",
+        "tests/browser/head_vimma_aus.ts",
+        "tests/browser/head_vimma_control.ts",
+        "tests/browser/head_vimma_drop.ts",
+        "tests/browser/head_vimma_extension_frames.ts",
+        "tests/browser/head_vimma_extensions.ts",
+        "tests/browser/head_vimma_grep.ts",
+        "tests/browser/head_vimma_setup_chapters.ts",
+        "tests/browser/head_vimma_tutor.ts",
+        "tests/browser/head_vimma_workspace_desync.ts",
+      ]),
     );
     for (const f of headFiles()) expect(f).toMatch(/^tests\/browser\/head(_[a-z_]+)?\.[jt]s$/);
   });

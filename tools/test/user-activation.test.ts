@@ -8,7 +8,7 @@
 // calls that give activation are only in actors/user-gesture.mjs, the message that asks for it
 // is only in the parent and child actors, and the functions that send it are called only from
 // the host and its hint mode (host/hint-ops.mjs, which only the host imports), whose hint keys
-// are typed in chrome. browser_vimma_security_invariants.js checks the
+// are typed in chrome. browser_vimma_security_invariants.ts checks the
 // same chain inside those files.
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

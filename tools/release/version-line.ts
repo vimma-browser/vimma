@@ -4,7 +4,7 @@
  * what `vimma --version` prints (src/toolkit/xre/nsAppRunner-cpp.patch) and what the release
  * scripts compare it with. `<vimma>` is surfer.json brands.vimma.release.displayVersion,
  * `<firefox>` is version.version; the separator is U+00B7 MIDDLE DOT with a space on each side.
- * The string is written here and once in C++; browser_vimma_version_line.js (full build) holds
+ * The string is written here and once in C++; browser_vimma_version_line.ts (full build) holds
  * the two together.
  * Usage: node tools/release/version-line.ts   (prints the line for ./surfer.json)
  */

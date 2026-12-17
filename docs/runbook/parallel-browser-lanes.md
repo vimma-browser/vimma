@@ -22,7 +22,7 @@ npm run lane:teardown       # when done: removes this worktree's engine/
    files) and removes `mozconfig*`;
 3. runs this worktree's `npm run import` and `tools/artifact-build` into `engine/obj-artifact`;
 4. checks that no symlink leads into the source checkout and some lead into the lane, runs
-   `browser_vimma_branding.js`, and prints timings and disk (`btrfs filesystem du`).
+   `browser_vimma_branding.ts`, and prints timings and disk (`btrfs filesystem du`).
 
 Cost, measured 2026-10-09 (Firefox 157.0.1, 16 threads, Mozilla's artifacts already cached in
 `~/.mozbuild/package-frontend`; a cold cache downloads 163 MB once, shared by all lanes):

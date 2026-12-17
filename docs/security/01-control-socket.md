@@ -21,8 +21,8 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   take only a hello that names a live ticket, write no discovery file, and stop when the last
   ticket ends.
   [`test_pref_starts_and_stops_the_server`](../../tests/browser/browser_vimma_control.js),
-  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S2. It **must** listen on 127.0.0.1 only, never on another interface.
   [`test_pref_starts_and_stops_the_server`](../../tests/browser/browser_vimma_control.js)
 - S3. The token file **must** be mode 0600 from its first byte, and `vimma-ctl` **must** refuse
@@ -46,8 +46,8 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   connection at a time (M51).
   [`test_limits`](../../tests/browser/browser_vimma_control.js),
   [`test_vimma_ctl_end_to_end`](../../tests/browser/browser_vimma_control.js),
-  [`test_agents_cannot_take_every_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.js),
-  [`test_mcp_agents_cannot_keep_out_a_ticket`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_agents_cannot_take_every_connection`](../../tests/browser/browser_vimma_mcp_agent_grants.ts),
+  [`test_mcp_agents_cannot_keep_out_a_ticket`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S6. A token file left by a crash **must** be removed at start; a symlink or directory in its
   place is never followed. [`test_stale_discovery_file_removed_at_start`](../../tests/browser/browser_vimma_control.js)
 - S7. Only the commands of the connection's role **must** run (`full`: the four of protocol 1;
@@ -55,7 +55,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`test_handshake`](../../tests/browser/browser_vimma_control.js),
   [`protocol version 1 with the commands of ADR-007`](../../packages/vimma-core/test/control.test.ts),
   [`protocols 1 and 2, two roles, the agent commands apart from v1's`](../../packages/vimma-core/test/control-v2.test.ts),
-  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.js)
+  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.ts)
 - S8. `reload-theme` **never** takes an argument; it reads only the theme folder Vimma's own
   prefs name. [`test_reload_theme`](../../tests/browser/browser_vimma_control.js),
   [`takes no args`](../../packages/vimma-core/test/control.test.ts)
@@ -103,34 +103,34 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   page activity or split wrapper: in a window whose address bar has not been focused yet, the
   first `state` read starts listening to the bar's query controller, as that first focus would,
   so that `state.urlbar` can tell a query under way; reading starts no query and changes no text.
-  [`state_leaves_a_stale_resize_mode_as_it_found_it`](../../tests/browser/browser_vimma_control_state_read.js),
-  [`resize_mode_ends_when_the_last_pane_closes_or_the_split_hides`](../../tests/browser/browser_vimma_pane_swap_resize.js),
-  [`control_state_is_read_only`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`state_leaves_a_stale_resize_mode_as_it_found_it`](../../tests/browser/browser_vimma_control_state_read.ts),
+  [`resize_mode_ends_when_the_last_pane_closes_or_the_split_hides`](../../tests/browser/browser_vimma_pane_swap_resize.ts),
+  [`control_state_is_read_only`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`test_state_splits`](../../tests/browser/browser_vimma_control.js),
   [`test_state_update`](../../tests/browser/browser_vimma_control.js),
   [`controlUpdateState keeps only the fields the protocol names (m6a-updater 41)`](../../packages/vimma-core/test/control.test.ts),
-  [`the_private_workspace_keeps_two_splits_and_state_names_no_page`](../../tests/browser/browser_vimma_private_workspace.js),
-  [`control_state_never_inserts_a_lazy_tab`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`state_lists_asleep_true_for_a_sleeping_tab_and_does_not_load_it`](../../tests/browser/browser_vimma_control_state_read.js),
-  [`ctl_state_marks_temporary_tabs`](../../tests/browser/browser_vimma_temporary_containers.js),
-  [`vimma_ctl_state_withholds_private_urls_and_titles`](../../tests/browser/browser_vimma_private_workspace.js),
-  [`vimma_ctl_state_says_whether_a_private_tab_is_loading`](../../tests/browser/browser_vimma_private_workspace.js),
+  [`the_private_workspace_keeps_two_splits_and_state_names_no_page`](../../tests/browser/browser_vimma_private_workspace.ts),
+  [`control_state_never_inserts_a_lazy_tab`](../../tests/browser/browser_vimma_security_invariants.ts),
+  [`state_lists_asleep_true_for_a_sleeping_tab_and_does_not_load_it`](../../tests/browser/browser_vimma_control_state_read.ts),
+  [`ctl_state_marks_temporary_tabs`](../../tests/browser/browser_vimma_temporary_containers.ts),
+  [`vimma_ctl_state_withholds_private_urls_and_titles`](../../tests/browser/browser_vimma_private_workspace.ts),
+  [`vimma_ctl_state_says_whether_a_private_tab_is_loading`](../../tests/browser/browser_vimma_private_workspace.ts),
   [`notice, prompt, chat and agent, when present, are flags and counts only`](../../packages/vimma-core/test/control.test.ts),
-  [`test_state_reports_the_window_and_the_notice_as_drawn`](../../tests/browser/browser_vimma_agent_chat.js),
+  [`test_state_reports_the_window_and_the_notice_as_drawn`](../../tests/browser/browser_vimma_agent_chat.ts),
   [`test_state_names_each_top_level_field`](../../tests/browser/browser_vimma_control.js),
   [`agent.armed is a flag, and downloads a word from a closed list or null`](../../packages/vimma-core/test/control.test.ts),
-  [`test_state_reports_the_line_armed_as_drawn`](../../tests/browser/browser_vimma_mcp_prompt_guards.js),
-  [`test_state_reports_the_segment_as_drawn`](../../tests/browser/browser_vimma_downloads.js),
+  [`test_state_reports_the_line_armed_as_drawn`](../../tests/browser/browser_vimma_mcp_prompt_guards.ts),
+  [`test_state_reports_the_segment_as_drawn`](../../tests/browser/browser_vimma_downloads.ts),
   [`grep and urlbar are one flag each, or null`](../../packages/vimma-core/test/control.test.ts),
-  [`test_state_reports_live_grep_as_drawn`](../../tests/browser/browser_vimma_state_waits.js),
-  [`test_state_reports_the_suggestion_list_as_drawn`](../../tests/browser/browser_vimma_state_waits.js),
-  [`test_a_query_under_way_is_not_settled_even_heard_late`](../../tests/browser/browser_vimma_state_waits.js),
-  [`test_state_reports_a_grep_jump_until_it_has_drawn`](../../tests/browser/browser_vimma_state_waits.js),
+  [`test_state_reports_live_grep_as_drawn`](../../tests/browser/browser_vimma_state_waits.ts),
+  [`test_state_reports_the_suggestion_list_as_drawn`](../../tests/browser/browser_vimma_state_waits.ts),
+  [`test_a_query_under_way_is_not_settled_even_heard_late`](../../tests/browser/browser_vimma_state_waits.ts),
+  [`test_state_reports_a_grep_jump_until_it_has_drawn`](../../tests/browser/browser_vimma_state_waits.ts),
   [`pdf is one flag, or null`](../../packages/vimma-core/test/control.test.ts),
   [`pdfDrawn`](../../packages/vimma-core/test/pdf.test.ts),
-  [`test_state_reports_the_pdf_viewer_as_drawn`](../../tests/browser/browser_vimma_state_waits.js),
+  [`test_state_reports_the_pdf_viewer_as_drawn`](../../tests/browser/browser_vimma_state_waits.ts),
   [`setup is the screen drawn, as a fixed word, or null`](../../packages/vimma-core/test/control.test.ts),
-  [`test_state_reports_the_setup_screen`](../../tests/browser/browser_vimma_state_waits.js),
+  [`test_state_reports_the_setup_screen`](../../tests/browser/browser_vimma_state_waits.ts),
   [`tutor is the lessons done and the steps ticked, from closed lists, or null`](../../packages/vimma-core/test/control.test.ts),
   [`scrolling_to_the_bottom_and_back_ticks_lesson_one`](../../tests/browser/browser_vimma_tutor.ts)
 - S10. `open` **must** load only http, https, file and about URLs of at most 64 KiB, checked by
@@ -166,10 +166,10 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   switch off closes that role's connections. An agent connection **never** reaches `send-keys`,
   `state` or protocol 1's `open`. A ticket's connection is the agent role whatever the
   switches say, is not closed by a switch, and ends with its ticket (M51-M54).
-  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.js),
+  [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`test_each_role_runs_only_its_commands`](../../tests/browser/browser_vimma_mcp_agent.ts),
   [`says_the_control_socket_is_off_when_only_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
-  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.js)
+  [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts)
 - S13. While MCP is on, or while an agent CLI's one-time ticket is live (M51), a new `full`
   connection **must** get its welcome only after the user's `y` in the agent question line (no
   grant covers it, one waits at a time, three noes mute the question for a minute); a no, a
@@ -187,13 +187,13 @@ full control`; a client without one is "a client with no code"), so a racing cli
   `:control on <minutes>` **must** turn full control off when its time is up, also across a
   restart, and **must** fail closed: an end time that is not a time ahead within 1441 minutes
   turns it off.
-  [`test_full_control_asks_while_mcp_is_on`](../../tests/browser/browser_vimma_mcp_control.js),
-  [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.js),
+  [`test_full_control_asks_while_mcp_is_on`](../../tests/browser/browser_vimma_mcp_control.ts),
+  [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`prints_and_sends_a_code_while_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
   [`sends_a_code_and_waits_when_the_file_says_full_control_asks`](../../tools/vimma-ctl/tests/cli.rs),
   [`the_code_is_shown_only_after_its_auth_was_sent`](../../tools/vimma-ctl/src/client.rs),
   [`a time ahead, within 1440 minutes and a minute: control stays on until then`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`test_control_on_minutes_turns_itself_off`](../../tests/browser/browser_vimma_mcp_control.js),
+  [`test_control_on_minutes_turns_itself_off`](../../tests/browser/browser_vimma_mcp_control.ts),
   [`waits_for_the_users_answer_while_mcp_is_on`](../../tools/vimma-ctl/tests/cli.rs),
   [`reports_refused_full_control_with_exit_4`](../../tools/vimma-ctl/tests/cli.rs)
 - S14. Without `--profile` or `VIMMA_PROFILE`, `vimma-ctl` **must** read the discovery file only

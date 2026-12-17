@@ -1,4 +1,4 @@
-### Key-to-paint timings (`browser_vimma_perf.js`)
+### Key-to-paint timings (`browser_vimma_perf.ts`)
 
 The second performance budget, key-to-paint in the window, and the 200-tab risk in
 [roadmap.md](../roadmap.md), measured read-only in a mochitest (no paint timestamp on the control
@@ -8,7 +8,7 @@ result holds (**paint**).
 21 presses per case; each case logs one line:
 
 ```sh
-npm run mochitest -- --artifact tests/browser/browser_vimma_perf.js 2>&1 | grep VIMMA_PERF
+npm run mochitest -- --artifact tests/browser/browser_vimma_perf.ts 2>&1 | grep VIMMA_PERF
 ```
 
 | Case                | What                                                                     |

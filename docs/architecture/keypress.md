@@ -96,7 +96,7 @@ order, and returns when one does:
 
 Tests: `records_ctrl_b_in_about_preferences`, `records_ctrl_b_in_url_bar` and
 `records_an_unbound_key_in_content_and_page_still_receives_it` in
-[browser_vimma_key_capture.js](../../tests/browser/browser_vimma_key_capture.js), which read
+[browser_vimma_key_capture.ts](../../tests/browser/browser_vimma_key_capture.ts), which read
 `_lastChords`; [keys.test.ts](../../packages/vimma-core/test/keys.test.ts) for the notation.
 
 ## 2. The dispatcher answers
@@ -149,7 +149,7 @@ is kept only as `·`. Then it handles each kind:
   the next section. Otherwise the key is consumed and `_run` runs the action.
 
 Tests: `g_as_the_first_key_of_gg_is_consumed` and `j_and_k_scroll_and_the_page_sees_neither` in
-[browser_vimma_insert_scroll.js](../../tests/browser/browser_vimma_insert_scroll.js).
+[browser_vimma_insert_scroll.ts](../../tests/browser/browser_vimma_insert_scroll.ts).
 
 ## 4. Page-first keys
 
@@ -178,9 +178,9 @@ is pressed. With no list open the field keeps its key
 ([13-page-modes](../security/13-page-modes.md), K6). Tests:
 `ctrl_m_mutes_unless_the_page_takes_it`, `a_blocked_shortcuts_permission_makes_the_key_vimmas_first`
 and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
-[browser_vimma_browser_keys.js](../../tests/browser/browser_vimma_browser_keys.js);
+[browser_vimma_browser_keys.ts](../../tests/browser/browser_vimma_browser_keys.ts);
 `the_caret_stays_where_it_was_in_an_open_list` in
-[browser_vimma_page_suggestions.js](../../tests/browser/browser_vimma_page_suggestions.js);
+[browser_vimma_page_suggestions.ts](../../tests/browser/browser_vimma_page_suggestions.ts);
 [page-first.test.ts](../../packages/vimma-core/test/page-first.test.ts).
 
 ## 5. The runner
@@ -236,8 +236,8 @@ of every mode (the prefix layer, chords with ctrl, alt or meta, function keys) e
 chords `insert_editing` leaves to the field, and insert mode's own, such as Esc. Tests: the rules of
 security.md §13, among them `only_the_focused_frame_may_report` and
 `malformed_descriptors_are_dropped` in
-[browser_vimma_insert_scroll.js](../../tests/browser/browser_vimma_insert_scroll.js);
-[browser_vimma_insert_focus.js](../../tests/browser/browser_vimma_insert_focus.js);
+[browser_vimma_insert_scroll.ts](../../tests/browser/browser_vimma_insert_scroll.ts);
+[browser_vimma_insert_focus.ts](../../tests/browser/browser_vimma_insert_focus.ts);
 [editable.test.ts](../../packages/vimma-core/test/editable.test.ts).
 
 ## Other ways in
@@ -249,7 +249,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
   the line, or closes the line and calls `VimmaHost._runCommand`. That refuses an action core
   still lists as pending and calls the same `_run`. A `:` binding in the keymap takes the same
   path through `cmdline.run`. Tests:
-  [browser_vimma_cmdline.js](../../tests/browser/browser_vimma_cmdline.js),
+  [browser_vimma_cmdline.ts](../../tests/browser/browser_vimma_cmdline.ts),
   [cmdline.test.ts](../../packages/vimma-core/test/cmdline.test.ts).
 - **`vimma-ctl send-keys`.** The control socket's `send-keys` (`ctl/VimmaControl.sys.mts`, full
   role only) parses each chord with `parseKey` and presses it into the top window with
@@ -269,4 +269,4 @@ security.md §13, among them `only_the_focused_frame_may_report` and
 The time from key to action is gated twice: core's dispatch by the bench in `ci.yml` (under 50 µs a
 key, and no regression over 10 % against the baseline commit; docs/runbook/ci-bench-baseline.md,
 "Bench baseline"), and key-to-paint in a real window by
-[browser_vimma_perf.js](../../tests/browser/browser_vimma_perf.js). See [Testing](testing.md).
+[browser_vimma_perf.ts](../../tests/browser/browser_vimma_perf.ts). See [Testing](testing.md).

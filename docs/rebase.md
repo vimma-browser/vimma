@@ -292,7 +292,7 @@ failures. Tests marked `skip-if = ["artifact"]` (crash reporter, updater) run on
 Our patches change upstream behaviour (e.g. `tab-bar-visibility-mjs.patch`), and so do the
 prefs, so a green import alone is not enough: run the whole directory, not a subset.
 
-When a bump fails here, read `tests/browser/browser_vimma_firefox_coverage.js` first: it compares
+When a bump fails here, read `tests/browser/browser_vimma_firefox_coverage.ts` first: it compares
 Firefox's keysets, `ShortcutUtils` and the menu bar with `FIREFOX_SHORTCUTS` in
 `packages/vimma-core/src/keys/firefox-keys.ts`, and each failure names the row to add (with a fate)
 or drop. On a Mac it compares them with `FIREFOX_SHORTCUTS_MACOS`, the same rows with macOS's
@@ -336,7 +336,7 @@ tail -1 src/browser/config/vimma/version.txt          # → X.Y (Firefox)
 tail -1 src/browser/config/vimma/version_display.txt  # → 0.x.y (Vimma, unchanged)
 ```
 
-`browser_vimma_app_version.js` compares against `Services.appinfo.platformVersion`, so a bump
+`browser_vimma_app_version.ts` compares against `Services.appinfo.platformVersion`, so a bump
 needs no test edit. If it fails, the version files are stale (re-run the import), or Firefox's app
 and platform versions have diverged (never so far on release). **Stop and investigate**; do not
 edit the test.
@@ -414,7 +414,7 @@ malware and unwanted lists must arrive.
 
 ## 7. Split-view contract: the canary (M4)
 
-`tests/browser/browser_vimma_split_contract.js` (M4 sub-spec 1, ADR-013) pins the upstream
+`tests/browser/browser_vimma_split_contract.ts` (M4 sub-spec 1, ADR-013) pins the upstream
 split-view behaviour we rely on without a patch (spec m4-split-panes, Contract). It always uses
 wrappers of three and four tabs, never only two. It covers an L shape of three and a 2×2 grid of
 four placed at vimma-core's `layout()` rectangles, focus and the URL bar following the pane, the
@@ -422,8 +422,8 @@ find bar and notifications per pane, zoom, and `removeTab` on a member of a thre
 it first on both builds, before the rest of the suite:
 
 ```sh
-npm run mochitest -- tests/browser/browser_vimma_split_contract.js
-npm run mochitest -- --artifact tests/browser/browser_vimma_split_contract.js
+npm run mochitest -- tests/browser/browser_vimma_split_contract.ts
+npm run mochitest -- --artifact tests/browser/browser_vimma_split_contract.ts
 ```
 
 **Decide:** if it fails, Firefox changed its split view (renames, a two-tab limit, panel

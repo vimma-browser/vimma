@@ -118,27 +118,34 @@ declare function waitForNotice(want: string | RegExp, win?: BrowserWindow): Prom
  */
 declare function shownPromptText(win?: BrowserWindow): string;
 
-// tests/browser/head_vimma_agent_cli.js
+// tests/browser/head_vimma_agent_cli.ts
 
 /**
  * The programs the fake runs by name (python3 for its own `#!/usr/bin/env python3`, and sleep),
  * each a script in a folder of its own that runs the system's copy. A PATH of the fake's folder
  * and this one holds no agent CLI the machine has installed, where `/usr/bin` may hold claude or
- * codex. @param {string} dir  the fake's folder
+ * codex.
+ * @param dir  the fake's folder
  */
 declare function installTools(dir: string): Promise<string>;
 
-// tests/browser/head_vimma_agent_model.js
+// tests/browser/head_vimma_agent_model.ts
 
 declare const HttpServer: any;
+/**
+ * A message of a request to the model, in OpenAI's shape; an Anthropic request's `content` is a
+ * string or a list of blocks.
+ */
 type ModelMessage = {
   role: string;
   content?: unknown;
 };
+/** A request's JSON body: the model it asks for and the conversation so far. */
 type ModelRequestBody = {
   model?: string;
   messages: ModelMessage[];
 };
+/** A step of a script (see chatCompletions). */
 type ScriptStep = {
   call?: string;
   args?: Record<string, unknown>;
@@ -147,24 +154,8 @@ type ScriptStep = {
   hold?: boolean;
 };
 /**
- * A message of a request to the model, in OpenAI's shape; an Anthropic request's `content` is a
- * string or a list of blocks.
- * @typedef {{ role: string, content?: unknown }} ModelMessage
- */
-/**
- * A request's JSON body: the model it asks for and the conversation so far.
- * @typedef {{ model?: string, messages: ModelMessage[] }} ModelRequestBody
- */
-/**
- * A step of a script (see chatCompletions).
- * @typedef {{ call?: string, args?: Record<string, unknown>, say?: string, reply?: string,
- *   hold?: boolean }} ScriptStep
- */
-/**
  * What the scripted model was sent: path, the headers that matter, and the body (null for the
  * paths that only record that they were asked).
- * @type {{ path: string, cookie: string | null, authorization: string | null,
- *   body: ModelRequestBody | null, apiKey?: string | null }[]}
  */
 declare const requests: {
   path: string;
@@ -174,9 +165,7 @@ declare const requests: {
   apiKey?: string | null;
 }[];
 /** Replies held back until the test releases them, by the task text that asked. */
-/** @type {Map<string, () => void>} */
 declare const held: Map<string, () => void>;
-/** @type {nsIHttpServer} */
 declare const server: nsIHttpServer;
 /**
  * The scripted model. A task is `SCRIPT:` and a JSON list of steps: `{ call, args }` for a tool
@@ -187,25 +176,14 @@ declare const server: nsIHttpServer;
  * completions format, or in Anthropic's Messages format (`anthropic`), whose requests it reads
  * into the same shape first.
  */
-declare function chatCompletions(
-  /** @type {nsIHttpRequest} */ req: nsIHttpRequest,
-  /** @type {nsIHttpResponse} */ res: nsIHttpResponse,
-): void;
+declare function chatCompletions(req: nsIHttpRequest, res: nsIHttpResponse): void;
 /** Anthropic's Messages API, as the scripted model. */
-declare function anthropicMessages(
-  /** @type {nsIHttpRequest} */ req: nsIHttpRequest,
-  /** @type {nsIHttpResponse} */ res: nsIHttpResponse,
-): void;
+declare function anthropicMessages(req: nsIHttpRequest, res: nsIHttpResponse): void;
 /**
  * An Anthropic request's messages in OpenAI's shape: a tool result block becomes a `tool`
  * message with its text.
- * @param {ModelMessage[]} messages
- * @returns {ModelMessage[]}
  */
 declare const fromAnthropic: (messages: ModelMessage[]) => ModelMessage[];
-/**
- * @param {nsIHttpRequest} req @param {nsIHttpResponse} res @param {"openai" | "anthropic"} format
- */
 declare function scripted(
   req: nsIHttpRequest,
   res: nsIHttpResponse,
@@ -219,7 +197,6 @@ declare const PROVIDER: {
   model: string;
   vision: boolean;
 };
-/** @param {ScriptStep[]} steps */
 declare const script: (steps: ScriptStep[]) => string;
 declare const openStep: (url: string) => {
   call: string;
@@ -228,7 +205,7 @@ declare const openStep: (url: string) => {
   };
 };
 
-// tests/browser/head_vimma_api_record.js
+// tests/browser/head_vimma_api_record.ts
 
 declare const ShopRecorder: never;
 declare const ShopWorkspaces: never;
@@ -243,20 +220,7 @@ type ShopRecordedDescription =
   import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedDescription;
 type ShopRecordedOperation =
   import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedOperation;
-/**
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
- *   .SeenRecording} ShopSeenRecording
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
- *   .StopReason} ShopStopReason
- * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
- *   .RecordedDescription} ShopRecordedDescription
- * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
- *   .RecordedOperation} ShopRecordedOperation
- */
-/**
- * What the helpers leave behind until tidyShop: tabs, signed-in containers and seeded lists.
- * @type {{ tabs: Set<MozTabbrowserTab>, signedIn: Set<number>, seen: Set<string> }}
- */
+/** What the helpers leave behind until tidyShop: tabs, signed-in containers and seeded lists. */
 declare const shopLeftovers: {
   tabs: Set<MozTabbrowserTab>;
   signedIn: Set<number>;
@@ -278,19 +242,12 @@ declare const SHOP_HASHES: Readonly<{
   Category: "3eb93f200e563e5498b289535954cd97a1295da9439c2d8e8c0f5164efe5fd7d";
   SortList: "d73c404b1078b0ec288b60c0ccf751e5aaa62a6ecf26d44250285342207f5327";
 }>;
-/**
- * The shop's .sjs for one case, with `params` in its query.
- * @param {string} kind @param {Record<string, string>} [params]
- */
+/** The shop's .sjs for one case, with `params` in its query. */
 declare function shopUrl(kind: string, params?: Record<string, string>): string;
-/**
- * An address of the shop's API, `/api/...` or `/graphql`, on one of its hosts.
- * @param {string} path @param {string} [host]
- */
+/** An address of the shop's API, `/api/...` or `/graphql`, on one of its hosts. */
 declare function shopApi(path: string, host?: string): string;
 /**
  * Fetches a case of the .sjs from chrome, outside every container, so that no recording sees it.
- * @param {string} kind @param {Record<string, string>} [params]
  */
 declare function shopCase(kind: string, params?: Record<string, string>): Promise<any>;
 /**
@@ -301,78 +258,37 @@ declare function installShop(): Promise<void>;
 /**
  * The requests the shop's API received since installShop, oldest first: what came with each
  * (the session's user, the anti-forgery headers, Origin, Referer, Sec-Fetch-Site and the body).
- * @returns {Promise<ShopLogEntry[]>}
  */
 declare function shopLog(): Promise<ShopLogEntry[]>;
 type ShopLogEntry = {
-  /**
-   * the server's clock when the request came in
-   */
+  /** the server's clock when the request came in */
   at: number;
   method: string;
   host: string;
   path: string;
   query: string;
-  /**
-   * the session cookie's user, null without one
-   */
+  /** the session cookie's user, null without one */
   user: string | null;
-  /**
-   * the X-CSRF-Token header
-   */
+  /** the X-CSRF-Token header */
   csrf: string;
-  /**
-   * the X-Session-Token header
-   */
+  /** the X-Session-Token header */
   token: string;
   origin: string;
   referer: string;
-  /**
-   * Sec-Fetch-Site
-   */
+  /** Sec-Fetch-Site */
   fetchSite: string;
-  /**
-   * the If-None-Match header, which the browser's cache sends
-   */
+  /** the If-None-Match header, which the browser's cache sends */
   ifNoneMatch: string;
-  /**
-   * the Accept header
-   */
+  /** the Accept header */
   accept: string;
-  /**
-   * the X-Shop-Build header
-   */
+  /** the X-Shop-Build header */
   build: string;
   contentType: string;
-  /**
-   * the request body's text, cut at 2,000 characters
-   */
+  /** the request body's text, cut at 2,000 characters */
   body: string;
-  /**
-   * what the shop answered
-   */
+  /** what the shop answered */
   status: number;
 };
-/**
- * @typedef {object} ShopLogEntry
- * @property {number} at  the server's clock when the request came in
- * @property {string} method
- * @property {string} host
- * @property {string} path
- * @property {string} query
- * @property {string | null} user  the session cookie's user, null without one
- * @property {string} csrf  the X-CSRF-Token header
- * @property {string} token  the X-Session-Token header
- * @property {string} origin
- * @property {string} referer
- * @property {string} fetchSite  Sec-Fetch-Site
- * @property {string} ifNoneMatch  the If-None-Match header, which the browser's cache sends
- * @property {string} accept  the Accept header
- * @property {string} build  the X-Shop-Build header
- * @property {string} contentType
- * @property {string} body  the request body's text, cut at 2,000 characters
- * @property {number} status  what the shop answered
- */
 /**
  * Makes the shop's API answer as a changed site does (spec behaviour 29), from now on:
  * `status`: a JSON error with `code` (default 404) and, with `retry`, a Retry-After header;
@@ -382,8 +298,6 @@ type ShopLogEntry = {
  * proxy's error page; `pq`: an unknown persisted query for every hash sent without its document;
  * `off`: as recorded. `path` limits it to paths that start with it; `said` makes `status`'s reply
  * `{ "error": { "message": said } }`, or `{}` for "".
- * @param {"status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off"} mode
- * @param {{ code?: number, retry?: number, path?: string, said?: string }} [options]
  */
 declare function setShopDrift(
   mode: "status" | "field" | "fewer" | "html" | "html-error" | "pq" | "off",
@@ -402,38 +316,25 @@ declare function setShopDrift(
 /**
  * Holds the shop's replies to `path` from now on, as a slow server's: each request is logged as
  * it comes in, and its reply waits until holdShopReplies("") lets every held one go.
- * @param {string} path
  */
 declare function holdShopReplies(path: string): Promise<void>;
-/**
- * The agent workspace's container, which every test of this folder has.
- * @returns {number}
- */
+/** The agent workspace's container, which every test of this folder has. */
 declare function shopAgentContainer(): number;
 /**
  * The container of a workspace of the user's own, made for the test and deleted after it: a
  * second sign-in, as a conversation's own container is.
- * @param {string} name
- * @returns {number}
  */
 declare function shopOtherContainer(name: string): number;
-/**
- * Opens `url` in a background tab of the container `userContextId` and waits for its load.
- * @param {number} userContextId @param {string} url
- */
+/** Opens `url` in a background tab of the container `userContextId` and waits for its load. */
 declare function loadShopTab(userContextId: number, url: string): Promise<MozTabbrowserTab>;
-/** @param {number} userContextId */
 declare function signOutShop(userContextId: number): void;
-/**
- * The shop's session cookie in the container `userContextId`: its user, or null.
- * @param {number} userContextId
- */
+/** The shop's session cookie in the container `userContextId`: its user, or null. */
 declare function shopSessionCookie(userContextId: number): string | null;
 /**
  * Signs `user` in to the shop in the container `userContextId`, as a person does: the shop's
  * sign-in page sets its session cookie (HttpOnly) and its anti-forgery cookie for every host of
  * example.com. A document load, so that no recording observes it. Signed out by tidyShop.
- * @param {number} userContextId @param {string} user  letters, digits and `-`
+ * @param user  letters, digits and `-`
  */
 declare function signInShop(userContextId: number, user: string): Promise<void>;
 /**
@@ -441,7 +342,6 @@ declare function signInShop(userContextId: number, user: string): Promise<void>;
  * and waits until the agent workspace hides it behind the window's current workspace. `query`:
  * `api=<host>` sends the page's API calls to another host of the shop, `pay=1` shows its card
  * field from the start. tidyShop closes the tab.
- * @param {{ userContextId?: number, query?: string }} [options]
  */
 declare function openShop({
   userContextId,
@@ -453,8 +353,6 @@ declare function openShop({
 /**
  * Calls the shop page's function `name` in `tab` with `args`, as the page's own script would,
  * and returns what it received: the status and the reply's text.
- * @param {MozTabbrowserTab} tab @param {string} name @param {unknown[]} [args]
- * @returns {Promise<{ status: number, text: string, type: string }>}
  */
 declare function shopCall(
   tab: MozTabbrowserTab,
@@ -471,8 +369,6 @@ declare function shopCall(
  * that a test can look for it. `list` adds the shopping list's writes, which need no value the
  * site derives: `post-api-list-items`, `patch-api-list-items-p1` and the GraphQL mutation
  * `mutation-AddToList` (of unknown type, sent as its hash alone, with `unknown`).
- * @param {{ marker?: string, list?: boolean, unknown?: boolean }} [options]
- * @returns {ShopRecordedDescription}
  */
 declare function shopDescription({
   marker,
@@ -485,26 +381,24 @@ declare function shopDescription({
 }): ShopRecordedDescription;
 /**
  * The shopping list's writes of shopDescription's `list`, each made as its `rest` makes one.
- * @param {{ unknown: boolean }} options
- * @returns {ShopRecordedOperation[]}
  */
 declare function shopListOperations({ unknown }: { unknown: boolean }): ShopRecordedOperation[];
 /**
  * Seeds the seen list `name` into ApiRecorder (default: the shop's), as a stop of a recording
  * of the shop leaves it; tidyShop forgets it.
- * @param {string} [name] @param {ShopRecordedDescription} [description]
- * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   more: number }} [constants]  the values the recording kept; none by default
- * @param {{ stoppedAt?: number }} [options]  when it stopped; now by default
+ * @param constants  the values the recording kept; none by default
+ * @param options  when it stopped; now by default
  */
 declare function seedShopSeen(
   name?: string,
   description?: ShopRecordedDescription,
-  constants?: {
-    headers: [string, string][];
-    defaults: [string, string | number | boolean][];
-    more: number;
-  },
+  constants?:
+    | {
+        headers: [string, string][];
+        defaults: [string, string | number | boolean][];
+        more: number;
+      }
+    | undefined,
   options?: {
     stoppedAt?: number;
   },
@@ -515,52 +409,31 @@ declare function seedShopSeen(
  * recording observes every agent-workspace tab on the site (spec behaviour 7).
  */
 declare function tidyShop(): void;
-/**
- * `task` for add_task, with tidyShop after it however it ends; the task keeps its name.
- * @param {() => Promise<void>} task
- */
-declare function shopTask(task: () => Promise<void>): {
-  (): Promise<void>;
-  readonly name: string;
-};
+/** `task` for add_task, with tidyShop after it however it ends; the task keeps its name. */
+declare function shopTask(task: () => Promise<void>): () => Promise<void>;
 /**
  * Turns MCP on with a throwaway config.toml (`config`: more of it, such as
  * `[mcp]` caps), the question's arming delay off and the config poll held off, for `task`.
  * Afterwards a recording left running is stopped, every seen list is forgotten, and each window
  * shows the workspace it showed before.
  * `back` shows that workspace again, behind which openShop's agent tabs are hidden.
- * @param {string} config
- * @param {(paths: { dir: string, file: string, back: () => void }) => Promise<void>} task
  */
 declare function withShopRecording(
   config: string,
   task: (paths: { dir: string; file: string; back: () => void }) => Promise<void>,
 ): Promise<void>;
-/**
- * Shows `tab`'s workspace in its window with `tab` selected, as the user does to record it.
- * @param {MozTabbrowserTab} tab
- */
+/** Shows `tab`'s workspace in its window with `tab` selected, as the user does to record it. */
 declare function showShopTab(tab: MozTabbrowserTab): Promise<void>;
-/**
- * Shows `tab` and starts a recording `name` of its site, as the user's `y` does.
- * @param {MozTabbrowserTab} tab @param {string} [name]
- */
+/** Shows `tab` and starts a recording `name` of its site, as the user's `y` does. */
 declare function startShopRecording(tab: MozTabbrowserTab, name?: string): Promise<void>;
-/** The status bar's text in `win`. @param {Window} [win] */
+/** The status bar's text in `win`. */
 declare function shopStatusText(win?: Window): string;
-/**
- * Waits for the recording to stop, then returns its seen list.
- * @param {string} [name]
- * @returns {Promise<ShopSeenRecording>}
- */
+/** Waits for the recording to stop, then returns its seen list. */
 declare function untilShopStopped(name?: string): Promise<ShopSeenRecording>;
-/**
- * add_task(shopTask(task)), under a name docs/security/'s link check reads as a task's.
- * @param {() => Promise<void>} task
- */
+/** add_task(shopTask(task)), under a name docs/security/'s link check reads as a task's. */
 declare function addShopTask(task: () => Promise<void>): void;
 
-// tests/browser/head_vimma_api_record_probe.js
+// tests/browser/head_vimma_api_record_probe.ts
 
 declare const API_REQUEST_ORIGIN: never;
 declare const ProbeWorkspaces: never;
@@ -570,42 +443,26 @@ declare const PROBE_ORIGIN = "https://example.com";
 declare const PROBE_DIR: string;
 /** The fixture shop page, whose scripts call its JSON endpoints with fetch and XMLHttpRequest. */
 declare const PROBE_PAGE: string;
-/**
- * The fixture endpoint's address for one case, with `params` in its query.
- * @param {string} kind @param {Record<string, string>} [params]
- */
+/** The fixture endpoint's address for one case, with `params` in its query. */
 declare function probeUrl(kind: string, params?: Record<string, string>): string;
 /** The agent workspace's container, which every test of this folder has. */
 declare function agentContainer(): any;
-/**
- * The container of a workspace of the user's own, made for the test and deleted after it.
- * @param {string} name
- */
+/** The container of a workspace of the user's own, made for the test and deleted after it. */
 declare function otherContainer(name: string): any;
-/**
- * Opens `url` in a background tab of the container `userContextId` and waits for its load.
- * @param {number} userContextId @param {string} url
- */
+/** Opens `url` in a background tab of the container `userContextId` and waits for its load. */
 declare function loadInContainer(userContextId: number, url: string): Promise<MozTabbrowserTab>;
-/** @param {number} userContextId */
 declare function clearProbeCookies(userContextId: number): void;
-/**
- * The site's cookies in the container `userContextId`, by name and value.
- * @param {number} userContextId
- * @returns {Record<string, string>}
- */
+/** The site's cookies in the container `userContextId`, by name and value. */
 declare function probeCookies(userContextId: number): Record<string, string>;
 /**
  * Has the site set its `SameSite=Strict`, `Lax` and `None` cookies and its anti-forgery cookie
  * in the container, by loading its page there, as signing in does; each value is `tag`.
- * @param {number} userContextId @param {string} tag
  */
 declare function setProbeCookies(userContextId: number, tag: string): Promise<void>;
 /**
  * A principal by the name a probe gives it, in the container `userContextId`:
  * `system`; `api`, the agent APIs' own request principal (api-net.mts, REQUEST_ORIGIN);
  * `site`, the probed site's origin; `elsewhere`, another site's origin.
- * @param {"system" | "api" | "site" | "elsewhere"} kind @param {number} userContextId
  */
 declare function probePrincipal(
   kind: "system" | "api" | "site" | "elsewhere",
@@ -613,65 +470,34 @@ declare function probePrincipal(
 ): nsIPrincipal;
 type ParentRequest = {
   url: string;
-  /**
-   * the container whose origin attributes the channel gets
-   */
+  /** the container whose origin attributes the channel gets */
   userContextId: number;
   method?: string;
   body?: string | null;
   contentType?: string;
-  /**
-   * set with setRequestHeader
-   */
+  /** set with setRequestHeader */
   headers?: Record<string, string>;
-  /**
-   * the loading principal
-   */
+  /** the loading principal */
   loading?: "system" | "site";
-  /**
-   * the triggering principal
-   */
+  /** the triggering principal */
   triggering?: "system" | "api" | "site" | "elsewhere";
-  /**
-   * LOAD_ANONYMOUS, as the agent APIs send today
-   */
+  /** LOAD_ANONYMOUS, as the agent APIs send today */
   anonymous?: boolean;
-  /**
-   * a referrer set with referrerInfo
-   */
+  /** a referrer set with referrerInfo */
   referrer?: string | null;
   /**
-   * give the channel cookie jar settings made for the request's own
-   * site (nsICookieJarSettings.initWithURI), as Firefox's downloads do for a download an
-   * extension starts (DownloadCore.sys.mjs): a channel made without a document gets settings
-   * that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
+   * give the channel cookie jar settings made for the request's own site
+   * (nsICookieJarSettings.initWithURI), as Firefox's downloads do for a download an extension
+   * starts (DownloadCore.sys.mjs): a channel made without a document gets settings that block
+   * every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
    */
   jar?: boolean;
 };
-/**
- * @typedef {object} ParentRequest
- * @property {string} url
- * @property {number} userContextId  the container whose origin attributes the channel gets
- * @property {string} [method]
- * @property {string | null} [body]
- * @property {string} [contentType]
- * @property {Record<string, string>} [headers]  set with setRequestHeader
- * @property {"system" | "site"} [loading]  the loading principal
- * @property {"system" | "api" | "site" | "elsewhere"} [triggering]  the triggering principal
- * @property {boolean} [anonymous]  LOAD_ANONYMOUS, as the agent APIs send today
- * @property {string | null} [referrer]  a referrer set with referrerInfo
- * @property {boolean} [jar]  give the channel cookie jar settings made for the request's own
- *   site (nsICookieJarSettings.initWithURI), as Firefox's downloads do for a download an
- *   extension starts (DownloadCore.sys.mjs): a channel made without a document gets settings
- *   that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
- */
 /**
  * Sends one request from the parent on a channel made as api-net.mts's `send` makes its own
  * (TYPE_OTHER, no caching, no service worker, no redirect, `Connection: close`, the address
  * space `Public`), with the principals, LOAD_ANONYMOUS, the referrer and the cookie jar
  * settings as given.
- * @param {ParentRequest} request
- * @returns {Promise<{ status: number, text: string }>}
  */
 declare function parentRequest({
   url,
@@ -689,56 +515,31 @@ declare function parentRequest({
   status: number;
   text: string;
 }>;
+/** One request a NetworkObserver reported. */
 type ProbeRecord = {
   url: string;
-  /**
-   * addRequestPostData's text
-   */
+  /** addRequestPostData's text */
   requestBody: string | null;
-  /**
-   * addResponseContent's response (its `text`
-   * is the decoded body)
-   */
+  /** addResponseContent's response (its `text` is the decoded body) */
   response: {
     text?: string;
   } | null;
-  /**
-   * addResponseContentComplete's details
-   */
+  /** addResponseContentComplete's details */
   complete: {
     truncated: boolean;
   } | null;
-  /**
-   * addCacheDetails said the reply came from the HTTP cache
-   */
+  /** addCacheDetails said the reply came from the HTTP cache */
   fromCache: boolean;
-  /**
-   * addCacheDetails said a service worker made the reply
-   */
+  /** addCacheDetails said a service worker made the reply */
   fromServiceWorker: boolean;
 };
-/**
- * @typedef {object} ProbeRecord  one request a NetworkObserver reported
- * @property {string} url
- * @property {string | null} requestBody  addRequestPostData's text
- * @property {{ text?: string } | null} response  addResponseContent's response (its `text`
- *   is the decoded body)
- * @property {{ truncated: boolean } | null} complete  addResponseContentComplete's details
- * @property {boolean} fromCache  addCacheDetails said the reply came from the HTTP cache
- * @property {boolean} fromServiceWorker  addCacheDetails said a service worker made the reply
- */
 /** The owner a NetworkObserver hands each request's details to, kept in a ProbeRecord. */
 declare class ProbeOwner {
   record: ProbeRecord;
-  /** @param {ProbeRecord} record */
   constructor(record: ProbeRecord);
-  /** @param {{ text: string }} data */
   addRequestPostData(data: { text: string }): void;
-  /** @param {{ text?: string }} response */
   addResponseContent(response: { text?: string }): void;
-  /** @param {{ truncated: boolean }} details */
   addResponseContentComplete(details: { truncated: boolean }): void;
-  /** @param {{ fromCache: boolean, fromServiceWorker: boolean }} details */
   addCacheDetails({
     fromCache,
     fromServiceWorker,
@@ -759,7 +560,6 @@ declare class ProbeOwner {
  * private browsing, as the recorder's filter would (docs/specs/recorded-apis.md, Research):
  * `records` gets each kept request with its bodies, and `ignored` the address of each request
  * the filter turned away. The observer is destroyed when the test ends.
- * @param {number} userContextId
  */
 declare function recordContainer(userContextId: number): {
   observer: any;
@@ -769,8 +569,6 @@ declare function recordContainer(userContextId: number): {
 /**
  * Calls the fixture page's function `name` in `tab` with `args` and returns what the page's
  * script received: its status and its text.
- * @param {MozTabbrowserTab} tab @param {string} name @param {unknown[]} args
- * @returns {Promise<{ status: number, text: string }>}
  */
 declare function callPage(
   tab: MozTabbrowserTab,
@@ -781,26 +579,19 @@ declare function callPage(
   text: string;
 }>;
 
-// tests/browser/head_vimma_apis.js
+// tests/browser/head_vimma_apis.ts
 
-/**
- * The folder of service files beside config.toml in `dir`.
- * @param {string} dir
- */
+/** The folder of service files beside config.toml in `dir`. */
 declare function apisFolder(dir: string): string;
 /**
  * `toml`'s `[api.<name>]` tables as the texts of their files, by file name: each table's lines,
  * up to the next table, without its header.
- * @param {string} toml
- * @returns {Record<string, string>}
  */
 declare function apiFileTexts(toml: string): Record<string, string>;
 /**
  * Writes `toml`'s tables as the service files of `dir`'s folder apis/, in place of the `.toml`
- * files there; returns the folder's path.
- * @param {string} dir  the folder that holds config.toml
- * @param {string} toml
- * @param {{ mode?: number }} [options]  each file's permissions
+ * files there; returns the folder's path. `mode`, when given, is each file's permissions.
+ * @param dir  the folder that holds config.toml
  */
 declare function writeApis(
   dir: string,
@@ -814,9 +605,6 @@ declare function writeApis(
 /**
  * The folder apis/ in `folder` as a poll of ConfigHost reads it now, to hand to
  * ApiHost.folderRead later: a poll whose read lands in the middle of one of Vimma's writes.
- * @param {string} folder
- * @returns {Promise<{ dir: string, names: string[], over: string[],
- *   files: { fileName: string, path: string, text: string }[] }>}
  */
 declare function readApisFolder(folder: string): Promise<{
   dir: string;
@@ -833,10 +621,8 @@ declare function readApisFolder(folder: string): Promise<{
  * answered without one (docs/specs/agent-apis.md decision 31). Vimma reads the description before
  * a proposal's own question, and an agent without a grant is first asked as for any command; that
  * question is answered yes here.
- * @param {{ messages: { type?: unknown, id?: unknown }[] }} client  a head_vimma_control.js Client
- * @param {number} id
- * @param {readonly number[]} [besides]  the ids of other connections' questions that wait
- * @returns {Promise<AskedQuestion | null>}
+ * @param client  a head_vimma_control.ts Client
+ * @param besides  the ids of other connections' questions that wait
  */
 declare function proposalQuestion(
   client: {
@@ -849,7 +635,7 @@ declare function proposalQuestion(
   besides?: readonly number[],
 ): Promise<AskedQuestion | null>;
 
-// tests/browser/head_vimma_aus.js
+// tests/browser/head_vimma_aus.ts
 
 declare const AUS_HOST = "aus5.mozilla.org";
 /**
@@ -860,8 +646,7 @@ declare function watchUpdateServer(): {
   seen: string[];
   stop: () => void;
 };
-/** @param {number} ms */
-declare const settle: (ms: number) => Promise<any>;
+declare const settle: (ms: number) => Promise<unknown>;
 
 // tests/browser/head_vimma_control.ts
 
@@ -926,7 +711,7 @@ declare class Client {
   close(): void;
 }
 
-// tests/browser/head_vimma_drop.js
+// tests/browser/head_vimma_drop.ts
 
 declare const DropTest: {
   WorkspaceStore: any;
@@ -955,22 +740,20 @@ declare const DropTest: {
   loadedUrl: (tab: MozTabbrowserTab) => Promise<string>;
 };
 
-// tests/browser/head_vimma_extension_frames.js
+// tests/browser/head_vimma_extension_frames.ts
 
 declare const FRAME_ADDON_ID = "frames@vimma.test";
 declare const FRAME_PAGE: string;
 /**
  * Installs and starts the fixture add-on; the caller unloads it. By default it draws its menu at
  * once, in the fixture page's top document; the options draw it elsewhere or otherwise.
- * @param {{ matches?: string, allFrames?: boolean, style?: string, sandbox?: boolean,
- *   when?: string }} [o]
- *   matches: the pages it draws in, as a content script's match pattern;
- *   allFrames: in frames of other sites too, not only in top documents;
- *   style: the frame's own style (hidden, for example);
- *   sandbox: a sandboxed frame, whose document's principal is a null principal and so carries
+ *
+ * - matches: the pages it draws in, as a content script's match pattern;
+ * - allFrames: in frames of other sites too, not only in top documents;
+ * - style: the frame's own style (hidden, for example);
+ * - sandbox: a sandboxed frame, whose document's principal is a null principal and so carries
  *   no add-on policy;
- *   when: the name of an event on the page's document that draws it, instead of at once.
- * @returns {Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>}
+ * - when: the name of an event on the page's document that draws it, instead of at once.
  */
 declare function installFrameAddon({
   matches,
@@ -985,35 +768,31 @@ declare function installFrameAddon({
   sandbox?: boolean;
   when?: string;
 }): Promise<ReturnType<typeof ExtensionTestUtils.loadExtension>>;
-/**
- * The add-on's frame in `browser`'s fixture page, once its document is in and laid out.
- * @param {XULBrowserElement} browser
- * @returns {Promise<BrowsingContext>}
- */
+/** The add-on's frame in `browser`'s fixture page, once its document is in and laid out. */
 declare function frameAddonFrame(browser: XULBrowserElement): Promise<BrowsingContext>;
+/** A window's place on the screen. */
 type ScreenPlace = {
   mozInnerScreenX: number;
   mozInnerScreenY: number;
 };
-/** @typedef {{ mozInnerScreenX: number, mozInnerScreenY: number }} ScreenPlace  a window's */
 /**
  * Clicks `selector` in `frame` as the user's mouse does, through the parent: the press reaches
  * the chrome window before the page, as a real one does (a click sent in the content process
  * never does). Waits until focus is in that frame.
- * @param {string} selector
- * @param {BrowsingContext} frame
  */
 declare function clickInFrame(selector: string, frame: BrowsingContext): Promise<void>;
 /**
  * Focuses `selector` in `frame` from the frame's own script, with no input of the user's, and
  * waits until focus is in that frame.
- * @param {string} selector
- * @param {BrowsingContext} frame
  */
 declare function focusInFrame(selector: string, frame: BrowsingContext): Promise<void>;
 
-// tests/browser/head_vimma_extensions.js
+// tests/browser/head_vimma_extensions.ts
 
+/**
+ * One command of a fixture add-on: its name alone, or with the description and the shortcut its
+ * manifest declares (`suggested_key.default`).
+ */
 type FixtureCommand =
   | string
   | {
@@ -1021,6 +800,12 @@ type FixtureCommand =
       description?: string;
       shortcut?: string;
     };
+/**
+ * What a command sent: `n` counts the commands the add-on has run since it started, so a run that
+ * should not have happened shows as a count one too high; `tabUrl` is the tab the event named
+ * (null without `activeTab` on it); `page` is the selected tab's address as a script the add-on
+ * ran there read it, or `refused: <why>` when Firefox would not let it.
+ */
 type FixtureCommandRun = {
   n: number;
   tabUrl: string | null;
@@ -1029,64 +814,38 @@ type FixtureCommandRun = {
 type FixtureAddon = {
   id: string;
   ext: ExtensionWrapper;
-  /**
-   * the next run of `name`
-   */
+  /** the next run of `name` */
   command: (name: string) => Promise<FixtureCommandRun>;
   /**
-   * the selected tab's address as the add-on's own script
-   * reads it now, outside a command, or `refused: <why>`
+   * the selected tab's address as the add-on's own script reads it now, outside a command, or
+   * `refused: <why>`
    */
   probe: () => Promise<string>;
 };
-/**
- * One command of a fixture add-on: its name alone, or with the description and the shortcut its
- * manifest declares (`suggested_key.default`).
- * @typedef {string | { name: string, description?: string, shortcut?: string }} FixtureCommand
- */
-/**
- * What a command sent: `n` counts the commands the add-on has run since it started, so a run that
- * should not have happened shows as a count one too high; `tabUrl` is the tab the event named
- * (null without `activeTab` on it); `page` is the selected tab's address as a script the add-on
- * ran there read it, or `refused: <why>` when Firefox would not let it.
- * @typedef {{ n: number, tabUrl: string | null, page: string }} FixtureCommandRun
- */
-/**
- * @typedef {object} FixtureAddon
- * @property {string} id
- * @property {ExtensionWrapper} ext
- * @property {(name: string) => Promise<FixtureCommandRun>} command  the next run of `name`
- * @property {() => Promise<string>} probe  the selected tab's address as the add-on's own script
- *   reads it now, outside a command, or `refused: <why>`
- */
-/** @type {{ id: string, ext: ExtensionWrapper }[]} */
 declare const fixtureExtensions: {
   id: string;
   ext: ExtensionWrapper;
 }[];
 /**
  * The background script: every argument is JSON, so nothing a test writes runs as code.
- * @param {boolean} click  the button has no popup and reports its click
- * @param {string | null} fieldCommand  the command that adds a field to the selected tab's page
- *   and focuses it, as a password manager's fill does
+ * @param click  the button has no popup and reports its click
+ * @param fieldCommand  the command that adds a field to the selected tab's page and focuses it,
+ *   as a password manager's fill does
  */
 declare function fixtureBackground(click: boolean, fieldCommand: string | null): string;
 /**
- * Installs a fixture add-on and waits for its background script.
- * @param {object} options
- * @param {string} options.id
- * @param {string} [options.name]  the add-on's name; its id when left out
- * @param {FixtureCommand[]} [options.commands]
- * @param {boolean} [options.popup]  the button opens a popup (`popup.html`, which has a field and
- *   sends `popup-ready`); false: the button's click sends `clicked`
- * @param {boolean} [options.button]  false: no toolbar button at all
- * @param {string} [options.fieldCommand]  one of `commands` that, run, adds a field to the
- *   selected tab's page and focuses it before it reports its run
- * @param {boolean} [options.privateAllowed]  allowed in private windows
- * @param {Record<string, unknown>} [options.manifest]  more manifest keys (a `page_action`)
- * @param {Record<string, string>} [options.files]  more files (a content script), or one that
- *   replaces the fixture's own; a background script of its own sends `background-ready` too
- * @returns {Promise<FixtureAddon>}
+ * Installs a fixture add-on and waits for its background script. Its options:
+ *
+ * - `name`: the add-on's name; its id when left out
+ * - `popup`: the button opens a popup (`popup.html`, which has a field and sends `popup-ready`);
+ *   false: the button's click sends `clicked`
+ * - `button`: false: no toolbar button at all
+ * - `fieldCommand`: one of `commands` that, run, adds a field to the selected tab's page and
+ *   focuses it before it reports its run
+ * - `privateAllowed`: allowed in private windows
+ * - `manifest`: more manifest keys (a `page_action`)
+ * - `files`: more files (a content script), or one that replaces the fixture's own; a background
+ *   script of its own sends `background-ready` too
  */
 declare function installFixtureAddon({
   id,
@@ -1109,33 +868,23 @@ declare function installFixtureAddon({
   manifest?: Record<string, unknown>;
   files?: Record<string, string>;
 }): Promise<FixtureAddon>;
-/**
- * Whether focus is inside an add-on's popup in `win`.
- * @param {Window} [win]
- */
+/** Whether focus is inside an add-on's popup in `win`. */
 declare function fixturePopupFocused(win?: Window): boolean;
 /**
  * head.js's focusContent for a browser of any window (a private one): focuses it and resolves
  * once its page has focus.
- * @param {XULBrowserElement} browser
  */
 declare function focusWindowContent(browser: XULBrowserElement): Promise<void>;
 
-// tests/browser/head_vimma_grep.js
+// tests/browser/head_vimma_grep.ts
 
-/** @type {VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"]} */
 declare const VimmaHost: VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"];
-/** @type {VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"]} */
 declare const WorkspaceStore: VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"];
-/** @type {VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"]} */
 declare const WindowWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"];
-/** @type {VimmaModules["chrome://browser/content/vimma/split/PaneView.mjs"]["PaneViews"]} */
 declare const PaneViews: VimmaModules["chrome://browser/content/vimma/split/PaneView.mjs"]["PaneViews"];
-/** @type {VimmaModules["chrome://browser/content/vimma/core/panes.mjs"]["leaves"]} */
 declare const leaves: VimmaModules["chrome://browser/content/vimma/core/panes.mjs"]["leaves"];
 declare const SessionStore: any;
 declare const TabStateFlusher: any;
-/** @type {VimmaModules["chrome://browser/content/vimma/actors/grep-matcher.mjs"]["GrepMatcher"]} */
 declare const GrepMatcher: VimmaModules["chrome://browser/content/vimma/actors/grep-matcher.mjs"]["GrepMatcher"];
 declare const DIR: string;
 declare const PAGE: string;
@@ -1144,96 +893,61 @@ declare const OTHER_SITE: string;
 declare const FRAME_URL: string;
 declare const GREP_ID = "vimma-grep";
 declare const OTHER_WS = "grepother";
-/** @returns {WorkspaceDefinition | undefined} */
-declare const def: (/** @type {string} */ name: string) => WorkspaceDefinition | undefined;
+declare const def: (name: string) => WorkspaceDefinition | undefined;
 declare const ww: () => LiveWorkspaces;
-/** @param {Window} [win] */
 declare const dialog: (win?: Window) => HTMLDialogElement | null;
 /**
  * The dialog, which a test reads once openGrep has opened it (were it missing, the read would
  * throw and fail the test).
- * @param {Window} [win]
  */
 declare const shownDialog: (win?: Window) => HTMLDialogElement;
-/** @param {Window} [win] */
 declare const isOpen: (win?: Window) => boolean;
 /** The result rows, best first (the DOM lists them best first; CSS shows them bottom up). */
-/** @param {Window} [win] */
 declare const rows: (win?: Window) => HTMLElement[];
-declare const textOf: (/** @type {Element} */ row: Element) => string;
-/** @param {Window} [win] */
+declare const textOf: (row: Element) => string;
 declare const texts: (win?: Window) => string[];
 declare const selectedRow: () => Element | null | undefined;
 declare const countText: () => string;
 declare const flagsText: () => string;
 /** The scope box: its title (on its border) and its lines, one per window. */
-/** @param {Window} [win] */
 declare const scopeTitle: (win?: Window) => string;
-/** @param {Window} [win] */
 declare const scopeLines: (win?: Window) => string[];
 /** A closed row's title: its text before the URL. */
-declare const closedTitle: (/** @type {Element} */ row: Element) => string;
-/**
- * Closes a fixture tab of this window with that title, kept by SessionStore.
- * @param {string} title
- */
+declare const closedTitle: (row: Element) => string;
+/** Closes a fixture tab of this window with that title, kept by SessionStore. */
 declare function closeTitled(title: string): Promise<void>;
-/**
- * Opens a normal window on a fixture with that title and closes it, kept by SessionStore.
- * @param {string} title
- */
+/** Opens a normal window on a fixture with that title and closes it, kept by SessionStore. */
 declare function closeWindowTitled(title: string): Promise<void>;
-/** @param {Window} win @param {number} n */
 declare function ctrlS(win?: Window, n?: number): void;
-/**
- * A fixture tab in the current workspace, loaded, with its frames.
- * @param {Record<string, string | number>} params
- * @param {string} [base]
- */
+/** A fixture tab in the current workspace, loaded, with its frames. */
 declare function openFixture(
   params: Record<string, string | number>,
   base?: string,
 ): Promise<MozTabbrowserTab>;
 /** Back to one tab in `main`, the picker closed. */
 declare function reset(): Promise<void>;
-/** ctrl+b f g from the selected page; waits for the dialog. @param {BrowserWindow} [win] */
+/** ctrl+b f g from the selected page; waits for the dialog. */
 declare function openGrep(win?: BrowserWindow): Promise<void>;
-/** @param {string} text @param {Window} [win] */
 declare function type(text: string, win?: Window): void;
 /** Clears the query word by word (ctrl+u scrolls the preview while it is shown). */
 declare function clearQuery(): void;
-/**
- * Waits until the list shows `n` rows and the search has settled.
- * @param {number} n
- * @param {BrowserWindow} [win]
- */
+/** Waits until the list shows `n` rows and the search has settled. */
 declare function resultsSettle(n: number, win?: BrowserWindow): Promise<void>;
 /** A second workspace, for the scopes past `workspace`; the cleanup deletes it. */
 declare function setupSecondWorkspace(): Promise<void>;
 
-// tests/browser/head_vimma_setup_chapters.js
+// tests/browser/head_vimma_setup_chapters.ts
 
-/** @type {VimmaModules["chrome://browser/content/vimma/setup/SetupHost.sys.mjs"]["SetupHost"]} */
 declare const SetupHost: VimmaModules["chrome://browser/content/vimma/setup/SetupHost.sys.mjs"]["SetupHost"];
-/** @type {VimmaModules["chrome://browser/content/vimma/config/ConfigHost.sys.mjs"]["ConfigHost"]} */
 declare const ConfigHost: VimmaModules["chrome://browser/content/vimma/config/ConfigHost.sys.mjs"]["ConfigHost"];
-/** @type {VimmaModules["moz-src:///toolkit/components/search/SearchService.sys.mjs"]["SearchService"]} */
 declare const SearchService: VimmaModules["moz-src:///toolkit/components/search/SearchService.sys.mjs"]["SearchService"];
-/** @type {VimmaModules["resource://gre/modules/AppConstants.sys.mjs"]["AppConstants"]} */
 declare const AppConstants: VimmaModules["resource://gre/modules/AppConstants.sys.mjs"]["AppConstants"];
-/** @type {VimmaModules["chrome://browser/content/vimma/core/setup.mjs"]["BUILT_STEPS"]} */
 declare const BUILT_STEPS: VimmaModules["chrome://browser/content/vimma/core/setup.mjs"]["BUILT_STEPS"];
-/** @type {VimmaModules["chrome://browser/content/vimma/host/mcp-ops.mjs"]["McpHost"]} */
 declare const McpHost: VimmaModules["chrome://browser/content/vimma/host/mcp-ops.mjs"]["McpHost"];
-/** @type {VimmaModules["moz-src:///browser/components/shell/ShellService.sys.mjs"]["ShellService"]} */
 declare const ShellService: VimmaModules["moz-src:///browser/components/shell/ShellService.sys.mjs"]["ShellService"];
-/** @type {VimmaModules["moz-src:///browser/components/migration/MigrationUtils.sys.mjs"]["MigrationUtils"]} */
 declare const MigrationUtils: VimmaModules["moz-src:///browser/components/migration/MigrationUtils.sys.mjs"]["MigrationUtils"];
-/** @type {VimmaModules["moz-src:///browser/components/migration/InternalTestingProfileMigrator.sys.mjs"]["InternalTestingProfileMigrator"]} */
 declare const InternalTestingProfileMigrator: VimmaModules["moz-src:///browser/components/migration/InternalTestingProfileMigrator.sys.mjs"]["InternalTestingProfileMigrator"];
-/** @type {VimmaModules["resource://testing-common/Sinon.sys.mjs"]["sinon"]} */
 declare const sinon: VimmaModules["resource://testing-common/Sinon.sys.mjs"]["sinon"];
-/** @type {VimmaModules["chrome://browser/content/vimma/services/AppLauncher.sys.mjs"]["AppLauncher"]} */
 declare const AppLauncher: VimmaModules["chrome://browser/content/vimma/services/AppLauncher.sys.mjs"]["AppLauncher"];
 declare const SETUP_URL = "about:vimma-setup";
 declare const OFFERED = "vimma.setup.offered";
@@ -1242,15 +956,12 @@ declare const CHAPTERS_PREF = "vimma.setup.chapters";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
 declare function found<T>(value: T | null | undefined): T;
 /**
  * The setup page's document. about:vimma-setup loads in the parent process (SetupHost.sys.mts's
  * getURIFlags has no URI_MUST_LOAD_IN_CHILD), so the browser has it; contentDocument is null only
  * for a remote page, where a read through it throws.
- * @param {MozTabbrowserTab} tab
  */
 declare const docOf: (tab: MozTabbrowserTab) => Document;
 /**
@@ -1261,7 +972,6 @@ declare const shell: {
   isDefault: boolean;
   setFails: boolean;
   flatpak: boolean;
-  /** @type {unknown[][]} */
   calls: unknown[][];
 };
 declare let configHome: string;
@@ -1272,11 +982,7 @@ declare const configFile: () => string;
  * running then and changes the default engine under it.
  */
 declare function removeConfig(): Promise<void>;
-/**
- * @param {Document} doc
- * @param {...(string | { ctrlKey?: boolean, altKey?: boolean, shiftKey?: boolean })} keys
- *   EventUtils key names, each followed by its modifiers when it has any
- */
+/** @param keys  EventUtils key names, each followed by its modifiers when it has any */
 declare function press(
   doc: Document,
   ...keys: (
@@ -1288,34 +994,25 @@ declare function press(
       }
   )[]
 ): Promise<void>;
-/** @param {Document} doc */
 declare const step: (doc: Document) => string | undefined;
-/** @param {BrowserWindow} [win] */
 declare function openFlow(win?: BrowserWindow): Promise<{
   tab: MozTabbrowserTab;
   doc: Document;
 }>;
-/** @param {MozTabbrowserTab} tab */
 declare function closeFlow(tab: MozTabbrowserTab): Promise<void>;
-/**
- * Waits for the page to show `id`: a step id with its view drawn, "welcome" or "stop".
- * @param {Document} doc @param {string} id
- */
+/** Waits for the page to show `id`: a step id with its view drawn, "welcome" or "stop". */
 declare function atStep(doc: Document, id: string): Promise<boolean>;
-/** @param {Document} doc @returns {string} the choice under the cursor */
+/** @returns the choice under the cursor */
 declare const current: (doc: Document) => string;
-/** @param {Document} doc */
 declare const writes: (doc: Document) => string;
-/** @param {Document} doc */
 declare const notice: (doc: Document) => HTMLElement;
 /**
  * From the welcome screen to the search engine step: past the content blocker and the password
  * manager with nothing marked, and past the saved passwords step with `s`, which writes nothing.
  */
-declare function toEngines(/** @type {Document} */ doc: Document): Promise<void>;
+declare function toEngines(doc: Document): Promise<void>;
 /** From the welcome screen to the saved passwords step, with nothing marked on the way. */
-declare function toSavedPasswords(/** @type {Document} */ doc: Document): Promise<void>;
-/** @param {Document} doc */
+declare function toSavedPasswords(doc: Document): Promise<void>;
 declare const choiceNote: (doc: Document) => string;
 
 // tests/browser/head_vimma_tutor.ts
@@ -1350,7 +1047,7 @@ declare function openTutor(line?: string): Promise<{
 declare function hintFor(el: Element): Promise<string>;
 declare const typeLabel: (label: string) => void;
 
-// tests/browser/head_vimma_workspace_desync.js
+// tests/browser/head_vimma_workspace_desync.ts
 
 declare const WorkspaceDesync: {
   PAGE: string;

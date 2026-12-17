@@ -1,0 +1,151 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/tab-sleep.md, behaviour 14 and decisions 16, 17 and 20 (Delivery slice 3). A
+// tab without a loaded page is drawn muted in the tab line and the side panel, and described
+// "asleep"; nothing else about its row changes, and waking it takes the mark away.
+
+"use strict";
+
+/* global waitUntil -- from head.js */
+/* global add_setup -- the browser-chrome harness (browser-test.js) */
+
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
+const { WindowWorkspaces } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+
+const TABLINE = "vimma.ui.tabline";
+const PAGE = "https://example.com/";
+
+type Tab = MozTabbrowserTab;
+
+const panel = () => (VimmaHost._state(window) as HostState).panel;
+const line = () => document.getElementById("vimma-tabline") as HTMLElement;
+/** The tab line's entry for tab number `n`. */
+const entry = (n: number) =>
+  line().querySelector(`.vimma-tabline-tab[data-number="${n}"]`) as HTMLElement | null;
+/** The side panel's row for `tab`. */
+const row = (tab: Tab) =>
+  [...(document.querySelectorAll("#vimma-panel .vimma-panel-row") as NodeListOf<HTMLElement>)].find(
+    (r) => r.dataset.tabId === panelId(tab),
+  ) ?? null;
+const panelId = (tab: Tab) =>
+  VimmaHost._state(window)
+    ?.panel.snapshot()
+    ?.rows.find((r) => r.display === tab.label)?.tabId as string;
+const numberOf = (tab: Tab) => gBrowser.visibleTabs.indexOf(tab) + 1;
+/** The theme's readable muted text colour, as computed. */
+function dimColour() {
+  const probe = document.createElement("span");
+  probe.style.color = "var(--vimma-fg-dim)";
+  line().append(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}
+const colour = (el: Element | null | undefined) => (el ? getComputedStyle(el).color : "");
+const box = (el: HTMLElement | null) => {
+  const r = (el as HTMLElement).getBoundingClientRect();
+  return { left: r.left, width: r.width, height: r.height };
+};
+
+/** A background tab, loaded and titled `title`. */
+async function background(title: string) {
+  const url = `${PAGE}?${title}`;
+  const t = BrowserTestUtils.addTab(gBrowser, url) as Tab;
+  await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
+  await SpecialPowers.spawn(t.linkedBrowser, [title], (name) => {
+    content.document.title = name;
+  });
+  await waitUntil(() => t.label === title && !t.hasAttribute("busy"), "the tab has its title");
+  return t;
+}
+
+async function sleep(t: Tab) {
+  await gBrowser.prepareDiscardBrowser(t);
+  Assert.ok(gBrowser.discardBrowser(t, false), "Firefox discards the tab");
+  Assert.ok(!t.linkedPanel, "it has no loaded page");
+}
+
+add_setup(async function () {
+  await SpecialPowers.pushPrefEnv({ set: [[TABLINE, "always"]] });
+  await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
+  registerCleanupFunction(() => {
+    panel()?.close();
+    while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1) as Tab);
+  });
+});
+
+add_task(async function a_sleeping_tab_is_muted_and_described_asleep_until_it_wakes() {
+  const a = await background("alpha");
+  const b = await background("bravo");
+  Assert.ok(panel().open(), "the side panel opens");
+  // Both lists drawn with the page's own title, so that the sizes compared below are the same
+  // text's (the title the page sets lands after its load).
+  await waitUntil(
+    () =>
+      entry(numberOf(b))?.querySelector(".vimma-tabline-name")?.textContent === "bravo" &&
+      row(b)?.querySelector(".vimma-panel-title")?.textContent === "bravo",
+    "both lists show the tab by its title",
+  );
+  const awake = {
+    line: box(entry(numberOf(b))),
+    row: box(row(b)),
+    name: colour(entry(numberOf(b))?.querySelector(".vimma-tabline-name")),
+    title: colour(row(b)?.querySelector(".vimma-panel-title")),
+  };
+  Assert.notEqual(awake.name, dimColour(), "an awake tab's name is not muted");
+
+  await sleep(b);
+  await waitUntil(
+    () =>
+      entry(numberOf(b))?.hasAttribute("asleep") &&
+      row(b)?.hasAttribute("asleep") &&
+      entry(numberOf(b))?.querySelector(".vimma-tabline-name")?.textContent === "bravo",
+    "the tab line and the side panel mark the sleeping tab, still by its title",
+  );
+  const lineEntry = entry(numberOf(b)) as HTMLElement;
+  const panelRow = row(b) as HTMLElement;
+  const dim = dimColour();
+  Assert.equal(colour(lineEntry.querySelector(".vimma-tabline-name")), dim, "its name is muted");
+  Assert.equal(colour(panelRow.querySelector(".vimma-panel-title")), dim, "its title is muted");
+  Assert.equal(panelRow.getAttribute("aria-description"), "asleep", "the row is described asleep");
+  Assert.ok(
+    [...lineEntry.querySelectorAll(".vimma-tabline-sr")].some((s) => s.textContent === " asleep"),
+    "the tab line says asleep in words",
+  );
+  Assert.deepEqual(box(lineEntry), awake.line, "the tab line's entry keeps its place and size");
+  Assert.deepEqual(box(panelRow), awake.row, "the panel's row keeps its place and size");
+  Assert.ok(!entry(numberOf(a))?.hasAttribute("asleep"), "an awake tab is not marked");
+  Assert.ok(!row(a)?.hasAttribute("aria-description"), "nor described");
+  Assert.ok(!b.linkedPanel, "drawing the rows did not wake the tab");
+
+  await BrowserTestUtils.switchTab(gBrowser, b);
+  await waitUntil(
+    () =>
+      !entry(numberOf(b))?.hasAttribute("asleep") &&
+      !row(b)?.hasAttribute("asleep") &&
+      !b.hasAttribute("pending"),
+    "waking the tab takes the mark away",
+  );
+  Assert.ok(!row(b)?.hasAttribute("aria-description"), "and the description");
+  panel().close();
+  gBrowser.removeTab(a);
+  gBrowser.removeTab(b);
+});
+
+// Delivery slice 4: on for everyone, with no pref to set.
+add_task(async function with_no_pref_set_a_sleeping_tab_is_marked() {
+  const t = await background("charlie");
+  await sleep(t);
+  Assert.ok(panel().open(), "the side panel opens");
+  await waitUntil(() => entry(numberOf(t)) && row(t), "both lists show the tab");
+  await waitUntil(() => entry(numberOf(t))?.hasAttribute("asleep"), "the tab line marks it");
+  await waitUntil(() => row(t)?.hasAttribute("asleep"), "and so does the side panel");
+  panel().close();
+  gBrowser.removeTab(t);
+});

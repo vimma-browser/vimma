@@ -833,7 +833,10 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   own new lines after the line they followed; a folder the file reordered keeps the file's. The
   edit moves the fewest lines (the longest run already in order stays), so a drag in the Library
   is a one-line diff, and a folder whose lines would not give the merged order is laid out again
-  in it.
+  in it. (Since changed: in a folder the file reordered, an item Places added or moved in goes
+  after the item before it in Places, not at the end, so that it lands in one place whether the
+  file's reorder is merged with it or before it;
+  [#2476](https://github.com/vimma-browser/vimma/issues/2476).)
 - **Guid changes.** `bookmark-guid-changed` names the new guid only, so the run finds an item by
   its kind, its place and its URL (Sync's dedupe changes the guid only of an item with the same
   content in the same folder) and a table's folder by its name at the toolbar's top; the base

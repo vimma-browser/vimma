@@ -235,7 +235,7 @@ jobs:
         # PRs run them on an artifact build (e2e.yml, ADR-010), which skips what only a full
         # build has (skip-if = ["artifact"], e.g. browser_vimma_crash_reporter.js).
         env:
-          VIMMA_EXPECT_SAFEBROWSING_KEY: "1" # browser_vimma_safebrowsing.js fails without it
+          VIMMA_EXPECT_SAFEBROWSING_KEY: "1" # browser_vimma_safebrowsing.ts fails without it
         run: |
           set -o pipefail
           npm run mochitest -- tests/browser/ 2>&1 | tee -a "$LOG"

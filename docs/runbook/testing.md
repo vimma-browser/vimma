@@ -22,7 +22,7 @@ only chrome handles (Vimma's chords, the help overlay, the URL bar).
 Typing into an editable page makes the editor scroll the caret into view at the page's next
 refresh tick, not at once (Selection's async ScrollSelectionIntoView). A test that types and
 then scrolls must first wait for that tick (`afterRefreshTick` in
-`browser_vimma_insert_scroll.js`, issue #46), or a late tick scrolls back to the caret.
+`browser_vimma_insert_scroll.ts`, issue #46), or a late tick scrolls back to the caret.
 
 To shake out a race, run a test repeatedly on two busy CPUs (what the hosted runner has):
 
@@ -60,7 +60,7 @@ over the limit every later one also reports "exceeded the timeout threshold": co
 the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (times its
 `requestLongerTimeout`), and 68 s on the macOS job, whose runner is up to 1.5 times slower
 ("Per-file time limit" in [ci-macos-mochitests.md](ci-macos-mochitests.md)); a file near the
-limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
+limit is split, as `browser_vimma_workspace_desync.ts` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
 ### Mochitests written in TypeScript
@@ -118,7 +118,7 @@ developer's own keyring (issue #1837). The runners keep it off that bus by defau
   runtime folders live in the run's folder under `/tmp`, unlocked from the start. Both stop, and the
   folder goes, when mach exits, also after ctrl+c, SIGTERM or SIGHUP. Firefox's OSKeyStore uses
   libsecret wherever the library is installed, so the tests that store through it
-  (`browser_vimma_agent_store_keyring.js` among them) need a Secret Service; this one answers them.
+  (`browser_vimma_agent_store_keyring.ts` among them) need a Secret Service; this one answers them.
   Where libsecret is installed and no Secret Service starts (no `gnome-keyring-daemon`), the run
   says why and those tests fail; without `dbus-daemon` the browser gets
   `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
