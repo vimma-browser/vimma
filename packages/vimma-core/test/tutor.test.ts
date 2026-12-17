@@ -107,9 +107,12 @@ const ws = (over: Partial<Extract<TutorObservation, { kind: "workspaces" }>> = {
     ...over,
   }) as const satisfies TutorObservation;
 
-/** A tabs observation: the tutorial's workspace has `ids`, `selected` shown. */
-const tabs = (ids: readonly string[], selected = "tutor") =>
-  ({ kind: "tabs", tabs: ids, selected }) as const satisfies TutorObservation;
+/**
+ * A tabs observation: the tutorial's workspace has `ids`, `selected` shown, and the tutorial is
+ * shown in a split of `shown` ([] without one).
+ */
+const tabs = (ids: readonly string[], selected = "tutor", shown: readonly string[] = []) =>
+  ({ kind: "tabs", tabs: ids, selected, shown }) as const satisfies TutorObservation;
 
 /** For each lesson, observations of its result, in the order a reader makes them. */
 const WALKS: Record<number, TutorObservation[]> = {
@@ -642,6 +645,37 @@ describe("the checks (decision 10, behaviour 11)", () => {
     expect(end.ticked).toEqual(["open", "leave"]);
   });
 
+  // Lesson 7's panes: the tab a new pane shows sits beside the tutorial, which stays in view, so
+  // it is no tab opened in place of the tutorial; nor is it one once that pane is gone.
+  test("lesson 6: a pane's tab beside the tutorial is not the practice tab", () => {
+    const split = ["tutor", "p1"];
+    const obs = [
+      tabs(["a", "tutor"]),
+      tabs(["a", "tutor", "p1"], "p1", split),
+      tabs(["a", "tutor", "p1"], "tutor", split),
+      tabs(["a", "tutor", "p1"], "p1", split),
+      tabs(["a", "tutor", "p1", "p2"], "p2", ["tutor", "p1", "p2"]),
+      tabs(["a", "tutor", "p1", "p2"], "tutor", ["tutor", "p1", "p2"]),
+      tabs(["a", "tutor", "p1"], "p1", split),
+      tabs(["a", "tutor"]),
+    ];
+    const end = run(6, obs);
+    expect(end.ticked).toEqual([]);
+    expect(end.practice).toBe(null);
+    expect(run(6, WALKS[6] ?? [], end).ticked).toEqual(["open", "leave", "visit", "close"]);
+  });
+
+  test("lesson 6: a pane's tab kept when its pane closed is still the reader's", () => {
+    const obs = [
+      tabs(["tutor"]),
+      tabs(["tutor", "p1"], "p1", ["tutor", "p1"]),
+      tabs(["tutor", "p1"]),
+      tabs(["tutor", "p1"], "p1"),
+      tabs(["tutor", "p1"]),
+    ];
+    expect(run(6, obs).ticked).toEqual([]);
+  });
+
   test("lesson 6 says where a new tab opens and which tab shows after a close", () => {
     const text = lessonText(lesson(6), linux)
       .steps.map((s) => s.text)
@@ -732,7 +766,7 @@ describe("the checks (decision 10, behaviour 11)", () => {
     expect(strayPane(start, split)).toBe(false);
     expect(strayPane(start, pane({ tabs: ["x", "tutor"] }))).toBe(false);
     expect(strayPane(NO_CHECK, split)).toBe(false);
-    expect(strayPane(start, { kind: "tabs", tabs: ["x"], selected: "x" })).toBe(false);
+    expect(strayPane(start, tabs(["x"], "x"))).toBe(false);
   });
 
   test("lesson 7: two panes are not three", () => {

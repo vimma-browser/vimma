@@ -451,7 +451,10 @@ the checks observe (behaviour 11).
     tab line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, because
     a tab closed or moved need not change the host's state. Lesson 6's check counts a tab that
     appears unselected as there only once it is selected, since the tab line says a tab opened
-    before it says the tab is selected. The one text read is the shown workspace's name, for
+    before it says the tab is selected. Its practice tab is one selected in place of the
+    tutorial: the tabs are read with the split the tutorial is shown in, and a tab selected in
+    that split is a pane's, which lesson 7 teaches and which leaves the tutorial in view, so it
+    counts as the reader's and lesson 7's keys tick nothing of lesson 6. The one text read is the shown workspace's name, for
     lesson 8 (decision 25).
 25. **Lesson 7 closes each practice pane with its tab.** The last step asks for `ctrl+b shift+x`
     in each practice pane and never in the tutorial's, because red tests in Delivery 5 showed
