@@ -829,8 +829,11 @@ function scanDocument(doc: string) {
       }
       // Stryker disable next-line StringLiteral: last is compared only with `@` and `$`
       last = '"';
-      // Stryker disable next-line StringLiteral: a minus before a digit is a literal either way, since the digit is one
-    } else if (/[0-9]/.test(c) || (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))) {
+    } else if (
+      /[0-9]/.test(c) ||
+      // Stryker disable next-line StringLiteral: a minus before a digit is a literal either way, since the digit is one; the fallback for a final minus is no digit either way
+      (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))
+    ) {
       literal = true;
       i++;
       while (i < n && /[\w.+-]/.test(doc[i]!)) i++;
@@ -846,8 +849,11 @@ function scanDocument(doc: string) {
           pending = ["query", "mutation", "subscription", "fragment"].includes(word)
             ? { type: word, name: null }
             : { type: "other", name: null };
+        } else if (
+          pending.name === null &&
           // Stryker disable next-line StringLiteral: the name of a stray definition is never read, and the stray name refuses the document
-        } else if (pending.name === null && pending.type !== "other") {
+          pending.type !== "other"
+        ) {
           pending.name = word;
         }
         if (pending.type === "other") stray = true;
