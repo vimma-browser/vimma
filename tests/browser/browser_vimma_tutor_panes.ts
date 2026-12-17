@@ -121,6 +121,13 @@ async function lessonSeven(order: Order) {
   // Open question 1: each practice pane is closed from where it is, and the tutorial stays.
   const closes = await closePractice(tab, doc, practice);
   Assert.deepEqual([...gBrowser.tabs], own, "behaviour 12: no practice tab is left behind");
+  // The panes' tabs open beside the tutorial, which stays in view: none is lesson 6's tab.
+  Assert.deepEqual(
+    ticked(doc).filter((t) => t.startsWith("6.")),
+    [],
+    "lesson 7's panes tick nothing of lesson 6",
+  );
+  Assert.ok(!finished(6), "nor finish it");
   return closes;
 }
 
