@@ -341,7 +341,7 @@ describe("the literals of a GraphQL document", () => {
     expect(kept("query Q { a1-b }")).toBe("query Q { a1-b }");
   });
 
-  test("a number at the document's end is read up to its end", () => {
+  test("a document that ends in a number is read to its end and refused", () => {
     expect(kept("query Q { a } 1")).toBeNull();
   });
 });
@@ -407,10 +407,11 @@ describe("a request body as a call would send it again (behaviour 9, decision 53
         requestContentType: contentType,
         requestBody: body,
       });
-    const op = only(
-      sent("application/x-www-form-urlencoded", "a=1"),
-      sent("application/xml", "<a/>"),
+    const form = "application/x-www-form-urlencoded; charset=UTF-8";
+    expect(only(sent(form, "a=1")).contentType).toBe(
+      "application/x-www-form-urlencoded;charset=UTF-8",
     );
+    const op = only(sent(form, "a=1"), sent("application/xml", "<a/>"));
     expect(op).not.toHaveProperty("contentType");
     expect(op.callable).toBe(false);
   });
@@ -572,7 +573,7 @@ describe("the merge of literals (gap G1, behaviour 64, decision 64)", () => {
       ]);
     });
 
-    test("reads no empty word in a literal that ends in a dash", () => {
+    test("shows a literal that ends in a dash by its words", () => {
       expect(
         paths(
           at("/api/oat-?a=1", "https://shop.example/search?q=oat"),
@@ -718,13 +719,15 @@ describe("the values a request carries for derived parameters (behaviour 63)", (
     );
   });
 
-  test("a body whose names the shape cannot hold hands on none of its fields", () => {
-    const line = (body: Record<string, unknown>) => post(body, { requestHeaders: [cookie] });
-    const op = only(
-      ...["oat", "rye", "tea"].map((q) => line({ q, store: STORE })),
-      line({ q: "oat", store: "other-store-1", "a.b": 1 }),
+  test("body fields the shape does not hold take none of the tracker's 160 places", () => {
+    // A dotted name reads as data, so the shape holds none of these bodies' fields.
+    const wide = ["a", "b", "c"].map((p) =>
+      post(named(64, 1, `${p}.`), { requestHeaders: [cookie] }),
     );
-    expect(op.derivedParams).toEqual([
+    const lines = ["oat", "rye", "tea"].map((q) =>
+      post({ q, store: STORE }, { requestHeaders: [cookie] }),
+    );
+    expect(only(...wide, ...lines).derivedParams).toEqual([
       { in: "body", name: "store", from: { cookie: "shop_store" } },
     ]);
   });
@@ -796,7 +799,7 @@ describe("the values test 2 refuses to keep (behaviour 57)", () => {
   const defaults = (value: string, headers: [string, string][]) =>
     record(...["oat", "rye", "tea"].map((q) => search(q, value, headers))).constants().defaults;
 
-  test("a value of the page's storage past the eight one parameter holds", () => {
+  test("a value of the page's storage past the eight held for a parameter is still refused", () => {
     const values = [..."abcdefghi"].map((c) => `${V}${c}`);
     const accept = `application/x.${values[8]}+json`;
     const ops9 = ops(
@@ -858,8 +861,8 @@ describe("the values a recording keeps beside its shapes (behaviours 57 and 58)"
   });
 
   describe("names the shape does not hold take none of a host's places", () => {
-    // Dotted names read as data, so no shape holds them; a host follows 256 parameter names
-    // and 64 header names.
+    // Dotted names read as data, and a browser sets the `Sec-` headers, so no shape holds
+    // them; a host follows 256 parameter names and 64 header names.
     const dotted = (n: number, prefix: string) => named(n, 1, `${prefix}.`);
     const query = (names: Record<string, unknown>) =>
       Object.keys(names)
@@ -882,14 +885,6 @@ describe("the values a recording keeps beside its shapes (behaviours 57 and 58)"
       expect(record(...wide, ...searches()).constants().defaults).toEqual([["storeId", V]]);
     });
 
-    test("a header's value that is no string refuses no other", () => {
-      const kept = record(
-        ...searches({ requestHeaders: [["X-Shop", V]] }),
-        obs({ url: "https://shop.example/api/junk", requestHeaders: [["X-Shop", 5 as never]] }),
-      ).constants().headers;
-      expect(kept).toEqual([["X-Shop", V]]);
-    });
-
     test("a header's", () => {
       const browser = Object.keys(named(64, 1, "Sec-X-")).map((k): [string, string] => [k, "1"]);
       const kept = record(
@@ -898,6 +893,16 @@ describe("the values a recording keeps beside its shapes (behaviours 57 and 58)"
       ).constants().headers;
       expect(kept).toEqual([["X-Shop", V]]);
     });
+  });
+
+  test("a header's value that is no string refuses no other", () => {
+    const kept = record(
+      ...["oat", "rye", "tea"].map((q) =>
+        obs({ url: `https://shop.example/api/search?q=${q}`, requestHeaders: [["X-Shop", V]] }),
+      ),
+      obs({ url: "https://shop.example/api/junk", requestHeaders: [["X-Shop", 5 as never]] }),
+    ).constants().headers;
+    expect(kept).toEqual([["X-Shop", V]]);
   });
 
   test("the 256th value one request hands on is still compared", () => {
@@ -913,6 +918,41 @@ describe("the values a recording keeps beside its shapes (behaviours 57 and 58)"
       [],
     );
     expect(thrice(() => obs({ requestHeaders: [["X-Shop", 5 as never]] })).headers).toEqual([]);
+  });
+});
+
+describe("a basket under checkout (behaviour 65)", () => {
+  test("keeps its literals, which are never merged", () => {
+    const paths = ops(
+      record(
+        ...["oat", "rye", "tea"].flatMap((w) => {
+          const line = post({ qty: 1 }, { url: `https://shop.example/api/${w}/checkout/cart` });
+          return [line, line];
+        }),
+      ),
+    )
+      .map((o) => o.path)
+      .sort();
+    expect(paths).toEqual([
+      "/api/oat/checkout/cart",
+      "/api/rye/checkout/cart",
+      "/api/tea/checkout/cart",
+    ]);
+  });
+});
+
+describe("an operation's id that another operation already holds", () => {
+  test("takes the next hash of its key", () => {
+    const ids = ops(
+      record(
+        obs({ url: "https://shop.example/api/bar-b" }),
+        obs({ url: "https://shop.example/api/bar-b-cbdbaeda" }),
+        obs({ url: "https://shop.example/api/bar/b" }),
+      ),
+    )
+      .map((o) => o.id)
+      .sort();
+    expect(ids).toEqual(["get-api-bar-b", "get-api-bar-b-cbdbaeda", "get-api-bar-b-ccdbb06d"]);
   });
 });
 

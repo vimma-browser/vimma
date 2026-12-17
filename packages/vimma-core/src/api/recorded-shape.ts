@@ -1245,7 +1245,7 @@ function exclusion(r: NonNullable<ReturnType<typeof readObservation>>) {
     return "operation";
   }
   if (readsAsPaying(graphqls.flatMap((g) => g.words).join(" / "))) return "operation";
-  // Stryker disable next-line ArrayDeclaration: the mutant's entry reads as the words stryker, was and here, none of behaviour 8's
+  // Stryker disable next-line ArrayDeclaration: the mutant's entry reads as the words stryker, was and here, none of behaviour 8's, and none starts one of its phrases
   const fields: string[] = [];
   for (const b of r.sent) if (isRecord(b)) fields.push(...Object.keys(b as object));
   // A read's variables choose what to read (`order: "desc"` sorts a listing); a write's may
@@ -2512,7 +2512,6 @@ export class RecordingShapes {
       const graphql = h.graphql ? { name: h.graphql.name, type: graphqlType(h) } : undefined;
       const base = operationId({ ...h, path: template(h.segments), graphql }, this.#site);
       let id = base;
-      // Stryker disable next-line UpdateOperator: a second pass needs two 8-hex hashes to collide, and n-- hashes another text all the same
       for (let n = 0; ids.has(id); n++) {
         id = `${base.slice(0, ID_CUT)}-${hash8(`${keyOf(h)} ${n}`)}`;
       }
