@@ -16,23 +16,24 @@ Services.scriptloader.loadSubScript(
   this,
 );
 
-/** @param {Document} doc @returns {string[]} the keys the step's text names */
-const textKeys = (doc) => [...doc.querySelectorAll("#v2-text kbd")].map((k) => k.textContent ?? "");
-/** @param {Document} doc @returns {(string | undefined)[]} each choice's drawing: its toolbar */
-const drawnToolbars = (doc) =>
+/** @returns the keys the step's text names */
+const textKeys = (doc: Document): string[] =>
+  [...doc.querySelectorAll("#v2-text kbd")].map((k) => k.textContent ?? "");
+/** @returns each choice's drawing: its toolbar */
+const drawnToolbars = (doc: Document): (string | undefined)[] =>
   [...doc.querySelectorAll("#v2-choices li")].map(
-    (li) => /** @type {HTMLElement | null} */ (li.querySelector(".window"))?.dataset.toolbar,
+    (li) => (li.querySelector(".window") as HTMLElement | null)?.dataset.toolbar,
   );
 
-/** @param {Document} doc @returns {[string | undefined, number][]} each drawing's tab line */
-const drawnTabLines = (doc) =>
+/** @returns each drawing's tab line */
+const drawnTabLines = (doc: Document): [string | undefined, number][] =>
   [...doc.querySelectorAll("#v2-choices li .window")].map((w) => [
-    /** @type {HTMLElement} */ (w).dataset.tabline,
+    (w as HTMLElement).dataset.tabline,
     w.querySelectorAll(".w-tab").length,
   ]);
 
 /** From the welcome screen straight to the window chapter (behaviour 3). */
-async function toAddressBar(/** @type {Document} */ doc) {
+async function toAddressBar(doc: Document) {
   await press(doc, "3");
   await atStep(doc, "address_bar");
 }
@@ -176,7 +177,7 @@ add_task(async function tab_line_step_writes_tabline_and_applies_live() {
     "chrome://browser/content/vimma/core/config.mjs",
   );
   /** Picks the choice `keys` reach, enters it, and checks the whole file and the window. */
-  const choose = async (/** @type {string[]} */ keys, /** @type {string} */ value) => {
+  const choose = async (keys: string[], value: string) => {
     await press(doc, ...keys);
     Assert.equal(writes(doc), `Writes [ui] tabline = ${JSON.stringify(value)}`);
     await press(doc, "KEY_Enter");

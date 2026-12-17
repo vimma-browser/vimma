@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// AMO's search API for browser_vimma_setup.js: one curated entry, so the page offers a real
+// AMO's search API for browser_vimma_setup.ts: one curated entry, so the page offers a real
 // install without reaching addons.mozilla.org. The password manager step's request, which names
 // Bitwarden's GUID, gets Bitwarden; every other request gets uBlock Origin.
 

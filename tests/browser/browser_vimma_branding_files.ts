@@ -13,8 +13,8 @@ const VIMMA_GLYPH = "chrome://browser/skin/vimma/vimma-glyph.svg";
 const EMPTY = "chrome://browser/skin/vimma/empty.svg";
 const ACCOUNT = "chrome://browser/skin/fxa/avatar-empty.svg";
 
-/** @type {Array<[string, string]>} each overridden chrome URL and the file it must serve */
-const OVERRIDES = [
+/** Each overridden chrome URL and the file it must serve. */
+const OVERRIDES: Array<[string, string]> = [
   ["chrome://browser/skin/sidebar/firefox.svg", VIMMA_GLYPH],
   ["chrome://browser/skin/preferences/mozilla-logo.svg", ACCOUNT],
   ["chrome://browser/content/kit-signed-out.svg", EMPTY],
@@ -51,18 +51,12 @@ const OVERRIDES = [
 /**
  * A value the test's own lookup or wait found. It changes nothing at run time: a read through a
  * missing one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
-/**
- * @param {string} url
- * @returns {Promise<string>}
- */
-async function text(url) {
+async function text(url: string): Promise<string> {
   const response = await fetch(url);
   return response.text();
 }
@@ -70,12 +64,11 @@ async function text(url) {
 /**
  * Formats messages through a Localization over the given resources, without Fluent's
  * isolation marks.
- *
- * @param {string[]} resources
- * @param {Array<{id: string, attr?: string}>} keys
- * @returns {Promise<string[]>}
  */
-async function format(resources, keys) {
+async function format(
+  resources: string[],
+  keys: Array<{ id: string; attr?: string }>,
+): Promise<string[]> {
   const l10n = new Localization(resources, true);
   const messages = await l10n.formatMessages(keys.map(({ id }) => ({ id })));
   return messages.map((message, i) => {
@@ -135,8 +128,7 @@ add_task(async function settings_home_menu_offers_the_start_page() {
     // Settings loads in the parent process, so the browser has its document.
     const doc = found(browser.contentDocument);
     // The choice: a menu item or an option, which has its text as `label`.
-    /** @type {(Element & { label?: string }) | null | undefined} */
-    let option;
+    let option: (Element & { label?: string }) | null | undefined;
     await TestUtils.waitForCondition(() => {
       option = doc.querySelector(
         '#homepageNewTabs [data-l10n-id="home-mode-choice-default-fx"], ' +
@@ -168,17 +160,15 @@ add_task(async function logins_empty_state_shows_no_fox() {
   await BrowserTestUtils.withNewTab("about:logins", async (browser) => {
     const size = await SpecialPowers.spawn(browser, [], async () => {
       const intro = content.document.querySelector("login-intro");
-      /** @type {HTMLImageElement | null | undefined} */
-      let img;
+      let img: HTMLImageElement | null | undefined;
       await ContentTaskUtils.waitForCondition(() => {
         // The illustration is an <img> (aboutLogins.html, login-intro's template).
-        img = /** @type {HTMLImageElement | null | undefined} */ (
-          intro?.shadowRoot?.querySelector(".illustration")
-        );
+        img = intro?.shadowRoot?.querySelector(".illustration") as
+          HTMLImageElement | null | undefined;
         return img?.complete;
       }, "the empty state's illustration has loaded");
       // The wait saw it; a content task has none of the file's helpers.
-      const seen = /** @type {HTMLImageElement} */ (img);
+      const seen = img as HTMLImageElement;
       return [seen.naturalWidth, seen.naturalHeight];
     });
     Assert.deepEqual(size, [1, 1], "about:logins' empty state shows the empty image, not the fox");
@@ -200,8 +190,7 @@ add_task(async function history_import_promo_brought_back_shows_no_kit() {
   });
   await PlacesUtils.history.insert({ url: "https://example.com/", visits: [{ date: new Date() }] });
   await SidebarController.show("viewHistorySidebar");
-  /** @type {SidebarHistoryElement | null | undefined} */
-  let history;
+  let history: SidebarHistoryElement | null | undefined;
   await TestUtils.waitForCondition(() => {
     history = SidebarController.browser.contentDocument?.querySelector("sidebar-history");
     return history?.controller && !history.controller.isHistoryPending;
@@ -211,14 +200,11 @@ add_task(async function history_import_promo_brought_back_shows_no_kit() {
   // The controller also looks the profile's age up itself, and may overwrite this; the harness
   // profile is new, so both are under 8 days.
   found(sidebar.controller).profileAge = 0;
-  /** @type {HTMLImageElement | null | undefined} */
-  let img;
+  let img: HTMLImageElement | null | undefined;
   await TestUtils.waitForCondition(() => {
-    img = /** @type {HTMLImageElement | null | undefined} */ (
-      found(sidebar.shadowRoot)
-        .querySelector(".import-history-promo")
-        ?.shadowRoot?.querySelector(".image-container img")
-    );
+    img = found(sidebar.shadowRoot)
+      .querySelector(".import-history-promo")
+      ?.shadowRoot?.querySelector(".image-container img") as HTMLImageElement | null | undefined;
     return img?.complete;
   }, "the import promo's image has loaded");
   const promo = found(img);
@@ -235,24 +221,21 @@ add_task(async function history_import_promo_brought_back_shows_no_kit() {
 /**
  * Every empty state Tab Overview shows, deep in its shadow roots, as [class, image-container's
  * computed display] pairs.
- * @param {MozBrowser} browser
- * @returns {Promise<Array<[string, string]>>}
  */
-function emptyStates(browser) {
+function emptyStates(browser: MozBrowser): Promise<Array<[string, string]>> {
   return SpecialPowers.spawn(browser, [], async () => {
-    /** @param {Document | ShadowRoot} root @returns {Element[]} */
-    const all = (root) =>
+    const all = (root: Document | ShadowRoot): Element[] =>
       [...root.querySelectorAll("*")].flatMap((el) => [
         ...(el.localName === "fxview-empty-state" ? [el] : []),
         ...(el.shadowRoot ? all(el.shadowRoot) : []),
       ]);
-    /** @type {Element[]} */
-    let states = [];
+    let states: Element[] = [];
     await ContentTaskUtils.waitForCondition(() => {
       states = all(content.document).filter(
         (s) =>
-          /** @type {HTMLImageElement | null | undefined} */ (
-            s.shadowRoot?.querySelector(".image-container img")
+          (
+            s.shadowRoot?.querySelector(".image-container img") as
+              HTMLImageElement | null | undefined
           )?.complete,
       );
       return states.length >= 1;
@@ -262,9 +245,7 @@ function emptyStates(browser) {
     return states.map((s) => [
       s.className,
       content.getComputedStyle(
-        /** @type {Element} */ (
-          /** @type {ShadowRoot} */ (s.shadowRoot).querySelector(".image-container")
-        ),
+        (s.shadowRoot as ShadowRoot).querySelector(".image-container") as Element,
       ).display,
     ]);
   });
@@ -289,8 +270,7 @@ add_task(async function tab_overview_empty_states_leave_no_picture_column() {
 add_task(async function synced_tabs_sidebar_empty_state_has_no_picture() {
   registerCleanupFunction(() => SidebarController.hide());
   await SidebarController.show("viewTabsSidebar");
-  /** @type {Element | null | undefined} */
-  let container;
+  let container: Element | null | undefined;
   await TestUtils.waitForCondition(() => {
     const doc = SidebarController.browser.contentDocument;
     const panel = doc?.querySelector("sidebar-syncedtabs");
@@ -323,9 +303,8 @@ add_task(async function web_pages_keep_the_same_markup() {
         [],
         () =>
           // The page's markup has it; getComputedStyle throws without it, as it did before.
-          content.getComputedStyle(
-            /** @type {Element} */ (content.document.querySelector(".image-container")),
-          ).display,
+          content.getComputedStyle(content.document.querySelector(".image-container") as Element)
+            .display,
       );
       Assert.equal(display, "block", "a web page's own markup is left alone");
     },

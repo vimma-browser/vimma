@@ -39,7 +39,7 @@ Profiles are stamped with the Firefox version (158.0), so a build from before m0
 `--screenshot` on a brand-new profile quits while Places is still importing the default
 bookmarks and logs "Failed to import bookmarks … 0x8046001e" (`NS_ERROR_ILLEGAL_DURING_SHUTDOWN`).
 That is an upstream shutdown race, not a broken import: hence the warm-up run above.
-`tests/browser/browser_vimma_branding.js` checks the import itself.
+`tests/browser/browser_vimma_branding.ts` checks the import itself.
 
 Mozilla services (spec m0-mozilla-services): builds have no crash reporter
 (`--disable-crashreporter` in `configs/common/mozconfig`), so a crash leaves a systemd-coredump

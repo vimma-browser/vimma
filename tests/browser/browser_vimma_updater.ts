@@ -7,7 +7,7 @@
 // and the About dialog and Settings show no update UI (no button, no error). A build with
 // VIMMA_UPDATES=1 (release and nightly) has Firefox's updater, which asks updates.vimma.dev
 // instead; neither ever asks aus5. Skipped on artifact builds (browser.toml, ADR-010): they run
-// Mozilla's libxul, which has Mozilla's updater. System add-ons: browser_vimma_system_addons.js.
+// Mozilla's libxul, which has Mozilla's updater. System add-ons: browser_vimma_system_addons.ts.
 //
 // The harness profile turns app updates off for tests (app.update.disabledForTesting,
 // app.update.checkInstallTime in testing/profiles/*/user.js), so the tasks undo that first: they
@@ -40,11 +40,9 @@ add_task(function update_url_matches_the_build() {
  * start, since the harness forbids the network; returns the URLs seen.
  */
 function holdVimmaUpdateHost() {
-  /** @type {string[]} */
-  const seen = [];
+  const seen: string[] = [];
   const observer = {
-    /** @param {nsISupports} subject */
-    observe(subject) {
+    observe(subject: nsISupports) {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       if (channel.URI.host == "updates.vimma.dev") {
         seen.push(channel.URI.spec);
@@ -123,7 +121,7 @@ add_task(async function about_dialog_never_asks_mozilla() {
       deck,
       null,
       // A XUL <deck> (engine/toolkit/content/widgets/deck.js).
-      `no update panel (shown: ${/** @type {{ selectedPanel?: Element } | null} */ (deck)?.selectedPanel?.id})`,
+      `no update panel (shown: ${(deck as { selectedPanel?: Element } | null)?.selectedPanel?.id})`,
     );
     Assert.equal(doc.getElementById("checkForUpdatesButton"), null, "no check-for-updates button");
     for (const id of ERROR_PANELS) {
@@ -149,14 +147,14 @@ add_task(async function settings_never_ask_mozilla() {
   try {
     await BrowserTestUtils.withNewTab("about:preferences#general", async (browser) => {
       // about:preferences loads in the parent process, so its browser has the document.
-      const doc = /** @type {Document} */ (browser.contentDocument);
+      const doc = browser.contentDocument as Document;
       const group = await TestUtils.waitForCondition(
         () => doc.querySelector('setting-group[groupid="updates"]'),
         "updates group rendered",
       );
       // Wait for the group's controls, whichever of the two branches it shows. A setting whose
       // `visible` callback is false renders as a hidden setting-control.
-      const shown = (/** @type {string} */ id) => {
+      const shown = (id: string) => {
         const el = doc.getElementById(`setting-control-${id}`);
         return !!el && !el.hidden;
       };

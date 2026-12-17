@@ -22,11 +22,9 @@ const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppC
 /**
  * A stand-in for nsIApplicationUpdateService with the two getters updaterBlock reads; `reads`
  * lists the ones read, in order.
- * @param {{ otherInstance: boolean, writable: boolean }} state
  */
-function fakeService({ otherInstance, writable }) {
-  /** @type {string[]} */
-  const reads = [];
+function fakeService({ otherInstance, writable }: { otherInstance: boolean; writable: boolean }) {
+  const reads: string[] = [];
   const aus = {
     disabled: false,
     currentState: Ci.nsIApplicationUpdateService.STATE_IDLE,
@@ -40,7 +38,7 @@ function fakeService({ otherInstance, writable }) {
       return writable;
     },
   };
-  return { aus: /** @type {nsIApplicationUpdateService} */ (/** @type {unknown} */ (aus)), reads };
+  return { aus: aus as unknown as nsIApplicationUpdateService, reads };
 }
 
 add_task(function an_unwritable_install_folder_is_not_another_instance() {
@@ -78,14 +76,12 @@ add_task(async function the_manual_update_message_says_the_folder_is_not_writabl
 /**
  * The status AppUpdater.check settles on, with `aus` as its update service. Both states return
  * before any update check, so no request is made.
- * @param {nsIApplicationUpdateService} aus
  */
-async function appUpdaterStatus(aus) {
+async function appUpdaterStatus(aus: nsIApplicationUpdateService) {
   const updater = new AppUpdater();
   Object.defineProperty(updater, "aus", { value: aus });
-  /** @type {number[]} */
-  const seen = [];
-  updater.addListener((/** @type {number} */ status) => seen.push(status));
+  const seen: number[] = [];
+  updater.addListener((status: number) => seen.push(status));
   await updater.check();
   updater.stop();
   return seen.at(-1);

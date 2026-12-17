@@ -63,18 +63,19 @@ add_task(async () => {
  * trap, so the assignment lands on its internal object, where AppLauncher's wrapper also lives.
  * AppLauncher's Flatpak check answers `state.flatpak`, so no task depends on how this machine
  * runs the browser.
- * @param {{ isDefault: boolean, setFails?: boolean, flatpak?: boolean }} state
- * @param {(calls: unknown[][]) => Promise<void>} run  gets the arguments of each Make Default
+ * @param run gets the arguments of each Make Default
  */
-async function withShell(state, run) {
+async function withShell(
+  state: { isDefault: boolean; setFails?: boolean; flatpak?: boolean },
+  run: (calls: unknown[][]) => Promise<void>,
+) {
   const isDefault = ShellService.isDefaultBrowser;
   const setDefault = ShellService.setDefaultBrowser;
   const sandbox = sinon.createSandbox();
   sandbox.stub(AppLauncher, "underFlatpak").callsFake(() => Boolean(state.flatpak));
-  /** @type {unknown[][]} */
-  const calls = [];
+  const calls: unknown[][] = [];
   ShellService.isDefaultBrowser = () => state.isDefault;
-  ShellService.setDefaultBrowser = async (/** @type {unknown[]} */ ...args) => {
+  ShellService.setDefaultBrowser = async (...args: unknown[]) => {
     calls.push(args);
     if (state.setFails) throw new Error("no handler database");
     state.isDefault = true;
@@ -88,8 +89,7 @@ async function withShell(state, run) {
   }
 }
 
-/** @param {object} policies */
-async function withPolicies(policies, /** @type {() => Promise<void>} */ run) {
+async function withPolicies(policies: object, run: () => Promise<void>) {
   await EnterprisePolicyTesting.setupPolicyEngineWithJson({ policies });
   try {
     await run();
@@ -109,14 +109,12 @@ async function withPolicies(policies, /** @type {() => Promise<void>} */ run) {
 /**
  * Runs `run` with a tab showing `url` (the setup page ready to draw, for SETUP_URL), and removes
  * the tab after it, also on a failure.
- * @param {string} url
- * @param {(tab: MozTabbrowserTab) => Promise<void>} run
  */
-async function withTab(url, run) {
+async function withTab(url: string, run: (tab: MozTabbrowserTab) => Promise<void>) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   try {
     if (url === SETUP_URL) {
-      const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+      const doc = tab.linkedBrowser.contentDocument as Document;
       await TestUtils.waitForCondition(() => doc.documentElement.dataset.ready === "true");
     }
     await run(tab);
@@ -125,8 +123,8 @@ async function withTab(url, run) {
   }
 }
 
-/** @param {MozBrowser} browser the content dialogs over the browser */
-const dialogsOver = (browser) =>
+/** @param browser the content dialogs over the browser */
+const dialogsOver = (browser: MozBrowser) =>
   gBrowser.getTabDialogBox(browser).getContentDialogManager().dialogs;
 
 add_task(async function default_browser_state_follows_the_shell_service() {
@@ -253,7 +251,7 @@ add_task(async function import_wizard_respects_the_policy() {
 
 add_task(async function closing_the_setup_tab_resolves_the_wizard_and_a_new_one_opens() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, SETUP_URL);
-  const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+  const doc = tab.linkedBrowser.contentDocument as Document;
   await TestUtils.waitForCondition(() => doc.documentElement.dataset.ready === "true");
   const ready = BrowserTestUtils.waitForEvent(window, "MigrationWizard:Ready");
   const first = SetupHost.openImportWizard(tab.linkedBrowser);
@@ -291,10 +289,10 @@ add_task(async function a_wizard_that_cannot_open_is_unavailable() {
 add_task(async function full_control_send_keys_reach_the_setup_page() {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.control.enabled", true]] });
   await VimmaControl.settled();
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   try {
     await withTab(SETUP_URL, async (tab) => {
-      const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+      const doc = tab.linkedBrowser.contentDocument as Document;
       Assert.equal((await c.handshake({ protocol: 2, role: "full" }))?.type, "welcome");
       tab.linkedBrowser.focus();
       Assert.equal(doc.documentElement.dataset.step, "welcome");

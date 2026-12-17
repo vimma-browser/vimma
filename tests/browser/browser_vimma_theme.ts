@@ -26,9 +26,17 @@ const VIMMA_LIGHT_STATUSBAR = "#e7ecea";
 /**
  * A colors.toml in Omarchy 4's format (as in tests/contract/theme/), written by hand: keys in
  * Omarchy's order, with `bg` and `darkBg` varied so each theme is told apart by the status bar.
- * @param {{ bg: string, darkBg: string, mode?: string | null }} p  mode null: no mode key
+ * `mode` null: no mode key.
  */
-function colorsToml({ bg, darkBg, mode = "dark" }) {
+function colorsToml({
+  bg,
+  darkBg,
+  mode = "dark",
+}: {
+  bg: string;
+  darkBg: string;
+  mode?: string | null;
+}) {
   return `${mode === null ? "" : `mode = "${mode}"\n`}
 accent = "#7aa2f7"
 selection = "#292e42"
@@ -73,40 +81,36 @@ function lightToml() {
 }
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
-const token = (/** @type {string} */ name) =>
+const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // The status bar is in every browser window; getComputedStyle throws without it.
 const barBackground = () =>
-  getComputedStyle(/** @type {Element} */ (document.getElementById("vimma-statusbar")))
-    .backgroundColor;
+  getComputedStyle(document.getElementById("vimma-statusbar") as Element).backgroundColor;
 
 /**
  * Waits until the status bar shows `hex` as its background.
- * @param {string} hex
- * @param {string} msg
  */
-function waitForBar(hex, msg) {
+function waitForBar(hex: string, msg: string) {
   return TestUtils.waitForCondition(() => barBackground() === rgb(hex), msg, 50, 100);
 }
 
 /**
  * Opens each overlay and prompt in turn (ctrl+b ?, ctrl+b g, `:`, ctrl+b T) and checks that its
  * surface and text are the current theme's tokens: --vimma-bg-dark and --vimma-fg.
- * @param {string} label  which theme, for the messages
+ * @param label which theme, for the messages
  */
-async function assertSurfacesFollowTheTheme(label) {
+async function assertSurfacesFollowTheTheme(label: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/");
   await focusContent(tab.linkedBrowser);
   const surface = rgb(token("--vimma-bg-dark"));
   const text = rgb(token("--vimma-fg"));
-  const $ = (/** @type {string} */ id) => document.getElementById(id);
-  const shown = (/** @type {Element | null | undefined} */ el) =>
-    !!el && BrowserTestUtils.isVisible(el);
+  const $ = (id: string) => document.getElementById(id);
+  const shown = (el: Element | null | undefined) => !!el && BrowserTestUtils.isVisible(el);
   const surfaces = [
     {
       what: "the ctrl+b ? help overlay",
@@ -137,13 +141,12 @@ async function assertSurfacesFollowTheTheme(label) {
     if (s.prefix) EventUtils.synthesizeKey("b", { ctrlKey: true });
     s.open();
     await TestUtils.waitForCondition(() => shown(s.el()), `${label}: ${s.what} opens`);
-    const style = getComputedStyle(/** @type {Element} */ (s.el()));
+    const style = getComputedStyle(s.el() as Element);
     Assert.equal(style.backgroundColor, surface, `${label}: ${s.what} is on --vimma-bg-dark`);
     Assert.equal(style.color, text, `${label}: ${s.what} text is --vimma-fg`);
     if (s.el()?.id === "vimma-help") {
-      const help = /** @type {Element} */ (s.el());
-      const part = (/** @type {string} */ sel) =>
-        getComputedStyle(/** @type {Element} */ (help.querySelector(sel)));
+      const help = s.el() as Element;
+      const part = (sel: string) => getComputedStyle(help.querySelector(sel) as Element);
       Assert.equal(part("header").backgroundColor, surface, `${label}: the help header too`);
       Assert.equal(part("input").color, text, `${label}: the help filter's text is --vimma-fg`);
     }
@@ -158,14 +161,14 @@ async function assertSurfacesFollowTheTheme(label) {
 /**
  * Shows the toast (ui/notice.mts) and checks what it paints, not its variables: its surface,
  * text and border are the tokens Vimma's other surfaces use, not the system's Canvas colours.
- * @param {string} label  which theme, for the messages
+ * @param label which theme, for the messages
  */
-function assertNoticeFollowsTheTheme(label) {
+function assertNoticeFollowsTheTheme(label: string) {
   VimmaHost.say(window, `${label}: a notice`);
-  const toast = /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+  const toast = document.getElementById("vimma-notice") as HTMLElement;
   Assert.ok(toast?.matches(":popover-open"), `${label}: the notice shows`);
   const style = getComputedStyle(toast);
-  const t = (/** @type {string} */ name) => rgb(token(name));
+  const t = (name: string) => rgb(token(name));
   Assert.equal(style.backgroundColor, t("--vimma-bg-dark"), `${label}: notice surface`);
   Assert.equal(style.color, t("--vimma-fg"), `${label}: notice text`);
   Assert.equal(style.borderTopColor, t("--vimma-muted"), `${label}: notice border`);
@@ -176,9 +179,9 @@ function assertNoticeFollowsTheTheme(label) {
 /**
  * Opens the side panel (ctrl+b b) and checks every part of it against the current tokens:
  * surface, text, border, header, selected row, active number, key hint and the list's scrollbar.
- * @param {string} label  which theme, for the messages
+ * @param label which theme, for the messages
  */
-async function assertSidePanelFollowsTheTheme(label) {
+async function assertSidePanelFollowsTheTheme(label: string) {
   const panel = () => document.getElementById("vimma-panel");
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("b");
@@ -186,10 +189,9 @@ async function assertSidePanelFollowsTheTheme(label) {
     () => !!panel() && BrowserTestUtils.isVisible(panel()),
     `${label}: the side panel opens`,
   );
-  const box = /** @type {Element} */ (panel());
-  const style = (/** @type {string} */ sel) =>
-    getComputedStyle(/** @type {Element} */ (sel ? box.querySelector(sel) : box));
-  const t = (/** @type {string} */ name) => rgb(token(name));
+  const box = panel() as Element;
+  const style = (sel: string) => getComputedStyle((sel ? box.querySelector(sel) : box) as Element);
+  const t = (name: string) => rgb(token(name));
   const panelStyle = style("");
   Assert.equal(panelStyle.backgroundColor, t("--vimma-bg-dark"), `${label}: panel surface`);
   Assert.equal(panelStyle.color, t("--vimma-fg"), `${label}: panel text`);
@@ -216,8 +218,7 @@ async function assertSidePanelFollowsTheTheme(label) {
   );
 }
 
-/** @param {string} target @param {string} link */
-async function ln(target, link) {
+async function ln(target: string, link: string) {
   const command = await Subprocess.pathSearch("ln");
   const proc = await Subprocess.call({ command, arguments: ["-sfn", target, link] });
   const { exitCode } = await proc.wait();
@@ -225,7 +226,7 @@ async function ln(target, link) {
 }
 
 const root = PathUtils.join(PathUtils.tempDir, `vimma-theme-${Date.now()}`);
-const dir = (/** @type {string} */ name) => PathUtils.join(root, "themes", name);
+const dir = (name: string) => PathUtils.join(root, "themes", name);
 const current = PathUtils.join(root, "current");
 const currentTheme = PathUtils.join(current, "theme");
 
@@ -259,7 +260,7 @@ add_task(async function setup() {
   });
   registerCleanupFunction(async () => {
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     await SpecialPowers.popPrefEnv();
     await IOUtils.remove(root, { recursive: true });
@@ -272,7 +273,7 @@ add_task(async function status_bar_takes_the_omarchy_background() {
   Assert.equal(token("--vimma-color-scheme"), "dark", "a dark theme");
 });
 
-// The same hazard as browser_vimma_config.js's poll test: a repeating timer leaves the timer list
+// The same hazard as browser_vimma_config.ts's poll test: a repeating timer leaves the timer list
 // while it fires, and browser-test.js, which lists repeating timers once as the run starts,
 // reports a timer missing from that list after each file. The theme poll runs only with an
 // Omarchy theme to follow, which this file's setup turns on.
@@ -282,12 +283,12 @@ add_task(async function the_poll_is_not_a_repeating_timer_a_test_could_be_blamed
       .getService(Ci.nsITimerManager)
       .getTimers()
       .filter(
-        (/** @type {nsITimer} */ t) =>
+        (t: nsITimer) =>
           t.type !== Ci.nsITimer.TYPE_ONE_SHOT &&
           t.type !== Ci.nsITimer.TYPE_ONE_SHOT_LOW_PRIORITY &&
           t.name.includes("theme-host"),
       )
-      .map((/** @type {nsITimer} */ t) => `${t.name} ${t.delay}`);
+      .map((t: nsITimer) => `${t.name} ${t.delay}`);
   Assert.ok(ThemeHost.status.polling, "sanity: the Omarchy theme is polled");
   const busyUntil = Date.now() + 3 * POLL_MS;
   while (Date.now() < busyUntil) {

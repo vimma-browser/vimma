@@ -4,7 +4,7 @@
 
 // The setup page around its chapters (docs/specs/first-run-setup.md, docs/specs/setup-v2.md):
 // when it is offered, how it opens, what reaches it, and the config.toml file a step writes.
-// The chapters' own tasks are in the browser_vimma_setup_v2_*.js files. AMO is pointed at a
+// The chapters' own tasks are in the browser_vimma_setup_v2_*.ts files. AMO is pointed at a
 // closed local port, so the content blocker shows the curated list offline and nothing leaves
 // the machine; XDG_CONFIG_HOME is a temporary folder, so config.toml writes never reach the real
 // ~/.config.
@@ -39,20 +39,17 @@ const OFFERED = "vimma.setup.offered";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /**
  * The setup page's document. about:vimma-setup loads in the parent process (SetupHost.sys.mts's
  * getURIFlags has no URI_MUST_LOAD_IN_CHILD), so the browser has it; contentDocument is null only
  * for a remote page, where a read through it throws.
- * @param {MozTabbrowserTab} tab
  */
-const docOf = (tab) => found(tab.linkedBrowser.contentDocument);
+const docOf = (tab: MozTabbrowserTab) => found(tab.linkedBrowser.contentDocument);
 
 // XDG_CONFIG_HOME first: the vimma.config.path change reloads the config at once, and would
 // otherwise read the developer's own ~/.config/vimma/config.toml.
@@ -102,22 +99,20 @@ async function openSetup() {
   return { tab, doc };
 }
 
-/** @param {Document} doc @param {...string} keys  EventUtils key names */
-async function press(doc, ...keys) {
+/** @param keys EventUtils key names */
+async function press(doc: Document, ...keys: string[]) {
   for (const k of keys) {
     EventUtils.synthesizeKey(k, {}, found(doc.defaultView));
     await TestUtils.waitForTick();
   }
 }
 
-/** @param {Document} doc */
-const step = (doc) => doc.documentElement.dataset.step;
+const step = (doc: Document) => doc.documentElement.dataset.step;
 
 /**
  * Waits for the page to show `id`: a step id with its view drawn, or "welcome".
- * @param {Document} doc @param {string} id
  */
-function atStep(doc, id) {
+function atStep(doc: Document, id: string) {
   const root = doc.documentElement;
   return TestUtils.waitForCondition(
     () => root.dataset.step === id && (id === "welcome" || root.dataset.viewReady === "true"),
@@ -125,15 +120,15 @@ function atStep(doc, id) {
   );
 }
 
-/** @param {Document} doc @returns {string} the choice under the cursor */
-const current = (doc) =>
+/** @returns the choice under the cursor */
+const current = (doc: Document): string =>
   found(doc.querySelector("#v2-choices li[aria-current] .name")).textContent ?? "";
 
 /**
  * From the welcome screen to the search engine step: past the content blocker and the password
  * manager with nothing marked, and past the saved passwords step with `s`.
  */
-async function toEngines(/** @type {Document} */ doc) {
+async function toEngines(doc: Document) {
   await press(doc, "KEY_Enter");
   await atStep(doc, "content_blocker");
   await press(doc, "KEY_Enter");
@@ -295,7 +290,7 @@ add_task(async function agent_role_cannot_open_setup() {
     Services.prefs.clearUserPref("vimma.control.enabled");
     await VimmaControl.settled();
   });
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   const welcome = await c.handshake({ protocol: 2, role: "agent" });
   Assert.equal(welcome?.role, "agent");
   await c.call("agent-hello", { client: { name: "setup-test" }, via: "test" });

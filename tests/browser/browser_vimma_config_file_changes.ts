@@ -22,8 +22,7 @@ const PAGE = "https://example.com/";
 const A = `[keys]\nnew_tab = "prefix+m"\n`;
 const B = `[keys]\nnew_tab = "prefix+y"\n`;
 
-/** @param {string} id */
-function segText(id) {
+function segText(id: string) {
   return (
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
@@ -35,10 +34,8 @@ const newTab = () => ConfigHost.config?.keys.new_tab;
 /**
  * Runs python3 with `code` and `args` (`sys.argv[1:]`): nsIFile makes no links and no FIFOs, and
  * a link repointed in one step is what a dotfile manager does.
- * @param {string} code
- * @param {string[]} args
  */
-async function python(code, ...args) {
+async function python(code: string, ...args: string[]) {
   const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
   const py = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   py.initWithPath("/usr/bin/python3");
@@ -52,7 +49,7 @@ async function python(code, ...args) {
 }
 
 /** `link` pointing at `target`, replaced in one rename when it is there, as home-manager does. */
-const pointLink = (/** @type {string} */ target, /** @type {string} */ link) =>
+const pointLink = (target: string, link: string) =>
   python(
     "import os,sys; t=sys.argv[2]+'.new'; os.symlink(sys.argv[1], t); os.replace(t, sys.argv[2])",
     target,
@@ -60,15 +57,13 @@ const pointLink = (/** @type {string} */ target, /** @type {string} */ link) =>
   );
 
 /** A FIFO at `path`, which blocks whoever opens it for reading. */
-const mkfifo = (/** @type {string} */ path) =>
-  python("import os,sys; os.mkfifo(sys.argv[1], 0o600)", path);
+const mkfifo = (path: string) => python("import os,sys; os.mkfifo(sys.argv[1], 0o600)", path);
 
 /**
  * A throwaway folder whose config.toml is in force for `task`, with the timer's poll held off:
  * the task polls by hand (ConfigHost.poll), so that "one poll" means one.
- * @param {(paths: { dir: string, config: string }) => Promise<void>} task
  */
-async function withConfig(task) {
+async function withConfig(task: (paths: { dir: string; config: string }) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-config-changes");
   const paths = { dir, config: PathUtils.join(dir, "config.toml") };
   await SpecialPowers.pushPrefEnv({

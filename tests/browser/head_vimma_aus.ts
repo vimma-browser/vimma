@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Shared by browser_vimma_updater.js and browser_vimma_system_addons.js (spec m0-updater).
+// Shared by browser_vimma_updater.ts and browser_vimma_system_addons.ts (spec m0-updater).
 // Loaded with Services.scriptloader.loadSubScript into the test's scope.
 
 /* exported AUS_HOST, watchUpdateServer, settle */

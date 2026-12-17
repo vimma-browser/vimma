@@ -21,9 +21,9 @@ asks `ps` about each parent process in turn) for the names of its parent process
 - O2. The hook **never** passes its arguments (the theme name) on to Vimma or `vimma-ctl`.
   [`never passes its arguments on: a hostile theme name changes nothing`](../../tools/omarchy/test/theme-hook.test.ts)
 - O3. `-vimma-reload-theme` **must** open no window or tab.
-  [`test_remote_reload_theme`](../../tests/browser/browser_vimma_omarchy_hook.js)
+  [`test_remote_reload_theme`](../../tests/browser/browser_vimma_omarchy_hook.ts)
 - O4. Vimma **must** write the hook only where none is, or over its own unedited copy; an edited
-  copy is yours and never touched. [`test_installer`](../../tests/browser/browser_vimma_omarchy_hook.js)
+  copy is yours and never touched. [`test_installer`](../../tests/browser/browser_vimma_omarchy_hook.ts)
 - O5. `vimma-open` **never** passes a single argument that starts with `-`, so a crafted link
   cannot become a browser flag (`-profile`, `--remote-debugging-port`).
   [`refuses a single argument that is a flag: %u must never smuggle one in`](../../tools/package/test/vimma-open.test.ts)
@@ -127,13 +127,13 @@ asks `ps` about each parent process in turn) for the names of its parent process
   `vimma-ctl send-keys` presses trusted keys (through `nsITextInputProcessor`), so full control
   can press `enter` on the setup page as on any tab, the primary password dialog it opens
   included: it is within what `:control on` already grants (M22), as about:preferences is, and an agent connection has no `send-keys` and cannot open the page.
-  [`set_default_browser_calls_the_shell_service`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`set_default_browser_does_nothing_under_flatpak`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`full_control_send_keys_reach_the_setup_page`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`agent_role_cannot_open_setup`](../../tests/browser/browser_vimma_setup.js),
-  [`set_default_browser_respects_the_policy`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`set_default_browser_respects_the_locked_button_pref`](../../tests/browser/browser_vimma_setup_moving_in.js),
-  [`set_default_browser_does_nothing_when_vimma_already_is`](../../tests/browser/browser_vimma_setup_moving_in.js),
+  [`set_default_browser_calls_the_shell_service`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`set_default_browser_does_nothing_under_flatpak`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`full_control_send_keys_reach_the_setup_page`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`agent_role_cannot_open_setup`](../../tests/browser/browser_vimma_setup.ts),
+  [`set_default_browser_respects_the_policy`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`set_default_browser_respects_the_locked_button_pref`](../../tests/browser/browser_vimma_setup_moving_in.ts),
+  [`set_default_browser_does_nothing_when_vimma_already_is`](../../tests/browser/browser_vimma_setup_moving_in.ts),
   [`asks for Make default and the import wizard only from the setup host`](../../tools/security/test/chrome-source.test.ts)
 - O12. On macOS, `vimma-open` **never** sends an Apple Event. Run from the bundle with one URL
   (or `--from`), it starts Vimma through LaunchServices (`/usr/bin/open -a`) when `pgrep` finds

@@ -20,35 +20,37 @@ const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
 
-/** @param {Document} doc @returns {string} the step's text as the page shows it */
-const stepText = (doc) => found(doc.getElementById("v2-text")).textContent ?? "";
+/** @returns the step's text as the page shows it */
+const stepText = (doc: Document): string => found(doc.getElementById("v2-text")).textContent ?? "";
 
-/** @param {Document} doc @returns {string[]} the labels of the step's choices, in list order */
-const rowLabels = (doc) =>
+/** @returns the labels of the step's choices, in list order */
+const rowLabels = (doc: Document): string[] =>
   [...doc.querySelectorAll("#v2-choices li .name")].map((n) => n.textContent ?? "");
-/** @param {Document} doc @returns {string} the footer's keys */
-const footerKeys = (doc) => found(doc.getElementById("v2-keys")).textContent ?? "";
-/** @param {Document} doc @returns {string} the key the prefix step shows as pressed */
-const recordedKey = (doc) => found(doc.getElementById("v2-record-key")).textContent ?? "";
-/** @param {Document} doc @returns {string} the key that lists every key under it */
-const recordLists = (doc) => found(doc.getElementById("v2-record-lists")).textContent ?? "";
-/** @param {Document} doc @returns {string} why the key pressed cannot be the prefix */
-const refusal = (doc) => {
+/** @returns the footer's keys */
+const footerKeys = (doc: Document): string =>
+  found(doc.getElementById("v2-keys")).textContent ?? "";
+/** @returns the key the prefix step shows as pressed */
+const recordedKey = (doc: Document): string =>
+  found(doc.getElementById("v2-record-key")).textContent ?? "";
+/** @returns the key that lists every key under it */
+const recordLists = (doc: Document): string =>
+  found(doc.getElementById("v2-record-lists")).textContent ?? "";
+/** @returns why the key pressed cannot be the prefix */
+const refusal = (doc: Document): string => {
   const p = found(doc.getElementById("v2-record-refused"));
   return p.hidden ? "" : (p.textContent ?? "");
 };
 
-/** @param {Document} doc @returns {string[]} the keys drawn under each prefix, in list order */
-const prefixRows = (doc) =>
+/** @returns the keys drawn under each prefix, in list order */
+const prefixRows = (doc: Document): string[] =>
   [...doc.querySelectorAll("#v2-choices li")].map(
     (li) => li.querySelector(".hint")?.textContent ?? "",
   );
 
 /**
  * Keys as a Colemak keyboard sends them: the character with the physical key it sits on.
- * @param {Document} doc @param {[key: string, code: string][]} keys
  */
-async function typeOn(doc, keys) {
+async function typeOn(doc: Document, keys: [key: string, code: string][]) {
   for (const [key, code] of keys) {
     EventUtils.synthesizeKey(key, { code }, found(doc.defaultView));
     await TestUtils.waitForTick();
@@ -214,8 +216,7 @@ add_task(async function a_pressed_prefix_writes_one_line_and_later_steps_name_it
   Assert.deepEqual(prefixRows(doc), ["ctrl+b ? lists every key", "alt+w ? lists every key"]);
   Assert.ok(stepText(doc).includes("alt+w ? lists them now"), stepText(doc));
   // Every step drawn from now on names its keys with the new prefix.
-  /** @type {string[]} */
-  const kbds = [];
+  const kbds: string[] = [];
   for (const id of BUILT_STEPS) {
     const view = await SetupHost.stepView(tab.linkedBrowser, id);
     for (const part of view?.text ?? []) if (part.tag === "kbd") kbds.push(part.text);
@@ -235,7 +236,7 @@ add_task(async function the_host_judges_the_pressed_prefix_again() {
   await atStep(doc, "prefix_key");
   const browser = tab.linkedBrowser;
   const view = found(await SetupHost.stepView(browser, "prefix_key"));
-  const save = (/** @type {number} */ index, /** @type {string} */ chord) =>
+  const save = (index: number, chord: string) =>
     SetupHost.saveStep(browser, "prefix_key", index, view.serial, chord);
   // What the page would refuse, the host refuses too: the page only proposes.
   for (const chord of ["ctrl+l", "a", "ctrl+enter", "ctrl+t"]) {
@@ -243,12 +244,12 @@ add_task(async function the_host_judges_the_pressed_prefix_again() {
     Assert.ok("error" in r, `${chord}: ${JSON.stringify(r)}`);
   }
   // Only one chord in Vimma's notation, and only on the row that records one.
-  for (const [index, chord] of /** @type {[number, string][]} */ ([
+  for (const [index, chord] of [
     [1, "ctrl+b ctrl+b"],
     [1, 'ctrl+a"\n[mcp]\nenabled = true'],
     [1, "ctrl+nope"],
     [0, "ctrl+a"],
-  ])) {
+  ] as [number, string][]) {
     const r = await save(index, chord);
     Assert.deepEqual(r, { error: "not a key the prefix step takes" }, JSON.stringify(chord));
   }

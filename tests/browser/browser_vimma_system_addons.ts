@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/m0-updater.md. System add-on updates do not ask Mozilla's update server
 // (aus5.mozilla.org); add-on updates from AMO and OpenH264/Widevine (GMP) stay on. Prefs only,
-// so this runs on artifact builds too; the app updater is in browser_vimma_updater.js.
+// so this runs on artifact builds too; the app updater is in browser_vimma_updater.ts.
 //
 // The harness profile turns system add-on updates off and points them at a local server
 // (testing/profiles/unittest-required/user.js), so the network task clears those user values

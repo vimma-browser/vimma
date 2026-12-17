@@ -36,11 +36,10 @@ const ALG = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-384" };
 const TARGET = `${Services.appinfo.OS}_${UpdateUtils.ABI}`;
 const CHANNEL = UpdateUtils.UpdateChannel;
 
-/** @typedef {{ pair: CryptoKeyPair, spki: string, id: string }} TestKey A signing key. */
-/** @type {TestKey} */
-let key;
-/** @type {TestKey} */
-let stranger;
+/** A signing key. */
+type TestKey = { pair: CryptoKeyPair; spki: string; id: string };
+let key: TestKey;
+let stranger: TestKey;
 /** Serials are UTC times, at most a day ahead (decision 33) and above this build's ID. */
 let serial = Number(
   new Date(Date.now() + 6 * 3600 * 1000).toISOString().replace(/\D/g, "").slice(0, 14),
@@ -58,8 +57,6 @@ async function makeKey() {
 
 /**
  * A manifest as the release pipeline writes it, with a complete MAR.
- * @param {{ update?: Record<string, string>, patch?: string, size?: number, hash?: string,
- *   channel?: string, signer?: TestKey, sign?: boolean, at?: string }} [o]
  */
 async function manifest({
   update = {},
@@ -70,6 +67,15 @@ async function manifest({
   signer = key,
   sign = true,
   at = String(++serial),
+}: {
+  update?: Record<string, string>;
+  patch?: string;
+  size?: number;
+  hash?: string;
+  channel?: string;
+  signer?: TestKey;
+  sign?: boolean;
+  at?: string;
 } = {}) {
   const attrs = {
     type: "minor",
@@ -96,8 +102,7 @@ async function manifest({
   return body + signatureComment([{ key: signer.id, sig: base64Encode(sig) }]);
 }
 
-/** @param {string} text */
-async function serve(text) {
+async function serve(text: string) {
   const r = await fetch(`${HOST}?set`, { method: "POST", body: text });
   Assert.equal(r.status, 200, "the test host took the manifest");
 }
@@ -109,10 +114,9 @@ async function requests() {
 /**
  * One of Firefox's updater's classes, which a build without MOZ_UPDATER lacks (this file runs
  * where it has them).
- * @param {"service" | "manager" | "checker"} name
  */
-function updaterClass(name) {
-  const contract = /** @type {const} */ (`@mozilla.org/updates/update-${name};1`);
+function updaterClass(name: "service" | "manager" | "checker") {
+  const contract = `@mozilla.org/updates/update-${name};1` as const;
   const found = Cc[contract];
   if (!found) throw new Error(`${contract} is missing`);
   return found;
@@ -127,15 +131,14 @@ async function firefoxCheck() {
 // The real appinfo, taken once: each setUpdateURL wraps it afresh. Saving the current value per
 // call and restoring it in a cleanup function left a wrapper behind, because the harness runs
 // cleanup functions first registered, first run (browser-test.js), so the last restore put back
-// the URL of the call before it, and later tests (browser_vimma_updater.js) saw that URL.
+// the URL of the call before it, and later tests (browser_vimma_updater.ts) saw that URL.
 const originalAppinfo = Services.appinfo;
 let restoresAppinfo = false;
 
 /**
  * The update URL Firefox's checker asks, for this process (Mozilla's setUpdateURL).
- * @param {string} url
  */
-function setUpdateURL(url) {
+function setUpdateURL(url: string) {
   Services.appinfo = Object.create(originalAppinfo, {
     updateURL: { configurable: true, enumerable: true, writable: false, value: url },
   });
@@ -147,8 +150,7 @@ function setUpdateURL(url) {
   }
 }
 
-/** @param {string} host */
-function addCookie(host) {
+function addCookie(host: string) {
   Services.cookies.add(
     host,
     "/",
@@ -201,7 +203,7 @@ add_task(async function a_signed_newer_build_is_offered_and_the_request_is_anony
   Assert.ok(result.succeeded, "the check succeeded");
   Assert.equal(result.updates.length, 1, "Firefox offers the update");
   Assert.equal(result.updates[0].displayVersion, "9.9.9");
-  const status = /** @type {VerifiedUpdate} */ (VimmaUpdates.status());
+  const status = VimmaUpdates.status() as VerifiedUpdate;
   Assert.equal(status.outcome, "offer", status.reason ?? "");
   Assert.equal(status.key.id, key.id, "Vimma verified it with the pinned key");
   const log = await requests();
@@ -213,8 +215,7 @@ add_task(async function a_signed_newer_build_is_offered_and_the_request_is_anony
 });
 
 add_task(async function a_manifest_failing_the_rules_never_reaches_firefox() {
-  /** @type {[string, string, RegExp][]} */
-  const cases = [
+  const cases: [string, string, RegExp][] = [
     ["unsigned", await manifest({ sign: false }), /^unsigned/],
     ["signed by another key", await manifest({ signer: stranger }), /^signature: /],
     ["for the nightly channel", await manifest({ channel: `${CHANNEL}-nightly` }), /^channel: /],
@@ -226,7 +227,7 @@ add_task(async function a_manifest_failing_the_rules_never_reaches_firefox() {
     Assert.ok(!result.succeeded, `${name}: the check fails`);
     Assert.equal(result.updates.length, 1, `${name}: only Firefox's error entry`);
     Assert.ok(!result.updates[0].displayVersion, `${name}: no update offered`);
-    const status = /** @type {RefusedUpdate} */ (VimmaUpdates.status());
+    const status = VimmaUpdates.status() as RefusedUpdate;
     Assert.equal(status.outcome, "refused", name);
     Assert.ok(reason.test(status.reason), `${name}: ${status.reason}`);
   }
@@ -239,8 +240,8 @@ add_task(async function a_replay_is_refused_and_a_downgrade_offers_nothing() {
   const replay = await firefoxCheck();
   Assert.ok(!replay.succeeded, "an older serial fails the check");
   Assert.ok(
-    /** @type {RefusedUpdate} */ (VimmaUpdates.status()).reason.startsWith("replay: "),
-    /** @type {RefusedUpdate} */ (VimmaUpdates.status()).reason,
+    (VimmaUpdates.status() as RefusedUpdate).reason.startsWith("replay: "),
+    (VimmaUpdates.status() as RefusedUpdate).reason,
   );
 
   // Firefox alone would offer the same Firefox version with an older build ID.
@@ -305,13 +306,12 @@ add_task(async function an_oversized_or_compressed_body_is_refused() {
   setUpdateURL(`${HOST}?firefox=%CHANNEL%`);
 });
 
-/** Reads a system-principal request to `uri` to its end. @param {string} uri */
-function load(uri) {
+/** Reads a system-principal request to `uri` to its end. */
+function load(uri: string) {
   return new Promise((resolve) => {
     NetUtil.newChannel({ uri, loadUsingSystemPrincipal: true }).asyncOpen({
       onStartRequest() {},
-      /** @param {unknown} _r @param {unknown} stream @param {unknown} _o @param {number} count */
-      onDataAvailable(_r, stream, _o, count) {
+      onDataAvailable(_r: unknown, stream: unknown, _o: unknown, count: number) {
         NetUtil.readInputStream(stream, count);
       },
       onStopRequest: resolve,
@@ -325,9 +325,8 @@ function load(uri) {
  * stored), as the request goes out, after Vimma's observer had its turn.
  */
 function watchRequests() {
-  /** @type {[string, boolean][]} */
-  const seen = [];
-  const observe = (/** @type {nsISupports} */ subject) => {
+  const seen: [string, boolean][] = [];
+  const observe = (subject: nsISupports) => {
     const channel = subject.QueryInterface(Ci.nsIHttpChannel);
     if (!channel.URI.spec.includes("file_vimma_update_manifest.sjs")) return;
     const query = channel.URI.query;
@@ -399,7 +398,7 @@ const fake = {
   usable: true,
   canApply: true,
   busy: false,
-  staged: /** @type {UpdateStage} */ ("none"),
+  staged: "none" as UpdateStage,
   stage() {
     return this.staged;
   },
@@ -408,9 +407,7 @@ const fake = {
 
 /** The status bar's update segment, or null when it shows none. */
 function segment() {
-  return /** @type {HTMLElement | null} */ (
-    document.querySelector('#vimma-statusbar [data-segment="update"]')
-  );
+  return document.querySelector('#vimma-statusbar [data-segment="update"]') as HTMLElement | null;
 }
 
 /** A tarball with Firefox's updater, no result from an earlier task, nothing asked yet. */
@@ -424,8 +421,8 @@ async function freshTarball() {
   registerCleanupFunction(() => VimmaUpdates._setFirefox(null));
 }
 
-/** Firefox's updater finished a download or staged it, and says so. @param {UpdateStage} stage */
-function stageAs(stage) {
+/** Firefox's updater finished a download or staged it, and says so. */
+function stageAs(stage: UpdateStage) {
   fake.staged = stage;
   Services.obs.notifyObservers(null, stage === "staged" ? "update-staged" : "update-downloading");
 }
@@ -459,8 +456,8 @@ add_task(async function a_staged_update_shows_on_restart() {
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "downloading");
   stageAs("staged");
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 on restart", "staged: on restart");
-  Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)");
-  const info = /** @type {FirefoxOffer} */ (await VimmaUpdates.describe());
+  Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-fg-dim)");
+  const info = (await VimmaUpdates.describe()) as FirefoxOffer;
   Assert.deepEqual(info.firefox, { stage: "staged", canApply: true });
   Assert.equal(
     info.offer.steps.text,
@@ -473,9 +470,8 @@ add_task(async function a_staged_update_shows_on_restart() {
       "rendered",
     );
     Assert.equal(
-      /** @type {Element} */ (
-        /** @type {Document} */ (browser.contentDocument).getElementById("update-firefox")
-      ).textContent,
+      ((browser.contentDocument as Document).getElementById("update-firefox") as Element)
+        .textContent,
       "downloaded: applies at the next start",
     );
   });
@@ -486,9 +482,8 @@ add_task(async function a_staged_security_update_asks_to_restart() {
   await freshTarball();
   await serve(await manifest({ update: { vimmaUrgency: "security" } }));
   /** The update question, or null while there is none. */
-  const line = () =>
-    /** @type {HTMLElement | null} */ (document.getElementById("vimma-update-prompt"));
-  const lineShown = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+  const line = () => document.getElementById("vimma-update-prompt") as HTMLElement | null;
+  const lineShown = () => !!line() && !(line() as HTMLElement).hidden;
   const lineText = () => line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
   const armed = () => !!line()?.querySelector(".vimma-agent-prompt-hint:not([hidden])");
   try {
@@ -500,7 +495,7 @@ add_task(async function a_staged_security_update_asks_to_restart() {
         () => segment()?.textContent === "⇡ 9.9.9 security: :restart",
         "a staged security update in the error colour, naming :restart",
       );
-      Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-error)");
+      Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-text-error)");
       UpdateUi._sync();
       await waitUntil(lineShown, "the restart question shows once no key came for a moment");
       Assert.equal(
@@ -523,7 +518,7 @@ add_task(async function a_tarball_vimma_cannot_write_gets_its_owners_steps() {
   await serve(await manifest());
   await VimmaUpdates.check();
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "offered");
-  const info = /** @type {FirefoxOffer} */ (await VimmaUpdates.describe());
+  const info = (await VimmaUpdates.describe()) as FirefoxOffer;
   Assert.ok(info.offer.steps.text.startsWith("Vimma cannot write "), info.offer.steps.text);
   Assert.equal(info.firefox.canApply, false);
 });
@@ -543,14 +538,13 @@ add_task(async function a_real_download_is_shown_on_restart() {
   await SpecialPowers.pushPrefEnv({ set: [["app.update.staging.enabled", false]] });
   const aus = updaterClass("service").getService(Ci.nsIApplicationUpdateService);
   const um = updaterClass("manager").getService(Ci.nsIUpdateManager);
-  const watch = (/** @type {nsISupports} */ subject) => {
+  const watch = (subject: nsISupports) => {
     const channel = subject.QueryInterface(Ci.nsIHttpChannel);
     if (channel.URI.spec === mar) {
       anonymous.push(!!(channel.loadFlags & Ci.nsIRequest.LOAD_ANONYMOUS));
     }
   };
-  /** @type {boolean[]} */
-  const anonymous = [];
+  const anonymous: boolean[] = [];
   Services.obs.addObserver(watch, "http-on-modify-request");
   try {
     await serve(

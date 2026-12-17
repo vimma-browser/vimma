@@ -32,8 +32,7 @@ const CHANNEL = UpdateUtils.UpdateChannel;
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-update-${Date.now()}`);
 
-/** @returns {Promise<{ pair: CryptoKeyPair, spki: string, id: string }>} */
-async function makeKey() {
+async function makeKey(): Promise<{ pair: CryptoKeyPair; spki: string; id: string }> {
   const pair = await crypto.subtle.generateKey(
     { ...ALG, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
     true,
@@ -43,11 +42,10 @@ async function makeKey() {
   return { pair, spki: base64Encode(der), id: await spkiKeyId(crypto.subtle, der) };
 }
 
-/** @typedef {{ pair: CryptoKeyPair, spki: string, id: string }} TestKey A signing key. */
-/** @type {TestKey} */
-let key;
-/** @type {TestKey} */
-let stranger;
+/** A signing key. */
+type TestKey = { pair: CryptoKeyPair; spki: string; id: string };
+let key: TestKey;
+let stranger: TestKey;
 /**
  * Serials are UTC times and may be at most a day ahead of the clock (decision 33); six hours
  * ahead keeps them above this build's ID, which is local time.
@@ -59,8 +57,6 @@ let serial = Number(
 /**
  * A signed manifest. Each call has a newer serial unless one is given; `update: null` leaves
  * out the <update>.
- * @param {{ update?: Record<string, string> | null, children?: string, channel?: string,
- *   signer?: TestKey, sign?: boolean, at?: string }} [o]
  */
 async function manifest({
   update = {},
@@ -69,6 +65,13 @@ async function manifest({
   signer = key,
   sign = true,
   at = String(++serial),
+}: {
+  update?: Record<string, string> | null;
+  children?: string;
+  channel?: string;
+  signer?: TestKey;
+  sign?: boolean;
+  at?: string;
 } = {}) {
   let body =
     '<?xml version="1.0"?>\n' +
@@ -95,25 +98,21 @@ async function manifest({
   return body + signatureComment([{ key: signer.id, sig: base64Encode(sig) }]);
 }
 
-/** What the update host serves next ("" answers 404). @param {string} text */
-async function serve(text) {
+/** What the update host serves next ("" answers 404). */
+async function serve(text: string) {
   const r = await fetch(`${HOST}?set`, { method: "POST", body: text });
   Assert.equal(r.status, 200, "the test host took the manifest");
 }
 
-/**
- * @returns {Promise<{ query: string, cookie: boolean, referer: boolean,
- *   headers: Record<string, string> }[]>}
- */
-async function requests() {
+async function requests(): Promise<
+  { query: string; cookie: boolean; referer: boolean; headers: Record<string, string> }[]
+> {
   return (await fetch(`${HOST}?log`)).json();
 }
 
 /** The status bar's update segment, or null when it shows none. */
 function segment() {
-  return /** @type {HTMLElement | null} */ (
-    document.querySelector('#vimma-statusbar [data-segment="update"]')
-  );
+  return document.querySelector('#vimma-statusbar [data-segment="update"]') as HTMLElement | null;
 }
 
 add_task(async function setup() {
@@ -158,11 +157,11 @@ add_task(async function setup() {
 add_task(async function newer_build_is_offered_and_the_request_is_anonymous() {
   await fetch(`${HOST}?reset`);
   await serve(await manifest());
-  const r = /** @type {OfferedUpdate} */ (await VimmaUpdates.check());
+  const r = (await VimmaUpdates.check()) as OfferedUpdate;
   Assert.equal(r.outcome, "offer", r.reason ?? "");
   Assert.equal(r.offer.displayVersion, "9.9.9");
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "the status bar says so");
-  Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)");
+  Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-fg-dim)");
   const log = await requests();
   Assert.equal(log.length, 1, "one request");
   Assert.deepEqual(
@@ -205,25 +204,24 @@ add_task(async function security_release_is_red_and_says_what_to_type() {
   );
   Assert.equal((await VimmaUpdates.check()).outcome, "offer");
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 security: :update", "urgent text");
-  Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-error)");
+  Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-text-error)");
 });
 
 add_task(async function refusals_show_after_three_in_a_row() {
-  /** @type {[string, RegExp][]} */
-  const cases = [
+  const cases: [string, RegExp][] = [
     [await manifest({ sign: false }), /^unsigned/],
     [await manifest({ signer: stranger }), /^signature: not signed by a pinned key/],
     [await manifest({ channel: "vimma-other" }), /^channel: /],
   ];
   for (const [text, reason] of cases) {
     await serve(text);
-    const r = /** @type {RefusedUpdate} */ (await VimmaUpdates.check());
+    const r = (await VimmaUpdates.check()) as RefusedUpdate;
     Assert.equal(r.outcome, "refused");
     Assert.ok(reason.test(r.reason), r.reason);
   }
   Assert.equal(VimmaUpdates.status().offer, null, "a refusal drops the offer");
   await waitUntil(() => segment()?.textContent === "updates: check failed", "three refusals shown");
-  Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-yellow)");
+  Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-text-yellow)");
 });
 
 add_task(async function replay_is_refused_and_downgrade_offers_nothing() {
@@ -231,7 +229,7 @@ add_task(async function replay_is_refused_and_downgrade_offers_nothing() {
   Assert.equal((await VimmaUpdates.check()).outcome, "offer");
   await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "the refusals are over");
   await serve(await manifest({ at: String(serial - 5) }));
-  const replay = /** @type {RefusedUpdate} */ (await VimmaUpdates.check());
+  const replay = (await VimmaUpdates.check()) as RefusedUpdate;
   Assert.equal(replay.outcome, "refused");
   Assert.ok(replay.reason.startsWith("replay: "), replay.reason);
   const same = {
@@ -284,7 +282,7 @@ add_task(async function the_vimma_version_running_is_never_offered() {
 add_task(async function a_host_that_does_not_answer_is_quiet() {
   await serve("");
   for (let i = 0; i < 4; i++) {
-    const r = /** @type {RefusedUpdate} */ (await VimmaUpdates.check());
+    const r = (await VimmaUpdates.check()) as RefusedUpdate;
     Assert.equal(r.outcome, "unreachable");
     Assert.ok(r.reason.includes("404"), r.reason);
   }
@@ -297,12 +295,12 @@ add_task(async function a_host_that_does_not_answer_is_quiet() {
       "rendered",
     );
     // about:vimma loads in the parent process, so its browser has the document.
-    const doc = /** @type {Document} */ (browser.contentDocument);
+    const doc = browser.contentDocument as Document;
     Assert.equal(
-      /** @type {Element} */ (doc.getElementById("update-result")).textContent,
+      (doc.getElementById("update-result") as Element).textContent,
       "no manifest from the update host",
     );
-    const text = /** @type {Element} */ (doc.getElementById("updates")).textContent;
+    const text = (doc.getElementById("updates") as Element).textContent;
     Assert.ok(text.includes("no update manifest is published for this channel (404)"), text);
     Assert.equal(doc.querySelector("#updates .error"), null, "nothing shown as an error");
   });
@@ -338,7 +336,7 @@ add_task(async function checks_off_show_updates_off_briefly_once_per_session() {
   Assert.equal((await VimmaUpdates.check()).outcome, "off", "the install type is known");
 
   await waitUntil(() => segment()?.textContent === "updates: off", "updates: off shows");
-  Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)", "dim");
+  Assert.equal((segment() as HTMLElement).style.color, "var(--vimma-fg-dim)", "dim");
   const shownAt = Date.now();
   await TestUtils.waitForCondition(() => !segment(), "then hides by itself", 100, 150);
   Assert.greaterOrEqual(Date.now() - shownAt, 2000, "it stayed a few seconds");
@@ -384,9 +382,8 @@ add_task(async function update_command_opens_the_steps() {
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
-    const text = /** @type {Element} */ (
-      /** @type {Document} */ (browser.contentDocument).getElementById("updates")
-    ).textContent;
+    const text = ((browser.contentDocument as Document).getElementById("updates") as Element)
+      .textContent;
     Assert.ok(text.includes("Vimma 9.9.9 · Firefox 999.0"), "the version line");
     Assert.ok(text.includes("tarball"), "the install type");
     Assert.ok(
@@ -427,9 +424,8 @@ add_task(async function macos_installs_get_their_own_steps() {
         () => browser.contentDocument?.documentElement?.dataset.ready === "true",
         "rendered",
       );
-      const text = /** @type {Element} */ (
-        /** @type {Document} */ (browser.contentDocument).getElementById("updates")
-      ).textContent;
+      const text = ((browser.contentDocument as Document).getElementById("updates") as Element)
+        .textContent;
       Assert.ok(text.includes("Vimma 9.9.9 · Firefox 999.0"), `${type}: the version line`);
       Assert.ok(text.includes(label), `${type}: the install type`);
       Assert.ok(text.includes(expected), `${type}: its steps`);
@@ -456,9 +452,8 @@ add_task(async function flatpak_gets_flatpak_update() {
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
-    const text = /** @type {Element} */ (
-      /** @type {Document} */ (browser.contentDocument).getElementById("updates")
-    ).textContent;
+    const text = ((browser.contentDocument as Document).getElementById("updates") as Element)
+      .textContent;
     Assert.ok(text.includes("Vimma 9.9.9 · Firefox 999.0"), "the version line");
     Assert.ok(text.includes("Flatpak (Flathub)"), "the install type");
     Assert.ok(text.includes("flatpak update dev.vimma.browser"), "its command");
@@ -488,11 +483,9 @@ add_task(async function nix_gets_its_steps() {
 
 /**
  * `:update` with an offer, then the Updates section's text once about:vimma has rendered.
- * @returns {Promise<string>}
  */
-async function updateStepsText() {
-  /** @type {string} */
-  let text = "";
+async function updateStepsText(): Promise<string> {
+  let text: string = "";
   await BrowserTestUtils.withNewTab("https://example.com/", async () => {
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#updates", true);
     await runCommandLine("update");
@@ -502,9 +495,7 @@ async function updateStepsText() {
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
-    text = /** @type {Element} */ (
-      /** @type {Document} */ (browser.contentDocument).getElementById("updates")
-    ).textContent;
+    text = ((browser.contentDocument as Document).getElementById("updates") as Element).textContent;
     BrowserTestUtils.removeTab(tab);
   });
   return text;
@@ -515,13 +506,11 @@ async function updateStepsText() {
 // it, the download command, plus one line to the guide's repository section (decision 22).
 add_task(async function package_repositories_get_the_upgrade_command() {
   const root = PathUtils.join(dir, "root");
-  /** @param {string} path */
-  const make = async (path) => {
+  const make = async (path: string) => {
     await IOUtils.makeDirectory(PathUtils.parent(root + path) ?? root, { createAncestors: true });
     await IOUtils.writeUTF8(root + path, "");
   };
-  /** @param {string} type */
-  const stepsFor = async (type) => {
+  const stepsFor = async (type: string) => {
     await SpecialPowers.pushPrefEnv({
       set: [
         ["vimma.update.installType", type],
@@ -589,7 +578,7 @@ add_task(async function the_url_may_name_only_platform_and_channel() {
   await fetch(`${HOST}?reset`);
   for (const url of [`${HOST}?v=%VERSION%`, `${HOST}?os=%OS_VERSION%`, `${HOST}?b=%BUILD_ID%`]) {
     await SpecialPowers.pushPrefEnv({ set: [["vimma.update.url", url]] });
-    const r = /** @type {RefusedUpdate} */ (await VimmaUpdates.check());
+    const r = (await VimmaUpdates.check()) as RefusedUpdate;
     Assert.equal(r.outcome, "unreachable", url);
     Assert.ok(r.reason.includes("may not use %"), r.reason);
     await SpecialPowers.popPrefEnv();
@@ -597,7 +586,7 @@ add_task(async function the_url_may_name_only_platform_and_channel() {
   await SpecialPowers.pushPrefEnv({
     set: [["vimma.update.url", "ftp://example.com/update.xml"]],
   });
-  const r = /** @type {RefusedUpdate} */ (await VimmaUpdates.check());
+  const r = (await VimmaUpdates.check()) as RefusedUpdate;
   Assert.ok(r.reason.includes("not an https URL"), r.reason);
   await SpecialPowers.popPrefEnv();
   Assert.deepEqual(await requests(), [], "no request left");
@@ -630,7 +619,7 @@ add_task(async function a_saved_array_is_not_read_as_its_text() {
     urgent: false,
     advisories: [],
   };
-  const save = (/** @type {object} */ extra) =>
+  const save = (extra: object) =>
     Services.prefs.setStringPref(
       "vimma.update.last",
       JSON.stringify({ outcome: "offer", offer, ...extra }),
@@ -641,7 +630,7 @@ add_task(async function a_saved_array_is_not_read_as_its_text() {
   Assert.equal(VimmaUpdates.status().serial, "20991231000000");
   Assert.deepEqual(VimmaUpdates.status().key, { id: "k", slot: "primary" });
   for (const field of ["appVersion", "buildId", "displayVersion", "detailsUrl"]) {
-    save({ offer: { ...offer, [field]: [/** @type {Record<string, unknown>} */ (offer)[field]] } });
+    save({ offer: { ...offer, [field]: [(offer as Record<string, unknown>)[field]] } });
     VimmaUpdates._load();
     Assert.equal(VimmaUpdates.status().offer, null, `${field} as an array`);
     Assert.equal(VimmaUpdates.status().outcome, "current", `${field} as an array`);
@@ -791,7 +780,7 @@ add_task(async function update_runs_while_checks_are_held() {
 
 add_task(async function a_serial_from_the_future_is_refused() {
   await serve(await manifest({ at: "20991231000000" }));
-  const r = /** @type {RefusedUpdate} */ (await VimmaUpdates.check());
+  const r = (await VimmaUpdates.check()) as RefusedUpdate;
   Assert.equal(r.outcome, "refused");
   Assert.ok(r.reason.startsWith("future: "), r.reason);
   VimmaUpdates._reset();

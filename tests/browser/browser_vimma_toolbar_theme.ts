@@ -52,28 +52,25 @@ color14 = "#6be4e6"
 color15 = "#fadad1"
 `;
 
-const $ = (/** @type {string} */ id) => /** @type {Element} */ (document.getElementById(id));
-const style = (/** @type {Element} */ el) =>
-  /** @type {Window} */ (el.ownerDocument.defaultView).getComputedStyle(el);
-const token = (/** @type {string} */ name) =>
+const $ = (id: string) => document.getElementById(id) as Element;
+const style = (el: Element) => (el.ownerDocument.defaultView as Window).getComputedStyle(el);
+const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 /** A token as a colour, in the form getComputedStyle reports. */
-const tokenColour = (/** @type {string} */ name) => rgb(token(name));
+const tokenColour = (name: string) => rgb(token(name));
 
 /**
  * A colour custom property as `el` sees it, resolved to the rgb() form getComputedStyle
  * reports.
- * @param {Element} el
- * @param {string} name
  */
-function colourVar(el, name) {
+function colourVar(el: Element, name: string) {
   const value = style(el).getPropertyValue(name).trim();
   // Without a value the probe would inherit the window's text colour, --vimma-fg in the theme.
   Assert.ok(value, `${name} is set on <${el.localName}>`);
@@ -91,9 +88,8 @@ function colourVar(el, name) {
  * child of its own, `.urlbarView-background` (z-index -1, urlbar.css), so a view counts that
  * child's background as its own (#893).
  */
-function backdrop(/** @type {Element} */ el) {
-  /** @type {Element | null} */
-  let node = el;
+function backdrop(el: Element) {
+  let node: Element | null = el;
   while (node) {
     const layer = node.classList.contains("urlbarView")
       ? node.querySelector(":scope > .urlbarView-background")
@@ -101,17 +97,16 @@ function backdrop(/** @type {Element} */ el) {
     const bg = style(layer ?? node).backgroundColor;
     if (bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") return bg;
     // A shadow root has its host; a document, the root of anything else here, has none.
-    node = node.parentElement ?? /** @type {ShadowRoot} */ (node.getRootNode()).host ?? null;
+    node = node.parentElement ?? (node.getRootNode() as ShadowRoot).host ?? null;
   }
   return "none";
 }
 
 /**
  * The bar, the field, the suggestions, the identity and a permission prompt are in the theme.
- * @param {string} label  which theme
- * @param {MozTabbrowserTab} tab
+ * @param label which theme
  */
-async function assertToolbarFollowsTheTheme(label, tab) {
+async function assertToolbarFollowsTheTheme(label: string, tab: MozTabbrowserTab) {
   const surface = tokenColour("--vimma-bg-dark");
   const field = tokenColour("--vimma-bg");
   const text = tokenColour("--vimma-fg");
@@ -123,7 +118,7 @@ async function assertToolbarFollowsTheTheme(label, tab) {
   Assert.equal(backdrop(navBar), surface, `${label}: the toolbar is on --vimma-bg-dark`);
   Assert.equal(style(navBar).color, text, `${label}: its text and icons are --vimma-fg`);
   Assert.equal(style(navBar).colorScheme, scheme, `${label}: its colour scheme`);
-  const fieldBox = /** @type {Element} */ (gURLBar.querySelector(".urlbar-background"));
+  const fieldBox = gURLBar.querySelector(".urlbar-background") as Element;
   Assert.equal(style(fieldBox).backgroundColor, field, `${label}: the URL field is --vimma-bg`);
   Assert.equal(style(gURLBar.inputField).color, text, `${label}: its text is --vimma-fg`);
   const identity = [$("trust-icon-container"), $("identity-icon-box")].find((el) =>
@@ -157,10 +152,10 @@ async function assertToolbarFollowsTheTheme(label, tab) {
   );
   Assert.equal(style(fieldBox).backgroundColor, field, `${label}: the open field is --vimma-bg`);
   const rows = gURLBar.querySelectorAll(".urlbarView-row");
-  const plain = /** @type {Element} */ (
-    [...rows].find((r) => !r.hasAttribute("selected") && !r.hasAttribute("stale"))
-  );
-  const selected = /** @type {Element} */ (gURLBar.querySelector(".urlbarView-row[selected]"));
+  const plain = [...rows].find(
+    (r) => !r.hasAttribute("selected") && !r.hasAttribute("stale"),
+  ) as Element;
+  const selected = gURLBar.querySelector(".urlbarView-row[selected]") as Element;
   Assert.equal(backdrop(plain), field, `${label}: a suggestion is on --vimma-bg`);
   Assert.equal(style(plain).color, text, `${label}: its text is --vimma-fg`);
   Assert.equal(
@@ -190,7 +185,7 @@ async function assertToolbarFollowsTheTheme(label, tab) {
   });
   await shown;
   // The prompt the panel shows; a read through a missing one throws.
-  const n = /** @type {MozPopupNotification} */ (panel.firstElementChild);
+  const n = panel.firstElementChild as MozPopupNotification;
   Assert.equal(
     colourVar(panel, "--panel-background-color"),
     surface,

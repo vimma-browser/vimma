@@ -31,18 +31,15 @@ const themeDir = PathUtils.join(dir, "omarchy");
 /**
  * A value the test's own lookup found, or the config its reload or wait put in force. It changes
  * nothing at run time: a read through a missing one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** The config in force; each read follows a wait or a reload that put one there. */
 const config = () => found(ConfigHost.config);
 
-/** @param {string} id */
-function segText(id) {
+function segText(id: string) {
   return (
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
@@ -51,9 +48,8 @@ function segText(id) {
 
 /**
  * "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it.
- * @param {string} hex
  */
-function rgb(hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
@@ -66,26 +62,23 @@ const barBackground = () =>
  * change even when two writes land in the same millisecond.
  */
 let writes = 0;
-/** @param {string} text */
-async function writeConfig(text) {
+async function writeConfig(text: string) {
   writes++;
   await IOUtils.writeUTF8(file, `${text}\n${"#".repeat(writes)}\n`);
 }
 
 /**
  * ctrl+b, then `key`.
- * @param {string} key
  */
-function prefix(key) {
+function prefix(key: string) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key);
 }
 
 /**
  * The number of tabs after ctrl+b `key` and a moment for a tab to open.
- * @param {string} key
  */
-async function tabsAfterPrefix(key) {
+async function tabsAfterPrefix(key: string) {
   const before = gBrowser.tabs.length;
   const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen").then(() => true);
   prefix(key);
@@ -94,16 +87,15 @@ async function tabsAfterPrefix(key) {
   const did = await Promise.race([opened, timeout]);
   const after = gBrowser.tabs.length;
   while (gBrowser.tabs.length > before) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   return { did, delta: after - before };
 }
 
 /**
  * An example.com tab, selected and focused, in normal mode.
- * @param {string} name
  */
-async function openPage(name) {
+async function openPage(name: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${name}`);
   await focusContent(tab.linkedBrowser);
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
@@ -127,7 +119,7 @@ add_task(async function setup() {
   });
   registerCleanupFunction(async () => {
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
     // Back to the 2 s poll and the hermetic path before the harness looks for left-over timers.
@@ -160,13 +152,11 @@ add_task(async function the_help_overlay_marks_and_lists_an_override() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("?", { shiftKey: true });
   // help-overlay.mts: a modal <dialog>.
-  const help = () =>
-    /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
+  const help = () => document.getElementById("vimma-help") as HTMLDialogElement | null;
   await waitUntil(() => !!help()?.open, "ctrl+b ? opens the overlay");
-  /** @param {string} name */
-  const row = (name) => found(found(help()).querySelector(`[data-action="${name}"]`));
-  /** @param {string} name @param {string} cls */
-  const part = (name, cls) => found(row(name).querySelector(`.vimma-help-${cls}`)).textContent;
+  const row = (name: string) => found(found(help()).querySelector(`[data-action="${name}"]`));
+  const part = (name: string, cls: string) =>
+    found(row(name).querySelector(`.vimma-help-${cls}`)).textContent;
   Assert.equal(part("new_tab", "override"), "*", "the overridden action is marked *");
   Assert.stringContains(part("new_tab", "keys"), "ctrl+b m", "with the file's binding");
   Assert.ok(!part("new_tab", "keys").includes("ctrl+b c"), "not the default one it replaced");
@@ -266,12 +256,12 @@ add_task(async function the_poll_is_not_a_repeating_timer_a_test_could_be_blamed
       .getService(Ci.nsITimerManager)
       .getTimers()
       .filter(
-        (/** @type {nsITimer} */ t) =>
+        (t: nsITimer) =>
           t.type !== Ci.nsITimer.TYPE_ONE_SHOT &&
           t.type !== Ci.nsITimer.TYPE_ONE_SHOT_LOW_PRIORITY &&
           t.name.includes("ConfigHost"),
       )
-      .map((/** @type {nsITimer} */ t) => `${t.name} ${t.delay}`);
+      .map((t: nsITimer) => `${t.name} ${t.delay}`);
   const busyUntil = Date.now() + 300;
   while (Date.now() < busyUntil) {
     // The poll (every 100 ms here) fires meanwhile; its callback waits for the main thread.
@@ -445,7 +435,7 @@ add_task(async function panes_max_refuses_a_third_split() {
 
   while (view.panes) view.close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   vimmaStateOf(window).notice.hide();
   await resetConfig();
@@ -492,7 +482,7 @@ add_task(async function the_pane_cycle_actions_bind_from_config_toml_and_have_no
   const view = paneView();
   while (view.panes) view.close();
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   await resetConfig();
 });
