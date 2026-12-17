@@ -27,35 +27,31 @@ const WHOAMI = `${ROOT}file_vimma_extension_signin.sjs?whoami`;
 const PAGE = `${ROOT}file_vimma_extension_signin.sjs`;
 
 const main = () =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === "main",
-    )
-  );
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === "main",
+  ) as ContainedWorkspace;
 const { isAgentTab, agentTabs } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/agent-tabs.mjs",
 );
 /** A socket connection's id: it sees every agent tab no built-in conversation owns. */
 const AGENT_CONN = 1;
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 
-/** @type {string[]} */
-const created = [];
-/** @param {string} name */
-function workspace(name) {
+const created: string[] = [];
+function workspace(name: string) {
   const w = WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
   created.push(w.id);
-  return /** @type {ContainedWorkspace} */ (w);
+  return w as ContainedWorkspace;
 }
 
-const cookiesIn = (/** @type {number} */ userContextId) =>
+const cookiesIn = (userContextId: number) =>
   Services.cookies
     .getCookiesWithOriginAttributes(JSON.stringify({ userContextId }), "example.com")
     .map((c) => `${c.name}=${c.value}`);
 
 const closeOthers = () => {
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 };
 
 registerCleanupFunction(async () => {
@@ -101,8 +97,7 @@ async function signInExtension() {
     },
   });
   await ext.startup();
-  /** @param {string} kind @param {unknown} [arg] @returns {Promise<string>} */
-  const ask = (kind, arg) => {
+  const ask = (kind: string, arg?: unknown): Promise<string> => {
     ext.sendMessage(kind, arg);
     return ext.awaitMessage("done");
   };
@@ -256,7 +251,7 @@ add_task(async function an_extensions_own_pages_and_windows_are_in_no_container(
   // No URL: the new tab page, with that page's principal, so the workspace's, as ctrl+t's.
   const tabOpened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
   await ask("tab", {});
-  const newTab = /** @type {MozTabbrowserTab} */ ((await tabOpened).target);
+  const newTab = (await tabOpened).target as MozTabbrowserTab;
   Assert.equal(newTab.userContextId, work.userContextId, "a tab an extension opens with no URL");
   BrowserTestUtils.removeTab(newTab);
 
@@ -290,9 +285,7 @@ add_task(async function a_page_never_opens_in_no_container_through_an_extension(
     // (Document::FlushPendingNotifications).
     frame.getBoundingClientRect();
   });
-  const frameContext = /** @type {BrowsingContext} */ (
-    host.linkedBrowser.browsingContext?.children[0]
-  );
+  const frameContext = host.linkedBrowser.browsingContext?.children[0] as BrowsingContext;
   const fromFrame = BrowserTestUtils.waitForNewTab(gBrowser, `${PAGE}?from=framed`, true);
   await BrowserTestUtils.synthesizeMouseAtCenter("#out", {}, frameContext);
   const framedTab = await fromFrame;
@@ -318,7 +311,7 @@ add_task(async function a_page_never_opens_in_no_container_through_an_extension(
 
 add_task(
   async function an_extensions_tab_takes_the_agent_workspaces_container_only_if_it_names_it() {
-    const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+    const agent = WorkspaceStore.agent as ContainedWorkspace;
     Assert.ok(agent?.userContextId, "sanity: the agent workspace has a container");
     Assert.equal(ww().switchTo({ name: agent.name }), null, "show the agent workspace");
     const { ext, ask } = await signInExtension();
@@ -377,11 +370,11 @@ add_task(async function a_link_clicked_in_an_extensions_popup_opens_in_no_contai
   await focusContent(yours.linkedBrowser);
   EventUtils.synthesizeKey("U", { altKey: true, shiftKey: true });
   await ext.awaitMessage("popup-ready");
-  const panel = /** @type {XULPopupElement | null} */ (
-    /** @type {Element | null} */ (document.getElementById("customizationui-widget-panel"))
-  );
+  const panel = document.getElementById(
+    "customizationui-widget-panel",
+  ) as Element | null as XULPopupElement | null;
   await TestUtils.waitForCondition(() => panel?.state === "open", "the popup is open");
-  const popup = /** @type {MozBrowser} */ (panel?.querySelector("browser"));
+  const popup = panel?.querySelector("browser") as MozBrowser;
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, `${PAGE}?from=popup`, true);
   await BrowserTestUtils.synthesizeMouseAtCenter("#out", {}, popup);
   const tab = await opened;

@@ -309,7 +309,7 @@ ARCHITECTURE.md.
   screenshots, in the smoke jobs of `macos.yml` and `release.yml`.
 - **Window managers and desktops.** The e2e browser runs on X11 under Xvfb at one size and one pixel
   ratio, so Wayland and HiDPI screens are not exercised there. Hyprland is a fake made of two Unix
-  sockets in `browser_vimma_private_swap.js`; the Omarchy hook script runs with fake `busctl`,
+  sockets in `browser_vimma_private_swap.ts`; the Omarchy hook script runs with fake `busctl`,
   `vimma-ctl` and `vimma` in `tools/omarchy/test/`.
 - **Real sites and real accounts.** Only the recorded pages gate; the live suite is a report,
   and no test logs in to a real account.

@@ -27,39 +27,35 @@ const START = "chrome://browser/content/vimma/start/start.html";
 const PICKER_ID = "vimma-picker";
 const NOTICE_ID = "vimma-notice";
 
-/** @type {string[]} */
-const created = [];
-/** @param {string} name */
-function workspace(name) {
+const created: string[] = [];
+function workspace(name: string) {
   const w = WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
   created.push(w.id);
   // Containers are on: the workspace has its own.
-  return /** @type {ContainedWorkspace} */ (w);
+  return w as ContainedWorkspace;
 }
 
 /** A workspace definition (id, name, userContextId) by name. */
-const def = (/** @type {string} */ name) =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === name,
-    )
-  );
+const def = (name: string) =>
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === name,
+  ) as ContainedWorkspace;
 const main = () => def("main");
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 
 registerCleanupFunction(async () => {
-  if (/** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID))?.open)
+  if ((document.getElementById(PICKER_ID) as HTMLDialogElement | null)?.open)
     EventUtils.synthesizeKey("KEY_Escape");
   ww().switchTo({ id: main().id });
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   for (const t of gBrowser.tabs.filter((t) => t.pinned)) gBrowser.unpinTab(t);
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   Assert.ok(!gBrowser.tabs[0].hidden, "the window's last tab is visible again");
 });
 
-/** @param {string} id statusSegments id */
-function segText(id) {
+/** @param id statusSegments id */
+function segText(id: string) {
   return (
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
@@ -67,27 +63,24 @@ function segText(id) {
 }
 
 /** The workspace segment as the bar draws it for a workspace definition: `● <index>:<name>`. */
-function wsLabel(/** @type {WorkspaceDefinition} */ w) {
+function wsLabel(w: WorkspaceDefinition) {
   const index =
-    WorkspaceStore.definitions.workspaces.findIndex(
-      (/** @type {WorkspaceDefinition} */ d) => d.id === w.id,
-    ) + 1;
+    WorkspaceStore.definitions.workspaces.findIndex((d: WorkspaceDefinition) => d.id === w.id) + 1;
   return `● ${index}:${w.name}`;
 }
 
 /** The active workspace's id in this window's model. */
 const active = () => ww().model.active;
 
-/** The window model's workspace of `tab`, by id. @param {MozTabbrowserTab} tab */
-function workspaceOf(tab) {
+/** The window model's workspace of `tab`, by id. */
+function workspaceOf(tab: MozTabbrowserTab) {
   return (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.tabs.includes(ww().idOf(tab)))
-      ?.id ?? null
+    ww().model.workspaces.find((w: WorkspaceState) => w.tabs.includes(ww().idOf(tab)))?.id ?? null
   );
 }
 
-/** ctrl+b, then `key`. @param {string} key @param {KeyEventOptions} [mods] */
-function prefix(key, mods = {}) {
+/** ctrl+b, then `key`. */
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -111,9 +104,8 @@ function openPage(url = PAGE) {
 
 /**
  * Pressing prefix+`key` (`)` next / `(` previous) and waiting for the window to show `to`.
- * @param {string} key @param {{ id: string, name: string }} to
  */
-async function press(key, to) {
+async function press(key: string, to: { id: string; name: string }) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, { shiftKey: true });
   await waitUntil(() => active() === to.id, `ctrl+b ${key} switched to ${to.name}`);
@@ -123,11 +115,11 @@ async function press(key, to) {
  * Two workspaces A and B made with the store API, the window switched to A (empty, so a start
  * tab opens in it) with two more pages; the window ends on A's second tab.
  */
-async function setup(/** @type {string} */ a, /** @type {string} */ b) {
+async function setup(a: string, b: string) {
   const A = workspace(a);
   const B = workspace(b);
   Assert.ok(
-    ww().model.workspaces.some((/** @type {WorkspaceState} */ w) => w.id === B.id),
+    ww().model.workspaces.some((w: WorkspaceState) => w.id === B.id),
     "the window's model has the new workspaces",
   );
   await press(")", A);
@@ -172,7 +164,7 @@ add_task(async function prefix_parens_show_one_workspace_and_restore_its_tab() {
 
   for (const t of [...aTabs, b0]) BrowserTestUtils.removeTab(t);
   Assert.deepEqual(
-    ww().model.workspaces.flatMap((/** @type {WorkspaceState} */ w) => w.tabs),
+    ww().model.workspaces.flatMap((w: WorkspaceState) => w.tabs),
     [ww().idOf(first)],
     "closed tabs leave the model",
   );
@@ -257,9 +249,9 @@ add_task(async function a_split_hides_as_a_whole_and_comes_back_laid_out() {
   const left = await openPage(`${PAGE}?left`);
   prefix("v");
   const right = await startTab();
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   // Split above: panes are set.
-  Assert.equal(leaves(/** @type {Panes} */ (view.panes)).length, 2, "A has two panes");
+  Assert.equal(leaves(view.panes as Panes).length, 2, "A has two panes");
   const wrapper = left.splitview;
   Assert.ok(wrapper && right.splitview === wrapper, "in one split view");
 
@@ -273,14 +265,14 @@ add_task(async function a_split_hides_as_a_whole_and_comes_back_laid_out() {
   await press("(", A);
   Assert.ok(!left.hidden && !right.hidden, "the split comes back");
   Assert.equal(gBrowser.selectedTab, right, "on its focused pane");
-  Assert.equal(leaves(/** @type {Panes} */ (view.panes)).length, 2, "with A's two panes");
+  Assert.equal(leaves(view.panes as Panes).length, 2, "with A's two panes");
   await waitUntil(() => {
     // Both tabs are loaded, so each has its panel.
-    const l = /** @type {Element} */ (
-      document.getElementById(/** @type {string} */ (left.linkedPanel))
+    const l = (
+      document.getElementById(left.linkedPanel as string) as Element
     ).getBoundingClientRect();
-    const r = /** @type {Element} */ (
-      document.getElementById(/** @type {string} */ (right.linkedPanel))
+    const r = (
+      document.getElementById(right.linkedPanel as string) as Element
     ).getBoundingClientRect();
     return l.width > 100 && r.width > 100 && Math.abs(r.left - l.right) <= 3 && l.top === r.top;
   }, "laid out side by side");
@@ -308,7 +300,7 @@ add_task(async function a_tab_pinned_outside_vimma_is_unpinned_with_a_notice() {
     "a notice says it was unpinned",
   );
   Assert.stringContains(
-    /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID)).textContent,
+    (document.getElementById(NOTICE_ID) as HTMLElement).textContent,
     "every workspace",
     "and why",
   );
@@ -334,16 +326,15 @@ add_task(async function the_goto_picker_lists_every_workspace_and_switches() {
   Assert.equal(active(), A.id, "and A stays");
 
   prefix("g");
-  const picker = /** @type {HTMLDialogElement} */ (document.getElementById(PICKER_ID));
+  const picker = document.getElementById(PICKER_ID) as HTMLDialogElement;
   await waitUntil(() => picker?.open, "the picker opens");
   // Recently closed tabs are listed too, after them (docs/specs/tab-search.md).
   const rows = [...picker.querySelectorAll("[role=option]")].filter(
-    (r) =>
-      !(/** @type {string} */ (/** @type {HTMLElement} */ (r).dataset.id).startsWith("closed")),
+    (r) => !((r as HTMLElement).dataset.id as string).startsWith("closed"),
   );
   Assert.equal(
     rows.length,
-    ww().model.workspaces.flatMap((/** @type {WorkspaceState} */ w) => w.tabs).length,
+    ww().model.workspaces.flatMap((w: WorkspaceState) => w.tabs).length,
     "it lists the tabs of every workspace",
   );
   // It opens typing (docs/specs/tab-search.md, decision 2).
@@ -392,15 +383,13 @@ add_task(async function colon_workspace_switches_by_name_or_number() {
   Assert.deepEqual(gBrowser.visibleTabs, [b0], "showing B");
 
   const index =
-    WorkspaceStore.definitions.workspaces.findIndex(
-      (/** @type {WorkspaceDefinition} */ d) => d.id === A.id,
-    ) + 1;
+    WorkspaceStore.definitions.workspaces.findIndex((d: WorkspaceDefinition) => d.id === A.id) + 1;
   await runCommandLine(`workspace ${index}`);
   await waitUntil(() => active() === A.id, `:workspace ${index} switches to A by number`);
   const a0 = await startTab();
 
   await runCommandLine("workspace no-such-ws");
-  const notice = /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID));
+  const notice = document.getElementById(NOTICE_ID) as HTMLElement;
   await waitUntil(() => notice?.matches(":popover-open"), "an unknown name shows a notice");
   Assert.equal(notice.textContent, 'no workspace "no-such-ws"', "saying so");
   Assert.equal(active(), A.id, "and nothing switches");

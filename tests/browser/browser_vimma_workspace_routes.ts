@@ -7,8 +7,8 @@
 // bookmarks) stays in the workspace shown without a hint (decision 9), and a link a page opens
 // stays there with the hint. Same-tab navigation is never moved, only hinted; `:route add` writes
 // a rule. Split so that each file stays under the harness's 45 s limit on two busy CPUs: links
-// from other programs are in browser_vimma_workspace_routes_external.js, new windows in
-// browser_vimma_workspace_routes_windows.js.
+// from other programs are in browser_vimma_workspace_routes_external.ts, new windows in
+// browser_vimma_workspace_routes_windows.ts.
 
 "use strict";
 
@@ -35,65 +35,58 @@ const WORK = "https://example.com/";
 const ELSEWHERE = "https://example.org/";
 const NOTICE_ID = "vimma-notice";
 
-const def = (/** @type {string} */ name) =>
-  WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
+const def = (name: string) => WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 /**
  * A window's workspaces, built: every window of these tests has them.
- * @param {BrowserWindow} [win]
  */
-const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
 /**
  * The name of the shown workspace, one of the window's.
- * @param {BrowserWindow} [win]
  */
-const activeName = (win = window) =>
-  /** @type {WorkspaceState} */ (
-    ww(win).model.workspaces.find((w) => w.id === ww(win).model.active)
-  ).name;
+const activeName = (win: BrowserWindow = window) =>
+  (ww(win).model.workspaces.find((w) => w.id === ww(win).model.active) as WorkspaceState).name;
 /**
  * Forgets the last notice's text (a hidden notice keeps it), so a check sees only new ones.
- * @param {Window} [win]
  */
-const clearNotice = (win = window) => {
+const clearNotice = (win: Window = window) => {
   const el = win.document.getElementById(NOTICE_ID);
   if (el) el.textContent = "";
 };
 
 /**
  * Resolves with the next tab opened in `win`.
- * @param {BrowserWindow} [win]
  */
-const nextTab = (win = window) =>
+const nextTab = (win: BrowserWindow = window) =>
   BrowserTestUtils.waitForEvent(win.gBrowser.tabContainer, "TabOpen").then(
     // Tabbrowser fires TabOpen on the new tab.
-    (e) => /** @type {MozTabbrowserTab} */ (e.target),
+    (e) => e.target as MozTabbrowserTab,
   );
 
 /**
  * A workspace definition these tests know exists.
- * @param {string} name
  */
-const known = (name) => /** @type {ContainedWorkspace} */ (def(name));
+const known = (name: string) => def(name) as ContainedWorkspace;
 
-/** @param {Record<string, string>[]} rules */
-const route = (rules) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
+const route = (rules: Record<string, string>[]) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
 
 /**
  * Two workspaces, `rt-work` (example.com) and `rt-home` (the rest), `rt-home` shown; each has its
  * container, as containers are on in the browser tests.
- * @type {ContainedWorkspace}
  */
-let work;
-/** @type {ContainedWorkspace} */
-let home;
+let work: ContainedWorkspace;
+let home: ContainedWorkspace;
 
 add_task(async function setup() {
-  work = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "rt-work", color: "blue", icon: "briefcase" })
-  );
-  home = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "rt-home", color: "green", icon: "tree" })
-  );
+  work = WorkspaceStore.addWorkspace({
+    name: "rt-work",
+    color: "blue",
+    icon: "briefcase",
+  }) as ContainedWorkspace;
+  home = WorkspaceStore.addWorkspace({
+    name: "rt-home",
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   // The checks that a tab is not in rt-home hold only if rt-home has a container of its own.
   Assert.greater(work.userContextId ?? 0, 0, "work has a container");
   Assert.greater(home.userContextId ?? 0, 0, "home has a container");
@@ -106,7 +99,7 @@ add_task(async function setup() {
       await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
     }
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
   route([{ domain: "example.com", workspace: "rt-work" }]);
@@ -126,7 +119,7 @@ async function inHome(url = `${ELSEWHERE}?home`) {
 function tidy() {
   ww().switchTo({ id: known("main").id });
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 }
 
@@ -134,22 +127,18 @@ const HINT = 'example.com goes to "rt-work" (route 1): :route move';
 
 /**
  * The tab that has loaded `url`, whichever it is and whether shown or not.
- * @param {string} url
  */
-async function loadedIn(url) {
-  /** @param {MozTabbrowserTab} t */
-  const done = (t) =>
+async function loadedIn(url: string) {
+  const done = (t: MozTabbrowserTab) =>
     t.linkedBrowser.currentURI?.spec === url && !t.linkedBrowser.webProgress?.isLoadingDocument;
   await waitUntil(() => gBrowser.tabs.some(done), `${url} has loaded`);
-  return /** @type {MozTabbrowserTab} */ (gBrowser.tabs.find(done));
+  return gBrowser.tabs.find(done) as MozTabbrowserTab;
 }
 
 /**
  * The page in `tab` navigates itself to `url` (its own content principal), loaded.
- * @param {MozTabbrowserTab} tab
- * @param {string} url
  */
-async function navigate(tab, url) {
+async function navigate(tab: MozTabbrowserTab, url: string) {
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   await SpecialPowers.spawn(tab.linkedBrowser, [url], (u) => {
     // A link the page's own document follows: the load's triggering principal is the page's.
@@ -200,7 +189,7 @@ add_task(async function the_url_bar_opens_a_routed_site_in_the_shown_workspace()
 // 9). So neither the hint nor `:route move` offers it, which would reopen the URL, and any token
 // in it, in the agent's container.
 add_task(async function a_rule_naming_the_agent_workspace_gives_no_hint_and_no_move() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   Assert.greater(agent?.userContextId ?? 0, 0, "the agent workspace has its container");
   route([{ domain: "example.com", workspace: agent.name }]);
   try {
@@ -249,7 +238,7 @@ add_task(async function tabnew_and_shift_p_open_a_routed_site_in_the_shown_works
 
   const url = `${WORK}?pasted`;
   await SimpleTest.promiseClipboardChange(url, () => SpecialPowers.clipboardCopyString(url));
-  gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-2));
+  gBrowser.selectedTab = gBrowser.tabs.at(-2) as MozTabbrowserTab;
   const browser = gBrowser.selectedBrowser;
   await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
@@ -314,10 +303,15 @@ add_task(async function a_bookmark_or_a_new_window_opens_a_routed_site_in_the_sh
  * page's own script after a user gesture, as a hostile page can: `mods` as on a MouseEvent.
  * `accelKey` is the open-in-a-new-tab modifier: ctrl, or cmd on macOS, where ctrl+click is a
  * right click (BrowserUtils.whereToOpenLink reads metaKey there).
- * @param {string} href
- * @param {{ target?: string, accelKey?: boolean, button?: number }} how
  */
-function pageClicks(href, { target = "", accelKey = false, button = 0 } = {}) {
+function pageClicks(
+  href: string,
+  {
+    target = "",
+    accelKey = false,
+    button = 0,
+  }: { target?: string; accelKey?: boolean; button?: number } = {},
+) {
   const meta = accelKey && AppConstants.platform == "macosx";
   return SpecialPowers.spawn(
     gBrowser.selectedBrowser,
@@ -493,19 +487,16 @@ add_task(async function a_server_redirect_is_hinted_only_after_a_link_click() {
 /**
  * The document of about:vimma in `tab`, once it has rendered: it loads in the parent process,
  * so its browser has the document.
- * @param {MozTabbrowserTab} tab
  */
-function aboutDoc(tab) {
-  return /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+function aboutDoc(tab: MozTabbrowserTab) {
+  return tab.linkedBrowser.contentDocument as Document;
 }
 
 /**
  * The element of about:vimma with this id, which it always renders.
- * @param {Document} doc
- * @param {string} id
  */
-function section(doc, id) {
-  return /** @type {HTMLElement} */ (doc.getElementById(id));
+function section(doc: Document, id: string) {
+  return doc.getElementById(id) as HTMLElement;
 }
 
 add_task(async function route_add_writes_a_rule_and_route_lists_them() {

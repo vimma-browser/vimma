@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The workspace desync mochitests' helpers (docs/specs/m3-workspaces.md, sub-spec 3), shared by
-// browser_vimma_workspace_desync.js and browser_vimma_workspace_desync_last_window.js, which split
+// browser_vimma_workspace_desync.ts and browser_vimma_workspace_desync_last_window.ts, which split
 // the suite to keep each file inside the harness's time limit (issue #1566). Loaded with
 // Services.scriptloader.loadSubScript into the test's scope.
 

@@ -45,10 +45,8 @@ const START = "chrome://browser/content/vimma/start/start.html";
 const WINDOW_KEY = "vimma-workspaces";
 const TAB_KEY = "vimma-tab";
 
-/** @type {string[]} */
-const created = [];
-/** @type {Window[]} */
-const windows = [];
+const created: string[] = [];
+const windows: Window[] = [];
 
 registerCleanupFunction(async () => {
   for (const w of windows) if (!w.closed) await BrowserTestUtils.closeWindow(w);
@@ -57,54 +55,51 @@ registerCleanupFunction(async () => {
 
 /**
  * A new workspace, with its container: containers are on in the browser tests.
- * @param {string} name
  */
-function workspace(name) {
-  const w = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" })
-  );
+function workspace(name: string) {
+  const w = WorkspaceStore.addWorkspace({
+    name,
+    color: "blue",
+    icon: "briefcase",
+  }) as ContainedWorkspace;
   created.push(w.id);
   return w;
 }
 
 /**
  * A window's workspaces, which VimmaHost made when it started the window.
- * @param {BrowserWindow} win
  */
-const workspaces = (win) => /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win));
+const workspaces = (win: BrowserWindow) => WindowWorkspaces.get(win) as WindowWorkspacesImpl;
 /**
  * A window's workspaces once their model is built, as openWindow waits for.
- * @param {BrowserWindow} win
  */
-const live = (win) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+const live = (win: BrowserWindow) => WindowWorkspaces.get(win) as LiveWorkspaces;
 /**
  * A window's split view, which VimmaHost made when it started the window.
- * @param {BrowserWindow} win
  */
-const view = (win) => /** @type {PaneView} */ (PaneViews.get(win));
+const view = (win: BrowserWindow) => PaneViews.get(win) as PaneView;
 
 /**
  * The model's workspace with this id, one the test made.
- * @param {LiveWorkspaces["model"]} model
- * @param {string} id
  */
-function workspaceIn(model, id) {
-  return /** @type {WorkspaceState} */ (model.workspaces.find((w) => w.id === id));
+function workspaceIn(model: LiveWorkspaces["model"], id: string) {
+  return model.workspaces.find((w) => w.id === id) as WorkspaceState;
 }
 
 /**
  * SessionStore's state, as much of it as these tests read or write.
  * It mirrors engine/browser/components/sessionstore: SessionStore.sys.mjs (a window's winData),
  * TabState.sys.mjs (a tab) and SessionHistory.sys.mjs (its entries).
- * @typedef {{ url: string, triggeringPrincipal_base64?: string }} SessionEntry
- * @typedef {{ entries: SessionEntry[], userContextId?: number,
- *   extData?: Record<string, string> }} SessionTab
- * @typedef {{ tabs: SessionTab[], selected?: number,
- *   extData?: Record<string, string> }} SessionWindow
  */
+type SessionEntry = { url: string; triggeringPrincipal_base64?: string };
+type SessionTab = {
+  entries: SessionEntry[];
+  userContextId?: number;
+  extData?: Record<string, string>;
+};
+type SessionWindow = { tabs: SessionTab[]; selected?: number; extData?: Record<string, string> };
 
-/** @returns {{ windows: SessionWindow[] }} */
-function browserState() {
+function browserState(): { windows: SessionWindow[] } {
   return JSON.parse(SessionStore.getBrowserState());
 }
 
@@ -116,18 +111,15 @@ async function openWindow() {
   return win;
 }
 
-/** @param {BrowserWindow} win @param {string} url */
-async function openIn(win, url) {
+async function openIn(win: BrowserWindow, url: string) {
   const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, url);
   return tab;
 }
 
 /**
  * The model's workspace holding `tab`, by id.
- * @param {BrowserWindow} win
- * @param {MozTabbrowserTab} tab
  */
-function workspaceOf(win, tab) {
+function workspaceOf(win: BrowserWindow, tab: MozTabbrowserTab) {
   const model = live(win).model;
   const id = live(win).idOf(tab);
   return model.workspaces.find((w) => w.tabs.includes(id))?.id ?? null;
@@ -135,22 +127,16 @@ function workspaceOf(win, tab) {
 
 /**
  * The panel rectangle of `tab`, rounded.
- * @param {Window} win
- * @param {SplitTab} tab
  */
-function rect(win, tab) {
-  const r = /** @type {Element} */ (
-    win.document.getElementById(tab.linkedPanel)
-  ).getBoundingClientRect();
+function rect(win: Window, tab: SplitTab) {
+  const r = (win.document.getElementById(tab.linkedPanel) as Element).getBoundingClientRect();
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 }
 
 /**
  * Restores `winState` into `win`, overwriting its tabs, and waits for SessionStore to finish.
- * @param {BrowserWindow} win
- * @param {SessionWindow} winState
  */
-async function restoreInto(win, winState) {
+async function restoreInto(win: BrowserWindow, winState: SessionWindow) {
   const restored = BrowserTestUtils.waitForEvent(win, "SSWindowRestored");
   SessionStore.setWindowState(win, JSON.stringify({ windows: [winState] }), true);
   await restored;
@@ -176,8 +162,8 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
   ww1.switchTo({ id: B.id });
   await waitUntil(() => w1.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
   // The selected tab and a loaded one: both have their panels.
-  const b0 = /** @type {SplitTab} */ (w1.gBrowser.selectedTab);
-  const b1 = /** @type {SplitTab} */ (BrowserTestUtils.addTab(w1.gBrowser, `${PAGE}?b1`));
+  const b0 = w1.gBrowser.selectedTab as SplitTab;
+  const b1 = BrowserTestUtils.addTab(w1.gBrowser, `${PAGE}?b1`) as SplitTab;
   await BrowserTestUtils.browserLoaded(b1.linkedBrowser);
   const view1 = view(w1);
   Assert.ok(view1.split("vertical", { tab: b1 }).ok, "B is split");
@@ -188,11 +174,11 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
   Assert.equal(workspaceOf(w1, b1), B.id, "b1 is in B");
 
   // A tab the model names; SessionStore has no value for undefined, which no uuid equals.
-  const uuid = (/** @type {Element | undefined} */ t) =>
-    SessionStore.getCustomTabValue(/** @type {MozTabbrowserTab} */ (t), TAB_KEY);
+  const uuid = (t: Element | undefined) =>
+    SessionStore.getCustomTabValue(t as MozTabbrowserTab, TAB_KEY);
   const uuids = new Map([a1, a2, b0, b1].map((t) => [t, uuid(t)]));
   /** The uuid recorded above for a tab of the list. */
-  const uuidOf = (/** @type {MozTabbrowserTab} */ t) => /** @type {string} */ (uuids.get(t));
+  const uuidOf = (t: MozTabbrowserTab) => uuids.get(t) as string;
   Assert.ok(
     [...uuids.values()].every((u) => /^[0-9a-f-]{36}$/.test(u)),
     "every tab has a uuid in its vimma-tab value",
@@ -216,8 +202,7 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
   await restoreInto(w2, winState);
   const ww2 = live(w2);
   const model = ww2.model;
-  const ids = (/** @type {string} */ id) =>
-    workspaceIn(model, id).tabs.map((p) => uuid(ww2.tabOf(p)));
+  const ids = (id: string) => workspaceIn(model, id).tabs.map((p) => uuid(ww2.tabOf(p)));
   Assert.equal(ids(A.id).length, 3, "A has its three tabs");
   Assert.deepEqual(
     ids(A.id).slice(1),
@@ -227,13 +212,12 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
   Assert.deepEqual(ids(B.id), [uuidOf(b0), uuidOf(b1)], "B's tabs come back");
   Assert.equal(model.active, B.id, "B is the active workspace");
 
-  const byUuid = (/** @type {string} */ u) => w2.gBrowser.tabs.find((t) => uuid(t) === u);
+  const byUuid = (u: string) => w2.gBrowser.tabs.find((t) => uuid(t) === u);
   // Each restored tab, found by its uuid: a missing one throws below.
-  const restored = (/** @type {MozTabbrowserTab} */ t) =>
-    /** @type {MozTabbrowserTab} */ (byUuid(uuidOf(t)));
+  const restored = (t: MozTabbrowserTab) => byUuid(uuidOf(t)) as MozTabbrowserTab;
   const [r1, r2] = [a1, a2].map(restored);
   // B's tabs show in its split, so they have their panels.
-  const [rb0, rb1] = [b0, b1].map((t) => /** @type {SplitTab} */ (restored(t)));
+  const [rb0, rb1] = [b0, b1].map((t) => restored(t) as SplitTab);
   Assert.equal(w2.gBrowser.selectedTab, rb1, "B's selected tab is selected");
   Assert.equal(workspaceIn(model, A.id).activeTab, uuidOf(a2), "A's selected tab is remembered");
   Assert.ok(r1.hidden && r2.hidden, "A's tabs are hidden");
@@ -248,13 +232,10 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
   );
   await waitUntil(() => {
     const now = { b0: rect(w2, rb0), b1: rect(w2, rb1) };
-    return /** @type {("b0" | "b1")[]} */ (["b0", "b1"]).every((k) =>
-      /** @type {("left" | "top" | "width" | "height")[]} */ ([
-        "left",
-        "top",
-        "width",
-        "height",
-      ]).every((p) => Math.abs(now[k][p] - before[k][p]) <= 1),
+    return (["b0", "b1"] as ("b0" | "b1")[]).every((k) =>
+      (["left", "top", "width", "height"] as ("left" | "top" | "width" | "height")[]).every(
+        (p) => Math.abs(now[k][p] - before[k][p]) <= 1,
+      ),
     );
   }, "B's panes have their rectangles (±1 px)");
 
@@ -304,14 +285,13 @@ add_task(async function keys_reach_vimma_while_a_restored_start_page_pane_loads(
   const ww2 = live(w2);
   await waitUntil(() => ww2.model.active === C.id, "C is shown after the restore");
   // D was split when the window was saved; its tabs stay lazy until D is shown (issue #1305).
-  const page = /** @type {MozTabbrowserTab} */ (
-    w2.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === d2Uuid)
-  );
+  const page = w2.gBrowser.tabs.find(
+    (t) => SessionStore.getCustomTabValue(t, TAB_KEY) === d2Uuid,
+  ) as MozTabbrowserTab;
   Assert.ok(page && !page.linkedPanel, "D's start page waits, lazy, to be restored");
 
-  /** @type {string[]} */
-  const seen = [];
-  const onKey = (/** @type {KeyboardEvent} */ e) => seen.push(e.key);
+  const seen: string[] = [];
+  const onKey = (e: KeyboardEvent) => seen.push(e.key);
   w2.addEventListener("keydown", onKey, true);
   const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor);
   Assert.ok(
@@ -356,9 +336,8 @@ add_task(async function keys_reach_vimma_while_a_new_start_page_loads() {
   await SimpleTest.promiseFocus(win);
   const ww = live(win);
 
-  /** @type {string[]} */
-  const seen = [];
-  const onKey = (/** @type {KeyboardEvent} */ e) => seen.push(e.key);
+  const seen: string[] = [];
+  const onKey = (e: KeyboardEvent) => seen.push(e.key);
   win.addEventListener("keydown", onKey, true);
   const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor);
   Assert.ok(
@@ -406,11 +385,11 @@ add_task(async function keys_reach_vimma_while_a_new_start_page_loads() {
 add_task(async function a_newer_window_value_is_left_untouched() {
   for (const id of created.splice(0)) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   // Every profile has main, with its container.
-  const main = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find((d) => d.name === "main")
-  );
+  const main = WorkspaceStore.definitions.workspaces.find(
+    (d) => d.name === "main",
+  ) as ContainedWorkspace;
   const newer = JSON.stringify({ schema: 99, active: "x", workspaces: [] });
-  const tab = (/** @type {string} */ url) => ({
+  const tab = (url: string) => ({
     entries: [{ url, triggeringPrincipal_base64: E10SUtils.SERIALIZED_SYSTEMPRINCIPAL }],
     userContextId: main.userContextId,
   });
@@ -486,15 +465,15 @@ async function wholeWindowRestore() {
   ww1.switchTo({ id: B.id });
   await waitUntil(() => w1.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
   // The selected tab and a loaded one: both have their panels.
-  const b0 = /** @type {SplitTab} */ (w1.gBrowser.selectedTab);
-  const b1 = /** @type {SplitTab} */ (BrowserTestUtils.addTab(w1.gBrowser, `${PAGE}?sb-b1`));
+  const b0 = w1.gBrowser.selectedTab as SplitTab;
+  const b1 = BrowserTestUtils.addTab(w1.gBrowser, `${PAGE}?sb-b1`) as SplitTab;
   await BrowserTestUtils.browserLoaded(b1.linkedBrowser);
   Assert.ok(view(w1).split("vertical", { tab: b1 }).ok, "B is split");
 
-  const uuid = (/** @type {MozTabbrowserTab} */ t) => SessionStore.getCustomTabValue(t, TAB_KEY);
+  const uuid = (t: MozTabbrowserTab) => SessionStore.getCustomTabValue(t, TAB_KEY);
   const uuids = new Map([a1, a2, foreign, b0, b1].map((t) => [t, uuid(t)]));
   /** The uuid recorded above for a tab of the list. */
-  const uuidOf = (/** @type {MozTabbrowserTab} */ t) => /** @type {string} */ (uuids.get(t));
+  const uuidOf = (t: MozTabbrowserTab) => uuids.get(t) as string;
   await TabStateFlusher.flushWindow(w1);
   await TestUtils.waitForTick();
   const winState = browserState().windows.find((w) =>
@@ -507,7 +486,7 @@ async function wholeWindowRestore() {
   await restoreInto(w2, winState);
   const ww2 = live(w2);
   const model = ww2.model;
-  const ws = (/** @type {string} */ id) => workspaceIn(model, id);
+  const ws = (id: string) => workspaceIn(model, id);
   Assert.deepEqual(
     ws(A.id).tabs.slice(1),
     [uuidOf(a1), uuidOf(a2), uuidOf(foreign)],
@@ -517,8 +496,7 @@ async function wholeWindowRestore() {
   Assert.deepEqual(ws(B.id).tabs, [uuidOf(b0), uuidOf(b1)], "B's tabs come back");
   Assert.equal(model.active, B.id, "B is the active workspace");
   // B's tabs, which show in its split: a missing one throws.
-  const byUuid = (/** @type {string} */ u) =>
-    /** @type {SplitTab} */ (w2.gBrowser.tabs.find((t) => uuid(t) === u));
+  const byUuid = (u: string) => w2.gBrowser.tabs.find((t) => uuid(t) === u) as SplitTab;
   const panes2 = view(w2).panes;
   Assert.deepEqual(
     panes2 ? leaves(panes2).map((l) => l.tab) : [],
@@ -562,7 +540,7 @@ add_task(async function a_failed_reconcile_keeps_the_windows_tabs() {
 
   // Selecting the stray tab puts it in the model, in the active workspace.
   // A tab of the model's workspace A, which is open.
-  win.gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (ww.tabOf(before[0]));
+  win.gBrowser.selectedTab = ww.tabOf(before[0]) as MozTabbrowserTab;
   win.gBrowser.selectedTab = stray;
   await waitUntil(
     () => workspaceOf(win, stray) === A.id,

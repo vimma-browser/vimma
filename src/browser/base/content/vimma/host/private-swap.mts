@@ -668,7 +668,7 @@ const HyprSwap = {
  * so a switch goes to whichever applies. Only HyprSwap's test hooks (`_` names) may be
  * inherited: every public member (init, configure, enter, show, beforeClose, status) is routed
  * here, and a new one must be too, or it would reach macOS through the prototype.
- * browser_vimma_private_swap_native.js fails on a public member that is not routed.
+ * browser_vimma_private_swap_native.ts fails on a public member that is not routed.
  */
 export const PrivateSwap: typeof HyprSwap & {
   openFeatures(from: BrowserWindow): string | null;

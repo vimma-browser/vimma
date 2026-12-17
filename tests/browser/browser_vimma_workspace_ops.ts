@@ -38,34 +38,30 @@ const START = "chrome://browser/content/vimma/start/start.html";
 const PROMPT_ID = "vimma-rename";
 const CMDLINE_INPUT_ID = "vimma-cmdline-input";
 
-const def = (/** @type {string} */ name) =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === name,
-    )
-  );
+const def = (name: string) =>
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === name,
+  ) as ContainedWorkspace;
 const main = () => def("main");
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const active = () => ww().model.active;
-const identity = (/** @type {number} */ id) =>
-  ContextualIdentityService.getPublicIdentityFromId(id);
+const identity = (id: number) => ContextualIdentityService.getPublicIdentityFromId(id);
 
 registerCleanupFunction(async () => {
   if (document.getElementById(PROMPT_ID)?.hidden === false) EventUtils.synthesizeKey("KEY_Escape");
   await WorkspaceStore.setConfig([]);
   ww().switchTo({ id: main().id });
   for (const w of WorkspaceStore.definitions.workspaces.filter(
-    (/** @type {WorkspaceDefinition} */ d) =>
-      d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
+    (d: WorkspaceDefinition) => d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
   )) {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
-/** ctrl+b, then `key`. @param {string} key @param {KeyEventOptions} [mods] */
-function prefix(key, mods = {}) {
+/** ctrl+b, then `key`. */
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -92,9 +88,8 @@ const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
 
 /**
  * Waits for a tab of container `ucid` to have loaded `url`, and returns it.
- * @param {number} ucid @param {string} url
  */
-async function reopened(ucid, url) {
+async function reopened(ucid: number, url: string) {
   await waitUntil(
     () => tabsOf(ucid).some((t) => t.linkedBrowser.currentURI.spec === url),
     `${url} reopens in container ${ucid}`,
@@ -111,14 +106,14 @@ const wsSegment = () =>
 const snapshot = () => JSON.parse(SessionStore.getCustomWindowValue(window, WINDOW_KEY) || "{}");
 
 /** Tabs (in every window) of container `ucid`. */
-const tabsOf = (/** @type {number} */ ucid) =>
+const tabsOf = (ucid: number) =>
   gBrowser.tabs.filter((t) => t.userContextId === ucid && !t.closing);
 
-const cookieCount = (/** @type {number} */ userContextId) =>
+const cookieCount = (userContextId: number) =>
   Services.cookies.getCookiesWithOriginAttributes(JSON.stringify({ userContextId }), "example.com")
     .length;
 
-function setCookie(/** @type {number} */ userContextId) {
+function setCookie(userContextId: number) {
   Services.cookies.add(
     "example.com",
     "/",
@@ -134,8 +129,8 @@ function setCookie(/** @type {number} */ userContextId) {
   );
 }
 
-/** :wsnew `name`, waiting for the window to show it. @param {string} name */
-async function create(name) {
+/** :wsnew `name`, waiting for the window to show it. */
+async function create(name: string) {
   await runCommandLine(`wsnew ${name}`);
   await waitUntil(() => def(name) && active() === def(name).id, `created and switched to ${name}`);
   await startPageLoaded();
@@ -145,7 +140,7 @@ async function create(name) {
 add_task(async function the_last_workspace_cannot_be_closed() {
   // And the agent workspace, which never counts as the one left (docs/specs/vimma-mcp.md 8).
   Assert.deepEqual(
-    WorkspaceStore.definitions.workspaces.map((/** @type {WorkspaceDefinition} */ w) => w.name),
+    WorkspaceStore.definitions.workspaces.map((w: WorkspaceDefinition) => w.name),
     ["main", "agent"],
     "only main (and the agent workspace) to begin with",
   );
@@ -158,7 +153,7 @@ add_task(async function the_last_workspace_cannot_be_closed() {
 add_task(async function new_workspace_appears_in_cycling_the_bar_and_the_snapshot() {
   await focusPage();
   prefix("N", { shiftKey: true });
-  const input = /** @type {HTMLInputElement | null} */ (document.getElementById(CMDLINE_INPUT_ID));
+  const input = document.getElementById(CMDLINE_INPUT_ID) as HTMLInputElement | null;
   await waitUntil(() => input?.value === "wsnew ", "prefix+shift+n asks on the command line");
   EventUtils.sendString("shop");
   EventUtils.synthesizeKey("KEY_Enter");
@@ -169,7 +164,7 @@ add_task(async function new_workspace_appears_in_cycling_the_bar_and_the_snapsho
   Assert.ok(identity(shop.userContextId), "with a container of its own");
   await waitUntil(() => wsSegment() === "● 2:shop", "the bar shows it");
   await waitUntil(
-    () => snapshot().workspaces?.some((/** @type {WorkspaceState} */ w) => w.id === shop.id),
+    () => snapshot().workspaces?.some((w: WorkspaceState) => w.id === shop.id),
     "the window's snapshot has it",
   );
   Assert.equal(gBrowser.selectedTab.userContextId, shop.userContextId, "its home tab is in it");
@@ -184,9 +179,8 @@ add_task(async function new_workspace_appears_in_cycling_the_bar_and_the_snapsho
   await runCommandLine("wsnew shop");
   await waitUntil(() => /exists/.test(shownNoticeText()), "a taken name is refused");
   Assert.equal(
-    WorkspaceStore.definitions.workspaces.filter(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === "shop",
-    ).length,
+    WorkspaceStore.definitions.workspaces.filter((w: WorkspaceDefinition) => w.name === "shop")
+      .length,
     1,
     "no second shop",
   );
@@ -205,10 +199,10 @@ add_task(async function rename_shows_in_the_bar_and_renames_the_container() {
   ww().switchTo({ id: shop.id });
   await focusPage();
   prefix("W", { shiftKey: true });
-  const input = /** @type {HTMLInputElement | null} */ (document.getElementById(CMDLINE_INPUT_ID));
+  const input = document.getElementById(CMDLINE_INPUT_ID) as HTMLInputElement | null;
   await waitUntil(() => input?.value === "wsrename shop", "prefix+shift+w offers the name to edit");
   EventUtils.synthesizeKey("KEY_Escape");
-  const chip = /** @type {HTMLElement} */ (document.getElementById("userContext-icons"));
+  const chip = document.getElementById("userContext-icons") as HTMLElement;
   const chipLabel = () => document.getElementById("userContext-label")?.textContent;
   Assert.equal(chipLabel(), "shop", "the address bar's container label names the container");
 
@@ -222,9 +216,7 @@ add_task(async function rename_shows_in_the_bar_and_renames_the_container() {
   Assert.equal(chip.getAttribute("tooltiptext"), "market", "and its tooltip");
   Assert.ok(!chip.hidden, "the label stays shown");
   await waitUntil(
-    () =>
-      snapshot().workspaces?.find((/** @type {WorkspaceState} */ w) => w.id === shop.id)?.name ===
-      "market",
+    () => snapshot().workspaces?.find((w: WorkspaceState) => w.id === shop.id)?.name === "market",
     "and the snapshot",
   );
 });
@@ -261,17 +253,13 @@ add_task(async function closing_asks_n_keeps_y_deletes_the_container_and_its_coo
 
   await runCommandLine("wsdelete");
   await waitUntil(promptOpen, ":wsdelete asks too");
-  /** @type {string[]} every origin-attributes clear while deleting */
-  const clears = [];
-  const record = (
-    /** @type {unknown} */ _s,
-    /** @type {string} */ _t,
-    /** @type {string | null} */ data,
-  ) => clears.push(/** @type {string} */ (data));
+  /** every origin-attributes clear while deleting */
+  const clears: string[] = [];
+  const record = (_s: unknown, _t: string, data: string | null) => clears.push(data as string);
   Services.obs.addObserver(record, "clear-origin-attributes-data");
   const cleared = TestUtils.topicObserved(
     "clear-origin-attributes-data",
-    (_s, data) => JSON.parse(/** @type {string} */ (data)).userContextId === market.userContextId,
+    (_s, data) => JSON.parse(data as string).userContextId === market.userContextId,
   );
   EventUtils.synthesizeKey("y");
   await cleared;
@@ -290,7 +278,7 @@ add_task(async function closing_asks_n_keeps_y_deletes_the_container_and_its_coo
   Assert.equal(cookieCount(main().userContextId), 1, "main's cookie stays");
   Assert.equal(active(), main().id, "the window shows main");
   Assert.ok(
-    !ww().model.workspaces.some((/** @type {WorkspaceState} */ w) => w.id === market.id),
+    !ww().model.workspaces.some((w: WorkspaceState) => w.id === market.id),
     "the model has no market",
   );
   Services.cookies.removeAll();
@@ -301,9 +289,7 @@ add_task(async function closing_a_config_workspace_closes_its_tabs_only() {
     { name: "job", color: "red", icon: "briefcase", autofill: true },
   ]);
   await waitUntil(
-    () =>
-      def("job") &&
-      ww().model.workspaces.some((/** @type {WorkspaceState} */ w) => w.id === def("job").id),
+    () => def("job") && ww().model.workspaces.some((w: WorkspaceState) => w.id === def("job").id),
     "job",
   );
   const job = def("job");
@@ -401,12 +387,8 @@ add_task(async function moving_a_tab_reopens_it_in_the_target_container() {
   Assert.equal(after.index, at + 1, "before the tab that followed it");
   BrowserTestUtils.removeTab(after);
   const model = ww().model;
-  const inA = /** @type {WorkspaceState} */ (
-    model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === a.id)
-  ).tabs;
-  const inB = /** @type {WorkspaceState} */ (
-    model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === b.id)
-  ).tabs;
+  const inA = (model.workspaces.find((w: WorkspaceState) => w.id === a.id) as WorkspaceState).tabs;
+  const inB = (model.workspaces.find((w: WorkspaceState) => w.id === b.id) as WorkspaceState).tabs;
   Assert.ok(!inA.includes(oldId), "alpha no longer has it");
   Assert.ok(inB.includes(ww().idOf(moved)), "beta has it");
   Assert.equal(active(), a.id, "the window stays in alpha");
@@ -427,9 +409,8 @@ add_task(async function moving_a_workspaces_last_tab_opens_its_home_tab() {
   const b = def("beta");
   const g = await create("gamma");
   Assert.equal(
-    /** @type {WorkspaceState} */ (
-      ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === g.id)
-    ).tabs.length,
+    (ww().model.workspaces.find((w: WorkspaceState) => w.id === g.id) as WorkspaceState).tabs
+      .length,
     1,
     "one tab",
   );
@@ -441,11 +422,10 @@ add_task(async function moving_a_workspaces_last_tab_opens_its_home_tab() {
   await waitUntil(() => !only.isConnected, "the tab moves");
   await reopened(b.userContextId, `${PAGE}?last`);
   Assert.equal(active(), g.id, "the window stays in gamma");
-  const left = /** @type {WorkspaceState} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === g.id)
-  ).tabs;
+  const left = (ww().model.workspaces.find((w: WorkspaceState) => w.id === g.id) as WorkspaceState)
+    .tabs;
   Assert.equal(left.length, 1, "gamma has a tab again");
-  const home = /** @type {MozTabbrowserTab} */ (ww().tabOf(left[0]));
+  const home = ww().tabOf(left[0]) as MozTabbrowserTab;
   Assert.equal(home.userContextId, g.userContextId, "in gamma's container");
   Assert.ok(home.selected && !home.hidden, "selected and shown");
 });
@@ -455,16 +435,14 @@ add_task(async function a_split_member_leaves_its_split_before_it_moves() {
   const b = def("beta");
   ww().switchTo({ id: a.id });
   const left = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?left`);
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   Assert.ok(view.split("vertical").ok, "a split");
   const right = gBrowser.selectedTab;
   await waitUntil(() => right.splitview && left.splitview, "laid out on Firefox's split view");
   BrowserTestUtils.startLoadingURIString(right.linkedBrowser, `${PAGE}?right`);
   await BrowserTestUtils.browserLoaded(right.linkedBrowser);
   const number =
-    WorkspaceStore.definitions.workspaces.findIndex(
-      (/** @type {WorkspaceDefinition} */ w) => w.id === b.id,
-    ) + 1;
+    WorkspaceStore.definitions.workspaces.findIndex((w: WorkspaceDefinition) => w.id === b.id) + 1;
 
   // A move refused for want of a principal (a lazy tab whose saved state does not read) leaves
   // the split as it was.
@@ -479,7 +457,7 @@ add_task(async function a_split_member_leaves_its_split_before_it_moves() {
   } finally {
     stub.restore();
     // The own property defined above, over the tab's getter.
-    delete (/** @type {{ linkedPanel?: string }} */ (right).linkedPanel);
+    delete (right as { linkedPanel?: string }).linkedPanel;
   }
   Assert.ok(view.panes, "the split stays");
   Assert.ok(right.splitview && right.isConnected, "with the tab in it");
@@ -487,7 +465,7 @@ add_task(async function a_split_member_leaves_its_split_before_it_moves() {
   await runCommandLine(`wsmove ${number}`);
   await waitUntil(() => !right.isConnected, "the split member moves");
   // Read again after the close: the Assert.ok above narrowed it to set.
-  Assert.equal(/** @type {Panes | null} */ (view.panes), null, "the split is gone: one pane left");
+  Assert.equal(view.panes as Panes | null, null, "the split is gone: one pane left");
   await waitUntil(() => !left.splitview, "and so is Firefox's wrapper");
   const moved = await reopened(b.userContextId, `${PAGE}?right`);
   Assert.ok(moved, "it reopens in beta, by number");

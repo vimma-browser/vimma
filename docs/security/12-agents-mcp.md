@@ -2056,9 +2056,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `:tmp vsplit` and `:tmp split` are refused in the agent workspace, so no second container sits
   in the workspace made for agents. No agent command or MCP tool opens one, and none says which
   tabs are temporary; only `vimma-ctl state` in the full role does (S9).
-  [`tmp_is_refused_in_the_agent_workspace`](../../tests/browser/browser_vimma_temporary_containers.js),
-  [`a_refused_tmp_split_makes_no_tab_and_no_container`](../../tests/browser/browser_vimma_temporary_containers.js),
-  [`agent_tabs_list_no_temporary_tab`](../../tests/browser/browser_vimma_temporary_containers.js)
+  [`tmp_is_refused_in_the_agent_workspace`](../../tests/browser/browser_vimma_temporary_containers.ts),
+  [`a_refused_tmp_split_makes_no_tab_and_no_container`](../../tests/browser/browser_vimma_temporary_containers.ts),
+  [`agent_tabs_list_no_temporary_tab`](../../tests/browser/browser_vimma_temporary_containers.ts)
 - M69. An agent API request ([agent-apis](../specs/agent-apis.md) behaviours 4, 13 and 14,
   decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
   `:api refresh` start) **must** be made only by `services/api-net.mts`, which only `ApiHost`

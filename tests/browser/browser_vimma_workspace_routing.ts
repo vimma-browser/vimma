@@ -24,20 +24,16 @@ const system = () => Services.scriptSecurityManager.getSystemPrincipal();
 
 /** The workspace the app starts with when nothing is configured. */
 const main = () =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === "main",
-    )
-  );
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === "main",
+  ) as ContainedWorkspace;
 
-/** @type {string[]} */
-const created = [];
-/** @param {string} name */
-function workspace(name) {
+const created: string[] = [];
+function workspace(name: string) {
   const w = WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
   created.push(w.id);
   // Containers are on: the workspace has its own.
-  return /** @type {ContainedWorkspace} */ (w);
+  return w as ContainedWorkspace;
 }
 
 registerCleanupFunction(async () => {
@@ -45,25 +41,24 @@ registerCleanupFunction(async () => {
   // Deleting a workspace removes its container, which clears its cookies and storage.
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
-const cookiesIn = (/** @type {number} */ userContextId) =>
+const cookiesIn = (userContextId: number) =>
   Services.cookies
     .getCookiesWithOriginAttributes(JSON.stringify({ userContextId }), "example.com")
     .map((c) => `${c.name}=${c.value}`);
 
-/** @param {MozTabbrowserTab} tab @returns {Promise<[string, string | null]>} */
-const pageSees = (tab) =>
+const pageSees = (tab: MozTabbrowserTab): Promise<[string, string | null]> =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => [
     content.document.cookie,
     content.localStorage.getItem("session"),
   ]);
 
 /** Resolves with the next tab opened in `win`. */
-const nextTab = (/** @type {BrowserWindow} */ win = window) =>
+const nextTab = (win: BrowserWindow = window) =>
   BrowserTestUtils.waitForEvent(win.gBrowser.tabContainer, "TabOpen").then(
-    (e) => /** @type {MozTabbrowserTab} */ (e.target),
+    (e) => e.target as MozTabbrowserTab,
   );
 
 add_task(async function startup_wires_the_store_and_new_tabs_land_in_main() {
@@ -187,9 +182,8 @@ add_task(async function an_opener_or_an_explicit_container_wins() {
 
 /**
  * Waits for a new window whose tabs include one on `url`, and returns the window.
- * @param {() => unknown} open @param {string} url
  */
-async function windowOpenedOn(open, url) {
+async function windowOpenedOn(open: () => unknown, url: string) {
   const opened = BrowserTestUtils.waitForNewWindow();
   open();
   const win = await opened;
@@ -200,8 +194,7 @@ async function windowOpenedOn(open, url) {
   return win;
 }
 
-/** @param {BrowserWindow} win */
-const containersOf = (win) => win.gBrowser.tabs.map((t) => t.userContextId);
+const containersOf = (win: BrowserWindow) => win.gBrowser.tabs.map((t) => t.userContextId);
 
 add_task(async function open_link_in_new_window_keeps_the_pages_container() {
   const work = workspace("routing-ctx-page");
@@ -212,9 +205,7 @@ add_task(async function open_link_in_new_window_keeps_the_pages_container() {
   await BrowserTestUtils.browserLoaded(page.linkedBrowser);
 
   // A XUL <menupopup>, which getElementById types as an HTML element.
-  const menu = /** @type {XULPopupElement} */ (
-    /** @type {Element} */ (document.getElementById("contentAreaContextMenu"))
-  );
+  const menu = document.getElementById("contentAreaContextMenu") as Element as XULPopupElement;
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
   await BrowserTestUtils.synthesizeMouseAtCenter(
     "#link",
@@ -225,7 +216,7 @@ add_task(async function open_link_in_new_window_keeps_the_pages_container() {
   const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
   const url = new URL("file_vimma_cookie.html?from=link", PAGE).href;
   const win = await windowOpenedOn(
-    () => menu.activateItem(/** @type {Element} */ (document.getElementById("context-openlink"))),
+    () => menu.activateItem(document.getElementById("context-openlink") as Element),
     url,
   );
   await hidden;

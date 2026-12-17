@@ -62,22 +62,17 @@ const PANEL_ID = "vimma-panel";
 const PROMPT_ID = "vimma-rename";
 const MARK = "vimmaprivate";
 
-/** @type {string[]} */
-const created = [];
-/** @param {string} name */
-function workspace(name) {
+const created: string[] = [];
+function workspace(name: string) {
   const w = WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
   created.push(w.id);
   return w;
 }
 const main = () =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === "main",
-    )
-  );
-const ww = (/** @type {BrowserWindow} */ win = window) =>
-  /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === "main",
+  ) as ContainedWorkspace;
+const ww = (win: BrowserWindow = window) => WindowWorkspaces.get(win) as LiveWorkspaces;
 
 registerCleanupFunction(async () => {
   for (const w of privateWindows()) await BrowserTestUtils.closeWindow(w);
@@ -85,7 +80,7 @@ registerCleanupFunction(async () => {
   ww().switchTo({ id: main().id });
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
 /** Every open private window, pop-ups included: all of them hold the private jar. */
@@ -110,26 +105,26 @@ const SECRET = "vimma-secret";
  * What must never name the private workspace or a private page (decision 8a). The fixture's
  * cookie and field are called vimmaprivate in the normal window's control page too, so the
  * check is for what only the private page has.
- * @param {string} text
- * @param {string} what
- * @param {{ vimma?: boolean }} [options]  Vimma's own data: no workspace called "private"
+ * @param options Vimma's own data: no workspace called "private"
  */
-function namesNothingPrivate(text, what, { vimma = false } = {}) {
+function namesNothingPrivate(
+  text: string,
+  what: string,
+  { vimma = false }: { vimma?: boolean } = {},
+) {
   const words = [LEAK, LABEL, SECRET, PRIVATE_WORKSPACE_ID, ...(vimma ? ['"private"'] : [])];
   for (const word of words) Assert.ok(!text.includes(word), `${what} does not contain ${word}`);
 }
 
 /**
  * ctrl+b, then `key` with `mods`, in `win`.
- * @param {string} key @param {KeyEventOptions} [mods] @param {BrowserWindow} [win]
  */
-function prefix(key, mods = {}, win = window) {
+function prefix(key: string, mods: KeyEventOptions = {}, win: BrowserWindow = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, mods, win);
 }
 
-/** @param {Window} win */
-const isActive = (win) => Services.focus.activeWindow === win;
+const isActive = (win: Window) => Services.focus.activeWindow === win;
 
 /** Presses ctrl+b shift+p in the normal window and returns the private window it opened. */
 async function openPrivate() {
@@ -141,22 +136,20 @@ async function openPrivate() {
   return priv;
 }
 
-/** @param {Window} win @param {string} id statusSegments id */
-function segText(win, id) {
+/** @param id statusSegments id */
+function segText(win: Window, id: string) {
   return (
     win.document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
   );
 }
 
-/** @param {Window} win */
-const promptOpen = (win) => win.document.getElementById(PROMPT_ID)?.hidden === false;
+const promptOpen = (win: Window) => win.document.getElementById(PROMPT_ID)?.hidden === false;
 
 /**
  * Focuses `win`'s selected page (focusContent is this window's only).
- * @param {BrowserWindow} win
  */
-async function focusPage(win) {
+async function focusPage(win: BrowserWindow) {
   if (win === window) {
     await focusContent(gBrowser.selectedBrowser);
     return;
@@ -169,41 +162,38 @@ async function focusPage(win) {
   );
 }
 
-/** Answers the open y/N prompt in `win`. @param {BrowserWindow} win @param {string} key */
-async function answer(win, key) {
+/** Answers the open y/N prompt in `win`. */
+async function answer(win: BrowserWindow, key: string) {
   await waitUntil(() => promptOpen(win), "the y/N prompt is open");
   EventUtils.synthesizeKey(key, {}, win);
 }
 
 /**
  * The rows of the picker `id` in `win`: [title, right cell].
- * @param {BrowserWindow} win @param {string} id
  */
-function pickerRows(win, id) {
+function pickerRows(win: BrowserWindow, id: string) {
   return [...(win.document.getElementById(id)?.querySelectorAll(".vimma-picker-row") ?? [])].map(
     (r) => [
-      /** @type {Element} */ (r.querySelector(".vimma-picker-title")).textContent,
-      /** @type {Element} */ (r.querySelector(".vimma-picker-host")).textContent,
+      (r.querySelector(".vimma-picker-title") as Element).textContent,
+      (r.querySelector(".vimma-picker-host") as Element).textContent,
     ],
   );
 }
 
 /**
  * Types `value` into the fixture's field and submits its form.
- * @param {XULBrowserElement} browser
- * @param {string} value
  */
-function submitForm(browser, value) {
+function submitForm(browser: XULBrowserElement, value: string) {
   return SpecialPowers.spawn(browser, [value], async (text) => {
-    const field = /** @type {HTMLInputElement} */ (content.document.getElementById("field"));
+    const field = content.document.getElementById("field") as HTMLInputElement;
     field.focus();
     field.setUserInput(text);
-    /** @type {HTMLElement} */ (content.document.getElementById("submit")).click();
+    (content.document.getElementById("submit") as HTMLElement).click();
   });
 }
 
 /** The URL the fixture's form submits `value` to. */
-const submittedUrl = (/** @type {string} */ value) => `${FORM}?vimmaprivatefield=${value}`;
+const submittedUrl = (value: string) => `${FORM}?vimmaprivatefield=${value}`;
 
 add_task(async function prefix_shift_p_opens_one_private_window_and_toggles_back() {
   Assert.equal(privateWindows().length, 0, "no private window yet");
@@ -248,12 +238,12 @@ add_task(async function cycling_never_enters_private_and_leaves_to_the_ends() {
   const A = workspace("pw-a");
   const B = workspace("pw-b");
   // The agent workspace sorts last and is never cycled (docs/specs/vimma-mcp.md decision 9).
-  const all = () => ww().model.workspaces.map((/** @type {WorkspaceState} */ w) => w.id);
+  const all = () => ww().model.workspaces.map((w: WorkspaceState) => w.id);
   Assert.equal(all().at(-1), WorkspaceStore.agent?.id, "the agent workspace is the last one");
-  const order = () => all().filter((/** @type {string} */ id) => id !== WorkspaceStore.agent?.id);
+  const order = () => all().filter((id: string) => id !== WorkspaceStore.agent?.id);
   const first = () => order()[0];
   // The test made A and B, so the order is never empty (B is asserted last just below).
-  const last = () => /** @type {string} */ (order().at(-1));
+  const last = () => order().at(-1) as string;
   Assert.equal(last(), B.id, "B is the last cycled workspace");
 
   await SimpleTest.promiseFocus(window);
@@ -301,10 +291,10 @@ add_task(async function the_status_bar_and_side_panel_show_private() {
   const tab = await BrowserTestUtils.openNewForegroundTab(priv.gBrowser, `${FORM}?panel`);
   prefix("b", {}, priv);
   // The side panel; the wait below fails the test if it never appears.
-  const panel = /** @type {HTMLElement} */ (priv.document.getElementById(PANEL_ID));
+  const panel = priv.document.getElementById(PANEL_ID) as HTMLElement;
   await waitUntil(() => panel && !panel.hidden, "ctrl+b b opens the side panel in private");
   Assert.equal(
-    /** @type {Element} */ (panel.querySelector(".vimma-panel-name")).textContent,
+    (panel.querySelector(".vimma-panel-name") as Element).textContent,
     "private",
     "under a private head",
   );
@@ -314,18 +304,16 @@ add_task(async function the_status_bar_and_side_panel_show_private() {
   );
   // Every profile has the agent workspace (docs/specs/vimma-mcp.md decision 8), last in the
   // model; the cycle skips it (decision 9), so the head never names it.
-  const agent = /** @type {WorkspaceDefinition} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as WorkspaceDefinition;
   Assert.equal(
-    /** @type {WorkspaceState} */ (ww().model.workspaces.at(-1)).id,
+    (ww().model.workspaces.at(-1) as WorkspaceState).id,
     agent.id,
     "the agent workspace sorts last",
   );
-  const cycled = ww().model.workspaces.filter(
-    (/** @type {WorkspaceState} */ w) => w.id !== agent.id,
-  );
+  const cycled = ww().model.workspaces.filter((w: WorkspaceState) => w.id !== agent.id);
   Assert.equal(
-    /** @type {Element} */ (panel.querySelector(".vimma-panel-neighbours")).textContent,
-    `ctrl+b ( ${/** @type {WorkspaceState} */ (cycled.at(-1)).name} · ctrl+b ) ${cycled[0].name}`,
+    (panel.querySelector(".vimma-panel-neighbours") as Element).textContent,
+    `ctrl+b ( ${(cycled.at(-1) as WorkspaceState).name} · ctrl+b ) ${cycled[0].name}`,
     "its neighbours are the last and the first normal workspace, past the agent workspace",
   );
   EventUtils.synthesizeKey("KEY_Escape", {}, priv);
@@ -334,23 +322,21 @@ add_task(async function the_status_bar_and_side_panel_show_private() {
 
 add_task(async function a_normal_side_panel_names_the_cycles_targets_past_agent() {
   await SimpleTest.promiseFocus(window);
-  const agent = /** @type {WorkspaceDefinition} */ (WorkspaceStore.agent);
-  const cycled = ww().model.workspaces.filter(
-    (/** @type {WorkspaceState} */ w) => w.id !== agent.id,
-  );
+  const agent = WorkspaceStore.agent as WorkspaceDefinition;
+  const cycled = ww().model.workspaces.filter((w: WorkspaceState) => w.id !== agent.id);
   Assert.greater(cycled.length, 1, "two normal workspaces and the agent workspace");
-  ww().switchTo({ id: /** @type {WorkspaceState} */ (cycled.at(-1)).id });
+  ww().switchTo({ id: (cycled.at(-1) as WorkspaceState).id });
   await waitUntil(
-    () => ww().model.active === /** @type {WorkspaceState} */ (cycled.at(-1)).id,
+    () => ww().model.active === (cycled.at(-1) as WorkspaceState).id,
     "on the last normal workspace",
   );
   await focusContent(gBrowser.selectedBrowser);
   prefix("b");
-  const panel = /** @type {HTMLElement} */ (document.getElementById(PANEL_ID));
+  const panel = document.getElementById(PANEL_ID) as HTMLElement;
   await waitUntil(() => panel && !panel.hidden, "ctrl+b b opens the side panel");
   Assert.equal(
-    /** @type {Element} */ (panel.querySelector(".vimma-panel-neighbours")).textContent,
-    `ctrl+b ( ${/** @type {WorkspaceState} */ (cycled.at(-2)).name} · ctrl+b ) ${cycled[0].name}`,
+    (panel.querySelector(".vimma-panel-neighbours") as Element).textContent,
+    `ctrl+b ( ${(cycled.at(-2) as WorkspaceState).name} · ctrl+b ) ${cycled[0].name}`,
     "ctrl+b ) wraps to the first workspace, past the agent workspace",
   );
   EventUtils.synthesizeKey("KEY_Escape", {});
@@ -374,17 +360,16 @@ add_task(async function a_normal_window_never_shows_a_private_title_or_url() {
 
   prefix("g");
   await waitUntil(
-    () => /** @type {HTMLDialogElement | null} */ (window.document.getElementById(GOTO_ID))?.open,
+    () => (window.document.getElementById(GOTO_ID) as HTMLDialogElement | null)?.open,
     "the goto picker is open",
   );
-  const goto = /** @type {HTMLDialogElement} */ (window.document.getElementById(GOTO_ID))
-    .textContent;
+  const goto = (window.document.getElementById(GOTO_ID) as HTMLDialogElement).textContent;
   Assert.ok(!goto.includes("vimma private page"), "the goto picker shows no private title");
   Assert.ok(!goto.includes("file_vimma_private_form"), "nor a private URL");
   EventUtils.synthesizeKey("KEY_Escape");
 
   prefix("b");
-  const panel = /** @type {HTMLElement} */ (document.getElementById(PANEL_ID));
+  const panel = document.getElementById(PANEL_ID) as HTMLElement;
   await waitUntil(() => panel && !panel.hidden, "the side panel is open");
   Assert.ok(!panel.textContent.includes("vimma private page"), "the side panel neither");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -402,11 +387,7 @@ add_task(async function a_normal_window_never_shows_a_private_title_or_url() {
 // but never across the private line, in either direction.
 add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
   const [priv] = privateWindows();
-  const titled = async (
-    /** @type {Tabbrowser} */ gB,
-    /** @type {string} */ url,
-    /** @type {string} */ title,
-  ) => {
+  const titled = async (gB: Tabbrowser, url: string, title: string) => {
     const tab = BrowserTestUtils.addTab(gB, url);
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
     await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
@@ -423,8 +404,8 @@ add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
   const normal = await titled(gBrowser, `${PAGE}-ts-open`, "tsnormal-open");
   BrowserTestUtils.removeTab(await titled(gBrowser, `${PAGE}-ts-closed`, "tsnormal-closed"));
 
-  const listed = (/** @type {BrowserWindow} */ win) => {
-    const dialog = /** @type {HTMLDialogElement} */ (win.document.getElementById(GOTO_ID));
+  const listed = (win: BrowserWindow) => {
+    const dialog = win.document.getElementById(GOTO_ID) as HTMLDialogElement;
     const names = [...dialog.querySelectorAll("[role=option]")].map((o) =>
       o.getAttribute("aria-label"),
     );
@@ -435,7 +416,7 @@ add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
   await focusPage(window);
   prefix("g");
   await waitUntil(
-    () => /** @type {HTMLDialogElement | null} */ (window.document.getElementById(GOTO_ID))?.open,
+    () => (window.document.getElementById(GOTO_ID) as HTMLDialogElement | null)?.open,
     "tab search in normal",
   );
   const fromNormal = listed(window);
@@ -449,7 +430,7 @@ add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
   await focusPage(priv);
   prefix("g", {}, priv);
   await waitUntil(
-    () => /** @type {HTMLDialogElement | null} */ (priv.document.getElementById(GOTO_ID))?.open,
+    () => (priv.document.getElementById(GOTO_ID) as HTMLDialogElement | null)?.open,
     "tab search in private",
   );
   const fromPrivate = listed(priv);
@@ -469,7 +450,7 @@ add_task(async function a_tab_moves_in_after_y_and_never_out() {
   prefix("w", {}, priv);
   await waitUntil(() => pickerRows(priv, PICKER_ID).length, "the picker opens in private");
   Assert.deepEqual(
-    /** @type {(string | null)[]} */ (pickerRows(priv, PICKER_ID).at(-1))[0],
+    (pickerRows(priv, PICKER_ID).at(-1) as (string | null)[])[0],
     "◆ private",
     "with the private row",
   );
@@ -547,7 +528,7 @@ add_task(async function vimma_ctl_state_withholds_private_urls_and_titles() {
   const normal = VimmaControl._commands.state();
   Assert.ok(!("private" in normal) || normal.private === false, "a normal window is not private");
   Assert.ok(
-    normal.tabs.every((/** @type {{ url: unknown }} */ t) => typeof t.url === "string"),
+    normal.tabs.every((t: { url: unknown }) => typeof t.url === "string"),
     "and keeps its urls",
   );
 });
@@ -557,7 +538,7 @@ add_task(async function vimma_ctl_state_withholds_private_urls_and_titles() {
 add_task(async function the_private_workspace_keeps_two_splits_and_state_names_no_page() {
   const [priv] = privateWindows();
   await SimpleTest.promiseFocus(priv);
-  const view = /** @type {PaneView} */ (PaneViews.get(priv));
+  const view = PaneViews.get(priv) as PaneView;
   const tabs = [];
   for (const q of ["ps1", "ps2", "ps3", "ps4", "ps5"]) {
     const t = BrowserTestUtils.addTab(priv.gBrowser, `${PAGE}&${q}`);
@@ -566,49 +547,38 @@ add_task(async function the_private_workspace_keeps_two_splits_and_state_names_n
   }
   const [a, b, c, d, lone] = tabs;
   // Loaded tabs, each with its panel: PaneView's own tab type.
-  Assert.ok(
-    view.showTabs(/** @type {PaneTab[]} */ ([a, b]), /** @type {PaneTab} */ (a)).ok,
-    "S1: a | b",
-  );
+  Assert.ok(view.showTabs([a, b] as PaneTab[], a as PaneTab).ok, "S1: a | b");
   priv.gBrowser.selectedTab = lone;
-  Assert.ok(
-    view.showTabs(/** @type {PaneTab[]} */ ([c, d]), /** @type {PaneTab} */ (c)).ok,
-    "S2: c | d, made on a lone tab",
-  );
+  Assert.ok(view.showTabs([c, d] as PaneTab[], c as PaneTab).ok, "S2: c | d, made on a lone tab");
   await waitUntil(() => view.splits.shown === 2, "S2 shows");
   priv.gBrowser.selectedTab = b;
   await waitUntil(() => view.splits.shown === 1, "picking b shows S1");
   Assert.deepEqual(
-    view.splits.splits.map((/** @type {{ number: number }} */ x) => x.number),
+    view.splits.splits.map((x: { number: number }) => x.number),
     [1, 2],
     "both splits are kept",
   );
 
   const result = VimmaControl._commands.state();
   // With splits, state lists them.
-  Assert.equal(
-    /** @type {NonNullable<typeof result.splits>} */ (result.splits).length,
-    2,
-    "state lists both",
-  );
+  Assert.equal((result.splits as NonNullable<typeof result.splits>).length, 2, "state lists both");
   // Only these fields, and every string a tab id from `tabs`: no room for a url or a title.
-  const keys = new Set();
-  /** @type {string[]} */
-  const strings = [];
-  const walk = (/** @type {object} */ n) => {
+  const keys = new Set<string>();
+  const strings: string[] = [];
+  const walk = (n: object) => {
     for (const [k, v] of Object.entries(n)) {
       keys.add(k);
       if (typeof v === "string") strings.push(v);
       else if (v && typeof v === "object") walk(v);
     }
   };
-  for (const x of /** @type {NonNullable<typeof result.splits>} */ (result.splits)) walk(x);
+  for (const x of result.splits as NonNullable<typeof result.splits>) walk(x);
   Assert.deepEqual(
     [...keys].filter((k) => !/^\d+$/.test(k)).sort(),
     ["axis", "children", "focus", "index", "number", "ratios", "root", "shown", "tab", "zoomed"],
     "splits carry structure only",
   );
-  const ids = new Set(result.tabs.map((/** @type {{ id: string }} */ t) => t.id));
+  const ids = new Set(result.tabs.map((t: { id: string }) => t.id));
   Assert.ok(
     strings.every((s) => ids.has(s) || s === "x" || s === "y"),
     "and no string but tab ids and axes: no url or title",
@@ -638,9 +608,9 @@ add_task(async function vimma_ctl_state_says_whether_a_private_tab_is_loading() 
   );
   const id = String(tab.linkedBrowser.browserId);
   const entry = () =>
-    /** @type {ReturnType<typeof VimmaControl._commands.state>["tabs"][number]} */ (
-      VimmaControl._commands.state().tabs.find((/** @type {{ id: string }} */ t) => t.id === id)
-    );
+    VimmaControl._commands.state().tabs.find((t: { id: string }) => t.id === id) as ReturnType<
+      typeof VimmaControl._commands.state
+    >["tabs"][number];
   Assert.strictEqual(entry().loading, true, "loading: true while the page loads");
   Assert.strictEqual(entry().url, null, "and still no url");
   tab.linkedBrowser.stop();
@@ -668,9 +638,8 @@ add_task(async function a_new_private_window_is_loading_until_its_start_page_has
   // the document is parsed), where one added now would run before it. Delayed startup runs at a
   // MozAfterPaint after that event, which can come before the task waitForEvent resolves in (it
   // resolves in executeSoon).
-  /** @typedef {ReturnType<typeof VimmaControl._commands.state>} EarlyState */
-  /** @type {Promise<{ started: boolean, early: EarlyState }>} */
-  const read = new Promise((resolve, reject) => {
+  type EarlyState = ReturnType<typeof VimmaControl._commands.state>;
+  const read: Promise<{ started: boolean; early: EarlyState }> = new Promise((resolve, reject) => {
     const onLoad = () => {
       try {
         resolve({
@@ -738,18 +707,18 @@ add_task(async function nothing_private_reaches_the_normal_profile() {
   await submitted;
   // A download.
   const privateList = await Downloads.getList(Downloads.PRIVATE);
-  const added = new Promise((resolve) => {
+  type AddedDownload = { whenSucceeded(): Promise<unknown>; target: { path: string } };
+  const added = new Promise<AddedDownload>((resolve) => {
     const view = {
-      /** @param {unknown} d */
-      onDownloadAdded(d) {
+      onDownloadAdded(d: unknown) {
         privateList.removeView(view);
-        resolve(d);
+        resolve(d as AddedDownload);
       },
     };
     privateList.addView(view);
   });
   await SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("download")).click(),
+    (content.document.getElementById("download") as HTMLElement).click(),
   );
   const download = await added;
   await download.whenSucceeded().catch(() => {});
@@ -816,7 +785,7 @@ add_task(async function nothing_private_reaches_the_normal_profile() {
   await FormHistory.update({ op: "remove", fieldname: "vimmaprivatefield" });
   await PlacesUtils.history.remove([`${FORM}?control`, submittedUrl(CONTROL)]);
   // The control page signed in to example.com in the normal workspace: later files count that
-  // host's cookies (browser_vimma_workspace_ops.js), so nothing of it may stay.
+  // host's cookies (browser_vimma_workspace_ops.ts), so nothing of it may stay.
   await SpecialPowers.spawn(control.linkedBrowser, [], () =>
     content.localStorage.removeItem("vimmaprivate"),
   );
@@ -888,9 +857,9 @@ add_task(async function a_switching_follow_in_a_private_window_stays_private() {
   EventUtils.synthesizeKey("F", { shiftKey: true }, priv);
   await waitUntil(() => VimmaHost._hints(priv)?.hints.length, "gF labels the link");
   // gF's hints are up (above), and one is the link.
-  const { label } = /** @type {HostHint} */ (
-    /** @type {HostHints} */ (VimmaHost._hints(priv)).hints.find((h) => h.target.href === target)
-  );
+  const { label } = (VimmaHost._hints(priv) as HostHints).hints.find(
+    (h) => h.target.href === target,
+  ) as HostHint;
   const opened = BrowserTestUtils.waitForNewTab(priv.gBrowser, target, true);
   for (const c of label.slice(0, -1)) EventUtils.synthesizeKey(c, {}, priv);
   EventUtils.synthesizeKey(label.slice(-1).toUpperCase(), { shiftKey: true }, priv);

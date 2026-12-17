@@ -213,7 +213,7 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   learns nothing it could not already see (its own resize, its window turning active, and its
   paint; a switch dropped during the wait leaves it resized while hidden), and never which window
   is being shown or that the private workspace is involved.
-  [`a_page_that_does_not_paint_does_not_hold_the_swap`](../../tests/browser/browser_vimma_private_swap_paint.js)
+  [`a_page_that_does_not_paint_does_not_hold_the_swap`](../../tests/browser/browser_vimma_private_swap_paint.ts)
 
 - K15. Which scroll area the scroll keys move ([scroll-area](../specs/scroll-area.md)) **must**
   change only through the user: `gs` and `gS`, or a trusted `mousedown` (a real click, or the

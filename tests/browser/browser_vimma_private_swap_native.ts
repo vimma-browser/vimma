@@ -45,25 +45,20 @@ function privateWindows() {
 
 /**
  * ctrl+b, then `key` with `mods`, in `win`.
- * @param {string} key
- * @param {KeyEventOptions} [mods]
- * @param {Window} [win]
  */
-function prefix(key, mods = {}, win = window) {
+function prefix(key: string, mods: KeyEventOptions = {}, win: Window = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, mods, win);
 }
 
-/** @param {Window} win */
-const frameOf = (win) => ({
+const frameOf = (win: Window) => ({
   x: win.screenX,
   y: win.screenY,
   width: win.outerWidth,
   height: win.outerHeight,
 });
 
-/** @param {BrowserWindow} win */
-const hidden = (win) => NativeSwap._windowForTests(win).hidden;
+const hidden = (win: BrowserWindow) => NativeSwap._windowForTests(win).hidden;
 
 /**
  * The fields SessionStore keeps for the normal window. `zIndex` is SessionStore's own z-order,
@@ -75,8 +70,7 @@ const stateKeys = () =>
     .filter((k) => k !== "zIndex")
     .sort();
 
-/** @param {Window} win @param {{ x: number, y: number, width: number, height: number }} f */
-async function place(win, f) {
+async function place(win: Window, f: { x: number; y: number; width: number; height: number }) {
   win.moveTo(f.x, f.y);
   win.resizeTo(f.width, f.height);
   await waitUntil(
@@ -86,11 +80,9 @@ async function place(win, f) {
 }
 
 /** Every visibility write since the reset, as [window, visible]. */
-/** @type {{ win: BrowserWindow, visible: boolean }[]} */
-let log = [];
+let log: { win: BrowserWindow; visible: boolean }[] = [];
 
-/** @param {Window} win */
-const writes = (win) => log.filter((e) => e.win === win).map((e) => e.visible);
+const writes = (win: Window) => log.filter((e) => e.win === win).map((e) => e.visible);
 
 async function start({ configured = true } = {}) {
   await teardown();
@@ -128,16 +120,15 @@ registerCleanupFunction(async () => {
     else document.documentElement.setAttribute(a, v);
   });
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
 /**
  * Counts focus() calls on `win` while Vimma has it hidden: a hidden window's focus() does
  * nothing on macOS (Research), so the swap must never rely on one.
- * @param {BrowserWindow} win
  */
-function spyHiddenFocus(win) {
+function spyHiddenFocus(win: BrowserWindow) {
   const real = win.focus;
   const spy = { calls: 0, restore: () => (win.focus = real) };
   win.focus = function () {
@@ -149,9 +140,8 @@ function spyHiddenFocus(win) {
 
 /**
  * ctrl+b shift+p from `from`; the private window, once it is shown in `from`'s place.
- * @param {BrowserWindow} [from]
  */
-async function enter(from = window) {
+async function enter(from: BrowserWindow = window) {
   await SimpleTest.promiseFocus(from);
   const opened = privateWindows().length ? null : BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true }, from);
@@ -189,8 +179,7 @@ add_task(async function entering_shows_private_at_the_frame_and_every_way_back_s
   Assert.equal(data.windowManager, "none needed (macOS), private placement: swap");
 
   // Back by each route, after moving and resizing the private window each time.
-  /** @type {[string, () => void | Promise<void>][]} */
-  const routes = [
+  const routes: [string, () => void | Promise<void>][] = [
     ["the toggle", () => prefix("P", { shiftKey: true }, priv)],
     ["ctrl+^", () => prefix("^", { shiftKey: true, code: "Digit6" }, priv)],
     ["ctrl+b )", () => prefix(")", { shiftKey: true }, priv)],
@@ -279,9 +268,8 @@ add_task(async function a_window_shown_at_another_size_is_active_and_laid_out_wh
   // occlusion, so the test deactivates each hidden window as macOS does, and reads the shown
   // window's state at its visibility write: active, and laid out at its new size, unflushed.
   await start();
-  /** @type {{ win: Window, active: boolean, width: number }[]} */
-  const shown = [];
-  log.push = function (/** @type {{ win: BrowserWindow, visible: boolean }} */ e) {
+  const shown: { win: Window; active: boolean; width: number }[] = [];
+  log.push = function (e: { win: BrowserWindow; visible: boolean }) {
     const w = e.win;
     if (e.visible) {
       const root = w.document.documentElement;
@@ -295,8 +283,8 @@ add_task(async function a_window_shown_at_another_size_is_active_and_laid_out_wh
     }
     return Array.prototype.push.call(this, e);
   };
-  /** @param {Window} win the root's width once laid out */
-  const laidOut = (win) => win.document.documentElement.getBoundingClientRect().width;
+  /** @param win the root's width once laid out */
+  const laidOut = (win: Window) => win.document.documentElement.getBoundingClientRect().width;
   let priv;
   try {
     priv = await enter();
@@ -338,10 +326,8 @@ add_task(async function a_shown_window_is_held_active_until_macos_reports_it_and
   let occluded = true;
   NativeSwap._resetForTests({ force: true, log, occluded: () => occluded });
   await place(window, FRAME);
-  /** @param {ChromeWindow} w */
-  const forced = (w) => w.browsingContext.forceAppWindowActive;
-  /** @param {Window} w */
-  const reported = (w) => w.dispatchEvent(new w.Event("occlusionstatechange"));
+  const forced = (w: ChromeWindow) => w.browsingContext.forceAppWindowActive;
+  const reported = (w: Window) => w.dispatchEvent(new w.Event("occlusionstatechange"));
   let priv;
   try {
     priv = await enter();
@@ -389,7 +375,7 @@ add_task(async function closing_the_private_window_any_way_brings_normal_back_fi
     const priv = await enter();
     const slot = { x: 70, y: 80, width: 850, height: 650 };
     await place(priv, slot);
-    let shownAtUnload = /** @type {boolean | null} */ (null);
+    let shownAtUnload = null as boolean | null;
     // Added after Vimma's own unload listener, so it runs after it, while the window unloads.
     const unloaded = new Promise((resolve) =>
       priv.addEventListener("unload", () => resolve((shownAtUnload = !hidden(window))), {
@@ -432,7 +418,7 @@ add_task(async function a_link_from_another_app_brings_the_hidden_window_back() 
   Assert.ok(hidden(priv), "and private is hidden");
   Assert.deepEqual(frameOf(window), FRAME);
   Assert.equal(NativeSwap._pair?.parked, "private", "private waits, one key away");
-  gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
 add_task(async function the_hidden_window_activated_swaps_back() {
@@ -453,8 +439,7 @@ add_task(async function entering_from_a_second_normal_window_shows_the_first_aga
   await place(second, other);
   log.length = 0;
   await enter(second);
-  const who = (/** @type {Window} */ w) =>
-    w === window ? "first" : w === second ? "second" : "private";
+  const who = (w: Window) => (w === window ? "first" : w === second ? "second" : "private");
   Assert.deepEqual(
     log.map((e) => [who(e.win), e.visible]),
     [
@@ -481,11 +466,10 @@ add_task(async function a_failed_swap_shows_both_windows_and_says_so_once() {
     throw new Error("a broken window");
   };
   // console.warn from a module goes to the console API storage, not nsIConsoleService.
-  /** @type {string[]} */
-  const lines = [];
+  const lines: string[] = [];
   const storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(Ci.nsIConsoleAPIStorage);
   // A ConsoleEvent (dom/webidl/Console.webidl): the call's arguments.
-  const onLog = (/** @type {{ arguments?: unknown[] }} */ m) =>
+  const onLog = (m: { arguments?: unknown[] }) =>
     lines.push((m.arguments ?? []).map(String).join(" "));
   storage.addLogEventListener(onLog, Services.scriptSecurityManager.getSystemPrincipal());
   await SimpleTest.promiseFocus(window);
@@ -539,7 +523,7 @@ add_task(async function nothing_is_written_to_the_profile() {
   await start();
   const names = () => {
     const out = [];
-    const profile = /** @type {nsIFile} */ (Services.dirsvc.get("ProfD", Ci.nsIFile));
+    const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
     for (const f of profile.directoryEntries) {
       out.push(f.leafName);
     }
@@ -560,9 +544,8 @@ add_task(async function nothing_is_written_to_the_profile() {
 
 /**
  * From the private window back to the normal one, by the toggle.
- * @param {BrowserWindow} priv
  */
-async function leave(priv) {
+async function leave(priv: BrowserWindow) {
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
   await waitUntil(() => hidden(priv) && !hidden(window), "back to the normal window");
@@ -571,11 +554,10 @@ async function leave(priv) {
 
 /**
  * What `win`'s workspaces model and its open tabs disagree on; [] when they agree.
- * @param {BrowserWindow} win
  */
-function outOfStep(win) {
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
-  const listed = ww.model.workspaces.flatMap((/** @type {WorkspaceState} */ w) => w.tabs);
+function outOfStep(win: BrowserWindow) {
+  const ww = WindowWorkspaces.get(win) as LiveWorkspaces;
+  const listed = ww.model.workspaces.flatMap((w: WorkspaceState) => w.tabs);
   const open = win.gBrowser.tabs.filter((t) => !t.pinned && !t.closing).map((t) => ww.idOf(t));
   return [
     ...listed.filter((id) => !ww.tabOf(id)).map((id) => `the model's ${id} is no open tab`),
@@ -718,9 +700,8 @@ add_task(async function activations_and_new_tabs_during_a_swap_are_its_own() {
   // A real tab, in the shown workspace's container: its TabOpen comes from the tab, as
   // tabbrowser's does. One sent to the window itself reached every TabOpen listener as a tab
   // that was no tab, and the workspaces model kept the window as one (#1873).
-  /** @type {MozTabbrowserTab[]} */
-  const opened = [];
-  log.push = function (/** @type {{ win: BrowserWindow, visible: boolean }} */ e) {
+  const opened: MozTabbrowserTab[] = [];
+  log.push = function (e: { win: BrowserWindow; visible: boolean }) {
     const n = Array.prototype.push.call(this, e);
     if (!e.visible) {
       e.win.dispatchEvent(new e.win.Event("activate"));

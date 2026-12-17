@@ -99,9 +99,9 @@ window's active workspace's container, else the most recent browser window's, el
 `firstTabUserContextId`. Private windows and popups get none, so Firefox's own behaviour stays
 there. Tests: `new_tabs_without_a_container_take_the_active_workspaces` and
 `gate1_a_login_in_one_workspace_is_invisible_in_another` in
-[browser_vimma_workspace_routing.js](../../tests/browser/browser_vimma_workspace_routing.js);
+[browser_vimma_workspace_routing.ts](../../tests/browser/browser_vimma_workspace_routing.ts);
 `containers_off_disables_workspaces` in
-[browser_vimma_workspace_store.js](../../tests/browser/browser_vimma_workspace_store.js).
+[browser_vimma_workspace_store.ts](../../tests/browser/browser_vimma_workspace_store.ts).
 
 ## 1. The switch
 
@@ -122,7 +122,7 @@ models to `#show`:
 
 Tests: `prefix_parens_show_one_workspace_and_restore_its_tab` and
 `a_split_hides_as_a_whole_and_comes_back_laid_out` in
-[browser_vimma_workspace_switching.js](../../tests/browser/browser_vimma_workspace_switching.js);
+[browser_vimma_workspace_switching.ts](../../tests/browser/browser_vimma_workspace_switching.ts);
 `each_workspace_keeps_its_panes_and_focus_across_switches` in
 [browser_vimma_pane_workspaces.js](../../tests/browser/browser_vimma_pane_workspaces.js).
 
@@ -170,9 +170,9 @@ Two places hold the state, written at different times:
   check is written without the pane trees.
 
 Tests: `save_and_load_round_trip` and `a_newer_file_is_never_overwritten` in
-[browser_vimma_workspace_store.js](../../tests/browser/browser_vimma_workspace_store.js);
+[browser_vimma_workspace_store.ts](../../tests/browser/browser_vimma_workspace_store.ts);
 `a_newer_window_value_is_left_untouched` in
-[browser_vimma_workspace_restore.js](../../tests/browser/browser_vimma_workspace_restore.js).
+[browser_vimma_workspace_restore.ts](../../tests/browser/browser_vimma_workspace_restore.ts).
 
 ## 4. The restore
 
@@ -204,7 +204,7 @@ runs `#rebuild`, and keeps the old model if the rebuild throws:
 Tests: `gate_2_workspaces_tabs_panes_labels_and_scroll_come_back`,
 `a_whole_window_restore_is_never_cut_short_by_the_stuck_bound` and
 `a_failed_reconcile_keeps_the_windows_tabs` in
-[browser_vimma_workspace_restore.js](../../tests/browser/browser_vimma_workspace_restore.js);
+[browser_vimma_workspace_restore.ts](../../tests/browser/browser_vimma_workspace_restore.ts);
 `a_session_restore_brings_back_every_workspaces_layout_and_focus` in
 [browser_vimma_pane_workspaces.js](../../tests/browser/browser_vimma_pane_workspaces.js); the e2e
 scenarios `m3-restart-restore` and `m3-crash-restore`, which restart a real build on the same
@@ -225,9 +225,9 @@ a window opened for another program's link). `URILoadingHelper-sys-mjs.patch` st
 workspace's container. `vimma-open` names the programs that opened
 a link with `-vimma-from`, for rules with `app`
 ([app-routes](../specs/app-routes.md)). Tests:
-[browser_vimma_workspace_routes.js](../../tests/browser/browser_vimma_workspace_routes.js),
-[browser_vimma_workspace_routes_external.js](../../tests/browser/browser_vimma_workspace_routes_external.js),
-[browser_vimma_workspace_routes_windows.js](../../tests/browser/browser_vimma_workspace_routes_windows.js),
+[browser_vimma_workspace_routes.ts](../../tests/browser/browser_vimma_workspace_routes.ts),
+[browser_vimma_workspace_routes_external.ts](../../tests/browser/browser_vimma_workspace_routes_external.ts),
+[browser_vimma_workspace_routes_windows.ts](../../tests/browser/browser_vimma_workspace_routes_windows.ts),
 [routes.test.ts](../../packages/vimma-core/test/routes.test.ts), and R1 onwards in
 security.md §2.
 
@@ -244,6 +244,6 @@ private window `WindowWorkspaces` does not start, `WorkspaceStore` gives no cont
 IPC ([private-swap](../specs/private-swap.md), [ADR-017](../adr/017-window-manager-ipc.md)); on
 macOS `host/native-swap.mts` does it with Firefox's own window calls
 ([private-swap-macos](../specs/private-swap-macos.md)). Tests:
-[browser_vimma_private_workspace.js](../../tests/browser/browser_vimma_private_workspace.js),
+[browser_vimma_private_workspace.ts](../../tests/browser/browser_vimma_private_workspace.ts),
 for example `nothing_private_reaches_the_normal_profile`; the Hyprland swap against a fake
-Hyprland in [browser_vimma_private_swap.js](../../tests/browser/browser_vimma_private_swap.js).
+Hyprland in [browser_vimma_private_swap.ts](../../tests/browser/browser_vimma_private_swap.ts).
