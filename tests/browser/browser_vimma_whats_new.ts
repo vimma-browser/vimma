@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/whats-new.md, Delivery 3, 5 and 6: `:whatsnew` and about:vimma-whatsnew, on
 // with the default prefs and whatever `[updates] release_notes` says (the message after an update
-// is browser_vimma_whats_new_message.js). The notes and the running version are the test's own,
+// is browser_vimma_whats_new_message.ts). The notes and the running version are the test's own,
 // so that the page does not change with every release.
 
 "use strict";
@@ -36,10 +36,11 @@ const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-whatsnew";
 
 /**
  * A bundled release, as tools/whats-new writes it.
- * @param {string} version
- * @param {Partial<import("../../packages/vimma-core/src/updates/whats-new.ts").BundledRelease>} [o]
  */
-const rel = (version, o = {}) => ({
+const rel = (
+  version: string,
+  o: Partial<import("../../packages/vimma-core/src/updates/whats-new.ts").BundledRelease> = {},
+) => ({
   version,
   date: "2026-12-09",
   firefox: "162.0",
@@ -65,18 +66,14 @@ const NOTES = {
   unreleased: ["Not released yet"],
 };
 
-/** @param {Window} [win] */
-const pageTabs = (win = window) =>
-  [.../** @type {BrowserWindow} */ (win).gBrowser.tabs].filter(
-    (t) => t.linkedBrowser.currentURI.spec === PAGE,
-  );
+const pageTabs = (win: Window = window) =>
+  [...(win as BrowserWindow).gBrowser.tabs].filter((t) => t.linkedBrowser.currentURI.spec === PAGE);
 
 /**
  * The page's document once it has drawn its notes. It loads in the parent process, so the
  * browser has its document.
- * @param {MozTabbrowserTab} tab
  */
-async function pageOf(tab) {
+async function pageOf(tab: MozTabbrowserTab) {
   const browser = tab.linkedBrowser;
   await waitUntil(
     () =>
@@ -84,19 +81,18 @@ async function pageOf(tab) {
       browser.contentDocument?.documentElement?.dataset.ready === "true",
     "the page drew its notes",
   );
-  return /** @type {Document} */ (browser.contentDocument);
+  return browser.contentDocument as Document;
 }
 
-/** @param {Document} doc */
-const headings = (doc) => [...doc.querySelectorAll("main h2")].map((h) => h.textContent?.trim());
+const headings = (doc: Document) =>
+  [...doc.querySelectorAll("main h2")].map((h) => h.textContent?.trim());
 
 /**
  * This install type (behaviour 8: a source build lists its unreleased lines); VimmaUpdates caches
  * the type it found, so it looks again. Update checks are off meanwhile: a forced tarball with
  * nothing checked yet is a check due, and the startup check may land here.
- * @param {string} installType
  */
-async function installType(installType = "source") {
+async function installType(installType: string = "source") {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.update.enabled", false]] });
   await SpecialPowers.pushPrefEnv({ set: [["vimma.update.installType", installType]] });
   VimmaUpdates._reset();
@@ -118,12 +114,9 @@ async function buildsInstallType() {
 async function helpShowsWhatsNew() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("?", { shiftKey: true });
-  const help = () =>
-    /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
+  const help = () => document.getElementById("vimma-help") as HTMLDialogElement | null;
   await waitUntil(() => help()?.open, "the help overlay opens");
-  const row = /** @type {HTMLElement | null} */ (
-    help()?.querySelector('[data-action="whats_new"]')
-  );
+  const row = help()?.querySelector('[data-action="whats_new"]') as HTMLElement | null;
   const shown = !!row && BrowserTestUtils.isVisible(row);
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !help()?.open, "the help overlay closes");
@@ -145,7 +138,7 @@ async function startupCheckFindsNoneDue() {
 async function tidy() {
   await startupCheckFindsNoneDue();
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   Services.prefs.clearUserPref(SEEN);
   WhatsNew._resetForTests();
@@ -208,7 +201,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
     ["Not released yet", "Since 0.2.7", "Earlier releases"],
     "a source build's unreleased lines, then the releases since the seen version, then the rest",
   );
-  const since = /** @type {Element} */ (doc.querySelectorAll("main h2")[1]).closest("section");
+  const since = (doc.querySelectorAll("main h2")[1] as Element).closest("section");
   Assert.deepEqual(
     [...(since?.querySelectorAll("h3 a") ?? [])].map((a) => a.textContent),
     ["0.3.1", "0.3.0"],
@@ -230,11 +223,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
   const text = doc.querySelector("main")?.textContent ?? "";
   Assert.stringContains(text, SCRIPT_LINE, "a line holding markup shows as its text");
   Assert.equal(doc.querySelectorAll("main script, main img, main b").length, 0, "no element");
-  Assert.equal(
-    /** @type {{ vimmaPwned?: number }} */ (doc.defaultView)?.vimmaPwned,
-    undefined,
-    "nothing ran",
-  );
+  Assert.equal((doc.defaultView as { vimmaPwned?: number })?.vimmaPwned, undefined, "nothing ran");
   Assert.equal(doc.querySelector("main strong")?.textContent, "tabs:", "bold is drawn as bold");
   Assert.equal(doc.querySelector("main code")?.textContent, "gt", "backticks as code");
   const issue = [...doc.querySelectorAll("main li a")].find((a) => a.textContent === "#1234");
@@ -256,7 +245,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
   );
 
   // Open: selected again, not a second tab; and still grouped since the version seen before.
-  gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.tabs[0]);
+  gBrowser.selectedTab = gBrowser.tabs[0] as MozTabbrowserTab;
   const count = gBrowser.tabs.length;
   await runCommandLine("whatsnew");
   await waitUntil(() => gBrowser.selectedTab === tab, "the open page is selected");
@@ -313,11 +302,13 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
 });
 
 add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_came_from() {
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-  const home = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "wn-home", color: "green", icon: "tree" })
-  );
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  const home = WorkspaceStore.addWorkspace({
+    name: "wn-home",
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   try {
     ww.switchTo({ id: home.id });
     await waitUntil(() => ww.model.active === home.id, "wn-home is shown");
@@ -336,7 +327,7 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
     );
   } finally {
     ww.switchTo({
-      id: /** @type {ContainedWorkspace} */ (WorkspaceStore.definitions.workspaces[0]).id,
+      id: (WorkspaceStore.definitions.workspaces[0] as ContainedWorkspace).id,
     });
     await tidy();
     await WorkspaceStore.deleteWorkspace(home.id, { confirmed: true });

@@ -14,10 +14,9 @@ const ATTRIBUTION = "Built on Firefox by Mozilla";
  * Messages where `-vendor-short-name` (Vimma) stood for Mozilla's own work: each is formatted
  * with Vimma's brand and must name neither Vimma nor Mozilla.
  *
- * @type {Array<[string, string, string | null, Record<string, string>]>} file, message id,
- *   attribute (null for the value), arguments
+ * Each: file, message id, attribute (null for the value), arguments.
  */
-const VENDOR_MESSAGES = [
+const VENDOR_MESSAGES: Array<[string, string, string | null, Record<string, string>]> = [
   ["browser/originControls.ftl", "origin-controls-state-quarantined", null, {}],
   [
     "browser/originControls.ftl",
@@ -42,13 +41,7 @@ const VENDOR_MESSAGES = [
   ],
 ];
 
-/**
- * @param {string} file
- * @param {string} id
- * @param {string | null} attr
- * @param {Record<string, string>} args
- */
-function format(file, id, attr, args) {
+function format(file: string, id: string, attr: string | null, args: Record<string, string>) {
   const l10n = new Localization([file, "branding/brand.ftl"], true);
   const [msg] = l10n.formatMessagesSync([{ id, args }]);
   Assert.ok(msg, `${id} resolves`);
@@ -139,8 +132,8 @@ add_task(async function about_dialog_shows_the_attribution_once() {
     const doc = dialog.document;
     // The About dialog is localized (aboutDialog.xhtml links its .ftl files) and has both
     // paragraphs; translateElements throws for a missing one, as a read through it did before.
-    const l10n = /** @type {DocumentL10n} */ (doc.l10n);
-    const desc = /** @type {HTMLElement} */ (doc.getElementById("communityDesc"));
+    const l10n = doc.l10n as DocumentL10n;
+    const desc = doc.getElementById("communityDesc") as HTMLElement;
     await l10n.translateElements([desc]);
     Assert.equal(
       desc.textContent.trim(),
@@ -148,7 +141,7 @@ add_task(async function about_dialog_shows_the_attribution_once() {
       "the community paragraph is the attribution",
     );
     Assert.equal(desc.querySelectorAll("[href]").length, 0, "with no links to mozilla.org");
-    const exp = /** @type {HTMLElement} */ (doc.getElementById("communityExperimentalDesc"));
+    const exp = doc.getElementById("communityExperimentalDesc") as HTMLElement;
     await l10n.translateElements([exp]);
     Assert.equal(exp.textContent.trim(), ATTRIBUTION, "so is the experimental builds' paragraph");
   } finally {
@@ -159,7 +152,7 @@ add_task(async function about_dialog_shows_the_attribution_once() {
 add_task(async function about_vimma_shows_the_attribution() {
   await BrowserTestUtils.withNewTab("about:vimma", async (browser) => {
     // about:vimma loads in the parent process, so the browser has its document.
-    const line = /** @type {Document} */ (browser.contentDocument).getElementById("attribution");
+    const line = (browser.contentDocument as Document).getElementById("attribution");
     Assert.ok(line, "about:vimma has an attribution line");
     Assert.equal(line?.textContent.trim(), ATTRIBUTION, "the attribution line");
   });

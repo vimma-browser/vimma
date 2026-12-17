@@ -145,8 +145,8 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   same parent checks (K1, `parseHintReply`, `parseGrepReply`). Agents gain no reach from it: the
   agent tools open only http and https (M6), and the document's principal keeps the
   `view-source:` scheme, so every agent check for an http or https page refuses on it.
-  [`j_k_G_and_gg_scroll_the_source`](../../tests/browser/browser_vimma_view_source.js),
-  [`f_labels_the_link_in_the_source_and_follows_it`](../../tests/browser/browser_vimma_view_source.js),
+  [`j_k_G_and_gg_scroll_the_source`](../../tests/browser/browser_vimma_view_source.ts),
+  [`f_labels_the_link_in_the_source_and_follows_it`](../../tests/browser/browser_vimma_view_source.ts),
   [`the_actor_reaches_settings_and_the_pdf_viewer_but_not_data_urls`](../../tests/browser/browser_vimma_insert_scroll.ts)
 - K8. The scroll keys' target **must** be chosen within the frame's own document, its shadow
   trees included, and a page **must not** be able to make that choice slow: the search of a
@@ -160,8 +160,8 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   dropped in silence. It loads from the URL `vimma.js` hands `VimmaActors.register`, which
   **must** refuse, before registering anything, a URL that is not a `host/` system module, and
   `npm run layering` fails on a URL in the tree that names no tracked, packaged module.
-  [`a_tabs_focus_report_reaches_the_host_through_the_parent_actor`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`the_parent_actors_url_is_checked_before_it_is_registered`](../../tests/browser/browser_vimma_security_invariants.js)
+  [`a_tabs_focus_report_reaches_the_host_through_the_parent_actor`](../../tests/browser/browser_vimma_security_invariants.ts),
+  [`the_parent_actors_url_is_checked_before_it_is_registered`](../../tests/browser/browser_vimma_security_invariants.ts)
 - K10. The scroll step a `Vimma:Scroll` message carries (`[scroll] step`) **must** be checked
   again in the child: only an integer from 1 to 2000 CSS pixels is taken, anything else scrolls
   by the default 60.
@@ -327,7 +327,7 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   [`a_top_level_extension_page_gets_no_labels`](../../tests/browser/browser_vimma_extension_frames.ts),
   [`other_hint_actions_label_nothing_in_the_frame`](../../tests/browser/browser_vimma_extension_frames.ts),
   [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.ts),
-  [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`only the parent and child actors name Vimma:ActivateHint and VimmaFrameHints:Press`](../../tools/test/user-activation.test.ts),
   [`only VimmaActors and the frame's own child name the VimmaFrameHints actor`](../../tools/test/user-activation.test.ts).
 - K19. While the login wait of M93 is on in a tab, or while focus is in an extension's frame

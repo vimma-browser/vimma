@@ -26,7 +26,7 @@ const TEST_ROOT = getRootDirectory(gTestPath).replace(
 const TITLE_PAGE = `${TEST_ROOT}file_vimma_title.html`;
 const LONG_TITLE = "Vimma status bar test page with a deliberately long title for width fitting";
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 
 function bar() {
   return $("vimma-statusbar");
@@ -34,39 +34,36 @@ function bar() {
 
 /** The status bar, which every window has (bar_is_visible_at_the_window_bottom asserts it). */
 function shownBar() {
-  return /** @type {HTMLElement} */ (bar());
+  return bar() as HTMLElement;
 }
 
 /**
  * The bar's segments (statusbar.mts makes each a <span>).
- * @param {Element} b
  */
-function segments(b) {
-  return /** @type {NodeListOf<HTMLElement>} */ (b.querySelectorAll("[data-segment]"));
+function segments(b: Element) {
+  return b.querySelectorAll("[data-segment]") as NodeListOf<HTMLElement>;
 }
 
 /** The help overlay (help-overlay.mts makes a <dialog>), or null before its first opening. */
 function help() {
-  return /** @type {HTMLDialogElement | null} */ ($("vimma-help"));
+  return $("vimma-help") as HTMLDialogElement | null;
 }
 
 /** #browser, which browser.xhtml always has. */
 function browserArea() {
-  return /** @type {Element} */ ($("browser"));
+  return $("browser") as Element;
 }
 
-/** @param {string} id segment id from vimma-core's statusSegments */
-function seg(id) {
+/** @param id segment id from vimma-core's statusSegments */
+function seg(id: string) {
   return bar()?.querySelector(`[data-segment="${id}"]`) ?? null;
 }
 
-/** @param {string} id */
-function segText(id) {
+function segText(id: string) {
   return seg(id)?.textContent ?? null;
 }
 
-/** @param {Element | null} el */
-function hasSize(el) {
+function hasSize(el: Element | null) {
   if (!el) return false;
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0;
@@ -74,13 +71,13 @@ function hasSize(el) {
 
 // The bar with Firefox's toolbar shown, as m2 specs it: the hidden toolbar, the default since
 // toolbar-toggle decision 3 changed, keeps the URL over the title and adds its security cues
-// (decision 12), which browser_vimma_toolbar.js and statusbar.test.ts cover.
+// (decision 12), which browser_vimma_toolbar.ts and statusbar.test.ts cover.
 Services.prefs.setBoolPref("vimma.ui.toolbar.hidden", false);
 
 registerCleanupFunction(() => {
   Services.prefs.clearUserPref("vimma.ui.toolbar.hidden");
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   const overlay = help();
   if (overlay?.open) overlay.close();
@@ -101,7 +98,7 @@ add_task(async function no_download_end_on_the_bar() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("d");
   // picker.mts makes a <dialog>.
-  const picker = () => /** @type {HTMLDialogElement | null} */ ($("vimma-downloads-picker"));
+  const picker = () => $("vimma-downloads-picker") as HTMLDialogElement | null;
   await waitUntil(() => !!picker()?.open, "the downloads picker opens");
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !picker()?.open, "and closes");
@@ -166,7 +163,7 @@ add_task(async function mode_follows_the_host_and_help() {
     // The page's mode (normal, insert in a field) or insert while chrome has focus.
     Assert.ok(["normal", "insert"].includes(mode), `base mode is normal or insert (${mode})`);
     // The wait above read the badge; getComputedStyle throws on a missing one, as before.
-    const badgeBg = getComputedStyle(/** @type {Element} */ (seg("mode"))).backgroundColor;
+    const badgeBg = getComputedStyle(seg("mode") as Element).backgroundColor;
     const token = getComputedStyle(document.documentElement)
       .getPropertyValue(`--vimma-mode-${mode}`)
       .trim();
@@ -193,7 +190,7 @@ add_task(async function mode_follows_focus_into_a_page_input() {
     const off = VimmaHost.onStateChange(window, () => told++);
     await SpecialPowers.spawn(browser, [], () =>
       // file_vimma_title.html has #field; a missing one throws, as before.
-      /** @type {HTMLElement} */ (content.document.getElementById("field")).focus(),
+      (content.document.getElementById("field") as HTMLElement).focus(),
     );
     await waitUntil(() => VimmaHost.status(window).mode === "insert", "the host is in insert");
     await waitUntil(() => told > 0, "the host tells its listeners about the focus report");
@@ -202,8 +199,7 @@ add_task(async function mode_follows_focus_into_a_page_input() {
     await waitUntil(
       () =>
         // A bar without its live region throws, as before.
-        /** @type {Element} */ (shownBar().querySelector("[aria-live=polite]")).textContent ===
-        "insert mode",
+        (shownBar().querySelector("[aria-live=polite]") as Element).textContent === "insert mode",
       "the mode change is announced",
     );
     EventUtils.synthesizeKey("KEY_Escape");
@@ -241,10 +237,9 @@ add_task(async function font_change_re_measures_the_column() {
 
 /**
  * Visible and on top: elementFromPoint at its centre lands on it or inside it.
- * @param {Element | null} el
  */
-function onTop(el) {
-  if (!el || /** @type {HTMLElement} */ (el).hidden) return false;
+function onTop(el: Element | null) {
+  if (!el || (el as HTMLElement).hidden) return false;
   const r = el.getBoundingClientRect();
   if (r.width <= 0 || r.height <= 0 || getComputedStyle(el).visibility !== "visible") return false;
   const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -267,8 +262,7 @@ function lists() {
   return found;
 }
 
-/** @param {number} n */
-async function afterFrames(n) {
+async function afterFrames(n: number) {
   for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r));
 }
 
@@ -279,7 +273,7 @@ add_task(async function notice_sits_above_the_bar() {
     EventUtils.synthesizeKey("o"); // history_back: not implemented yet (head.js)
     await waitUntil(noticeShown, "ctrl+b o shows the notice");
     // noticeShown() found the notice.
-    const notice = /** @type {HTMLElement} */ ($("vimma-notice"));
+    const notice = $("vimma-notice") as HTMLElement;
     Assert.lessOrEqual(
       notice.getBoundingClientRect().bottom,
       shownBar().getBoundingClientRect().top,
@@ -327,9 +321,9 @@ add_task(async function tab_position_follows_open_and_select() {
   await waitUntil(() => segText("tab") === "tab 3/3", "tab 3/3 after opening two tabs");
   gBrowser.selectedTab = first;
   await waitUntil(() => segText("tab") === "tab 1/3", "tab 1/3 after selecting the first");
-  gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   await waitUntil(() => segText("tab") === "tab 1/2", "tab 1/2 after closing one");
-  gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
 add_task(async function title_and_url_after_load() {
@@ -340,10 +334,7 @@ add_task(async function title_and_url_after_load() {
     const url = TITLE_PAGE.replace(/^https:\/\//, "");
     await waitUntil(() => segText("url") === url, "the URL shows without its scheme");
     // The wait above read the URL segment; a missing one throws, as before.
-    Assert.ok(
-      /** @type {string} */ (segText("url")).startsWith("example.com/"),
-      "with the host first",
-    );
+    Assert.ok((segText("url") as string).startsWith("example.com/"), "with the host first");
     // busy goes after the load event, with the network stop.
     await waitUntil(() => seg("loading") === null, "no loading indicator once loaded");
   });
@@ -421,9 +412,8 @@ add_task(async function bar_announces_mode_only() {
 
 /**
  * The host as the status bar shows it: the URL up to its path, without a cut's ellipses.
- * @param {string | null | undefined} url
  */
-function hostShown(url) {
+function hostShown(url: string | null | undefined) {
   if (!url) return null;
   return (
     url

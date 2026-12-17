@@ -28,7 +28,7 @@ const READER = `about:reader?url=${encodeURIComponent(ARTICLE)}`;
 
 registerCleanupFunction(() => {
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
@@ -37,21 +37,19 @@ function urlSegment() {
   return document.querySelector('#vimma-statusbar [data-segment="url"]')?.textContent ?? null;
 }
 
-function press(/** @type {string[]} */ keys) {
+function press(keys: string[]) {
   for (const key of keys) EventUtils.synthesizeKey(key);
 }
 
 /** Puts `text` on the clipboard and waits until it is there. */
-async function copy(/** @type {string} */ text) {
+async function copy(text: string) {
   await SimpleTest.promiseClipboardChange(text, () => SpecialPowers.clipboardCopyString(text));
 }
 
 /**
  * A foreground tab on `url` in Reader View, with the article rendered when `ready`, focused.
- * @param {string} url
- * @param {boolean} ready
  */
-async function openReader(url, ready) {
+async function openReader(url: string, ready: boolean) {
   const tab = await BrowserTestUtils.openNewForegroundTab({
     gBrowser,
     opening: url,
@@ -95,7 +93,7 @@ add_task(async function the_hidden_toolbar_shows_no_lock_and_no_warning_for_the_
   const tab = await openReader(READER, true);
   const shown = ARTICLE.replace(/^https:\/\//, "");
   await TestUtils.waitForCondition(() => urlSegment() === shown, "the article's address shows");
-  const bar = /** @type {Element} */ (document.getElementById("vimma-statusbar"));
+  const bar = document.getElementById("vimma-statusbar") as Element;
   Assert.equal(bar.querySelector('[data-segment="security"]'), null, "no security segment");
   // Whole words: an earlier test's `↓ blocked` download may still show, and is no lock.
   const segments = [...bar.querySelectorAll("[data-segment]")].map((s) => s.textContent ?? "");

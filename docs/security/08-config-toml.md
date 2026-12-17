@@ -44,7 +44,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   not keep them among its recent keys, and only the chord saved reaches the host.
   [`a_missing_folder_is_created_private`](../../tests/browser/browser_vimma_config_first_run.ts),
   [`an_existing_file_is_never_touched`](../../tests/browser/browser_vimma_config_first_run.ts),
-  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
   [`a_step_creates_a_private_config_toml_when_absent`](../../tests/browser/browser_vimma_setup.ts),
   [`a_step_keeps_comments_and_mode_of_config_toml`](../../tests/browser/browser_vimma_setup.ts),
@@ -107,7 +107,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`appendRouteText refuses what would not parse, and says why`](../../packages/vimma-core/test/routes.test.ts),
   [`appendRouteFileText appends a quoted block and refuses a broken file`](../../packages/vimma-core/test/routes-file.test.ts),
   [`:route add into routes.toml writes the domain and workspace as given, or refuses (F4)`](../../packages/vimma-core/test/fuzz/routes.fuzz.test.ts),
-  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.js),
+  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
   [`route_add_to_a_read_only_config_toml_says_what_to_add_by_hand`](../../tests/browser/browser_vimma_routes_file.ts),
   [`route_add_in_a_private_window_writes_nothing`](../../tests/browser/browser_vimma_routes_file.ts),

@@ -35,10 +35,8 @@ const PAGE = "about:vimma-whatsnew";
 
 /**
  * A bundled release, as tools/whats-new writes it.
- * @param {string} version
- * @param {string[]} [highlights]
  */
-const rel = (version, highlights = []) => ({
+const rel = (version: string, highlights: string[] = []) => ({
   version,
   date: "2026-12-09",
   firefox: "162.0",
@@ -57,11 +55,10 @@ const NOTES = {
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-whats-new-message-${Date.now()}`);
 
-/** @param {Window} [win] */
-const notice = (win = window) =>
-  /** @type {HTMLElement | null} */ (win.document.getElementById("vimma-notice"));
-/** The notice's text while it shows, else "". @param {Window} [win] */
-const shown = (win = window) => {
+const notice = (win: Window = window) =>
+  win.document.getElementById("vimma-notice") as HTMLElement | null;
+/** The notice's text while it shows, else "". */
+const shown = (win: Window = window) => {
   const n = notice(win);
   return n?.matches(":popover-open") ? (n.textContent ?? "") : "";
 };
@@ -69,10 +66,19 @@ const shown = (win = window) => {
 /**
  * A first start of `running` with these prefs, as after a restart; looks at once whether the
  * message is due, as a new window does.
- * @param {{ running?: string, seen?: string | null, newProfile?: boolean | null,
- *   installType?: string }} start  newProfile null: as the build tells it
+ * @param start newProfile null: as the build tells it
  */
-async function startWith({ running = "0.3.1", seen = null, newProfile = false, installType }) {
+async function startWith({
+  running = "0.3.1",
+  seen = null,
+  newProfile = false,
+  installType,
+}: {
+  running?: string;
+  seen?: string | null;
+  newProfile?: boolean | null;
+  installType?: string;
+}) {
   for (const win of Services.wm.getEnumerator("navigator:browser")) notice(win)?.hidePopover?.();
   if (seen === null) Services.prefs.clearUserPref(SEEN);
   else Services.prefs.setStringPref(SEEN, seen);
@@ -89,9 +95,8 @@ async function startWith({ running = "0.3.1", seen = null, newProfile = false, i
 /**
  * Nothing shows: once the decision is taken, a look at what is due, which shows a message that
  * may show at once, leaves none.
- * @param {string} msg @param {Window} [win]
  */
-async function noMessage(msg, win = window) {
+async function noMessage(msg: string, win: Window = window) {
   UpdateUi._sync();
   await WhatsNew._decisionForTests();
   UpdateUi._sync();
@@ -362,9 +367,9 @@ add_task(async function a_private_window_shows_nothing_and_the_message_waits() {
 });
 
 add_task(async function the_message_waits_while_the_agent_workspace_is_shown() {
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-  const first = /** @type {ContainedWorkspace} */ (WorkspaceStore.definitions.workspaces[0]);
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  const first = WorkspaceStore.definitions.workspaces[0] as ContainedWorkspace;
   try {
     ww.switchTo({ id: agent.id });
     await waitUntil(() => ww.model.active === agent.id, "the agent workspace is shown");

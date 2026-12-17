@@ -42,9 +42,9 @@ link targets for hints, which chrome must treat as untrusted.
   container), even when the workspace changes while the keyword is looked up.
   [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
   [`data_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
-  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
-  [`a_keyword_page_never_inherits_the_current_page`](../../tests/browser/browser_vimma_search.js),
-  [`a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed`](../../tests/browser/browser_vimma_search.js)
+  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.ts),
+  [`a_keyword_page_never_inherits_the_current_page`](../../tests/browser/browser_vimma_search.ts),
+  [`a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed`](../../tests/browser/browser_vimma_search.ts)
   `:drop` checks both its arguments before it looks for a tab and takes only one word that reads
   as a URL (a scheme, or a dot in the host). A miss reads it with URL fixup without keyword
   lookup and opens it only as an http, https, file, about or moz-extension URL, and no keyword
@@ -133,7 +133,7 @@ link targets for hints, which chrome must treat as untrusted.
   [`the typed text is only compared with titles: a URL or script typed matches nothing`](../../packages/vimma-core/test/bookmark-open.test.ts),
   [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.ts),
   [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
-  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
+  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.ts),
   [`test_server_checks_the_scheme_itself`](../../tests/browser/browser_vimma_control.js),
   [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.ts),
   [`test_follow_refuses_javascript_and_data_hrefs`](../../tests/browser/browser_vimma_mcp_follow.ts),

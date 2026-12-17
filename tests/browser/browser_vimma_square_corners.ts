@@ -20,29 +20,23 @@ const XHTML = "http://www.w3.org/1999/xhtml";
 const SHEETS = ["picker", "grep", "help-overlay", "notice", "hints"].map(
   (name) => `chrome://browser/skin/vimma/${name}.css`,
 );
-const CORNERS = /** @type {const} */ ([
+const CORNERS = [
   "borderTopLeftRadius",
   "borderTopRightRadius",
   "borderBottomRightRadius",
   "borderBottomLeftRadius",
-]);
+] as const;
 
 /**
  * A node the test's own lookup found. It changes nothing at run time: assertSquare reads a
  * missing one's document and throws, as it did before.
- * @template T
- * @param {T | null | undefined} node
  */
-function found(node) {
-  return /** @type {T} */ (node);
+function found<T>(node: T | null | undefined) {
+  return node as T;
 }
 
-/**
- * @param {Element} el
- * @param {string} label
- */
-function assertSquare(el, label) {
-  const cs = /** @type {Window} */ (el.ownerDocument.defaultView).getComputedStyle(el);
+function assertSquare(el: Element, label: string) {
+  const cs = (el.ownerDocument.defaultView as Window).getComputedStyle(el);
   for (const corner of CORNERS) {
     Assert.equal(cs[corner], "0px", `${label}: ${corner} is square`);
   }
@@ -51,13 +45,11 @@ function assertSquare(el, label) {
 /**
  * A <menupopup> or <panel> of browser.xhtml. A missing one throws where the test first uses it
  * (BrowserTestUtils.waitForPopupEvent adds a listener to it), as it did before.
- * @param {string} id
  */
-const popupById = (id) =>
-  /** @type {XULPopupElement} */ (/** @type {Element} */ (document.getElementById(id)));
+const popupById = (id: string) => document.getElementById(id) as Element as XULPopupElement;
 
 /** A XUL popup's drawn box: the part its shadow root paints the border and background on. */
-function popupContent(/** @type {Element} */ popup) {
+function popupContent(popup: Element) {
   return found(found(popup.openOrClosedShadowRoot).querySelector('[part~="content"]'));
 }
 
@@ -69,7 +61,7 @@ add_task(async function vimma_surfaces_are_square() {
   for (const sheet of SHEETS) {
     win.windowUtils.loadSheetUsingURIString(sheet, win.windowUtils.AUTHOR_SHEET);
   }
-  const el = (/** @type {string} */ tag, /** @type {Record<string, string>} */ attrs = {}) => {
+  const el = (tag: string, attrs: Record<string, string> = {}) => {
     const node = doc.createElementNS(XHTML, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
     return node;
@@ -109,7 +101,7 @@ add_task(async function firefox_chrome_is_square() {
   assertSquare(found(gURLBar.querySelector(".urlbar-background")), "URL bar");
   assertSquare(found(document.getElementById("urlbar")), "URL bar frame");
   // The workspace's container chip at the field's end: a label on a tint, not a round icon.
-  const chip = /** @type {Element} */ (document.getElementById("userContext-icons"));
+  const chip = document.getElementById("userContext-icons") as Element;
   Assert.greater(chip.getBoundingClientRect().width, 0, "the workspace chip shows");
   assertSquare(chip, "workspace chip");
   gURLBar.focus();

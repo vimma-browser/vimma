@@ -43,30 +43,27 @@ const LOCK_PREF = "dom.disable_open_during_load";
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /** The picker, a <dialog> (ui/picker.mts); null until its first opening makes it. */
-const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
+const picker = () => document.getElementById(PICKER_ID) as HTMLDialogElement | null;
 const isOpen = () => !!picker()?.open;
 const rows = () => [
-  .../** @type {NodeListOf<HTMLElement>} */ (picker()?.querySelectorAll("[role=option]") ?? []),
+  ...((picker()?.querySelectorAll("[role=option]") ?? []) as NodeListOf<HTMLElement>),
 ];
 const ids = () => rows().map((r) => r.dataset.id);
-const title = (/** @type {Element} */ row) =>
-  found(row.querySelector(".vimma-picker-title")).textContent;
+const title = (row: Element) => found(row.querySelector(".vimma-picker-title")).textContent;
 const cue = () =>
   document.querySelector('#vimma-statusbar [data-segment="popups"]')?.textContent ?? null;
 const bar = (browser = gBrowser.selectedBrowser) =>
   gBrowser.readNotificationBox(browser)?.getNotificationWithValue("popup-blocked") ?? null;
 /** The keys line inside the bar, the permission prompt's (host/prompt-keys.mts). */
 const line = () => bar()?.querySelector(".vimma-prompt-keys") ?? null;
-/** The line says `text` and shows: armed, and visible. @param {string} text */
-const lineShows = (text) =>
+/** The line says `text` and shows: armed, and visible. */
+const lineShows = (text: string) =>
   line()?.textContent === text &&
   found(line()).hasAttribute("armed") &&
   getComputedStyle(found(line())).visibility === "visible";
@@ -76,8 +73,7 @@ const lineWaits = () =>
   !found(line()).hasAttribute("armed") &&
   getComputedStyle(found(line())).visibility === "hidden";
 
-/** @param {number} ms */
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const openPicker = () => runCommandLine("popups");
 
@@ -89,9 +85,8 @@ const cmdlineOpen = () => {
 /**
  * The open picker's rows. The dialog keeps its last rows after it closes, so a count alone can
  * pass before the rows load and the picker opens.
- * @param {number} n
  */
-const pickerShows = (n) => waitUntil(() => isOpen() && rows().length === n, `${n} rows`);
+const pickerShows = (n: number) => waitUntil(() => isOpen() && rows().length === n, `${n} rows`);
 
 /** A foreground tab on the fixture, once Firefox shows its bar. */
 async function blockingTab(options = {}) {
@@ -105,25 +100,22 @@ async function blockingTab(options = {}) {
 /**
  * The pop-up's tab. waitForAnyTab, because without it a waiter takes the first tab that opens,
  * and the two pop-ups open together.
- * @param {string} query
  */
-const popupTab = (query) =>
+const popupTab = (query: string) =>
   BrowserTestUtils.waitForNewTab(gBrowser, (url) => url === `${BLOCKING}?${query}`, true, true);
 
 /**
  * Selects `tab`. Closing a pop-up's tab gives the selection back to its opener, and switchTab to
  * the selected tab waits for a TabSwitchDone that never comes.
- * @param {MozTabbrowserTab} tab
  */
-async function select(tab) {
+async function select(tab: MozTabbrowserTab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
 }
 
-const permission = (/** @type {MozTabbrowserTab} */ tab) =>
+const permission = (tab: MozTabbrowserTab) =>
   Services.perms.testPermissionFromPrincipal(tab.linkedBrowser.contentPrincipal, "popup");
-const allowed = (/** @type {MozTabbrowserTab} */ tab) =>
-  permission(tab) === Services.perms.ALLOW_ACTION;
-const forget = (/** @type {MozTabbrowserTab} */ tab) =>
+const allowed = (tab: MozTabbrowserTab) => permission(tab) === Services.perms.ALLOW_ACTION;
+const forget = (tab: MozTabbrowserTab) =>
   Services.perms.removeFromPrincipal(tab.linkedBrowser.contentPrincipal, "popup");
 
 add_task(async function setup() {
@@ -149,7 +141,7 @@ add_task(async function setup() {
     const main = WorkspaceStore.definitions.workspaces.find((w) => w.name === "main");
     if (main) found(WindowWorkspaces.get(window)).switchTo({ id: main.id });
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
   });
 });
@@ -178,7 +170,7 @@ add_task(async function the_cue_follows_the_selected_tab() {
 
   // Firefox's own close button on the bar: the cue goes with it.
   const close = found(found(bar()).shadowRoot).querySelector("moz-button.close");
-  found(/** @type {HTMLElement | null} */ (close)).click();
+  found(close as HTMLElement | null).click();
   await waitUntil(() => cue() === null, "the bar closed: no cue");
   BrowserTestUtils.removeTab(plain);
   BrowserTestUtils.removeTab(blocking);
@@ -303,7 +295,7 @@ add_task(async function a_permission_prompt_over_the_bar_hides_its_keys_line() {
   await waitUntil(() => lineWaits(), "the bar's line hides while the prompt is open");
   Assert.equal(cue(), UNARMED, "as the status bar's cue names no key");
   // Firefox's buttons refuse a click until the prompt's own delay has passed.
-  const prompt = /** @type {MozPopupNotification} */ (panel.firstElementChild);
+  const prompt = panel.firstElementChild as MozPopupNotification;
   await waitUntil(() => !!prompt.querySelector(".vimma-prompt-keys[armed]"), "the prompt is armed");
   const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
   prompt.secondaryButton.click();
@@ -359,8 +351,7 @@ add_task(async function keys_typed_in_a_field_or_the_command_line_are_theirs() {
   const typed = await SpecialPowers.spawn(
     browser,
     [],
-    () =>
-      /** @type {HTMLInputElement} */ (content.document.getElementById("vimma-popups-field")).value,
+    () => (content.document.getElementById("vimma-popups-field") as HTMLInputElement).value,
   );
   Assert.equal(typed, "yn", "y and n were typed in the field");
   Assert.ok(bar(), "and Esc left the field, not the bar");
@@ -373,7 +364,7 @@ add_task(async function keys_typed_in_a_field_or_the_command_line_are_theirs() {
   EventUtils.sendString("yn");
   await wait(DELAY + 100);
   Assert.equal(
-    /** @type {HTMLInputElement} */ (document.getElementById("vimma-cmdline-input")).value,
+    (document.getElementById("vimma-cmdline-input") as HTMLInputElement).value,
     "yn",
     "typed there",
   );
@@ -450,8 +441,7 @@ add_task(async function a_row_never_lands_on_a_site_the_page_navigated_to() {
   EventUtils.synthesizeKey("KEY_Enter");
   await waitUntil(() => !isOpen(), "Enter closes the picker");
   await wait(DELAY);
-  const action = (/** @type {unknown} */ p) =>
-    Services.perms.testPermissionFromPrincipal(p, "popup");
+  const action = (p: unknown) => Services.perms.testPermissionFromPrincipal(p, "popup");
   Assert.equal(action(otherPrincipal), Services.perms.UNKNOWN_ACTION, "the new site gets nothing");
   Assert.equal(action(listedFor), Services.perms.UNKNOWN_ACTION, "nor the listed one");
   Assert.ok(bar(), "and the new site's bar stays");

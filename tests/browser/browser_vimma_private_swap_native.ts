@@ -103,7 +103,7 @@ async function teardown() {
 const startWorkspace = WindowWorkspaces.get(window)?.model?.active;
 /**
  * The frame the test starts at, and the persisted frame attributes it overwrites: the tests that
- * run after it lay out the bar at the window's own width (browser_vimma_statusbar.js).
+ * run after it lay out the bar at the window's own width (browser_vimma_statusbar.ts).
  */
 const startFrame = frameOf(window);
 const FRAME_ATTRS = ["screenX", "screenY", "width", "height"];

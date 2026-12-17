@@ -474,7 +474,7 @@ registerCleanupFunction(() =>
             VimmaHost._cancelHints(state);
           }
           // A notice ends on its own timer, so one is often still showing when a file ends, and
-          // the next file can start within it: one left by browser_vimma_site_permissions.js
+          // the next file can start within it: one left by browser_vimma_site_permissions.ts
           // failed a later "nothing is refused" check. Hidden and logged, not failed.
           if (state.notice.el?.matches(":popover-open")) {
             info(`leak guard: hid a notice still showing${where}: ${state.notice.el.textContent}`);
