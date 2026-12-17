@@ -292,8 +292,8 @@ text that pages, add-ons and bookmarks choose.
 - C6. The tutorial, `about:vimma-tutor` ([tutor](../specs/tutor.md), decisions 9, 17 and 18),
   is a privileged page that **only observes**. It is registered as about:vimma-whatsnew is, in
   every profile with no pref to turn it off (Delivery 6 removed `vimma.feature.tutor`, so the
-  page is reachable from `:tutor` and from about:vimma's link for every user): a `chrome://` document in the parent process with
-  `ALLOW_SCRIPT | IS_SECURE_CHROME_UI` and **neither** `URI_SAFE_FOR_UNTRUSTED_CONTENT` nor
+  page is reachable from `:tutor` and from about:vimma's link for every user): a `chrome://`
+  document in the parent process with `ALLOW_SCRIPT | IS_SECURE_CHROME_UI` and **neither** `URI_SAFE_FOR_UNTRUSTED_CONTENT` nor
   `MAKE_LINKABLE`, under the start page's content security policy, so no web page can load, link
   to or frame it. An agent cannot open it (`agent-open` loads only http and https), and `:tutor`
   run in the agent workspace opens it in the workspace shown before, never in the agent
@@ -329,8 +329,9 @@ text that pages, add-ons and bookmarks choose.
   is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
   from the lesson table only (S9). The page's one link out of the browser goes to the guide on
   GitHub: an ordinary link that only the reader follows, with nothing requested before. The
-  setup's welcome and last screens, the start page and about:vimma name the page, and none of
-  them opens it; the start page reads `vimma.tutor.opened` to hide its item and writes nothing.
+  setup's welcome and last screens and the start page name the page without opening it;
+  about:vimma links to it, which only a privileged page can do; the start page reads
+  `vimma.tutor.opened` to hide its item and writes nothing.
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
   [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),

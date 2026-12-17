@@ -483,7 +483,9 @@ the checks observe (behaviour 11).
 
 - **A privileged page that cannot be reached from the web.** The registration is
   `about:vimma-whatsnew`'s (decision 17): no web page can link to or frame it, and an agent can
-  neither open it nor see it in the agent workspace (decision 18).
+  neither open it nor see it in the agent workspace (decision 18). (Since changed: from
+  Delivery 6 the page is registered in every profile, and about:vimma, itself privileged, links
+  to it.)
 - **No host commands.** The page's script and its host module **must not** import a host
   operation or run an action: they read the keymap and window state and write the two progress
   prefs. That is a smaller surface than the setup page, which installs add-ons and writes

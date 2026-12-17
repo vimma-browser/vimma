@@ -358,7 +358,7 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
 
 add_task(async function web_content_and_agents_cannot_open_the_page() {
   try {
-    Assert.ok(Cc[CONTRACT], "the page exists while the pref is on");
+    Assert.ok(Cc[CONTRACT], "the page is registered");
     const web = Services.scriptSecurityManager.createContentPrincipal(
       Services.io.newURI("https://example.com/"),
       {},
@@ -372,6 +372,21 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
         ),
       /NS_ERROR_DOM_BAD_URI/,
       "decision 17: a web page cannot link to it",
+    );
+    // An extension's page has a content principal too.
+    const extension = Services.scriptSecurityManager.createContentPrincipal(
+      Services.io.newURI("moz-extension://0d1e3a52-7d3f-4b3a-9d6e-2f6c1b2a9e10/page.html"),
+      {},
+    );
+    Assert.throws(
+      () =>
+        Services.scriptSecurityManager.checkLoadURIWithPrincipal(
+          extension,
+          Services.io.newURI(TUTOR_PAGE),
+          Ci.nsIScriptSecurityManager.DISALLOW_INHERIT_PRINCIPAL,
+        ),
+      /NS_ERROR_DOM_BAD_URI/,
+      "nor can an extension's page",
     );
     const module = Cc[CONTRACT].getService(Ci.nsIAboutModule);
     const flags = module.getURIFlags(Services.io.newURI(TUTOR_PAGE));
