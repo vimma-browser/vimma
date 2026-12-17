@@ -30,7 +30,12 @@ const { STEPS } = ChromeUtils.importESModule("chrome://browser/content/vimma/cor
 function assertNamesTutor(doc, screen) {
   const text = found(doc.getElementById(screen)).textContent.replace(/\s+/g, " ");
   Assert.stringContains(text, ":tutor", `${screen} names :tutor`);
-  Assert.stringContains(text, "about ten minutes", `${screen} says how long it takes`);
+  // The first eight lessons take about ten minutes, not the fourteen.
+  Assert.stringContains(
+    text,
+    "the first steps in about ten minutes",
+    `${screen} says how long the first steps take`,
+  );
 }
 
 /** Behaviour 4: the setup never opens the tutorial. */

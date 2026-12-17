@@ -1,7 +1,7 @@
 {
   "name": "issue-2436-tutor-omarchy",
   "issue": 2436,
-  "description": "docs/specs/tutor.md, e2e: issue-2436-tutor's walk through the eight lessons in a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme): the start page's :tutor item, the contents list with lesson 1 ticked, lesson 3 with the line between the halves, the split with the tutorial in its left pane and the finished contents list, each in the theme's colours and font.",
+  "description": "docs/specs/tutor.md, e2e: issue-2436-tutor's walk through lessons 1 to 11 in a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme): the start page's :tutor item, the contents list with lesson 1 ticked, lesson 3 with the line between the halves, the split with the tutorial in its left pane and the finished contents list, each in the theme's colours and font.",
   "timeoutSeconds": 180,
   "prefs": {
     "vimma.tutor.opened": false,
@@ -560,9 +560,449 @@
             "selected": true,
             "title": "Vimma tutorial"
           }
+        ]
+      }
+    },
+    {
+      "keys": "/ m a r m o t enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8],
+          "ticked": [
+            "1.bottom",
+            "1.top",
+            "2.follow",
+            "2.back",
+            "3.type",
+            "3.normal",
+            "4.urlbar",
+            "4.page",
+            "4.command",
+            "5.open",
+            "5.filter",
+            "5.close",
+            "6.open",
+            "6.leave",
+            "6.visit",
+            "6.close",
+            "7.three",
+            "7.zoom",
+            "7.unzoom",
+            "7.layout",
+            "7.close",
+            "8.make",
+            "8.leave",
+            "8.enter",
+            "8.picker",
+            "8.delete",
+            "9.find"
+          ]
+        }
+      }
+    },
+    {
+      "keys": "n"
+    },
+    {
+      "keys": "shift+n"
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8],
+          "ticked": [
+            "1.bottom",
+            "1.top",
+            "2.follow",
+            "2.back",
+            "3.type",
+            "3.normal",
+            "4.urlbar",
+            "4.page",
+            "4.command",
+            "5.open",
+            "5.filter",
+            "5.close",
+            "6.open",
+            "6.leave",
+            "6.visit",
+            "6.close",
+            "7.three",
+            "7.zoom",
+            "7.unzoom",
+            "7.layout",
+            "7.close",
+            "8.make",
+            "8.leave",
+            "8.enter",
+            "8.picker",
+            "8.delete",
+            "9.find",
+            "9.next"
+          ]
+        }
+      }
+    },
+    {
+      "keys": "/ m a r esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          }
+        ]
+      }
+    },
+    {
+      "keys": "y y"
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "wait-for-state": {
+        "mode": "insert"
+      }
+    },
+    {
+      "keys": "end space ctrl+v"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+          "ticked": [
+            "1.bottom",
+            "1.top",
+            "2.follow",
+            "2.back",
+            "3.type",
+            "3.normal",
+            "4.urlbar",
+            "4.page",
+            "4.command",
+            "5.open",
+            "5.filter",
+            "5.close",
+            "6.open",
+            "6.leave",
+            "6.visit",
+            "6.close",
+            "7.three",
+            "7.zoom",
+            "7.unzoom",
+            "7.layout",
+            "7.close",
+            "8.make",
+            "8.leave",
+            "8.enter",
+            "8.picker",
+            "8.delete",
+            "9.find",
+            "9.next",
+            "9.clear",
+            "10.url"
+          ]
+        }
+      }
+    },
+    {
+      "keys": "shift+f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "keys": "k s"
+    },
+    {
+      "wait-for-state": {
+        "mode": "element"
+      }
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "wait-for-state": {
+        "mode": "insert"
+      }
+    },
+    {
+      "keys": "end space ctrl+v"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+          "ticked": [
+            "1.bottom",
+            "1.top",
+            "2.follow",
+            "2.back",
+            "3.type",
+            "3.normal",
+            "4.urlbar",
+            "4.page",
+            "4.command",
+            "5.open",
+            "5.filter",
+            "5.close",
+            "6.open",
+            "6.leave",
+            "6.visit",
+            "6.close",
+            "7.three",
+            "7.zoom",
+            "7.unzoom",
+            "7.layout",
+            "7.close",
+            "8.make",
+            "8.leave",
+            "8.enter",
+            "8.picker",
+            "8.delete",
+            "9.find",
+            "9.next",
+            "9.clear",
+            "10.url",
+            "10.block"
+          ]
+        }
+      }
+    },
+    {
+      "keys": "/ l a n t e r n enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "v"
+    },
+    {
+      "wait-for-state": {
+        "mode": "visual"
+      }
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "wait-for-state": {
+        "mode": "insert"
+      }
+    },
+    {
+      "keys": "end space ctrl+v"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "wait-for-state": {
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          }
+        ]
+      }
+    },
+    {
+      "keys": "ctrl+b b"
+    },
+    {
+      "wait-for-state": {
+        "mode": "panel"
+      }
+    },
+    {
+      "keys": "k"
+    },
+    {
+      "keys": "j"
+    },
+    {
+      "keys": "enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+          "ticked": [
+            "1.bottom",
+            "1.top",
+            "2.follow",
+            "2.back",
+            "3.type",
+            "3.normal",
+            "4.urlbar",
+            "4.page",
+            "4.command",
+            "5.open",
+            "5.filter",
+            "5.close",
+            "6.open",
+            "6.leave",
+            "6.visit",
+            "6.close",
+            "7.three",
+            "7.zoom",
+            "7.unzoom",
+            "7.layout",
+            "7.close",
+            "8.make",
+            "8.leave",
+            "8.enter",
+            "8.picker",
+            "8.delete",
+            "9.find",
+            "9.next",
+            "9.clear",
+            "10.url",
+            "10.block",
+            "10.word",
+            "11.side",
+            "11.side-close"
+          ]
+        }
+      }
+    },
+    {
+      "keys": "ctrl+b shift+b"
+    },
+    {
+      "wait-for-state": {
+        "mode": "panel"
+      }
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tutor": {
+          "done": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        }
+      }
+    },
+    {
+      "keys": ": t u t o r enter"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {},
+          {
+            "selected": true,
+            "title": "Vimma tutorial"
+          }
         ],
         "tutor": {
-          "done": [1, 2, 3, 4, 5, 6, 7, 8]
+          "done": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
         }
       }
     },

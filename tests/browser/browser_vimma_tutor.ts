@@ -119,21 +119,25 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
       14,
       "it names the fourteen lessons",
     );
-    // Behaviour 8: a line between the halves, and one after lesson 8 that links to the guide,
-    // the page's only link out of the browser (behaviour 17).
+    // Behaviour 8: a line between the halves, and one after lesson 8, the end of the second,
+    // that names the lessons below and links to the guide, the page's one address out of the
+    // browser (behaviour 17), which lesson 14 links to as well.
     const after = (n: number) => doc.getElementById(`lesson-${n}`)?.nextElementSibling;
     Assert.stringContains(after(4)?.textContent ?? "", "read and follow pages", "after lesson 4");
     Assert.stringContains(after(4)?.textContent ?? "", "second half is the window");
-    Assert.stringContains(after(8)?.textContent ?? "", "the guide", "after lesson 8");
-    const out = [...doc.querySelectorAll("a[href]")]
-      .map((a) => a.getAttribute("href") ?? "")
-      .filter((href) => !href.startsWith("#"));
-    Assert.deepEqual(
-      out,
-      ["https://github.com/vimma-browser/vimma/blob/main/docs/guide.md"],
-      "one link out, to the guide",
+    Assert.stringContains(after(8)?.textContent ?? "", "the lessons below", "after lesson 8");
+    Assert.ok(after(8)?.querySelector("a[href^='https:']"), "a link in the line after lesson 8");
+    Assert.equal(after(14), null, "and no line after the last lesson");
+    const out = new Set(
+      [...doc.querySelectorAll("a[href]")]
+        .map((a) => a.getAttribute("href") ?? "")
+        .filter((href) => !href.startsWith("#")),
     );
-    Assert.ok(after(8)?.querySelector("a[href^='https:']"), "in the line after lesson 8");
+    Assert.deepEqual(
+      [...out],
+      ["https://github.com/vimma-browser/vimma/blob/main/docs/guide.md"],
+      "one address out, the guide",
+    );
     const lesson = doc.getElementById("lesson-1") as HTMLElement;
     Assert.equal(lesson.getAttribute("aria-labelledby"), "lesson-1-title", "a region, named");
     Assert.stringContains(lesson.textContent ?? "", "Move through a page from the keyboard.");

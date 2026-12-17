@@ -623,7 +623,7 @@ function drawStop() {
           " to come back to it. ",
           // docs/specs/tutor.md behaviour 4: named, never opened from here.
           el("code", {}, ":tutor"),
-          " teaches the keys in about ten minutes.",
+          " teaches the first steps in about ten minutes.",
         ]
       : next
         ? [`Next: ${next.digit}. ${next.name}: ${next.steps.map((s) => s.title).join(", ")}.`]

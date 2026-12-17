@@ -14,9 +14,10 @@ What works today. Each line links to the section that explains it.
 
 **Learning the keys**
 
-- **[The tutorial](#the-tutorial)** (`:tutor`): eight short lessons, about ten minutes, teach
-  both layers by having you press the keys on the page itself, with the keys as your
-  `config.toml` binds them. A step is ticked when its result is there, whichever key made it.
+- **[The tutorial](#the-tutorial)** (`:tutor`): fourteen short lessons teach both layers by
+  having you press the keys on the page itself, with the keys as your `config.toml` binds them;
+  the first eight, the first steps, take about ten minutes. A step is ticked when its result is
+  there, whichever key made it.
 
 **On the page, Vim-style keys**
 
@@ -732,7 +733,8 @@ line as soon as you press `enter`. You can leave after any step and keep every s
 The welcome screen lists the chapters and their steps, with a tick on each chapter finished on an
 earlier run. `enter` starts at the first chapter, a digit `1` to `5` starts at that chapter, and
 `q` or `esc` closes the page without changing anything. It also names
-[`:tutor`](#the-tutorial), which teaches the keys in about ten minutes; the setup never opens it.
+[`:tutor`](#the-tutorial), which teaches the first steps in about ten minutes; the setup never
+opens it.
 
 | Chapter               | Steps                                                                      | What it sets                                                                   |
 | --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -855,10 +857,12 @@ To change it back:
 
 ### The tutorial
 
-`:tutor` (or `:tutorial`) opens a page that teaches Vimma's keys by having you press them: eight
-short lessons, about ten minutes, in the two halves of [the two layers](#the-two-layers). Nothing
-opens it by itself: the setup, the start page and [about:vimma](#aboutvimma) name it, and the
-command, or the `tutor` action bound to a key of your own, opens it.
+`:tutor` (or `:tutorial`) opens a page that teaches Vimma's keys by having you press them, in
+fourteen short lessons. The first eight, about ten minutes, are the first steps, in the two halves
+of [the two layers](#the-two-layers); three more teach what you use every day, and the last three
+are to read, with nothing to tick. Nothing opens it by itself: the setup, the start page and
+[about:vimma](#aboutvimma) name it, and the command, or the `tutor` action bound to a key of your
+own, opens it.
 
 | #   | Lesson                          | What you practise                                                                                                        |
 | --- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -870,6 +874,12 @@ command, or the `tutor` action bound to a key of your own, opens it.
 | 6   | Tabs, as tmux windows           | `ctrl+b c`, `ctrl+b p`, `ctrl+b n`, `ctrl+b 1` to `9`, `ctrl+b shift+x`                                                  |
 | 7   | Panes                           | `ctrl+b enter`, `ctrl+b v`, `ctrl+b -`, `ctrl+b h` `j` `k` `l`, `ctrl+b z`, `ctrl+b space`, `ctrl+b shift+x`, `ctrl+b x` |
 | 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n`, `ctrl+^`, `ctrl+b )` and `ctrl+b (`, `ctrl+b w`, `:wsdelete`                                           |
+| 9   | Find                            | `/`, `enter`, `n` and `N`, `esc` to cancel; `?` backwards, `ctrl+b f g` across the workspace's tabs                      |
+| 10  | Copy                            | `yy` for the address, `F` and `y` for a block of text, `v`, a motion, `iw` and `y` for a word                            |
+| 11  | The side panel and bookmarks    | `ctrl+b b`, `j`, `k`, `enter`, `esc`, `ctrl+b shift+b`; `ctrl+b a` described, never asked for                            |
+| 12  | Your keys (to read)             | `config.toml` and `:config`, a `[keys]` example, `:source`                                                               |
+| 13  | Colours (to read)               | `:theme dark`, `light` and `system`, `[theme] appearance`, Omarchy                                                       |
+| 14  | Where next (to read)            | `:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`, agents in two lines, and this guide                                  |
 
 - **Your keys.** The page shows the keys in force, so a key, prefix or leader you rebound in
   `config.toml` shows as you bound it, and the page follows the file when it is read again. A
@@ -879,11 +889,13 @@ command, or the `tutor` action bound to a key of your own, opens it.
   already know can be passed over. The page takes no keys of its own: `j` scrolls it and `f`
   labels its links, as on any page.
 - **Where it opens.** `:tutor` opens the lesson after the highest one finished, or selects the
-  page when it is already open; `:tutor 6` opens lesson 6. The contents list at the top ticks the
-  lessons finished.
+  page when it is already open; `:tutor 6` opens lesson 6. Past lesson 11, the last with steps,
+  it shows the contents list at the top, which ticks the lessons finished. Lessons 12 to 14 are
+  to read: they have nothing to tick, and change neither `config.toml` nor the theme.
 - **Nothing left behind.** Each tab, pane and workspace a lesson asks you to make is closed by
-  that lesson's last step, and the tutorial writes nothing to `config.toml` or the bookmarks.
-  The workspaces lesson closes only the workspace you made in it.
+  that lesson's last step. The tutorial writes nothing to `config.toml` or the bookmarks and
+  never reads the clipboard: the copy lesson ticks on what you paste into its own field. The
+  workspaces lesson closes only the workspace you made in it.
 - **What it keeps.** The profile keeps the lessons finished (`vimma.tutor.done`) and whether the
   page was opened (`vimma.tutor.opened`, which hides the start page's item). A private window
   keeps neither, and its workspaces lesson says that a private window has no workspaces. Run in
@@ -7570,7 +7582,7 @@ give the rest.
 | `:sitebind [--delete] key …`                                           | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
 | `:bug`                                                                 | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
 | `:update`                                                              | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
-| `:tutor [N]`, `:tutorial`                                              | Opens [the tutorial](#the-tutorial) at the lesson after the last one finished, or at lesson N.                                                                                                                    |
+| `:tutor [N]`, `:tutorial`                                              | Opens [the tutorial](#the-tutorial) at the lesson after the last one finished (past lesson 11, its contents list), or at lesson N.                                                                                |
 | `:whatsnew`                                                            | Opens the release notes of the newest releases, those since you last looked first ([Updates](#updates)).                                                                                                          |
 | `:restart`                                                             | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
 
