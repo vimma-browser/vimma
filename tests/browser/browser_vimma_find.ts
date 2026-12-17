@@ -25,10 +25,8 @@ const UNBOUND = "z";
 
 /**
  * Opens the fixture with content focus in normal mode, recording the page's keydowns.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
- * @param {string} [page]
  */
-async function withPage(fn, page = PAGE) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>, page: string = PAGE) {
   await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
   await BrowserTestUtils.withNewTab(page, async (browser) => {
     await recordPageKeys(browser);
@@ -45,25 +43,21 @@ async function withPage(fn, page = PAGE) {
   });
 }
 
-/** Types `text`, a key per character, as fast as the harness can. @param {string} text */
-function type(text) {
+/** Types `text`, a key per character, as fast as the harness can. */
+function type(text: string) {
   for (const ch of text) EventUtils.synthesizeKey(ch);
 }
 
-/** @param {XULBrowserElement} browser */
-function pageScrollY(browser) {
+function pageScrollY(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.scrollY);
 }
 
 /**
  * Scrolls the page so `id`'s top sits `offset` px below the viewport top.
- * @param {XULBrowserElement} browser
- * @param {string} id
- * @param {number} offset
  */
-function scrollToElement(browser, id, offset) {
+function scrollToElement(browser: XULBrowserElement, id: string, offset: number) {
   return SpecialPowers.spawn(browser, [id, offset], (eid, off) => {
-    const el = /** @type {HTMLElement} */ (content.document.getElementById(eid));
+    const el = content.document.getElementById(eid) as HTMLElement;
     content.scrollTo(0, el.getBoundingClientRect().top + content.scrollY - off);
     return content.scrollY;
   });
@@ -71,22 +65,20 @@ function scrollToElement(browser, id, offset) {
 
 /**
  * The page's selection as `<id of its element>:<text>`, or "" when there is none.
- * @param {XULBrowserElement | BrowsingContext} target
  */
-function selection(target) {
+function selection(target: XULBrowserElement | BrowsingContext) {
   return SpecialPowers.spawn(target, [], () => {
     const sel = content.getSelection();
     if (!sel || sel.isCollapsed) return "";
-    return `${/** @type {Node} */ (sel.anchorNode).parentElement?.id}:${sel.toString()}`;
+    return `${(sel.anchorNode as Node).parentElement?.id}:${sel.toString()}`;
   });
 }
 
-/**
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string} expected
- * @param {string} msg
- */
-async function waitForSelection(target, expected, msg) {
+async function waitForSelection(
+  target: XULBrowserElement | BrowsingContext,
+  expected: string,
+  msg: string,
+) {
   let last = "";
   try {
     await TestUtils.waitForCondition(async () => {
@@ -107,8 +99,7 @@ function findBarHidden() {
   return gBrowser.getCachedFindBar()?.hidden ?? true;
 }
 
-/** @param {XULBrowserElement} browser @param {string} what */
-async function assertBackInNormal(browser, what) {
+async function assertBackInNormal(browser: XULBrowserElement, what: string) {
   await TestUtils.waitForCondition(
     () => gBrowser.getCachedFindBar()?.hidden,
     `${what}: the find bar opened and closed`,
@@ -122,23 +113,22 @@ async function assertBackInNormal(browser, what) {
 
 /**
  * Presses the unbound key and returns every key the page has seen, which ends with it.
- * @param {XULBrowserElement} browser
  */
-async function pageKeysThenUnbound(browser) {
+async function pageKeysThenUnbound(browser: XULBrowserElement) {
   EventUtils.synthesizeKey(UNBOUND);
   Assert.ok(await waitForPageKey(browser, [UNBOUND]), `the page received ${UNBOUND}`);
   return pageKeys(browser);
 }
 
-/**
- * A DOM node or the window, as a focus or key event's target.
- * @typedef {EventTarget & {
- *   id?: string, className?: unknown, localName?: string, nodeName?: string,
- * }} Described
- */
+/** A DOM node or the window, as a focus or key event's target. */
+type Described = EventTarget & {
+  id?: string;
+  className?: unknown;
+  localName?: string;
+  nodeName?: string;
+};
 
-/** @param {Described | null} node */
-function describeNode(node) {
+function describeNode(node: Described | null) {
   if (!node) return "null";
   if (node === window) return "window";
   if (node === document) return "document";
@@ -151,16 +141,13 @@ function describeNode(node) {
  * Records the chrome window's focus, key and mouse events from now on, so a wait that times out
  * can show what happened. `? after a click` failed once in CI and never locally (#731): this
  * puts the cause in the log of the next failure.
- * @param {XULBrowserElement} browser
  */
-function traceFocus(browser) {
+function traceFocus(browser: XULBrowserElement) {
   const t0 = performance.now();
-  /** @type {string[]} */
-  const events = [];
+  const events: string[] = [];
   const types = ["focus", "blur", "keydown", "mousedown", "mouseup", "findbarclose"];
-  /** @param {Event} e */
-  const record = (e) => {
-    const key = e.type === "keydown" ? ` key=${/** @type {KeyboardEvent} */ (e).key}` : "";
+  const record = (e: Event) => {
+    const key = e.type === "keydown" ? ` key=${(e as KeyboardEvent).key}` : "";
     const target = describeNode(e.composedTarget ?? e.target);
     events.push(`${(performance.now() - t0).toFixed(1)}ms ${e.type} ${target}${key}`);
   };
@@ -168,10 +155,8 @@ function traceFocus(browser) {
   return {
     /**
      * TestUtils.waitForCondition, and on a timeout an info() dump of the trace and the state.
-     * @param {() => unknown} condition
-     * @param {string} msg
      */
-    async waitFor(condition, msg) {
+    async waitFor(condition: () => unknown, msg: string) {
       try {
         await TestUtils.waitForCondition(condition, msg);
       } catch (e) {
@@ -184,12 +169,7 @@ function traceFocus(browser) {
   };
 }
 
-/**
- * @param {XULBrowserElement} browser
- * @param {string[]} events
- * @param {string} msg
- */
-async function dumpFindState(browser, events, msg) {
+async function dumpFindState(browser: XULBrowserElement, events: string[], msg: string) {
   const state = VimmaHost._state(window);
   const s = state?.find.session;
   const lines = [
@@ -217,11 +197,9 @@ async function dumpFindState(browser, events, msg) {
 
 /**
  * The frame whose document URL contains `marker`.
- * @param {XULBrowserElement} browser
- * @param {string} marker
  */
-function frameWith(browser, marker) {
-  return contextOf(browser).children.find((/** @type {CanonicalBrowsingContext} */ bc) =>
+function frameWith(browser: XULBrowserElement, marker: string) {
+  return contextOf(browser).children.find((bc: CanonicalBrowsingContext) =>
     bc.currentWindowGlobal?.documentURI?.spec.includes(marker),
   );
 }
@@ -327,7 +305,7 @@ add_task(async function a_click_outside_the_prompt_closes_it_as_esc_does() {
       () => document.activeElement === gBrowser.getCachedFindBar()?._findField,
       "/ focuses the find field",
     );
-    const findbar = /** @type {MozFindbar} */ (gBrowser.getCachedFindBar());
+    const findbar = gBrowser.getCachedFindBar() as MozFindbar;
     await TestUtils.waitForCondition(
       async () => (await pageScrollY(browser)) > 1000,
       "the incremental find scrolls to the match",
@@ -373,7 +351,7 @@ add_task(async function a_click_outside_the_prompt_closes_it_as_esc_does() {
       "/ opens the prompt again",
     );
     EventUtils.synthesizeMouseAtCenter(
-      /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")),
+      document.getElementById("vimma-statusbar") as HTMLElement,
       {},
     );
     await TestUtils.waitForCondition(findBarHidden, "a click on the status bar closes the prompt");
@@ -388,7 +366,7 @@ add_task(async function slash_when_the_focus_left_the_open_search_goes_back_into
       () => document.activeElement === gBrowser.getCachedFindBar()?._findField,
       "/ focuses the find field",
     );
-    const findbar = /** @type {MozFindbar} */ (gBrowser.getCachedFindBar());
+    const findbar = gBrowser.getCachedFindBar() as MozFindbar;
     const field = findbar._findField;
     // The focus leaves the field without a click (a page or Firefox moving it): the prompt
     // stays open.
@@ -478,8 +456,7 @@ add_task(async function not_found_shows_and_n_N_are_harmless() {
 });
 
 /** Like pdfjs/test/head.js waitForPdfJS: resolves once the text layer has rendered. */
-/** @param {XULBrowserElement} browser @param {string} url */
-function loadPdf(browser, url) {
+function loadPdf(browser: XULBrowserElement, url: string) {
   const rendered = BrowserTestUtils.waitForContentEvent(
     browser,
     "textlayerrendered",
@@ -491,8 +468,7 @@ function loadPdf(browser, url) {
   return rendered;
 }
 
-/** @param {XULBrowserElement} browser */
-function pdfSelected(browser) {
+function pdfSelected(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
     const fc = content.wrappedJSObject.PDFViewerApplication.findController;
     return fc.selected.matchIdx;
@@ -538,19 +514,15 @@ add_task(async function slash_and_n_in_the_pdf_viewer() {
 /**
  * The fixture's search box: its value, whether it has focus, its selected text, and how many
  * times it lost the focus since the last countBoxBlurs.
- * @param {XULBrowserElement} browser
  */
-function box(browser) {
+function box(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
-    const el = /** @type {HTMLInputElement} */ (content.document.getElementById("box"));
+    const el = content.document.getElementById("box") as HTMLInputElement;
     return {
       value: el.value,
       focused: content.document.activeElement === el,
       // A text field has a selection: its ends are null only for a type without one.
-      selected: el.value.slice(
-        /** @type {number} */ (el.selectionStart),
-        /** @type {number} */ (el.selectionEnd),
-      ),
+      selected: el.value.slice(el.selectionStart as number, el.selectionEnd as number),
       display: el.editor?.selectionController.getDisplaySelection(),
       blurs: Number(el.dataset.blurs ?? 0),
     };
@@ -563,11 +535,10 @@ function box(browser) {
  * task later (VimmaChild #unfocusFindMatch): only that blur shows the hand-off is over. Before
  * it the box can show the match selected while not yet focused, or hold the focus, and a key
  * sent then types into it (#282).
- * @param {XULBrowserElement} browser
  */
-function countBoxBlurs(browser) {
+function countBoxBlurs(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => {
-    const el = /** @type {HTMLInputElement} */ (content.document.getElementById("box"));
+    const el = content.document.getElementById("box") as HTMLInputElement;
     if (el.dataset.blurs === undefined) {
       el.addEventListener("blur", () => {
         el.dataset.blurs = String(Number(el.dataset.blurs) + 1);
@@ -580,12 +551,14 @@ function countBoxBlurs(browser) {
 /**
  * Waits until the find has put its match in the search box, and checks the box let the focus
  * go and the tab stayed in normal mode (#164).
- * @param {XULBrowserElement} browser
- * @param {string} what
- * @param {{ focused?: boolean }} [how] focused: the find focused the box (countBoxBlurs before
+ * @param how focused: the find focused the box (countBoxBlurs before
  *   it), so the wait is for the box to lose that focus again; else for the match's selection
  */
-async function assertMatchInBox(browser, what, { focused = true } = {}) {
+async function assertMatchInBox(
+  browser: XULBrowserElement,
+  what: string,
+  { focused = true }: { focused?: boolean } = {},
+) {
   await TestUtils.waitForCondition(async () => {
     const now = await box(browser);
     return focused ? now.blurs > 0 : now.selected === "needle";
@@ -674,21 +647,21 @@ const SITE_FIELDS_PAGE = ROOT + "file_vimma_find_site_fields.html";
 /**
  * The fixture's field `id` (`inner` is in #host's shadow root): whether it has the focus, and
  * its blurs counted from zero since `count` was last true.
- * @param {XULBrowserElement} browser
- * @param {string} id
- * @param {{ count?: boolean, focus?: boolean }} [what] count: start counting blurs; focus: the
+ * @param what count: start counting blurs; focus: the
  *   page's script focuses the field
  */
-function siteField(browser, id, { count = false, focus = false } = {}) {
+function siteField(
+  browser: XULBrowserElement,
+  id: string,
+  { count = false, focus = false }: { count?: boolean; focus?: boolean } = {},
+) {
   return SpecialPowers.spawn(browser, [id, count, focus], (fid, start, doFocus) => {
     const doc = content.document;
-    const el = /** @type {HTMLElement} */ (
+    const el = (
       fid === "inner"
-        ? /** @type {ShadowRoot} */ (
-            /** @type {HTMLElement} */ (doc.getElementById("host")).shadowRoot
-          ).getElementById(fid)
+        ? ((doc.getElementById("host") as HTMLElement).shadowRoot as ShadowRoot).getElementById(fid)
         : doc.getElementById(fid)
-    );
+    ) as HTMLElement;
     if (start) {
       if (el.dataset.blurs === undefined) {
         el.addEventListener("blur", () => {
@@ -698,7 +671,7 @@ function siteField(browser, id, { count = false, focus = false } = {}) {
       el.dataset.blurs = "0";
     }
     if (doFocus) el.focus();
-    const root = /** @type {Document | ShadowRoot} */ (el.getRootNode());
+    const root = el.getRootNode() as Document | ShadowRoot;
     return { focused: root.activeElement === el, blurs: Number(el.dataset.blurs ?? 0) };
   });
 }
@@ -756,7 +729,7 @@ add_task(async function a_tab_switch_before_the_prompt_opens_cancels_the_search(
   // (Firefox still creating its bar, or a page in the parent process answering the anchor): the
   // switch cancels it.
   await withPage(async (first) => {
-    const firstTab = /** @type {MozTabbrowserTab} */ (gBrowser.getTabForBrowser(first));
+    const firstTab = gBrowser.getTabForBrowser(first) as MozTabbrowserTab;
     const other = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
     try {
       gBrowser.selectedTab = firstTab;
@@ -775,7 +748,7 @@ add_task(async function a_tab_switch_before_the_prompt_opens_cancels_the_search(
       EventUtils.synthesizeKey("KEY_Enter");
       Assert.ok(await waitForPageKey(browser, [UNBOUND]), "a key typed now reaches the new tab");
 
-      const findbar = /** @type {MozFindbar} */ (await gBrowser.getFindBar(firstTab));
+      const findbar = (await gBrowser.getFindBar(firstTab)) as MozFindbar;
       // A late prompt would open within a frame of its bar being created.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       Assert.ok(findbar.hidden, "the old tab's prompt never opens");
@@ -786,29 +759,22 @@ add_task(async function a_tab_switch_before_the_prompt_opens_cancels_the_search(
   });
 });
 
-/** @param {Element} el */
-function shown(el) {
+function shown(el: Element) {
   return el.checkVisibility();
 }
 
 /** The open find bar of the selected tab, once it has laid out. */
 async function openFindBar() {
-  /** @type {MozFindbar | undefined} */
-  let findbar;
+  let findbar: MozFindbar | undefined;
   await TestUtils.waitForCondition(() => {
     findbar = gBrowser.getCachedFindBar();
     return findbar && !findbar.hidden && findbar.getBoundingClientRect().height > 0;
   }, "the find bar is open");
   // The wait above returned only once the bar was there.
-  return /** @type {MozFindbar} */ (findbar);
+  return findbar as MozFindbar;
 }
 
-/**
- * @param {MozFindbar} findbar
- * @param {string} expected
- * @param {string} msg
- */
-async function assertCount(findbar, expected, msg) {
+async function assertCount(findbar: MozFindbar, expected: string, msg: string) {
   const count = () => findbar.querySelector(".vimma-find-count");
   await TestUtils.waitForCondition(() => count()?.textContent === expected, msg).catch(() => {});
   Assert.equal(count()?.textContent, expected, msg);
@@ -843,12 +809,12 @@ add_task(async function the_find_bar_floats_over_the_page_in_the_pickers_style()
       ".findbar-match-diacritics",
       ".findbar-entire-word",
     ]) {
-      Assert.ok(!shown(/** @type {Element} */ (findbar.querySelector(sel))), `${sel} is not shown`);
+      Assert.ok(!shown(findbar.querySelector(sel) as Element), `${sel} is not shown`);
     }
     Assert.ok(shown(findbar._findField), "the field is shown");
 
     await assertCount(findbar, "[1/4]", "the bar shows the count as [1/4]");
-    const count = /** @type {Element} */ (findbar.querySelector(".vimma-find-count"));
+    const count = findbar.querySelector(".vimma-find-count") as Element;
     Assert.equal(count.getAttribute("aria-hidden"), "true", "screen readers skip [1/4]");
     const field = findbar._findField.getBoundingClientRect();
     const countBox = count.getBoundingClientRect();
@@ -859,7 +825,7 @@ add_task(async function the_find_bar_floats_over_the_page_in_the_pickers_style()
     );
     Assert.less(countBox.height, field.height, "the count is not stretched to the field");
     // Firefox's own "1 of 4 matches" stays for screen readers, out of sight.
-    const label = /** @type {XULElement} */ (findbar.querySelector(".found-matches"));
+    const label = findbar.querySelector(".found-matches") as XULElement;
     Assert.ok(!label.hidden, "Firefox's count label is kept");
     Assert.lessOrEqual(label.getBoundingClientRect().width, 1, "but not shown");
 
@@ -919,10 +885,10 @@ add_task(async function firefoxs_find_in_page_keeps_its_own_find_bar() {
         "Firefox's bar is a row under the page",
       );
       for (const sel of [".findbar-find-next", ".findbar-closebutton", ".findbar-highlight"]) {
-        Assert.ok(shown(/** @type {Element} */ (findbar.querySelector(sel))), `${sel} is shown`);
+        Assert.ok(shown(findbar.querySelector(sel) as Element), `${sel} is shown`);
       }
       Assert.ok(
-        !shown(/** @type {Element} */ (findbar.querySelector(".vimma-find-count"))),
+        !shown(findbar.querySelector(".vimma-find-count") as Element),
         "with Firefox's own count",
       );
     } finally {
@@ -946,8 +912,8 @@ add_task(async function find_on_about_vimma_moves_to_the_match() {
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "about:vimma rendered",
     );
-    const doc = /** @type {Document} */ (browser.contentDocument);
-    const win = /** @type {Window} */ (browser.contentWindow);
+    const doc = browser.contentDocument as Document;
+    const win = browser.contentWindow as Window;
     // Words of their own, far below the fold, so the counts and the scroll do not depend on the
     // page's text: "quokka" twice, "wombat" three times.
     const tail = doc.createElement("section");
@@ -976,17 +942,15 @@ add_task(async function find_on_about_vimma_moves_to_the_match() {
       const s = win.getSelection();
       return s && !s.isCollapsed ? `${s.anchorNode?.parentElement?.id}:${s}` : "";
     };
-    /** @param {string} id */
-    const onScreen = (id) => {
-      const r = /** @type {Element} */ (doc.getElementById(id)).getBoundingClientRect();
+    const onScreen = (id: string) => {
+      const r = (doc.getElementById(id) as Element).getBoundingClientRect();
       return r.top >= 0 && r.bottom <= win.innerHeight;
     };
     /**
      * `/word` Enter from the top of the page, then the first match is selected and on screen
      * with a count of its own.
-     * @param {string} word @param {string} first @param {number} total
      */
-    const search = async (word, first, total) => {
+    const search = async (word: string, first: string, total: number) => {
       win.scrollTo(0, 0);
       type(`/${word}`);
       EventUtils.synthesizeKey("KEY_Enter");
@@ -1025,7 +989,7 @@ add_task(async function find_on_about_vimma_moves_to_the_match() {
     EventUtils.synthesizeKey("n");
     EventUtils.synthesizeKey("n");
     await TestUtils.waitForCondition(() => sel() === "w3:wombat", "n n: the last wombat");
-    const q2 = /** @type {Element} */ (doc.getElementById("q2"));
+    const q2 = doc.getElementById("q2") as Element;
     win.scrollTo(0, q2.getBoundingClientRect().top + win.scrollY);
     type("/wombat");
     EventUtils.synthesizeKey("KEY_Enter");

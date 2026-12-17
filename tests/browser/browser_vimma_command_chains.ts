@@ -37,47 +37,44 @@ let writes = 0;
 
 /**
  * Writes config.toml (each write differs, so a reload always reads it) and applies it.
- * @param {string} text
- * @param {{ errors?: boolean }} [options]  errors: the file is expected not to apply
+ * @param options errors: the file is expected not to apply
  */
-async function useConfig(text, { errors = false } = {}) {
+async function useConfig(text: string, { errors = false }: { errors?: boolean } = {}) {
   writes++;
   await IOUtils.writeUTF8(file, `${text}\n${"#".repeat(writes)}\n`);
   await ConfigHost.reload();
   if (!errors) Assert.deepEqual(ConfigHost.errors, [], "config.toml applies");
 }
 
-const state = () => /** @type {HostState} */ (VimmaHost._state(window));
-const live = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const state = () => VimmaHost._state(window) as HostState;
+const live = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const active = () => live().model.active;
-const def = (/** @type {string} */ name) =>
-  WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
+const def = (name: string) => WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 const storedLabel = (tab = gBrowser.selectedTab) => SessionStore.getCustomTabValue(tab, LABEL_KEY);
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
 const errorText = () => document.querySelector(".vimma-cmdline-error")?.textContent ?? "";
-const input = () => /** @type {HTMLInputElement | null} */ (document.getElementById(INPUT_ID));
+const input = () => document.getElementById(INPUT_ID) as HTMLInputElement | null;
 
 /**
  * Every notice this window showed since setup, oldest first. Not the notice history, which
  * merges a repeated notice and keeps only the last 50, so an index into it moves.
- * @type {{ text: string, error: boolean }[]}
  */
-const shown = [];
+const shown: { text: string; error: boolean }[] = [];
 /** The notices given since `from`, an index into `shown`. */
-const noticesSince = (/** @type {number} */ from) => shown.slice(from);
+const noticesSince = (from: number) => shown.slice(from);
 const noticeCount = () => shown.length;
 /** Whether a `:tabline` ran since `from`: it always says what it did. */
-const tablineRan = (/** @type {number} */ from) =>
+const tablineRan = (from: number) =>
   noticesSince(from).some((n) => /^tab line (shown|hidden)$/.test(n.text));
 
-/** A workspace besides main. @param {string} name */
-function workspace(name) {
+/** A workspace besides main. */
+function workspace(name: string) {
   return WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
 }
 
 /** The window in main, with a loaded page focused in normal mode. */
 async function inMain() {
-  const main = /** @type {WorkspaceDefinition} */ (def("main"));
+  const main = def("main") as WorkspaceDefinition;
   live().switchTo({ id: main.id });
   await waitUntil(() => active() === main.id, "the window shows main");
   if (!gBrowser.selectedTab.linkedBrowser.currentURI.spec.startsWith(PAGE)) {
@@ -118,7 +115,7 @@ add_task(async function setup() {
   });
   registerCleanupFunction(async () => {
     await closeAll();
-    const main = /** @type {WorkspaceDefinition} */ (def("main"));
+    const main = def("main") as WorkspaceDefinition;
     live().switchTo({ id: main.id });
     for (const w of WorkspaceStore.definitions.workspaces.filter(
       (d) => d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
@@ -126,7 +123,7 @@ add_task(async function setup() {
       await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
     }
     while (gBrowser.tabs.length > 1) {
-      BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
     await SpecialPowers.popPrefEnv();
@@ -144,7 +141,7 @@ add_task(async function a_bound_chain_runs_its_steps_in_order() {
   await inMain();
   const from = noticeCount();
   EventUtils.synthesizeKey("p", { ctrlKey: true });
-  const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
+  const b = def("chain-b") as WorkspaceDefinition;
   await waitUntil(() => active() === b.id, "the first step went to the next workspace");
   await waitUntil(() => storedLabel() === "Chained", "the second step named that workspace's tab");
   await waitUntil(() => tablineRan(from), "the third step toggled the tab line");
@@ -160,7 +157,7 @@ add_task(async function a_bound_chain_runs_its_steps_in_order() {
 add_task(async function a_typed_chain_runs_and_is_one_history_entry() {
   await inMain();
   await runCommandLine("wsnext | tabrename Typed");
-  const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
+  const b = def("chain-b") as WorkspaceDefinition;
   await waitUntil(() => active() === b.id, "the chain went to the next workspace");
   await waitUntil(() => storedLabel() === "Typed", "and named its tab");
   Assert.equal(
@@ -198,7 +195,7 @@ add_task(async function a_failed_step_ends_the_chain_and_the_notice_names_it() {
     () => noticesSince(from).some((n) => n.text.endsWith("commands not run")),
     "notice",
   );
-  const last = /** @type {{ text: string, error: boolean }} */ (noticesSince(from).at(-1));
+  const last = noticesSince(from).at(-1) as { text: string; error: boolean };
   Assert.equal(last.text, ':workspace: no workspace "nosuch"; 2 commands not run');
   Assert.ok(last.error, "it is an error notice");
   Assert.equal(storedLabel(tab), label, "the later steps did not run");
@@ -211,7 +208,7 @@ add_task(async function a_refused_workspace_switch_is_an_error_notice_and_ends_t
   const from = noticeCount();
   // `:ws #` in a window that has been in no other workspace since it opened is refused.
   const win = await BrowserTestUtils.openNewBrowserWindow();
-  const winState = /** @type {HostState} */ (VimmaHost._state(win));
+  const winState = VimmaHost._state(win) as HostState;
   const winFrom = winState.notice.history.length;
   winState.cmdline.enter("workspace # | tabline", { run: true });
   await waitUntil(() => winState.notice.history.length > winFrom, "a notice in the new window");
@@ -323,7 +320,7 @@ add_task(async function a_chain_with_a_bad_step_in_config_toml_is_a_config_error
   Assert.equal(error?.message, 'step 2 (:tabrenme X): not a command: "tabrenme"');
   Assert.equal(error?.suggestion, "tabrename", "with the single command's suggestion");
   await inMain();
-  const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
+  const b = def("chain-b") as WorkspaceDefinition;
   EventUtils.synthesizeKey("p", { ctrlKey: true });
   await waitUntil(() => active() === b.id, "the chain loaded before still runs");
 });
@@ -353,7 +350,7 @@ add_task(async function a_named_command_runs_from_a_key_and_from_the_line() {
     `[commands]\nbrowse = "wsnext | tabrename Named | tabline"\n\n` +
       `[modal.normal]\n"<C-p>" = ":browse"`,
   );
-  const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
+  const b = def("chain-b") as WorkspaceDefinition;
   await inMain();
   let from = noticeCount();
   EventUtils.synthesizeKey("p", { ctrlKey: true });
@@ -406,7 +403,7 @@ add_task(async function a_clashing_or_nested_name_is_a_config_error() {
     [["commands.outer", "step 2 (:inner): :inner is a name in [commands]; one cannot run another"]],
   );
   await inMain();
-  const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
+  const b = def("chain-b") as WorkspaceDefinition;
   EventUtils.synthesizeKey("p", { ctrlKey: true });
   await waitUntil(() => active() === b.id, "the name loaded before still runs from its key");
   // Back as it was: the tab line toggled once more.

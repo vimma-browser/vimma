@@ -34,10 +34,8 @@ const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
 
 /**
  * Opens the two-panel fixture in a new tab with content focus and waits for normal mode.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
- * @param {string} [url]
  */
-async function withPage(fn, url = PAGE) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>, url: string = PAGE) {
   // Generous for the tasks that expect the frame's areas: a cross-origin frame's first answer
   // comes from its process making the actor, 50 to 100 ms on an idle machine and past the
   // shipped 150 ms on a loaded CI runner (issue #1640). The tasks about a frame that answers
@@ -60,22 +58,19 @@ async function withPage(fn, url = PAGE) {
 
 /**
  * Where each panel is scrolled to.
- * @param {XULBrowserElement} browser
- * @returns {Promise<{ tree: number, main: number }>}
  */
-function panels(browser) {
+function panels(browser: XULBrowserElement): Promise<{ tree: number; main: number }> {
   return SpecialPowers.spawn(browser, [], () => ({
-    tree: /** @type {HTMLElement} */ (content.document.getElementById("tree")).scrollTop,
-    main: /** @type {HTMLElement} */ (content.document.getElementById("main")).scrollTop,
+    tree: (content.document.getElementById("tree") as HTMLElement).scrollTop,
+    main: (content.document.getElementById("main") as HTMLElement).scrollTop,
   }));
 }
 
-/**
- * @param {XULBrowserElement} browser
- * @param {{ tree: number, main: number }} want
- * @param {string} msg
- */
-async function waitForPanels(browser, want, msg) {
+async function waitForPanels(
+  browser: XULBrowserElement,
+  want: { tree: number; main: number },
+  msg: string,
+) {
   await TestUtils.waitForCondition(async () => {
     const now = await panels(browser);
     return now.tree === want.tree && now.main === want.main;
@@ -84,35 +79,29 @@ async function waitForPanels(browser, want, msg) {
   Assert.deepEqual(await panels(browser), want, msg);
 }
 
-/** @param {string[]} keys */
-function press(...keys) {
+function press(...keys: string[]) {
   for (const k of keys) EventUtils.synthesizeKey(k);
 }
 
 /**
  * The scroll-area marker the selected tab's status bar shows.
- * @returns {boolean}
  */
-function marked() {
-  return !!(/** @type {{ scrollArea?: boolean }} */ (VimmaHost.status(window)).scrollArea);
+function marked(): boolean {
+  return !!(VimmaHost.status(window) as { scrollArea?: boolean }).scrollArea;
 }
 
 /**
  * Changes how a frame's Vimma actor answers: `hang` leaves the named messages unanswered for
  * good (a busy or hostile frame); `late` handles them at once but answers only after 1 s (a
  * frame too busy to reply in time); `count` counts them on the actor (`counted`).
- * @param {BrowsingContext} bc
- * @param {string[]} names
- * @param {"hang" | "late" | "count"} how
  */
-function stubChild(bc, names, how) {
+function stubChild(bc: BrowsingContext, names: string[], how: "hang" | "late" | "count") {
   return SpecialPowers.spawn(bc, [names, how], (names, how) => {
-    const actor = /** @type {VimmaChildActor & { counted?: number, answered?: boolean }} */ (
-      /** @type {WindowGlobalChild} */ (content.windowGlobalChild).getActor("Vimma")
-    );
+    const actor = (content.windowGlobalChild as WindowGlobalChild).getActor(
+      "Vimma",
+    ) as VimmaChildActor & { counted?: number; answered?: boolean };
     const receive = actor.receiveMessage;
-    /** @param {VimmaChildMessage} msg */
-    actor.receiveMessage = (msg) => {
+    actor.receiveMessage = (msg: VimmaChildMessage) => {
       if (!names.includes(msg.name)) return receive.call(actor, msg);
       if (how === "hang") return new Promise(() => {});
       if (how === "late") {
@@ -132,24 +121,23 @@ function stubChild(bc, names, how) {
 
 /**
  * How many messages `stubChild(bc, …, "count")` has counted.
- * @param {BrowsingContext} bc
- * @returns {Promise<number>}
  */
-function counted(bc) {
+function counted(bc: BrowsingContext): Promise<number> {
   return SpecialPowers.spawn(
     bc,
     [],
     () =>
-      /** @type {VimmaChildActor & { counted?: number }} */ (
-        /** @type {WindowGlobalChild} */ (content.windowGlobalChild).getActor("Vimma")
+      (
+        (content.windowGlobalChild as WindowGlobalChild).getActor("Vimma") as VimmaChildActor & {
+          counted?: number;
+        }
       ).counted ?? 0,
   );
 }
 
-/** @param {XULBrowserElement} browser */
-async function frameOf(browser) {
-  const top = /** @type {BrowsingContext} */ (browser.browsingContext);
-  const frame = /** @type {BrowsingContext} */ (top.children[0]);
+async function frameOf(browser: XULBrowserElement) {
+  const top = browser.browsingContext as BrowsingContext;
+  const frame = top.children[0] as BrowsingContext;
   await SpecialPowers.spawn(frame, [], () =>
     ContentTaskUtils.waitForCondition(
       () => content.document.readyState === "complete",
@@ -159,12 +147,11 @@ async function frameOf(browser) {
   return { top, frame };
 }
 
-/** @param {XULBrowserElement} browser */
-function treeY(browser) {
+function treeY(browser: XULBrowserElement) {
   return SpecialPowers.spawn(
     browser,
     [],
-    () => /** @type {HTMLElement} */ (content.document.getElementById("tree")).scrollTop,
+    () => (content.document.getElementById("tree") as HTMLElement).scrollTop,
   );
 }
 
@@ -205,7 +192,7 @@ add_task(async function every_scroll_key_follows_the_chosen_area() {
     press("g", "s");
     press("G");
     const max = await SpecialPowers.spawn(browser, [], () => {
-      const tree = /** @type {HTMLElement} */ (content.document.getElementById("tree"));
+      const tree = content.document.getElementById("tree") as HTMLElement;
       return tree.scrollHeight - tree.clientHeight;
     });
     await waitForPanels(browser, { tree: max, main: 0 }, "G goes to the tree's end");
@@ -213,9 +200,7 @@ add_task(async function every_scroll_key_follows_the_chosen_area() {
     await waitForPanels(browser, { tree: 0, main: 0 }, "gg to the tree's top");
     press("d");
     const half = await SpecialPowers.spawn(browser, [], () =>
-      Math.round(
-        /** @type {HTMLElement} */ (content.document.getElementById("tree")).clientHeight / 2,
-      ),
+      Math.round((content.document.getElementById("tree") as HTMLElement).clientHeight / 2),
     );
     await waitForPanels(browser, { tree: half, main: 0 }, "d scrolls half the tree");
   });
@@ -260,14 +245,14 @@ add_task(async function a_click_that_focuses_a_small_scroller_keeps_the_keys_on_
         SpecialPowers.spawn(
           browser,
           [],
-          () => /** @type {HTMLElement} */ (content.document.getElementById("widget")).scrollTop,
+          () => (content.document.getElementById("widget") as HTMLElement).scrollTop,
         ).then((y) => y === STEP),
       "j scrolls the focused widget",
     );
     const widgetY = await SpecialPowers.spawn(
       browser,
       [],
-      () => /** @type {HTMLElement} */ (content.document.getElementById("widget")).scrollTop,
+      () => (content.document.getElementById("widget") as HTMLElement).scrollTop,
     );
     Assert.equal(widgetY, STEP, "the widget moved one step");
     Assert.deepEqual(await panels(browser), { tree: 0, main: 0 }, "the panels stay");
@@ -286,9 +271,9 @@ add_task(async function a_click_messages_no_frame_but_the_one_holding_a_choice()
     // j after the clicks: the top frame's click reports reach the parent before j's reply.
     press("j");
     await TestUtils.waitForCondition(async () => (await treeY(browser)) === STEP, "j scrolls");
-    const other = /** @type {CanonicalBrowsingContext} */ (top.children[1]);
+    const other = top.children[1] as CanonicalBrowsingContext;
     Assert.equal(
-      /** @type {WindowGlobalParent} */ (other.currentWindowGlobal).getExistingActor("Vimma"),
+      (other.currentWindowGlobal as WindowGlobalParent).getExistingActor("Vimma"),
       null,
       "a frame never focused got no actor from the clicks",
     );
@@ -345,15 +330,14 @@ add_task(async function a_pick_answered_too_late_leaves_no_hidden_choice() {
     // The frame did make the late pick: the parent's clear, sent when it gave up and so before
     // the late answer, must end it there too.
     const held = await SpecialPowers.spawn(frame, [], async () => {
-      const actor = /** @type {VimmaChildActor & { answered?: boolean }} */ (
-        /** @type {WindowGlobalChild} */ (content.windowGlobalChild).getActor("Vimma")
-      );
+      const actor = (content.windowGlobalChild as WindowGlobalChild).getActor(
+        "Vimma",
+      ) as VimmaChildActor & { answered?: boolean };
       await ContentTaskUtils.waitForCondition(() => actor.answered, "the late answer went out");
-      const reply = /** @type {{ areas: { chosen: boolean }[] }} */ (
-        await actor.receiveMessage(
-          /** @type {VimmaChildMessage} */ ({ name: "Vimma:ScrollAreas", data: undefined }),
-        )
-      );
+      const reply = (await actor.receiveMessage({
+        name: "Vimma:ScrollAreas",
+        data: undefined,
+      } as VimmaChildMessage)) as { areas: { chosen: boolean }[] };
       return reply.areas.some((a) => a.chosen);
     });
     Assert.ok(!held, "the frame holds no choice the parent does not know of");
@@ -372,15 +356,14 @@ add_task(async function a_late_pick_in_the_frame_holding_the_choice_ends_its_mar
     // its choice, so the marker must go too.
     press("2", "g", "s");
     const held = await SpecialPowers.spawn(frame, [], async () => {
-      const actor = /** @type {VimmaChildActor & { answered?: boolean }} */ (
-        /** @type {WindowGlobalChild} */ (content.windowGlobalChild).getActor("Vimma")
-      );
+      const actor = (content.windowGlobalChild as WindowGlobalChild).getActor(
+        "Vimma",
+      ) as VimmaChildActor & { answered?: boolean };
       await ContentTaskUtils.waitForCondition(() => actor.answered, "the late answer went out");
-      const reply = /** @type {{ areas: { chosen: boolean }[] }} */ (
-        await actor.receiveMessage(
-          /** @type {VimmaChildMessage} */ ({ name: "Vimma:ScrollAreas", data: undefined }),
-        )
-      );
+      const reply = (await actor.receiveMessage({
+        name: "Vimma:ScrollAreas",
+        data: undefined,
+      } as VimmaChildMessage)) as { areas: { chosen: boolean }[] };
       return reply.areas.some((a) => a.chosen);
     });
     Assert.ok(!held, "the frame's choice was cleared");
@@ -394,9 +377,9 @@ add_task(async function a_click_the_page_dispatches_does_not_move_the_target() {
     // its events are untrusted, like these. Events this test's own code dispatched would be
     // trusted (system principal), so the page's script dispatches them.
     await SpecialPowers.spawn(browser, [], () => {
-      /** @type {{ pageClick: (id: string) => void }} */ (
-        /** @type {unknown} */ (content.wrappedJSObject)
-      ).pageClick("tree-text");
+      (content.wrappedJSObject as unknown as { pageClick: (id: string) => void }).pageClick(
+        "tree-text",
+      );
     });
     press("j");
     await waitForPanels(browser, { tree: 0, main: STEP }, "j still scrolls the page");
@@ -413,7 +396,7 @@ add_task(async function an_agents_click_in_a_panel_does_not_move_the_target() {
     });
     const row = targets.find((t) => t.rect.x < 300 && t.rect.y > 40);
     Assert.ok(row, "the agent's list has the tree's row");
-    const sent = await AgentActors.agentActivate(/** @type {NonNullable<typeof row>} */ (row), {
+    const sent = await AgentActors.agentActivate(row as NonNullable<typeof row>, {
       submit: null,
       href: null,
       until: Date.now() + 10000,
@@ -476,12 +459,10 @@ add_task(async function gs_outlines_the_chosen_area_briefly_in_chrome() {
     press("g", "s");
     const ring = () => document.querySelector("#vimma-scroll-area .vimma-scroll-area-ring");
     await TestUtils.waitForCondition(() => !!ring(), "gs draws an outline over the page");
-    const box = /** @type {Element} */ (ring()).getBoundingClientRect();
+    const box = (ring() as Element).getBoundingClientRect();
     const page = browser.getBoundingClientRect();
     const tree = await SpecialPowers.spawn(browser, [], () => {
-      const r = /** @type {HTMLElement} */ (
-        content.document.getElementById("tree")
-      ).getBoundingClientRect();
+      const r = (content.document.getElementById("tree") as HTMLElement).getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height };
     });
     Assert.lessOrEqual(Math.abs(box.left - page.left - tree.x), 3, "on the tree's left edge");
@@ -496,8 +477,8 @@ add_task(async function gs_outlines_the_chosen_area_briefly_in_chrome() {
 
 add_task(async function gs_reaches_a_cross_origin_frames_document_and_focuses_it() {
   await withPage(async (browser) => {
-    const top = /** @type {BrowsingContext} */ (browser.browsingContext);
-    const frame = /** @type {BrowsingContext} */ (top.children[0]);
+    const top = browser.browsingContext as BrowsingContext;
+    const frame = top.children[0] as BrowsingContext;
     Assert.ok(frame, "the page panel is a frame");
     await SpecialPowers.spawn(frame, [], () =>
       ContentTaskUtils.waitForCondition(
@@ -510,7 +491,7 @@ add_task(async function gs_reaches_a_cross_origin_frames_document_and_focuses_it
       SpecialPowers.spawn(
         browser,
         [],
-        () => /** @type {HTMLElement} */ (content.document.getElementById("tree")).scrollTop,
+        () => (content.document.getElementById("tree") as HTMLElement).scrollTop,
       );
     // A frame slower to answer than the shipped frame timeout, as a cross-origin frame's first
     // answer is on a loaded runner (its process creates the actor first, issue #1640).

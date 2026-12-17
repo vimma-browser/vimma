@@ -30,7 +30,7 @@ const OTHER = DIR + "file_vimma_hover_other.html";
 /** hint.hover's default key in normal mode (decision 14). */
 const KEY = "gh";
 
-const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
+const hostState = () => VimmaHost._state(window) as HostState;
 
 /** The selected tab's hover as the status bar has it, or null. */
 const hoverStatus = () => VimmaHost.status(window).hover ?? null;
@@ -47,10 +47,8 @@ add_task(function use_the_default_keymap() {
 /**
  * Opens the fixture with content focus in normal mode, then runs `fn`; the hover is let go
  * after.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
- * @param {string} [url]
  */
-async function withPage(fn, url = PAGE) {
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>, url: string = PAGE) {
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await focusContent(browser);
     await TestUtils.waitForCondition(() => VimmaHost._browserMode(browser) === "normal");
@@ -63,8 +61,7 @@ async function withPage(fn, url = PAGE) {
   });
 }
 
-/** @param {string} id */
-function run(id) {
+function run(id: string) {
   VimmaHost._run(hostState(), { kind: "action", action: { id } });
 }
 
@@ -73,7 +70,7 @@ function drawnLabels() {
   const overlay = document.getElementById("vimma-hints");
   if (!overlay) return [];
   return [...overlay.querySelectorAll(".vimma-hint:not([hidden])")].map(
-    (el) => /** @type {HTMLElement} */ (el).dataset.label,
+    (el) => (el as HTMLElement).dataset.label,
   );
 }
 
@@ -84,7 +81,7 @@ async function startHoverHints() {
     () => VimmaHost._hints(window)?.hints.length && drawnLabels().length,
     "hover labels are drawn",
   );
-  const hints = /** @type {HostHints} */ (VimmaHost._hints(window));
+  const hints = VimmaHost._hints(window) as HostHints;
   Assert.equal(hints.action, "hint.hover", "gh starts hover hints");
   return hints;
 }
@@ -92,28 +89,24 @@ async function startHoverHints() {
 /**
  * An element's centre in the top page's CSS pixels: an id in the page, in its shadow root
  * (`#host`), or in its frame (`f:` before the id).
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function centreOf(browser, id) {
+async function centreOf(browser: XULBrowserElement, id: string) {
   const inFrame = id.startsWith("f:");
   const top = await SpecialPowers.spawn(browser, [inFrame ? "frame" : id], (want) => {
     const doc = content.document;
-    const root = /** @type {ShadowRoot} */ (doc.getElementById("host")?.shadowRoot);
+    const root = doc.getElementById("host")?.shadowRoot as ShadowRoot;
     const el = doc.getElementById(want) ?? root.getElementById(want);
-    const box = /** @type {Element} */ (el).getBoundingClientRect();
+    const box = (el as Element).getBoundingClientRect();
     // A text block's label sits on its first line: the centre of that line's box.
     const range = doc.createRange();
-    range.selectNodeContents(/** @type {Element} */ (el));
+    range.selectNodeContents(el as Element);
     const line = [...range.getClientRects()].find((r) => r.width >= 1 && r.height >= 1);
     const r = line && !/^(button|label|a)$/.test(el?.localName ?? "") ? line : box;
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, left: box.x, top: box.y };
   });
   if (!inFrame) return top;
   const inner = await SpecialPowers.spawn(contextOf(browser).children[0], [id.slice(2)], (want) => {
-    const r = /** @type {Element} */ (
-      content.document.getElementById(want)
-    ).getBoundingClientRect();
+    const r = (content.document.getElementById(want) as Element).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
   // The frame's border is 1 px.
@@ -122,11 +115,9 @@ async function centreOf(browser, id) {
 
 /**
  * The label of the innermost hint whose target holds the point.
- * @param {HostHints} hints
- * @param {{ x: number, y: number }} c
  */
-function labelAt(hints, c) {
-  const area = (/** @type {HostHint} */ h) => h.target.rect.width * h.target.rect.height;
+function labelAt(hints: HostHints, c: { x: number; y: number }) {
+  const area = (h: HostHint) => h.target.rect.width * h.target.rect.height;
   return hints.hints
     .filter(
       (h) =>
@@ -140,32 +131,27 @@ function labelAt(hints, c) {
 
 /**
  * Hovers the element with this id through `gh` and its label, and waits for the status bar.
- * @param {XULBrowserElement} browser
- * @param {string} id
  */
-async function hover(browser, id) {
+async function hover(browser: XULBrowserElement, id: string) {
   const before = hoverStatus()?.seq ?? -1;
   const hints = await startHoverHints();
   const label = labelAt(hints, await centreOf(browser, id));
   Assert.ok(label, `${id} has a hover label`);
-  for (const c of /** @type {string} */ (label)) EventUtils.synthesizeKey(c);
+  for (const c of label as string) EventUtils.synthesizeKey(c);
   await TestUtils.waitForCondition(() => (hoverStatus()?.seq ?? -1) !== before, `${id} is hovered`);
 }
 
 /**
  * What the page says of these elements: whether each matches `:hover`, has a lock, and shows.
- * @param {XULBrowserElement | BrowsingContext} target
- * @param {string[]} ids
  */
-function states(target, ids) {
+function states(target: XULBrowserElement | BrowsingContext, ids: string[]) {
   return SpecialPowers.spawn(target, [ids], (list) => {
     const doc = content.document;
-    /** @type {Record<string, { hover: boolean, locked: boolean, shown: boolean }>} */
-    const out = {};
+    const out: Record<string, { hover: boolean; locked: boolean; shown: boolean }> = {};
     for (const id of list) {
       const el =
         doc.getElementById(id) ??
-        /** @type {ShadowRoot} */ (doc.getElementById("host")?.shadowRoot)?.getElementById(id);
+        (doc.getElementById("host")?.shadowRoot as ShadowRoot)?.getElementById(id);
       if (!el) continue;
       out[id] = {
         hover: el.matches(":hover"),
@@ -177,17 +163,19 @@ function states(target, ids) {
   });
 }
 
-/**
- * What the fixture logged of one event.
- * @typedef {{ type: string, id: string, trusted: boolean, x: number, y: number,
- *   pointerType: string | null, isPrimary: boolean | null, related: string | null }} LogEntry
- */
+/** What the fixture logged of one event. */
+type LogEntry = {
+  type: string;
+  id: string;
+  trusted: boolean;
+  x: number;
+  y: number;
+  pointerType: string | null;
+  isPrimary: boolean | null;
+  related: string | null;
+};
 
-/**
- * @param {XULBrowserElement} browser
- * @returns {Promise<LogEntry[]>}
- */
-function takeLog(browser) {
+function takeLog(browser: XULBrowserElement): Promise<LogEntry[]> {
   return SpecialPowers.spawn(browser, [], () => {
     const log = content.wrappedJSObject.vimmaLog;
     const out = JSON.parse(JSON.stringify(log));
@@ -198,9 +186,8 @@ function takeLog(browser) {
 
 /**
  * Waits until the tab holds no hover, and its segment is gone.
- * @param {string} what
  */
-async function released(what) {
+async function released(what: string) {
   await TestUtils.waitForCondition(() => !hoverStatus(), `${what}: the hover is released`);
   // The bar redraws on its next frame.
   await TestUtils.waitForCondition(() => hoverSegment() === "", `${what}: no hover segment`);
@@ -290,10 +277,10 @@ add_task(async function test_hover_then_f_follows_a_revealed_control() {
       () => VimmaHost._hints(window)?.hints.length && drawnLabels().length,
       "f labels are drawn",
     );
-    const hints = /** @type {HostHints} */ (VimmaHost._hints(window));
+    const hints = VimmaHost._hints(window) as HostHints;
     const label = labelAt(hints, await centreOf(browser, "gear1"));
     Assert.ok(label, "f labels the revealed gear");
-    for (const c of /** @type {string} */ (label)) EventUtils.synthesizeKey(c);
+    for (const c of label as string) EventUtils.synthesizeKey(c);
     await TestUtils.waitForCondition(
       () =>
         SpecialPowers.spawn(browser, [], () =>
@@ -426,7 +413,7 @@ add_task(async function test_hover_target_leaves() {
     await hover(browser, "name1");
     // The page replaces the hovered text, as a framework re-render does.
     await SpecialPowers.spawn(browser, [], () => {
-      const old = /** @type {Element} */ (content.document.getElementById("name1"));
+      const old = content.document.getElementById("name1") as Element;
       const fresh = content.document.createElement("span");
       fresh.id = "name1b";
       fresh.textContent = "General";
@@ -446,7 +433,7 @@ add_task(async function test_hover_target_leaves() {
     await hover(browser, "name1");
     await SpecialPowers.spawn(browser, [], () => {
       const doc = content.document;
-      doc.getElementById("row2")?.append(/** @type {Element} */ (doc.getElementById("name1")));
+      doc.getElementById("row2")?.append(doc.getElementById("name1") as Element);
     });
     await released("the element moved");
     const s = await states(browser, ["row1", "row2"]);
@@ -479,7 +466,7 @@ add_task(async function test_hover_keeps_devtools_locks() {
   await withPage(async (browser) => {
     await SpecialPowers.spawn(browser, [], () => {
       InspectorUtils.addPseudoClassLock(
-        /** @type {Element} */ (content.document.getElementById("row1")),
+        content.document.getElementById("row1") as Element,
         ":hover",
       );
     });
@@ -508,7 +495,7 @@ add_task(async function test_hover_link_preview() {
 add_task(async function test_hover_targets() {
   await withPage(async (browser) => {
     const hints = await startHoverHints();
-    const at = async (/** @type {string} */ id) => labelAt(hints, await centreOf(browser, id));
+    const at = async (id: string) => labelAt(hints, await centreOf(browser, id));
     Assert.ok(await at("plain"), "a paragraph with nothing inside is a hover target");
     const link = await at("link");
     const paraRect = await centreOf(browser, "para");
@@ -610,7 +597,7 @@ add_task(async function test_hover_released_while_asked() {
     const hints = await startHoverHints();
     const label = labelAt(hints, await centreOf(browser, "name1"));
     Assert.ok(label, "name1 has a hover label");
-    for (const c of /** @type {string} */ (label)) EventUtils.synthesizeKey(c);
+    for (const c of label as string) EventUtils.synthesizeKey(c);
     // The frame is still in the page's mouseover: the release comes before its answer.
     run("hover.release");
     await SpecialPowers.spawn(browser, [], () => {});
@@ -630,7 +617,7 @@ add_task(async function test_hover_move_onto_a_removed_element() {
     await SpecialPowers.spawn(browser, [], () =>
       content.document.getElementById("name2")?.remove(),
     );
-    for (const c of /** @type {string} */ (label)) EventUtils.synthesizeKey(c);
+    for (const c of label as string) EventUtils.synthesizeKey(c);
     await released("a move onto a removed element");
     await TestUtils.waitForCondition(
       async () => !(await states(browser, ["row1"])).row1.locked,

@@ -45,10 +45,8 @@ add_setup(async function () {
 
 /**
  * Opens `url` in a new tab with content focus in normal mode and records the page's keydowns.
- * @param {string} url
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(url, fn) {
+async function withPage(url: string, fn: (browser: XULBrowserElement) => Promise<void>) {
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await recordPageKeys(browser);
     await focusContent(browser);
@@ -57,15 +55,13 @@ async function withPage(url, fn) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function pageScrollY(browser) {
+function pageScrollY(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.scrollY);
 }
 
-/** @param {XULBrowserElement} browser */
-function focusField(browser) {
+function focusField(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () =>
-    /** @type {HTMLElement} */ (content.document.getElementById("field")).focus(),
+    (content.document.getElementById("field") as HTMLElement).focus(),
   );
 }
 
@@ -89,7 +85,7 @@ add_task(async function the_same_key_is_vimmas_on_another_site() {
   await withPage(OTHER_SITE, async (browser) => {
     const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
     EventUtils.synthesizeKey("t");
-    const tab = /** @type {MozTabbrowserTab} */ ((await opened).target);
+    const tab = (await opened).target as MozTabbrowserTab;
     Assert.ok(!(await pageKeys(browser)).includes("t"), "example.org's page did not get t");
     BrowserTestUtils.removeTab(tab);
   });
@@ -115,12 +111,11 @@ add_task(async function esc_still_leaves_insert() {
   });
 });
 
-/** @param {XULBrowserElement} browser */
-function fieldValue(browser) {
+function fieldValue(browser: XULBrowserElement) {
   return SpecialPowers.spawn(
     browser,
     [],
-    () => /** @type {HTMLInputElement} */ (content.document.getElementById("field")).value,
+    () => (content.document.getElementById("field") as HTMLInputElement).value,
   );
 }
 

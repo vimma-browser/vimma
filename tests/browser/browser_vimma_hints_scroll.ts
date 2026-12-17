@@ -44,9 +44,7 @@ const GLIDE = DIR + "file_vimma_hints_scroll.html?glide";
 function drawnLabels() {
   const overlay = document.getElementById("vimma-hints");
   if (!overlay) return new Map();
-  const shown = /** @type {HTMLElement[]} */ ([
-    ...overlay.querySelectorAll(".vimma-hint:not([hidden])"),
-  ]);
+  const shown = [...overlay.querySelectorAll(".vimma-hint:not([hidden])")] as HTMLElement[];
   return new Map(shown.map((el) => [el.dataset.label, el]));
 }
 
@@ -70,10 +68,8 @@ async function slowSmoothScroll() {
 
 /**
  * Opens `url` with content focus in normal mode, then runs `fn`.
- * @param {string} url
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(url, fn) {
+async function withPage(url: string, fn: (browser: XULBrowserElement) => Promise<void>) {
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await focusContent(browser);
     await TestUtils.waitForCondition(
@@ -91,10 +87,8 @@ async function withPage(url, fn) {
 /**
  * Where the scroller the keys move is scrolled to: the fixture's `#box` if it has one, else
  * the page.
- * @param {XULBrowserElement} browser
- * @returns {Promise<number>}
  */
-function scrollPos(browser) {
+function scrollPos(browser: XULBrowserElement): Promise<number> {
   return SpecialPowers.spawn(browser, [], () => {
     const box = content.document.getElementById("box");
     return box ? box.scrollTop : content.scrollY;
@@ -103,12 +97,10 @@ function scrollPos(browser) {
 
 /**
  * Waits until the scroll position (scrollPos) holds still over a few frames.
- * @param {XULBrowserElement} browser
- * @returns {Promise<number>} the settled position
+ * @returns the settled position
  */
-async function settledScroll(browser) {
-  /** @type {number} */
-  let y = -1;
+async function settledScroll(browser: XULBrowserElement): Promise<number> {
+  let y: number = -1;
   await TestUtils.waitForCondition(async () => {
     const [a, b] = await SpecialPowers.spawn(browser, [], async () => {
       const frame = () => new Promise((r) => content.requestAnimationFrame(r));
@@ -127,10 +119,9 @@ async function settledScroll(browser) {
 /**
  * The hints shown now, each with its label's rect in the page's CSS pixels and its link's
  * rect where the page is now, after the scroll ended.
- * @param {XULBrowserElement} browser
  */
-async function labelsAndTargets(browser) {
-  const hints = /** @type {HostHints} */ (VimmaHost._hints(window)).hints;
+async function labelsAndTargets(browser: XULBrowserElement) {
+  const hints = (VimmaHost._hints(window) as HostHints).hints;
   const drawn = drawnLabels();
   const box = browser.getBoundingClientRect();
   const zoom = browser.fullZoom;
@@ -168,20 +159,18 @@ async function labelsAndTargets(browser) {
   });
 }
 
-/**
- * @param {{ x: number, y: number, width: number, height: number }} a
- * @param {{ x: number, y: number, width: number, height: number }} b
- */
-function overlaps(a, b) {
+function overlaps(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
 /**
  * Every label shown sits on its link where the link is now, and every labelled link is on
  * screen now.
- * @param {XULBrowserElement} browser
  */
-async function assertLabelsOnTargets(browser) {
+async function assertLabelsOnTargets(browser: XULBrowserElement) {
   const rows = await labelsAndTargets(browser);
   Assert.greater(rows.length, 10, "a screenful of links has labels");
   let wrong = 0;
@@ -209,9 +198,9 @@ async function assertLabelsOnTargets(browser) {
 
 /**
  * Presses `f` and waits for its labels.
- * @returns {Promise<number>} ms from the key to the labels
+ * @returns ms from the key to the labels
  */
-async function pressFAndWait() {
+async function pressFAndWait(): Promise<number> {
   const runs = VimmaHost._hintRuns;
   const t0 = performance.now();
   EventUtils.synthesizeKey("f");
@@ -236,11 +225,9 @@ async function warmUp() {
 
 /**
  * Wheels over a point of the page, the middle by default.
- * @param {XULBrowserElement} browser
- * @param {number} deltaY
- * @param {{ x: number, y: number }} [at]  in the page's CSS pixels
+ * @param at in the page's CSS pixels
  */
-function wheel(browser, deltaY, at) {
+function wheel(browser: XULBrowserElement, deltaY: number, at?: { x: number; y: number }) {
   const box = browser.getBoundingClientRect();
   const zoom = browser.fullZoom;
   const x = at ? at.x * zoom : box.width / 2;
@@ -621,9 +608,7 @@ add_task(async function a_wheel_the_page_takes_keeps_the_labels_and_the_keys_typ
   await slowSmoothScroll();
   await withPage(CONSUME, async (browser) => {
     await pressFAndWait();
-    const hint = /** @type {HostHints} */ (VimmaHost._hints(window)).hints.find(
-      (h) => h.label.length === 2,
-    );
+    const hint = (VimmaHost._hints(window) as HostHints).hints.find((h) => h.label.length === 2);
     Assert.ok(hint, "some label takes two keys");
     if (!hint) return;
     const want = new URL(hint.target.href ?? "about:blank").hash;
@@ -715,7 +700,7 @@ add_task(async function a_wheel_that_moves_a_frame_without_scrolling_draws_the_l
   await slowSmoothScroll();
   await withPage(GLIDE, async (browser) => {
     await pressFAndWait();
-    const first = /** @type {HostHints} */ (VimmaHost._hints(window)).hints[0];
+    const first = (VimmaHost._hints(window) as HostHints).hints[0];
     Assert.ok(first, "the frame's links have labels");
     if (!first) return;
     const hash = new URL(first.target.href ?? "about:blank").hash;
@@ -732,7 +717,7 @@ add_task(async function a_wheel_that_moves_a_frame_without_scrolling_draws_the_l
       "the labels are back after the wheel",
     );
     Assert.greater(VimmaHost._hintRuns, runs, "the labels were collected again");
-    const now = /** @type {HostHints} */ (VimmaHost._hints(window)).hints.find(
+    const now = (VimmaHost._hints(window) as HostHints).hints.find(
       (h) => new URL(h.target.href ?? "about:blank").hash === hash,
     );
     Assert.ok(now, `${hash} still has a label`);

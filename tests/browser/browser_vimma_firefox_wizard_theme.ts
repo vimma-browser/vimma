@@ -124,7 +124,7 @@ function nearly(actual: string, expected: string, msg: string) {
 /**
  * Opens the import wizard as `:firefox cmd_file_importFromAnotherBrowser` does, with only
  * Firefox's test migrator and two of its profiles: the wizard never reads the browsers installed
- * on this machine (browser_vimma_hints_wizard.js).
+ * on this machine (browser_vimma_hints_wizard.ts).
  */
 async function openWizard() {
   const { sinon } = ChromeUtils.importESModule("resource://testing-common/Sinon.sys.mjs");

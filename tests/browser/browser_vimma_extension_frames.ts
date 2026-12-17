@@ -53,7 +53,7 @@ async function withFramedPage(
       // A frame's hints that come after vimma.hints.frameTimeoutMs (150 ms) are left out, and the
       // add-on's frame is a new document in the extension process for each task: on a busy
       // runner its first answer can take longer (0 of 4 labels on the macOS job). These tasks
-      // check what the frame's answer holds, not the deadline, which browser_vimma_hints.js does.
+      // check what the frame's answer holds, not the deadline, which browser_vimma_hints.ts does.
       [FRAME_TIMEOUT_PREF, 5000],
     ],
   });

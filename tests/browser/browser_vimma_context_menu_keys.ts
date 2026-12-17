@@ -19,24 +19,20 @@ const PAGE =
   getRootDirectory(gTestPath).replace("chrome://mochitests/content", "https://example.com") +
   "file_vimma_context_menu_keys.html";
 
-/** @param {XULBrowserElement} browser */
-function pageScrollX(browser) {
+function pageScrollX(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.scrollX);
 }
 
 /**
  * Opens the page's context menu on its link.
- * @param {XULBrowserElement} browser
  */
-async function openLinkMenu(browser) {
+async function openLinkMenu(browser: XULBrowserElement) {
   await focusContent(browser);
   await TestUtils.waitForCondition(
     () => VimmaHost._browserMode(browser) === "normal",
     "the page is in normal mode",
   );
-  const menu = /** @type {XULPopupElement} */ (
-    /** @type {Element} */ (document.getElementById("contentAreaContextMenu"))
-  );
+  const menu = document.getElementById("contentAreaContextMenu") as Element as XULPopupElement;
   const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
   await BrowserTestUtils.synthesizeMouseAtCenter(
     "#link",
@@ -71,20 +67,18 @@ add_task(async function an_access_key_runs_the_menu_item() {
 
 add_task(async function the_prefix_waits_and_esc_closes_the_menu() {
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
-    const state = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
-      VimmaHost._state(window)
-    );
+    const state = VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>;
     await focusContent(browser);
     await TestUtils.waitForCondition(
       () => VimmaHost._browserMode(browser) === "normal",
       "the page is in normal mode",
     );
     // A chrome menu of its own: the link's menu has an item on ctrl+b's b (Bookmark Link).
-    const menu = /** @type {XULPopupElement} */ (document.createXULElement("menupopup"));
+    const menu = document.createXULElement("menupopup") as XULPopupElement;
     const item = document.createXULElement("menuitem");
     item.setAttribute("label", "Item");
     menu.append(item);
-    /** @type {Element} */ (document.getElementById("mainPopupSet")).append(menu);
+    (document.getElementById("mainPopupSet") as Element).append(menu);
     try {
       const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
       menu.openPopupAtScreen(100, 100, true);

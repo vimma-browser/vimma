@@ -142,7 +142,7 @@ what a test waits for:
 - A page-first key (`ctrl+l`) pressed into a tab whose content process is still starting was
   lost: Firefox sends a page that is not ready for input no key and dispatches the keypress at
   the `<browser>` again, and Vimma waited for a reply that never came. Vimma now runs the key
-  from that second keypress (`browser_vimma_browser_keys.js`,
+  from that second keypress (`browser_vimma_browser_keys.ts`,
   `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting`; it was the tabstrip file's
   first `ctrl+l`, right after `browser_vimma_tab_search.ts` started new processes).
 - A Hyprland request timed out when the main thread was held past its 500 ms (a window opening)

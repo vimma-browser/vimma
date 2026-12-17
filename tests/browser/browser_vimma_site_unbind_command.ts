@@ -30,10 +30,8 @@ const ROOT = getRootDirectory(gTestPath).replace(
 const PAGE = ROOT + "file_vimma_site_unbind.html";
 const OTHER_SITE = PAGE.replace("https://example.com", "https://example.org");
 
-/** @type {string} */
-let dir;
-/** @type {string} */
-let path;
+let dir: string;
+let path: string;
 
 add_setup(async function () {
   dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-siteunbind");
@@ -54,10 +52,9 @@ add_setup(async function () {
 
 /**
  * `:line` Enter, typed in the window, then the notice it shows.
- * @param {string} line
- * @returns {Promise<string>} the notice's text
+ * @returns the notice's text
  */
-async function run(line) {
+async function run(line: string): Promise<string> {
   await runCommandLine(line);
   await waitUntil(() => shownNoticeText() !== "", `:${line} says something`);
   return shownNoticeText();
@@ -65,10 +62,8 @@ async function run(line) {
 
 /**
  * A tab on `url`, in normal mode with content focus, its keydowns recorded.
- * @param {string} url
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
  */
-async function withPage(url, fn) {
+async function withPage(url: string, fn: (browser: XULBrowserElement) => Promise<void>) {
   await BrowserTestUtils.withNewTab(url, async (browser) => {
     await recordPageKeys(browser);
     await focusContent(browser);
@@ -82,9 +77,8 @@ async function withPage(url, fn) {
 
 /**
  * Whether `t` reaches the page (true) or opens a tab (false).
- * @param {XULBrowserElement} browser
  */
-async function tReachesPage(browser) {
+async function tReachesPage(browser: XULBrowserElement) {
   // A fresh record each time: a t an earlier call saw must not answer this one.
   await SpecialPowers.spawn(browser, [], () => {
     content.wrappedJSObject.vimmaKeys.length = 0;
