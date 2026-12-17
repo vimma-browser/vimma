@@ -7,7 +7,7 @@
 // in ctrl+b ( ) or ctrl+^ (decision 9); closing it empties it, renaming it is refused, and
 // `:mcp forget` clears its site data; `:mcp on|off` with its y/N (decisions 3 and 26), and
 // `:mcp off` winning over `[mcp] enabled = true` until `:mcp on` or a restart (setup-v2
-// decision 16); moving a tab into it warns (decision 11). The socket's agent role: browser_vimma_mcp_agent.js.
+// decision 16); moving a tab into it warns (decision 11). The socket's agent role: browser_vimma_mcp_agent.ts.
 
 "use strict";
 
@@ -36,30 +36,26 @@ const PAGE = "https://example.com/";
 const PROMPT_ID = "vimma-rename";
 const PICKER_ID = "vimma-workspace-picker";
 
-const def = (/** @type {string} */ name) =>
-  /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.definitions.workspaces.find(
-      (/** @type {WorkspaceDefinition} */ w) => w.name === name,
-    )
-  );
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const def = (name: string) =>
+  WorkspaceStore.definitions.workspaces.find(
+    (w: WorkspaceDefinition) => w.name === name,
+  ) as ContainedWorkspace;
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const active = () => ww().model.active;
-const activeName = () =>
-  ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === active())?.name;
-const identity = (/** @type {number} */ id) =>
-  ContextualIdentityService.getPublicIdentityFromId(id);
-const tabsOf = (/** @type {number} */ ucid) =>
+const activeName = () => ww().model.workspaces.find((w: WorkspaceState) => w.id === active())?.name;
+const identity = (id: number) => ContextualIdentityService.getPublicIdentityFromId(id);
+const tabsOf = (ucid: number) =>
   gBrowser.tabs.filter((t) => t.userContextId === ucid && !t.closing);
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
-const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
+const picker = () => document.getElementById(PICKER_ID) as HTMLDialogElement | null;
 const rows = () => [...(picker()?.querySelectorAll("[role=option]") ?? [])];
-const cell = (/** @type {Element} */ row, /** @type {string} */ name) =>
-  /** @type {Element} */ (row.querySelector(`.vimma-picker-${name}`)).textContent;
-const cookieCount = (/** @type {number} */ userContextId) =>
+const cell = (row: Element, name: string) =>
+  (row.querySelector(`.vimma-picker-${name}`) as Element).textContent;
+const cookieCount = (userContextId: number) =>
   Services.cookies.getCookiesWithOriginAttributes(JSON.stringify({ userContextId }), "example.com")
     .length;
 
-function setCookie(/** @type {number} */ userContextId) {
+function setCookie(userContextId: number) {
   Services.cookies.add(
     "example.com",
     "/",
@@ -76,8 +72,7 @@ function setCookie(/** @type {number} */ userContextId) {
 }
 
 /** Containers the temporary stores below made, removed at the end. */
-/** @type {number[]} */
-const madeContainers = [];
+const madeContainers: number[] = [];
 
 registerCleanupFunction(async () => {
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
@@ -87,19 +82,18 @@ registerCleanupFunction(async () => {
   McpHost._clearHoldForTests();
   ww().switchTo({ id: def("main").id });
   for (const w of WorkspaceStore.definitions.workspaces.filter(
-    (/** @type {WorkspaceDefinition} */ d) =>
-      d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
+    (d: WorkspaceDefinition) => d.name !== "main" && d.id !== WorkspaceStore.agent?.id,
   )) {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
   }
   for (const ucid of madeContainers) ContextualIdentityService.remove(ucid);
   Services.cookies.removeAll();
   while (gBrowser.tabs.length > 1)
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
 });
 
-/** ctrl+b, then `key`. @param {string} key @param {KeyEventOptions} [mods] */
-function prefix(key, mods = {}) {
+/** ctrl+b, then `key`. */
+function prefix(key: string, mods: KeyEventOptions = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, mods);
 }
@@ -110,12 +104,11 @@ async function focusPage() {
   await focusContent(browser);
 }
 
-/**
- * A temporary definitions file with `doc`, and a store over it (not the app's).
- * @param {{ workspaces?: { id: string, [field: string]: unknown }[], [key: string]: unknown } | null} doc
- * @param {object} [options]
- */
-async function tempStore(doc, options = {}) {
+/** A temporary definitions file with `doc`, and a store over it (not the app's). */
+async function tempStore(
+  doc: { workspaces?: { id: string; [field: string]: unknown }[]; [key: string]: unknown } | null,
+  options: object = {},
+) {
   const path = PathUtils.join(PathUtils.tempDir, `vimma-mcp-${Date.now()}-${Math.random()}.json`);
   if (doc) await IOUtils.writeJSON(path, doc);
   // and the backup JSONFile writes next to it (backupTo), which was left in /tmp (#207)
@@ -134,9 +127,7 @@ async function tempStore(doc, options = {}) {
 
 add_task(async function a_fresh_profile_has_main_and_an_empty_agent_workspace() {
   await ww().ready;
-  const names = WorkspaceStore.definitions.workspaces.map(
-    (/** @type {WorkspaceDefinition} */ w) => w.name,
-  );
+  const names = WorkspaceStore.definitions.workspaces.map((w: WorkspaceDefinition) => w.name);
   Assert.equal(names[0], "main", "main first");
   Assert.equal(names.at(-1), "agent", "the agent workspace last");
   const agent = def("agent");
@@ -180,7 +171,7 @@ add_task(async function a_profile_from_before_gets_agent_appended_at_its_next_st
   const store = await tempStore(before, { agent: "agent", agentPref: pref });
   const ws = store.definitions.workspaces;
   Assert.deepEqual(
-    ws.map((/** @type {WorkspaceDefinition} */ w) => [w.id, w.name]),
+    ws.map((w: WorkspaceDefinition) => [w.id, w.name]),
     [
       ["ws-main", "main"],
       ["ws-work", "work"],
@@ -190,7 +181,7 @@ add_task(async function a_profile_from_before_gets_agent_appended_at_its_next_st
   );
   Assert.equal(store.definitions.lastActive, "ws-work", "and the active workspace stays");
   Assert.equal(Services.prefs.getStringPref(pref, ""), ws[2].id, "the made one is recorded");
-  for (const w of /** @type {ContainedWorkspace[]} */ (ws)) madeContainers.push(w.userContextId);
+  for (const w of ws as ContainedWorkspace[]) madeContainers.push(w.userContextId);
   await store.finalize();
   const again = await tempStore(store.definitions, { agent: "agent", agentPref: pref });
   Assert.deepEqual(
@@ -229,28 +220,28 @@ add_task(async function a_workspace_already_named_agent_is_adopted_not_duplicate
     },
     { agent: "agent", agentPref: pref },
   );
-  for (const w of /** @type {ContainedWorkspace[]} */ (store.definitions.workspaces))
+  for (const w of store.definitions.workspaces as ContainedWorkspace[])
     madeContainers.push(w.userContextId);
   Assert.deepEqual(
-    store.definitions.workspaces.map((/** @type {WorkspaceDefinition} */ w) => w.id),
+    store.definitions.workspaces.map((w: WorkspaceDefinition) => w.id),
     ["ws-main", "ws-mine"],
     "the user's agent is kept, last, and no second one is made",
   );
-  Assert.equal(/** @type {WorkspaceDefinition} */ (store.agent).color, "red", "with its own looks");
+  Assert.equal((store.agent as WorkspaceDefinition).color, "red", "with its own looks");
   Assert.ok(!store.agentIsOurs(), "and is known as the user's own");
   Assert.equal(Services.prefs.getStringPref(pref, ""), "", "no id recorded");
 
   // [mcp] workspace = "bots": bots is ensured; the old agent stays, an ordinary workspace.
   await store.setConfig([], { agent: "bots" });
-  for (const w of /** @type {ContainedWorkspace[]} */ (store.definitions.workspaces))
+  for (const w of store.definitions.workspaces as ContainedWorkspace[])
     madeContainers.push(w.userContextId);
   Assert.deepEqual(
-    store.definitions.workspaces.map((/** @type {WorkspaceDefinition} */ w) => w.name),
+    store.definitions.workspaces.map((w: WorkspaceDefinition) => w.name),
     ["main", "agent", "bots"],
     "bots is appended and is the agent's now",
   );
   Assert.equal(
-    /** @type {WorkspaceDefinition} */ (store.agent).name,
+    (store.agent as WorkspaceDefinition).name,
     "bots",
     "the store's agent workspace is bots",
   );
@@ -260,13 +251,11 @@ add_task(async function a_workspace_already_named_agent_is_adopted_not_duplicate
 add_task(async function ctrl_b_paren_cycles_past_agent_and_ctrl_caret_never_lands_on_it() {
   WorkspaceStore.newWorkspace("work");
   await waitUntil(
-    () =>
-      def("work") &&
-      ww().model.workspaces.some((/** @type {WorkspaceState} */ w) => w.name === "work"),
+    () => def("work") && ww().model.workspaces.some((w: WorkspaceState) => w.name === "work"),
     "work",
   );
   Assert.deepEqual(
-    ww().model.workspaces.map((/** @type {WorkspaceState} */ w) => w.name),
+    ww().model.workspaces.map((w: WorkspaceState) => w.name),
     ["main", "work", "agent"],
     "a new workspace goes before the agent workspace",
   );
@@ -384,7 +373,7 @@ add_task(async function mcp_forget_clears_its_site_data_and_the_workspace_stays(
   await waitUntil(promptOpen, "asked again");
   const cleared = TestUtils.topicObserved(
     "clear-origin-attributes-data",
-    (_s, data) => JSON.parse(/** @type {string} */ (data)).userContextId === agent.userContextId,
+    (_s, data) => JSON.parse(data as string).userContextId === agent.userContextId,
   );
   EventUtils.synthesizeKey("y");
   await cleared;
@@ -425,9 +414,7 @@ add_task(async function mcp_on_asks_off_does_not_and_config_wins() {
   // :mcp off reads only `enabled`, the change's observers take a missing field as its default,
   // and the reset below comes before any agent connects or is answered, which would read the
   // rest (AgentGate, AgentDownloads, agent-ui).
-  McpHost.configure(
-    /** @type {McpConfig} */ ({ ...McpHost.config, enabled: false, workspace: "agent" }),
-  );
+  McpHost.configure({ ...McpHost.config, enabled: false, workspace: "agent" } as McpConfig);
   await runCommandLine("mcp on");
   await waitUntil(
     () => shownNoticeText() === "mcp: config.toml sets [mcp] enabled = false; change it there",

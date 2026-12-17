@@ -63,18 +63,15 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -92,7 +89,7 @@ async function openAgentTab(url = PAGE) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -101,14 +98,16 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * `agent-console` on `tab`, answered with `answer` (null: not asked, a grant runs it).
- * @param {Client} c @param {MozTabbrowserTab} tab @param {object} [args] @param {GateAnswer | null} [answer]
- */
-async function readConsole(c, tab, args = {}, answer = { kind: "once" }) {
+/** `agent-console` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
+async function readConsole(
+  c: Client,
+  tab: MozTabbrowserTab,
+  args: object = {},
+  answer: GateAnswer | null = { kind: "once" },
+) {
   const id = c.request("agent-console", { tab: idOf(tab), ...args });
   if (answer) {
     const q = await question();
@@ -123,16 +122,16 @@ async function readConsole(c, tab, args = {}, answer = { kind: "once" }) {
   return r;
 }
 
-/** The JSON lines inside one list's delimiters. @param {string} wrapped */
-function lines(wrapped) {
+/** The JSON lines inside one list's delimiters. */
+function lines(wrapped: string) {
   Assert.ok(wrapped.startsWith(`${UNTRUSTED_OPEN}\n`), "the list opens the delimiters");
   Assert.ok(wrapped.endsWith(`\n${UNTRUSTED_CLOSE}`), "and closes them");
   const inner = wrapped.slice(UNTRUSTED_OPEN.length + 1, -UNTRUSTED_CLOSE.length - 1);
   return inner ? inner.split("\n").map((l) => JSON.parse(l)) : [];
 }
 
-/** Waits until the fixture's own requests and its uncaught error are in. @param {Client} c @param {MozTabbrowserTab} tab */
-async function settled(c, tab) {
+/** Waits until the fixture's own requests and its uncaught error are in. */
+async function settled(c: Client, tab: MozTabbrowserTab) {
   let r;
   await waitUntil(() => {
     const failed = AgentConsole._requestsForTests(tab.linkedBrowser.browserId);
@@ -159,7 +158,7 @@ add_task(async function test_console_returns_uncaught_errors_and_console_errors(
   Assert.equal(r.result.title, "Console agent fixture", "its title");
   Assert.ok(Math.abs(r.result.time - Date.now()) < 60000, "Vimma's clock");
   const errors = lines(r.result.errors);
-  const find = (/** @type {(e: ConsoleEntry) => boolean} */ f) => errors.find(f);
+  const find = (f: (e: ConsoleEntry) => boolean) => errors.find(f);
   const thrown = find((e) => e.message.includes("boom from the fixture"));
   Assert.equal(thrown?.level, "error", "the uncaught error, as an error");
   Assert.equal(thrown?.source, "script", "from a script");
@@ -202,7 +201,7 @@ add_task(async function test_console_returns_failed_requests_with_status() {
   const c = await agentClient();
   const r = await settled(c, tab);
   const requests = lines(r.result.requests);
-  const of = (/** @type {string} */ part) => requests.filter((q) => q.url.includes(part));
+  const of = (part: string) => requests.filter((q) => q.url.includes(part));
   Assert.deepEqual(
     of("status=500").map((q) => [q.method, q.status, q.type]),
     [["POST", 500, "fetch"]],
@@ -220,8 +219,8 @@ add_task(async function test_console_returns_failed_requests_with_status() {
   });
   await waitUntil(
     () =>
-      AgentConsole._requestsForTests(tab.linkedBrowser.browserId).some(
-        (/** @type {{ url: string }} */ q) => q.url.includes("late=1"),
+      AgentConsole._requestsForTests(tab.linkedBrowser.browserId).some((q: { url: string }) =>
+        q.url.includes("late=1"),
       ),
     "the new failed request is logged",
   );
@@ -265,7 +264,7 @@ add_task(async function test_a_noisy_page_sends_one_replys_worth() {
   Assert.ok(top.omitted >= 300, `and counts the rest: ${top.omitted}`);
   Assert.ok(
     // The child's own entries, unchecked by agentConsole.
-    /** @type {ConsoleEntry[]} */ (top.entries).every((e) => e.message.length <= 1000),
+    (top.entries as ConsoleEntry[]).every((e) => e.message.length <= 1000),
     "each message cut in the child",
   );
   const c = await agentClient();
@@ -383,7 +382,7 @@ add_task(async function test_each_failed_request_is_listed_once() {
   const c = await agentClient();
   const r = await readConsole(c, tab);
   const requests = lines(r.result.requests);
-  const count = (/** @type {string} */ end) => requests.filter((q) => q.url.endsWith(end));
+  const count = (end: string) => requests.filter((q) => q.url.endsWith(end));
   for (const [end, type] of [
     ["missing.png", "image"],
     ["missing.css", "stylesheet"],
@@ -431,7 +430,7 @@ add_task(async function test_a_preloads_request_says_so() {
   const requests = lines(r.result.requests);
   // In the order they were logged, oldest first: two entries of the same millisecond keep it.
   const logged = AgentConsole._requestsForTests(id);
-  const of = (/** @type {string} */ end) => logged.filter((q) => q.url.endsWith(end));
+  const of = (end: string) => logged.filter((q) => q.url.endsWith(end));
   for (const [end, type] of [
     ["preload_only.js", "script"],
     ["preload_only.png", "image"],

@@ -8,7 +8,7 @@
 // never count, other keys neither allow nor deny (13); a count and `a` grant every tool
 // (20, mcp-grants G1) with a notice naming the scope and `◇ agent 14m` (23, 24, G3), and
 // ctrl+b shift+a ends it at once (G4); timeouts deny with a notice (16); questions one at a time (17); `x`
-// mutes (18). It never takes focus. browser_vimma_mcp_control.js has the window not in front
+// mutes (18). It never takes focus. browser_vimma_mcp_control.ts has the window not in front
 // (15), full control (29 C) and `:control` (29 D).
 
 "use strict";
@@ -50,19 +50,16 @@ registerCleanupFunction(async () => {
 });
 
 /** The line, or null while there is none. */
-const line = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
-const lineOpen = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+const line = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
+const lineOpen = () => !!line() && !(line() as HTMLElement).hidden;
 const lineText = () => line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
 const hintShown = () => {
-  const hint = /** @type {HTMLElement | null | undefined} */ (
-    line()?.querySelector(".vimma-agent-prompt-hint")
-  );
+  const hint = line()?.querySelector(".vimma-agent-prompt-hint") as HTMLElement | null | undefined;
   return !!hint && !hint.hidden && hint.textContent !== "";
 };
 const segment = () =>
   document.querySelector('#vimma-statusbar [data-segment="agent"]')?.textContent ?? null;
-/** @typedef {NonNullable<Document["commandDispatcher"]>} CommandDispatcher */
+type CommandDispatcher = NonNullable<Document["commandDispatcher"]>;
 
 async function setSwitches({ control = false, mcp = false }) {
   Services.prefs.setBoolPref(CONTROL, control);
@@ -72,7 +69,7 @@ async function setSwitches({ control = false, mcp = false }) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   const welcome = await c.handshake({ protocol: 2, role: "agent" });
   Assert.equal(welcome?.role, "agent", "an agent connection");
   await c.call("agent-hello", { client: { name }, via: "example" });
@@ -102,8 +99,7 @@ add_task(async function test_the_line_opens_arms_and_ignores_stray_keys() {
   await calmPage();
   // A browser window's document is a chrome document, which has a command dispatcher.
   const focused =
-    /** @type {CommandDispatcher} */ (document.commandDispatcher).focusedElement ??
-    document.activeElement;
+    (document.commandDispatcher as CommandDispatcher).focusedElement ?? document.activeElement;
   const c = await agentClient();
   const id = c.request("agent-tabs");
   await waitUntil(lineOpen, "the question opens by itself");
@@ -112,34 +108,23 @@ add_task(async function test_the_line_opens_arms_and_ignores_stray_keys() {
     "◇ example-agent wants vimma_tabs: the list of agent tabs (0)",
     "it says who wants what",
   );
-  Assert.equal(
-    /** @type {HTMLElement} */ (line()).getAttribute("role"),
-    "alertdialog",
-    "an alertdialog",
-  );
+  Assert.equal((line() as HTMLElement).getAttribute("role"), "alertdialog", "an alertdialog");
   // Drawn at the window's foot over the page, like the command line: seen, and no reflow.
-  const panel = /** @type {Element} */ (
-    /** @type {HTMLElement} */ (line()).querySelector(".vimma-cmdline-panel")
+  const panel = (
+    (line() as HTMLElement).querySelector(".vimma-cmdline-panel") as Element
   ).getBoundingClientRect();
-  const bar = /** @type {HTMLElement} */ (
-    document.getElementById("vimma-statusbar")
-  ).getBoundingClientRect();
+  const bar = (document.getElementById("vimma-statusbar") as HTMLElement).getBoundingClientRect();
   Assert.greater(panel.height, 0, "the line is drawn");
   Assert.ok(Math.abs(panel.bottom - bar.top) < 1, "just above the status bar");
+  Assert.equal((line() as HTMLElement).getBoundingClientRect().height, 0, "a zero-height row");
   Assert.equal(
-    /** @type {HTMLElement} */ (line()).getBoundingClientRect().height,
-    0,
-    "a zero-height row",
-  );
-  Assert.equal(
-    /** @type {HTMLElement} */ (line()).getAttribute("aria-label"),
+    (line() as HTMLElement).getAttribute("aria-label"),
     lineText(),
     "named by its question",
   );
   Assert.ok(!hintShown(), "the hint waits for the arming delay");
   Assert.equal(
-    /** @type {CommandDispatcher} */ (document.commandDispatcher).focusedElement ??
-      document.activeElement,
+    (document.commandDispatcher as CommandDispatcher).focusedElement ?? document.activeElement,
     focused,
     "the line takes no focus",
   );
@@ -150,9 +135,7 @@ add_task(async function test_the_line_opens_arms_and_ignores_stray_keys() {
 
   await waitUntil(hintShown, "armed after the delay");
   Assert.equal(
-    /** @type {Element} */ (
-      /** @type {HTMLElement} */ (line()).querySelector(".vimma-agent-prompt-hint")
-    ).textContent,
+    ((line() as HTMLElement).querySelector(".vimma-agent-prompt-hint") as Element).textContent,
     "y once · a until it quits · n deny · x mute",
     "the hint names the keys; the grant's notice says what still asks",
   );
@@ -295,7 +278,7 @@ add_task(async function test_typing_in_a_field_waits_for_ctrl_b_shift_a() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, FORM);
   await focusContent(tab.linkedBrowser);
   await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
-    /** @type {HTMLInputElement} */ (content.document.getElementById("f")).focus(),
+    (content.document.getElementById("f") as HTMLInputElement).focus(),
   );
   const c = await agentClient();
   const id = c.request("agent-tabs");
@@ -307,7 +290,7 @@ add_task(async function test_typing_in_a_field_waits_for_ctrl_b_shift_a() {
   Assert.ok(!lineOpen(), "the question does not open while focus is in a field");
   Assert.equal(segment(), "◇ agent 1?", "it waits in the status bar");
   const { value, focused } = await SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
-    value: /** @type {HTMLInputElement} */ (content.document.getElementById("f")).value,
+    value: (content.document.getElementById("f") as HTMLInputElement).value,
     focused: content.document.activeElement?.id,
   }));
   Assert.equal(value, "hello", "every character reached the field");
@@ -319,7 +302,7 @@ add_task(async function test_typing_in_a_field_waits_for_ctrl_b_shift_a() {
   EventUtils.synthesizeKey("y");
   Assert.ok((await c.response(id)).ok, "answered after ctrl+b shift+a");
   const after = await SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
-    value: /** @type {HTMLInputElement} */ (content.document.getElementById("f")).value,
+    value: (content.document.getElementById("f") as HTMLInputElement).value,
     focused: content.document.activeElement?.id,
   }));
   Assert.deepEqual(after, { value: "hello", focused: "f" }, "the y never reached the field");
@@ -365,12 +348,11 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
   const { VimmaHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
   );
-  const notice = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
-    VimmaHost._state(window)
-  ).notice;
-  const toast = () => /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
+  const notice = (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>)
+    .notice;
+  const toast = () => document.getElementById("vimma-notice") as HTMLElement;
   const bar = () =>
-    /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")).getBoundingClientRect();
+    (document.getElementById("vimma-statusbar") as HTMLElement).getBoundingClientRect();
   const c = await agentClient();
   await calmPage();
   // The notice first, then the question, as a granted call then a call that asks.
@@ -378,15 +360,12 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
   const id = c.request("agent-tabs");
   await armed();
   let lineHeight = 0;
-  /** @param {string} when */
-  const clear = async (when) => {
+  const clear = async (when: string) => {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const open = /** @type {HTMLElement} */ (line());
-    const panel = /** @type {Element} */ (
-      open.querySelector(".vimma-cmdline-panel")
-    ).getBoundingClientRect();
-    const hint = /** @type {Element} */ (
-      open.querySelector(".vimma-agent-prompt-hint")
+    const open = line() as HTMLElement;
+    const panel = (open.querySelector(".vimma-cmdline-panel") as Element).getBoundingClientRect();
+    const hint = (
+      open.querySelector(".vimma-agent-prompt-hint") as Element
     ).getBoundingClientRect();
     const box = toast().getBoundingClientRect();
     lineHeight = panel.height;
@@ -412,9 +391,8 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
     "with the line closed, the notice is back just above the status bar",
   );
   // The update question is the same line with its own id (docs/specs/update-notices.md).
-  const update = /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (
-    VimmaHost._state(window)
-  ).updatePrompt;
+  const update = (VimmaHost._state(window) as NonNullable<ReturnType<typeof VimmaHost._state>>)
+    .updatePrompt;
   update.show(
     { parts: [{ text: "Vimma 9.9 fixes security issues" }], hint: "y · n", label: "u" },
     0,
@@ -422,8 +400,8 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
   notice.show("a notice over the update question", { ms: 60000 });
   try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const panel = /** @type {Element} */ (
-      document.querySelector("#vimma-update-prompt .vimma-cmdline-panel")
+    const panel = (
+      document.querySelector("#vimma-update-prompt .vimma-cmdline-panel") as Element
     ).getBoundingClientRect();
     Assert.greater(panel.height, 0, "the update question shows");
     Assert.lessOrEqual(toast().getBoundingClientRect().bottom, panel.top, "the notice is above it");
@@ -447,10 +425,10 @@ add_task(async function test_in_a_narrow_window_the_hint_stays_inside_it() {
   await calmPage();
   const id = c.request("agent-tabs");
   await armed();
-  const open = /** @type {HTMLElement} */ (line());
-  const panel = /** @type {HTMLElement} */ (open.querySelector(".vimma-cmdline-panel"));
-  const hint = /** @type {HTMLElement} */ (open.querySelector(".vimma-agent-prompt-hint"));
-  const words = /** @type {HTMLElement} */ (open.querySelector(".vimma-agent-prompt-text"));
+  const open = line() as HTMLElement;
+  const panel = open.querySelector(".vimma-cmdline-panel") as HTMLElement;
+  const hint = open.querySelector(".vimma-agent-prompt-hint") as HTMLElement;
+  const words = open.querySelector(".vimma-agent-prompt-text") as HTMLElement;
   try {
     // The line spans the window, so its width stands for the window's.
     for (const width of ["", "360px", "240px"]) {

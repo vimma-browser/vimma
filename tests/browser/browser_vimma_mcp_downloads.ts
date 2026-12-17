@@ -58,11 +58,9 @@ const PAGE = `${HTTPS}file_vimma_agent_page.html`;
 const SANDBOXED_AUXILIARY_NAVIGATION = 0x2;
 const SANDBOXED_DOWNLOADS = 0x10000;
 
-/** @param {Record<string, string | number>} q  the .sjs's query */
-const fileUrl = (q, base = HTTPS) =>
-  `${base}file_vimma_agent_download.sjs?${new URLSearchParams(
-    /** @type {Record<string, string>} */ (q),
-  )}`;
+/** @param q  the .sjs's query */
+const fileUrl = (q: Record<string, string | number>, base = HTTPS) =>
+  `${base}file_vimma_agent_download.sjs?${new URLSearchParams(q as Record<string, string>)}`;
 
 const line = () => document.getElementById("vimma-agent-prompt");
 const lineOpen = () => line()?.hidden === false;
@@ -73,11 +71,8 @@ let quarantine = "";
 let normal = "";
 let clamDir = "";
 
-/**
- * The `[mcp]` config in force, with the quarantine folder and `extra` set.
- * @param {Partial<McpConfig>} [extra]
- */
-function configure(extra = {}) {
+/** The `[mcp]` config in force, with the quarantine folder and `extra` set. */
+function configure(extra: Partial<McpConfig> = {}) {
   McpHost.configure({
     workspace: "agent",
     askTimeout: 50,
@@ -104,11 +99,12 @@ function configure(extra = {}) {
  * `missing` leaves none. A scan (not `--version`) of `hang` or `late` writes its process id to
  * `pid`, the one process it stays (exec), as ClamAV is one.
  * `--version` prints definitions dated now, `defs` days ago, or (`"none"`) none at all.
- * @param {"clean" | "infected" | "partial" | "error" | "hang" | "late" | "missing"} mode
- * @param {{ owned?: boolean, defs?: number | "none" }} [options]  `owned`: check ownership for
- *   real (the fake is ours)
+ * @param options  `owned`: check ownership for real (the fake is ours)
  */
-async function fakeClam(mode, { owned = false, defs = 0 } = {}) {
+async function fakeClam(
+  mode: "clean" | "infected" | "partial" | "error" | "hang" | "late" | "missing",
+  { owned = false, defs = 0 }: { owned?: boolean; defs?: number | "none" } = {},
+) {
   const script = PathUtils.join(clamDir, "clamscan");
   const pid = 'echo $$ > "$(dirname "$0")/pid"';
   await IOUtils.remove(PathUtils.join(clamDir, "pid"), { ignoreAbsent: true });
@@ -143,9 +139,9 @@ async function fakeClam(mode, { owned = false, defs = 0 } = {}) {
 /**
  * The fake's answer to `--version` (decisions 43-44): ClamAV prints the definitions' date with
  * ctime(3), in local time.
- * @param {number | "none"} defs  days old, or no date
+ * @param defs  days old, or no date
  */
-function version(defs) {
+function version(defs: number | "none") {
   // macOS has BSD date(1), without GNU's -d.
   const ago = AppConstants.platform === "macosx" ? `-v-${defs}d` : `-d '${defs} days ago'`;
   const date = defs === "none" ? "" : `/28156/$(date ${ago} '+%a %b %e %H:%M:%S %Y')`;
@@ -156,10 +152,12 @@ function version(defs) {
  * A fake `clamdscan` and clamd.conf (decision 45), added to the fake clamscan's hook (call
  * fakeClam first). `clean` exits 0, `error` 2 (no clamd to connect to); `defs` as in fakeClam.
  * It logs what it scanned to `dscanned` and its arguments to `dargs`.
- * @param {"clean" | "error"} mode
- * @param {{ defs?: number | "none", conf?: string[] }} [options]  `conf`: clamd.conf's lines
+ * @param options  `conf`: clamd.conf's lines
  */
-async function fakeClamd(mode, { defs = 0, conf } = {}) {
+async function fakeClamd(
+  mode: "clean" | "error",
+  { defs = 0, conf }: { defs?: number | "none"; conf?: string[] } = {},
+) {
   const dir = PathUtils.join(clamDir, "d");
   await IOUtils.makeDirectory(dir, { ignoreExisting: true });
   const script = PathUtils.join(dir, "clamdscan");
@@ -239,7 +237,7 @@ add_task(async function setup() {
   registerCleanupFunction(async () => {
     AgentGate.removeListener(collect);
     for (const tab of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(tab);
-    const panel = /** @type {XULPopupElement | null} */ (document.getElementById("downloadsPanel"));
+    const panel = document.getElementById("downloadsPanel") as XULPopupElement | null;
     if (panel?.state === "open" || panel?.state === "showing") {
       const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
       DownloadsPanel.hidePanel();
@@ -264,7 +262,7 @@ add_task(async function setup() {
 
 /** A tab in the agent workspace's container, loaded with PAGE. */
 async function agentTab() {
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
   const tab = gBrowser.addTab(PAGE, {
     userContextId: agent.userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
@@ -275,22 +273,19 @@ async function agentTab() {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name }, via: "example" });
   return c;
 }
 
-/**
- * The next download added to the list (addView reports those there already: not them).
- * @returns {Promise<FirefoxDownload>}
- */
-async function nextDownload() {
+/** The next download added to the list (addView reports those there already: not them). */
+async function nextDownload(): Promise<FirefoxDownload> {
   const list = await Downloads.getList(Downloads.ALL);
   const before = new Set(await list.getAll());
   return new Promise((resolve) => {
     const view = {
-      onDownloadAdded(/** @type {FirefoxDownload} */ d) {
+      onDownloadAdded(d: FirefoxDownload) {
         if (before.has(d)) return;
         list.removeView(view);
         resolve(d);
@@ -301,21 +296,15 @@ async function nextDownload() {
 }
 
 /** Every agent-download notice, in order (the notice line shows only the last). */
-/** @type {string[]} */
-const notices = [];
-/** @param {Parameters<Parameters<AgentGateApi["addListener"]>[0]>[0]} e */
-const collect = (e) => {
+const notices: string[] = [];
+const collect = (e: Parameters<Parameters<AgentGateApi["addListener"]>[0]>[0]) => {
   if (e?.kind === "notice") notices.push(e.text);
 };
-/** @param {string} part */
-const noticed = (part) =>
+const noticed = (part: string) =>
   waitUntil(() => notices.some((n) => n.includes(part)), `a notice: ${part}`);
 
-/**
- * A page in `tab` starts a download of `url`, as a link the user or a script follows.
- * @param {MozTabbrowserTab} tab @param {string} url
- */
-function startIn(tab, url) {
+/** A page in `tab` starts a download of `url`, as a link the user or a script follows. */
+function startIn(tab: MozTabbrowserTab, url: string) {
   return SpecialPowers.spawn(tab.linkedBrowser, [url], (href) => {
     const a = content.document.createElement("a");
     a.href = href;
@@ -330,16 +319,16 @@ async function downloadQuestion() {
     () => AgentGate.waiting.some((q) => q.tool === "vimma_download"),
     "a download question waits",
   );
-  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.tool === "vimma_download"));
+  return AgentGate.waiting.find((q) => q.tool === "vimma_download") as AskedQuestion;
 }
 
-/** The files in a folder, by name. @param {string} dir */
-async function names(dir) {
+/** The files in a folder, by name. */
+async function names(dir: string) {
   return (await IOUtils.getChildren(dir)).map((p) => PathUtils.filename(p)).sort();
 }
 
-/** Wait for `download` to stop; whether it succeeded. @param {FirefoxDownload} download */
-async function settled(download) {
+/** Wait for `download` to stop; whether it succeeded. */
+async function settled(download: FirefoxDownload) {
   await waitUntil(() => download.stopped, "the download stopped");
   if (!download.succeeded) {
     info(
@@ -562,10 +551,13 @@ add_task(async function test_the_size_cap() {
 
 /**
  * Download `name` in `tab`, allowed; if a second question asks to keep it unscanned, answer it.
- * @param {MozTabbrowserTab} tab @param {string} name
- * @param {"once" | "deny" | null} [unscanned]  the answer if asked
+ * @param unscanned  the answer if asked
  */
-async function scanRun(tab, name, unscanned = null) {
+async function scanRun(
+  tab: MozTabbrowserTab,
+  name: string,
+  unscanned: "once" | "deny" | null = null,
+) {
   const added = nextDownload();
   await startIn(tab, fileUrl({ name, type: "text/plain" }));
   const q = await downloadQuestion();
@@ -573,10 +565,10 @@ async function scanRun(tab, name, unscanned = null) {
   let why = "";
   if (unscanned) {
     const unscannedQuestion = () =>
-      /** @type {AskedQuestion[]} */ (AgentGate.waiting).find((w) => w.what.unscanned);
+      (AgentGate.waiting as AskedQuestion[]).find((w) => w.what.unscanned);
     await waitUntil(() => !!unscannedQuestion(), "asks whether to keep it unscanned");
-    const again = /** @type {AskedQuestion} */ (unscannedQuestion());
-    why = /** @type {string} */ (again.what.unscanned);
+    const again = unscannedQuestion() as AskedQuestion;
+    why = again.what.unscanned as string;
     Assert.ok(why, `the question says why: ${why}`);
     AgentGate.answer(again.id, { kind: unscanned });
   }
@@ -586,8 +578,8 @@ async function scanRun(tab, name, unscanned = null) {
 
 add_task(async function test_clamav_clean_infected_error_and_missing() {
   const tab = await agentTab();
-  /** @param {string} name @param {"once" | "deny" | null} [unscanned] */
-  const run = (name, unscanned = null) => scanRun(tab, name, unscanned);
+  const run = (name: string, unscanned: "once" | "deny" | null = null) =>
+    scanRun(tab, name, unscanned);
 
   await fakeClam("clean");
   let r = await run("clean.txt");
@@ -662,8 +654,7 @@ add_task(async function test_clamav_clean_infected_error_and_missing() {
 /** The process id the fake clamscan's last scan wrote, once it has. */
 async function scannerPid() {
   const file = PathUtils.join(clamDir, "pid");
-  /** @type {number} */
-  let pid = 0;
+  let pid: number = 0;
   await waitUntil(async () => {
     pid = Number((await IOUtils.readUTF8(file).catch(() => "")).trim());
     return pid > 0;
@@ -724,8 +715,8 @@ add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
 
 add_task(async function test_clamav_stale_definitions_and_clamd() {
   const tab = await agentTab();
-  /** @param {string} name @param {"once" | "deny" | null} [unscanned] */
-  const run = (name, unscanned = null) => scanRun(tab, name, unscanned);
+  const run = (name: string, unscanned: "once" | "deny" | null = null) =>
+    scanRun(tab, name, unscanned);
 
   // Decision 43: clean by old definitions is asked about like a file not fully scanned.
   await fakeClam("clean", { defs: 30 });
@@ -833,7 +824,7 @@ add_task(async function test_an_agents_download_is_its_and_a_grant_covers_it() {
   let added = nextDownload();
   const open = c.request("agent-open", { url });
   await waitUntil(() => AgentGate.waiting.length === 1, "the open asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
   await c.response(open);
   let q = await downloadQuestion();
   Assert.equal(q.label.client, "example-agent", "the agent that opened the tab");
@@ -870,14 +861,13 @@ add_task(async function test_an_agents_download_is_its_and_a_grant_covers_it() {
 // started, not what the page it opened downloads later.
 add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
   const c = await agentClient();
-  /** @param {string} url @param {boolean} [asked] */
-  const open = async (url, asked = true) => {
+  const open = async (url: string, asked: boolean = true) => {
     const id = c.request("agent-open", { url });
     if (asked) {
       await waitUntil(() => AgentGate.waiting.length === 1, "the open asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
     }
-    return /** @type {{ result: { tab: unknown } }} */ (await c.response(id)).result.tab;
+    return ((await c.response(id)) as { result: { tab: unknown } }).result.tab;
   };
   let added = nextDownload();
   await open(fileUrl({ name: "first.txt", type: "text/plain" }));
@@ -891,13 +881,13 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
   await open(PAGE, false);
   const agentTabs = () =>
     gBrowser.tabs.filter((t) => t.userContextId === WorkspaceStore.agent?.userContextId);
-  const tab = /** @type {MozTabbrowserTab} */ (
-    agentTabs().find((t) => t.linkedBrowser.currentURI.spec === PAGE) ??
-      (await waitUntil(
-        () => agentTabs().some((t) => t.linkedBrowser.currentURI.spec === PAGE),
-        "the page loads",
-      ).then(() => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === PAGE)))
-  );
+  const tab = (agentTabs().find((t) => t.linkedBrowser.currentURI.spec === PAGE) ??
+    (await waitUntil(
+      () => agentTabs().some((t) => t.linkedBrowser.currentURI.spec === PAGE),
+      "the page loads",
+    ).then(() =>
+      agentTabs().find((t) => t.linkedBrowser.currentURI.spec === PAGE),
+    ))) as MozTabbrowserTab;
   // currentURI is the page's from the moment its load commits, before its body is parsed: wait
   // for the document, or the first script below finds no body to append to.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
@@ -906,18 +896,17 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
       "the page has loaded",
     ),
   );
-  /** @type {[string, (u: string) => string][]} */
-  const ways = [
-    ["location=", (/** @type {string} */ u) => `location.href = ${JSON.stringify(u)}`],
+  const ways: [string, (u: string) => string][] = [
+    ["location=", (u: string) => `location.href = ${JSON.stringify(u)}`],
     [
       "<a download>",
-      (/** @type {string} */ u) =>
+      (u: string) =>
         `{ const a = document.createElement("a"); a.href = ${JSON.stringify(u)}; ` +
         `a.download = "x"; document.body.append(a); a.click(); }`,
     ],
     [
       "meta refresh",
-      (/** @type {string} */ u) =>
+      (u: string) =>
         `{ const m = document.createElement("meta"); m.httpEquiv = "refresh"; ` +
         `m.content = "0;url=" + ${JSON.stringify(u)}; document.head.append(m); }`,
     ],

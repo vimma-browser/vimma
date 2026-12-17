@@ -54,13 +54,11 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
 const OTHER_FRAME = `${DIR.replace("example.com", "example.org")}file_vimma_agent_console_frame.html`;
 
@@ -127,8 +125,8 @@ const MAIN_WORLD = `console.warn("warning from the MV3 add-on's script in the pa
 /** The page's own rejection from no script frame, which names no file either. */
 const PAGE_REJECTION = `setTimeout(Promise.reject.bind(Promise), 0, "rejected by the page");`;
 
-/** The JSON lines inside one list's delimiters. @param {string} wrapped */
-function lines(wrapped) {
+/** The JSON lines inside one list's delimiters. */
+function lines(wrapped: string) {
   Assert.ok(wrapped.startsWith(`${UNTRUSTED_OPEN}\n`), "the list opens the delimiters");
   Assert.ok(wrapped.endsWith(`\n${UNTRUSTED_CLOSE}`), "and closes them");
   const inner = wrapped.slice(UNTRUSTED_OPEN.length + 1, -UNTRUSTED_CLOSE.length - 1);
@@ -167,11 +165,9 @@ add_task(async function test_console_keeps_the_pages_own_messages_not_an_addons(
   });
   // Positive control: every request of the add-on's reached the network, so that its absence
   // from the reply is the filter's doing.
-  /** @type {string[]} */
-  const addonRequests = [];
-  /** @param {unknown} subject */
-  const watch = (subject) => {
-    const channel = /** @type {{ QueryInterface(iid: unknown): nsIHttpChannel }} */ (subject);
+  const addonRequests: string[] = [];
+  const watch = (subject: unknown) => {
+    const channel = subject as { QueryInterface(iid: unknown): nsIHttpChannel };
     const url = channel.QueryInterface(Ci.nsIHttpChannel).URI.spec;
     if (url.includes("addon=")) addonRequests.push(url.replace(/^.*addon=/, ""));
   };
@@ -216,12 +212,10 @@ add_task(async function test_console_keeps_the_pages_own_messages_not_an_addons(
     const id = content.windowGlobalChild?.innerWindowId;
     const read = () => {
       const storage = Cc["@mozilla.org/consoleAPI-storage;1"].getService(Ci.nsIConsoleAPIStorage);
-      const calls = storage
-        .getEvents(String(id))
-        .map((e) => String(/** @type {unknown[]} */ (e.arguments)[0]));
+      const calls = storage.getEvents(String(id)).map((e) => String((e.arguments as unknown[])[0]));
       const errors = (Services.console.getMessageArray() ?? [])
         .filter((m) => m instanceof Ci.nsIScriptError && m.innerWindowID === id)
-        .map((m) => /** @type {nsIScriptError} */ (m).errorMessage);
+        .map((m) => (m as nsIScriptError).errorMessage);
       return [...calls, ...errors].filter((t) => t.includes("add-on") || t.includes("page"));
     };
     // Firefox reports an unhandled rejection after the microtasks that could still handle it.
@@ -245,12 +239,12 @@ add_task(async function test_console_keeps_the_pages_own_messages_not_an_addons(
       `"${text}" is in the page's window's console`,
     );
   }
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
   const id = c.request("agent-console", { tab: idOf(tab) });
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, `vimma_console runs: ${JSON.stringify(r.error)}`);
   const errors = lines(r.result.errors);

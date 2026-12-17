@@ -31,20 +31,17 @@ registerCleanupFunction(() => {
   AgentGate.disconnect(OTHER);
 });
 
-const line = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
+const line = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
 const lineText = () => {
   const l = line();
   return l && !l.hidden ? (l.textContent ?? "").replace(/[⁨⁩]/g, "") : "";
 };
-/** @param {number} conn */
-const labelOf = (conn) =>
-  AgentGate.grants().find((/** @type {{ conn: unknown }} */ g) => g.conn === conn)?.label ?? null;
-/** The waiting question of `conn`. @param {number} conn */
-const questionOf = (conn) => AgentGate.waiting.find((q) => q.conn === conn);
+const labelOf = (conn: number) =>
+  AgentGate.grants().find((g: { conn: unknown }) => g.conn === conn)?.label ?? null;
+/** The waiting question of `conn`. */
+const questionOf = (conn: number) => AgentGate.waiting.find((q) => q.conn === conn);
 /** A write the way any module could try it; false when the object is frozen. */
-const tryWrite = (/** @type {object} */ o, /** @type {string} */ key, /** @type {unknown} */ v) =>
-  Reflect.set(o, key, v);
+const tryWrite = (o: object, key: string, v: unknown) => Reflect.set(o, key, v);
 
 // A reader of `connections` or `waiting` that renames a connection, and a caller that changes its
 // request after it asked: the question line, the waiting question, the answer's event and the log
@@ -60,9 +57,8 @@ add_task(async function test_question_and_log_show_what_was_asked() {
     "a reader cannot rename a connection",
   );
 
-  /** @type {GateQuestionEvent[]} */
-  const events = [];
-  const listener = (/** @type {GateEvent | undefined} */ e) => {
+  const events: GateQuestionEvent[] = [];
+  const listener = (e: GateEvent | undefined) => {
     if (e && "question" in e && e.question.conn === CONN) {
       // A listener that changes what it was told, before the others hear it.
       tryWrite(e.question.what, "url", READER);
@@ -79,13 +75,13 @@ add_task(async function test_question_and_log_show_what_was_asked() {
     what.host = "later.example";
     const q = questionOf(CONN);
     Assert.ok(q, "the open asks");
-    const asked = /** @type {NonNullable<typeof q>} */ (q);
+    const asked = q as NonNullable<typeof q>;
     tryWrite(asked.label, "client", "built-in agent");
     tryWrite(asked.what, "url", READER);
     tryWrite(asked, "tool", "vimma_read_page");
 
     Assert.ok(Object.isFrozen(AgentGate.waiting), "waiting is a frozen array");
-    const again = /** @type {NonNullable<typeof q>} */ (questionOf(CONN));
+    const again = questionOf(CONN) as NonNullable<typeof q>;
     Assert.equal(again.label.client, "agent-a", "the waiting question keeps the agent's name");
     Assert.equal(again.what.url, ASKED, "and the URL it asked for");
     Assert.equal(again.tool, "vimma_open", "and its tool");
@@ -129,11 +125,15 @@ add_task(async function test_question_and_log_show_what_was_asked() {
 add_task(async function test_a_dangerous_download_stays_one_file_after_the_caller_changes_it() {
   AgentGate.connect(CONN, { client: "agent-a" });
   try {
-    /** @type {Record<string, unknown>} */
-    const file = { name: "setup.exe", size: 10, host: "asked.example", danger: "a program" };
+    const file: Record<string, unknown> = {
+      name: "setup.exe",
+      size: 10,
+      host: "asked.example",
+      danger: "a program",
+    };
     const download = AgentGate.request(CONN, "vimma_download", file, { always: true });
     delete file.danger;
-    const dq = /** @type {NonNullable<ReturnType<typeof questionOf>>} */ (questionOf(CONN));
+    const dq = questionOf(CONN) as NonNullable<ReturnType<typeof questionOf>>;
     Assert.equal(
       AgentGate.answer(dq.id, { kind: "grant", minutes: 5 }),
       null,
@@ -154,7 +154,7 @@ add_task(async function test_a_here_answer_allows_the_button_the_question_named(
   try {
     // A grant, then a form checkpoint that offers `a` for one button.
     const read = AgentGate.request(CONN, "vimma_read_page", { url: ASKED });
-    AgentGate.answer(/** @type {GateQuestion} */ (questionOf(CONN)).id, {
+    AgentGate.answer((questionOf(CONN) as GateQuestion).id, {
       kind: "grant",
       minutes: 5,
     });
@@ -167,8 +167,8 @@ add_task(async function test_a_here_answer_allows_the_button_the_question_named(
       here: { site: "asked.example", key: buy },
     };
     const click = AgentGate.request(CONN, "vimma_activate", form, { always: true, covered: buy });
-    const fq = /** @type {NonNullable<ReturnType<typeof questionOf>>} */ (questionOf(CONN));
-    tryWrite(/** @type {object} */ (fq.what.here), "key", other);
+    const fq = questionOf(CONN) as NonNullable<ReturnType<typeof questionOf>>;
+    tryWrite(fq.what.here as object, "key", other);
     form.here.key = other;
     AgentGate.answer(fq.id, { kind: "here" });
     Assert.ok((await click).allow, "a allows the button");
@@ -200,31 +200,30 @@ add_task(async function test_ran_events_and_grant_labels_are_the_gates_own() {
   AgentGate.connect(OTHER, { client: "agent-b" });
   try {
     const read = AgentGate.request(OTHER, "vimma_read_page", { url: ASKED });
-    AgentGate.answer(/** @type {GateQuestion} */ (questionOf(OTHER)).id, {
+    AgentGate.answer((questionOf(OTHER) as GateQuestion).id, {
       kind: "grant",
       minutes: 5,
     });
     Assert.ok((await read).allow, "granted");
     const grants = AgentGate.grants();
     Assert.ok(Object.isFrozen(grants), "grants() is a frozen array");
-    const mine = grants.find((/** @type {{ conn: unknown }} */ g) => g.conn === OTHER);
+    const mine = grants.find((g: { conn: unknown }) => g.conn === OTHER);
     Assert.ok(mine && Object.isFrozen(mine), "and each grant in it is frozen");
     Assert.equal(tryWrite(mine, "until", 0), false, "so a reader cannot change its end");
     const label = labelOf(OTHER);
     Assert.equal(label?.client, "agent-b", "the grant names its agent");
     // Named above: the grant has its label.
-    tryWrite(/** @type {object} */ (label), "client", "built-in agent");
+    tryWrite(label as object, "client", "built-in agent");
     Assert.equal(labelOf(OTHER)?.client, "agent-b", "a reader cannot rename it through grants()");
 
-    /** @type {GateRanEvent[]} */
-    const seen = [];
-    const first = (/** @type {GateEvent | undefined} */ e) => {
+    const seen: GateRanEvent[] = [];
+    const first = (e: GateEvent | undefined) => {
       if (e?.kind !== "ran" || e.conn !== OTHER) return;
       tryWrite(e.what, "url", READER);
       tryWrite(e.label, "client", "built-in agent");
       tryWrite(e, "tool", "vimma_close_tab");
     };
-    const second = (/** @type {GateEvent | undefined} */ e) => {
+    const second = (e: GateEvent | undefined) => {
       if (e?.kind === "ran" && e.conn === OTHER) seen.push(e);
     };
     AgentGate.addListener(first);
@@ -253,11 +252,15 @@ add_task(async function test_ran_events_and_grant_labels_are_the_gates_own() {
 add_task(async function test_unscanned_and_pay_are_checked_as_asked() {
   AgentGate.connect(CONN, { client: "agent-a" });
   try {
-    /** @type {Record<string, unknown>} */
-    const file = { name: "data.zip", size: 10, host: "asked.example", unscanned: true };
+    const file: Record<string, unknown> = {
+      name: "data.zip",
+      size: 10,
+      host: "asked.example",
+      unscanned: true,
+    };
     const download = AgentGate.request(CONN, "vimma_download", file, { always: true });
     delete file.unscanned;
-    const dq = /** @type {NonNullable<ReturnType<typeof questionOf>>} */ (questionOf(CONN));
+    const dq = questionOf(CONN) as NonNullable<ReturnType<typeof questionOf>>;
     Assert.equal(
       AgentGate.answer(dq.id, { kind: "grant", minutes: 5 }),
       null,
@@ -269,11 +272,10 @@ add_task(async function test_unscanned_and_pay_are_checked_as_asked() {
 
     // A payment is one yes or no: a grant answer allows it once and makes no grant.
     const submit = { method: "post", action: `${ASKED}pay`, host: "asked.example" };
-    /** @type {Record<string, unknown>} */
-    const once = { url: ASKED, pay: { amount: "10 EUR" } };
+    const once: Record<string, unknown> = { url: ASKED, pay: { amount: "10 EUR" } };
     const paid = AgentGate.request(CONN, "vimma_activate", once, { always: true });
     delete once.pay;
-    const oq = /** @type {NonNullable<ReturnType<typeof questionOf>>} */ (questionOf(CONN));
+    const oq = questionOf(CONN) as NonNullable<ReturnType<typeof questionOf>>;
     Assert.equal(
       AgentGate.answer(oq.id, { kind: "grant", minutes: 5 }),
       null,
@@ -287,8 +289,7 @@ add_task(async function test_unscanned_and_pay_are_checked_as_asked() {
     if (rq) AgentGate.answer(rq.id, { kind: "grant", minutes: 5 });
     Assert.ok((await read).allow, "granted");
     const key = "asked.example|form|pay";
-    /** @type {Record<string, unknown>} */
-    const payment = {
+    const payment: Record<string, unknown> = {
       url: ASKED,
       pay: { amount: "10 EUR" },
       submit,
@@ -296,7 +297,7 @@ add_task(async function test_unscanned_and_pay_are_checked_as_asked() {
     };
     const paying = AgentGate.request(CONN, "vimma_activate", payment, { always: true });
     delete payment.pay;
-    const pq = /** @type {NonNullable<ReturnType<typeof questionOf>>} */ (questionOf(CONN));
+    const pq = questionOf(CONN) as NonNullable<ReturnType<typeof questionOf>>;
     Assert.equal(AgentGate.answer(pq.id, { kind: "here" }), null, "a is no answer to a payment");
     Assert.ok(questionOf(CONN), "the payment still waits");
     AgentGate.answer(pq.id, { kind: "deny" });
@@ -338,8 +339,7 @@ add_task(async function test_relabel_keeps_a_frozen_copy() {
 add_task(async function test_a_request_too_deep_to_copy_is_never_queued() {
   AgentGate.connect(CONN, { client: "agent-a" });
   try {
-    /** @type {Record<string, unknown>} */
-    let what = { url: ASKED };
+    let what: Record<string, unknown> = { url: ASKED };
     for (let i = 0; i < 40; i++) what = { what };
     Assert.throws(
       () => AgentGate.request(CONN, "vimma_read_page", what),
@@ -353,13 +353,9 @@ add_task(async function test_a_request_too_deep_to_copy_is_never_queued() {
   }
 });
 
-/**
- * A request nested exactly `levels` objects deep, the URL at the bottom.
- * @param {number} levels
- */
-const nested = (levels) => {
-  /** @type {Record<string, unknown>} */
-  let what = { url: ASKED, title: "Deep" };
+/** A request nested exactly `levels` objects deep, the URL at the bottom. */
+const nested = (levels: number) => {
+  let what: Record<string, unknown> = { url: ASKED, title: "Deep" };
   for (let i = 1; i < levels; i++) what = { what };
   return what;
 };
@@ -369,13 +365,11 @@ const nested = (levels) => {
 // event copy never counts the request's levels again.
 add_task(async function test_a_request_at_the_copy_limit_asks_and_is_heard() {
   AgentGate.connect(CONN, { client: "agent-a" });
-  /** @type {GateQuestionEvent[]} */
-  const first = [];
-  /** @type {GateQuestionEvent[]} */
-  const second = [];
-  const one = (/** @type {GateEvent | undefined} */ e) =>
+  const first: GateQuestionEvent[] = [];
+  const second: GateQuestionEvent[] = [];
+  const one = (e: GateEvent | undefined) =>
     e && "question" in e && e.question.conn === CONN && first.push(e);
-  const two = (/** @type {GateEvent | undefined} */ e) =>
+  const two = (e: GateEvent | undefined) =>
     e && "question" in e && e.question.conn === CONN && second.push(e);
   AgentGate.addListener(one);
   AgentGate.addListener(two);
@@ -396,7 +390,7 @@ add_task(async function test_a_request_at_the_copy_limit_asks_and_is_heard() {
     Assert.equal(first[0].question.what, q?.what, "the event holds the gate's own copy");
     AgentUi.answer(window);
     await waitUntil(() => lineText().includes("agent-a"), "the question line shows it");
-    AgentGate.answer(/** @type {NonNullable<typeof q>} */ (q).id, { kind: "once" });
+    AgentGate.answer((q as NonNullable<typeof q>).id, { kind: "once" });
     Assert.ok((await outcome).allow, "the yes allows it");
     Assert.deepEqual(
       second.map((e) => e.kind),
@@ -418,20 +412,18 @@ add_task(async function test_a_request_at_the_copy_limit_asks_and_is_heard() {
 // listener hears it ran; one level deeper is still refused before anything is logged.
 add_task(async function test_a_request_at_the_copy_limit_runs_under_a_grant() {
   AgentGate.connect(OTHER, { client: "agent-b" });
-  /** @type {GateRanEvent[]} */
-  const seen = [];
-  const listener = (/** @type {GateEvent | undefined} */ e) =>
+  const seen: GateRanEvent[] = [];
+  const listener = (e: GateEvent | undefined) =>
     e?.kind === "ran" && e.conn === OTHER && seen.push(e);
   try {
     const read = AgentGate.request(OTHER, "vimma_read_page", { url: ASKED });
-    AgentGate.answer(/** @type {GateQuestion} */ (questionOf(OTHER)).id, {
+    AgentGate.answer((questionOf(OTHER) as GateQuestion).id, {
       kind: "grant",
       minutes: 5,
     });
     Assert.ok((await read).allow, "granted");
     AgentGate.addListener(listener);
-    /** @type {ReturnType<AgentGateApi["request"]> | null} */
-    let ran = null;
+    let ran: ReturnType<AgentGateApi["request"]> | null = null;
     try {
       ran = AgentGate.request(OTHER, "vimma_read_page", nested(32));
     } catch (e) {
@@ -497,7 +489,7 @@ add_task(async function test_a_label_that_cannot_be_copied_takes_no_session_gran
   AgentGate.connect(CONN, { client: "agent-a" }, SESSION);
   try {
     const read = AgentGate.request(CONN, "vimma_read_page", { url: ASKED });
-    AgentGate.answer(/** @type {GateQuestion} */ (questionOf(CONN)).id, {
+    AgentGate.answer((questionOf(CONN) as GateQuestion).id, {
       kind: "grant",
       minutes: 5,
     });
@@ -507,12 +499,7 @@ add_task(async function test_a_label_that_cannot_be_copied_takes_no_session_gran
 
     Assert.throws(
       // A label nested too deep to copy, which no client name the types allow can be.
-      () =>
-        AgentGate.connect(
-          OTHER,
-          { client: /** @type {string} */ (/** @type {unknown} */ (nested(32))) },
-          SESSION,
-        ),
+      () => AgentGate.connect(OTHER, { client: nested(32) as unknown as string }, SESSION),
       /deeper than 32 levels/,
       "a label too deep to copy throws",
     );
@@ -533,8 +520,7 @@ add_task(async function test_a_label_that_cannot_be_copied_takes_no_session_gran
 // The same for a full-control question (decision 29 C): an `onCancel` that throws leaves no
 // question waiting, and the caller is denied.
 add_task(async function test_a_throwing_on_cancel_leaves_no_full_control_question() {
-  /** @type {ReturnType<AgentGateApi["askFull"]> | null} */
-  let outcome = null;
+  let outcome: ReturnType<AgentGateApi["askFull"]> | null = null;
   try {
     outcome = AgentGate.askFull(null, () => {
       throw new Error("the caller's own bug");

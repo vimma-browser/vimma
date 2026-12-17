@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Downloads for browser_vimma_mcp_downloads.js (docs/specs/vimma-mcp.md decision 31): an
+// Downloads for browser_vimma_mcp_downloads.ts (docs/specs/vimma-mcp.md decision 31): an
 // attachment with a chosen name, type and body.
 //   ?name=a.pdf&type=application/pdf&body=text|elf|zipexe|zip&bytes=N&stream=1
 // `bytes` pads the body to N bytes; `stream=1` sends it in 64 KiB pieces without a

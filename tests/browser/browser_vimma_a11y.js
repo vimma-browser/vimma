@@ -605,7 +605,7 @@ add_task(async function agent_question_is_a_named_alertdialog_that_takes_no_focu
   await VimmaControl.settled();
   const tab = await openPage();
   await new Promise((r) => setTimeout(r, 1600)); // no key for 1,500 ms: it may open by itself
-  // The gate directly, as an agent connection's request would (browser_vimma_mcp_prompt.js
+  // The gate directly, as an agent connection's request would (browser_vimma_mcp_prompt.ts
   // drives it over the socket).
   AgentGate.connect("a11y", { client: "example-agent" });
   const asked = AgentGate.request("a11y", "vimma_tabs", { count: 2 });

@@ -55,18 +55,15 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -82,8 +79,8 @@ async function openAgentTab(url = WAITS) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -94,12 +91,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
@@ -109,15 +106,11 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * `command` with `args`, its question answered once; the response, and when it came.
- * @template {string} C
- * @param {Client} c @param {C} command @param {object} args
- */
-async function call(c, command, args) {
+/** `command` with `args`, its question answered once; the response, and when it came. */
+async function call<C extends string>(c: Client, command: C, args: object) {
   const id = c.request(command, args);
   AgentGate.answer((await question()).id, { kind: "once" });
   const r = await c.response(id);
@@ -129,12 +122,11 @@ async function call(c, command, args) {
   return { r, at };
 }
 
-/** The list's elements by what they say. @param {Client} c @param {MozTabbrowserTab} tab */
-async function labels(c, tab) {
+/** The list's elements by what they say. */
+async function labels(c: Client, tab: MozTabbrowserTab) {
   const { r } = await call(c, "agent-elements", { tab: idOf(tab) });
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -142,23 +134,20 @@ async function labels(c, tab) {
   return by;
 }
 
-/** When the page saw the agent's step (ms since the epoch). @param {MozTabbrowserTab} tab */
-const pageAt = (tab) =>
+/** When the page saw the agent's step (ms since the epoch). */
+const pageAt = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => content.wrappedJSObject.at);
 
-/** @param {MozTabbrowserTab} tab */
-const readyState = (tab) =>
+const readyState = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.readyState);
 
 /**
  * The status of the next request to a URL starting with `prefix`, once every observer of it
  * has run: NS_BINDING_ABORTED when Vimma cancelled it.
- * @param {string} prefix
- * @returns {Promise<number>}
  */
-function requestStatus(prefix) {
+function requestStatus(prefix: string): Promise<number> {
   return new Promise((resolve) => {
-    const observe = (/** @type {nsISupports} */ subject) => {
+    const observe = (subject: nsISupports) => {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       if (!channel.URI.spec.startsWith(prefix)) return;
       Services.obs.removeObserver(observe, "http-on-opening-request");
@@ -247,9 +236,7 @@ addTidyTask(async function test_reading_a_loading_page_waits_for_domcontentloade
   const c = await agentClient();
   const opened = await call(c, "agent-open", { url: SLOW });
   Assert.ok(opened.r.ok, "vimma_open ran");
-  const tab = /** @type {MozTabbrowserTab} */ (
-    agentTabs().find((t) => idOf(t) === opened.r.result.tab)
-  );
+  const tab = agentTabs().find((t) => idOf(t) === opened.r.result.tab) as MozTabbrowserTab;
   await waitUntil(() => tab.linkedBrowser.currentURI.spec === SLOW, "the slow page is in the tab");
   const start = Date.now();
   const { r, at } = await call(c, "agent-read", { tab: opened.r.result.tab });
@@ -265,9 +252,7 @@ addTidyTask(async function test_a_followed_link_by_keys_is_ready_at_domcontentlo
   const c = await agentClient();
   const list = await call(c, "agent-keys", { tab: idOf(tab), keys: "f" });
   Assert.ok(list.r.ok, "f lists the links");
-  const line = list.r.result.links
-    ?.split("\n")
-    .find((/** @type {string} */ l) => l.includes('"Slow page"'));
+  const line = list.r.result.links?.split("\n").find((l: string) => l.includes('"Slow page"'));
   const label = line?.split(" ")[0];
   Assert.ok(label, "the slow page's link is listed");
   const start = Date.now();
@@ -312,11 +297,8 @@ addTidyTask(async function test_an_allowed_submission_the_page_holds_back_is_can
   Assert.equal(tab.linkedBrowser.currentURI.spec, WAITS, "the page stayed");
 });
 
-/**
- * `agent-activate` of a submit button, its submission question answered once.
- * @param {Client} c @param {MozTabbrowserTab} tab @param {string} label
- */
-async function submitClick(c, tab, label) {
+/** `agent-activate` of a submit button, its submission question answered once. */
+async function submitClick(c: Client, tab: MozTabbrowserTab, label: string) {
   const id = c.request("agent-activate", { tab: idOf(tab), label });
   const q = await question();
   Assert.equal(q.what.submit?.host, "example.com", "asked as a submission");
@@ -420,10 +402,9 @@ addTidyTask(async function test_a_settle_after_a_pushstate_waits_for_requests_up
 // documentGlobal, and a read of the old name found no window, so the wait never listened.
 add_task(async function test_a_wait_listens_to_its_tab_progress() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
-  /** @type {object[]} */
-  const added = [];
+  const added: object[] = [];
   const add = gBrowser.addTabsProgressListener;
-  gBrowser.addTabsProgressListener = function (/** @type {object} */ listener) {
+  gBrowser.addTabsProgressListener = function (listener: object) {
     added.push(listener);
     return add.call(this, listener);
   };

@@ -50,18 +50,15 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -77,8 +74,8 @@ async function openAgentTab(url = FACE) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask). */
 async function putBack() {
@@ -89,12 +86,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "claude-code") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
@@ -104,21 +101,19 @@ async function agentClient(name = "claude-code") {
 /**
  * The list's elements by what they say; the first list of the connection is answered with a
  * grant of 15 minutes, which covers every tool after it (mcp-grants G1).
- * @param {Client} c @param {MozTabbrowserTab} tab
  */
-async function grantedLabels(c, tab) {
+async function grantedLabels(c: Client, tab: MozTabbrowserTab) {
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   if (!AgentGate.grants().length) {
     await waitUntil(() => AgentGate.waiting.length > 0, "the list asks");
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
       kind: "grant",
       minutes: 15,
     });
   }
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -129,19 +124,18 @@ async function grantedLabels(c, tab) {
 /**
  * Clicks `label` under the grant: the question it asks, or null when it ran unasked, with the
  * response's id to answer it by.
- * @param {Client} c @param {MozTabbrowserTab} tab @param {string} label
  */
-async function press(c, tab, label) {
+async function press(c: Client, tab: MozTabbrowserTab, label: string) {
   const id = c.request("agent-activate", { tab: idOf(tab), label });
   let done = false;
   const answered = c.response(id).then((r) => ((done = true), r));
   await waitUntil(() => AgentGate.waiting.length > 0 || done, "asked, or done");
-  const q = /** @type {AskedQuestion | undefined} */ (AgentGate.waiting[0]) ?? null;
+  const q = (AgentGate.waiting[0] as AskedQuestion | undefined) ?? null;
   return { q, response: () => answered };
 }
 
-/** Back to the page, and its labels. @param {Client} c @param {MozTabbrowserTab} tab */
-async function reload(c, tab) {
+/** Back to the page, and its labels. */
+async function reload(c: Client, tab: MozTabbrowserTab) {
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, FACE);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, FACE);
   return grantedLabels(c, tab);
@@ -190,7 +184,7 @@ addTidyTask(async function test_a_component_holding_typed_text_asks_under_a_gran
   });
   ({ q, response } = await press(c, tab, by["Send note"]));
   Assert.ok(q, "asked again");
-  AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once" });
+  AgentGate.answer((q as AskedQuestion).id, { kind: "once" });
   const r = await response();
   Assert.ok(r.ok, "a yes sends it");
   Assert.equal(r.result.url, `${PAGE}?qty=1&note=Meet+me+at+noon`, "with the component's entry");
@@ -213,8 +207,7 @@ addTidyTask(async function test_a_component_sending_a_file_or_entries_asks() {
   const tab = await openAgentTab();
   const c = await agentClient();
   let by = await grantedLabels(c, tab);
-  /** @type {[string, object[]][]} */
-  const cases = [
+  const cases: [string, object[]][] = [
     ["Attach", [{ name: "doc", file: true, opaque: true }]],
     // A FormData value sends its entries under their own names, whatever the component's name.
     ["Continue", [{ name: "entry", opaque: true }]],
@@ -266,9 +259,8 @@ addTidyTask(async function test_a_form_whose_page_handles_formdata_asks() {
 /**
  * The "Refresh" form, slotted into a closed shadow root, with a page `formdata` listener at
  * `listen` on the event's path (the slot, that root, the document, the window), asks.
- * @param {string} listen
  */
-async function listenerOnThePathAsks(listen) {
+async function listenerOnThePathAsks(listen: string) {
   await mcp(true);
   const tab = await openAgentTab(`${FACE}?listen=${listen}`);
   const c = await agentClient();

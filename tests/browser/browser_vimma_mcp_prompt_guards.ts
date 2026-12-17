@@ -53,13 +53,10 @@ registerCleanupFunction(async () => {
 });
 
 /** The line, or null while there is none. */
-const line = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
-const lineOpen = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
+const line = () => document.getElementById("vimma-agent-prompt") as HTMLElement | null;
+const lineOpen = () => !!line() && !(line() as HTMLElement).hidden;
 const hintShown = () => {
-  const hint = /** @type {HTMLElement | null | undefined} */ (
-    line()?.querySelector(".vimma-agent-prompt-hint")
-  );
+  const hint = line()?.querySelector(".vimma-agent-prompt-hint") as HTMLElement | null | undefined;
   return !!hint && !hint.hidden && hint.textContent !== "";
 };
 const segment = () =>
@@ -73,7 +70,7 @@ async function setSwitches({ control = false, mcp = false }) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   const welcome = await c.handshake({ protocol: 2, role: "agent" });
   Assert.equal(welcome?.role, "agent", "an agent connection");
   await c.call("agent-hello", { client: { name }, via: "example" });
@@ -146,8 +143,7 @@ add_task(async function test_other_ui_opened_over_the_line_gets_the_keys() {
   await armed();
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("g");
-  const picker = () =>
-    /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"));
+  const picker = () => document.getElementById("vimma-picker") as HTMLDialogElement | null;
   await waitUntil(() => picker()?.open, "ctrl+b g opens the goto picker over the line");
   EventUtils.synthesizeKey("y");
   await new Promise((r) => setTimeout(r, 200));
@@ -219,11 +215,9 @@ add_task(async function test_names_titles_and_urls_are_bidi_isolates() {
   await calmPage();
   const id = c.request("agent-open", { url: "https://example.com/‮evil" });
   await armed();
-  const bdi = [.../** @type {HTMLElement} */ (line()).querySelectorAll("bdi")].map(
-    (b) => b.textContent,
-  );
+  const bdi = [...(line() as HTMLElement).querySelectorAll("bdi")].map((b) => b.textContent);
   Assert.deepEqual(bdi, ["עברית agent"], "the client name is a <bdi>");
-  const ltr = [.../** @type {HTMLElement} */ (line()).querySelectorAll('[dir="ltr"]')];
+  const ltr = [...(line() as HTMLElement).querySelectorAll('[dir="ltr"]')];
   Assert.ok(ltr.length > 0, "the URL is drawn left to right");
   for (const el of ltr) {
     Assert.equal(window.getComputedStyle(el).unicodeBidi, "isolate", "as an isolate");
@@ -265,8 +259,8 @@ add_task(async function test_state_reports_the_line_armed_as_drawn() {
   // What is drawn, not the line's own flag: a hint hidden for any reason reads as not armed.
   const host = VimmaHost._state(window);
   Assert.ok(host, "sanity: the window's host state");
-  const prompt = /** @type {NonNullable<typeof host>} */ (host).agentPrompt;
-  const hint = /** @type {HTMLElement} */ (prompt.hint);
+  const prompt = (host as NonNullable<typeof host>).agentPrompt;
+  const hint = prompt.hint as HTMLElement;
   hint.hidden = true;
   Assert.strictEqual(state().agent?.armed, false, "the hint hidden: not armed");
   hint.hidden = false;

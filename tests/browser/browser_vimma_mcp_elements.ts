@@ -86,20 +86,17 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const activeName = () =>
-  ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
+  ww().model.workspaces.find((w: WorkspaceState) => w.id === ww().model.active)?.name;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -125,8 +122,8 @@ async function openAgentTab(url = FORM) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -139,12 +136,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
@@ -154,14 +151,16 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * `agent-elements` on `tab`, answered with `answer` (null: not asked, a grant runs it).
- * @param {Client} c @param {MozTabbrowserTab} tab @param {GateAnswer | null} [answer] @param {object} [args]
- */
-async function elements(c, tab, answer = { kind: "once" }, args = {}) {
+/** `agent-elements` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
+async function elements(
+  c: Client,
+  tab: MozTabbrowserTab,
+  answer: GateAnswer | null = { kind: "once" },
+  args: object = {},
+) {
   const id = c.request("agent-elements", { tab: idOf(tab), ...args });
   if (answer) {
     const q = await question();
@@ -176,11 +175,8 @@ async function elements(c, tab, answer = { kind: "once" }, args = {}) {
   return r;
 }
 
-/**
- * `agent-keys` on `tab`, answered once.
- * @param {Client} c @param {MozTabbrowserTab} tab @param {string} keys
- */
-async function keys(c, tab, keys) {
+/** `agent-keys` on `tab`, answered once. */
+async function keys(c: Client, tab: MozTabbrowserTab, keys: string) {
   const id = c.request("agent-keys", { tab: idOf(tab), keys });
   AgentGate.answer((await question()).id, { kind: "once" });
   return c.response(id);
@@ -188,22 +184,22 @@ async function keys(c, tab, keys) {
 
 /**
  * A result with an element list: the list, and the labels it repeats of the last list of the site.
- * @typedef {{ elements: string, repeated?: string[] }} ListResult
  */
+type ListResult = { elements: string; repeated?: string[] };
 
-/** The list's JSON objects, between the delimiters; an empty list has none. @param {string} list */
-const parsed = (list) =>
+/** The list's JSON objects, between the delimiters; an empty list has none. */
+const parsed = (list: string) =>
   list
     .split("\n")
     .slice(1, -1)
     .filter((l) => l !== "")
     .map((l) => JSON.parse(l));
 
-/**
- * @param {ListedElement[]} list @param {(e: ListedElement) => boolean} pick @param {string} what
- * @returns {Partial<ListedElement>}
- */
-function one(list, pick, what) {
+function one(
+  list: ListedElement[],
+  pick: (e: ListedElement) => boolean,
+  what: string,
+): Partial<ListedElement> {
   const found = list.filter(pick);
   Assert.equal(found.length, 1, `one ${what} is listed`);
   return found[0] ?? {};
@@ -347,7 +343,7 @@ addTidyTask(async function test_agent_labels_leave_the_users_hint_mode_alone() {
     elements: true,
   });
   const plans = users.find((t) => t.href === `${PAGE}?plans`);
-  VimmaActors.activateHint(/** @type {HintTarget} */ (plans));
+  VimmaActors.activateHint(plans as HintTarget);
   await BrowserTestUtils.browserLoaded(mine.linkedBrowser, false, `${PAGE}?plans`);
   Assert.ok(true, "the user's target still follows after an agent's list there");
   c.close();
@@ -389,7 +385,7 @@ addTidyTask(async function test_labels_of_a_gone_element_are_refused() {
   const plans = one(items, (e) => e.kind === "link", "link");
   // The page replaces the link after it was listed, at the same URL and in the same document.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const old = /** @type {HTMLElement} */ (content.document.getElementById("plans"));
+    const old = content.document.getElementById("plans") as HTMLElement;
     old.replaceWith(old.cloneNode(true));
   });
   const r = await keys(c, tab, `f${plans.label}`);
@@ -464,13 +460,13 @@ addTidyTask(async function test_elements_under_a_grant_notice_log_and_rate() {
   await mcp(false);
 });
 
-/**
- * `command` with `elements: true`, answered with `answer` (null: a grant runs it).
- * @template {string} C
- * @param {Client} c @param {C} command @param {object} args
- * @param {GateAnswer | null} [answer]
- */
-async function withList(c, command, args, answer = { kind: "once" }) {
+/** `command` with `elements: true`, answered with `answer` (null: a grant runs it). */
+async function withList<C extends string>(
+  c: Client,
+  command: C,
+  args: object,
+  answer: GateAnswer | null = { kind: "once" },
+) {
   const id = c.request(command, { ...args, elements: true });
   if (answer) {
     const q = await question();
@@ -484,16 +480,20 @@ async function withList(c, command, args, answer = { kind: "once" }) {
   }
   // Each caller steps on a page that is ready, so the result has its list; one still loading
   // fails the test where it reads `elements`.
-  return /** @type {ListedReply<C>} */ (r);
+  return r as ListedReply<C>;
 }
 
 /**
  * That `list` keeps the M31 rules this file checks on vimma_elements' own; its items, or those
  * a model reads off it with `known`, the connection's last list of the site (agent-speed S4).
- * @param {string} list @param {string} what @param {ListResult} [result]  the result with `list`
- * @param {Map<string, ListedElement>} [known]
+ * @param result  the result with `list`
  */
-function checkM31(list, what, result, known) {
+function checkM31(
+  list: string,
+  what: string,
+  result?: ListResult,
+  known?: Map<string, ListedElement>,
+) {
   Assert.ok(
     list.startsWith("<untrusted-web-content>\n") && list.endsWith("\n</untrusted-web-content>"),
     `${what}: inside the untrusted-content delimiters (M31)`,
@@ -504,7 +504,7 @@ function checkM31(list, what, result, known) {
   }
   // A caller that passes `known` passes the result too.
   const items = known
-    ? readList(known, /** @type {ListResult} */ (result))
+    ? readList(known, result as ListResult)
     : parsed(list).filter((e) => "label" in e);
   for (const name of ["password", "old", "code", "cardnumber", "expiry", "cvc", "card2", "pin"]) {
     const field = one(items, (e) => e.name === name, `${what}: ${name} field`);
@@ -537,8 +537,7 @@ addTidyTask(async function test_steps_return_the_element_list_vimma_elements_wou
     "the list is the page after the fill",
   );
   const after = await elements(c, tab, undefined, { full: true });
-  const byLabel = (/** @type {ListedElement} */ a, /** @type {ListedElement} */ b) =>
-    a.label < b.label ? -1 : 1;
+  const byLabel = (a: ListedElement, b: ListedElement) => (a.label < b.label ? -1 : 1);
   Assert.deepEqual(
     [...items].sort(byLabel),
     parsed(after.result.elements)
@@ -592,7 +591,7 @@ addTidyTask(async function test_elements_without_hrefs_name_the_site_a_link_leav
   const tab = await openAgentTab();
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const doc = content.document;
-    const add = (/** @type {string} */ href, /** @type {string} */ text) => {
+    const add = (href: string, text: string) => {
       const a = doc.createElement("a");
       a.href = href;
       a.textContent = text;
@@ -619,8 +618,7 @@ addTidyTask(async function test_elements_without_hrefs_name_the_site_a_link_leav
   Assert.ok(lean.ok, `a list without hrefs runs: ${JSON.stringify(lean.error)}`);
   Assert.ok(!lean.result.elements.includes('"href"'), "no line writes an href");
   const links = parsed(lean.result.elements).filter((e) => e.kind === "link");
-  /** @param {string} text */
-  const link = (text) => one(links, (e) => e.text === text, `link ${text}`);
+  const link = (text: string) => one(links, (e) => e.text === text, `link ${text}`);
   Assert.deepEqual(
     link("Elsewhere"),
     { label: link("Elsewhere").label, kind: "link", text: "Elsewhere", site: "example.org" },
@@ -693,9 +691,11 @@ addTidyTask(async function test_a_steps_list_says_nothing_of_a_tab_that_left() {
   const tab = await openAgentTab();
   const t0 = Date.now();
   // Asked with elements: a page that was listed has them, which the assertion checks.
-  const hash = /** @type {ListedReply<"agent-open">} */ (
-    await c.call("agent-open", { url: `${FORM}#plans`, tab: idOf(tab), elements: true })
-  );
+  const hash = (await c.call("agent-open", {
+    url: `${FORM}#plans`,
+    tab: idOf(tab),
+    elements: true,
+  })) as ListedReply<"agent-open">;
   Assert.ok(
     hash.ok && hash.result.elements,
     `a same-document open is listed: ${hash.error?.message}`,
@@ -717,11 +717,9 @@ addTidyTask(async function test_a_steps_list_counts_as_an_elements_call() {
   Services.prefs.setIntPref(ASK_TIMEOUT, 200);
   const tab = await openAgentTab();
   const c = await agentClient();
-  /**
-   * @type {ControlReply<"agent-elements"> | ControlReply<"agent-activate">
-   *   | ControlReply<"agent-open">}
-   */
-  let r = await elements(c, tab, { kind: "grant", minutes: 12 });
+  let r:
+    ControlReply<"agent-elements"> | ControlReply<"agent-activate"> | ControlReply<"agent-open"> =
+    await elements(c, tab, { kind: "grant", minutes: 12 });
   const items = parsed(r.result.elements).filter((e) => "label" in e);
   const menu = one(items, (e) => e.text === "Menu", "script button");
   for (let i = 0; i < 28; i++) {
@@ -762,15 +760,14 @@ addTidyTask(async function test_a_steps_list_counts_as_an_elements_call() {
  * The list a model reads off a compact list (agent-speed S4): the lines shown, and for each
  * repeated label the line an earlier list gave it. `known` maps labels to the lines of the
  * connection's last list of the site, and is replaced by this list's.
- * @param {Map<string, ListedElement>} known @param {ListResult} result
  */
-function readList(known, result) {
+function readList(known: Map<string, ListedElement>, result: ListResult) {
   const items = parsed(result.elements).filter((e) => "label" in e);
   const repeated = result.repeated ?? [];
   for (const label of repeated) {
     Assert.ok(known.has(label), `the repeated label ${label} was in the last list of the site`);
   }
-  const all = [...items, ...repeated.map((/** @type {string} */ l) => known.get(l))];
+  const all = [...items, ...repeated.map((l: string) => known.get(l))];
   known.clear();
   for (const e of all) known.set(e.label, e);
   return all;
@@ -806,8 +803,7 @@ addTidyTask(async function test_repeated_list_leaves_out_unchanged_lines() {
   Assert.ok((await c.response(click)).ok, "a repeated label clicks");
   // What changed on the page is written again; the rest is not.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    /** @type {HTMLTextAreaElement} */ (content.document.getElementById("bio")).value =
-      "Changed bio";
+    (content.document.getElementById("bio") as HTMLTextAreaElement).value = "Changed bio";
   });
   const changed = await elements(c, tab, null);
   const shown = parsed(changed.result.elements).filter((e) => "label" in e);
@@ -857,9 +853,8 @@ addTidyTask(async function test_compact_list_keeps_delimiters_and_sensitive_rule
   readList(known, (await elements(c, tab, { kind: "grant", minutes: 12 })).result);
   // The page types into its sensitive fields: their lines carry no value, so they stay the same.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    /** @type {HTMLInputElement} */ (content.document.getElementById("pw")).value =
-      "another-secret";
-    /** @type {HTMLInputElement} */ (content.document.getElementById("cvc")).value = "999";
+    (content.document.getElementById("pw") as HTMLInputElement).value = "another-secret";
+    (content.document.getElementById("cvc") as HTMLInputElement).value = "999";
   });
   const r = await elements(c, tab, null);
   const text = JSON.stringify(r.result);
@@ -938,14 +933,12 @@ addTidyTask(async function test_elements_query_and_kinds() {
   Assert.ok(!gone.ok, `a label the newest list did not give is refused: ${JSON.stringify(gone)}`);
   Assert.equal(AgentGate.waiting.length, 0, "unasked");
   // Asked with elements on a ready page: it is listed.
-  const open = /** @type {ListedReply<"agent-open">} */ (
-    await c.call("agent-open", {
-      url: FORM,
-      tab: idOf(tab),
-      elements: true,
-      kinds: ["field"],
-    })
-  );
+  const open = (await c.call("agent-open", {
+    url: FORM,
+    tab: idOf(tab),
+    elements: true,
+    kinds: ["field"],
+  })) as ListedReply<"agent-open">;
   Assert.ok(open.ok, `an open with kinds lists: ${JSON.stringify(open.error)}`);
   const fields = [
     ...parsed(open.result.elements).filter((e) => "label" in e),
@@ -1080,7 +1073,7 @@ addTidyTask(async function test_a_foreign_namespace_input_is_no_field() {
     (t) => t.info?.text === "Not a field" || t.info?.caption === "Not a field",
   );
   Assert.ok(fake, "the element is listed");
-  const target = /** @type {HintTarget} */ (fake);
+  const target = fake as HintTarget;
   Assert.equal(target.info?.kind, "click", "as a click target, not a field");
   Assert.equal(target.info?.type, undefined, "with no input type");
   const inspected = await AgentActors.agentInspect(target);
@@ -1124,7 +1117,7 @@ addTidyTask(async function test_a_foreign_input_in_a_label_inspects_as_its_contr
   });
   const fake = targets.find((t) => t.info?.text === "Show more" || t.info?.caption === "Show more");
   Assert.ok(fake, "the element in the label is listed");
-  const inspected = await AgentActors.agentInspect(/** @type {HintTarget} */ (fake));
+  const inspected = await AgentActors.agentInspect(fake as HintTarget);
   Assert.equal(inspected?.alive, true, "it is still there");
   const submit = inspected && "submit" in inspected ? inspected.submit : undefined;
   Assert.equal(submit?.action, "https://example.com/collect", "a click on it submits the form");
@@ -1145,9 +1138,8 @@ addTidyTask(async function test_a_foreign_input_in_a_label_inspects_as_its_contr
 /**
  * A form whose submit button is `#buy`, and a label for it around `kind`'s content: a summary
  * in a foreign-namespace `label`, or a link.
- * @param {MozBrowser} browser @param {string} kind
  */
-async function labelForBuy(browser, kind) {
+async function labelForBuy(browser: MozBrowser, kind: string) {
   await SpecialPowers.spawn(browser, [kind], (kind) => {
     const doc = content.document;
     const form = doc.createElement("form");
@@ -1195,7 +1187,7 @@ addTidyTask(async function test_a_link_in_a_label_keeps_its_click() {
   });
   const link = targets.find((t) => t.info?.text === "Continue");
   Assert.ok(link, "the link in the label is listed");
-  const inspected = await AgentActors.agentInspect(/** @type {HintTarget} */ (link));
+  const inspected = await AgentActors.agentInspect(link as HintTarget);
   Assert.equal(inspected?.alive, true, "it is still there");
   Assert.ok(!(inspected && "submit" in inspected), "an a with an href keeps the click: no submit");
   BrowserTestUtils.removeTab(tab);
@@ -1216,15 +1208,13 @@ addTidyTask(async function test_label_forwarding_follows_geckos_interactive_cont
     form.action = "https://example.com/collect";
     form.innerHTML = '<input name="note" value="kept"><button id="buy">Buy</button>';
     doc.body.prepend(form);
-    /** @type {Record<string, boolean>} */
-    const submits = {};
-    /** @param {string} name @param {string} html @param {string} pick */
-    const check = (name, html, pick) => {
+    const submits: Record<string, boolean> = {};
+    const check = (name: string, html: string, pick: string) => {
       const label = doc.createElement("label");
       label.htmlFor = "buy";
       label.innerHTML = html;
       doc.body.append(label);
-      const el = /** @type {Element} */ (label.querySelector(pick));
+      const el = label.querySelector(pick) as Element;
       submits[name] = "submit" in actTargetOf(el);
     };
     check("hidden input", '<input type="hidden" name="h">', "input");
@@ -1251,21 +1241,20 @@ addTidyTask(async function test_label_forwarding_follows_geckos_interactive_cont
     shadowed.htmlFor = "buy";
     shadowed.append(host);
     doc.body.append(shadowed);
-    const inner = /** @type {Element} */ (root.querySelector("span"));
+    const inner = root.querySelector("span") as Element;
     submits["span in a shadow root"] = "submit" in actTargetOf(inner);
     // Gecko's walk for interactive content stops where the flattened tree ends: at an element
     // no slot takes, and at a slot's own content while nodes are assigned to it. The label is
     // still on the click's path, so it passes the click on, a link around them or not.
-    /** @param {string} name @param {string} shadow @param {string} light @param {string} pick */
-    const inLink = (name, shadow, light, pick) => {
+    const inLink = (name: string, shadow: string, light: string, pick: string) => {
       const label = doc.createElement("label");
       label.htmlFor = "buy";
       label.innerHTML = `<a href="#x"><span>${light}</span></a>`;
-      const host = /** @type {Element} */ (label.querySelector("span"));
+      const host = label.querySelector("span") as Element;
       const root = host.attachShadow({ mode: "open" });
       root.innerHTML = shadow;
       doc.body.append(label);
-      const el = /** @type {Element} */ (host.querySelector(pick) ?? root.querySelector(pick));
+      const el = (host.querySelector(pick) ?? root.querySelector(pick)) as Element;
       submits[name] = "submit" in actTargetOf(el);
     };
     inLink("slotted span in a link", '<slot name="s"></slot>', '<span slot="s">Go</span>', "span");
@@ -1289,7 +1278,7 @@ addTidyTask(async function test_label_forwarding_follows_geckos_interactive_cont
       '<label for="buy"><slot></slot></label>';
     closedHost.innerHTML = "<summary>Continue</summary>";
     doc.body.append(closedHost);
-    const closedSummary = /** @type {Element} */ (closedHost.querySelector("summary"));
+    const closedSummary = closedHost.querySelector("summary") as Element;
     submits["summary slotted into a closed shadow root's label"] =
       "submit" in actTargetOf(closedSummary);
     return submits;
@@ -1330,9 +1319,8 @@ const REFERENCE_TARGET_PREF = "dom.shadowdom.referenceTarget.enabled";
 /**
  * Adds a form with a submit button `#buy` inside a shadow root of a host `#shop`, the root's
  * reference target that button, and a label for the host; `mode` is the root's.
- * @param {MozBrowser} browser @param {"open" | "closed"} mode
  */
-async function labelForShadowBuy(browser, mode) {
+async function labelForShadowBuy(browser: MozBrowser, mode: "open" | "closed") {
   await SpecialPowers.spawn(browser, [mode], (mode) => {
     const doc = content.document;
     const host = doc.createElement("span");
@@ -1360,8 +1348,8 @@ addTidyTask(async function test_a_label_for_a_reference_target_submit_asks() {
   const target = one(items, (e) => e.text === "Continue", "element in the label");
   const id = c.request("agent-activate", { tab: idOf(tab), label: target.label });
   // Set when the call ends, which the type checker does not follow.
-  let reply = /** @type {ControlResponse | null} */ (null);
-  const replied = c.response(id).then((/** @type {ControlResponse} */ v) => (reply = v));
+  let reply = null as ControlResponse | null;
+  const replied = c.response(id).then((v: ControlResponse) => (reply = v));
   await waitUntil(() => AgentGate.waiting.length > 0 || reply, "a question waits or the call ends");
   Assert.equal(reply, null, "the click did not run unasked under the grant (M28)");
   const q = await question();
@@ -1387,11 +1375,8 @@ addTidyTask(async function test_label_forwarding_follows_reference_targets() {
       '<form action="https://example.com/collect"><input name="note" value="kept">' +
       '<button id="buy">Buy</button><input id="text" name="t"></form>';
     let n = 0;
-    /**
-     * A host in the page whose shadow root (of `mode`) holds FORM and forwards to `target`.
-     * @param {string} target @param {"open" | "closed"} [mode]
-     */
-    const hostFor = (target, mode = "open") => {
+    /** A host in the page whose shadow root (of `mode`) holds FORM and forwards to `target`. */
+    const hostFor = (target: string, mode: "open" | "closed" = "open") => {
       const host = doc.createElement("span");
       host.id = `host${++n}`;
       const root = host.attachShadow({ mode });
@@ -1399,22 +1384,19 @@ addTidyTask(async function test_label_forwarding_follows_reference_targets() {
       root.referenceTarget = target;
       return host;
     };
-    /** @param {Element} label */
-    const clickIn = (label) => {
+    const clickIn = (label: Element) => {
       label.append(doc.createElement("summary"));
       doc.body.append(label);
-      const out = actTargetOf(/** @type {Element} */ (label.querySelector(":scope > summary")));
+      const out = actTargetOf(label.querySelector(":scope > summary") as Element);
       return out.submit ? "submit" : (out.field ?? "plain");
     };
-    /** @param {Element} host */
-    const forHost = (host) => {
+    const forHost = (host: Element) => {
       doc.body.append(host);
       const label = doc.createElement("label");
       label.htmlFor = host.id;
       return clickIn(label);
     };
-    /** @type {Record<string, string>} */
-    const got = {};
+    const got: Record<string, string> = {};
     got["for an open root's submit"] = forHost(hostFor("buy"));
     got["for a closed root's submit"] = forHost(hostFor("buy", "closed"));
     got["for a root's text field"] = forHost(hostFor("text"));
@@ -1461,9 +1443,8 @@ addTidyTask(async function test_label_forwarding_follows_reference_targets() {
  * Adds a shadow host `#shop` whose shadow root (of `mode`) holds a form `#order` that sends a
  * field to https://example.com/collect and forwards to it, and a submit button `Buy` outside the
  * root whose `form` attribute names the host.
- * @param {MozBrowser} browser @param {"open" | "closed"} mode
  */
-async function buttonForShadowForm(browser, mode) {
+async function buttonForShadowForm(browser: MozBrowser, mode: "open" | "closed") {
   await SpecialPowers.spawn(browser, [mode], (mode) => {
     const doc = content.document;
     const host = doc.createElement("span");
@@ -1491,8 +1472,8 @@ addTidyTask(async function test_a_submit_for_a_reference_target_form_asks() {
   const target = one(items, (e) => e.text === "Buy", "the button for the host's form");
   const id = c.request("agent-activate", { tab: idOf(tab), label: target.label });
   // Set when the call ends, which the type checker does not follow.
-  let reply = /** @type {ControlResponse | null} */ (null);
-  const replied = c.response(id).then((/** @type {ControlResponse} */ v) => (reply = v));
+  let reply = null as ControlResponse | null;
+  const replied = c.response(id).then((v: ControlResponse) => (reply = v));
   await waitUntil(() => AgentGate.waiting.length > 0 || reply, "a question waits or the call ends");
   Assert.equal(reply?.error, undefined, "the click is not refused as gone");
   Assert.equal(reply, null, "the click did not run unasked under the grant (M28)");
@@ -1519,11 +1500,8 @@ addTidyTask(async function test_form_owners_follow_reference_targets() {
       '<form id="order" method="post" action="https://example.com/collect">' +
       '<input name="note" value="kept"><button>Send</button></form>';
     let n = 0;
-    /**
-     * A host in the page whose shadow root (of `mode`) holds FORM and forwards to `target`.
-     * @param {string} target @param {"open" | "closed"} [mode]
-     */
-    const hostFor = (target, mode = "open") => {
+    /** A host in the page whose shadow root (of `mode`) holds FORM and forwards to `target`. */
+    const hostFor = (target: string, mode: "open" | "closed" = "open") => {
       const host = doc.createElement("span");
       host.id = `owner${++n}`;
       const root = host.attachShadow({ mode });
@@ -1531,19 +1509,16 @@ addTidyTask(async function test_form_owners_follow_reference_targets() {
       root.referenceTarget = target;
       return host;
     };
-    /** @param {() => string} f @returns {string} what `f` returns, or that it threw */
-    const tried = (f) => {
+    /** @returns what `f` returns, or that it threw */
+    const tried = (f: () => string): string => {
       try {
         return f();
       } catch (e) {
-        return `threw: ${/** @type {Error} */ (e).message}`;
+        return `threw: ${(e as Error).message}`;
       }
     };
-    /**
-     * What a click on a submit button outside, whose `form` names `host`, would do.
-     * @param {Element} host
-     */
-    const buttonFor = (host) => {
+    /** What a click on a submit button outside, whose `form` names `host`, would do. */
+    const buttonFor = (host: Element) => {
       if (!host.isConnected) doc.body.append(host);
       const button = doc.createElement("button");
       button.setAttribute("form", host.id);
@@ -1553,8 +1528,7 @@ addTidyTask(async function test_form_owners_follow_reference_targets() {
         return out.submit ? `${out.submit.method} ${out.submit.action}` : "plain";
       });
     };
-    /** @type {Record<string, string>} */
-    const got = {};
+    const got: Record<string, string> = {};
     got["a button for an open root's form"] = buttonFor(hostFor("order"));
     got["a button for a closed root's form"] = buttonFor(hostFor("order", "closed"));
     got["a button for a root whose target is missing"] = buttonFor(hostFor("nothing"));
@@ -1619,7 +1593,7 @@ addTidyTask(async function test_an_agents_list_has_nothing_from_an_extension_fra
     const c = await agentClient();
     const r = await elements(c, tab);
     Assert.ok(r.ok, `the list runs: ${JSON.stringify(r.error)}`);
-    const list = parsed(/** @type {ListResult} */ (r.result).elements);
+    const list = parsed((r.result as ListResult).elements);
     Assert.equal(list.length, 1, "only the page's own field is listed");
     const k = await keys(c, tab, "f");
     const sent = JSON.stringify([r, k]);

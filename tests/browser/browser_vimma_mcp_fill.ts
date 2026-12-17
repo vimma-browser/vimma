@@ -65,20 +65,17 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const activeName = () =>
-  ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
+  ww().model.workspaces.find((w: WorkspaceState) => w.id === ww().model.active)?.name;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -94,8 +91,8 @@ async function openAgentTab(url = FILL) {
   return tab;
 }
 
-/** The connections the running task opened. @type {Client[]} */
-const clients = [];
+/** The connections the running task opened. */
+const clients: Client[] = [];
 
 /** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
 async function putBack() {
@@ -107,12 +104,12 @@ async function putBack() {
   await mcp(false);
 }
 
-/** add_task, with putBack after the task however it ends. @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, putBack));
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   clients.push(c);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
@@ -122,19 +119,18 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/** The list's elements by what they say. @param {Client} c @param {MozTabbrowserTab} tab */
-async function labels(c, tab) {
+/** The list's elements by what they say. */
+async function labels(c: Client, tab: MozTabbrowserTab) {
   // Every line, also those as in the last list of the site (agent-speed S4): the map needs all.
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   // Under a grant the list runs unasked (mcp-grants G1).
   if (!AgentGate.grants().length) AgentGate.answer((await question()).id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, "vimma_elements runs");
-  /** @type {Record<string, string>} */
-  const by = {};
+  const by: Record<string, string> = {};
   for (const line of r.result.elements.split("\n").slice(1, -1)) {
     const e = JSON.parse(line);
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
@@ -142,12 +138,21 @@ async function labels(c, tab) {
   return by;
 }
 
-/**
- * `agent-fill` on `tab`, answered with `answer` (null: not asked, a grant runs it).
- * @param {Client} c @param {MozTabbrowserTab} tab @param {{ label: string, value: string | boolean }[]} fields
- * @param {{ answer?: GateAnswer | null, submit?: true | string, asked?: (q: AskedQuestion) => unknown }} [o]
- */
-async function fill(c, tab, fields, { answer = { kind: "once" }, submit, asked } = {}) {
+/** `agent-fill` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
+async function fill(
+  c: Client,
+  tab: MozTabbrowserTab,
+  fields: { label: string; value: string | boolean }[],
+  {
+    answer = { kind: "once" },
+    submit,
+    asked,
+  }: {
+    answer?: GateAnswer | null;
+    submit?: true | string;
+    asked?: (q: AskedQuestion) => unknown;
+  } = {},
+) {
   const id = c.request("agent-fill", {
     tab: idOf(tab),
     fields,
@@ -170,12 +175,10 @@ async function fill(c, tab, fields, { answer = { kind: "once" }, submit, asked }
 /**
  * The status of the next request to a URL starting with `prefix`, once every observer of it
  * has run: NS_BINDING_ABORTED when Vimma cancelled it.
- * @param {string} prefix
- * @returns {Promise<number>}
  */
-function requestStatus(prefix) {
+function requestStatus(prefix: string): Promise<number> {
   return new Promise((resolve) => {
-    const observe = (/** @type {nsISupports} */ subject) => {
+    const observe = (subject: nsISupports) => {
       const channel = subject.QueryInterface(Ci.nsIHttpChannel);
       if (!channel.URI.spec.startsWith(prefix)) return;
       Services.obs.removeObserver(observe, "http-on-opening-request");
@@ -185,16 +188,13 @@ function requestStatus(prefix) {
   });
 }
 
-/** What the page's fields hold, and the events they got. @param {MozTabbrowserTab} tab */
-const page = (tab) =>
+/** What the page's fields hold, and the events they got. */
+const page = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const d = content.document;
-    const v = (/** @type {string} */ id) =>
-      /** @type {HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement} */ (
-        d.getElementById(id)
-      ).value;
-    const on = (/** @type {string} */ id) =>
-      /** @type {HTMLInputElement} */ (d.getElementById(id)).checked;
+    const v = (id: string) =>
+      (d.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
+    const on = (id: string) => (d.getElementById(id) as HTMLInputElement).checked;
     return {
       email: v("email"),
       name: v("name"),
@@ -210,9 +210,7 @@ const page = (tab) =>
       cc: v("cc"),
       cardno: v("cardno"),
       // A file field always has its list.
-      files: /** @type {FileList} */ (
-        /** @type {HTMLInputElement} */ (d.getElementById("upload")).files
-      ).length,
+      files: ((d.getElementById("upload") as HTMLInputElement).files as FileList).length,
       stubborn: v("stubborn"),
       q: v("q"),
       events: JSON.parse(JSON.stringify(content.wrappedJSObject.events)),
@@ -237,7 +235,7 @@ addTidyTask(async function test_fill_sets_values_and_fires_input_and_change() {
     { label: by.Day, value: "1815-12-10" },
   ];
   // Set by `asked`; a fill that never asks leaves it empty, and the checks below fail.
-  let what = /** @type {AskedWhat} */ ({});
+  let what = {} as AskedWhat;
   const r = await fill(c, tab, fields, { asked: (q) => (what = q.what) });
   Assert.ok(r.ok, `the fill ran: ${JSON.stringify(r.error)}`);
   Assert.equal(r.result.filled, 8, "every field was filled");
@@ -245,7 +243,7 @@ addTidyTask(async function test_fill_sets_values_and_fires_input_and_change() {
   Assert.equal(r.result.navigated, false, "the page stayed");
   Assert.equal(r.result.url, FILL, "on the form");
   Assert.deepEqual(
-    /** @type {unknown[]} */ (what.fields).slice(0, 2),
+    (what.fields as unknown[]).slice(0, 2),
     [
       { label: by.Email, name: "Email", value: "ada@example.com" },
       { label: by.Name, name: "Name", value: "Ada Lovelace" },
@@ -263,10 +261,7 @@ addTidyTask(async function test_fill_sets_values_and_fires_input_and_change() {
     // A text area gets no change from setUserInput, as when form autofill fills it.
     if (id !== "bio") Assert.ok(p.events.includes(`${id}:change:trusted`), `${id} got change`);
   }
-  Assert.ok(
-    !p.events.some((/** @type {string} */ e) => e.includes(":keydown:")),
-    "no key event was sent",
-  );
+  Assert.ok(!p.events.some((e: string) => e.includes(":keydown:")), "no key event was sent");
   Assert.equal(p.gesture, false, "the page got no user activation (M26)");
   Assert.ok(
     AgentGate.log[0].detail.startsWith(`${by.Email} Email = "ada@example.com", `),
@@ -289,10 +284,7 @@ addTidyTask(async function test_fill_never_focuses_the_field() {
   ]);
   Assert.ok(r.ok, "the fill ran");
   const p = await page(tab);
-  Assert.ok(
-    !p.events.some((/** @type {string} */ e) => e.includes(":focus:")),
-    "no field got focus",
-  );
+  Assert.ok(!p.events.some((e: string) => e.includes(":focus:")), "no field got focus");
   Assert.equal(p.focused, "body", "the page's focus did not move");
   Assert.equal(gBrowser.selectedTab, before.selected, "the window's tab did not change (M25)");
   Assert.equal(activeName(), before.workspace, "nor its workspace");
@@ -307,7 +299,7 @@ addTidyTask(async function test_fill_refuses_password_card_otp_and_file_fields()
   const tab = await openAgentTab();
   const c = await agentClient();
   const by = await labels(c, tab);
-  for (const [field, value, message] of /** @type {[string, string | boolean, string][]} */ ([
+  for (const [field, value, message] of [
     [by.Password, "hunter2", `field "${by.Password}" is a password field; Vimma never fills it`],
     [by.Code, "123456", `field "${by.Code}" is a one-time-code field; Vimma never fills it`],
     [by.Card, "4111111111111111", `field "${by.Card}" is a payment card field`],
@@ -324,7 +316,7 @@ addTidyTask(async function test_fill_refuses_password_card_otp_and_file_fields()
     [by.Country, "Norway", `select "${by.Country}" has no option with the value or text "Norway"`],
     [by.Day, "tomorrow", `field "${by.Day}" does not take "tomorrow" as a date`],
     [by.Age, "many", `field "${by.Age}" does not take "many" as a number`],
-  ])) {
+  ] as [string, string | boolean, string][]) {
     Assert.ok(field, `the list has ${message}`);
     // A refused field among good ones refuses the whole call.
     const r = await c.call("agent-fill", {
@@ -353,11 +345,11 @@ addTidyTask(async function test_fill_refuses_password_card_otp_and_file_fields()
 addTidyTask(async function test_fill_stops_when_a_field_turns_sensitive() {
   await mcp(true);
   const c = await agentClient();
-  for (const [type, attr] of /** @type {[string, string | null][]} */ ([
+  for (const [type, attr] of [
     ["password", null],
     ["text", "cc-number"],
     ["file", null],
-  ])) {
+  ] as [string, string | null][]) {
     // A fresh page each time: a field that was ever a password field stays sensitive.
     const tab = await openAgentTab();
     const by = await labels(c, tab);
@@ -372,9 +364,7 @@ addTidyTask(async function test_fill_stops_when_a_field_turns_sensitive() {
         // Between the question and the answer the page turns the email field into a secret.
         asked: () =>
           SpecialPowers.spawn(tab.linkedBrowser, [type, attr], (t, a) => {
-            const email = /** @type {HTMLInputElement} */ (
-              content.document.getElementById("email")
-            );
+            const email = content.document.getElementById("email") as HTMLInputElement;
             email.type = t;
             if (a) email.setAttribute("autocomplete", a);
           }),
@@ -387,11 +377,9 @@ addTidyTask(async function test_fill_stops_when_a_field_turns_sensitive() {
       `it says so: ${r.error?.message}`,
     );
     const p = await SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
-      name: /** @type {HTMLInputElement} */ (content.document.getElementById("name")).value,
-      email: /** @type {HTMLInputElement} */ (content.document.getElementById("email")).value,
-      files:
-        /** @type {HTMLInputElement} */ (content.document.getElementById("email")).files?.length ??
-        0,
+      name: (content.document.getElementById("name") as HTMLInputElement).value,
+      email: (content.document.getElementById("email") as HTMLInputElement).value,
+      files: (content.document.getElementById("email") as HTMLInputElement).files?.length ?? 0,
     }));
     Assert.equal(p.name, "Ada", "the field before it was filled");
     Assert.equal(p.email, "", "the field that turned secret was not");
@@ -438,7 +426,7 @@ addTidyTask(async function test_fill_submit_asks_under_a_grant() {
   );
   Assert.equal(AgentGate.log[0].outcome, "grant", "and a row in :mcp log (M32)");
   // Set by `asked`; a fill that never asks leaves it empty, and the checks below fail.
-  let what = /** @type {AskedWhat} */ ({});
+  let what = {} as AskedWhat;
   r = await fill(c, tab, [{ label: by.Query, value: "cats" }], {
     submit: true,
     answer: { kind: "grant", minutes: 60 },
@@ -454,7 +442,7 @@ addTidyTask(async function test_fill_submit_asks_under_a_grant() {
   Assert.equal(r.result.url, `${PAGE}?q=cats`, "to its destination, with the value");
   Assert.ok(!("blocked" in r.result), "the submission the user allowed was not stopped");
   Assert.ok(
-    AgentGate.grants().every((/** @type {GateGrant} */ g) => g.until < Date.now() + 13 * 60_000),
+    AgentGate.grants().every((g: GateGrant) => g.until < Date.now() + 13 * 60_000),
     "the yes to a submit made no grant of 60 min",
   );
   Assert.ok(
@@ -470,7 +458,7 @@ addTidyTask(async function test_fill_submit_asks_under_a_grant() {
     asked: (q) => (what = q.what),
   });
   Assert.equal(
-    /** @type {{ host?: string } | undefined} */ (what.submit)?.host,
+    (what.submit as { host?: string } | undefined)?.host,
     "example.com",
     "asked as a submission",
   );
@@ -547,9 +535,8 @@ addTidyTask(async function test_a_skipped_submit_is_not_sent_and_allows_nothing_
 /**
  * Names the page function Vimma's child calls just before it checks an agent's form
  * submission in `tab`'s process (VimmaChild._beforeSubmitCheckForTests), or null for none.
- * @param {MozTabbrowserTab} tab @param {string | null} name
  */
-const beforeSubmitCheck = (tab, name) =>
+const beforeSubmitCheck = (tab: MozTabbrowserTab, name: string | null) =>
   SpecialPowers.spawn(tab.linkedBrowser, [name], (n) => {
     const { VimmaChild } = ChromeUtils.importESModule(
       "chrome://browser/content/vimma/actors/VimmaChild.sys.mjs",
@@ -642,11 +629,10 @@ addTidyTask(async function test_a_page_submit_that_reaches_the_network_late_is_n
   const tab = await openAgentTab();
   const c = await agentClient();
   const by = await labels(c, tab);
-  /** @type {nsIHttpChannel | null} */
-  let early = null;
+  let early: nsIHttpChannel | null = null;
   let checked = false;
   let held = false;
-  const opening = (/** @type {nsISupports} */ subject) => {
+  const opening = (subject: nsISupports) => {
     const channel = subject.QueryInterface(Ci.nsIHttpChannel);
     if (early || channel.URI.spec !== `${PAGE}?early`) return;
     early = channel;
@@ -658,7 +644,7 @@ addTidyTask(async function test_a_page_submit_that_reaches_the_network_late_is_n
       if (held) channel.suspend();
     });
   };
-  const modifying = (/** @type {nsISupports} */ subject) => {
+  const modifying = (subject: nsISupports) => {
     if (subject === early) checked = true;
   };
   Services.obs.addObserver(opening, "http-on-opening-request");
@@ -667,7 +653,7 @@ addTidyTask(async function test_a_page_submit_that_reaches_the_network_late_is_n
   // Called once the asked submission is allowed: a held early request goes on to the network's
   // checks first, and the agent's submission is sent once they have run or it was cancelled.
   AgentActors.agentSubmit = async (...args) => {
-    const channel = /** @type {nsIHttpChannel | null} */ (early);
+    const channel = early as nsIHttpChannel | null;
     Assert.ok(channel, "the page's early submission was opened before the asked one was sent");
     if (channel && held) {
       channel.resume();
@@ -714,10 +700,9 @@ addTidyTask(async function test_a_page_submit_still_ending_does_not_hold_back_th
   const tab = await openAgentTab();
   const c = await agentClient();
   const by = await labels(c, tab);
-  /** @type {nsIHttpChannel | null} */
-  let early = null;
+  let early: nsIHttpChannel | null = null;
   let held = false;
-  const opening = (/** @type {nsISupports} */ subject) => {
+  const opening = (subject: nsISupports) => {
     const channel = subject.QueryInterface(Ci.nsIHttpChannel);
     if (early || channel.URI.spec !== `${PAGE}?early`) return;
     early = channel;
@@ -731,7 +716,7 @@ addTidyTask(async function test_a_page_submit_still_ending_does_not_hold_back_th
   Services.obs.addObserver(opening, "http-on-opening-request");
   const submit = AgentActors.agentSubmit;
   AgentActors.agentSubmit = async (...args) => {
-    const channel = /** @type {nsIHttpChannel | null} */ (early);
+    const channel = early as nsIHttpChannel | null;
     Assert.ok(channel, "the page's early submission was opened before the asked one was sent");
     Assert.ok(held, "and held before it ended");
     if (channel && held) {
@@ -757,7 +742,7 @@ addTidyTask(async function test_a_page_submit_still_ending_does_not_hold_back_th
   } finally {
     AgentActors.agentSubmit = submit;
     Services.obs.removeObserver(opening, "http-on-opening-request");
-    const channel = /** @type {nsIHttpChannel | null} */ (early);
+    const channel = early as nsIHttpChannel | null;
     if (held && channel) channel.resume();
   }
   c.close();
@@ -775,7 +760,7 @@ addTidyTask(async function test_a_page_submit_opened_before_the_asked_one_cannot
   const by = await labels(c, tab);
   const submit = AgentActors.agentSubmit;
   /** The status of the other submission's request as it was opened. */
-  const pageStatus = { code: /** @type {number | null} */ (null) };
+  const pageStatus = { code: null as number | null };
   // Called once the asked submission is allowed: the page sends a form of its own, with the
   // same method and destination, and its request is opened before the agent's is sent.
   AgentActors.agentSubmit = async (...args) => {
@@ -833,7 +818,7 @@ addTidyTask(async function test_a_submit_of_a_frame_in_another_process_cannot_ta
     content.document.body.append(frame);
     await loaded;
   });
-  const top = /** @type {CanonicalBrowsingContext} */ (tab.linkedBrowser.browsingContext);
+  const top = tab.linkedBrowser.browsingContext as CanonicalBrowsingContext;
   const frame = top.children[0];
   Assert.notEqual(
     frame.currentWindowGlobal?.osPid,
@@ -842,7 +827,7 @@ addTidyTask(async function test_a_submit_of_a_frame_in_another_process_cannot_ta
   );
   const submit = AgentActors.agentSubmit;
   /** The status of the other submission's request as it was opened. */
-  const frameStatus = { code: /** @type {number | null} */ (null) };
+  const frameStatus = { code: null as number | null };
   AgentActors.agentSubmit = async (...args) => {
     const opened = requestStatus(`${PAGE}?signup`);
     await SpecialPowers.spawn(frame, [`${PAGE}?signup`], (action) => {
@@ -887,9 +872,9 @@ addTidyTask(async function test_selects_ranges_and_a_submit_button_of_another_fo
   let r = await fill(c, tab, [{ label: by.Tags, value: "Beta" }]);
   Assert.ok(r.ok, "a multiple select is filled");
   const picked = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
-    [
-      .../** @type {HTMLSelectElement} */ (content.document.getElementById("tags")).selectedOptions,
-    ].map((o) => o.value),
+    [...(content.document.getElementById("tags") as HTMLSelectElement).selectedOptions].map(
+      (o) => o.value,
+    ),
   );
   Assert.deepEqual(picked, ["b"], "with that option alone, as the question showed");
   for (const [field, value, message] of [

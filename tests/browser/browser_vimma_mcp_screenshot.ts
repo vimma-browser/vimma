@@ -72,20 +72,17 @@ registerCleanupFunction(async () => {
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
 const activeName = () =>
-  ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
+  ww().model.workspaces.find((w: WorkspaceState) => w.id === ww().model.active)?.name;
 const mainId = () =>
-  /** @type {string} */ (
-    ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
-  );
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
@@ -112,7 +109,7 @@ async function openAgentTab(url = SHOT) {
 
 /** An agent connection, after its agent-hello. */
 async function agentClient(name = "example-agent") {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
@@ -121,14 +118,16 @@ async function agentClient(name = "example-agent") {
 /** The oldest waiting question, once there is one. */
 async function question() {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
-/**
- * `agent-screenshot` on `tab`, answered with `answer` (null: not asked, a grant runs it).
- * @param {Client} c @param {MozTabbrowserTab} tab @param {object} [args] @param {GateAnswer | null} [answer]
- */
-async function screenshot(c, tab, args = {}, answer = { kind: "once" }) {
+/** `agent-screenshot` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
+async function screenshot(
+  c: Client,
+  tab: MozTabbrowserTab,
+  args: object = {},
+  answer: GateAnswer | null = { kind: "once" },
+) {
   const id = c.request("agent-screenshot", { tab: idOf(tab), ...args });
   if (answer) {
     const q = await question();
@@ -143,63 +142,62 @@ async function screenshot(c, tab, args = {}, answer = { kind: "once" }) {
   return r;
 }
 
-/** `agent-elements` on `tab`, answered once. @param {Client} c @param {MozTabbrowserTab} tab */
-async function elements(c, tab) {
+/** `agent-elements` on `tab`, answered once. */
+async function elements(c: Client, tab: MozTabbrowserTab) {
   const id = c.request("agent-elements", { tab: idOf(tab) });
   AgentGate.answer((await question()).id, { kind: "once" });
   return c.response(id);
 }
 
-/**
- * The image of a result, to read pixels from.
- * @param {{ data: string, mimeType: string }} result
- */
-async function decode(result) {
+/** The image of a result, to read pixels from. */
+async function decode(result: { data: string; mimeType: string }) {
   const bytes = Uint8Array.fromBase64(result.data);
   const bitmap = await createImageBitmap(new Blob([bytes], { type: result.mimeType }));
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   // A fresh canvas: getContext("2d") is null only after another context type.
-  const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  const ctx = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
   ctx.drawImage(bitmap, 0, 0);
   return {
     width: bitmap.width,
     height: bitmap.height,
-    /** @param {number} x @param {number} y */
-    at: (x, y) => [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)],
+    at: (x: number, y: number) => [
+      ...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3),
+    ],
   };
 }
 
-/** A CSS colour as [r, g, b]. @param {string} css */
-function rgb(css) {
-  const ctx = /** @type {OffscreenCanvasRenderingContext2D} */ (
-    new OffscreenCanvas(1, 1).getContext("2d")
-  );
+/** A CSS colour as [r, g, b]. */
+function rgb(css: string) {
+  const ctx = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
   ctx.fillStyle = css;
   ctx.fillRect(0, 0, 1, 1);
   return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
 }
 
 /** Whether two colours are within `d` of each other in every channel. */
-const near = (/** @type {number[]} */ a, /** @type {number[]} */ b, d = 3) =>
-  a.every((v, i) => Math.abs(v - b[i]) <= d);
+const near = (a: number[], b: number[], d = 3) => a.every((v, i) => Math.abs(v - b[i]) <= d);
 
 /**
  * Sets a field of the page, or of its payment frame, as the user's typing would, and scrolls the
  * page to it or back to the top.
- * @param {MozTabbrowserTab} tab @param {string} id @param {string} value @param {{ frame?: boolean, scroll?: boolean }} [o]
  */
-async function typeInto(tab, id, value, { frame = false, scroll = true } = {}) {
+async function typeInto(
+  tab: MozTabbrowserTab,
+  id: string,
+  value: string,
+  { frame = false, scroll = true }: { frame?: boolean; scroll?: boolean } = {},
+) {
   // A loaded tab's browser has its context.
-  const top = /** @type {CanonicalBrowsingContext} */ (tab.linkedBrowser.browsingContext);
+  const top = tab.linkedBrowser.browsingContext as CanonicalBrowsingContext;
   const bc = frame ? top.children[0] : top;
   await SpecialPowers.spawn(bc, [id, value], (fid, v) => {
-    const el = /** @type {HTMLInputElement} */ (content.document.getElementById(fid));
+    const el = content.document.getElementById(fid) as HTMLInputElement;
     el.setUserInput(v);
   });
   if (!frame) {
     await SpecialPowers.spawn(tab.linkedBrowser, [id, scroll], (fid, s) => {
       if (s)
-        /** @type {HTMLElement} */ (content.document.getElementById(fid)).scrollIntoView({
+        (content.document.getElementById(fid) as HTMLElement).scrollIntoView({
           block: "center",
         });
       else content.scrollTo(0, 0);
@@ -212,8 +210,7 @@ add_task(async function test_screenshot_of_a_background_tab_shows_its_page() {
   const tab = await openAgentTab();
   // The page changes after its load, while it is in the background: the image must show it now.
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    /** @type {HTMLElement} */ (content.document.getElementById("band")).style.background =
-      "rgb(255, 0, 0)";
+    (content.document.getElementById("band") as HTMLElement).style.background = "rgb(255, 0, 0)";
   });
   const before = { workspace: activeName(), selected: gBrowser.selectedTab };
   const c = await agentClient();
@@ -266,8 +263,7 @@ add_task(async function test_screenshot_is_smaller_unless_asked_full() {
   await mcp(true);
   const tab = await openAgentTab();
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    /** @type {HTMLElement} */ (content.document.getElementById("band")).style.background =
-      "rgb(255, 0, 0)";
+    (content.document.getElementById("band") as HTMLElement).style.background = "rgb(255, 0, 0)";
   });
   const c = await agentClient();
   const small = await screenshot(c, tab);
@@ -298,9 +294,7 @@ add_task(async function test_screenshot_is_smaller_unless_asked_full() {
   BrowserTestUtils.removeTab(noisy);
   // Labels are drawn on the default image too, at their elements' corners scaled to it.
   const go = await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const b = /** @type {HTMLElement} */ (
-      content.document.getElementById("go")
-    ).getBoundingClientRect();
+    const b = (content.document.getElementById("go") as HTMLElement).getBoundingClientRect();
     return { x: b.x, y: b.y };
   });
   Assert.ok((await elements(c, tab)).ok, "vimma_elements lists the page");
@@ -351,9 +345,7 @@ add_task(async function test_screenshot_draws_labels() {
   Assert.ok(r.ok, "a screenshot with labels runs");
   Assert.deepEqual([r.result.labels, r.result.stale], [0, true], "no list: stale, none drawn");
   const go = await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
-    const b = /** @type {HTMLElement} */ (
-      content.document.getElementById("go")
-    ).getBoundingClientRect();
+    const b = (content.document.getElementById("go") as HTMLElement).getBoundingClientRect();
     return { x: b.x, y: b.y };
   });
   const plain = await decode(r.result);
@@ -361,7 +353,7 @@ add_task(async function test_screenshot_draws_labels() {
   Assert.ok(listed.ok, "vimma_elements lists the page");
   const count = listed.result.elements
     .split("\n")
-    .filter((/** @type {string} */ l) => l.includes('"label"')).length;
+    .filter((l: string) => l.includes('"label"')).length;
   r = await screenshot(c, tab, { labels: true, full: true });
   Assert.ok(r.ok, "and the screenshot runs");
   Assert.equal(r.result.labels, count, "every listed label on screen is drawn");
@@ -370,7 +362,7 @@ add_task(async function test_screenshot_draws_labels() {
   const scale = r.result.width / tab.linkedBrowser.getBoundingClientRect().width;
   const style = getComputedStyle(document.documentElement);
   const hint = rgb(style.getPropertyValue("--vimma-hint-bg").trim() || "#ff4fb8");
-  const corner = /** @type {[number, number]} */ ([go.x * scale + 2, go.y * scale + 2]);
+  const corner = [go.x * scale + 2, go.y * scale + 2] as [number, number];
   Assert.ok(
     near(labelled.at(...corner), hint),
     `the button's label in the hint colour at its corner: ${labelled.at(...corner)} vs ${hint}`,
@@ -449,14 +441,18 @@ add_task(async function test_screenshot_and_the_agents_own_steps_exclude_each_ot
   const tab = await openAgentTab();
   const c = await agentClient();
   // A grant, so the calls below run unasked; it covers keys too (mcp-grants G1).
-  /** @type {ControlReply<"agent-screenshot" | "agent-keys">} */
-  let r = await screenshot(c, tab, {}, { kind: "grant", minutes: 5 });
+  let r: ControlReply<"agent-screenshot" | "agent-keys"> = await screenshot(
+    c,
+    tab,
+    {},
+    { kind: "grant", minutes: 5 },
+  );
   Assert.ok(r.ok, "a screenshot grant");
   Assert.ok((await c.call("agent-keys", { tab: idOf(tab), keys: "gg" })).ok, "keys run under it");
   // While a screenshot is taken, the agent's keys on that tab are refused: it could scroll a
   // filled card field into view between the checks and back (F21).
   // Set by the hook below, which the type checker does not follow.
-  let during = /** @type {ControlResponse | null} */ (null);
+  let during = null as ControlResponse | null;
   AgentShot._beforeDraw = async () => {
     during = await c.call("agent-keys", { tab: idOf(tab), keys: "G" });
   };
@@ -466,7 +462,7 @@ add_task(async function test_screenshot_and_the_agents_own_steps_exclude_each_ot
   Assert.equal(during?.error?.reason, "in-use", "keys during it are denied as in-use");
   // While the agent's keys run on the tab, a screenshot of it is refused.
   // Set by the hook below, which the type checker does not follow.
-  let shot = /** @type {ControlResponse | null} */ (null);
+  let shot = null as ControlResponse | null;
   AgentDrive._onStep = async () => {
     AgentDrive._onStep = null;
     shot = await c.call("agent-screenshot", { tab: idOf(tab) });
@@ -549,21 +545,17 @@ add_task(async function test_screenshot_under_a_grant_notice_log_and_rate() {
   await mcp(false);
 });
 
-/**
- * The fixture add-on's menu frame anywhere in `tab`'s page, once its own document is in.
- * @param {MozTabbrowserTab} tab
- */
-async function menuFrame(tab) {
-  /** @type {CanonicalBrowsingContext | undefined} */
-  let frame;
+/** The fixture add-on's menu frame anywhere in `tab`'s page, once its own document is in. */
+async function menuFrame(tab: MozTabbrowserTab) {
+  let frame: CanonicalBrowsingContext | undefined;
   await waitUntil(() => {
-    const top = /** @type {CanonicalBrowsingContext | null} */ (tab.linkedBrowser.browsingContext);
-    frame = /** @type {CanonicalBrowsingContext[]} */ (
-      top?.getAllBrowsingContextsInSubtree() ?? []
-    ).find((bc) => bc.currentWindowGlobal?.documentURI?.spec.endsWith("/menu.html"));
+    const top = tab.linkedBrowser.browsingContext as CanonicalBrowsingContext | null;
+    frame = ((top?.getAllBrowsingContextsInSubtree() ?? []) as CanonicalBrowsingContext[]).find(
+      (bc) => bc.currentWindowGlobal?.documentURI?.spec.endsWith("/menu.html"),
+    );
     return !!frame;
   }, "the add-on's frame is in the page");
-  return /** @type {CanonicalBrowsingContext} */ (frame);
+  return frame as CanonicalBrowsingContext;
 }
 
 add_task(async function test_screenshot_refused_while_an_extension_frame_is_in_the_page() {
@@ -574,8 +566,7 @@ add_task(async function test_screenshot_refused_while_an_extension_frame_is_in_t
   let r = await screenshot(c, tab);
   Assert.ok(r.ok, `the page alone is captured: ${JSON.stringify(r.error)}`);
   BrowserTestUtils.removeTab(tab);
-  /** @type {[string, Parameters<typeof installFrameAddon>[0], string][]} */
-  const cases = [
+  const cases: [string, Parameters<typeof installFrameAddon>[0], string][] = [
     ["drawn in a closed shadow root", {}, FRAME_PAGE],
     ["hidden", { style: "width: 300px; height: 120px; visibility: hidden" }, FRAME_PAGE],
     ["inserted with display: none", { style: "display: none" }, FRAME_PAGE],

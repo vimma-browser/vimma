@@ -384,4 +384,4 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   [`esc_and_ctrl_b_end_the_guard`](../../tests/browser/browser_vimma_hints_text.js),
   [`filter_keys_are_dots_in_the_last_keys_and_digits_are_named`](../../tests/browser/browser_vimma_hints_text.js),
   [`with_text_filtering_the_frames_targets_get_numbers_and_no_text`](../../tests/browser/browser_vimma_extension_frames.js),
-  [`an_agents_f_still_gets_letter_labels_with_text_filtering`](../../tests/browser/browser_vimma_mcp_follow.js)
+  [`an_agents_f_still_gets_letter_labels_with_text_filtering`](../../tests/browser/browser_vimma_mcp_follow.ts)

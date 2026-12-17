@@ -384,7 +384,7 @@ const HINTS_NONE: Hints = { gen: -1, els: [], at: [], frames: [], page: { x: 0, 
 
 export class VimmaChild extends JSWindowActorChild {
   /**
-   * Test-only (browser_vimma_mcp_fill.js): the name of a page function an agent's form
+   * Test-only (browser_vimma_mcp_fill.ts): the name of a page function an agent's form
    * submission calls just before its own check, so that a test can change the form in the one
    * moment a busy page could. Only chrome code in the content process can set it, and it is read
    * only in automation (`Cu.isInAutomation`), never in a release; null otherwise.
@@ -392,13 +392,13 @@ export class VimmaChild extends JSWindowActorChild {
   static _beforeSubmitCheckForTests: string | null = null;
 
   /**
-   * Test-only (browser_vimma_mcp_follow.js): how many hint collections in this process wait for
+   * Test-only (browser_vimma_mcp_follow.ts): how many hint collections in this process wait for
    * their page's first size now (#sized), so that a test can act during the wait.
    */
   static _sizeWaitsForTests = 0;
 
   /**
-   * Test-only (browser_vimma_mcp_follow.js): how often, in ms, a collection waiting for its
+   * Test-only (browser_vimma_mcp_follow.ts): how often, in ms, a collection waiting for its
    * page's size looks again, instead of SIZE_POLL_MS, so that a test can order two collections.
    * Read only in automation (`Cu.isInAutomation`); null otherwise.
    */
