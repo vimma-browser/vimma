@@ -16,6 +16,7 @@ import { pageText } from "./agent-checkpoint.ts";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.ts";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.ts";
 import { displayUrl, truncate } from "../ui/statusbar.ts";
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
 import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
@@ -180,8 +181,7 @@ export type PromptAnswer =
   | { kind: "more" };
 
 /** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
-// eslint-disable-next-line no-control-regex -- the control characters are what it removes
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
+const UNSAFE = new RegExp(`${UNSAFE_TO_SHOW}+`, "g");
 
 const clean = (s: unknown) =>
   String(s ?? "")

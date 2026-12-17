@@ -11,6 +11,7 @@
 // (C1, C3), so the steps it takes in the browser come from the gate, not from this stream.
 
 import { hasControl } from "../text/strings.ts";
+import { UNSAFE_IN_LINES } from "../text/unsafe-chars.ts";
 import { tomlLiteral } from "../config/toml.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import type { Exceeded } from "./agent-budget.ts";
@@ -226,9 +227,7 @@ export const CLI_STREAM_LIMITS = Object.freeze({
  * C0 and C1 controls but tab and line feed, and the bidi controls (security.md M42): the window
  * removes them again, but a version line or an error is also a notice.
  */
-const UNSAFE =
-  // eslint-disable-next-line no-control-regex -- the control characters are what it removes
-  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const UNSAFE = new RegExp(UNSAFE_IN_LINES, "g");
 const plain = (v: unknown) => String(v ?? "").replace(UNSAFE, "");
 function cut(text: string, n = LINE_CHARS) {
   const chars = [...text];

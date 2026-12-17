@@ -56,7 +56,10 @@ link targets for hints, which chrome must treat as untrusted.
   [`only http, https, file, about and moz-extension URLs open, never a search`](../../packages/vimma-core/test/drop.test.ts)
 - U5. Every Vimma open of text with the system principal (`p`, `P`, `:open`, `:tabnew`, `:drop`) **must**
   refuse those schemes through one shared check (`refusedScheme`, `core/pageurl.mjs`); bookmarks
-  and the socket's `open` go further and allow only http, https, file and about.
+  and the socket's `open` go further and allow only http, https, file and about. The check, a
+  bookmark's kind and the agent's user-name stripping read the text as the URL parser does
+  through one function (`asParsedUrl`, `packages/vimma-core/src/text/unsafe-chars.ts`).
+  [`reads every input as each copy it replaced did`](../../packages/vimma-core/test/unsafe-chars.test.ts),
   [`refuses %j as %s`](../../packages/vimma-core/test/pageurl.test.ts),
   [`lets %j through`](../../packages/vimma-core/test/pageurl.test.ts)
 - U6. Hint replies from a page **must** be capped (5,000 targets, 64 frames, 8 KiB links) and

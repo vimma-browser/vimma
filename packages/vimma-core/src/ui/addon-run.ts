@@ -11,6 +11,7 @@
  * password managers or Firefox; the host reads the add-on and makes the call.
  */
 import { truncate } from "./statusbar.ts";
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 
 /**
  * What the layer runs: one of the add-on's commands, or (`command: null`) its toolbar button,
@@ -60,8 +61,7 @@ export const hasUnsafeTargetChar = (text: string) => UNSAFE_TARGET.test(text);
 // What an add-on's own name may not carry into a notice: the controls, and the bidi controls that
 // could reorder the rest of the line. Other zero-width characters stay: they reorder nothing, and
 // emoji names need the joiner.
-// eslint-disable-next-line no-control-regex -- the control characters are what it removes
-const UNSAFE_SHOWN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
+const UNSAFE_SHOWN = new RegExp(UNSAFE_TO_SHOW, "g");
 
 /** Characters, not UTF-16 units: a limit counts what the user wrote. */
 const length = (text: string) => [...text].length;

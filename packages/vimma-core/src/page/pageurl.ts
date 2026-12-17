@@ -8,6 +8,8 @@
  * `P` (what the clipboard text opens as) and `gi` (which text field a count picks).
  */
 
+import { asParsedUrl } from "../text/unsafe-chars.ts";
+
 /** Clipboard text longer than this (after trimming) is refused, never truncated. */
 export const MAX_CLIPBOARD_CHARS = 8192;
 
@@ -129,8 +131,7 @@ const REFUSED = /^(?:view-source:[\s\u0000-\u001f]*)*(javascript|data):/i;
  * `data:` one, loaded with the system principal, is a whole page of the sender's choosing.
  */
 export function refusedScheme(text: string): "javascript" | "data" | null {
-  // eslint-disable-next-line no-control-regex -- leading C0 controls are what the parser strips
-  const asUrl = text.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
+  const asUrl = asParsedUrl(text);
   // Stryker disable next-line OptionalChaining: the group always takes part in a match of REFUSED
   const scheme = REFUSED.exec(asUrl)?.[1]?.toLowerCase();
   return scheme === "javascript" || scheme === "data" ? scheme : null;

@@ -10,6 +10,8 @@
  * throws on any input, and the zip lister only reads the central directory, never extracts.
  */
 
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
+
 /** The gate's tool for a download: a grant covers it like any other (decision 21). */
 export const DOWNLOAD_TOOL = "vimma_download";
 
@@ -115,8 +117,7 @@ const danger = (kind: DangerKind, detail?: string): Danger => ({
 });
 
 /** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
-// eslint-disable-next-line no-control-regex -- the control characters are what it removes
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
+const UNSAFE = new RegExp(`${UNSAFE_TO_SHOW}+`, "g");
 
 /** @param s  one line, without control or bidi characters, cut at `max` */
 function oneLine(s: unknown, max = 80): string {
