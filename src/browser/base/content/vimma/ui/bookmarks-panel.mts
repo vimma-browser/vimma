@@ -18,6 +18,7 @@ import {
 import {
   PanelNumbers,
   addressBarFocused,
+  closeOnPageClick,
   buildPanelBox,
   emptyRow,
   giveFocusBack,
@@ -54,6 +55,11 @@ export interface BookmarksPanelHost {
    * reload applies at once
    */
   bookmarklets: () => BookmarkletsSetting;
+  /**
+   * a click into the page closed it, after the page took focus: the mode shown is read again
+   * (#2459)
+   */
+  clicked?: () => void;
 }
 
 /**
@@ -146,6 +152,8 @@ export class BookmarksPanel {
   declare opener: Opener | null;
   declare onSwitchDone: () => void;
   declare onFocusIn: () => void;
+  /** stops closePageClicks' listeners, while open */
+  declare unwatchClicks: (() => void) | null;
 
   /**
    * @param win  a browser window
@@ -170,6 +178,7 @@ export class BookmarksPanel {
     this.workspace = null;
     this.fresh = false;
     this.opener = null;
+    this.unwatchClicks = null;
     this.onSwitchDone = () => {
       const el = this.win.document.activeElement;
       if (this.isOpen && el?.localName === "browser") this.list?.focus();
@@ -211,6 +220,10 @@ export class BookmarksPanel {
     this.unobserve = this.host.observe(() => this.scheduleReload());
     this.win.addEventListener("TabSwitchDone", this.onSwitchDone);
     this.win.addEventListener("focusin", this.onFocusIn);
+    this.unwatchClicks = closeOnPageClick(this.win, () => {
+      this.close();
+      this.host.clicked?.();
+    });
     // The tree, which carries aria-activedescendant (m7-a11y).
     (this.list as HTMLElement).focus();
     this.reload();
@@ -237,6 +250,8 @@ export class BookmarksPanel {
     this.reloadTimer = null;
     this.win.removeEventListener("TabSwitchDone", this.onSwitchDone);
     this.win.removeEventListener("focusin", this.onFocusIn);
+    this.unwatchClicks?.();
+    this.unwatchClicks = null;
     const box = this.box as HTMLElement;
     // Focus first, then hide (side-panel.mts giveFocusBack).
     giveFocusBack(this.win, box, this.opener);
