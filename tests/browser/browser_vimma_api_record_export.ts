@@ -69,15 +69,15 @@ async function files() {
   return (await IOUtils.getChildren(saveDir)).map((p) => PathUtils.filename(p)).sort();
 }
 
-/** `:api <line>` typed in the window, and the notice it ends in. @param {string} line */
-async function api(line) {
+/** `:api <line>` typed in the window, and the notice it ends in. */
+async function api(line: string) {
   await runCommandLine(`api ${line}`);
   await waitUntil(() => shownNoticeText() !== "", `:api ${line} says what it did`);
   return shownNoticeText();
 }
 
-/** The download list's entry for `name` in saveDir. @param {string} name */
-async function listed(name) {
+/** The download list's entry for `name` in saveDir. */
+async function listed(name: string) {
   const list = await Downloads.getList(Downloads.ALL);
   return (await list.getAll()).find((d) => d.target.path === PathUtils.join(saveDir, name));
 }
@@ -85,9 +85,8 @@ async function listed(name) {
 /**
  * `link` made a symbolic link to `target` by python3, as a user's dotfiles tool makes one;
  * chrome code has no call that makes a link.
- * @param {string} target @param {string} link
  */
-async function symlink(target, link) {
+async function symlink(target: string, link: string) {
   const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
   const py = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   py.initWithPath("/usr/bin/python3");
@@ -100,8 +99,8 @@ async function symlink(target, link) {
   Assert.equal(topic, "process-finished", `a link ${link}`);
 }
 
-/** A file's mode, as octal text. @param {string} path */
-const modeOf = async (path) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
+/** A file's mode, as octal text. */
+const modeOf = async (path: string) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
 
 add_setup(async () => {
   await IOUtils.remove(saveDir, { recursive: true, ignoreAbsent: true });
@@ -138,7 +137,7 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
     EventUtils.synthesizeKey("y", {});
     await waitUntil(() => ApiRecorder.running?.name === "shop", "y starts the recording");
 
-    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+    for (const [fn, args] of [
       ["product", [1]],
       ["product", [2, "en"]],
       ["search", ["oatq"]],
@@ -152,7 +151,7 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
       ["favourite", [1]],
       ["favourite", [2]],
       ["favourite", [3]],
-    ])) {
+    ] as [string, unknown[]][]) {
       const r = await shopCall(shop, fn, args);
       Assert.equal(r.status, 200, `the page's ${fn} is answered`);
     }
@@ -169,7 +168,7 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
     await runCommandLine("api record stop");
     const seen = await untilShopStopped();
     const rest = seen.description.operations.filter(
-      (/** @type {{ kind: string }} */ o) => o.kind === "rest",
+      (o: { kind: string }) => o.kind === "rest",
     ).length;
     const graphql = seen.description.operations.length - rest;
     Assert.greater(graphql, 0, "the recording saw the GraphQL search");
@@ -192,7 +191,7 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
     const add = doc.paths["/api/basket/items"]?.post;
     Assert.ok(add, "the basket's write is in the document");
     Assert.deepEqual(
-      add.parameters.find((/** @type {{ name: string }} */ p) => p.name === "X-CSRF-Token"),
+      add.parameters.find((p: { name: string }) => p.name === "X-CSRF-Token"),
       {
         name: "X-CSRF-Token",
         in: "header",
@@ -271,14 +270,12 @@ addShopTask(
         await ConfigHost.reload();
         const got = await ApiHost.index("shop-api");
         Assert.ok(!("error" in got), `the exported file indexes: ${JSON.stringify(got)}`);
-        const ids = /** @type {{ index: { operations: { id: string }[] } }} */ (
-          got
-        ).index.operations
+        const ids = (got as { index: { operations: { id: string }[] } }).index.operations
           .map((o) => o.id)
           .sort();
         const exported = Object.values(doc.paths)
-          .flatMap((item) => Object.values(/** @type {object} */ (item)))
-          .map((o) => /** @type {{ operationId: string }} */ (o).operationId)
+          .flatMap((item) => Object.values(item as object))
+          .map((o) => (o as { operationId: string }).operationId)
           .sort();
         Assert.deepEqual(ids, exported, "the published service holds the exported operations");
 

@@ -64,19 +64,18 @@ async function openPage() {
  * The page's traffic: one product as JSON, the listing twice as HTML and once as RSC, the
  * search on four other hosts (fetch and XMLHttpRequest), a reply of another host that is not
  * JSON and a beacon, neither of which is counted. Waits until the recording has counted it.
- * @param {MozTabbrowserTab} tab
  */
-async function browse(tab) {
+async function browse(tab: MozTabbrowserTab) {
   Assert.equal((await shopCall(tab, "item")).type, "application/json", "the product is JSON");
   Assert.equal((await shopCall(tab, "listing")).type, "text/html", "the listing is HTML");
   await shopCall(tab, "listing");
   Assert.equal((await shopCall(tab, "rsc")).type, "text/x-component", "and RSC");
-  for (const [host, n] of /** @type {[string, number][]} */ ([
+  for (const [host, n] of [
     ["example.org", 2],
     ["example.net", 2],
     ["test1.example.org", 1],
     ["test2.example.org", 1],
-  ])) {
+  ] as [string, number][]) {
     for (let i = 0; i < n; i++) {
       const r = await shopCall(tab, "search", [host, WORDS]);
       Assert.equal(r.status, 200, `the search on ${host} answers`);
@@ -95,8 +94,7 @@ async function browse(tab) {
   );
 }
 
-/** @param {ShopSeenRecording} seen */
-function holdsNothingElse(seen) {
+function holdsNothingElse(seen: ShopSeenRecording) {
   const text = JSON.stringify(seen);
   Assert.ok(!text.includes(WORDS), "no search word is held");
   Assert.ok(!text.includes("case=search"), "no address of another host is held");
@@ -144,29 +142,28 @@ addShopTask(async function a_stop_says_what_the_recording_did_not_cover() {
 // delimiters, and the head of its find of the name carries it there too.
 addShopTask(async function an_agents_stop_and_find_say_what_was_not_covered() {
   await withShopRecording("", async () => {
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     const listed = c.request("agent-tabs", {});
     await waitUntil(() => AgentGate.waiting.length > 0, "the first command is asked");
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
       kind: "grant",
       minutes: null,
     });
     await c.response(listed);
     const tab = await openPage();
     const tabs = await c.call("agent-tabs", {});
-    const id = /** @type {{ id: string, url: string }[]} */ (tabs.result?.tabs ?? []).find(
+    const id = ((tabs.result?.tabs ?? []) as { id: string; url: string }[]).find(
       (t) => t.url === PAGE,
     )?.id;
     Assert.ok(id, "the agent sees the page");
 
     const asked = c.request("agent-api-record", { action: "start", name: "shop", tab: id });
     await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
-    AgentGate.answer(
-      /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => isRecordAsk(q))).id,
-      { kind: "once" },
-    );
+    AgentGate.answer((AgentGate.waiting.find((q) => isRecordAsk(q)) as AskedQuestion).id, {
+      kind: "once",
+    });
     await c.response(asked);
     await browse(tab);
 
@@ -184,13 +181,13 @@ addShopTask(async function an_agents_stop_and_find_say_what_was_not_covered() {
       "the stop gives the line, inside the delimiters",
     );
     const found = await c.call("agent-api-find", { service: "shop", query: "browser" });
-    const head = /** @type {{ operations?: string, count?: number } | undefined} */ (found.result);
+    const head = found.result as { operations?: string; count?: number } | undefined;
     Assert.ok(
       (head?.operations ?? "").startsWith(`${UNTRUSTED_OPEN}\n${LINE}\n`),
       `the find's head carries the line: ${JSON.stringify(found)}`,
     );
     Assert.equal(head?.count, 1, "and counts the one operation");
-    holdsNothingElse(/** @type {ShopSeenRecording} */ (ApiRecorder.seen("shop")));
+    holdsNothingElse(ApiRecorder.seen("shop") as ShopSeenRecording);
     c.close();
   });
 });
@@ -202,11 +199,11 @@ addShopTask(async function a_search_host_is_named_before_busier_ones() {
   await withShopRecording("", async ({ back }) => {
     const tab = await openPage();
     await startShopRecording(tab);
-    for (const [host, n] of /** @type {[string, number][]} */ ([
+    for (const [host, n] of [
       ["example.net", 4],
       ["test1.example.org", 4],
       ["test2.example.org", 3],
-    ])) {
+    ] as [string, number][]) {
       for (let i = 0; i < n; i++) {
         Assert.equal((await shopCall(tab, "widget", [host])).status, 200, `${host} answers`);
       }

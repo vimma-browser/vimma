@@ -7,7 +7,7 @@
 // recording's seen list waits that it could propose, as it is while a service is in force: MCP
 // on, proposals not off, and its task sent with Enter, under the conversation's grant, so that a
 // conversation the user has not allowed learns nothing of the recordings from its tool list
-// (RA8). Its find and its proposal then run as an MCP agent's do (browser_vimma_api_record_propose.js).
+// (RA8). Its find and its proposal then run as an MCP agent's do (browser_vimma_api_record_propose.ts).
 
 "use strict";
 
@@ -60,14 +60,14 @@ const READ = "get-api-basket";
 const NOTHING = script([{ reply: "nothing to do" }]);
 
 /** `[agent]` with the scripted model as its default and nothing else set. */
-const AGENT = /** @type {AgentConfig} */ ({
+const AGENT = {
   ...AGENT_DEFAULTS,
   default: "scripted",
   localOnly: false,
   keepDays: null,
   keepResults: null,
   providers: [PROVIDER],
-});
+} as AgentConfig;
 
 add_setup(async () => {
   // A conversation is stored encrypted (builtin-agent B15): a throwaway key, not the keyring's.
@@ -85,10 +85,16 @@ add_setup(async () => {
  * A throwaway config folder (with `config` after its schema line), MCP on or off, and the shop's
  * seen list seeded unless `seed` is false, for `task`; every conversation is dropped after it.
  * `apis`, when given, is written as the files of apis/.
- * @param {{ config?: string, mcp?: boolean, seed?: boolean, apis?: string }} options
- * @param {(folder: string) => Promise<void>} task
  */
-async function withSeen({ config = "", mcp = true, seed = true, apis }, task) {
+async function withSeen(
+  {
+    config = "",
+    mcp = true,
+    seed = true,
+    apis,
+  }: { config?: string; mcp?: boolean; seed?: boolean; apis?: string },
+  task: (folder: string) => Promise<void>,
+) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-api-record-chat");
   await IOUtils.writeUTF8(PathUtils.join(dir, "config.toml"), `schema = 2\n${config}`);
   if (apis !== undefined) await writeApis(dir, apis);
@@ -121,13 +127,11 @@ async function withSeen({ config = "", mcp = true, seed = true, apis }, task) {
 
 /**
  * The names of the tools the model was offered with the task's first request.
- * @returns {string[]}
  */
-function offered() {
+function offered(): string[] {
   const first = requests.find((r) => r.body);
-  const tools = /** @type {{ tools?: { function?: { name?: string } }[] } | null | undefined} */ (
-    first?.body
-  )?.tools;
+  const tools = (first?.body as { tools?: { function?: { name?: string } }[] } | null | undefined)
+    ?.tools;
   return (tools ?? []).map((t) => t.function?.name ?? "").sort();
 }
 
@@ -137,9 +141,8 @@ const apiToolsOffered = () => offered().filter((n) => API_TOOLS.includes(n));
 /**
  * A new conversation's task `text`, sent with Enter, or with ctrl+Enter when `ask`, run to its
  * end; the conversation.
- * @param {string} text @param {{ ask?: boolean }} [opts]
  */
-async function runTask(text, { ask = false } = {}) {
+async function runTask(text: string, { ask = false }: { ask?: boolean } = {}) {
   const c = AgentChat.create({ provider: PROVIDER });
   const sent = await AgentChat.send(c.id, text, { ask });
   Assert.ok("started" in sent, `the task starts: ${JSON.stringify(sent)}`);
@@ -175,12 +178,10 @@ add_task(async function a_conversation_proposes_a_first_recording_from_its_own_t
     Assert.ok("started" in sent, "the task starts");
     await waitUntil(() => requests.some((r) => r.body), "the model is asked");
     Assert.deepEqual(apiToolsOffered(), API_TOOLS, "the three API tools are offered");
-    const q = /** @type {AskedQuestion} */ (
-      await waitUntil(
-        () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_propose"),
-        "the proposal asks",
-      )
-    );
+    const q = (await waitUntil(
+      () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_propose"),
+      "the proposal asks",
+    )) as AskedQuestion;
     const find = requests
       .flatMap((r) => r.body?.messages ?? [])
       .filter((m) => m.role === "tool")

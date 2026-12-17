@@ -25,15 +25,11 @@ const { AgentGate } = ChromeUtils.importESModule(
 
 /**
  * Every file under `dir` whose bytes hold `marker`, by path; files over 64 MB are skipped.
- * @param {string} dir @param {string} marker
- * @returns {Promise<string[]>}
  */
-async function filesHolding(dir, marker) {
-  /** @type {string[]} */
-  const found = [];
+async function filesHolding(dir: string, marker: string): Promise<string[]> {
+  const found: string[] = [];
   const decoder = new TextDecoder("latin1");
-  /** @param {string} path */
-  const walk = async (path) => {
+  const walk = async (path: string) => {
     let info;
     try {
       info = await IOUtils.stat(path);

@@ -62,7 +62,7 @@ registerCleanupFunction(clearDenies);
 /** The fixture's description with the visitor search, as a recording of three searches made it. */
 function visitorDescription() {
   const d = shopDescription();
-  const base = /** @type {ShopRecordedOperation} */ (d.operations.find((o) => o.read));
+  const base = d.operations.find((o) => o.read) as ShopRecordedOperation;
   d.operations.push({
     ...base,
     id: VISITOR,
@@ -84,9 +84,8 @@ function visitorDescription() {
 /**
  * The shop kept with the visitor search alone in `only`, for `task`; afterwards every grant,
  * count and mark is gone.
- * @param {() => Promise<void>} task
  */
-async function withKeptShop(task) {
+async function withKeptShop(task: () => Promise<void>) {
   await withShopRecording("", async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -117,25 +116,25 @@ async function withKeptShop(task) {
 
 /** An MCP agent's connection under a grant; `call` resolves to the reply. */
 async function grantedAgent() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
   await c.response(id);
   return {
     c,
-    /** @param {Record<string, unknown>} args */
-    call: (args) => c.response(c.request("agent-api-call", { service: "shop", ...args })),
+    call: (args: Record<string, unknown>) =>
+      c.response(c.request("agent-api-call", { service: "shop", ...args })),
   };
 }
 
 /** The page storage session id of the shop's page in `tab`, made as the page makes it. */
-function pageSession(/** @type {MozTabbrowserTab} */ tab) {
+function pageSession(tab: MozTabbrowserTab) {
   return SpecialPowers.spawn(tab.linkedBrowser, [], () => content.wrappedJSObject.visitorSession());
 }
 
@@ -160,7 +159,7 @@ addShopTask(async function a_recording_derives_the_session_id_from_page_storage(
     const value = await pageSession(shop);
     ApiRecorder.stop();
     const { description, constants } = await untilShopStopped();
-    const op = description.operations.find((/** @type {{ id: string }} */ o) => o.id === VISITOR);
+    const op = description.operations.find((o: { id: string }) => o.id === VISITOR);
     Assert.deepEqual(op?.derivedParams, [{ in: "query", name: "sessionId", from: FROM }]);
     Assert.ok(!JSON.stringify(description).includes(value), "the description holds no value");
     Assert.ok(!JSON.stringify(constants).includes(value), "nor the kept values");

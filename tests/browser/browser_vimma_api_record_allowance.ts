@@ -76,10 +76,15 @@ registerCleanupFunction(clearDenies);
 /**
  * The shop kept with the list's writes, writes on, and `lines` more of its file, for `task`;
  * afterwards every grant, allowance, count and mark is gone.
- * @param {{ config?: string, lines?: string, unknown?: boolean }} options
- * @param {(paths: { toml: string }) => Promise<void>} task
  */
-async function withListShop({ config = "", lines = "", unknown = false }, task) {
+async function withListShop(
+  {
+    config = "",
+    lines = "",
+    unknown = false,
+  }: { config?: string; lines?: string; unknown?: boolean },
+  task: (paths: { toml: string }) => Promise<void>,
+) {
   await withShopRecording(config, async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -114,24 +119,23 @@ async function withListShop({ config = "", lines = "", unknown = false }, task) 
 
 /**
  * An agent connection after its hello, under a grant made on a find answered `a`.
- * @param {string} [session]  its `vimma-ctl mcp` process's, for a grant kept across a reconnect
+ * @param session its `vimma-ctl mcp` process's, for a grant kept across a reconnect
  */
-async function grantedAgent(session) {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+async function grantedAgent(session?: string) {
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" }, ...(session ? { session } : {}) });
   const id = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
   await c.response(id);
-  /** @param {Record<string, unknown>} args */
-  const call = async (args) => {
+  const call = async (args: Record<string, unknown>) => {
     const r = await c.call("agent-api-call", { service: "shop", ...args });
     if (r.error) throw Object.assign(new Error(r.error.message), r.error);
-    return /** @type {{ status: number }} */ (r.result);
+    return r.result as { status: number };
   };
   return { c, call, conn: connOf };
 }
@@ -140,19 +144,17 @@ async function grantedAgent(session) {
 function connOf() {
   const g = AgentGate.grants().find((x) => x.label?.client === "shop-agent");
   Assert.ok(g, "the agent holds a grant");
-  return /** @type {{ conn: number | string }} */ (g).conn;
+  return (g as { conn: number | string }).conn;
 }
 
 /**
  * A conversation of the built-in agent with its own container, signed in to the shop as `user`
  * and under a grant; `close` forgets it and deletes its container.
- * @param {string} name @param {string} user
  */
-async function conversation(name, user) {
+async function conversation(name: string, user: string) {
   const conn = `builtin:api-record-allowance-${name}`;
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: `built-in · ${name}` });
   AgentTabOwners.storedId(conn, uid);
   AgentGate.grantConnection(conn);
@@ -161,11 +163,10 @@ async function conversation(name, user) {
   return {
     conn,
     userContextId,
-    /** @param {Record<string, unknown>} args */
-    call: (args) =>
-      /** @type {Promise<{ status: number }>} */ (
-        runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args })
-      ),
+    call: (args: Record<string, unknown>) =>
+      runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }) as Promise<{
+        status: number;
+      }>,
     async close() {
       AgentGate.disconnect(conn);
       forgetAgentConnection(conn);
@@ -175,22 +176,27 @@ async function conversation(name, user) {
   };
 }
 
-/** A write of the list's `product`. @param {number} product @param {number} [quantity] */
-const add = (product, quantity = 1) => ({ operation: ADD, body: { product, quantity } });
+/** A write of the list's `product`. */
+const add = (product: number, quantity: number = 1) => ({
+  operation: ADD,
+  body: { product, quantity },
+});
 
-/** The waiting question of `conn`, once there is one. @param {number | string} conn */
-async function questionOf(conn) {
+/** The waiting question of `conn`, once there is one. */
+async function questionOf(conn: number | string) {
   await waitUntil(() => AgentGate.waiting.some((q) => q.conn === conn), "a question waits");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.conn === conn));
+  return AgentGate.waiting.find((q) => q.conn === conn) as AskedQuestion;
 }
 
 /**
  * Sends `pending`'s call, answers its question `kind` and returns what came back (nothing after
  * a no, which the call is refused by).
- * @param {number | string} conn @param {Promise<{ status: number }>} pending
- * @param {"more" | "once" | "deny"} kind
  */
-async function answered(conn, pending, kind) {
+async function answered(
+  conn: number | string,
+  pending: Promise<{ status: number }>,
+  kind: "more" | "once" | "deny",
+) {
   const q = await questionOf(conn);
   AgentGate.answer(
     q.id,
@@ -200,15 +206,16 @@ async function answered(conn, pending, kind) {
     await Assert.rejects(pending, /denied/, "a no refuses the call");
     return { q, r: null };
   }
-  return { q, r: /** @type {{ status: number }} */ (await pending) };
+  return { q, r: (await pending) as { status: number } };
 }
 
 /**
  * A call of `caller` that must run without a question.
- * @param {{ call: (args: Record<string, unknown>) => Promise<{ status: number }> }} caller
- * @param {Record<string, unknown>} args
  */
-async function unasked(caller, args) {
+async function unasked(
+  caller: { call: (args: Record<string, unknown>) => Promise<{ status: number }> },
+  args: Record<string, unknown>,
+) {
   const before = AgentGate.waiting.length;
   const r = await caller.call(args);
   Assert.equal(AgentGate.waiting.length, before, "it ran without a question");
@@ -218,19 +225,17 @@ async function unasked(caller, args) {
 /** The allowances in force, as `service operation left`. */
 const allowances = () =>
   AgentGate.writeAllowances().map((a) => {
-    const d = /** @type {{ service: string, op: string }} */ (a.data);
+    const d = a.data as { service: string; op: string };
     return `${d.service} ${d.op} ${a.left} left`;
   });
 
-/** @param {AskedQuestion} q */
-const hintOf = (q) => questionLine(q, { grantMinutes: 0 }).hint;
+const hintOf = (q: AskedQuestion) => questionLine(q, { grantMinutes: 0 }).hint;
 
 /** The times the parent opened channels to the list's writes, on the monotonic clock. */
 function listOpens() {
-  /** @type {number[]} */
-  const times = [];
-  const observer = (/** @type {nsISupports} */ subject) => {
-    const channel = /** @type {nsIChannel} */ (subject.QueryInterface(Ci.nsIChannel));
+  const times: number[] = [];
+  const observer = (subject: nsISupports) => {
+    const channel = subject.QueryInterface(Ci.nsIChannel) as nsIChannel;
     if (channel.URI.spec.startsWith(URL_ADD)) times.push(ChromeUtils.now());
   };
   Services.obs.addObserver(observer, "http-on-opening-request");
@@ -272,11 +277,11 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
       );
       Assert.equal(AgentUi.status()?.allowance, "▲ shop 48 more writes");
       const rows = AgentGate.log.filter(
-        (/** @type {GateLogRow} */ e) =>
+        (e: GateLogRow) =>
           e.at >= start && e.tool === "vimma_api_call" && e.outcome === "allowance",
       );
       Assert.deepEqual(
-        rows.map((/** @type {GateLogRow} */ e) => [e.detail, e.why]),
+        rows.map((e: GateLogRow) => [e.detail, e.why]),
         [
           [`shop POST ${URL_ADD}  product 3, quantity 4`, "writes of post-api-list-items, 2 of 50"],
           [`shop POST ${URL_ADD}  product 2, quantity 1`, "writes of post-api-list-items, 1 of 50"],
@@ -294,12 +299,10 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
       // Behaviours 28 and 40: a second between the channels, and the writes counted.
       Assert.equal(opens.times.length, 3);
       for (let i = 1; i < opens.times.length; i++) {
-        const gap =
-          /** @type {number} */ (opens.times[i]) - /** @type {number} */ (opens.times[i - 1]);
+        const gap = (opens.times[i] as number) - (opens.times[i - 1] as number);
         Assert.greaterOrEqual(gap, 990, `write ${i + 1} opened a second after the one before`);
       }
-      /** @type {{ shop?: { writes: unknown[] } }} */
-      let kept = {};
+      let kept: { shop?: { writes: unknown[] } } = {};
       await waitUntil(async () => {
         kept = await IOUtils.readJSON(
           PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-calls.json"),
@@ -308,14 +311,13 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
       }, "the writes are counted");
       // The 50th covered write is the last: 46 more are taken from the gate, one more is sent.
       const held = AgentGate.writeAllowances().find((a) => a.conn === conn);
-      for (let i = 0; i < 46; i++)
-        AgentGate.takeWrite(conn, /** @type {{ key: string }} */ (held).key);
+      for (let i = 0; i < 46; i++) AgentGate.takeWrite(conn, (held as { key: string }).key);
       Assert.deepEqual(allowances(), ["shop post-api-list-items 2 left"]);
       await unasked(agent, add(4));
       await unasked(agent, add(5));
       Assert.deepEqual(allowances(), [], "the allowance is spent");
       const next = await answered(conn, agent.call(add(6)), "deny");
-      Assert.ok(/** @type {{ more?: unknown }} */ (next.q.what).more, "the next asks, with m");
+      Assert.ok((next.q.what as { more?: unknown }).more, "the next asks, with m");
     } finally {
       opens.stop();
     }
@@ -333,8 +335,7 @@ addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its
     await answered(conn, agent.call(add(1)), "more");
     await unasked(agent, add(2));
     await unasked(agent, add(3));
-    /** @param {Record<string, unknown>} pay */
-    const payAsked = async (pay) => {
+    const payAsked = async (pay: Record<string, unknown>) => {
       const pending = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
       const q = await questionOf(conn);
       // A yes, so that the noes of three questions in a row do not mute the agent.
@@ -343,7 +344,7 @@ addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its
       return q;
     };
     const q = await payAsked({ text: "Pay", site: "www.example.com" });
-    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM, 2);
+    Assert.equal((q.what as { pay: { underM?: number } }).pay.underM, 2);
     Assert.stringContains(
       questionLine(q, { grantMinutes: 0 })
         .parts.map((p) => p.text)
@@ -352,17 +353,17 @@ addShopTask(async function the_pay_question_counts_the_writes_run_under_m_on_its
     );
     // A count in the caller's data is replaced by the gate's.
     const forged = await payAsked({ text: "Pay", site: "example.com", underM: 99 });
-    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (forged.what).pay.underM, 2);
+    Assert.equal((forged.what as { pay: { underM?: number } }).pay.underM, 2);
     // A payment provider's frame of another site names the shop's count, its tab's.
     const framed = await payAsked({ text: "Pay", site: "pay.example.org", top: "www.example.com" });
-    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (framed.what).pay.underM, 2);
+    Assert.equal((framed.what as { pay: { underM?: number } }).pay.underM, 2);
     // A host written with its trailing dot is the same site.
     const dotted = await payAsked({ text: "Pay", site: "www.example.com." });
-    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (dotted.what).pay.underM, 2);
+    Assert.equal((dotted.what as { pay: { underM?: number } }).pay.underM, 2);
     // A payment on another site names the writes and the site they ran on.
     const other = await payAsked({ text: "Pay", site: "shop.example.org", underMOn: "x.test" });
     Assert.deepEqual(
-      /** @type {{ pay: Record<string, unknown> }} */ (other.what).pay,
+      (other.what as { pay: Record<string, unknown> }).pay,
       { text: "Pay", site: "shop.example.org", underM: 2, underMOn: "example.com" },
       "another site's question names the site of the writes, whatever the caller's data said",
     );
@@ -426,7 +427,7 @@ addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_
     Assert.ok(outcomes.includes("busy"), `a write waiting at the pace was held: ${outcomes}`);
     const held = outcomes.filter((o) => o === "busy").length;
     Assert.equal(
-      /** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM,
+      (q.what as { pay: { underM?: number } }).pay.underM,
       outcomes.length - held || undefined,
       "the question counts only what went out",
     );
@@ -441,9 +442,8 @@ addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_
 
 /**
  * A pay question of `conn` answered y, and the count it showed.
- * @param {number | string} conn
  */
-async function payCount(conn) {
+async function payCount(conn: number | string) {
   const pending = AgentGate.request(
     conn,
     "vimma_activate",
@@ -453,7 +453,7 @@ async function payCount(conn) {
   const q = await questionOf(conn);
   AgentGate.answer(q.id, { kind: "once" });
   await pending;
-  return /** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM;
+  return (q.what as { pay: { underM?: number } }).pay.underM;
 }
 
 // Decision 50: an MCP agent's count lasts while its connection does, through the end of its
@@ -527,7 +527,7 @@ addShopTask(async function the_count_is_kept_when_the_session_reconnects() {
     await unasked(agent, add(2));
     await unasked(agent, add(3));
     agent.c.close();
-    const again = new Client(/** @type {number} */ (VimmaControl.port));
+    const again = new Client(VimmaControl.port as number);
     await again.handshake({ protocol: 2, role: "agent" });
     await again.call("agent-hello", { client: { name: "shop-agent" }, session: SESSION });
     await waitUntil(
@@ -542,7 +542,7 @@ addShopTask(async function the_count_is_kept_when_the_session_reconnects() {
       { always: true },
     );
     const q = await questionOf(conn);
-    Assert.equal(/** @type {{ pay: { underM?: number } }} */ (q.what).pay.underM, 2);
+    Assert.equal((q.what as { pay: { underM?: number } }).pay.underM, 2);
     AgentGate.answer(q.id, { kind: "once" });
     await pending;
     again.close();
@@ -628,10 +628,12 @@ addShopTask(async function a_covered_write_that_fails_ends_the_allowance() {
     const conn = agent.conn();
     /**
      * Gives `m` on `args`, then sends `covered`, whose reply has `status` and ends it.
-     * @param {Record<string, unknown>} args @param {Record<string, unknown>} covered
-     * @param {number} status
      */
-    const ends = async (args, covered, status) => {
+    const ends = async (
+      args: Record<string, unknown>,
+      covered: Record<string, unknown>,
+      status: number,
+    ) => {
       await answered(conn, agent.call(args), "more");
       Assert.equal(allowances().length, 1, "allowed");
       const before = AgentGate.waiting.length;
@@ -675,12 +677,12 @@ addShopTask(async function a_stale_write_that_reached_the_site_says_the_change_w
   await withListShop({}, async () => {
     await signInShop(shopAgentContainer(), "ann");
     const agent = await grantedAgent();
-    /** @param {Record<string, unknown>} args */
-    const once = (args) => answered(agent.conn(), agent.call(args), "once").then(({ r }) => r);
-    const stale = (/** @type {string} */ id) =>
+    const once = (args: Record<string, unknown>) =>
+      answered(agent.conn(), agent.call(args), "once").then(({ r }) => r);
+    const stale = (id: string) =>
       `${id} of shop no longer matches the site: Vimma refuses it until the user records shop ` +
       "again (:api record shop). Use the site's pages";
-    const patch = (/** @type {number} */ quantity) => ({
+    const patch = (quantity: number) => ({
       operation: PATCH,
       args: { p1: 1 },
       body: { quantity },
@@ -796,7 +798,7 @@ addShopTask(async function where_m_is_offered_and_a_change_of_the_file_ends_it()
     await signInShop(shopAgentContainer(), "ann");
     const agent = await grantedAgent();
     const { q } = await answered(agent.conn(), agent.call(add(1)), "once");
-    Assert.ok(!(/** @type {{ more?: unknown }} */ (q.what).more), "write_allowance = false: no m");
+    Assert.ok(!(q.what as { more?: unknown }).more, "write_allowance = false: no m");
     Assert.equal(hintOf(q), "y send it · n stop · :mcp request shows it whole");
     agent.c.close();
   });

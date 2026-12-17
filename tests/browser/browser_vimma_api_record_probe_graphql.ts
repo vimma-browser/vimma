@@ -37,13 +37,12 @@ add_task(async function replay_a_captured_persisted_query() {
   Assert.equal(page.status, 200, "the page's persisted query answered");
   Assert.equal(JSON.parse(page.text).data.basket.id, "b-1", "with the page's basket");
 
-  /** @type {ProbeRecord | undefined} */
-  let record;
+  let record: ProbeRecord | undefined;
   await TestUtils.waitForCondition(() => {
     record = recorder.records.find((r) => r.url.endsWith("case=graphql") && r.complete);
     return !!record;
   }, "the page's GraphQL request was recorded");
-  const captured = JSON.parse(/** @type {ProbeRecord} */ (record).requestBody ?? "null");
+  const captured = JSON.parse((record as ProbeRecord).requestBody ?? "null");
   Assert.equal(captured.operationName, "Basket", "the captured body names the operation");
   Assert.equal(
     captured.extensions.persistedQuery.sha256Hash,

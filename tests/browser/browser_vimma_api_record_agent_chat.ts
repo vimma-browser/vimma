@@ -47,20 +47,19 @@ const API_TOOLS = ["vimma_api_find", "vimma_api_call", "vimma_api_propose"];
 
 /**
  * The tool names of each request the scripted model got for `task`, in order.
- * @param {string} task
  */
-const toolsOf = (task) =>
+const toolsOf = (task: string) =>
   requests
     .filter((r) => r.body?.messages.some((m) => m.role === "user" && m.content === task))
     .map(
       (r) =>
-        /** @type {{ tools?: { function: { name: string } }[] }} */ (r.body).tools?.map(
+        (r.body as { tools?: { function: { name: string } }[] }).tools?.map(
           (t) => t.function.name,
         ) ?? [],
     );
 
-/** The tool results the scripted model got for `task`, in order. @param {string} task */
-const resultsOf = (task) => {
+/** The tool results the scripted model got for `task`, in order. */
+const resultsOf = (task: string) => {
   const last = requests
     .filter((r) => r.body?.messages.some((m) => m.role === "user" && m.content === task))
     .at(-1);
@@ -84,7 +83,7 @@ function scriptedAgent() {
 /** The start's question, once it is asked. */
 async function startQuestion() {
   await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
-  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => isRecordAsk(x)));
+  return AgentGate.waiting.find((x) => isRecordAsk(x)) as AskedQuestion;
 }
 
 /** Answers the start's question `y` once it is asked. */
@@ -282,9 +281,9 @@ addShopTask(async function a_start_the_login_wait_withholds_records_nothing() {
       const task = script([...START, { hold: true }, { reply: "Not recorded." }]);
       await AgentChat.send(id, task);
       const q = await startQuestion();
-      const tab = /** @type {MozTabbrowserTab} */ (
-        gBrowser.tabs.find((t) => t.linkedBrowser.currentURI?.spec === SHOP_PAGE)
-      );
+      const tab = gBrowser.tabs.find(
+        (t) => t.linkedBrowser.currentURI?.spec === SHOP_PAGE,
+      ) as MozTabbrowserTab;
       Assert.ok(tab, "the conversation's shop tab");
       // The user's key on the tab, whose wait has ended by the time of the yes.
       LoginGuard.arm(tab.linkedBrowser, false);
@@ -317,7 +316,7 @@ addShopTask(async function the_tool_is_offered_while_a_start_could_pass() {
       for (const t of API_TOOLS) Assert.ok(!toolsOf(asked)[0].includes(t), `${t} is not`);
       // The user's own seen list tells the tool list of a task without the grant nothing (M94,
       // RA8); a task sent with Enter is offered the API tools for it (behaviour 45,
-      // browser_vimma_api_record_chat.js).
+      // browser_vimma_api_record_chat.ts).
       seedShopSeen("shop");
       const mine = script([{ reply: "ok mine" }]);
       await AgentChat.send(id, mine, { ask: true });

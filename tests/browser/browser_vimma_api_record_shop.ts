@@ -19,18 +19,15 @@
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
 
-/** @type {number} */
-let agent;
-/** @type {number} */
-let other;
+let agent: number;
+let other: number;
 
 add_setup(async function () {
   agent = shopAgentContainer();
   other = shopOtherContainer("record-shop-other");
 });
 
-/** @param {{ text: string }} r */
-const body = (r) => JSON.parse(r.text);
+const body = (r: { text: string }) => JSON.parse(r.text);
 
 add_task(
   shopTask(async function a_signed_out_page_reads_products_and_is_refused_the_basket() {
@@ -51,7 +48,7 @@ add_task(
     Assert.deepEqual(
       {
         total: search.total,
-        names: search.items.map((/** @type {{ name: string }} */ i) => i.name),
+        names: search.items.map((i: { name: string }) => i.name),
       },
       { total: 1, names: ["Rye bread"] },
       "a search",

@@ -73,10 +73,11 @@ registerCleanupFunction(clearDenies);
  * The shop kept with its reads (and `line` as its `shared_sign_in`, when given), for `task`;
  * `writes` keeps the shopping list's write too, with writes on. Afterwards every grant, count
  * and mark is gone.
- * @param {{ line?: boolean, writes?: boolean }} options
- * @param {(paths: { toml: string, dir: string }) => Promise<void>} task
  */
-async function withSignInShop({ line, writes = false }, task) {
+async function withSignInShop(
+  { line, writes = false }: { line?: boolean; writes?: boolean },
+  task: (paths: { toml: string; dir: string }) => Promise<void>,
+) {
   await withShopRecording("", async ({ dir }) => {
     await installShop();
     await ApiHost.forgetRecordedForTests();
@@ -110,13 +111,11 @@ async function withSignInShop({ line, writes = false }, task) {
 
 /**
  * A conversation of the built-in agent with its own container, under a grant, its task running.
- * @param {string} name
  */
-function conversation(name) {
+function conversation(name: string) {
   const conn = `builtin:api-record-signin-${name}`;
   const uid = Services.uuid.generateUUID().toString().slice(1, -1);
-  /** @type {Parameters<typeof builtinHello>[1]} */
-  const state = {};
+  const state: Parameters<typeof builtinHello>[1] = {};
   builtinHello(conn, state, { client: `built-in · ${name}` });
   AgentTabOwners.storedId(conn, uid);
   AgentGate.grantConnection(conn);
@@ -125,11 +124,11 @@ function conversation(name) {
   return {
     conn,
     userContextId,
-    /** @param {string} [operation] */
-    read: (operation = READ) =>
+    read: (operation: string = READ) =>
       runAgentCommand(conn, state, "agent-api-call", { service: "shop", operation }),
-    /** A write or a batch. @param {Record<string, unknown>} args */
-    call: (args) => runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
+    /** A write or a batch. */
+    call: (args: Record<string, unknown>) =>
+      runAgentCommand(conn, state, "agent-api-call", { service: "shop", ...args }),
     async close() {
       AgentGate.task(conn, false);
       AgentGate.disconnect(conn);
@@ -142,13 +141,11 @@ function conversation(name) {
 
 /**
  * The error a call ended with, or null when it ended with a result.
- * @param {Promise<unknown>} call
- * @returns {Promise<Error | null>}
  */
-const errorOf = (call) =>
+const errorOf = (call: Promise<unknown>): Promise<Error | null> =>
   call.then(
     () => null,
-    (/** @type {Error} */ e) => e,
+    (e: Error) => e,
   );
 
 /** The sign-in question that waits, once there is one. */
@@ -157,16 +154,15 @@ async function signInQuestion() {
     () => AgentGate.waiting.some((q) => q.what?.shareSignIn === true),
     "the sign-in question",
   );
-  return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.what?.shareSignIn === true));
+  return AgentGate.waiting.find((q) => q.what?.shareSignIn === true) as AskedQuestion;
 }
 
-/** @param {AskedQuestion} q */
-const textOf = (q) =>
+const textOf = (q: AskedQuestion) =>
   questionLine(q, { grantMinutes: 0 })
     .parts.map((p) => p.text)
     .join("");
 
-const fileText = (/** @type {string} */ path) => IOUtils.readUTF8(path);
+const fileText = (path: string) => IOUtils.readUTF8(path);
 const usersSeen = async () => (await shopLog()).map((e) => e.user);
 
 // Behaviours 41 and 43: asked before anything is sent, under the conversation's grant, showing
@@ -198,7 +194,7 @@ addShopTask(async function y_lets_every_conversation_use_the_agent_workspaces_si
       Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: null }), null, "a: none");
       Assert.equal(AgentGate.answer(q.id, { kind: "grant", minutes: 5 }), null, "a count: none");
       AgentGate.answer(q.id, { kind: "once" });
-      const got = /** @type {{ status: number }} */ (await pending);
+      const got = (await pending) as { status: number };
       Assert.equal(got.status, 200, "the call went on");
       Assert.equal(AgentGate.grants().length, grantsBefore, "the yes made no grant");
       Assert.stringContains(await fileText(toml), "shared_sign_in = true\n");
@@ -251,11 +247,9 @@ addShopTask(async function n_keeps_each_conversation_to_its_own_sign_in() {
 addShopTask(async function a_write_too_wide_to_show_is_refused_before_the_sign_in_question() {
   await withSignInShop({}, async ({ toml, dir }) => {
     const description = shopDescription({ list: true });
-    const lines = /** @type {ShopRecordedOperation} */ (
-      description.operations.find(
-        (/** @type {{ id: string }} */ o) => o.id === "post-api-list-items",
-      )
-    );
+    const lines = description.operations.find(
+      (o: { id: string }) => o.id === "post-api-list-items",
+    ) as ShopRecordedOperation;
     description.operations.push({
       ...lines,
       id: "patch-api-list-lines",
@@ -314,12 +308,12 @@ addShopTask(async function no_question_when_a_yes_would_change_nothing() {
       await one.read();
       Assert.deepEqual(await usersSeen(), ["bob"]);
       // An MCP agent's call is made in the agent workspace already.
-      const c = new Client(/** @type {number} */ (VimmaControl.port));
+      const c = new Client(VimmaControl.port as number);
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const id = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
@@ -417,14 +411,14 @@ addShopTask(async function one_question_for_two_calls_and_a_change_while_it_wait
   });
 });
 
-/** A write of one line to the shopping list. @param {number} product */
-const listWrite = (product) => ({ operation: LIST_WRITE, body: { product, quantity: 1 } });
+/** A write of one line to the shopping list. */
+const listWrite = (product: number) => ({ operation: LIST_WRITE, body: { product, quantity: 1 } });
 
-/** The call's own question of `conn`, once it waits. @param {string} conn */
-async function ownQuestion(conn) {
+/** The call's own question of `conn`, once it waits. */
+async function ownQuestion(conn: string) {
   const own = () => AgentGate.waiting.find((q) => q.conn === conn && q.what?.shareSignIn !== true);
   await waitUntil(own, "the call's own question");
-  return /** @type {AskedQuestion} */ (own());
+  return own() as AskedQuestion;
 }
 
 // Behaviours 26 and 41 (M87, M89): a write raises the sign-in question before its own, showing
@@ -463,7 +457,7 @@ addShopTask(async function a_write_raises_the_question_before_its_own() {
           "POST https://example.com/api/list/items  product 7, quantity 1",
       );
       AgentGate.answer(own.id, { kind: "once" });
-      Assert.equal(/** @type {{ status: number }} */ (await pending).status, 200);
+      Assert.equal(((await pending) as { status: number }).status, 200);
       Assert.deepEqual(await usersSeen(), ["ann"], "sent with the agent workspace's cookies");
       Assert.equal(shopSessionCookie(one.userContextId), null, "none copied to the conversation");
     } finally {

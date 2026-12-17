@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// A shop whose data mostly does not arrive as its own JSON, for browser_vimma_api_record_uncovered.js
+// A shop whose data mostly does not arrive as its own JSON, for browser_vimma_api_record_uncovered.ts
 // (docs/specs/recorded-apis.md behaviour 69): served from every host of the test server, so that
 // its page at example.com reads one product as JSON from its own host, its listing as HTML and
 // as React Server Components from its own host, and its search as JSON from other companies'

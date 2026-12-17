@@ -69,8 +69,8 @@ const agentLineText = () => {
   return el && !el.hidden ? (el.textContent ?? "") : "";
 };
 
-/** A file's mode, as octal text. @param {string} path */
-const modeOf = async (path) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
+/** A file's mode, as octal text. */
+const modeOf = async (path: string) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
 
 addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k() {
   await installShop();
@@ -86,7 +86,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     await waitUntil(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
 
     // The page's own scripts call the API, as a person's browsing makes them.
-    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+    for (const [fn, args] of [
       ["product", [1]],
       ["product", [2, "en"]],
       ["search", ["oatq"]],
@@ -96,7 +96,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
       ["changeLine", [1, 3]],
       ["orders", []],
       ["checkout", ["invoice"]],
-    ])) {
+    ] as [string, unknown[]][]) {
       const r = await shopCall(shop, fn, args);
       Assert.equal(r.status, 200, `the page's ${fn} is answered`);
     }
@@ -112,7 +112,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     const seen = await untilShopStopped();
     Assert.equal(seen.site, "example.com");
     Assert.deepEqual(
-      seen.description.operations.map((/** @type {{ id: string }} */ o) => o.id).sort(),
+      seen.description.operations.map((o: { id: string }) => o.id).sort(),
       SEEN,
       "the seen list: the shop's operations by their path templates",
     );
@@ -128,17 +128,17 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     await waitUntil(() => shopStatusText().includes("○ shop not kept"), "it waits to be kept");
 
     // An agent finds the seen list and proposes three of its operations.
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     const listId = c.request("agent-api-find", {});
     await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
-    AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+    AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
       kind: "grant",
       minutes: null,
     });
     const list = await c.response(listId);
-    const row = /** @type {{ services: Record<string, unknown>[] }} */ (list.result).services.find(
+    const row = (list.result as { services: Record<string, unknown>[] }).services.find(
       (s) => s.name === "shop",
     );
     Assert.deepEqual(
@@ -176,7 +176,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     );
     await waitUntil(() => {
       const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
-      return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+      return !!hint && !(hint as HTMLElement).hidden && hint.textContent !== "";
     }, "the line is armed");
     EventUtils.synthesizeKey("k", {});
     const kept = await c.response(proposed);
@@ -203,7 +203,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     Assert.equal(await modeOf(json), "600");
     const description = JSON.parse(text);
     const add = description.operations.find(
-      (/** @type {{ id: string }} */ o) => o.id === "post-api-basket-items",
+      (o: { id: string }) => o.id === "post-api-basket-items",
     );
     Assert.equal(add.path, "/api/basket/items");
     Assert.deepEqual(add.body, {
@@ -212,7 +212,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     });
     Assert.deepEqual(add.headers, ["X-CSRF-Token"], "the anti-forgery header by name alone");
     const product = description.operations.find(
-      (/** @type {{ id: string }} */ o) => o.id === "get-api-products-p1",
+      (o: { id: string }) => o.id === "get-api-products-p1",
     );
     Assert.equal(product.path, "/api/products/{p1}", "two ids make one path template");
     Assert.deepEqual(product.query, ["lang"]);
@@ -227,9 +227,7 @@ addShopTask(async function a_recording_of_the_shop_is_proposed_and_kept_with_k()
     Assert.equal(service?.write, true);
     Assert.equal(service?.proposed, false);
     const ops = await c.call("agent-api-find", { service: "shop", query: "basket search" });
-    const lines = String(
-      /** @type {{ operations?: string }} */ (ops.result ?? {}).operations,
-    ).split("\n");
+    const lines = String(((ops.result ?? {}) as { operations?: string }).operations).split("\n");
     for (const id of ONLY) {
       Assert.ok(
         lines.some((l) => l.startsWith(`${id}  `) && !l.endsWith("not approved")),
@@ -289,7 +287,7 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
         `only = ["get-api-v2-search"]\nwrite = false\n`,
     );
     await ConfigHost.reload();
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     try {
@@ -299,7 +297,7 @@ addShopTask(async function a_versioned_search_with_bracketed_names_is_kept_and_c
         args: { "filter[q]": "bread", "page[size]": "5" },
       });
       await waitUntil(() => AgentGate.waiting.length > 0, "the read asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       const r = await c.response(id);
       Assert.equal(r.error, undefined, "the call went through");
       Assert.equal(r.result?.status, 200);
@@ -335,11 +333,11 @@ addShopTask(async function a_versioned_searchs_siblings_stay_apart_with_their_wo
   await withShopRecording("", async () => {
     const shop = await openShop();
     await startShopRecording(shop);
-    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+    for (const [fn, args] of [
       ["searchV2", ["oat", 5]],
       ["autocompleteV2", ["oa"]],
       ["popularV2", []],
-    ])) {
+    ] as [string, unknown[]][]) {
       Assert.equal((await shopCall(shop, fn, args)).status, 200, `the page's ${fn}`);
     }
     await waitUntil(() => ApiRecorder.status()?.count === 3, "three operations seen");
@@ -366,24 +364,22 @@ addShopTask(async function json_under_a_text_or_script_type_is_recorded_and_call
   await withShopRecording("", async ({ dir }) => {
     const shop = await openShop();
     await startShopRecording(shop);
-    for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
+    for (const [fn, args] of [
       ["suggest", ["oat"]],
       ["stores", []],
       ["notice", []],
-    ])) {
+    ] as [string, unknown[]][]) {
       Assert.equal((await shopCall(shop, fn, args)).status, 200, `the page's ${fn}`);
     }
     await waitUntil(() => ApiRecorder.status()?.count === 2, "two operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(
-      seen.description.operations.map(
-        (/** @type {{ id: string, replyTop: string, query: string[] }} */ o) => [
-          o.id,
-          o.replyTop,
-          o.query,
-        ],
-      ),
+      seen.description.operations.map((o: { id: string; replyTop: string; query: string[] }) => [
+        o.id,
+        o.replyTop,
+        o.query,
+      ]),
       [
         ["get-api-stores", "object", []],
         ["get-api-suggest", "array", ["q"]],
@@ -403,21 +399,21 @@ addShopTask(async function json_under_a_text_or_script_type_is_recorded_and_call
         `only = ["get-api-stores", "get-api-suggest"]\nwrite = false\n`,
     );
     await ConfigHost.reload();
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     try {
       const id = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
       await c.response(id);
-      for (const [operation, args, text] of /** @type {[string, object, string][]} */ ([
+      for (const [operation, args, text] of [
         ["get-api-suggest", { q: "bread" }, '["Rye bread"]'],
         ["get-api-stores", {}, '"city":"Helsinki"'],
-      ])) {
+      ] as [string, object, string][]) {
         // A second call is sent only when the first marked nothing stale (behaviour 29).
         for (let n = 0; n < 2; n++) {
           const r = await c.call("agent-api-call", { service: "shop", operation, args });
@@ -473,13 +469,13 @@ addShopTask(async function a_search_in_the_sites_own_media_type_is_kept_and_call
       "the media type is kept with its operation, its space dropped",
     );
 
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     try {
       const listId = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
@@ -502,7 +498,7 @@ addShopTask(async function a_search_in_the_sites_own_media_type_is_kept_and_call
       );
       await waitUntil(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
-        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+        return !!hint && !(hint as HTMLElement).hidden && hint.textContent !== "";
       }, "the line is armed");
       EventUtils.synthesizeKey("k", {});
       Assert.equal((await c.response(proposed)).result?.added, "shop", "k keeps it");
@@ -601,13 +597,13 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
     await ApiRecorder.saved();
     Assert.stringContains(await IOUtils.readUTF8(waiting), "webshop", "it waits with its value");
 
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     try {
       const listId = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
@@ -627,7 +623,7 @@ addShopTask(async function k_writes_the_values_the_question_showed_and_the_descr
       );
       await waitUntil(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
-        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+        return !!hint && !(hint as HTMLElement).hidden && hint.textContent !== "";
       }, "the line is armed");
       EventUtils.synthesizeKey("k", {});
       Assert.equal((await c.response(proposed)).result?.added, "shop", "k keeps it");
@@ -682,19 +678,18 @@ addShopTask(async function api_keep_after_a_try_writes_the_values_its_question_s
     await waitUntil(() => ApiRecorder.status()?.count === 2, "two operations seen");
     ApiRecorder.stop();
     await untilShopStopped();
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     try {
       const listId = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
       await c.response(listId);
-      /** @param {string[]} only */
-      const tryIt = async (only) => {
+      const tryIt = async (only: string[]) => {
         const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only });
         await waitUntil(() => AgentGate.waiting.length > 0, "the proposal waits");
         AgentUi.answer(window);
@@ -702,7 +697,7 @@ addShopTask(async function api_keep_after_a_try_writes_the_values_its_question_s
         const shown = agentLineText();
         await waitUntil(() => {
           const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
-          return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+          return !!hint && !(hint as HTMLElement).hidden && hint.textContent !== "";
         }, "the line is armed");
         EventUtils.synthesizeKey("t", {});
         await c.response(id);
@@ -753,21 +748,19 @@ addShopTask(async function r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_
     await waitUntil(() => ApiRecorder.status()?.count === 3, "three operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
-    const op = seen.description.operations.find(
-      (/** @type {{ id: string }} */ o) => o.id === SEARCH,
-    );
+    const op = seen.description.operations.find((o: { id: string }) => o.id === SEARCH);
     Assert.deepEqual(
       { method: op?.method, path: op?.path, read: op?.read },
       { method: "POST", path: "/api/product-search/{p1}", read: false },
       "the search is recorded as a write, its words a path parameter",
     );
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     try {
       const listId = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
@@ -780,7 +773,7 @@ addShopTask(async function r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_
         only: [PRODUCT, BASKET],
       });
       await waitUntil(() => AgentGate.waiting.length > 0, "the plain proposal waits");
-      const plainQ = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+      const plainQ = AgentGate.waiting[0] as AskedQuestion;
       Assert.equal(
         AgentGate.answer(plainQ.id, { kind: "once", choice: "reads" }),
         null,
@@ -814,7 +807,7 @@ addShopTask(async function r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_
       );
       await waitUntil(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
-        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+        return !!hint && !(hint as HTMLElement).hidden && hint.textContent !== "";
       }, "the line is armed");
       EventUtils.synthesizeKey("r", {});
       const kept = await c.response(proposed);
@@ -869,21 +862,20 @@ addShopTask(async function r_keeps_a_search_sent_by_post_as_a_read_and_a_basket_
         operation: BASKET,
         body: { product: 2, quantity: 1 },
       });
-      /** @type {unknown} */
-      let early = null;
+      let early: unknown = null;
       const answered = c.response(add).then((r) => (early = r));
       await waitUntil(
         () => AgentGate.waiting.length > 0 || early !== null,
         "the basket's write asks",
       );
       Assert.equal(early, null, "it asks before it answers");
-      const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
+      const q = AgentGate.waiting[0] as AskedQuestion;
       Assert.equal(q.tool, "vimma_api_call");
       Assert.ok(q.what.write, "as a write, showing its body");
       Assert.equal(q.what.method, "POST");
       AgentGate.answer(q.id, { kind: "deny" });
       await answered;
-      Assert.ok(/** @type {{ error?: unknown }} */ (early)?.error, "the no stops it");
+      Assert.ok((early as { error?: unknown })?.error, "the no stops it");
     } finally {
       c.close();
       AgentGate.revoke();

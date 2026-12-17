@@ -26,27 +26,21 @@ const REPLY =
 /** The fixture service worker's own reply (file_vimma_api_record_probe_sw.js). */
 const SW_REPLY = '{"from":"worker","marker":"sw-5c1d"}';
 
-/** @type {number} */
-let agent;
-/** @type {number} */
-let other;
-/** @type {MozTabbrowserTab} */
-let shop;
-/** @type {ReturnType<typeof recordContainer>} */
-let recorder;
+let agent: number;
+let other: number;
+let shop: MozTabbrowserTab;
+let recorder: ReturnType<typeof recordContainer>;
 
 /**
  * The record of the request whose address ends with `query`, once its reply is complete.
- * @param {string} query
  */
-async function recordOf(query) {
-  /** @type {ProbeRecord | undefined} */
-  let found;
+async function recordOf(query: string) {
+  let found: ProbeRecord | undefined;
   await TestUtils.waitForCondition(() => {
     found = recorder.records.find((r) => r.url.endsWith(query) && r.complete);
     return !!found;
   }, `the request ${query} was recorded`);
-  return /** @type {ProbeRecord} */ (found);
+  return found as ProbeRecord;
 }
 
 /** How many `api` requests reached the server. */
@@ -108,7 +102,7 @@ add_task(async function other_containers_are_not_captured() {
     [other, "another workspace's container"],
     [0, "no container"],
   ]) {
-    const tab = await loadInContainer(/** @type {number} */ (userContextId), PROBE_PAGE);
+    const tab = await loadInContainer(userContextId as number, PROBE_PAGE);
     const query = `case=api&n=elsewhere-${userContextId}`;
     const got = await callPage(tab, "viaFetch", [query, '{"marker":"not-recorded"}']);
     Assert.deepEqual(got, { status: 200, text: REPLY }, `${name}: the page got its reply`);

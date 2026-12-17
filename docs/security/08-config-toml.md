@@ -645,20 +645,20 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   file is read in every build, by the reader that reads a published one's, with no option that
   turns it off:
   [`a recorded file is read in every build: no option or switch turns it off`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`enter_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
-  [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.js).
+  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`enter_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.ts),
+  [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.ts).
   The picker's Enter, the diff's `y` and the sign-in question's answer:
-  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
-  [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
-  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.ts),
+  [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.ts),
+  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.ts),
   [`a command writes shared_sign_in to a recorded file and nothing else`](../../packages/vimma-core/test/apis-file.test.ts)
   A recorded service's file is to hold two tables of the values a recording kept (RA15 and
   RA16 of [23-recorded-apis.md](23-recorded-apis.md); spec behaviour 59, decision 40):
@@ -680,14 +680,14 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`[headers] of a recorded file is held to a published one's rules`](../../packages/vimma-core/test/apis-file.test.ts),
   [`[defaults] is a recorded service's table, and an error on a published one`](../../packages/vimma-core/test/apis-file.test.ts),
   [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
-  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.ts).
   The diff's `y` is built too: it writes, in the same edit as the narrowing of `only` and
   `read_ops`, each value its question listed, a line the table has rewritten in place with its
   comment and a new one after the table's last line or in a table added at the file's end, and
   only in a recorded service's file; it removes no line, refuses a table written inline, and
   writes nothing when the result would not read as the service, a table past its cap included:
   [`the y to a new recording's diff writes the kept values it listed, line by line`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.js).
+  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.ts).
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,

@@ -75,15 +75,14 @@ async function recordStoreSearches() {
 
 /**
  * An agent with a grant, connected over the control socket.
- * @returns {Promise<Client>}
  */
-async function grantedAgent() {
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+async function grantedAgent(): Promise<Client> {
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const listId = c.request("agent-api-find", {});
   await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
-  AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+  AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
     kind: "grant",
     minutes: null,
   });
@@ -94,9 +93,8 @@ async function grantedAgent() {
 /**
  * The agent proposes the store search (or the operations `only`), and `key` answers the
  * question; the question's text.
- * @param {Client} c @param {"k" | "t"} key @param {string[]} [only]
  */
-async function proposeSearch(c, key, only = [SEARCH]) {
+async function proposeSearch(c: Client, key: "k" | "t", only: string[] = [SEARCH]) {
   const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only });
   await waitUntil(() => AgentGate.waiting.length > 0, "the proposal waits");
   AgentUi.answer(window);
@@ -104,7 +102,7 @@ async function proposeSearch(c, key, only = [SEARCH]) {
   const shown = agentLineText();
   await waitUntil(() => {
     const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
-    return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+    return !!hint && !(hint as HTMLElement).hidden && hint.textContent !== "";
   }, "the line is armed");
   EventUtils.synthesizeKey(key, {});
   const r = await c.response(id);
@@ -115,9 +113,8 @@ async function proposeSearch(c, key, only = [SEARCH]) {
 /**
  * The agent's call of the store search (or of `operation`) with `args`: its result, with the
  * request the shop got.
- * @param {Client} c @param {Record<string, unknown>} args @param {string} [operation]
  */
-async function callSearch(c, args, operation = SEARCH) {
+async function callSearch(c: Client, args: Record<string, unknown>, operation: string = SEARCH) {
   const before = (await shopLog()).length;
   const r = await c.call("agent-api-call", { service: "shop", operation, args });
   const sent = (await shopLog()).slice(before);
@@ -139,8 +136,7 @@ function forgetShopPermissions() {
   }
 }
 
-/** @param {unknown} what @param {string} label */
-function holdsNoKeptValue(what, label) {
+function holdsNoKeptValue(what: unknown, label: string) {
   const text = JSON.stringify(what);
   for (const value of KEPT) Assert.ok(!text.includes(value), `${label} holds no ${value}`);
 }
@@ -291,7 +287,7 @@ addShopTask(async function the_read_for_a_derived_value_carries_the_kept_values(
       await waitUntil(() => agentLineText() !== "", "the question line opens");
       await waitUntil(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
-        return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
+        return !!hint && !(hint as HTMLElement).hidden && hint.textContent !== "";
       }, "the line is armed");
       EventUtils.synthesizeKey("k", {});
       Assert.equal((await c.response(id)).error, undefined, "k keeps the write");
@@ -304,7 +300,7 @@ addShopTask(async function the_read_for_a_derived_value_carries_the_kept_values(
         body: { product: 4 },
       });
       await waitUntil(() => AgentGate.waiting.length > 0, "the write asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       const r = await c.response(call);
       Assert.equal(r.error, undefined, "the write went through");
       Assert.equal(r.result?.status, 200, "the shop took the store's token");

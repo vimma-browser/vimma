@@ -27,14 +27,12 @@ const { ApiHost } = ChromeUtils.importESModule(
 
 const DAY = 24 * 60 * 60 * 1000;
 const folder = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-recordings");
-/** @param {string} name */
-const fileOf = (name) => PathUtils.join(folder(), `${name}.json`);
-/** @param {string} path */
-const mode = async (path) => (await IOUtils.stat(path)).permissions & 0o777;
+const fileOf = (name: string) => PathUtils.join(folder(), `${name}.json`);
+const mode = async (path: string) => (await IOUtils.stat(path)).permissions & 0o777;
 
 const VALUES = {
-  headers: /** @type {[string, string][]} */ ([["X-Edition", "web"]]),
-  defaults: /** @type {[string, string | number | boolean][]} */ ([["store", 42]]),
+  headers: [["X-Edition", "web"]] as [string, string][],
+  defaults: [["store", 42]] as [string, string | number | boolean][],
   more: 1,
 };
 

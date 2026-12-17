@@ -25,20 +25,15 @@ Services.scriptloader.loadSubScript(
 /** The site's three SameSite cookies, by name. */
 const SAME_SITE = ["rs_strict", "rs_lax", "rs_none"];
 
-/** @type {number} */
-let agent;
-/** @type {number} */
-let other;
+let agent: number;
+let other: number;
 
 /**
  * The cookies a request carried, by name, as the fixture echoes them.
- * @param {string} text
- * @returns {Record<string, string>}
  */
-function cookiesSent(text) {
+function cookiesSent(text: string): Record<string, string> {
   const { cookie } = JSON.parse(text);
-  /** @type {Record<string, string>} */
-  const out = {};
+  const out: Record<string, string> = {};
   for (const pair of String(cookie).split(/;\s*/)) {
     const at = pair.indexOf("=");
     if (at > 0) out[pair.slice(0, at)] = pair.slice(at + 1);
@@ -66,10 +61,12 @@ add_setup(async function () {
  * the request count as cross-site for cookies. What differs is `Sec-Fetch-Site`, which a site
  * can read: `cross-site` for the agent APIs' own principal, `none` for the system principal and
  * `same-origin` for the site's own origin.
- * @type {{ loading: "system" | "site",
- *   triggering: "system" | "api" | "site" | "elsewhere", fetchSite: string }[]}
  */
-const CASES = [
+const CASES: {
+  loading: "system" | "site";
+  triggering: "system" | "api" | "site" | "elsewhere";
+  fetchSite: string;
+}[] = [
   { loading: "system", triggering: "api", fetchSite: "cross-site" },
   { loading: "system", triggering: "system", fetchSite: "none" },
   { loading: "system", triggering: "site", fetchSite: "same-origin" },
@@ -78,7 +75,7 @@ const CASES = [
 ];
 
 add_task(async function no_cookie_without_jar_settings() {
-  for (const triggering of /** @type {const} */ (["api", "site"])) {
+  for (const triggering of ["api", "site"] as const) {
     const reply = await parentRequest({
       url: probeUrl("echo"),
       userContextId: agent,

@@ -62,14 +62,14 @@ function clearDenies() {
 }
 registerCleanupFunction(clearDenies);
 
-/** The media type of a logged Content-Type. @param {string | null | undefined} t */
-const media = (t) => (t ?? "").split(";")[0].trim().toLowerCase();
+/** The media type of a logged Content-Type. */
+const media = (t: string | null | undefined) => (t ?? "").split(";")[0].trim().toLowerCase();
 
 /** The shop's own JSON type, which `/api/list/pin` alone takes (behaviour 56). */
 const LIST_TYPE = "application/vnd.shop.list+json;version=1";
 
 /** Each page call and the operation it is recorded as, with the body it shapes. */
-const CALLS = /** @type {const} */ ([
+const CALLS = [
   ["searchTyped", ["oat"], "get-api-search", null],
   [
     "formAdd",
@@ -90,7 +90,7 @@ const CALLS = /** @type {const} */ ([
     "post-api-trpc-p1",
     { type: "json", fields: { 0: { json: { product: "number", quantity: "number" } } } },
   ],
-]);
+] as const;
 
 addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
   await installShop();
@@ -111,7 +111,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
     await runCommandLine("api record stop");
     const seen = await untilShopStopped();
     for (const [fn, , id, body] of CALLS) {
-      const op = seen.description.operations.find((/** @type {{ id: string }} */ o) => o.id === id);
+      const op = seen.description.operations.find((o: { id: string }) => o.id === id);
       Assert.ok(op, `${fn} is recorded as ${id}`);
       Assert.equal(op?.callable, true, `${id} can be called`);
       Assert.deepEqual(op?.body, body, `${id} keeps its body as the page sent it`);
@@ -123,7 +123,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
       "the page sent the shop's own type",
     );
     const pinOp = seen.description.operations.find(
-      (/** @type {{ id: string }} */ o) => o.id === "post-api-list-pin",
+      (o: { id: string }) => o.id === "post-api-list-pin",
     );
     Assert.equal(pinOp?.contentType, LIST_TYPE, "the recording keeps the body's own type");
 
@@ -141,19 +141,18 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
         "write = true\n",
     );
     await ConfigHost.reload();
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     try {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const id = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
       await c.response(id);
-      /** @param {Record<string, unknown>} args */
-      const call = async (args) => {
+      const call = async (args: Record<string, unknown>) => {
         const asked = AgentGate.waiting.length;
         let done = false;
         const reply = c
@@ -162,7 +161,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
         if (args.operation !== "get-api-search") {
           await waitUntil(() => done || AgentGate.waiting.length > asked, "the write asks");
           if (!done) {
-            AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting.at(-1)).id, {
+            AgentGate.answer((AgentGate.waiting.at(-1) as AskedQuestion).id, {
               kind: "once",
             });
           }
@@ -194,7 +193,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
         );
       }
       const log = await shopLog();
-      const last = (/** @type {string} */ path) => log.filter((e) => e.path === path).at(-1);
+      const last = (path: string) => log.filter((e) => e.path === path).at(-1);
       Assert.equal(last("/api/search")?.contentType, "", "a read without a body has no type");
       Assert.equal(last("/api/list/form")?.body, "product=6&quantity=2");
       Assert.equal(last("/api/list/note")?.body, '{"product":7}');
@@ -239,7 +238,7 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
     await runCommandLine("api record stop");
     const seen = await untilShopStopped();
     const id = "patch-api-list-lines";
-    const op = seen.description.operations.find((/** @type {{ id: string }} */ o) => o.id === id);
+    const op = seen.description.operations.find((o: { id: string }) => o.id === id);
     Assert.equal(op?.callable, true, `${id} can be called`);
     Assert.deepEqual(op?.body, {
       type: "json",
@@ -259,13 +258,13 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
         "write = true\n",
     );
     await ConfigHost.reload();
-    const c = new Client(/** @type {number} */ (VimmaControl.port));
+    const c = new Client(VimmaControl.port as number);
     try {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const find = c.request("agent-api-find", {});
       await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
-      AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
+      AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, {
         kind: "grant",
         minutes: null,
       });
@@ -278,14 +277,14 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
       );
 
       /** A list call under the grant: it asks, offers no m, and is sent after a y. */
-      const asked = async (/** @type {unknown[]} */ body) => {
+      const asked = async (body: unknown[]) => {
         const before = AgentGate.waiting.length;
         const pending = c.response(
           c.request("agent-api-call", { service: "shop", operation: id, body }),
         );
         await waitUntil(() => AgentGate.waiting.length > before, "the list's write asks");
-        const q = /** @type {AskedQuestion} */ (AgentGate.waiting.at(-1));
-        Assert.ok(!(/** @type {{ more?: unknown }} */ (q.what).more), "no m on a list body");
+        const q = AgentGate.waiting.at(-1) as AskedQuestion;
+        Assert.ok(!(q.what as { more?: unknown }).more, "no m on a list body");
         const line = questionLine(q, { grantMinutes: 0 });
         Assert.equal(line.hint, "y send it · n stop · :mcp request shows it whole");
         // An m that is not offered is no answer: the question stays.
@@ -303,7 +302,7 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
       ]);
       Assert.equal(first.r.result?.status, 200, first.r.error?.message ?? "200");
       Assert.stringContains(
-        first.line.parts.map((/** @type {{ text: string }} */ p) => p.text).join(""),
+        first.line.parts.map((p: { text: string }) => p.text).join(""),
         "[0].product 3, [0].quantity 4, [1].product 1, [1].quantity 1",
         "the question shows each element's fields",
       );
@@ -318,11 +317,11 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
       // Over the cap, an object, or a field the page never sent: refused before any question.
       const waiting = AgentGate.waiting.length;
       const lines = Array.from({ length: 33 }, () => ({ product: 1, quantity: 1 }));
-      for (const [body, says] of /** @type {[unknown, string][]} */ ([
+      for (const [body, says] of [
         [lines, "body is a list of 1 to 32 objects for patch-api-list-lines"],
         [{ product: 1, quantity: 1 }, "body is a list of 1 to 32 objects"],
         [[{ product: 1, price: 0 }], "body[0].price is not a field Vimma recorded"],
-      ])) {
+      ] as [unknown, string][]) {
         const r = await c.call("agent-api-call", { service: "shop", operation: id, body });
         Assert.stringContains(String(r.error?.message), says);
       }

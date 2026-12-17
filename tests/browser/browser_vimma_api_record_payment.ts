@@ -41,7 +41,7 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
     // A GraphQL read sorted by its `order` variable, by GET with its hash, is recorded.
     const listing = await shopCall(shop, "categoryGraphqlGet", ["fruit", "desc"]);
     Assert.deepEqual(
-      JSON.parse(listing.text).data.category.items.map((/** @type {{ id: string }} */ p) => p.id),
+      JSON.parse(listing.text).data.category.items.map((p: { id: string }) => p.id),
       ["3", "6"],
       "the listing answered, sorted",
     );
@@ -182,10 +182,9 @@ addShopTask(async function acknowledged_exports_and_tracker_beacons_are_telemetr
  * Keeps the process of `bc` busy for `ms`, from before the next message Vimma sends there, as a
  * heavy frame or a busy machine would (browser_vimma_login_fill.js has the same): once a spawn
  * sent after it has come back from `other`, the busy one is on its way to `bc`'s process.
- * @param {BrowsingContext} bc @param {number} ms @param {BrowsingContext} other
  */
-async function busyFrame(bc, ms, other) {
-  const idle = SpecialPowers.spawn(bc, [ms], (/** @type {number} */ t) => {
+async function busyFrame(bc: BrowsingContext, ms: number, other: BrowsingContext) {
+  const idle = SpecialPowers.spawn(bc, [ms], (t: number) => {
     const end = Date.now() + t;
     let turns = 0;
     while (Date.now() < end) turns++;
@@ -195,16 +194,16 @@ async function busyFrame(bc, ms, other) {
   return { idle };
 }
 
-/** The example.org frame of a shop page opened with `?frame=`, once it has loaded. @param {MozTabbrowserTab} tab */
-async function frameOf(tab) {
-  const top = /** @type {BrowsingContext} */ (tab.linkedBrowser.browsingContext);
+/** The example.org frame of a shop page opened with `?frame=`, once it has loaded. */
+async function frameOf(tab: MozTabbrowserTab) {
+  const top = tab.linkedBrowser.browsingContext as BrowsingContext;
   await TestUtils.waitForCondition(
     () =>
-      /** @type {CanonicalBrowsingContext | undefined} */ (top.children[0])?.currentWindowGlobal
-        ?.documentURI?.host === "example.org",
+      (top.children[0] as CanonicalBrowsingContext | undefined)?.currentWindowGlobal?.documentURI
+        ?.host === "example.org",
     "the frame of another site has loaded",
   );
-  const frame = /** @type {BrowsingContext} */ (top.children[0]);
+  const frame = top.children[0] as BrowsingContext;
   await SpecialPowers.spawn(frame, [], () =>
     ContentTaskUtils.waitForCondition(() => content.document.readyState === "complete"),
   );
@@ -227,8 +226,8 @@ addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
     // Each frame's own process, so that its busy loop delays only its answer, not the request.
     for (const { top, frame } of [p, c]) {
       Assert.notEqual(
-        /** @type {CanonicalBrowsingContext} */ (frame).currentWindowGlobal?.osPid,
-        /** @type {CanonicalBrowsingContext} */ (top).currentWindowGlobal?.osPid,
+        (frame as CanonicalBrowsingContext).currentWindowGlobal?.osPid,
+        (top as CanonicalBrowsingContext).currentWindowGlobal?.osPid,
         "the frame of another site answers in a process of its own",
       );
     }
@@ -292,9 +291,8 @@ addShopTask(async function a_request_after_the_first_wait_starts_its_own_check()
 /**
  * A browser whose frames answer the card check as `answers` says, each after `at` ms: `true`,
  * `false`, "reject" (the frame went away) or "never".
- * @param {{ at: number, answer: boolean | "reject" | "never" }[]} answers
  */
-function fakeBrowser(answers) {
+function fakeBrowser(answers: { at: number; answer: boolean | "reject" | "never" }[]) {
   const frames = answers.map(({ at, answer }) => ({
     currentWindowGlobal: {
       getActor: () => ({
@@ -309,11 +307,9 @@ function fakeBrowser(answers) {
       }),
     },
   }));
-  return /** @type {MozBrowser} */ (
-    /** @type {unknown} */ ({
-      browsingContext: { getAllBrowsingContextsInSubtree: () => frames },
-    })
-  );
+  return {
+    browsingContext: { getAllBrowsingContextsInSubtree: () => frames },
+  } as unknown as MozBrowser;
 }
 
 // The second wait of agentCards (behaviour 8, RA7), frame by frame: an answer within either
@@ -322,29 +318,28 @@ function fakeBrowser(answers) {
 // frame counts at once and a frame gone counts as none, as before.
 add_task(async function agent_cards_waits_once_more_for_a_late_frame() {
   const ms = 500;
-  const cases =
-    /** @type {[string, { at: number, answer: boolean | "reject" | "never" }[], number, boolean][]} */ ([
-      ["no card, in time", [{ at: 10, answer: false }], ms, false],
-      ["gone in time", [{ at: 10, answer: "reject" }], ms, true],
-      ["gone in time, without a second wait", [{ at: 10, answer: "reject" }], 0, false],
-      ["no card, after both waits", [{ at: 1250, answer: false }], ms, true],
-      ["no frame to ask", [], ms, true],
-      ["no frame to ask, without a second wait", [], 0, false],
-      ["no card, late", [{ at: 750, answer: false }], ms, false],
-      ["a card, late", [{ at: 750, answer: true }], ms, true],
-      ["gone after the first wait", [{ at: 750, answer: "reject" }], ms, true],
-      ["never", [{ at: 0, answer: "never" }], ms, true],
-      ["no card, late, without a second wait", [{ at: 750, answer: false }], 0, true],
+  const cases = [
+    ["no card, in time", [{ at: 10, answer: false }], ms, false],
+    ["gone in time", [{ at: 10, answer: "reject" }], ms, true],
+    ["gone in time, without a second wait", [{ at: 10, answer: "reject" }], 0, false],
+    ["no card, after both waits", [{ at: 1250, answer: false }], ms, true],
+    ["no frame to ask", [], ms, true],
+    ["no frame to ask, without a second wait", [], 0, false],
+    ["no card, late", [{ at: 750, answer: false }], ms, false],
+    ["a card, late", [{ at: 750, answer: true }], ms, true],
+    ["gone after the first wait", [{ at: 750, answer: "reject" }], ms, true],
+    ["never", [{ at: 0, answer: "never" }], ms, true],
+    ["no card, late, without a second wait", [{ at: 750, answer: false }], 0, true],
+    [
+      "two frames, one late",
       [
-        "two frames, one late",
-        [
-          { at: 10, answer: false },
-          { at: 750, answer: false },
-        ],
-        ms,
-        false,
+        { at: 10, answer: false },
+        { at: 750, answer: false },
       ],
-    ]);
+      ms,
+      false,
+    ],
+  ] as [string, { at: number; answer: boolean | "reject" | "never" }[], number, boolean][];
   for (const [name, answers, lateMs, card] of cases) {
     Assert.equal(await AgentActors.agentCards(fakeBrowser(answers), ms, { lateMs }), card, name);
   }

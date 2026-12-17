@@ -162,14 +162,14 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   history clearing does not remove it, `:api remove` does; RA24.) Of what a recording sees, only a keep, or a `y` to a new recording's diff (RA13), writes to disk: the two files of F11 in `apis/`, which
   hold shapes, the approved ids, the purpose and the date of the recording. Besides those, the daily caps (RA10) keep the times of a recorded service's calls across restarts, never a value.
   What a recording reads and holds:
-  [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.js),
-  [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.js).
+  [`what_a_recording_does_not_observe`](../../tests/browser/browser_vimma_api_record_scope.ts),
+  [`no_value_of_the_traffic_is_kept`](../../tests/browser/browser_vimma_api_record_memory.ts).
   What a seen list, a keep and the daily caps write:
-  [`a_seen_list_reaches_no_file_but_its_waiting_file`](../../tests/browser/browser_vimma_api_record_seen.js),
-  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
+  [`a_seen_list_reaches_no_file_but_its_waiting_file`](../../tests/browser/browser_vimma_api_record_seen.ts),
+  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.ts),
   [`the description reads back and holds no value`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`text keeps times only, pruned to 24 hours, services in name order, and reads back`](../../packages/vimma-core/test/recorded-caps.test.ts),
-  [`over_the_days_cap_a_read_is_busy_before_anything_is_sent`](../../tests/browser/browser_vimma_api_record_call.js).
+  [`over_the_days_cap_a_read_is_busy_before_anything_is_sent`](../../tests/browser/browser_vimma_api_record_call.ts).
   A recording is also to keep a few values of the traffic (RA15): two media types with their
   operation, the `Accept` a page's script set and a JSON body's `Content-Type`, which are
   written in the description as part of the shape; and header and parameter values that the
@@ -181,14 +181,14 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   those that go to another company's host with a JSON reply, of which it reads only the host
   name and the reply's media type; it keeps the counts and at most three host names with the
   seen list and in the description, which a keep writes (RA20):
-  [`a_stop_says_what_the_recording_did_not_cover`](../../tests/browser/browser_vimma_api_record_uncovered.js).
+  [`a_stop_says_what_the_recording_did_not_cover`](../../tests/browser/browser_vimma_api_record_uncovered.ts).
   Built: the kept `Accept` (in the description), and the values held with the seen list,
   shown in the question of a keep and written by it to the service's own file, never to the
   description or the profile:
-  [`a_constant_is_kept_with_the_seen_list_and_a_set_cookie_value_is_not`](../../tests/browser/browser_vimma_api_record_keep.js),
-  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  [`a_constant_is_kept_with_the_seen_list_and_a_set_cookie_value_is_not`](../../tests/browser/browser_vimma_api_record_keep.ts),
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.ts).
   A call sends a kept header and default to the site and never tells them to the agent:
-  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.js).
+  [`a_kept_header_and_default_are_sent_and_never_told_to_the_agent`](../../tests/browser/browser_vimma_api_record_send.ts).
 - P14. Vimma **never** holds a saved login. For Firefox's saved logins the login key
   (`login.fill`, spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 3 and decisions 3,
   4 and 16) asks the page's frames which field Firefox's login manager treats as a login field,
