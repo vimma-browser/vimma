@@ -1296,7 +1296,13 @@ support-files = ["head_vimma_tutor.js"]
 ["browser_vimma_tutor_lessons.js"]
 support-files = ["head_vimma_tutor.js"]
 
+["browser_vimma_tutor_panes.js"]
+support-files = ["head_vimma_tutor.js"]
+
 ["browser_vimma_tutor_window.js"]
+support-files = ["head_vimma_tutor.js"]
+
+["browser_vimma_tutor_workspaces.js"]
 support-files = ["head_vimma_tutor.js"]
 
 ["browser_vimma_whats_new.js"]

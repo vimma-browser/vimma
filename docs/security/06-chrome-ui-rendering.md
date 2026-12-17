@@ -305,7 +305,13 @@ text that pages, add-ons and bookmarks choose.
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
   S9) and its change callback, and whether the key list is open and its filter holds more than
   spaces, through `VimmaHost.keyList`: two flags, **never** the filter's text, so nothing the
-  reader types in the window's own surfaces reaches the page (decision 24). Of the window they
+  reader types in the window's own surfaces reaches the page (decision 24); the split the
+  tutorial is shown in, through `VimmaHost.splitOf`: its tabs as their browsers' ids, the name of
+  its last preset, whether a pane is zoomed and the direction of the focus key back to the
+  tutorial; and the window's workspaces, through `VimmaHost.workspaceList`: their names, the one
+  shown, the agent workspace's name and whether the workspace picker is open. The names are the
+  reader's own and stay on the page: it names for deletion only the workspace made in the lesson
+  (decision 12), sets it as text, and `state.tutor` never carries it. Of the window they
   read only whether its address bar or the tutorial's page has the focus
   (`document.activeElement`, `gURLBar.focused`, `gBrowser.selectedBrowser`), and, while the
   tutorial's tab is shown, the tab line's tabs as their browsers' ids and the selected one
@@ -329,4 +335,6 @@ text that pages, add-ons and bookmarks choose.
   [`the_checks_follow_the_tab_to_another_window`](../../tests/browser/browser_vimma_tutor_lessons.ts),
   [`the_key_list_opened_filtered_and_closed_ticks_lesson_five`](../../tests/browser/browser_vimma_tutor_window.ts),
   [`a_tab_of_another_workspace_or_window_ticks_nothing`](../../tests/browser/browser_vimma_tutor_window.ts),
+  [`a_pane_showing_the_readers_tab_is_closed_with_ctrl_b_x`](../../tests/browser/browser_vimma_tutor_panes.ts),
+  [`the_page_names_the_workspace_made_whatever_its_name_and_no_other`](../../tests/browser/browser_vimma_tutor_workspaces.ts),
   [`turning_the_pref_off_unregisters_the_page`](../../tests/browser/browser_vimma_tutor.ts)

@@ -10,11 +10,14 @@
 // runs no action. It reads its own scroll position, address fragment and practice field, the
 // keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode,
 // whether the address bar or the page has the focus, whether the key list is open and filtered,
-// and the ids of its workspace's tabs; it feeds what it sees through core's checks
+// the ids of its workspace's tabs and of the split it is in, and the window's workspaces by
+// name; it feeds what it sees through core's checks
 // (decision 10), and writes its progress through Tutor.sys.mjs, which writes nothing in a private
 // window (behaviour 14). The practice field's text is read for its check and never kept.
 
 import type { TutorCheck, TutorLesson, TutorObservation } from "../core/tutor.mjs";
+
+type PanesSeen = Extract<TutorObservation, { kind: "panes" }>;
 
 const { Tutor } = ChromeUtils.importESModule("chrome://browser/content/vimma/tutor/Tutor.sys.mjs");
 const {
@@ -22,10 +25,13 @@ const {
   LESSONS,
   NO_CHECK,
   PRACTICE_TARGET,
+  backLine,
   checkLesson,
   lessonDone,
   lessonText,
   startLesson,
+  strayLine,
+  strayPane,
 } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/tutor.mjs");
 const { textParts } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/setup-steps.mjs",
@@ -36,9 +42,7 @@ const { ThemeHost } = ChromeUtils.importESModule(
 
 ThemeHost.attachDocument(document);
 
-/** The lessons this page carries; the others are listed and come in later versions (Delivery). */
-const ON_PAGE: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6]);
-const lessons = (LESSONS as readonly TutorLesson[]).filter((l) => ON_PAGE.has(l.n));
+const lessons = LESSONS as readonly TutorLesson[];
 
 const done = new Set<number>(Tutor.done(window));
 /** Each lesson's check state: a lesson finished before starts with every step ticked. */
@@ -82,12 +86,15 @@ function drawContents(): void {
       el(
         "ol",
         { start: String(of[0]?.n ?? 1) },
-        ...of.map((l) => {
-          const entry = ON_PAGE.has(l.n)
-            ? el("a", { href: `#lesson-${l.n}` }, l.title)
-            : el("span", { class: "muted" }, l.title, " (in a later version)");
-          return el("li", { "data-lesson": String(l.n) }, entry, " ", doneMark());
-        }),
+        ...of.map((l) =>
+          el(
+            "li",
+            { "data-lesson": String(l.n) },
+            el("a", { href: `#lesson-${l.n}` }, l.title),
+            " ",
+            doneMark(),
+          ),
+        ),
       ),
     );
   });
@@ -100,6 +107,19 @@ const targetId = (name: string) => `${PRACTICE_TARGET.slice(1)}${name}`;
 
 /** Lesson 3's practice field, whose text is read for the check and never stored. */
 const FIELD_ID = "tutor-field";
+
+/**
+ * Lines a lesson shows from what the window shows: lesson 7's focus key back to the tutorial
+ * and its pane showing the reader's own tab (open question 1), lesson 8's workspace made.
+ */
+const BACK_ID = "tutor-pane-back";
+const STRAY_ID = "tutor-pane-stray";
+const MADE_ID = "tutor-workspace-made";
+const live = (id: string) => {
+  const line = el("p", { id, class: "tutor-live" });
+  line.hidden = true;
+  return line;
+};
 
 /** Each lesson's practice area, drawn after its text. */
 function practiceOf(lesson: TutorLesson): Node[] {
@@ -150,13 +170,17 @@ function practiceOf(lesson: TutorLesson): Node[] {
           }),
         ),
       ];
+    case 7:
+      return [live(BACK_ID), live(STRAY_ID)];
+    case 8:
+      return [live(MADE_ID)];
     default:
       return [];
   }
 }
 
 function drawLesson(lesson: TutorLesson): HTMLElement {
-  const text = lessonText(lesson, Tutor.keymap());
+  const text = lessonText(lesson, Tutor.keymap(), Tutor.textOptions(window));
   const id = `lesson-${lesson.n}`;
   return el(
     "section",
@@ -208,6 +232,49 @@ function drawTicks(): void {
   root.dataset.ticked = ticked.join(" ");
 }
 
+/** The last split the window showed, and the focus key back to it, for drawLive. */
+let split: PanesSeen | null = null;
+let back: PanesSeen["back"] = null;
+
+/** A line's text, or hidden while it has none. */
+function setLine(id: string, nodes: (Node | string)[] | null): void {
+  const line = document.getElementById(id);
+  if (!line) return;
+  line.hidden = !nodes;
+  line.replaceChildren(...(nodes ?? []));
+}
+
+/**
+ * Lesson 7's focus key back here once a split shows (behaviour 24) and, while a pane of it shows
+ * a tab the reader had, the key that closes that pane and keeps the tab (open question 1);
+ * lesson 8's workspace made, named for deletion, the only one the page ever names (decision 12).
+ * The name is the reader's and goes in as text.
+ */
+function drawLive(): void {
+  const keymap = Tutor.keymap();
+  const seven = lessons.find((l) => l.n === 7) as TutorLesson;
+  const eight = lessons.find((l) => l.n === 8) as TutorLesson;
+  const panes = checks.get(7) ?? NO_CHECK;
+  const inSplit = !!split && split.shown.length > 1 && !done.has(7);
+  setLine(BACK_ID, inSplit && back ? parts(backLine(keymap, back)) : null);
+  const stray = !!split && !lessonDone(seven, panes) && strayPane(panes, split);
+  setLine(STRAY_ID, stray ? parts(strayLine(keymap)) : null);
+  const made = (checks.get(8) ?? NO_CHECK).practice;
+  const showMade = made !== null && !lessonDone(eight, checks.get(8) ?? NO_CHECK);
+  setLine(
+    MADE_ID,
+    showMade
+      ? [
+          "The workspace you made is ",
+          el("code", {}, made),
+          ": the command that closes it is ",
+          el("code", {}, `:wsdelete ${made}`),
+          ".",
+        ]
+      : null,
+  );
+}
+
 /** Draws the page for the keymap in force; config.toml read again draws it again (behaviour 10). */
 function draw(): void {
   drawContents();
@@ -215,6 +282,7 @@ function draw(): void {
     ...lessons.map(drawLesson),
   );
   drawTicks();
+  drawLive();
 }
 
 /** Says each newly ticked step once, politely (behaviour 16). */
@@ -227,6 +295,11 @@ function announce(lesson: TutorLesson, ids: readonly string[], finished: boolean
 
 /** One observation through each lesson's checks (decision 10). */
 function observe(obs: TutorObservation): void {
+  if (obs.kind === "panes") {
+    split = obs;
+    if (obs.back) back = obs.back;
+    if (obs.shown.length < 2) back = null;
+  }
   let changed = false;
   for (const lesson of lessons) {
     const before = checks.get(lesson.n) ?? NO_CHECK;
@@ -244,6 +317,7 @@ function observe(obs: TutorObservation): void {
     announce(lesson, fresh, finished);
   }
   if (changed) drawTicks();
+  if (obs.kind === "panes" || obs.kind === "workspaces") drawLive();
 }
 
 /** Lesson 1's checks: the page at its top, and its bottom marker in view. */
@@ -276,8 +350,7 @@ function typed(e: Event): void {
 /** Scrolls to the lesson `:tutor` asked for, or to the contents list (behaviour 1). */
 function show(lesson: number | null): void {
   observe({ kind: "opened", lesson });
-  const section =
-    lesson !== null && ON_PAGE.has(lesson) ? document.getElementById(`lesson-${lesson}`) : null;
+  const section = lesson !== null ? document.getElementById(`lesson-${lesson}`) : null;
   // Nothing animates (behaviour 16).
   if (section) section.scrollIntoView({ block: "start", behavior: "instant" });
   else window.scrollTo({ top: 0, behavior: "instant" });
@@ -292,7 +365,7 @@ window.addEventListener("scroll", scrolled, { passive: true });
 window.addEventListener("popstate", moved);
 // On the document, so that a redraw's new field is read too.
 document.addEventListener("input", typed);
-// Lessons 3 to 6: the tab's mode, where the window's focus is, the key list and the tabs, as the
-// host has them.
+// Lessons 3 to 8: the tab's mode, where the window's focus is, the key list, the tabs, the split
+// and the workspaces, as the host has them.
 Tutor.watch(window, observe);
 document.documentElement.dataset.ready = "true";

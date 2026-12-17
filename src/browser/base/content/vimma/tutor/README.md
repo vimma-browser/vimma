@@ -4,7 +4,8 @@
 press them, each step marked done when its result is there. `Tutor.sys.mts` registers the page
 while `vimma.feature.tutor` is on, hands it the lesson `:tutor` asks for, reads the keymap in
 force, the tab's mode and where the window's focus is, whether the key list is open and filtered,
-and the ids of the tabs its tab line shows (read-only), and keeps the progress prefs;
+the ids of the tabs its tab line shows and of the split the tutorial is in, and the window's
+workspaces by name (read-only), and keeps the progress prefs;
 `tutor.mts` and `tutor.html` are the page, drawn from core's lesson table (`core/tutor.mjs`). The
 command itself is `host/tutor-ops.mts`, which reaches the page through an observer topic, not an
 import.
@@ -17,7 +18,8 @@ The page only observes: it adds no key listener, imports no host operation and r
 **May import (layer 6, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** every folder below it;
 today only `core/`, `ui/theme-host.mts`, `config/ConfigHost.sys.mts` (the keymap in force) and
 `host/VimmaHost.sys.mts` (only `socketStatus` and `onStateChange`, the mode as the control
-socket's `state` reads it, and `keyList`, the key list's two flags), a list `tools/security/test/chrome-source.test.ts` holds it to. Not
+socket's `state` reads it, `keyList`, the key list's two flags, `splitOf`, the split by ids, and
+`workspaceList`, the workspaces by name), a list `tools/security/test/chrome-source.test.ts` holds it to. Not
 `about/`, `setup/`, `start/` or `omarchy/` (same layer).
 
 **Read more:** [tutor](../../../../../../docs/specs/tutor.md).

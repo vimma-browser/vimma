@@ -12,8 +12,9 @@
 // and the page's script import no host operation and run no action. They read the keymap in force,
 // the lesson `:tutor` asks for, the tab's mode and focus (VimmaHost's socketStatus, the read
 // the control socket's `state` makes, which changes nothing), whether the key list is open and
-// filtered (VimmaHost's keyList, two flags) and the tabs of the tutorial's workspace by id, and
-// write the two progress prefs, never in a private window.
+// filtered (VimmaHost's keyList, two flags), the tabs of the tutorial's workspace by id, the split
+// it is shown in by id (VimmaHost's splitOf) and the window's workspaces by name (VimmaHost's
+// workspaceList), and write the two progress prefs, never in a private window.
 
 import {
   DONE_PREF,
@@ -28,7 +29,7 @@ import { CONFIG_READ_TOPIC, ConfigHost } from "../config/ConfigHost.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
 
 import type { Keymap } from "../core/keymap.mjs";
-import type { TutorObservation } from "../core/tutor.mjs";
+import type { TutorObservation, TutorOptions } from "../core/tutor.mjs";
 
 const lazy = {} as Lazy<"PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -147,6 +148,33 @@ function tabsOf(win: Window, top: BrowserWindow): TutorObservation[] {
   ];
 }
 
+/**
+ * Lesson 7: the tabs of the tutorial's workspace with the split the tutorial is shown in, by the
+ * browsers' ids, in one observation, since its check compares the two. Read while the tutorial's
+ * tab is shown in the tab line, as the tabs are.
+ */
+function panesOf(win: Window, top: BrowserWindow): TutorObservation[] {
+  const [tabs] = tabsOf(win, top);
+  const b = browserOf(win) as MozBrowser | null;
+  if (!tabs || tabs.kind !== "tabs" || !b) return [];
+  const { shown, layout, zoomed, back } = VimmaHost.splitOf(top, b);
+  return [
+    { kind: "panes", tabs: tabs.tabs, self: String(b.browserId), shown, layout, zoomed, back },
+  ];
+}
+
+/**
+ * Lesson 8: the window's workspaces by name, the one shown and the agent workspace's name, and
+ * whether the picker is open; read whichever workspace is shown, since the lesson leaves the
+ * tutorial's. None in a window without workspaces.
+ */
+function workspacesOf(top: BrowserWindow): TutorObservation[] {
+  const list = VimmaHost.workspaceList(top);
+  if (!list?.shown) return [];
+  const { names, shown, agent, picker } = list;
+  return [{ kind: "workspaces", workspaces: names, workspace: shown, agent, picker }];
+}
+
 /** Lesson 5: the window's key list, as two flags; never the filter's text (decision 24). */
 function keyListOf(top: BrowserWindow): TutorObservation[] {
   const { open, filtered } = VimmaHost.keyList(top);
@@ -183,32 +211,61 @@ export const Tutor = {
     return lesson;
   },
 
+  /** What the text says beyond the keymap: where `prefix+enter` splits (behaviour 24). */
+  textOptions(win: Window): TutorOptions {
+    const top = chromeOf(win);
+    const b = browserOf(win) as MozBrowser | null;
+    return top && b ? { newPane: VimmaHost.splitOf(top, b).newPane } : {};
+  },
+
   /** The keymap in force: config.toml's, or the defaults of the platform before the first read. */
   keymap(): Keymap {
     return ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
   },
 
   /**
-   * Lessons 3 to 6 (decision 10): `see` is given the page's focus and mode, the key list's state
-   * and the tabs of the tutorial's workspace each time the host's state, the window's focus or
-   * its tab line changes, until the page unloads. Each is said once per change.
+   * Lessons 3 to 8 (decision 10): `see` is given the page's focus and mode, the key list's state,
+   * the tabs and the split of the tutorial's workspace and the window's workspaces each time the
+   * host's state, the window's focus or its tab line changes, until the page unloads. Each is
+   * said once per change.
    */
   watch(win: Window, see: (obs: TutorObservation) => void): void {
     const last = new Map<string, string>();
     let top: BrowserWindow | null = null;
     let off = () => {};
-    const look = () => {
+    let gone = false;
+    const read = () => {
+      if (gone) return;
       // A tab moved to another window keeps its page: the reads move with it when the page next
       // has the focus there, and nothing of the page's stays on the window it left.
       const now = chromeOf(win);
       if (now !== top) bind(now);
       if (!top) return;
-      for (const obs of [...focusOf(win, top), ...keyListOf(top), ...tabsOf(win, top)]) {
+      const all = [
+        ...focusOf(win, top),
+        ...keyListOf(top),
+        ...tabsOf(win, top),
+        ...panesOf(win, top),
+        ...workspacesOf(top),
+      ];
+      for (const obs of all) {
         const text = JSON.stringify(obs);
         if (last.get(obs.kind) === text) continue;
         last.set(obs.kind, text);
         see(obs);
       }
+    };
+    // Read once the change in hand is over: a pane's new tab says TabOpen before its split is
+    // set (PaneView.split), and a new tab TabOpen before TabSelect, so a read at the event would
+    // see a tab that no split or selection holds yet.
+    let queued = false;
+    const look = () => {
+      if (queued) return;
+      queued = true;
+      Promise.resolve().then(() => {
+        queued = false;
+        read();
+      });
     };
     const bind = (to: BrowserWindow | null) => {
       off();
@@ -230,8 +287,11 @@ export const Tutor = {
     };
     // The page's own focus, which comes first in a window the tab was moved to.
     win.addEventListener("focus", look, true);
-    win.addEventListener("unload", () => off());
-    look();
+    win.addEventListener("unload", () => {
+      gone = true;
+      off();
+    });
+    read();
   },
 
   /** Behaviour 14: a private window's page reads and writes no progress. */

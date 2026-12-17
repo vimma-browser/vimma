@@ -18,6 +18,8 @@
  * - `{free:<key>}`: a key no default binds, in a line that says so; the line is shown only
  *   while normal mode leaves the key free.
  * - `{prefix}`: the prefix in force.
+ * - `{if:dwindle}`, `{if:manual}`: nothing; a line that holds one is shown only while
+ *   `[panes] layout` is that (behaviour 24), as lessonText's `newPane` says.
  * Markup is setup-steps' (`<kbd>`, `<code>`), so the page splits it with textParts.
  */
 
@@ -30,6 +32,7 @@ import { isMode } from "../keys/modes.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { Mode } from "../keys/modes.ts";
+import type { Direction } from "../panes/panes.ts";
 
 /** The page (decision 17) and the feature pref it stays behind until Delivery 6 (decision 20). */
 export const TUTOR_URL = "about:vimma-tutor";
@@ -61,9 +64,8 @@ export type TutorStep = { id: string; text: string };
 
 /**
  * What the page and its host module observe (decision 10). The page reads the first six from
- * its own document and the tab it is in; `keylist` and `tabs` are read from the tutorial's own
- * window, and `window` describes that window, with `tabs` and `panes` those of the workspace the
- * tutorial is in (lessons 7 and 8, read from Delivery 5 on).
+ * its own document and the tab it is in; `keylist`, `tabs`, `panes` and `workspaces` are read
+ * from the tutorial's own window, as flags, ids and the names of its workspaces (decision 24).
  */
 export type TutorObservation =
   /** the page is scrolled to its top; its bottom marker is in view */
@@ -93,16 +95,25 @@ export type TutorObservation =
    * one selected; read only while the tutorial's workspace is shown in its window (lesson 6)
    */
   | { kind: "tabs"; tabs: readonly string[]; selected: string }
+  /**
+   * lesson 7: the tabs of the tutorial's workspace as `tabs` has them, the tutorial's own id, and
+   * the tabs of the split the tutorial is shown in, in reading order ([] without one); read only
+   * while the tutorial's workspace is shown
+   */
   | {
-      kind: "window";
-      /** the ids of the tabs of the tutorial's workspace, in order */
+      kind: "panes";
       tabs: readonly string[];
-      selected: string;
-      /** how many panes the tutorial's split has, zoomed or not: 1 without a split */
-      panes: number;
+      self: string;
+      shown: readonly string[];
+      /** the last preset the split was arranged in, "" before the first */
       layout: string;
       zoomed: boolean;
-      /** the window's workspaces by name, and the one shown */
+      /** the focus key's direction from the focused pane to the tutorial's, null from its own */
+      back: Direction | null;
+    }
+  /** lesson 8: the window's workspaces by name, the one shown, the agent workspace's name */
+  | {
+      kind: "workspaces";
       workspaces: readonly string[];
       workspace: string;
       /** the agent workspace's name, which is never the one a lesson made, or null */
@@ -236,8 +247,9 @@ function checkTabs(s: TutorCheck, obs: TutorObservation): TutorCheck {
  * started with as the reader's own.
  */
 function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
-  if (obs.kind !== "window") return s;
-  const { panes, tabs, layout, zoomed } = obs;
+  if (obs.kind !== "panes") return s;
+  const { shown, tabs, layout, zoomed } = obs;
+  const panes = Math.max(1, shown.length);
   const split = panes > 1;
   const changed = split && s.layout !== null && s.layout !== layout;
   s = { ...s, layout };
@@ -253,22 +265,21 @@ function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
 }
 
 /**
- * Lesson 8: the workspace made is one that was not there at the last observation and is the
- * one shown, as `:wsnew` switches to it, and never the agent workspace; only it is named for
- * deletion (decision 12). Deleted before it was entered again, the lesson starts over.
+ * Lesson 8: the workspace made is one that was not there when the lesson began and is shown, as
+ * `:wsnew` switches to it, and never the agent workspace; only it is named for deletion
+ * (decision 12). The window may say a workspace exists before it says it is shown, so the
+ * workspaces of the first observation are kept, not those of the last. Deleted before it was
+ * entered again, the lesson starts over.
  */
 function checkWorkspaces(s: TutorCheck, obs: TutorObservation): TutorCheck {
-  if (obs.kind !== "window") return s;
+  if (obs.kind !== "workspaces") return s;
   const { workspaces, workspace, picker } = obs;
   if (picker) s = { ...s, open: true };
   else if (s.open) s = tick({ ...s, open: false }, "picker");
   if (s.practice === null) {
+    if (s.before === null) return { ...s, before: [...workspaces] };
     const made =
-      s.before !== null &&
-      !s.before.includes(workspace) &&
-      workspaces.includes(workspace) &&
-      workspace !== obs.agent;
-    s = { ...s, before: [...workspaces] };
+      !s.before.includes(workspace) && workspaces.includes(workspace) && workspace !== obs.agent;
     return made ? tick({ ...s, practice: workspace }, "make") : s;
   }
   if (!workspaces.includes(s.practice)) {
@@ -525,6 +536,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       normal("focus_pane_right", "prefix+l"),
       normal("zoom", "prefix+z"),
       normal("next_layout", "prefix+space"),
+      normal("close_tab", "prefix+shift+x"),
       normal("close_pane", "prefix+x"),
     ],
     commands: [],
@@ -533,12 +545,11 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
         id: "three",
         text:
           "Press {keys:new_pane}: a pane opens beside this one, on the start page and with the " +
-          "focus. A focus key leads back here: {keys:focus_pane_left}, {keys:focus_pane_down}, " +
-          "{keys:focus_pane_up} or {keys:focus_pane_right}, by where the pane went. In the new " +
-          "pane, {keys:split_vertical} or {keys:split_horizontal} makes a third pane, to the " +
-          "right or below.",
+          "focus, and this page names the focus key that leads back here. Come back with it, go " +
+          "to the new pane again with its opposite, and there press {keys:split_vertical} or " +
+          "{keys:split_horizontal} to make a third pane, to the right or below.",
       },
-      { id: "zoom", text: "Back in this pane, press {keys:zoom}: it fills the window." },
+      { id: "zoom", text: "Come back to this pane and press {keys:zoom}: it fills the window." },
       { id: "unzoom", text: "Press {keys:zoom} again to bring the panes back." },
       {
         id: "layout",
@@ -547,14 +558,20 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
           "be narrower or lower; the key goes on through the layouts.",
       },
       {
+        // Open question 1, answered A (decision 25): a practice tab closed in its pane takes the
+        // pane with it, and a pane left showing one of the reader's tabs gets its own line.
         id: "close",
         text:
-          // Which keys close them is open question 1, settled with lesson 7 (Delivery 5).
-          "Last, close the practice panes and their tabs, so that this pane is the only one " +
-          "left.",
+          "Last, close the practice panes with their tabs. Go to one with a focus key and press " +
+          "{keys:close_tab} there: the tab closes, its pane with it, and the focus moves to a " +
+          "pane beside it. Do the same in the other, but not here, which would close this page.",
       },
     ],
     notes: [
+      "{if:dwindle}{keys:new_pane} splits the focused pane along its longer side: side by side " +
+        "in a wide pane, one above the other in a tall one.",
+      "{if:manual}{keys:new_pane} splits the focused pane to the right, as " +
+        '<code>[panes] layout = "manual"</code> in <code>config.toml</code> sets.',
       "{keys:close_pane} closes a pane and keeps its tab open; on the last pane it closes the " +
         "tab.",
     ],
@@ -562,8 +579,8 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       tmux:
         "From tmux: {key:zoom:prefix+z} zoom, {key:close_pane:prefix+x} close, " +
         "{key:next_layout:prefix+space} next layout, {key:copy_mode:prefix+[} copy mode. " +
-        "{key:new_pane:prefix+enter} makes a pane along the focused pane's longer side, which " +
-        "tmux has no key for; {key:split_vertical:prefix+v} and " +
+        "{key:new_pane:prefix+enter} makes a pane with no direction to choose, which tmux has " +
+        "no key for; {key:split_vertical:prefix+v} and " +
         '{key:split_horizontal:prefix+minus} stand for <code>%</code> and <code>"</code>; ' +
         "focus is {key:focus_pane_left:prefix+h} {key:focus_pane_down:prefix+j} " +
         "{key:focus_pane_up:prefix+k} {key:focus_pane_right:prefix+l}, not <code>o</code>; " +
@@ -598,8 +615,8 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       {
         id: "enter",
         text:
-          "Press {keys:next_workspace} to go to the next workspace and {keys:previous_workspace} " +
-          "to come back.",
+          "Press {keys:next_workspace} to go to the next workspace, again until the one you made " +
+          "shows, and {keys:previous_workspace} as often to come back here.",
       },
       {
         id: "picker",
@@ -615,7 +632,10 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
           "container, here an empty one.",
       },
     ],
-    notes: ["The picker's <code>agent</code> row is the agent workspace, where AI agents work."],
+    notes: [
+      "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
+      "A private window has no workspaces to practise with: try this lesson in another window.",
+    ],
     tmux: {
       tmux:
         "From tmux: {key:next_workspace:prefix+)} and {key:previous_workspace:prefix+(} next " +
@@ -685,16 +705,26 @@ function noKey(action: string, mode: Mode): string {
   return mode === "normal" && cmd ? `<code>:${cmd.name}</code>` : `<code>${action}</code> (no key)`;
 }
 
+/** What the text says beyond the keymap: where `new_pane` splits, config `[panes] layout`. */
+export type TutorOptions = { newPane?: "dwindle" | "manual" };
+
 /**
  * `text` with its placeholders filled for `keymap`, or null when it names a default key
- * (`{key:}`) that is not in force, or a key it says is free (`{free:}`) that normal mode binds. A `{keys:}` placeholder for an action the lesson does not
- * teach is left as it is, so that the lesson table's test finds it.
+ * (`{key:}`) that is not in force, a key it says is free (`{free:}`) that normal mode binds, or
+ * a `[panes] layout` (`{if:}`) other than `options.newPane` ("dwindle" when not given). A
+ * `{keys:}` placeholder for an action the lesson does not teach is left as it is, so that the
+ * lesson table's test finds it.
  */
-export function fillTutorText(lesson: TutorLesson, text: string, keymap: Keymap): string | null {
+export function fillTutorText(
+  lesson: TutorLesson,
+  text: string,
+  keymap: Keymap,
+  options: TutorOptions = {},
+): string | null {
   let hidden = false;
   const filled = text.replace(
-    /\{(?:keys:([a-z0-9_]+)|key:([a-z0-9_]+):([^}]+)|free:([^}]+)|prefix)\}/g,
-    (all, keys?: string, one?: string, binding?: string, free?: string) => {
+    /\{(?:keys:([a-z0-9_]+)|key:([a-z0-9_]+):([^}]+)|free:([^}]+)|if:(dwindle|manual)|prefix)\}/g,
+    (all, keys?: string, one?: string, binding?: string, free?: string, when?: string) => {
       if (keys !== undefined) {
         const k = lesson.keys.find((x) => x.action === keys);
         if (!k) return all;
@@ -711,6 +741,10 @@ export function fillTutorText(lesson: TutorLesson, text: string, keymap: Keymap)
         if (keymap.trie("normal").children.has(formatKey(parseKey(free)))) hidden = true;
         return `<kbd>${free}</kbd>`;
       }
+      if (when !== undefined) {
+        if (when !== (options.newPane ?? "dwindle")) hidden = true;
+        return "";
+      }
       return `<kbd>${displayKey(keymap.prefix)}</kbd>`;
     },
   );
@@ -725,20 +759,63 @@ export function tmuxLines(lesson: TutorLesson, keymap: Keymap): string[] {
   return tmux === null || plain === null ? [] : [tmux, plain];
 }
 
-/** A lesson's text for `keymap`: notes that name a key not in force are left out. */
+/**
+ * A lesson's text for `keymap`: notes that name a key not in force, or another `[panes] layout`
+ * than `options` says, are left out.
+ */
 export function lessonText(
   lesson: TutorLesson,
   keymap: Keymap,
+  options: TutorOptions = {},
 ): { goal: string; steps: TutorStep[]; notes: string[]; tmux: string[] } {
   // The goal and the steps name only {keys:} and {prefix}, which always fill (the lesson test).
   const fill = (text: string) => fillTutorText(lesson, text, keymap) ?? text;
   return {
     goal: fill(lesson.goal),
     steps: lesson.steps.map((s) => ({ id: s.id, text: fill(s.text) })),
-    notes: lesson.notes.flatMap((n) => fillTutorText(lesson, n, keymap) ?? []),
+    notes: lesson.notes.flatMap((n) => fillTutorText(lesson, n, keymap, options) ?? []),
     tmux: tmuxLines(lesson, keymap),
   };
 }
+
+const OPPOSITE: Readonly<Record<Direction, Direction>> = Object.freeze({
+  left: "right",
+  right: "left",
+  up: "down",
+  down: "up",
+});
+
+/**
+ * Lesson 7's line once the page has seen where the new pane went (behaviour 24): the focus key
+ * from the focused pane back to the tutorial's, and its opposite, which goes there again.
+ */
+export function backLine(keymap: Keymap, back: Direction): string {
+  const text =
+    `{keys:focus_pane_${back}} leads back here, and {keys:focus_pane_${OPPOSITE[back]}} ` +
+    "goes to that pane again.";
+  return fillTutorText(lesson7(), text, keymap) ?? text;
+}
+
+/**
+ * Lesson 7, open question 1 (decision 25): a pane of the tutorial's split shows a tab the
+ * reader had before the lesson, as when the lesson began in a split; closing that tab would
+ * close the reader's own, so the page names `close_pane` for that pane (strayLine).
+ */
+export function strayPane(state: TutorCheck, obs: TutorObservation): boolean {
+  if (obs.kind !== "panes" || state.before === null || obs.shown.length < 2) return false;
+  const before = state.before;
+  return obs.shown.some((t) => t !== obs.self && before.includes(t));
+}
+
+/** The line strayPane's case shows: `close_pane` for that pane, which keeps the tab. */
+export function strayLine(keymap: Keymap): string {
+  const text =
+    "A pane shows a tab you had before this lesson. Go to it and press {keys:close_pane}: the " +
+    "pane closes and the tab stays open.";
+  return fillTutorText(lesson7(), text, keymap) ?? text;
+}
+
+const lesson7 = () => LESSONS.find((l) => l.n === 7) as TutorLesson;
 
 /** One observation through a lesson's checks; a lesson done stays done, its state unchanged. */
 export function checkLesson(
