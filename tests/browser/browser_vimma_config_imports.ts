@@ -155,6 +155,53 @@ add_task(async function an_imported_file_replaced_by_an_editor_causes_no_error()
   });
 });
 
+add_task(async function config_toml_gone_for_one_poll_while_an_import_changes_keeps_the_config() {
+  await withConfig(async ({ config, at }) => {
+    await IOUtils.writeUTF8(at("keys.toml"), '[keys]\nnew_tab = "prefix+m"\n');
+    await IOUtils.writeUTF8(config, 'import = ["keys.toml"]\n\n[updates]\ncheck = false\n');
+    await ConfigHost.poll();
+    await waitUntil(() => !VimmaUpdates.status().enabled, "sanity: config.toml's opt-out applies");
+
+    // A dotfile tool rewriting the folder: config.toml gone and an import changed in one poll.
+    await IOUtils.remove(config);
+    await IOUtils.writeUTF8(at("keys.toml"), '[keys]\nnew_tab = "prefix+y"\n');
+    await ConfigHost.poll();
+    Assert.equal(ConfigHost.file, "read", "config.toml is not called missing after one poll");
+    Assert.equal(newTab(), "prefix+m", "the config in force stays");
+    Assert.ok(!VimmaUpdates.status().enabled, "and update checks stay off");
+
+    await IOUtils.writeUTF8(config, 'import = ["keys.toml"]\n\n[updates]\ncheck = false\n');
+    await ConfigHost.poll();
+    Assert.equal(newTab(), "prefix+y", "back: both files apply");
+  });
+  await waitUntil(() => VimmaUpdates.status().enabled, "the test's defaults turn them on again");
+});
+
+add_task(async function an_unreadable_imported_file_is_an_error_and_holds_update_checks() {
+  // root reads a file whatever its mode.
+  if (Services.env.get("USER") === "root") return;
+  await withConfig(async ({ config, at }) => {
+    await IOUtils.writeUTF8(at("private.toml"), "[updates]\ncheck = false\n");
+    await IOUtils.writeUTF8(config, 'import = ["private.toml"]\n');
+    await ConfigHost.poll();
+    await waitUntil(() => !VimmaUpdates.status().enabled, "sanity: the imported opt-out applies");
+
+    await IOUtils.setPermissions(at("private.toml"), 0o000);
+    await ConfigHost.poll();
+    await waitUntil(
+      () =>
+        segText("error") ===
+        "config.toml:1: import: private.toml: cannot be read (no permission); not read",
+      "the status bar says the imported file cannot be read",
+    );
+    Assert.ok(!VimmaUpdates.status().enabled, "checks stay off");
+    await IOUtils.setPermissions(at("private.toml"), 0o600);
+    await ConfigHost.poll();
+    await waitUntil(() => segText("error") === null, "readable again: the error is gone");
+  });
+  await waitUntil(() => VimmaUpdates.status().enabled, "the test's defaults turn them on again");
+});
+
 add_task(async function an_error_in_an_imported_file_keeps_the_whole_config_and_names_the_file() {
   await withConfig(async ({ config, at }) => {
     await IOUtils.writeUTF8(at("keys.toml"), '[keys]\nnew_tab = "prefix+m"\n');

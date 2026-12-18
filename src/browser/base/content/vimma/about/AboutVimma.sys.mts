@@ -394,8 +394,13 @@ export const AboutVimma = {
       config: {
         path: configPath,
         file: ConfigHost.file,
-        errors: ConfigHost.errors.map((e) => formatConfigError(e, ConfigHost.errorsPath)),
-        warnings: ConfigHost.warnings.map((e) => formatConfigError(e, ConfigHost.errorsPath)),
+        // An imported file's problem by its own path (docs/specs/config-imports.md B20).
+        errors: ConfigHost.errors.map((e) =>
+          formatConfigError(e, e.filePath ?? ConfigHost.errorsPath),
+        ),
+        warnings: ConfigHost.warnings.map((e) =>
+          formatConfigError(e, e.filePath ?? ConfigHost.errorsPath),
+        ),
       },
       search: {
         ...SearchHost.status,

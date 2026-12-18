@@ -446,6 +446,8 @@ Mochitests (`tests/browser/browser_vimma_config_imports.js`):
 - `an_imported_file_applies_and_its_change_reloads_within_the_poll` (15)
 - `an_optional_file_that_appears_is_applied` (6, 15)
 - `an_imported_file_replaced_by_an_editor_causes_no_error` (16)
+- `config_toml_gone_for_one_poll_while_an_import_changes_keeps_the_config` (16)
+- `an_unreadable_imported_file_is_an_error_and_holds_update_checks` (8, 22)
 - `an_error_in_an_imported_file_keeps_the_whole_config_and_names_the_file` (19, 20)
 - `a_near_miss_of_import_is_an_error_and_its_files_are_not_read` (2, decision 23)
 - `a_missing_required_file_never_turns_update_checks_on` (22; a cold start's hold is

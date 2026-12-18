@@ -547,7 +547,8 @@ export function whereDataGoes(endpoint: string) {
 export function noModelReason(errors: readonly ConfigError[], file: string): string | null {
   const first = errors.find((e) => /^agent(?:$|[.[])/.test(e.path)) ?? errors[0];
   if (!first) return null;
-  const text = formatConfigError(first, file);
+  // An error from an imported file names that file, as the status bar does (config-imports B20).
+  const text = formatConfigError(first, first.file ?? file);
   return errors.length > 1 ? `${errors.length} errors: ${text}` : text;
 }
 

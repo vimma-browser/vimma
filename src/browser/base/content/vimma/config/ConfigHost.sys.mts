@@ -727,12 +727,13 @@ async function check(force: boolean) {
   // A link to nothing is the user's config.toml all the same: said, never the defaults.
   const now = seen === "missing" && isLink(path) ? "dangling" : seen;
   const routesChanged = force || routesNow !== routesSignature;
-  let configChanged = force || now !== signature;
+  // An imported file's change counts as config.toml's own, before the grace below, so that
+  // config.toml gone for one poll is never read as missing because an import changed with it.
+  let configChanged = force || importsNow || now !== signature;
   if (configChanged && !force && now === "missing" && active && signature !== "missing") {
     configChanged = goneOnce;
     goneOnce = !goneOnce;
   } else goneOnce = false;
-  if (importsNow) configChanged = true;
   const readable = now !== "missing" && now !== "dangling";
   const retry = !configChanged && failed !== null && readable && sourced === null;
   if (!routesChanged && !configChanged && !retry) return;
@@ -765,6 +766,9 @@ async function check(force: boolean) {
   if (now === "dangling" || (read && "problem" in read)) {
     sourced = null; // config.toml changed: it is the file in force again
     signature = now;
+    // Its imports are unknown until it reads: none is polled, so a change in one does not hash
+    // every file again at each poll while config.toml cannot be read.
+    importSignatures = new Map();
     failed = read && "problem" in read ? read.problem : "a link to a missing file; not read";
     routesOnly();
     refuse(path, failed);
@@ -774,6 +778,7 @@ async function check(force: boolean) {
     // Removed between the stat and the read: seen as gone at the next poll. Before the first
     // read the defaults apply at once, as for a file that is not there.
     signature = "";
+    importSignatures = new Map();
     routesOnly();
     return;
   }

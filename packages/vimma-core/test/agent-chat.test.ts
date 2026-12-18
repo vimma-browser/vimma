@@ -537,6 +537,15 @@ describe("the header (Behaviour 6)", () => {
     ]);
   });
 
+  test("an error from an imported file names that file (config-imports behaviour 20)", () => {
+    const errors = [
+      { line: 3, path: "agent.default", message: "unknown provider", file: "agent.toml" },
+    ];
+    expect(noModelReason(errors, "config.toml")).toBe(
+      "agent.toml:3: agent.default: unknown provider",
+    );
+  });
+
   test("with config.toml applied, the hint points to setup", () => {
     expect(noModelReason([], "config.toml")).toBeNull();
     expect(noModelNotice(null)).toBe(
