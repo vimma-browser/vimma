@@ -301,7 +301,7 @@ addTidyTask(async function test_a_line_separator_in_a_reply_breaks_the_line() {
   // The window draws U+2028 and U+2029 as nothing, so a reply's words on either side would run
   // together; each is the line break it stands for (#2399, security.md M42).
   await openChat();
-  send(script([{ reply: "first second third" }]));
+  send(script([{ reply: "first\u2028second\u2029third" }]));
   await finished();
   await waitUntil(() => logText().includes("third"), "the reply is shown");
   const reply = found(

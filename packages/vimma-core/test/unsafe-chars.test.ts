@@ -13,7 +13,7 @@ import * as unsafe from "../src/text/unsafe-chars.ts";
 const OLD: Record<string, RegExp> = {
   UNSAFE_TO_SHOW: /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/,
   UNSAFE_IN_LINES:
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/,
+    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/,
   C0_C1_CONTROLS: /[\u0000-\u001f\u007f-\u009f]/,
 };
 
@@ -115,7 +115,6 @@ describe("asLines", () => {
     ["a\u202eb\u0007c\u2066d\u0085e\re", "abcdee"],
     ["", ""],
   ])("%j as lines is %j", (text, lines) => {
-    expect(typeof unsafe.asLines).toBe("function");
     expect(unsafe.asLines(text)).toBe(lines);
   });
 

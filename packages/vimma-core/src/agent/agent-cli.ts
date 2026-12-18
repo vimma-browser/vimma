@@ -229,6 +229,8 @@ export const CLI_STREAM_LIMITS = Object.freeze({
  * but a version line or an error is also a notice.
  */
 const plain = (v: unknown) => asLines(String(v ?? ""));
+/** One line of `v`: plain, its whitespace runs (line breaks included) one space, trimmed. */
+const oneLine = (v: unknown) => plain(v).replace(/\s+/g, " ").trim();
 function cut(text: string, n = LINE_CHARS) {
   const chars = [...text];
   return chars.length > n ? `${chars.slice(0, n - 1).join("")}…` : text;
@@ -758,7 +760,7 @@ export class KeptReads {
  * a busy machine) is told apart from one that printed no version.
  */
 export function versionText(cli: CliInfo, stdout: string, path: string, shim = "", late = false) {
-  const first = plain(stdout.split("\n")[0]).trim();
+  const first = oneLine(stdout.split("\n")[0]);
   // Codex prints `codex-cli 0.163.0`; the line names the program already.
   const named = first.startsWith(`${cli.bin}-cli `) ? first.slice(cli.bin.length + 5) : first;
   const version = late
@@ -1056,9 +1058,7 @@ export const cliWhere = (cli: CliInfo) => `sent where ${cli.title} sends it`;
  * error, when the CLI reported one.
  */
 export function exitText(cli: CliInfo, code: number | null, stderr: string, error = "", ran = "") {
-  const lines = [error, ...stderr.split("\n").reverse()]
-    .map((l) => plain(l).trim())
-    .filter(Boolean);
+  const lines = [error, ...stderr.split("\n").reverse()].map(oneLine).filter(Boolean);
   const head = `${cli.id}${ran ? ` at ${plain(ran)}` : ""} exited (${code ?? "?"})`;
   if (bySignal(code)) {
     // Every stop Vimma makes has its own end line (cliEndText), so this one came from elsewhere.

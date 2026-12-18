@@ -278,6 +278,10 @@ describe("claude-code's command line (C2)", () => {
     expect(versionText(cliOf("claude-code"), "\u001b[31mweird\n", "/usr/bin/claude")).toBe(
       "claude [31mweird · /usr/bin/claude",
     );
+    // A line separator is a line break (#2399): the version stays one line.
+    expect(versionText(cliOf("claude-code"), "2.1.3\u2028build 7\n", "/usr/bin/claude")).toBe(
+      "claude 2.1.3 build 7 · /usr/bin/claude",
+    );
   });
 
   test("a shim's line says which program it runs, and as what", () => {
@@ -846,6 +850,13 @@ describe("the window's words (Behaviour 4, 9, 13)", () => {
     // Claude Code reports a refused key in its result, not on stderr.
     expect(exitText(cliOf("claude-code"), 1, "", "Invalid API key · Fix external API key")).toBe(
       "claude-code exited (1): Invalid API key · Fix external API key",
+    );
+    // A line separator, or a line feed in the result's error, keeps the exit one line (#2399).
+    expect(exitText(cliOf("claude-code"), 1, "bad\u2028key\n")).toBe(
+      "claude-code exited (1): bad key",
+    );
+    expect(exitText(cliOf("claude-code"), 1, "", "bad\nkey")).toBe(
+      "claude-code exited (1): bad key",
     );
   });
 
