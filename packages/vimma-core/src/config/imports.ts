@@ -103,10 +103,11 @@ export function resolveSourcePath(arg: string, { home, xdgConfigHome = "", confi
 }
 
 const isTable = (v: unknown): v is Record<string, unknown> =>
+  // Stryker disable next-line ConditionalExpression: TOML values are never null
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 /** UTF-8 bytes, as the host counts the file. */
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -151,7 +152,7 @@ function misplacedInImport(value: Record<string, unknown>): [Path, string][] {
  * The files config.toml names, read depth first: each file's imports in the order listed, then the
  * file itself (behaviour 7). Call it with the paths read so far; while it names paths not read
  * yet it returns them as `need`, and the host reads those and calls again (each round goes one
- * level deeper, so at most MAX_IMPORTS + 1 rounds).
+ * level deeper, so at most MAX_IMPORTS + 2 rounds; a host should treat more as an error).
  * @param root  config.toml's path as named (`vimma.config.path` or the XDG path) and its text
  * @param reads  what the host read, by the path given in `need`
  */
@@ -160,6 +161,9 @@ export function readImports(
   env: ImportEnv,
   reads: ReadonlyMap<string, FileRead>,
 ): { need: string[] } | ConfigFiles {
+  // Folded as each import is, so that a line naming the root is seen as the root.
+  // Stryker disable next-line StringLiteral,ObjectLiteral: the host names the root by an absolute path
+  const rootPath = resolveSourcePath(root.path, { ...env, configDir: "/" })!;
   const need: string[] = [];
   const files: ConfigFile[] = [];
   const errors: ImportProblem[] = [];
@@ -167,15 +171,16 @@ export function readImports(
   let complete = true;
   let bytes = 0;
   /** every path named, the root included, so that each is read once (decision 12) */
-  const seen = new Set<string>([root.path]);
+  const seen = new Set<string>([rootPath]);
   /** the files read so far, by path */
   const named = new Map<string, ConfigFile>();
 
   const where = (file: ConfigFile) => (file.root ? {} : { file: file.name, filePath: file.path });
-  const at = (file: ConfigFile, lineOf: (p: Path) => number | undefined, path: Path) => {
-    const line = lineOf(path);
-    return { ...(line === undefined ? {} : { line }), ...where(file) };
-  };
+  /** every path given here is a key of the file's text, so it has a line */
+  const at = (file: ConfigFile, lineOf: (p: Path) => number | undefined, path: Path) => ({
+    line: lineOf(path)!,
+    ...where(file),
+  });
 
   /** Parses `file`'s text; on success checks its own lines and follows its imports. */
   const visit = (file: ConfigFile, text: string, chain: string[]) => {
@@ -197,6 +202,8 @@ export function readImports(
     const nested: Path[] = [];
     nestedImports(parsed.value, [], nested);
     for (const path of nested) fail(path, NESTED_IMPORT);
+    // The path in a misplaced line is never followed, so a setting may hide in it.
+    if (nested.length) complete = false;
     if (!file.root)
       for (const [path, message] of misplacedInImport(parsed.value)) fail(path, message);
 
@@ -228,8 +235,8 @@ export function readImports(
       complete = false;
     };
     if (typeof entry !== "string") return fail(`expected a string, got ${tomlTypeName(entry)}`);
-    const optional = entry.startsWith("?");
-    const written = optional ? entry.slice(1) : entry;
+    const optional = entry.trimStart().startsWith("?");
+    const written = optional ? entry.trimStart().slice(1) : entry;
     if (written.includes("://")) return fail("must be a file path, not a URL");
     const path = resolveSourcePath(written, { ...env, configDir: folderOf(from.path) });
     if (path === null) return fail("must not be empty");
@@ -284,13 +291,13 @@ export function readImports(
   };
 
   const top: ConfigFile = {
-    path: root.path,
-    name: baseName(root.path),
+    path: rootPath,
+    name: baseName(rootPath),
     root: true,
     optional: false,
     state: "read",
   };
-  visit(top, root.text, [root.path]);
+  visit(top, root.text, [rootPath]);
   if (need.length) return { need };
   return { files, errors, warnings, complete };
 }
@@ -316,24 +323,22 @@ export function mergeConfigFiles(cf: ConfigFiles): {
   const first = new Map<string, number>();
   const last = new Map<string, number>();
   const errors: ImportProblem[] = [];
-  const set = (target: Record<string, unknown>, k: string, v: unknown) =>
-    Object.defineProperty(target, k, {
-      value: v,
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
+  const files = cf.files;
   const record = (path: Path, index: number) => {
     const key = JSON.stringify(path);
     if (!first.has(key)) first.set(key, index);
     last.set(key, index);
   };
-  const copy = (v: unknown, path: Path, index: number): unknown => {
-    record(path, index);
-    if (Array.isArray(v)) return v.map((x, i) => copy(x, [...path, i], index));
+  // Every table here has no prototype, as parseToml's do, so `t[k] = v` defines `__proto__` and
+  // `constructor` as plain keys and can reach no setter. Each key of a table records its file; an
+  // array's elements belong to the array's file, since arrays replace whole.
+  const clone = (v: unknown, path: Path | null, index: number): unknown => {
+    // Stryker disable next-line ConditionalExpression: an element's key ("null") is never looked up
+    if (path) record(path, index);
+    if (Array.isArray(v)) return v.map((x) => clone(x, null, index));
     if (!isTable(v)) return v;
     const out = Object.create(null) as Record<string, unknown>;
-    for (const [k, x] of Object.entries(v)) set(out, k, copy(x, [...path, k], index));
+    for (const [k, x] of Object.entries(v)) out[k] = clone(x, path && [...path, k], index);
     return out;
   };
   const merge = (
@@ -345,38 +350,33 @@ export function mergeConfigFiles(cf: ConfigFiles): {
   ) => {
     for (const [k, v] of Object.entries(source)) {
       const p = [...path, k];
-      if (!Object.hasOwn(target, k)) {
-        set(target, k, copy(v, p, index));
-        continue;
-      }
       const old = target[k];
       if (isTable(old) && isTable(v)) {
         record(p, index);
         merge(old, v, p, index, file);
-      } else if (isTable(old) !== isTable(v)) {
-        const was = files[last.get(JSON.stringify(p)) ?? index]!;
-        const line = locateKeys(file.text!)(p);
+      } else if (old !== undefined && isTable(old) !== isTable(v)) {
+        const was = files[last.get(JSON.stringify(p))!]!;
+        const kind = (x: unknown) => (isTable(x) ? "a table" : tomlTypeName(x));
         errors.push({
-          ...(line === undefined ? {} : { line }),
+          line: locateKeys(file.text!)(p)!,
           path: formatPath(p),
-          message: `${isTable(v) ? "a table" : `${tomlTypeName(v)}`} here, but ${
-            isTable(old) ? "a table" : tomlTypeName(old)
-          } in ${was.name}: a key keeps its type across files`,
+          message: `${kind(v)} here, but ${kind(old)} in ${was.name}: a key keeps its type across files`,
           ...(file.root ? {} : { file: file.name, filePath: file.path }),
         });
       } else {
-        set(target, k, copy(v, p, index));
+        target[k] = clone(v, p, index);
       }
     }
   };
-  const files = cf.files;
   const raw = Object.create(null) as Record<string, unknown>;
   files.forEach((file, index) => {
-    if (file.state !== "read" || !file.value) return;
-    const rest = Object.fromEntries(Object.entries(file.value).filter(([k]) => k !== "import"));
+    if (!file.value) return;
+    const rest = Object.create(null) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(file.value)) if (k !== "import") rest[k] = v;
     merge(raw, rest, [], index, file);
   });
   const lookup = (map: Map<string, number>) => (path: Path) => {
+    // Stryker disable next-line EqualityOperator: the empty path is never recorded
     for (let n = path.length; n > 0; n--) {
       const hit = map.get(JSON.stringify(path.slice(0, n)));
       if (hit !== undefined) return hit;

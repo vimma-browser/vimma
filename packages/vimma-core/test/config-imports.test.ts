@@ -93,6 +93,13 @@ describe("config imports: the line", () => {
     expect(nested.errors.map(shown)).toEqual([
       "a.toml:3: modal.normal.import: import belongs at the top of the file, before the first [table]",
     ]);
+    // The path in a misplaced line is never followed, so the update opt-out cannot be read.
+    const hidden = load({
+      [ROOT]: '[tabs]\nimport = ["off.toml"]\n',
+      "off.toml": "[updates]\ncheck = false\n",
+    });
+    expect(hidden.complete).toBe(false);
+    expect(rawUpdatesCheckFiles(hidden)).toBeNull();
     // A table named import is a name, not the line.
     expect(parse({ [ROOT]: "[workspaces.import]\n" }).errors).toEqual([]);
     // In an array of tables too.
@@ -117,6 +124,16 @@ describe("config imports: the line", () => {
       `import = [${Array.from({ length: n }, (_, i) => `"?f${i}.toml"`).join(", ")}]`;
     expect(one(list(16))).toEqual([]);
     expect(one(list(17))).toEqual(["config.toml:1: import: names 17 files; at most 16"]);
+    expect(load({ [ROOT]: `${list(17)}\n` }).complete).toBe(false);
+    expect(load({ [ROOT]: 'import = "a.toml"\n', "a.toml": "" }).complete).toBe(false);
+    expect(load({ [ROOT]: `${list(16)}\n` }).complete).toBe(true);
+    // A ? after spaces still marks the file optional.
+    expect(one('import = [" ?local.toml"]')).toEqual([]);
+    const spaced = parse({
+      [ROOT]: 'import = [" ?local.toml"]\n',
+      "local.toml": "[scroll]\nstep = 4\n",
+    });
+    expect(spaced.config?.scroll.step).toBe(4);
   });
 });
 
@@ -169,6 +186,23 @@ describe("config imports: paths", () => {
     );
     expect(cf.files.map((f) => f.path)).toEqual(["/tmp/t/a.toml", "/tmp/t/root.toml"]);
     expect(cf.files.map((f) => f.name)).toEqual(["a.toml", "root.toml"]);
+    expect(cf.files.map((f) => [f.root, f.optional])).toEqual([
+      [false, false],
+      [true, false],
+    ]);
+    // A root named with .. or // is folded, so a line naming it is the cycle it is.
+    const loop = load(
+      { "/tmp/x/..//t/root.toml": 'import = ["root.toml"]\n' },
+      { root: "/tmp/x/..//t/root.toml" },
+    );
+    expect(loop.errors.map(shown)).toEqual(["config.toml:1: import cycle: root.toml → root.toml"]);
+    expect(loop.files.map((f) => f.path)).toEqual(["/tmp/t/root.toml"]);
+    // At the top of the file system.
+    const top = load(
+      { "/root.toml": 'import = ["a.toml"]\n', "/a.toml": "" },
+      { root: "/root.toml" },
+    );
+    expect(top.files.map((f) => f.path)).toEqual(["/a.toml", "/root.toml"]);
   });
 
   test("a missing file is an error, and a ? file is left out silently", () => {
@@ -219,7 +253,18 @@ describe("config imports: paths", () => {
   test("a syntax error in an imported file names that file, line and column", () => {
     const r = parse({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": "[scroll]\nstep = = 1\n" });
     expect(r.errors).toHaveLength(1);
-    expect(r.errors[0]).toMatchObject({ file: "a.toml", filePath: `${DIR}/a.toml`, line: 2 });
+    expect(r.errors[0]).toMatchObject({
+      file: "a.toml",
+      filePath: `${DIR}/a.toml`,
+      line: 2,
+      path: "",
+    });
+    const cf = load({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": "[scroll]\nstep = = 1\n" });
+    expect(cf.files.map((f) => [f.name, f.state])).toEqual([
+      ["a.toml", "error"],
+      ["config.toml", "read"],
+    ]);
+    expect(cf.complete).toBe(false);
   });
 });
 
@@ -292,8 +337,16 @@ describe("config imports: order, cycles and limits", () => {
     // Counted in UTF-8 bytes, as the host reads the file: 2-byte characters count twice.
     const wide = `# ${"ä".repeat(MAX_CONFIG_FILE_BYTES / 2)}\n`;
     expect(load({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": wide }).errors).toHaveLength(1);
-    const fits = `# ${"x".repeat(MAX_CONFIG_FILE_BYTES - 200)}\n`;
-    expect(load({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": fits }).errors).toEqual([]);
+    expect(cf.files.map((f) => [f.name, f.state])).toEqual([
+      ["a.toml", "read"],
+      ["b.toml", "error"],
+      ["config.toml", "read"],
+    ]);
+    // Exactly 1 MiB together is allowed.
+    const rootText = 'import = ["a.toml"]\n';
+    const fits = `#${"x".repeat(MAX_CONFIG_FILE_BYTES - rootText.length - 2)}\n`;
+    expect(load({ [ROOT]: rootText, "a.toml": fits }).errors).toEqual([]);
+    expect(load({ [ROOT]: rootText, "a.toml": `#${fits}` }).errors).toHaveLength(1);
   });
 
   test("routes, routing and inline bookmarks in an imported file are errors", () => {
@@ -317,6 +370,12 @@ describe("config imports: order, cycles and limits", () => {
       "a.toml:4: routing: [routing] belongs in config.toml or routes.toml, not in an imported file",
       "a.toml:8: bookmarks.work: [bookmarks.work] belongs in config.toml or bookmarks.toml, not in an imported file",
     ]);
+    // Only a table under [bookmarks] is a workspace's bookmarks; a setting's name is not one.
+    const settings = parse({
+      [ROOT]: 'import = ["a.toml"]\n',
+      "a.toml": "[bookmarks]\nnewer = 1\n[bookmarks.root]\nx = 1\n",
+    });
+    expect(settings.errors.map((e) => e.message).join("\n")).not.toMatch(/belongs in/);
     // [bookmarks] settings are allowed; config.toml may hold all three.
     const ok = parse({
       [ROOT]: 'import = ["a.toml"]\n[[routes]]\ndomain = "example.com"\nworkspace = "work"\n',
@@ -389,7 +448,36 @@ describe("config imports: merging", () => {
     const again = parseConfig(cf);
     expect([again.config, again.warnings]).toEqual([r.config, r.warnings]);
     expect(Object.keys(cf.files[0]!.value!.tabs as object)).toEqual(["newer_key"]);
-    expect(Object.getPrototypeOf(mergeConfigFiles(cf).raw)).toBeNull();
+    const merged = mergeConfigFiles(cf);
+    expect(Object.getPrototypeOf(merged.raw)).toBeNull();
+    expect(Object.getPrototypeOf(merged.raw.tabs)).toBeNull();
+
+    // Inside an array of tables too.
+    const providers = load({
+      [ROOT]: 'import = ["a.toml"]\n',
+      "a.toml":
+        '[[agent.providers]]\nname = "one"\nkind = "openai"\nendpoint = "http://localhost:1/v1"\nmodel = "m"\nnewer = 1\n',
+    });
+    const once = parseConfig(providers);
+    expect(once.config?.agent.providers.map((p) => p.name)).toEqual(["one"]);
+    const kept = (providers.files[0]!.value!.agent as { providers: object[] }).providers[0]!;
+    expect(Object.keys(kept)).toContain("newer");
+    expect(parseConfig(providers).warnings).toEqual(once.warnings);
+  });
+
+  test("each key records the first and the last file that set it", () => {
+    const cf = load({
+      [ROOT]: 'import = ["a.toml", "b.toml"]\n[scroll]\nstep = 5\n',
+      "a.toml": '[scroll]\nstep = 1\n[[agent.providers]]\nname = "one"\n',
+      "b.toml": "[tabs]\nsleep_after = 3\n",
+    });
+    const { origins } = mergeConfigFiles(cf);
+    expect([origins.first(["scroll"]), origins.last(["scroll"])]).toEqual([0, 2]);
+    expect([origins.first(["scroll", "step"]), origins.last(["scroll", "step"])]).toEqual([0, 2]);
+    expect(origins.last(["tabs", "sleep_after"])).toBe(1);
+    // A path below a recorded one is the recorded one's file.
+    expect(origins.last(["agent", "providers", 0, "name"])).toBe(0);
+    expect(origins.last(["panes"])).toBeUndefined();
   });
 
   test("a table over a scalar is an error at the later line", () => {
