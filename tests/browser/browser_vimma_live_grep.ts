@@ -620,6 +620,77 @@ add_task(async function a_step_whose_tab_switch_ends_after_the_next_step_leaves_
   );
 });
 
+// #2505: the first step's tab switch ended while the next step's jump was still matching in the
+// same frame, and the first step's GrepEnd then dropped that frame's text, which stopped the
+// match: the newer match was never selected. The real TabSwitchDone is held and a stand-in sent
+// once the next step has asked the frame, whose answer is held until the first step is done.
+add_task(async function a_step_whose_tab_switch_ends_during_the_next_steps_jump_ends_nothing() {
+  await reset();
+  const a = await openFixture({ title: "Alpha", t: "alpha needle" });
+  const b = await openFixture({ title: "Bravo", t: "bravo needle|bravo second needle" });
+  await BrowserTestUtils.switchTab(gBrowser, a);
+  await openGrep();
+  type("needle");
+  await resultsSettle(3);
+  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await focusContent(a.linkedBrowser);
+
+  const session = VimmaHost._grep(window) as GrepSession;
+  const { ask, jump } = session;
+  let jumps = 0;
+  session.jump = async (...args: Parameters<GrepSession["jump"]>) => {
+    try {
+      return await jump.apply(session, args);
+    } finally {
+      jumps++;
+    }
+  };
+  const held: (() => void)[] = [];
+  let unanswered = 0;
+  const endedDuringJump: string[] = [];
+  session.ask = (...args: Parameters<GrepSession["ask"]>) => {
+    const name = args[2] ?? "Vimma:Grep";
+    if (name === "Vimma:GrepEnd" && unanswered > 0) endedDuringJump.push(name);
+    const reply = ask.apply(session, args);
+    if (name !== "Vimma:GrepJump") return reply;
+    unanswered++;
+    return new Promise((resolve) => held.push(() => resolve(reply.finally(() => unanswered--))));
+  };
+  const hold = (e: Event) => e.stopPropagation();
+  window.addEventListener("TabSwitchDone", hold, true);
+  try {
+    type("]q");
+    await waitUntil(() => gBrowser.selectedTab === b, "]q selects Bravo");
+    await focusContent(b.linkedBrowser);
+    type("]q");
+    await waitUntil(() => held.length === 1, "the next step asks Bravo's frame at once");
+    window.removeEventListener("TabSwitchDone", hold, true);
+    window.dispatchEvent(new Event("TabSwitchDone"));
+    await waitUntil(() => jumps === 1, "the first step's jump ends");
+    // What the first step sends after its jump.
+    await new Promise((r) => setTimeout(r, 0));
+    Assert.deepEqual(endedDuringJump, [], "no frame is told to end while a newer jump waits");
+    for (const release of held) release();
+    await waitUntil(() => jumps === 2, "the next step's jump ends");
+  } finally {
+    window.removeEventListener("TabSwitchDone", hold, true);
+    session.ask = ask;
+    session.jump = jump;
+  }
+  const line = await SpecialPowers.spawn(b.linkedBrowser, [], () => {
+    const sel = content.getSelection() as Selection;
+    return sel.anchorNode?.textContent ?? "";
+  });
+  Assert.equal(line, "bravo second needle", "the newer step's match is selected");
+  Assert.equal(
+    document.getElementById("vimma-notice")?.textContent,
+    "grep 3/3",
+    "as the notice says",
+  );
+});
+
 // #419: a step's jump waits for its tab switch (TabSwitchDone, at most 1 second), 300 to 400 ms
 // on the macOS runner; grep opened meanwhile must keep its frame and the keyboard. Holding
 // TabSwitchDone makes the jump wait the full second.

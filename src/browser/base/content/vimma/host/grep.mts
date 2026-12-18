@@ -211,6 +211,8 @@ export class GrepSession {
   declare jumping: number;
   /** How many jumps have started: one that a later jump started during its tab switch stops. */
   declare jumps: number;
+  /** The frame the newest jump selects its match in, by `${tabId}:${key}`. */
+  declare jumpFrame: string | null;
   /** each searched frame, by `${tabId}:${key}` */
   declare frames: Map<string, { bc: CanonicalBrowsingContext; wg: WindowGlobalParent | null }>;
   /** the window of each tab in the last scope, by tab id */
@@ -244,6 +246,7 @@ export class GrepSession {
     this.previewing = null;
     this.jumping = 0;
     this.jumps = 0;
+    this.jumpFrame = null;
     this.frames = new Map();
     this.windowOf = new Map();
     this.list = null;
@@ -693,11 +696,14 @@ export class GrepSession {
     }
     const rows = (state?.all ?? []).filter((r) => r.kind === "match");
     this.setList({ query: state?.query ?? "", rows, index: Math.max(0, rows.indexOf(row)) });
-    await this.jump(row, state?.query ?? "");
+    const jumped = this.jump(row, state?.query ?? "");
+    const serial = this.jumps;
+    await jumped;
     // Grep opened again while the frame answered: its search now owns the frame map, and
     // pruning it here would leave that search's preview with no frame to ask.
     if (this.isOpen) return;
-    this.endFrames();
+    // A step during this jump may still be selecting its match: its frame is ended after it.
+    this.endFrames(this.jumps !== serial ? this.jumpFrame : null);
     // Only the frames the grep list can go back to are kept.
     const kept = new Set(rows.map((r) => `${r.tabId}:${(r as GrepMatchRow).frameKey}`));
     for (const key of this.frames.keys()) if (!kept.has(key)) this.frames.delete(key);
@@ -726,6 +732,8 @@ export class GrepSession {
    */
   async jump(row: GrepMatchRow, query: string, opened: number = this.opened) {
     const serial = ++this.jumps;
+    const key = `${row.tabId}:${row.frameKey}`;
+    this.jumpFrame = key;
     const win = this.windowFor(row.tabId);
     const tab = tabById(win, row.tabId);
     if (!tab) {
@@ -743,7 +751,7 @@ export class GrepSession {
       if (this.opened !== opened || this.jumps !== serial) return;
     }
     tab.linkedBrowser?.focus();
-    const frame = this.frames.get(`${row.tabId}:${row.frameKey}`);
+    const frame = this.frames.get(key);
     const bc = frame?.bc;
     // Only the document that was searched: a frame that navigated since gets nothing.
     const inTab =
@@ -754,7 +762,9 @@ export class GrepSession {
     const text = row.context.slice(row.at[0], row.at[1]);
     const data = { query, start: row.start, end: row.end, ordinal: row.ordinal, text };
     const done = inTab ? await this.ask(bc, data, "Vimma:GrepJump") : false;
-    if (done !== true) this.host.notice(GONE_TEXT);
+    // A newer jump in the same frame replaces this one's query there, which then answers false:
+    // the match is not gone, and the newer jump's notice stays.
+    if (done !== true && this.jumps === serial) this.host.notice(GONE_TEXT);
   }
 
   /**
@@ -788,17 +798,28 @@ export class GrepSession {
     const row = next.rows[next.index] as GrepMatchRow;
     this.host.notice(grepListText(next));
     const opened = this.opened;
-    await this.jump(row, next.query, opened);
+    const jumped = this.jump(row, next.query, opened);
+    const serial = this.jumps;
+    await jumped;
     // Grep opened while the jump waited (a slow tab switch or frame): that search owns the
     // frame now, and ending it here would stop its running query, which then lists nothing.
     if (this.opened !== opened) return;
-    const frame = this.frames.get(`${row.tabId}:${row.frameKey}`);
+    const key = `${row.tabId}:${row.frameKey}`;
+    // A newer step in the same frame (`]q` pressed again during this one's tab switch, 300 to
+    // 400 ms on the macOS runner) may still be matching there: ending the frame would stop its
+    // query and leave its match unselected (#2505). That step ends the frame itself.
+    if (this.jumps !== serial && this.jumpFrame === key) return;
+    const frame = this.frames.get(key);
     if (frame) await this.ask(frame.bc, {}, "Vimma:GrepEnd");
   }
 
-  /** Tells every searched frame to drop its text model (decision 14). */
-  endFrames() {
-    for (const { bc } of this.frames.values()) {
+  /**
+   * Tells every searched frame to drop its text model (decision 14).
+   * @param except  a frame a newer jump still selects in, which that jump ends
+   */
+  endFrames(except: string | null = null) {
+    for (const [key, { bc }] of this.frames) {
+      if (key === except) continue;
       this.ask(bc, {}, "Vimma:GrepEnd").catch(() => {});
     }
   }
