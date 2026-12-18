@@ -45,7 +45,14 @@ describe("validateScenario", () => {
     ).toEqual([]);
   });
 
+  it("accepts a fixture page as the first start's link (start)", () => {
+    expect(validateScenario(scenario({ start: "fixture:article.html" }), undefined)).toEqual([]);
+  });
+
   it.each([
+    [{ start: "https://example.com/" }, /start must be "fixture:<name>"/],
+    [{ start: "fixture:" }, /start must be "fixture:<name>"/],
+    [{ start: 3 }, /start must be "fixture:<name>"/],
     [{ name: "happy" }, /name must be m<N>-<slug> or issue-<N>-<slug>/],
     [{ name: "issue-42-x" }, /"issue": 42/],
     [{ name: "issue-42-x", issue: 43 }, /"issue": 42/],

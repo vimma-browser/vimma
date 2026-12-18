@@ -14,7 +14,12 @@
  * `routeLinkIn`, from URILoadingHelper-sys-mjs.patch, routes nothing any more.
  * The programs that opened a link come from vimma-open as `-vimma-from <names>` on the remote
  * command line (a handler registered here) or, at a cold start, as `VIMMA_FROM`: up to eight
- * names, nearest first (docs/specs/app-routes.md). They are an untrusted hint: tokens only, ever
+ * names, nearest first (docs/specs/app-routes.md).
+ * A command line's link that arrives before the profile's routes were ever read (no
+ * `vimma.routes.cache` yet, and no read in this process) is held by a second handler and opened
+ * as a link from another program once they are (#1898): the first window's first tab is set up
+ * before config.toml's first read whenever startup wins that race, which made such a cold start
+ * open its link unrouted. They are an untrusted hint: tokens only, ever
  * compared with a rule's `app` and nothing else.
  * Links from other apps and new windows never take the agent workspace's container, not even
  * by a rule (docs/specs/vimma-mcp.md, decision 42): such a rule is passed over, and an agent
@@ -35,9 +40,10 @@ import { WorkspaceStore } from "./WorkspaceStore.sys.mjs";
 import type { Route } from "../core/routes.mjs";
 import type { WorkspaceDefinition } from "../core/workspacedefs.mjs";
 
-const lazy = {} as Lazy<"PrivateBrowsingUtils" | "URILoadingHelper">;
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "URILoadingHelper" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 
@@ -60,6 +66,16 @@ const ENV = "VIMMA_FROM";
 const CONTRACT = "@vimma.org/routing/from-clh;1";
 /** Before "x-default" (nsDefaultCommandLineHandler), which opens the URL. */
 const CATEGORY_ENTRY = "k-vimma-from";
+const LINK_CONTRACT = "@vimma.org/routing/held-link-clh;1";
+/**
+ * After "m-browser" (nsBrowserContentHandler), which takes its own flags and their values off
+ * the command line, and before "x-default", which opens what is left as links.
+ */
+const LINK_CATEGORY_ENTRY = "w-vimma-held-link";
+/** The flags x-default opens a link from (BrowserContentHandler.sys.mjs, dch_handle). */
+const URL_FLAGS = ["url", "url-background"];
+/** How long a held link waits for the first read once a window has started, at most. */
+const HOLD_LIMIT_MS = 10_000;
 /** The rules in force at the last change, so a cold start routes before config.toml is read. */
 const CACHE_PREF = "vimma.routes.cache";
 /** `[routing] default_workspace` at the last change, for a cold start too. */
@@ -88,6 +104,13 @@ let startupApps: string[] | null = null;
  * cold start's, whose URL list (an nsIArray) came from the command line.
  */
 let coldStart = true;
+/** Whether ConfigHost has set the rules in this process (its first read of config.toml). */
+let routesRead = false;
+/** A command line's link held until the routes are read, with its programs. */
+type HeldLink = { url: string; flag: string; apps: string[] };
+let held: HeldLink[] = [];
+/** Called once the routes are read; then cleared. */
+let onRoutesRead: (() => void)[] = [];
 
 /**
  * A tab an app rule placed: the link's names and host (app-routes, decision 14). The hint,
@@ -185,41 +208,178 @@ const handler = {
       return; // the flag without a value: x-default reports it
     }
     if (raw === null) return;
-    const names = parseAppList(raw);
-    if (!names.length) return;
-    pendingApps = names;
-    // x-default opens the URL inside this same task (handURIToExistingBrowser → openURI).
-    Services.tm.dispatchToMainThread(() => {
-      if (pendingApps === names) pendingApps = [];
-    });
+    holdApps(parseAppList(raw));
   },
   helpInfo: `  --${FLAG} <names>  The programs that opened the link, nearest first (vimma-open), for [[routes]].\n`,
   QueryInterface: ChromeUtils.generateQI(["nsICommandLineHandler"]),
 };
 
-const factory = {
-  createInstance(iid: nsIJSIID<unknown>) {
-    return handler.QueryInterface(iid);
+/** `names` as the programs of the command line being handled, until the current task ends. */
+function holdApps(names: string[]) {
+  if (!names.length) return;
+  pendingApps = names;
+  // x-default opens the URL inside this same task (handURIToExistingBrowser → openURI).
+  Services.tm.dispatchToMainThread(() => {
+    if (pendingApps === names) pendingApps = [];
+  });
+}
+
+/** Whether the profile's routes have been read: in this process, or at an earlier start. */
+function routesKnown() {
+  return routesRead || Services.prefs.prefHasUserValue(CACHE_PREF);
+}
+
+/**
+ * The links x-default would open from `cmdLine`, by its own rules: each `-url` or
+ * `-url-background` value, and each argument that is not a flag, where an unknown flag takes the
+ * argument after it. Each with the indexes it takes up.
+ */
+function commandLineLinks(cmdLine: nsICommandLine) {
+  const links: { url: string; flag: string; from: number; to: number }[] = [];
+  for (let i = 0; i < cmdLine.length; i++) {
+    const arg = cmdLine.getArgument(i);
+    const flag = /^--?([a-z-]+)$/i.exec(arg)?.[1]?.toLowerCase();
+    if (flag && URL_FLAGS.includes(flag) && i + 1 < cmdLine.length) {
+      links.push({ url: cmdLine.getArgument(i + 1), flag, from: i, to: i + 1 });
+      i++;
+    } else if (arg.startsWith("-")) i++;
+    else links.push({ url: arg, flag: "url", from: i, to: i });
+  }
+  return links;
+}
+
+/** An absolute http(s) URL, which a rule can route: anything else is left to x-default. */
+function routableLink(text: string) {
+  try {
+    const uri = Services.io.newURI(text);
+    return uri.schemeIs("http") || uri.schemeIs("https") ? uri.spec : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Holds a command line's one link while the profile's routes have never been read, so that it
+ * is routed by them rather than opened before they arrive (#1898). The first window then opens
+ * as for a start with no link. Containers off, a private-only browser, a command line another
+ * handler has settled, several links or one a rule cannot match: left to x-default as before.
+ */
+const linkHandler = {
+  handle(cmdLine: nsICommandLine) {
+    if (routesKnown() || cmdLine.preventDefault) return;
+    if (!Services.prefs.getBoolPref("privacy.userContext.enabled", false)) return;
+    if (lazy.PrivateBrowsingUtils.permanentPrivateBrowsing) return;
+    if (cmdLine.findFlag("screenshot", true) !== -1) return;
+    const links = commandLineLinks(cmdLine);
+    const [link] = links;
+    const url = link && links.length === 1 ? routableLink(link.url) : null;
+    if (!link || !url) return;
+    cmdLine.removeArguments(link.from, link.to);
+    const initial = cmdLine.state === Ci.nsICommandLine.STATE_INITIAL_LAUNCH;
+    // The cold start's programs are taken now: the first window, which no longer carries the
+    // link, would otherwise drop them.
+    const apps = (initial ? WorkspaceRouter.takeStartupApps() : null) ?? pendingApps;
+    held.push({ url, flag: link.flag, apps: [...apps] });
+    if (held.length === 1) whenReadyToOpen().then(openHeld, (e) => console.error(e));
   },
-  QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
+  helpInfo: "",
+  QueryInterface: ChromeUtils.generateQI(["nsICommandLineHandler"]),
 };
 
+/** Resolves once a browser window has finished starting. */
+function windowStarted(): Promise<void> {
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    if ((win as BrowserWindow).gBrowserInit?.delayedStartupFinished) return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const done = () => {
+      Services.obs.removeObserver(done, "browser-delayed-startup-finished");
+      resolve();
+    };
+    Services.obs.addObserver(done, "browser-delayed-startup-finished");
+  });
+}
+
+/**
+ * Resolves once the routes are read and a window has started, and the workspaces the read
+ * named have their containers (WorkspaceStore applies `[workspaces]` once it is ready); after
+ * HOLD_LIMIT_MS with a window up at the latest, so that a read that never comes loses no link.
+ */
+async function whenReadyToOpen() {
+  await windowStarted();
+  if (!routesRead) {
+    await new Promise<void>((resolve) => {
+      onRoutesRead.push(resolve);
+      lazy.setTimeout(() => resolve(), HOLD_LIMIT_MS);
+    });
+  }
+  await WorkspaceStore.init().catch(() => {});
+  await new Promise<void>((resolve) => Services.tm.dispatchToMainThread(() => resolve()));
+}
+
+/** Opens the held links as a remote command line's, with their programs: then routed. */
+function openHeld() {
+  const links = held;
+  held = [];
+  const x = Cc["@mozilla.org/browser/final-clh;1"].getService(Ci.nsICommandLineHandler);
+  for (const { url, flag, apps } of links) {
+    try {
+      const cmdLine = Cu.createCommandLine(
+        [`-${flag}`, url],
+        null,
+        Ci.nsICommandLine.STATE_REMOTE_EXPLICIT,
+      );
+      holdApps(apps);
+      x.handle(cmdLine);
+    } catch (e) {
+      console.error("vimma: opening a held link failed", e);
+    }
+  }
+}
+
+/** A factory for `object`, an XPCOM component of its own. */
+const factoryOf = (object: { QueryInterface: (iid: nsIJSIID<unknown>) => unknown }) => ({
+  createInstance(iid: nsIJSIID<unknown>) {
+    return object.QueryInterface(iid);
+  },
+  QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
+});
+
+/** Registers `object` as a command-line handler under `entry`, once per process. */
+function registerHandler(
+  contract: string,
+  entry: string,
+  name: string,
+  object: { QueryInterface: (iid: nsIJSIID<unknown>) => unknown },
+) {
+  const registrar = Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
+  if (registrar.isContractIDRegistered(contract)) return;
+  registrar.registerFactory(
+    Components.ID(Services.uuid.generateUUID().toString()),
+    name,
+    contract,
+    factoryOf(object),
+  );
+  Services.catMan.addCategoryEntry("command-line-handler", entry, contract, false, true);
+}
+
 export const WorkspaceRouter = {
-  /** Once per process (vimma.js): the `-vimma-from` command-line handler. */
+  /**
+   * BrowserGlue's browser-before-ui-startup category (jar.mn), at final-ui-startup: the
+   * command-line handlers, before the cold start's command line is run (nsAppRunner.cpp).
+   */
+  beforeUIStartup() {
+    this.init();
+  },
+
+  /** Once per process (here and vimma.js): the `-vimma-from` and held-link handlers. */
   init() {
     readStartupEnv();
     if (registered) return;
     registered = true;
     armStartupDrop();
-    const registrar = Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
-    if (registrar.isContractIDRegistered(CONTRACT)) return;
-    registrar.registerFactory(
-      Components.ID(Services.uuid.generateUUID().toString()),
-      "Vimma -vimma-from",
-      CONTRACT,
-      factory,
-    );
-    Services.catMan.addCategoryEntry("command-line-handler", CATEGORY_ENTRY, CONTRACT, false, true);
+    registerHandler(CONTRACT, CATEGORY_ENTRY, "Vimma -vimma-from", handler);
+    registerHandler(LINK_CONTRACT, LINK_CATEGORY_ENTRY, "Vimma held link", linkHandler);
   },
 
   /** The rules in force (ConfigHost sets them from routes.toml or config.toml). */
@@ -242,11 +402,15 @@ export const WorkspaceRouter = {
   ) {
     routes = next;
     source = from;
+    routesRead = true;
     try {
       Services.prefs.setStringPref(CACHE_PREF, formatRoutesCache(next, from.file));
     } catch (e) {
       console.warn("vimma: routes not cached", e);
     }
+    const waiting = onRoutesRead;
+    onRoutesRead = [];
+    for (const resolve of waiting) resolve();
   },
 
   /** `[routing] default_workspace` (ConfigHost sets it from config.toml), or null. */
@@ -516,11 +680,15 @@ export const WorkspaceRouter = {
     return apps;
   },
 
-  /** Tests: read and clear `VIMMA_FROM` again, as init does, for the next new window. */
+  /**
+   * Tests: read and clear `VIMMA_FROM` again, as init does, for the next new window; the rules
+   * count as unread in this process until the next setRoutes, as at a cold start.
+   */
   resetStartupAppForTesting() {
     envRead = false;
     startupApps = null;
     coldStart = true;
+    routesRead = false;
     readStartupEnv();
     armStartupDrop();
   },

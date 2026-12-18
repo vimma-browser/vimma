@@ -316,6 +316,7 @@ async function main() {
         keep: values.keep,
         prefs,
         programs,
+        ...(scenario.start ? { startUrl: fixtureUrl(scenario.start, pages?.base ?? null) } : {}),
         fontconfig: scenarioFontconfig(),
         // The D-Bus remote vimma-open forwards over needs a session bus (Linux only).
         sessionBus: scenario.steps.some((s) => s.external !== undefined),

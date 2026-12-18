@@ -181,6 +181,9 @@ One JSON file per scenario in `tests/e2e/scenarios/`, file name = `name`:
   setup lists the CLIs it finds on `PATH`, so a CLI the caller has installed would show up too
   and change the screenshot; it also runs only a CLI that other users cannot write (C4). The
   name is one file name; the path is relative, without `..`.
+- **A start link** (since changed, #1898): an optional `"start": "fixture:<name>"` puts that
+  fixture page on the first start's command line in place of `about:blank`, as a link that
+  starts Vimma does.
 - **Fixtures**: `open "fixture:<name>#<fragment>"` keeps the fragment for the page to read
   (`cookie.html#work` sets the cookie `ws=work`); the server never sees it.
 - **Agent APIs** (since changed, docs/specs/agent-apis.md Delivery 14): an optional

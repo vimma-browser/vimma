@@ -2639,6 +2639,7 @@ interface XPCOMClasses {
   "@mozilla.org/alerts-service;1": nsIJSCID;
   "@mozilla.org/binaryinputstream;1": nsIJSCID;
   "@mozilla.org/browser/clh;1": nsIJSCID;
+  "@mozilla.org/browser/final-clh;1": nsIJSCID;
   "@mozilla.org/browser/shell-service;1": nsIJSCID;
   "@mozilla.org/cookieJarSettings;1": nsIJSCID;
   "@mozilla.org/consoleAPI-storage;1": nsIJSCID;
@@ -2722,7 +2723,7 @@ interface XPCOMInterfaces {
     readonly STATE_REMOTE_AUTO: number;
     readonly STATE_REMOTE_EXPLICIT: number;
   };
-  nsICommandLineHandler: nsIJSIID<nsISupports>;
+  nsICommandLineHandler: nsIJSIID<nsICommandLineHandler>;
   nsIComponentRegistrar: nsIJSIID<nsIComponentRegistrar>;
   nsIConsoleAPIStorage: nsIJSIID<nsIConsoleAPIStorage>;
   nsIContentDispatchChooser: nsIJSIID<nsISupports>;
@@ -3222,6 +3223,25 @@ interface nsIBrowserDOMWindow extends nsISupports {}
 interface nsICommandLine extends nsISupports {
   /** One of the STATE_ constants: the first launch, or a remote one. */
   readonly state: number;
+  /** The arguments not handled yet. */
+  readonly length: number;
+  /** A handler set it: the browser's own handler opens nothing for the line. */
+  preventDefault: boolean;
+  /** The argument at `index`, as given (a flag keeps its dashes). */
+  getArgument(index: number): string;
+  /** The flag's index among the arguments, -1 when it is not there. */
+  findFlag(flag: string, caseSensitive: boolean): number;
+  /** Takes the arguments from `start` to `end`, both included, off the line. */
+  removeArguments(start: number, end: number): void;
+}
+// engine/toolkit/components/commandlines/nsICommandLineHandler.idl
+interface nsICommandLineHandler extends nsISupports {
+  handle(cmdLine: nsICommandLine): void;
+}
+// engine/js/xpconnect/idl/xpccomponents.idl: a command line as another process hands one over
+// (WorkspaceRouter opens a held link with one); `state` is an nsICommandLine STATE_* constant.
+interface XPCComponentsUtils {
+  createCommandLine(args: string[], workingDir: nsIFile | null, state: number): nsICommandLine;
 }
 // engine/xpcom/system/nsIGIOService.idl, the members Make Default uses (AppLauncher.sys.mts,
 // #855); merged into the declarations above. findAppFromCommand throws when no entry runs it.
