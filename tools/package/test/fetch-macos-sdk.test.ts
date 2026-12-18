@@ -101,7 +101,8 @@ out=
 for a in "$@"; do [ "$prev" = --output ] && out=$a; prev=$a; done
 have=0; [ -f "$out" ] && have=$(wc -c < "$out")
 echo "curl have=$have $*" >> "${log}"
-reply=$(head -n 1 "${replies}"); sed -i 1d "${replies}"
+# Not sed -i, whose argument differs between GNU and macOS sed: the test runs on both.
+reply=$(head -n 1 "${replies}"); tail -n +2 "${replies}" > "${replies}.next"; mv "${replies}.next" "${replies}"
 case "$reply" in
   403) echo "curl: (22) The requested URL returned error: 403" >&2; exit 22 ;;
   part:*) n=\${reply#part:}
