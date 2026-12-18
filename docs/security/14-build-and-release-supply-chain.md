@@ -8,11 +8,13 @@ Spec: [build-supply-chain](../specs/build-supply-chain.md), [ADR-001](../adr/001
 hosted runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package
 mirrors and Flathub (`dl.flathub.org`); for the Nix package's check only (B9), Nix's release
 tarball on `releases.nixos.org`, nixpkgs' source from github.com's archive downloads
-(`codeload.github.com`) and `cache.nixos.org`. Dependabot pull requests run and auto-merge today, whether or not a build runs.
+(`codeload.github.com`) and `cache.nixos.org`; for the macOS builds only (B26), Apple's
+`swcdn.apple.com`. Dependabot pull requests run and auto-merge today, whether or not a build runs.
 
 The macOS build, `macos.yml` ([ADR-018](../adr/018-macos-cross-build.md)), also runs on pull
 requests that touch it. It holds no secret and only a read-only token, builds on hosted runners
-under B1, B2 and B5 like the release build, and adds one download, rcodesign, pinned by SHA-256.
+under B1, B2 and B5 like the release build, and adds two downloads: rcodesign, pinned by SHA-256,
+and the macOS SDK, pinned by SHA-512 (B26).
 Its ad hoc signature proves nothing about who built the app. Its `smoke` job builds `vimma-ctl`
 with the toolchain of `rust-toolchain.toml` and the crates of `Cargo.lock` (`--locked`), as
 `ci.yml` does, to drive the app through the e2e smoke scenarios; that binary is never packaged.
@@ -1164,3 +1166,24 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`with no .mts file, the packaged tree is unchanged`](../../tools/test/sync-browser.test.ts),
   [`import, start, mochitest, e2e and typecheck run sync-browser first`](../../tools/test/sync-browser.test.ts),
   [`sync-browser fails with the import instruction when a built link does not lead to the file jar.mn names`](../../tools/test/sync-browser.test.ts)
+- B26. The macOS builds (`macos.yml`'s `build` and `release.yml`'s `macos-build`) **must** take
+  the macOS SDK only from `tools/package/fetch-macos-sdk.sh`, run after `firefox-source.sh` and
+  before the build, which reads it through `MACOS_SDK_DIR` (configure's `--with-macos-sdk`) and
+  so never bootstraps the SDK itself. The script takes the package's URL, its SHA-512 and the
+  SDK's path inside it from the verified Firefox source (Firefox's `macos-sdk.yml` toolchain
+  list, the entry named for the `MacOSX<version>.sdk` that `toolchain.configure` requires), so the pin is Mozilla's, covered by B1, and moves with each Firefox update. It
+  **must** refuse a URL outside `https://swcdn.apple.com/` and a value that is not a SHA-512,
+  fetch over HTTPS only, accept the file only when its SHA-512 is the pinned one, and unpack it
+  with Firefox's own `taskcluster/scripts/misc/unpack-sdk.py`, which checks the SHA-512 again as
+  it reads the file. It retries, each time from the start, because Apple's CDN answers hosted
+  runners with 403s and cut-off transfers for days at a time (#2511); a wrong or partial file is
+  never used. The SDK is never stored outside the job: no Actions cache, artifact or release
+  asset holds it, since Apple's SDK licence does not provide for redistributing it. ⚠ limit:
+  when Apple's CDN fails every try, the macOS build fails; the Linux builds do not depend on it.
+  [`fetches Firefox's pinned SDK past 403s and cut-off transfers, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`throws away a whole download whose SHA-512 is wrong and fetches it again`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`gives up after its rounds, unpacking nothing`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
+  [`only the macOS builds fetch the macOS SDK`](../../tools/test/full-build-workflows.test.ts)

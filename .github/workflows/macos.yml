@@ -15,6 +15,7 @@ on:
       - configs/branding/vimma/**
       - src/browser/branding/vimma/**
       - .github/workflows/macos.yml
+      - tools/package/fetch-macos-sdk.sh
       - tools/package/fetch-rcodesign.sh
       - tools/package/macos-app-check.sh
       - tools/package/macos-dmg-check.sh
@@ -103,6 +104,14 @@ jobs:
       # Verified against Mozilla's SHA512SUMS and extracted afresh in this job (B1, B2).
       - name: Firefox source (surfer.json), verified and freshly extracted
         run: tools/upstream/firefox-source.sh
+
+      # Firefox's bootstrap fetches the SDK in one try and stops on Apple's CDN's first 403 or
+      # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
+      # source, with retries; configure then takes it from MACOS_SDK_DIR (B26).
+      - name: macOS SDK (Firefox's pinned package, from Apple)
+        run: |
+          tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"
+          echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
 
       - name: Import patches and our sources
         run: npm run import

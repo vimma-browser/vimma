@@ -9,8 +9,13 @@ the Linux nightly or the Linux release jobs depends on it.
 
 The `build` job follows the release build's steps ("Full builds" above), with
 `SURFER_PLATFORM=darwin` for `surfer build`, so Surfer reads `configs/macos/mozconfig`
-(`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches the macOS SDK, clang and the
-disk-image tools from Mozilla. After `./mach package`, `tools/package/macos-dmg.sh` unpacks the
+(`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches clang and the disk-image tools
+from Mozilla. The macOS SDK comes before the build from `tools/package/fetch-macos-sdk.sh`: Apple's
+package at the URL and SHA-512 that Firefox's `taskcluster/kinds/toolchain/macos-sdk.yml` pins,
+fetched from `swcdn.apple.com` with up to 60 tries over about 17 minutes, since Apple's CDN
+answers most requests from hosted runners with a 403 or a cut-off transfer (#2511), and handed to
+configure as `MACOS_SDK_DIR`. A build that stops at "could not fetch MacOSX….sdk" met a longer
+outage than that; run it again later. After `./mach package`, `tools/package/macos-dmg.sh` unpacks the
 `.dmg`, ad hoc signs `Vimma.app` with rcodesign (`tools/package/fetch-rcodesign.sh`, pinned by
 SHA-256), with `tools/package/vimma-open.sh` copied in as `Contents/Resources/vimma-open` and
 `tools/package/macos-vimma.sh` as `Contents/Resources/bin/vimma` (the `vimma` the Homebrew cask
