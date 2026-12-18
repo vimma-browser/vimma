@@ -11,7 +11,8 @@
 "use strict";
 
 /* global focusContent -- from head.js */
-/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, vimmaStateOf -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, vimmaStateOf,
+   question -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -147,11 +148,6 @@ async function agentClient() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
   return c;
-}
-
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 add_task(async function setup() {

@@ -14,7 +14,7 @@
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText,
-   shownPromptText -- from head.js */
+   shownPromptText, question -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 
@@ -133,12 +133,6 @@ async function agentClient() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "set-agent" } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** `:` in the selected page, in normal mode, with the notice cleared. */

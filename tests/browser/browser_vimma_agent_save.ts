@@ -14,7 +14,7 @@
 
 /* global Client -- from head_vimma_control.js */
 /* global requests, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global focusContent, waitUntil, runCommandLine, shownNoticeText -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, question -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -153,12 +153,6 @@ async function withConversation(task: (conn: string, state: object) => Promise<v
     AgentGate.disconnect(conn);
     forgetAgentConnection(conn);
   }
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 const textOf = (q: AskedQuestion) =>

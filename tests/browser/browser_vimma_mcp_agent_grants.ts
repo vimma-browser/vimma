@@ -15,7 +15,7 @@
 
 "use strict";
 
-/* global waitUntil, shownNoticeText, vimmaStateOf -- from head.js */
+/* global waitUntil, shownNoticeText, vimmaStateOf, question -- from head.js */
 
 /* global Client, discovery -- from head_vimma_control.js */
 
@@ -95,12 +95,6 @@ async function agentClient(
   });
   Assert.deepEqual(hi.result, { workspace: agent().name, exists: true }, "agent-hello answers");
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** Answer the oldest question. */

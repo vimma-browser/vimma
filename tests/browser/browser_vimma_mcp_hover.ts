@@ -11,7 +11,7 @@
 "use strict";
 
 /* global Client, tidyTask -- from head_vimma_control.js */
-/* global focusContent, waitUntil -- from head.js */
+/* global focusContent, waitUntil, question -- from head.js */
 /* global XULBrowserWindow -- a browser window global (browser.js) */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global InspectorUtils -- chrome-only, in the content task's scope too */
@@ -104,12 +104,6 @@ async function agentClient() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** A request, its question answered with `answer` (none: it must not ask), then its response. */

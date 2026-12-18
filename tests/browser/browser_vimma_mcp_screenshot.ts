@@ -11,7 +11,7 @@
 // of an extension is in the page, drawn or hidden (docs/specs/keyboard-logins.md, behaviour 15
 // and decision 21; security.md M92).
 
-/* global contextOf, waitUntil, shownNoticeText -- from head.js */
+/* global contextOf, waitUntil, shownNoticeText, question -- from head.js */
 
 "use strict";
 
@@ -113,12 +113,6 @@ async function agentClient(name = "example-agent") {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** `agent-screenshot` on `tab`, answered with `answer` (null: not asked, a grant runs it). */

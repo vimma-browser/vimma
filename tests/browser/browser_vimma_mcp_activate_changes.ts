@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global waitUntil -- from head.js */
+/* global waitUntil, question -- from head.js */
 
 /* global Client, tidyTask -- from head_vimma_control.js */
 
@@ -96,12 +96,6 @@ async function agentClient() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** The list's elements by what they say. */
