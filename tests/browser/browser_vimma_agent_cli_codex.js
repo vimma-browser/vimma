@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global waitUntil -- from head.js */
+/* global waitUntil, repoPath -- from head.js */
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global installTools -- from head_vimma_agent_cli.js */
@@ -62,16 +62,6 @@ const CODEX = {
 };
 
 /**
- * A value the test's own lookup found. It changes nothing at run time: a read through a missing
- * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
- */
-function found(value) {
-  return /** @type {T} */ (value);
-}
-
-/**
  * `[agent]` as config.toml resolves it with only `over` set: AGENT_DEFAULTS' budgets, no default
  * provider, local_only off and no keep_days or keep_results (the product reads each of these
  * with `??`, so a config that leaves them out works the same).
@@ -88,22 +78,12 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-/** This test's own folder in the repository, through `surfer import`'s symlink. */
-function repoFile(/** @type {string[]} */ ...parts) {
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(found(gTestPath.split("/").pop()));
-  self.normalize();
-  const repo = self.parent?.parent?.parent;
-  if (!repo) throw new Error("the test file is not inside the repository");
-  return PathUtils.join(repo.path, ...parts);
-}
-
 /** tools/vimma-ctl's binary in this checkout, or null (CI builds it: VIMMA_REQUIRE_CTL). */
 async function vimmaCtl() {
   const fromEnv = Services.env.get("VIMMA_CTL");
   if (fromEnv) return fromEnv;
   for (const profile of ["release", "debug"]) {
-    const bin = repoFile("tools", "vimma-ctl", "target", profile, "vimma-ctl");
+    const bin = repoPath("tools", "vimma-ctl", "target", profile, "vimma-ctl");
     if (await IOUtils.exists(bin)) return bin;
   }
   return null;
@@ -195,7 +175,7 @@ add_setup(async () => {
   AgentCli._macOS = false;
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-fake-codex", 0o700);
   const bin = PathUtils.join(dir, "codex");
-  await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_codex.py"), bin);
+  await IOUtils.copy(repoPath("tests", "browser", "fake_vimma_agent_codex.py"), bin);
   await IOUtils.setPermissions(bin, 0o700);
   const path = `${dir}:${await installTools(dir)}`;
   await startInterpreter(bin, path);

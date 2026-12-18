@@ -117,6 +117,12 @@ declare function waitForNotice(want: string | RegExp, win?: BrowserWindow): Prom
  * closed.
  */
 declare function shownPromptText(win?: BrowserWindow): string;
+/**
+ * The absolute path of `parts` in this checkout (issue #2443). `npm run mochitest` passes the
+ * checkout as VIMMA_REPO: a test cannot find it from its own file, as a test written in TypeScript
+ * runs from an erased copy under engine/ rather than through surfer's link into the checkout.
+ */
+declare function repoPath(...parts: string[]): string;
 
 // tests/browser/head_vimma_agent_cli.ts
 
