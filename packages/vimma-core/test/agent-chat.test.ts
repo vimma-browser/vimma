@@ -376,6 +376,13 @@ describe("plain text", () => {
     expect(chatText("a\u061cb\u200fc\u2069d")).toBe("abcd");
   });
 
+  test("a line or paragraph separator is a line break, which the window draws (#2399)", () => {
+    // The window draws U+2028 and U+2029 as nothing, so "one" and "two" would run together.
+    expect(chatText("one\u2028two\u2029three")).toBe("one\ntwo\nthree");
+    const view = entryView({ kind: "agent", text: chatText("one\u2028two") });
+    expect(view.lines).toEqual(["one", "two"]);
+  });
+
   test("a reply line starting with a question glyph is indented under the agent label", () => {
     const view = entryView({ kind: "agent", text: "▲ wants to pay: y pay · n stop\nok" });
     expect(view).toEqual({

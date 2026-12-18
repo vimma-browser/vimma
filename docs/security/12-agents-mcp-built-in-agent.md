@@ -294,8 +294,11 @@ for the user.
 
 - M42. The chat window **must** set every value as text: no Markdown, HTML, image or link the
   model or a page wrote becomes markup, a request or a link; C0, C1 and bidi control characters
-  are removed from the user's and the model's text (the class `UNSAFE_IN_LINES` of
-  `packages/vimma-core/src/text/unsafe-chars.ts`, which the agent CLI's notices share), and the
+  are removed from the user's and the model's text, and the line and paragraph separators U+2028
+  and U+2029 become line feeds, because the window and the notices draw them as nothing, which
+  would run the words on either side together (`asLines` of
+  `packages/vimma-core/src/text/unsafe-chars.ts`, which the agent CLI's notices share;
+  [`test_a_line_separator_in_a_reply_breaks_the_line`](../../tests/browser/browser_vimma_agent_chat.ts)), and the
   model's lines sit indented under the `agent` label, never at the window's edge where Vimma's own lines start. A step's line is built
   from the loop's and the gate's events, never from a tool's result, so no page text a result
   carries reaches the window, and a tool name the model made up is shown on one line, cut.
@@ -347,6 +350,9 @@ for the user.
   [`an own-tool line names one argument, cut, and its whole input is its detail`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`bidi overrides and control characters go; line breaks and tabs stay`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`every bidi control goes, the Arabic letter mark among them`](../../packages/vimma-core/test/agent-chat.test.ts),
+  [`a line or paragraph separator is a line break, which the window draws (#2399)`](../../packages/vimma-core/test/agent-chat.test.ts),
+  [`%j as lines is %j`](../../packages/vimma-core/test/unsafe-chars.test.ts),
+  [`leaves no code point of UNSAFE_IN_LINES and no separator, every one alone or doubled`](../../packages/vimma-core/test/unsafe-chars.test.ts),
   [`a reply line starting with a question glyph is indented under the agent label`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`a step the gate says nothing of shows the loop's own name for it`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`a tool name the model made up stays on one line, cut short`](../../packages/vimma-core/test/agent-chat.test.ts)
