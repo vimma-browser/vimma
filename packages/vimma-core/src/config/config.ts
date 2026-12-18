@@ -2033,6 +2033,8 @@ export function rawUpdatesCheckFiles(cf: ConfigFiles): boolean | "missing" | nul
 export type ConfigReader = {
   /** parseConfig over `text` and its imports; never reads a file the last read did not */
   parse: (text: string) => ParseResult;
+  /** whether every file `text`'s import lines name was in the last read */
+  fresh: (text: string) => boolean;
   /**
    * The imported file whose value at `path` is in force with config.toml as `text`; null when
    * config.toml holds it, no file does, or the files do not read (`parse` says why).
@@ -2043,6 +2045,10 @@ export type ConfigReader = {
     path: Path,
   ) => { name: string; path: string; shown: string; value: unknown } | null;
 };
+
+/** A writer's refusal when config.toml's import line names a file the last read did not. */
+export const IMPORTS_CHANGED =
+  "the files config.toml imports changed since the last read; try again";
 
 /**
  * A ConfigReader over `reads`, what the host read for each path config.toml's last read named.
@@ -2060,16 +2066,14 @@ export function configReader(
     const r = readImports({ path: root, text }, env, reads);
     return "need" in r ? null : r;
   };
-  const changed: ConfigError = {
-    path: "",
-    message: "the files config.toml imports changed since the last read; try again",
-  };
+  const changed: ConfigError = { path: "", message: IMPORTS_CHANGED };
   return {
     parse(text) {
       const files = filesOf(text);
       if (!files) return { config: null, keymap: null, errors: [changed], warnings: [] };
       return parseConfig(files, { mac });
     },
+    fresh: (text) => filesOf(text) !== null,
     heldIn(text, path) {
       const files = filesOf(text);
       if (!files || files.errors.length) return null;
@@ -2081,7 +2085,7 @@ export function configReader(
       if (value === undefined) return null;
       const file = files.files[merged.origins.last(path)!]!;
       if (file.root) return null;
-      const home = env.home.replace(/\/+$/, "");
+      const home = env.home;
       const shown =
         home && file.path.startsWith(`${home}/`) ? `~${file.path.slice(home.length)}` : file.path;
       return { name: file.name, path: file.path, shown, value };
@@ -2097,13 +2101,16 @@ const readerOf = (files: ConfigReader | undefined, mac: boolean) =>
  * A writer's refusal for a config that does not load before its edit: config.toml's own error is
  * said as before, an imported file's with its file and line (behaviour 20).
  */
-function notLoading(first: ConfigError, fallback: string): string {
-  if (!first.file) return fallback;
+function notLoading(first: ConfigError, fallback: string, files?: ConfigReader): string {
+  // config.toml's own error under imports may be about a file its import line names (a missing
+  // or unreadable one), so it is said with its line.
+  if (!first.file)
+    return files ? `${fallback}: ${formatConfigError(first, "config.toml")}` : fallback;
   return `${first.file} does not load now; fix it first: ${formatConfigError(first, first.file)}`;
 }
 
 /** A URL's user and password, hidden: a message may be on a shared screen. */
-const hideUserInfo = (line: string) => line.replace(/(:\/\/)[^/@\s"]*@/, "$1…@");
+export const hideUserInfo = (line: string) => line.replace(/(:\/\/)[^/\s]*@/, "$1…@");
 
 /**
  * `:route add` (spec workspace-routing) while config.toml is the routes file (routes-file): the
@@ -2125,7 +2132,11 @@ export function appendRouteText(
   const now = text === null ? undefined : parse(text).errors[0];
   if (now) {
     return {
-      error: notLoading(now, "config.toml does not parse now; fix it first (:config shows it)"),
+      error: notLoading(
+        now,
+        "config.toml does not parse now; fix it first (:config shows it)",
+        files,
+      ),
     };
   }
   const added = routeBlockFor(base, rule);
@@ -2158,7 +2169,11 @@ export function setConfigKeysText(
   const now = parse(base).errors[0];
   if (now) {
     return {
-      error: notLoading(now, "config.toml does not parse now; fix it first (:config shows it)"),
+      error: notLoading(
+        now,
+        "config.toml does not parse now; fix it first (:config shows it)",
+        files,
+      ),
     };
   }
   const r = setTomlKeys(base, edits);
@@ -2224,7 +2239,7 @@ export function addAgentProviderText(
   // Stryker disable next-line LogicalOperator: parseConfig returns a config exactly when it has no errors
   if (before.errors.length || !before.config) {
     const fallback = "config.toml does not parse now; fix it first (:config shows it)";
-    return { error: before.errors[0] ? notLoading(before.errors[0], fallback) : fallback };
+    return { error: before.errors[0] ? notLoading(before.errors[0], fallback, files) : fallback };
   }
   const providers = before.config.agent.providers;
   const known = providers.find(
@@ -2286,9 +2301,11 @@ export function addAgentProviderText(
     // list in config.toml would replace it whole, so the lines are the user's to add there.
     const held = files?.heldIn(base, ["agent", "providers"]);
     if (held) {
-      const lines = added.map(hideUserInfo).join(" / ");
+      // `[agent] default` is a scalar config.toml would win, so it is named for config.toml.
+      const lines = block.map(hideUserInfo).join(" / ");
+      const asDefault = added.length > block.length ? `; then in config.toml: ${added[0]}` : "";
       return {
-        error: `[[agent.providers]] is in ${held.shown}; nothing written; add there by hand: ${lines}`,
+        error: `[[agent.providers]] is in ${held.shown}; nothing written; add there by hand: ${lines}${asDefault}`,
       };
     }
   }

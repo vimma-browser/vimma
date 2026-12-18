@@ -27,7 +27,9 @@ import {
   addAgentProviderText,
   appendRouteText,
   configReader,
+  IMPORTS_CHANGED,
   formatConfigError,
+  hideUserInfo,
   parseConfig,
   rawUpdatesCheck,
   rawUpdatesCheckFiles,
@@ -733,6 +735,11 @@ function checkedBookmarksEdit<R extends { text: string | null }>(
     const r = compute(text);
     const files = writerFiles();
     if (!files || "error" in r || r.text === null || text === null) return r;
+    // An import line changed since the last read names files not read yet: refused as every
+    // other writer refuses it, never let through as a config that "does not load now".
+    if (!files.fresh(text)) {
+      return { error: IMPORTS_CHANGED };
+    }
     if (files.parse(text).errors.length) return r;
     const first = files.parse(r.text).errors[0];
     if (!first) return r;
@@ -1368,7 +1375,7 @@ async function writeRoute(rule: {
 function readOnly(error: string, lines: string[]) {
   if (!error.startsWith("cannot write") || !lines.length) return error;
   // A URL's user and password are not shown: the status bar may be on a shared screen.
-  const shown = lines.map((l) => l.replace(/(:\/\/)[^/@\s"]*@/, "$1…@"));
+  const shown = lines.map(hideUserInfo);
   const name = PathUtils.filename(configPath());
   return `cannot write ${name} (read-only?); add by hand: ${shown.join(" / ")}`;
 }
