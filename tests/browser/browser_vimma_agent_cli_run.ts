@@ -720,7 +720,7 @@ const LAUNCHD_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
  * with that PATH (C4, Since changed: issue #1518). It touches `ran` when it runs.
  * @param mode the shell file's
  */
-async function installLoginShell(mode: number = 0o700) {
+async function installLoginShell(mode = 0o700) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-login", 0o700);
   const bin = PathUtils.join(dir, "bin");
   await IOUtils.makeDirectory(bin, { permissions: 0o700 });
