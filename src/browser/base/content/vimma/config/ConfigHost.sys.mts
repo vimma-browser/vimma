@@ -18,6 +18,9 @@
 // one to its new name.
 // Every edit of config.toml and of bookmarks.toml, and every apply of bookmarks.toml to Places,
 // runs in one queue (docs/specs/bookmarks-file.md D11).
+// Behind vimma.feature.configImports, config.toml's `import` line names more files
+// (docs/specs/config-imports.md): each is read as config.toml is, all are polled together, and
+// core judges them as one config.
 
 import {
   MAX_CONFIG_FILE_BYTES,
@@ -25,11 +28,13 @@ import {
   appendRouteText,
   formatConfigError,
   rawUpdatesCheck,
+  rawUpdatesCheckFiles,
   reloadConfig,
   resolveSourcePath,
   setConfigKeysText,
 } from "../core/config.mjs";
 import { MAX_BOOKMARKS_FILE_BYTES, inlineBookmarkTables } from "../core/bookmarks-file.mjs";
+import { MAX_IMPORTS, readImports } from "../core/imports.mjs";
 import { serialQueue } from "../core/bookmarks-edit.mjs";
 import {
   MAX_ROUTES_FILE_BYTES,
@@ -90,6 +95,7 @@ import type {
   ConfigError,
   ResolvedConfig,
 } from "../core/config.mjs";
+import type { ConfigFiles, FileRead } from "../core/imports.mjs";
 import type { RoutesFile } from "../core/routes-file.mjs";
 import type { BookmarkletsSetting } from "../core/bookmarks.mjs";
 import type { WriteBack } from "../core/bookmarks-file.mjs";
@@ -111,6 +117,12 @@ const PATH_PREF = "vimma.config.path";
  */
 export const CONFIG_READ_TOPIC = "vimma-config-read";
 const POLL_PREF = "vimma.config.pollMs";
+/**
+ * config.toml's `import` line (docs/specs/config-imports.md), off until the feature is complete:
+ * while off, `import` is the unknown key it always was (decision 20).
+ */
+const IMPORTS_PREF = "vimma.feature.configImports";
+const importsOn = () => Services.prefs.getBoolPref(IMPORTS_PREF, false);
 /** Set once the first run has looked for config.toml: a file deleted later stays deleted. */
 const FIRST_RUN_PREF = "vimma.config.firstRunDone";
 /**
@@ -165,7 +177,19 @@ let appliedPath = "";
  * The last text use() was given, to read it again when routes.toml appears or goes, since that
  * decides whether its `routes` are checked (parseConfig's routesFile).
  */
-let lastUse: { path: string; text: string; left: ConfigError[] } | null = null;
+let lastUse: {
+  path: string;
+  text: string;
+  left: ConfigError[];
+  files: ConfigFiles | null;
+} | null = null;
+/**
+ * The files config.toml's last read imported, by path, each with its signature as readConfig
+ * made it ("missing" for an absent optional file), which every poll compares (behaviour 15).
+ */
+let importSignatures = new Map<string, string>();
+/** A poll found an imported file gone: the next one that finds it gone too reads again (B16). */
+let importGoneOnce = false;
 
 /** the config in force; null until the first read */
 let active: ActiveConfig | null = null;
@@ -349,12 +373,12 @@ function report(path: string, list: ConfigError[], kept: boolean, left: ConfigEr
   warnings = left;
   errorsPath = path;
   if (warnings.length) {
-    const lines = warnings.map((e) => formatConfigError(e, path));
+    const lines = warnings.map((e) => formatConfigError(e, e.filePath ?? path));
     console.warn(`vimma: ${path} applied with warnings:\n  ${lines.join("\n  ")}`);
   }
   if (errors.length) {
     // Logged once per change of the file (or :source): the signature holds until then.
-    const lines = errors.map((e) => formatConfigError(e, path));
+    const lines = errors.map((e) => formatConfigError(e, e.filePath ?? path));
     console.error(
       `vimma: ${path} has ${errors.length} error(s); ${
         kept ? "keeping the previous config" : "using the defaults"
@@ -389,12 +413,18 @@ SearchHost.onErrors = showErrors;
 /**
  * Applies `text` (the contents of `path`) when it is valid, else reports its errors.
  * @param left  more that an applied file leaves out
+ * @param files  `text` with the files its `import` line names (readFiles), judged together
  * @returns whether it was applied
  */
-function use(path: string, text: string, left: ConfigError[] = []): boolean {
-  lastUse = { path, text, left };
+function use(
+  path: string,
+  text: string,
+  left: ConfigError[] = [],
+  files: ConfigFiles | null = null,
+): boolean {
+  lastUse = { path, text, left, files };
   const previous = active;
-  const r = reloadConfig(active, text, {
+  const r = reloadConfig(active, files ?? text, {
     mac: Services.appinfo.OS === "Darwin",
     routesFile: routesPresent,
   });
@@ -415,7 +445,7 @@ function use(path: string, text: string, left: ConfigError[] = []): boolean {
   updates = updatesCheckAfterRead({
     errors: r.errors.length,
     inForce: active.config.updates.check,
-    raw: r.errors.length ? rawUpdatesCheck(text) : null,
+    raw: r.errors.length ? (files ? rawUpdatesCheckFiles(files) : rawUpdatesCheck(text)) : null,
     hadConfig: previous !== null && !wasFallback,
     previous: updates,
   });
@@ -595,6 +625,72 @@ async function readConfig(
 }
 
 /**
+ * What readConfig gave for an imported file, as readImports takes it: a link to nothing is the
+ * user's file all the same, so it is an error even for an optional file, as for config.toml.
+ */
+function fileRead(path: string, got: Awaited<ReturnType<typeof readConfig>>): FileRead {
+  if ("text" in got) return { text: got.text };
+  if ("problem" in got) return { error: got.problem };
+  return isLink(path) ? { error: "a link to a missing file; not read" } : { missing: true };
+}
+
+/**
+ * `text` (the contents of `path`) with every file its `import` line names, read as config.toml
+ * is (readConfig: a regular file within the size cap, strict UTF-8), round by round as core's
+ * readImports asks for them (docs/specs/config-imports.md behaviours 4 to 8).
+ * @returns the files for parseConfig, and each imported file's signature for the poll
+ */
+async function readFiles(
+  path: string,
+  text: string,
+): Promise<{ files: ConfigFiles; signatures: Map<string, string> }> {
+  const signatures = new Map<string, string>();
+  const reads = new Map<string, FileRead>();
+  const env = { home: home(), xdgConfigHome: Services.env.get("XDG_CONFIG_HOME") };
+  // Each round goes one file deeper, and the file cap bounds the depth, so readImports is done
+  // within MAX_IMPORTS + 2 rounds. A round past that would be a fault, never a loop: it refuses
+  // the config as a file that was not read does, update checks included (complete: false).
+  for (let round = 0; round < MAX_IMPORTS + 2; round++) {
+    const r = readImports({ path, text }, env, reads);
+    if (!("need" in r)) return { files: r, signatures };
+    await Promise.all(
+      r.need.map(async (p) => {
+        const got = await readConfig(p);
+        signatures.set(p, got.signature);
+        reads.set(p, fileRead(p, got));
+      }),
+    );
+  }
+  const message = `import: the files were not all read after ${MAX_IMPORTS + 2} rounds`;
+  return {
+    files: { files: [], errors: [{ path: "", message }], warnings: [], complete: false },
+    signatures,
+  };
+}
+
+/**
+ * Whether a file config.toml's last read imported changed, appeared or went away since
+ * (behaviour 15). A file gone for one poll is not a change yet, as for config.toml: an editor's
+ * save can leave it gone for a moment (behaviour 16).
+ */
+async function importsChanged(): Promise<boolean> {
+  const now = await Promise.all(
+    [...importSignatures].map(async ([path, was]) => {
+      const sig = await fileSignature(path, MAX_CONFIG_FILE_BYTES).catch(() => "unreadable");
+      return { was, sig };
+    }),
+  );
+  const changed = now.filter(({ was, sig }) => was !== sig);
+  const gone = changed.every(({ was, sig }) => sig === "missing" && was !== "missing");
+  if (changed.length && gone && !importGoneOnce) {
+    importGoneOnce = true;
+    return false;
+  }
+  importGoneOnce = false;
+  return changed.length > 0;
+}
+
+/**
  * config.toml could not be read: said in the status bar, as an error in the file is, and the
  * config in force stays (the defaults, before any read). A read that fails the same way again,
  * at the next poll, is not said again.
@@ -622,7 +718,11 @@ async function check(force: boolean) {
   // Both files at once, so that the first read is no later than config.toml's alone: a config
   // that arrives before WorkspaceStore is ready is the one its init reads (its first workspace
   // shown at the start), and a later one only adds to the workspaces init made.
-  const [got, routesNow] = await Promise.all([readConfig(path), routesStat(routesPath())]);
+  const [got, routesNow, importsNow] = await Promise.all([
+    readConfig(path),
+    routesStat(routesPath()),
+    importsOn() ? importsChanged() : false,
+  ]);
   const seen = got.signature;
   // A link to nothing is the user's config.toml all the same: said, never the defaults.
   const now = seen === "missing" && isLink(path) ? "dangling" : seen;
@@ -632,6 +732,7 @@ async function check(force: boolean) {
     configChanged = goneOnce;
     goneOnce = !goneOnce;
   } else goneOnce = false;
+  if (importsNow) configChanged = true;
   const readable = now !== "missing" && now !== "dangling";
   const retry = !configChanged && failed !== null && readable && sourced === null;
   if (!routesChanged && !configChanged && !retry) return;
@@ -647,7 +748,7 @@ async function check(force: boolean) {
     // Its arrival or removal decides whether the config's rules are checked, so the config is
     // read again; otherwise only the routes change.
     if (wasPresent !== routesPresent && lastUse) {
-      use(lastUse.path, lastUse.text, lastUse.left);
+      use(lastUse.path, lastUse.text, lastUse.left, lastUse.files);
     } else applyRoutes();
     showErrors();
   };
@@ -682,7 +783,12 @@ async function check(force: boolean) {
   const gone = missing && active !== null && signature !== "missing";
   signature = missing ? "missing" : now;
   const text = read && "text" in read ? read.text : "";
-  const applied = use(path, text);
+  let files: ConfigFiles | null = null;
+  importSignatures = new Map();
+  if (importsOn() && !missing) {
+    ({ files, signatures: importSignatures } = await readFiles(path, text));
+  }
+  const applied = use(path, text, [], files);
   if (gone && !force) {
     // Said once, when a poll finds the file gone; `:source` and a reset say nothing more.
     const [win] = windows;
@@ -722,7 +828,10 @@ async function source(path: string) {
     path: `bookmarks.${t.name}`,
     message: "ignored: :source <file> does not change bookmarks",
   }));
-  if (use(path, text, ignored)) sourced = path;
+  // Its own imports, relative to its folder, and nothing of config.toml (behaviour 17); the poll
+  // still watches config.toml's files, whose change puts config.toml in force again.
+  const files = importsOn() ? (await readFiles(path, text)).files : null;
+  if (use(path, text, ignored, files)) sourced = path;
 }
 
 /**
@@ -1004,6 +1113,7 @@ const editObserver = (subject: unknown) => {
 function start(win: BrowserWindow) {
   Services.prefs.addObserver(PATH_PREF, onPref);
   Services.prefs.addObserver(POLL_PREF, onPref);
+  Services.prefs.addObserver(IMPORTS_PREF, onPref);
   Services.obs.addObserver(reloadObserver, CONFIG_RELOAD_TOPIC);
   Services.obs.addObserver(editObserver, CONFIG_EDIT_TOPIC);
   startTimer();
@@ -1022,6 +1132,7 @@ function stop() {
   timer = null;
   Services.prefs.removeObserver(PATH_PREF, onPref);
   Services.prefs.removeObserver(POLL_PREF, onPref);
+  Services.prefs.removeObserver(IMPORTS_PREF, onPref);
   Services.obs.removeObserver(reloadObserver, CONFIG_RELOAD_TOPIC);
   Services.obs.removeObserver(editObserver, CONFIG_EDIT_TOPIC);
 }

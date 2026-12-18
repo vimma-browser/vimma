@@ -134,6 +134,31 @@ function nestedImports(value: unknown, path: Path, out: Path[]) {
   }
 }
 
+/**
+ * Whether a top-level key is a near miss of `import` (decision 23): not `import` itself, and at
+ * most two single-letter edits (insert, delete, replace) from it once both are lower-cased, such
+ * as `imports`, `Import` or `imprt`. Such a line names files that would otherwise go unread, and
+ * any restriction in them with them, so it is an error, not a skipped unknown key. No top-level
+ * table is one (a test holds TOP_KEYS to that).
+ */
+export function nearImport(key: string): boolean {
+  if (key === "import") return false;
+  const a = key.toLowerCase();
+  const b = "import";
+  // The length gap bounds the distance: a long hostile key costs one comparison.
+  if (Math.abs(a.length - b.length) > 2) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + cost);
+    }
+    prev = cur;
+  }
+  return prev[b.length]! <= 2;
+}
+
 /** Behaviour 9: what an imported file may not hold, each with its message. */
 function misplacedInImport(value: Record<string, unknown>): [Path, string][] {
   const out: [Path, string][] = [];
@@ -204,6 +229,16 @@ export function readImports(
     for (const path of nested) fail(path, NESTED_IMPORT);
     // The path in a misplaced line is never followed, so a setting may hide in it.
     if (nested.length) complete = false;
+    for (const key of Object.keys(parsed.value)) {
+      if (!nearImport(key)) continue;
+      errors.push({
+        path: formatPath([key]),
+        message: `unknown key "${key}"`,
+        suggestion: "import",
+        ...at(file, lineOf, [key]),
+      });
+      complete = false;
+    }
     if (!file.root)
       for (const [path, message] of misplacedInImport(parsed.value)) fail(path, message);
 
