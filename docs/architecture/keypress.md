@@ -256,7 +256,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
   `nsITextInputProcessor` (`pressChords`), so the keys arrive as `keydown` events in the window
   and take the same path as typed ones. The e2e scenarios drive the browser this way. Test:
   `test_send_keys_reach_the_page` in
-  [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js).
+  [browser_vimma_control.ts](../../tests/browser/browser_vimma_control.ts).
 - **Agents.** An agent's `vimma_keys` takes a different path: `COMMANDS["agent-keys"]` in
   `ctl/agent-page-commands.mts` calls core `parseAgentKeys` (`agent-keys.ts`), which parses the keys
   with a dispatcher of its own over the default keymap, never the user's, and keeps only whitelisted

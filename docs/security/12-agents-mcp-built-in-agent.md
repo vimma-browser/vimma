@@ -225,7 +225,7 @@ deletes it.
   [`a client named built-in over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a conversation that runs an agent CLI is named after the CLI`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`a client named as a CLI conversation over MCP is shown with (mcp)`](../../packages/vimma-core/test/agent-gate.test.ts),
-  [`test_the_label_follows_the_conversations_provider`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_the_label_follows_the_conversations_provider`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_mcp_agent_sees_only_unowned_tabs`](../../tests/browser/browser_vimma_agent_conversations.ts)
 - M39. Model requests **must** go only to the configured endpoint, `https://` unless on a
   loopback address, with `credentials: "omit"` and `redirect: "error"`; `[agent] local_only`
@@ -713,13 +713,13 @@ own process, not a process group.
   [`test_second_connection_with_a_ticket_is_refused`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`test_a_request_id_in_flight_is_not_reused`](../../tests/browser/browser_vimma_agent_cli.ts),
   [`test_ticket_listener_with_mcp_off_takes_only_tickets`](../../tests/browser/browser_vimma_agent_cli.ts),
-  [`test_cli_that_ignores_sigterm_is_killed_and_takes_no_step`](../../tests/browser/browser_vimma_agent_cli_run.js)
+  [`test_cli_that_ignores_sigterm_is_killed_and_takes_no_step`](../../tests/browser/browser_vimma_agent_cli_run.ts)
   A message sent during a task of a CLI with no live input (Codex) **must** be held, never
   written to that run, and **must** start a run only after a task that ended done; after a
   stop, a budget or a failure it is dropped with a notice, so a stop is never followed by a
   run the user did not send again.
-  [`test_a_message_during_the_task_is_held_for_the_next_run`](../../tests/browser/browser_vimma_agent_cli_codex.js),
-  [`test_a_held_message_is_not_sent_after_a_stop`](../../tests/browser/browser_vimma_agent_cli_codex.js)
+  [`test_a_message_during_the_task_is_held_for_the_next_run`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
+  [`test_a_held_message_is_not_sent_after_a_stop`](../../tests/browser/browser_vimma_agent_cli_codex.ts)
 - M52. A ticket's connection **must** act as its conversation's connection (M35-M37): asked
   about under the conversation's label, covered by its grant and by no other, on the tabs it
   owns. Its `agent-hello` **must not** register an MCP agent or change the label, and its
@@ -803,49 +803,49 @@ own process, not a process group.
   from `host/host-services.mts`, narrowed to `enabled`, `find`, `noneFound` and `use`: neither
   the window nor any host module can start a CLI through the registry. The host and the window
   reach `AgentChat` there the same way, without `issueTicket` (M51), `reset` or `prune`.
-  [`test_setup_lists_only_found_clis_and_stores_the_path`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_setup_lists_only_found_clis_and_stores_the_path`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`test_the_cli_service_is_agentcli_without_a_way_to_start_one`](../../tests/browser/browser_vimma_host_services.ts),
   [`test_the_conversations_service_is_agentchat_without_tickets_or_reset`](../../tests/browser/browser_vimma_host_services.ts),
-  [`test_path_checks_refuse_a_file_others_can_write`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_a_shim_runs_as_the_cli_it_is_named_after`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_on_macos_setup_searches_the_login_shells_path`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_on_macos_the_cli_runs_with_the_login_shells_path`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_on_macos_a_login_shell_others_can_write_is_not_run`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_elsewhere_the_login_shell_is_never_run`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_path_checks_refuse_a_file_others_can_write`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_a_shim_runs_as_the_cli_it_is_named_after`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_on_macos_setup_searches_the_login_shells_path`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_on_macos_the_cli_runs_with_the_login_shells_path`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_on_macos_a_login_shell_others_can_write_is_not_run`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_elsewhere_the_login_shell_is_never_run`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`what an rc file prints around it is ignored`](../../packages/vimma-core/test/agent-cli-login-path.test.ts),
   [`no answer when a mark is missing, the line is broken or too long, or holds nothing`](../../packages/vimma-core/test/agent-cli-login-path.test.ts),
   [`a link on the way to it is judged by its owner`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a program that runs a tool by the name it is started as is a dispatcher`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_no_process_before_a_task`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_task_on_stdin_and_fixed_arguments`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_runs_in_an_empty_private_directory_removed_after`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_turned_off_starts_nothing`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_the_picker_lists_the_clis_models_and_uses_one`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_a_run_folder_others_can_write_above_is_refused`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_a_child_holding_the_output_does_not_keep_the_run`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_no_process_before_a_task`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_task_on_stdin_and_fixed_arguments`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_runs_in_an_empty_private_directory_removed_after`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_turned_off_starts_nothing`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_the_picker_lists_the_clis_models_and_uses_one`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_a_run_folder_others_can_write_above_is_refused`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_a_child_holding_the_output_does_not_keep_the_run`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`claude-code's arguments are the fixture, with the model only from the provider`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`the task is never an argument`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`codex's arguments are the fixture`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`vimma-ctl's path is a TOML string whatever it holds`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`the task is never an argument, and goes to stdin, which then closes`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_task_on_stdin_which_closes_and_fixed_arguments`](../../tests/browser/browser_vimma_agent_cli_codex.js),
-  [`test_setup_finds_codex_with_its_version`](../../tests/browser/browser_vimma_agent_cli_codex.js),
+  [`test_task_on_stdin_which_closes_and_fixed_arguments`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
+  [`test_setup_finds_codex_with_its_version`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
   [`a model that looks like an option is refused, not passed`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a typed model is checked with the rule the arguments use`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a cli provider's model is refused by the rule its run uses`](../../packages/vimma-core/test/config-agent.test.ts),
-  [`test_setup_asks_the_clis_model_and_saves_it`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_setup_asks_the_clis_model_and_saves_it`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`the environment is Vimma's, minus the variables Vimma and Firefox set`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`anything else is refused, with the reason`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`gemini's arguments are the fixture`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_setup_finds_gemini_with_its_version`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_task_on_stdin_fixed_arguments_and_the_folders_settings`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_gemini_keeps_nothing_of_the_run_after_it`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_a_stopped_run_keeps_nothing_either`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_a_rejected_key_is_the_runs_error_and_its_report_goes`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_leftovers_of_runs_a_crash_ended_go_at_the_next_start`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_a_run_folder_a_crash_left_goes_with_its_records`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_a_linked_registry_is_left_a_link`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
-  [`test_a_lock_gemini_holds_is_waited_for_not_broken`](../../tests/browser/browser_vimma_agent_cli_gemini.js),
+  [`test_setup_finds_gemini_with_its_version`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_task_on_stdin_fixed_arguments_and_the_folders_settings`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_gemini_keeps_nothing_of_the_run_after_it`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_a_stopped_run_keeps_nothing_either`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_a_rejected_key_is_the_runs_error_and_its_report_goes`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_leftovers_of_runs_a_crash_ended_go_at_the_next_start`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_a_run_folder_a_crash_left_goes_with_its_records`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_a_linked_registry_is_left_a_link`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
+  [`test_a_lock_gemini_holds_is_waited_for_not_broken`](../../tests/browser/browser_vimma_agent_cli_gemini.ts),
   [`only a run folder of vimma's is one of its runs`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`the registry keeps every other project, and names the runs' folders`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a slug that is not a plain folder name is never a folder to remove`](../../packages/vimma-core/test/agent-cli.test.ts)
@@ -883,11 +883,11 @@ own process, not a process group.
   and the links in them: a link there to a file elsewhere has every folder judged in full, and a
   chain of links that passes through another folder has that folder and its links judged even
   when it ends beside the binary, since the kernel follows the chain again at each run.
-  [`test_ticket_never_in_cmdline_prefs_or_log`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_vimma_ctl_beside_the_binary_is_judged_as_the_binary_is`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_a_link_beside_the_binary_is_judged_where_it_leads`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_ticket_never_in_cmdline_prefs_or_log`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_vimma_ctl_beside_the_binary_is_judged_as_the_binary_is`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_a_link_beside_the_binary_is_judged_where_it_leads`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`a link through a hop in another folder has that folder and link judged`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_only_vimmas_mcp_server_is_given`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_only_vimmas_mcp_server_is_given`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`the mcp configuration names only vimma-ctl, with the ticket in its environment`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`the ticket reaches vimma-ctl through codex's environment, never its arguments`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`codex's own commands get the ticket's variables empty, the user's policy kept`](../../packages/vimma-core/test/agent-cli.test.ts),
@@ -896,10 +896,10 @@ own process, not a process group.
   [`a server name that is not a plain word, or is vimma's own, refuses the run`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`codex's own mcp servers are read from its list`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a call to any other mcp server ends the run`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_ticket_by_name_in_codexs_environment_never_an_argument`](../../tests/browser/browser_vimma_agent_cli_codex.js),
-  [`test_every_other_server_of_codexs_configuration_is_off`](../../tests/browser/browser_vimma_agent_cli_codex.js),
-  [`test_a_server_named_as_vimmas_refuses_the_run`](../../tests/browser/browser_vimma_agent_cli_codex.js),
-  [`test_a_call_to_a_server_not_vimmas_ends_the_run`](../../tests/browser/browser_vimma_agent_cli_codex.js),
+  [`test_ticket_by_name_in_codexs_environment_never_an_argument`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
+  [`test_every_other_server_of_codexs_configuration_is_off`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
+  [`test_a_server_named_as_vimmas_refuses_the_run`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
+  [`test_a_call_to_a_server_not_vimmas_ends_the_run`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
   [`vimma's server is in the run folder's settings file, the ticket in its env`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`gemini's subagents are off, so none brings a server named as vimma's (M56)`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`gemini trusts the run folder from its environment, and keeps its reports there`](../../packages/vimma-core/test/agent-cli.test.ts),
@@ -915,15 +915,15 @@ own process, not a process group.
   text and **must never** answer a question, make a grant or fill the prompt slot. A step the
   CLI takes with a tool of its own **must** be a marked line of its own (`◆`), never a step in
   the browser.
-  [`test_enter_grant_covers_cli_steps_and_checkpoints_ask`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_own_tool_lines_are_marked`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_enter_grant_covers_cli_steps_and_checkpoints_ask`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_own_tool_lines_are_marked`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`mcp__vimma tool calls in the stream are not transcript steps`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`text is passed as written, and the window renders it as text`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`each gate event of the conversation is a step, asked or run under the grant`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`a form that ran under the grant is a step run under the grant, not a checkpoint`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`an own-tool line is marked, muted, and says when the cli's settings refused it`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`mcp tool calls of vimma's server are not transcript steps`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_codexs_own_commands_and_files_are_its_own_lines`](../../tests/browser/browser_vimma_agent_cli_codex.js),
+  [`test_codexs_own_commands_and_files_are_its_own_lines`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
   [`a recorded gemini stream maps to replies, own-tool lines and usage`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a step its policy refuses is marked refused`](../../packages/vimma-core/test/agent-cli.test.ts)
 - M58. A CLI's own shell, file and web tools are **outside** Vimma's gate (above). Before a
@@ -935,13 +935,13 @@ own process, not a process group.
   no tool list (Codex), it **must** say `as its configuration allows`, never a list. That shell
   can read the control socket's token, so while a CLI's ticket is live a new `full` connection
   **must** ask the user first, MCP on or off (S13).
-  [`test_first_task_notice_says_the_clis_own_tools_are_not_confined`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_header_lists_the_clis_own_tools_from_its_init`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_first_task_notice_says_the_clis_own_tools_are_not_confined`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_header_lists_the_clis_own_tools_from_its_init`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`an agent CLI: its name, the model it reported, and that it decides where data goes`](../../packages/vimma-core/test/agent-chat.test.ts),
-  [`test_another_mcp_servers_tools_are_listed_as_its_own`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_another_mcp_servers_tools_are_listed_as_its_own`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`tools of another mcp server are the cli's own, listed and marked, not hidden`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`a run with no reported tool list says its configuration decides`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_header_and_start_line_name_codexs_configuration`](../../tests/browser/browser_vimma_agent_cli_codex.js),
+  [`test_header_and_start_line_name_codexs_configuration`](../../tests/browser/browser_vimma_agent_cli_codex.ts),
   [`test_full_control_asks_while_an_agent_ticket_is_live`](../../tests/browser/browser_vimma_agent_cli.ts)
 - M59. A CLI task's steps **must** be counted where they reach the gate, and the next one
   refused at `max_steps`, so a CLI cannot under-report them; `max_minutes` (default 30),
@@ -950,12 +950,12 @@ own process, not a process group.
   that limit **must** stop a turn still running, not only end it. `max_cost` is not
   enforced for a CLI, whose reported cost is shown as its own estimate (`≈`), and the first task
   says so. A stream line over 1 MiB, or more than 64 MiB of output, **must** end the run.
-  [`test_max_steps_counted_by_the_gate`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_max_minutes_stops_the_task`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_max_tokens_stops_a_turn_before_it_ends`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_max_steps_counted_by_the_gate`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_max_minutes_stops_the_task`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_max_tokens_stops_a_turn_before_it_ends`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`each model call's usage counts as it comes, once, and the result adds only the rest`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`cached input counts as input, as a hosted provider's does`](../../packages/vimma-core/test/agent-cli.test.ts),
-  [`test_max_cost_set_is_reported_as_not_applying`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_max_cost_set_is_reported_as_not_applying`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`a cli task stops at max_minutes`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`reported cost is shown and max_cost does not stop a cli task`](../../packages/vimma-core/test/agent-budget.test.ts),
   [`a line over 1 MiB ends the run`](../../packages/vimma-core/test/agent-cli.test.ts),
@@ -963,15 +963,15 @@ own process, not a process group.
 - M60. `local_only` **must** refuse every CLI provider, in `config.toml`, in the picker and at
   each task; a `command`, `path`, `args` or `env` key in a CLI provider **must** be a config
   error, and so is an `endpoint`.
-  [`test_local_only_refuses_a_cli`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_local_only_refuses_a_cli`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`local_only refuses a cli provider`](../../packages/vimma-core/test/config-agent.test.ts),
   [`command, path, args and env in a cli provider are errors with their line`](../../packages/vimma-core/test/config-agent.test.ts),
   [`an agent cli is written by name, kind, cli and model, never its path`](../../packages/vimma-core/test/agent-config.test.ts)
 - M61. A stop (`s`, `:agent stop`, `ctrl+b shift+a`), a task's budget and its end **must**
   revoke the ticket, closing its connection, before the CLI is signalled; then `SIGTERM`, and
   `SIGKILL` after 3 s.
-  [`test_stop_closes_the_connection_before_the_signal`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_cli_that_ignores_sigterm_is_killed_and_takes_no_step`](../../tests/browser/browser_vimma_agent_cli_run.js)
+  [`test_stop_closes_the_connection_before_the_signal`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_cli_that_ignores_sigterm_is_killed_and_takes_no_step`](../../tests/browser/browser_vimma_agent_cli_run.ts)
 - M76. The `vimma_read_page` results a CLI's run received ([agent-chat-v2](../specs/agent-chat-v2.md)
   Behaviours 24-25, V16) **must** be kept in memory only, never written to the conversation's
   file or any other: the newest read of each tab, at most 100,000 characters in all (past it
@@ -986,11 +986,11 @@ own process, not a process group.
   stores them. They are taken only from a CLI ticket's results, so a model provider's
   conversation and an MCP client keep none. The CLI is given page text it was given before, by
   the same provider and model: nothing reaches a new party.
-  [`test_a_follow_up_is_given_the_last_tasks_page_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_clear_drops_the_kept_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_a_change_of_model_drops_the_kept_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_closing_the_read_tab_drops_its_read`](../../tests/browser/browser_vimma_agent_cli_run.js),
-  [`test_another_conversation_is_not_given_the_reads`](../../tests/browser/browser_vimma_agent_cli_run.js),
+  [`test_a_follow_up_is_given_the_last_tasks_page_reads`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_clear_drops_the_kept_reads`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_a_change_of_model_drops_the_kept_reads`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_closing_the_read_tab_drops_its_read`](../../tests/browser/browser_vimma_agent_cli_run.ts),
+  [`test_another_conversation_is_not_given_the_reads`](../../tests/browser/browser_vimma_agent_cli_run.ts),
   [`a page cannot end its block early or speak as the user's new message`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`memory holds at most 100,000 characters: the oldest read is cut, then dropped`](../../packages/vimma-core/test/agent-cli.test.ts),
   [`the task text carries them after the stored conversation, marked as untrusted`](../../packages/vimma-core/test/agent-cli.test.ts),

@@ -3,7 +3,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #
-# A stand-in for Gemini CLI in browser_vimma_agent_cli_gemini.js (docs/specs/builtin-agent-cli.md):
+# A stand-in for Gemini CLI in browser_vimma_agent_cli_gemini.ts (docs/specs/builtin-agent-cli.md):
 # it answers `gemini --version` as Gemini CLI 0.66.0 does, and otherwise runs headless as it
 # does: the task from stdin to its end, the working directory's `.gemini/settings.json` read only
 # when GEMINI_CLI_TRUST_WORKSPACE=true, the servers it names started only when

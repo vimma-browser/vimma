@@ -37,10 +37,11 @@ const HELLO_TIMEOUT = "vimma.control.helloTimeoutMs";
 const IDLE_TIMEOUT = "vimma.control.idleTimeoutMs";
 const DISCOVERY = PathUtils.join(PathUtils.profileDir, "vimma-control.json");
 const OVERLAY_ID = "vimma-help";
-/** @typedef {{ id: string, url: string, selected: boolean }} StateTab A tab of the state command. */
+/** A tab of the state command. */
+type StateTab = { id: string; url: string; selected: boolean };
 
 registerCleanupFunction(async () => {
-  /** @type {HTMLDialogElement | null} */ (document.getElementById(OVERLAY_ID))?.close();
+  (document.getElementById(OVERLAY_ID) as HTMLDialogElement | null)?.close();
   Services.prefs.clearUserPref(ENABLED);
   await VimmaControl.settled();
 });
@@ -49,8 +50,19 @@ registerCleanupFunction(async () => {
  * A raw protocol client over nsISocketTransport: JSON lines in, JSON lines out.
  */
 class Client {
-  /** @param {number} port @param {string} [host] */
-  constructor(port, host = "127.0.0.1") {
+  declare transport: nsISocketTransport;
+  declare output: nsIAsyncOutputStream;
+  declare input: nsIAsyncInputStream;
+  declare binary: nsIBinaryInputStream;
+  declare buffer: string;
+  /** Complete lines not yet taken. */
+  declare lines: string[];
+  declare waiters: Array<() => void>;
+  declare closedWith: number | null;
+  declare closed: Promise<number>;
+  declare resolveClosed: (code: number) => void;
+
+  constructor(port: number, host = "127.0.0.1") {
     const sts = Cc["@mozilla.org/network/socket-transport-service;1"].getService(
       Ci.nsISocketTransportService,
     );
@@ -60,9 +72,7 @@ class Client {
     this.binary = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
     this.binary.setInputStream(this.input);
     this.buffer = "";
-    /** @type {string[]} complete lines not yet taken */
     this.lines = [];
-    /** @type {Array<() => void>} */
     this.waiters = [];
     /** Result code once the connection ended (0 for a clean close), else null. */
     this.closedWith = null;
@@ -95,19 +105,17 @@ class Client {
       this.wait();
     } catch (e) {
       // An XPCOM exception, whose nsresult is `result`.
-      if (/** @type {{ result: number }} */ (e).result === Cr.NS_BASE_STREAM_WOULD_BLOCK)
-        this.wait();
+      if ((e as { result: number }).result === Cr.NS_BASE_STREAM_WOULD_BLOCK) this.wait();
       else
         this.end(
-          /** @type {{ result: number }} */ (e).result === Cr.NS_BASE_STREAM_CLOSED
+          (e as { result: number }).result === Cr.NS_BASE_STREAM_CLOSED
             ? 0
-            : /** @type {{ result: number }} */ (e).result,
+            : (e as { result: number }).result,
         );
     }
   }
 
-  /** @param {number} code */
-  end(code) {
+  end(code: number) {
     if (this.closedWith !== null) return;
     this.closedWith = code;
     this.resolveClosed(code);
@@ -121,21 +129,21 @@ class Client {
   /** Resolves once a line has come or the connection ended; takes no line. */
   async heard() {
     while (!this.lines.length && this.closedWith === null) {
-      await /** @type {Promise<void>} */ (new Promise((resolve) => this.waiters.push(resolve)));
+      await (new Promise((resolve) => this.waiters.push(resolve)) as Promise<void>);
     }
   }
 
   /** The next line as an object, or null once the server closed without one. */
   async read() {
     while (!this.lines.length && this.closedWith === null) {
-      await /** @type {Promise<void>} */ (new Promise((resolve) => this.waiters.push(resolve)));
+      await (new Promise((resolve) => this.waiters.push(resolve)) as Promise<void>);
     }
     const line = this.lines.shift();
     return line === undefined ? null : JSON.parse(line);
   }
 
-  /** @param {string} text written as UTF-8, all of it (waits while the socket is full) */
-  async writeRaw(text) {
+  /** @param text written as UTF-8, all of it (waits while the socket is full) */
+  async writeRaw(text: string) {
     let data = "";
     // Encode in chunks: String.fromCharCode(...bigArray) overflows the stack.
     const bytes = new TextEncoder().encode(text);
@@ -147,7 +155,7 @@ class Client {
         const n = this.output.write(data, data.length);
         data = data.slice(n);
       } catch (e) {
-        if (/** @type {{ result: number }} */ (e).result !== Cr.NS_BASE_STREAM_WOULD_BLOCK) throw e;
+        if ((e as { result: number }).result !== Cr.NS_BASE_STREAM_WOULD_BLOCK) throw e;
       }
       if (data.length) {
         await new Promise((resolve) =>
@@ -157,8 +165,7 @@ class Client {
     }
   }
 
-  /** @param {object} message */
-  send(message) {
+  send(message: object) {
     return this.writeRaw(JSON.stringify(message) + "\n");
   }
 
@@ -166,10 +173,9 @@ class Client {
    * The handshake: hello {nonce} (no token) → challenge, whose proof is checked here with
    * WebCrypto, independently of the server's code → auth {token} → the server's last reply.
    * Returns early with any reply that is not a challenge.
-   * @param {string} token
-   * @param {{ checkProof?: boolean }} [options] false for a client holding a wrong token
+   * @param options false for a client holding a wrong token
    */
-  async hello(token, { checkProof = true } = {}) {
+  async hello(token: string, { checkProof = true }: { checkProof?: boolean } = {}) {
     const nonce = randomHex();
     await this.send({ type: "hello", protocol: 1, nonce });
     const challenge = await this.read();
@@ -185,8 +191,7 @@ class Client {
     return this.read();
   }
 
-  /** @param {number} id @param {string} command @param {object} [args] */
-  async request(id, command, args = {}) {
+  async request(id: number, command: string, args: object = {}) {
     await this.send({ type: "request", id, command, args });
     const response = await this.read();
     Assert.ok(response, `a response to ${command} #${id}`);
@@ -209,9 +214,8 @@ function randomHex() {
 
 /**
  * HMAC-SHA256(key, message) over their UTF-8 bytes, as lowercase hex.
- * @param {string} key @param {string} message
  */
-async function hmacHex(key, message) {
+async function hmacHex(key: string, message: string) {
   const enc = new TextEncoder();
   const k = await crypto.subtle.importKey(
     "raw",
@@ -226,9 +230,8 @@ async function hmacHex(key, message) {
 
 /**
  * Runs vimma-ctl with `args` against this profile: { exitCode, out }.
- * @param {string} bin @param {string[]} args
  */
-async function runVimmaCtl(bin, args) {
+async function runVimmaCtl(bin: string, args: string[]) {
   const proc = await Subprocess.call({
     command: bin,
     arguments: ["--profile", PathUtils.profileDir, ...args],
@@ -267,7 +270,7 @@ async function session() {
 }
 
 function helpShown() {
-  const o = /** @type {HTMLDialogElement | null} */ (document.getElementById(OVERLAY_ID));
+  const o = document.getElementById(OVERLAY_ID) as HTMLDialogElement | null;
   return !!o && o.open && BrowserTestUtils.isVisible(o);
 }
 
@@ -310,7 +313,7 @@ add_task(async function test_handshake() {
 
   const wrong = new Client(port);
   const bad = await wrong.hello(
-    token.replace(/^./, (/** @type {string} */ c) => (c === "0" ? "1" : "0")),
+    token.replace(/^./, (c: string) => (c === "0" ? "1" : "0")),
     { checkProof: false },
   );
   Assert.deepEqual(
@@ -392,13 +395,13 @@ add_task(async function test_send_keys_and_state() {
   Assert.equal(result.pending, null, "nothing pending");
   Assert.equal(
     result.workspace,
-    /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).status().name,
+    (WindowWorkspaces.get(window) as LiveWorkspaces).status().name,
     "the active workspace's name (m3-workspaces 7)",
   );
   Assert.equal(typeof result.workspace, "string", "a name, not null, now that workspaces exist");
   Assert.equal(result.panes, null, "one pane: no tree");
   Assert.equal(result.tabs.length, gBrowser.visibleTabs.length, "every visible tab");
-  const selected = result.tabs.filter((/** @type {StateTab} */ t) => t.selected);
+  const selected = result.tabs.filter((t: StateTab) => t.selected);
   Assert.equal(selected.length, 1, "one selected tab");
   Assert.equal(selected[0].id, String(gBrowser.selectedBrowser.browserId), "id is the browserId");
   Assert.equal(selected[0].url, gBrowser.currentURI.spec, "url");
@@ -439,7 +442,7 @@ add_task(async function test_send_keys_and_state() {
 add_task(async function test_state_panes() {
   await enable();
   const client = await session();
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
+  const view = PaneViews.get(window) as PaneView;
   const left = gBrowser.selectedTab;
   Assert.ok(view.split("vertical").ok, "split right");
   await TestUtils.waitForCondition(() => view.panes, "the split is laid out");
@@ -452,9 +455,8 @@ add_task(async function test_state_panes() {
     { kind: "response", command: "state" },
   );
   Assert.ok(v.valid, `the state is valid: ${v.errors.join("; ")}`);
-  const id = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-  const index = (/** @type {MozTabbrowserTab} */ tab) =>
-    result.tabs.findIndex((/** @type {StateTab} */ t) => t.id === id(tab));
+  const id = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+  const index = (tab: MozTabbrowserTab) => result.tabs.findIndex((t: StateTab) => t.id === id(tab));
   Assert.ok(index(left) >= 0 && index(right) >= 0, "both panes' tabs are in tabs");
   Assert.deepEqual(
     result.panes,
@@ -508,8 +510,8 @@ add_task(async function test_state_names_each_top_level_field() {
 add_task(async function test_state_splits() {
   await enable();
   const client = await session();
-  const view = /** @type {PaneView} */ (PaneViews.get(window));
-  const state = async (/** @type {number} */ id) => {
+  const view = PaneViews.get(window) as PaneView;
+  const state = async (id: number) => {
     const { result } = await client.request(id, "state");
     const v = validateMessage(
       { type: "response", id, ok: true, result },
@@ -518,8 +520,7 @@ add_task(async function test_state_splits() {
     Assert.ok(v.valid, `the state is valid: ${v.errors.join("; ")}`);
     return result;
   };
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+  const tabs: MozTabbrowserTab[] = [];
   for (const q of ["s1", "s2", "s3", "s4", "s5"]) {
     const t = BrowserTestUtils.addTab(gBrowser, `https://example.com/?${q}`);
     await BrowserTestUtils.browserLoaded(t.linkedBrowser);
@@ -529,15 +530,9 @@ add_task(async function test_state_splits() {
   Assert.deepEqual((await state(1)).splits, [], "splits is there, none yet");
 
   // Loaded tabs, each with its panel: PaneView's own tab type.
-  Assert.ok(
-    view.showTabs(/** @type {PaneTab[]} */ ([a, b]), /** @type {PaneTab} */ (a)).ok,
-    "S1: a | b",
-  );
+  Assert.ok(view.showTabs([a, b] as PaneTab[], a as PaneTab).ok, "S1: a | b");
   gBrowser.selectedTab = lone;
-  Assert.ok(
-    view.showTabs(/** @type {PaneTab[]} */ ([c, d]), /** @type {PaneTab} */ (d)).ok,
-    "S2: c | d, made on a lone tab",
-  );
+  Assert.ok(view.showTabs([c, d] as PaneTab[], d as PaneTab).ok, "S2: c | d, made on a lone tab");
   await TestUtils.waitForCondition(() => view.splits.shown === 2, "S2 shows");
   const before = view.splits;
   const firefox = () => ({
@@ -556,10 +551,9 @@ add_task(async function test_state_splits() {
   const was = firefox();
   const result = await state(4);
   Assert.deepEqual(firefox(), was, "state changed no selection, wrapper or page (S9)");
-  const id = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-  const index = (/** @type {MozTabbrowserTab} */ tab) =>
-    result.tabs.findIndex((/** @type {StateTab} */ t) => t.id === id(tab));
-  const row = (/** @type {MozTabbrowserTab} */ x, /** @type {MozTabbrowserTab} */ y) => ({
+  const id = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+  const index = (tab: MozTabbrowserTab) => result.tabs.findIndex((t: StateTab) => t.id === id(tab));
+  const row = (x: MozTabbrowserTab, y: MozTabbrowserTab) => ({
     axis: "x",
     ratios: [0.5, 0.5],
     children: [
@@ -586,7 +580,7 @@ add_task(async function test_state_splits() {
   gBrowser.selectedTab = lone;
   const hidden = await state(5);
   Assert.deepEqual(
-    hidden.splits.map((/** @type {{ number: number, shown: boolean }} */ x) => [x.number, x.shown]),
+    hidden.splits.map((x: { number: number; shown: boolean }) => [x.number, x.shown]),
     [
       [1, false],
       [2, false],
@@ -611,27 +605,26 @@ add_task(async function test_state_splits_with_lazy_tabs() {
   await enable();
   const client = await session();
   const w1 = await BrowserTestUtils.openNewBrowserWindow();
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(w1)).ready;
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+  await (WindowWorkspaces.get(w1) as WindowWorkspacesImpl).ready;
+  const tabs: MozTabbrowserTab[] = [];
   for (const q of ["l1", "l2", "l3", "l4", "l5"]) {
     const t = BrowserTestUtils.addTab(w1.gBrowser, `https://example.com/?${q}`);
     await BrowserTestUtils.browserLoaded(t.linkedBrowser);
     tabs.push(t);
   }
   const [a, b, c, d, lone] = tabs;
-  const view1 = /** @type {PaneView} */ (PaneViews.get(w1));
-  Assert.ok(view1.showTabs(/** @type {PaneTab[]} */ ([a, b]), /** @type {PaneTab} */ (a)).ok);
+  const view1 = PaneViews.get(w1) as PaneView;
+  Assert.ok(view1.showTabs([a, b] as PaneTab[], a as PaneTab).ok);
   w1.gBrowser.selectedTab = lone;
   await TestUtils.waitForCondition(() => view1.hidden, "lone shows alone");
-  Assert.ok(view1.showTabs(/** @type {PaneTab[]} */ ([c, d]), /** @type {PaneTab} */ (c)).ok);
+  Assert.ok(view1.showTabs([c, d] as PaneTab[], c as PaneTab).ok);
   await TestUtils.waitForCondition(() => view1.splits.shown === 2, "S2 shows, S1 does not");
-  const uuid = (/** @type {MozTabbrowserTab} */ t) =>
-    SessionStore.getCustomTabValue(t, "vimma-tab");
+  const uuid = (t: MozTabbrowserTab) => SessionStore.getCustomTabValue(t, "vimma-tab");
   const [ua, ub] = [a, b].map(uuid);
   await TabStateFlusher.flushWindow(w1);
-  /** @type {{ windows: { tabs: { entries: { url: string }[] }[] }[] }} */
-  const saved = JSON.parse(SessionStore.getBrowserState());
+  const saved: { windows: { tabs: { entries: { url: string }[] }[] }[] } = JSON.parse(
+    SessionStore.getBrowserState(),
+  );
   const winState = saved.windows.find((w) =>
     w.tabs.some((t) => t.entries.some((e) => e.url === "https://example.com/?l1")),
   );
@@ -639,15 +632,14 @@ add_task(async function test_state_splits_with_lazy_tabs() {
   await BrowserTestUtils.closeWindow(w1);
 
   const w2 = await BrowserTestUtils.openNewBrowserWindow();
-  await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(w2)).ready;
+  await (WindowWorkspaces.get(w2) as WindowWorkspacesImpl).ready;
   const restored = BrowserTestUtils.waitForEvent(w2, "SSWindowRestored");
   SessionStore.setWindowState(w2, JSON.stringify({ windows: [winState] }), true);
   await restored;
-  const view2 = /** @type {PaneView} */ (PaneViews.get(w2));
+  const view2 = PaneViews.get(w2) as PaneView;
   await TestUtils.waitForCondition(() => view2.splits.shown === 2, "S2 shows after the restore");
   await SimpleTest.promiseFocus(w2);
-  const byUuid = (/** @type {string} */ u) =>
-    /** @type {MozTabbrowserTab} */ (w2.gBrowser.tabs.find((t) => uuid(t) === u));
+  const byUuid = (u: string) => w2.gBrowser.tabs.find((t) => uuid(t) === u) as MozTabbrowserTab;
   const [ra, rb] = [ua, ub].map(byUuid);
   Assert.ok(!ra.linkedPanel && !rb.linkedPanel, "S1's tabs are lazy");
 
@@ -657,9 +649,8 @@ add_task(async function test_state_splits_with_lazy_tabs() {
     { kind: "response", command: "state" },
   );
   Assert.ok(v.valid, `the state is valid: ${v.errors.join("; ")}`);
-  const s1 = result.splits.find((/** @type {{ number: number }} */ x) => x.number === 1);
-  /** @type {{ tab: string | null, index: number }[]} */
-  const panes = s1?.root?.children ?? [];
+  const s1 = result.splits.find((x: { number: number }) => x.number === 1);
+  const panes: { tab: string | null; index: number }[] = s1?.root?.children ?? [];
   const visible = w2.gBrowser.visibleTabs;
   Assert.deepEqual(
     panes.map((p) => p.index),
@@ -704,9 +695,8 @@ add_task(async function test_state_update() {
     usable: true,
     canApply: true,
     busy: true,
-    staged: /** @type {UpdateStage} */ ("staged"),
-    /** @param {string} buildId */
-    stage(buildId) {
+    staged: "staged" as UpdateStage,
+    stage(buildId: string) {
       return buildId === "20991231000000" ? this.staged : "none";
     },
     checks: 0,
@@ -756,7 +746,7 @@ add_task(async function test_state_update() {
 
   await enable();
   const client = await session();
-  const state = async (/** @type {number} */ id) => {
+  const state = async (id: number) => {
     const { result } = await client.request(id, "state");
     const v = validateMessage(
       { type: "response", id, ok: true, result },
@@ -834,9 +824,8 @@ add_task(async function test_send_keys_reach_the_page() {
 /**
  * Sends `keys`, whose first chord closes a page with unsaved changes, then answers its "Leave
  * page?" dialog with `n` from another connection, and checks how the answer arrived.
- * @param {string} keys
  */
-async function answerOwnDialog(keys) {
+async function answerOwnDialog(keys: string) {
   await SpecialPowers.pushPrefEnv({
     set: [
       ["dom.require_user_interaction_for_beforeunload", false],
@@ -849,17 +838,16 @@ async function answerOwnDialog(keys) {
   await enable();
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, leave);
   const shown = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
-  /** @type {KeyboardEvent[]} the answer's keydowns, as the dialog sees them */
-  const answers = [];
-  const record = (/** @type {KeyboardEvent} */ e) => {
+  /** the answer's keydowns, as the dialog sees them */
+  const answers: KeyboardEvent[] = [];
+  const record = (e: KeyboardEvent) => {
     if (e.code === "KeyN") answers.push(e);
   };
   window.addEventListener("keydown", record, true);
-  /** @param {number} ms */
-  const late = (ms) => new Promise((r) => setTimeout(() => r({ late: ms }), ms));
+  const late = (ms: number) => new Promise((r) => setTimeout(() => r({ late: ms }), ms));
   const client = await session();
   const first = await Promise.race([client.request(1, "send-keys", { keys }), late(5000)]);
-  const dialog = /** @type {Window} */ (await shown);
+  const dialog = (await shown) as Window;
   const second = await session();
   try {
     Assert.deepEqual(
@@ -885,9 +873,8 @@ async function answerOwnDialog(keys) {
   } finally {
     window.removeEventListener("keydown", record, true);
     // Unwedge a failed run: without an answer, the first key never returns.
-    const box = /** @type {(Element & { cancelDialog(): void }) | null} */ (
-      dialog.closed ? null : dialog.document.querySelector("dialog")
-    );
+    const box = (dialog.closed ? null : dialog.document.querySelector("dialog")) as
+      (Element & { cancelDialog(): void }) | null;
     box?.cancelDialog();
     client.close();
     second.close();
@@ -947,19 +934,17 @@ add_task(async function test_open() {
   Assert.equal(r3.result.tab, String(blankTab.linkedBrowser.browserId), "result names it");
   const { result } = await client.request(7, "state");
   Assert.deepEqual(
-    result.tabs
-      .filter((/** @type {StateTab} */ t) => t.selected)
-      .map((/** @type {StateTab} */ t) => t.url),
+    result.tabs.filter((t: StateTab) => t.selected).map((t: StateTab) => t.url),
     ["about:blank"],
     "state shows it selected at about:blank",
   );
   BrowserTestUtils.removeTab(blankTab);
 
-  for (const [id, bad] of /** @type {[number, string][]} */ ([
+  for (const [id, bad] of [
     [3, "javascript:alert(1)"],
     [4, "data:text/html,<script>alert(1)</script>"],
     [5, "chrome://browser/content/browser.xhtml"],
-  ])) {
+  ] as [number, string][]) {
     const refused = await client.request(id, "open", { url: bad });
     Assert.equal(refused.error?.code, "invalid-args", `${bad.split(":")[0]}: is refused`);
   }
@@ -972,8 +957,7 @@ add_task(async function test_limits() {
   const { port, token } = await enable();
 
   // Eight authenticated connections are allowed; the ninth's hello gets busy and a close.
-  /** @type {Client[]} */
-  const open = [];
+  const open: Client[] = [];
   for (let i = 0; i < 8; i++) open.push(await session());
   Assert.equal(VimmaControl.connections, 8, "8 authenticated");
   const ninth = new Client(port);
@@ -982,7 +966,7 @@ add_task(async function test_limits() {
   Assert.equal(busy.id, null, "with id null");
   Assert.ok(!busy.error.message.startsWith("busy"), `no doubled code: ${busy.error.message}`);
   Assert.equal(await ninth.closed, 0, "and closed");
-  /** @type {Client} */ (open.pop()).close();
+  (open.pop() as Client).close();
   await TestUtils.waitForCondition(() => VimmaControl.connections === 7, "one closed");
   const tenth = new Client(port);
   Assert.equal((await tenth.hello(token)).type, "welcome", "a freed slot is usable");
@@ -993,8 +977,7 @@ add_task(async function test_limits() {
   // Connections that never say hello cannot crowd out a client with the token: at most two wait
   // for a hello, and a new one evicts the oldest (security.md S5; a reconnect loop would otherwise
   // make every vimma-ctl call busy).
-  /** @type {Client[]} */
-  const flood = [];
+  const flood: Client[] = [];
   // Each connects once the server has taken the one before (taking one evicts the one two
   // before it). A burst beyond the listen backlog left connects the kernel held back: they came
   // in after the flood had closed, and waited for a hello past the test's wait (#1139).
@@ -1104,8 +1087,7 @@ add_task(async function test_vimma_ctl_end_to_end() {
   // backlog leaves connects that the kernel retries later, which may land in vimma-ctl's
   // handshake, and the spec promises nothing against such a connect flood (#1139, #1344).
   const { port, token } = await readDiscovery();
-  /** @type {Client[]} */
-  const flood = [];
+  const flood: Client[] = [];
   for (let i = 0; i < 30; i++) {
     flood.push(new Client(port));
     await flood[i - 2]?.heard();
@@ -1124,8 +1106,7 @@ add_task(async function test_vimma_ctl_end_to_end() {
   // The server takes new connections before it reads the ones it has: on a slow machine
   // vimma-ctl's hello waits in its socket while two silent connections arrive. They do not evict
   // it (#1344). Holding the main thread lines the three up in that order every time.
-  /** @param {number} ms */
-  const holdMainThread = (ms) => {
+  const holdMainThread = (ms: number) => {
     const end = Date.now() + ms;
     while (Date.now() < end); // nothing else runs on this thread meanwhile, by design
   };
@@ -1150,8 +1131,7 @@ add_task(async function test_vimma_ctl_end_to_end() {
 
   // At the connection limit vimma-ctl says busy and "try again" (exit 3), and once a slot is
   // free it gets in again.
-  /** @type {Client[]} */
-  const open = [];
+  const open: Client[] = [];
   for (let i = 0; i < 8; i++) {
     const client = new Client(port);
     Assert.equal((await client.hello(token))?.type, "welcome", `connection ${i} is in`);
@@ -1161,7 +1141,7 @@ add_task(async function test_vimma_ctl_end_to_end() {
   Assert.equal(busy.exitCode, 3, `at the limit, vimma-ctl exits 3: ${busy.out}`);
   Assert.stringContains(busy.out, "busy", "says busy");
   Assert.stringContains(busy.out, "try again", "and to try again");
-  /** @type {Client} */ (open.pop()).close();
+  (open.pop() as Client).close();
   await TestUtils.waitForCondition(() => VimmaControl.connections === 7, "a slot freed");
   const again = await runVimmaCtl(bin, ["state"]);
   Assert.equal(again.exitCode, 0, `a freed slot lets vimma-ctl in: ${again.out}`);
@@ -1172,11 +1152,9 @@ add_task(async function test_vimma_ctl_end_to_end() {
   // sends no command.
   const squatter = Cc["@mozilla.org/network/server-socket;1"].createInstance(Ci.nsIServerSocket);
   squatter.init(-1, true, 4);
-  /** @type {string[]} */
-  const received = [];
+  const received: string[] = [];
   squatter.asyncListen({
-    /** @param {unknown} _s @param {nsISocketTransport} transport */
-    onSocketAccepted(_s, transport) {
+    onSocketAccepted(_s: unknown, transport: nsISocketTransport) {
       const input = transport.openInputStream(0, 0, 0);
       const output = transport.openOutputStream(0, 0, 0);
       const sis = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(
@@ -1236,7 +1214,7 @@ add_task(async function test_vimma_ctl_end_to_end() {
 });
 
 /** An Omarchy colors.toml: vimma dark's colours with the status bar's (dark_background) set. */
-function colorsToml(/** @type {string} */ darkBackground) {
+function colorsToml(darkBackground: string) {
   const palette = { ...VIMMA_DARK, dark_background: darkBackground };
   return Object.entries(palette)
     .map(([key, value]) => `${key} = "${value}"`)
@@ -1244,14 +1222,13 @@ function colorsToml(/** @type {string} */ darkBackground) {
 }
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
-function rgb(/** @type {string} */ hex) {
+function rgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 const barBackground = () =>
-  getComputedStyle(/** @type {HTMLElement} */ (document.getElementById("vimma-statusbar")))
-    .backgroundColor;
+  getComputedStyle(document.getElementById("vimma-statusbar") as HTMLElement).backgroundColor;
 
 add_task(async function test_reload_theme() {
   // Spec m5-omarchy-theme, "Instant reload": Omarchy's theme-set hook runs
@@ -1291,7 +1268,7 @@ add_task(async function test_reload_theme() {
 
   const wrong = new Client(port);
   const refused = await wrong.hello(
-    token.replace(/^./, (/** @type {string} */ c) => (c === "0" ? "1" : "0")),
+    token.replace(/^./, (c: string) => (c === "0" ? "1" : "0")),
     { checkProof: false },
   );
   Assert.equal(refused?.error?.code, "unauthorized", "a wrong token is refused");
@@ -1316,10 +1293,7 @@ add_task(async function test_reload_theme() {
     const light = window.matchMedia("(prefers-color-scheme: light)").matches;
     const { dark, light: lightPalette } = BUILTIN_THEMES.vimma;
     // The vimma theme has a light variant.
-    return (
-      barBackground() ===
-      rgb((light ? /** @type {typeof dark} */ (lightPalette) : dark).dark_background)
-    );
+    return barBackground() === rgb((light ? (lightPalette as typeof dark) : dark).dark_background);
   }, "back to the built-in theme");
   await IOUtils.remove(dir, { recursive: true });
 });
@@ -1331,7 +1305,7 @@ add_task(async function test_server_checks_the_scheme_itself() {
     try {
       VimmaControl._commands.open({ url });
     } catch (e) {
-      code = /** @type {{ code: string }} */ (e).code;
+      code = (e as { code: string }).code;
     }
     Assert.equal(code, "invalid-args", `${url.split(":")[0]}: refused by the server itself`);
   }

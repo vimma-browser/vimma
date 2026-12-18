@@ -279,7 +279,7 @@ jobs:
         id: artifact-build
         run: node tools/artifact-build/artifact-build.ts
 
-      # browser_vimma_control.js runs the vimma-ctl built above (target/debug) against the live
+      # browser_vimma_control.ts runs the vimma-ctl built above (target/debug) against the live
       # server; without it the task skips, and VIMMA_REQUIRE_CTL=1 makes that skip a failure.
       # Beta mode also writes mozlog's TBPL log for suite-results.json: mach prints its own format,
       # without the TEST-UNEXPECTED-* lines. --shard=N/3 runs this shard's files of tests/browser/
@@ -571,7 +571,7 @@ jobs:
       - name: Artifact build (tools/artifact-build)
         run: node tools/artifact-build/artifact-build.ts
 
-      # Headless. browser_vimma_control.js skips here: this job builds no vimma-ctl.
+      # Headless. browser_vimma_control.ts skips here: this job builds no vimma-ctl.
       # Tests that cannot pass on macOS carry skip-if = ["os == 'mac'"] with an issue in
       # tests/browser/browser.toml.
       # Issue #605: Firefox on macOS runs the main thread of a background content process (every

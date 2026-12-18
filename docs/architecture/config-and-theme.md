@@ -236,4 +236,4 @@ and `test_installer` in
 [browser_vimma_omarchy_hook.ts](../../tests/browser/browser_vimma_omarchy_hook.ts);
 [theme-hook.test.ts](../../tools/omarchy/test/theme-hook.test.ts), which runs the script with
 fake `busctl`, `vimma-ctl` and `vimma`; `test_reload_theme` in
-[browser_vimma_control.js](../../tests/browser/browser_vimma_control.js); and security.md §7.
+[browser_vimma_control.ts](../../tests/browser/browser_vimma_control.ts); and security.md §7.

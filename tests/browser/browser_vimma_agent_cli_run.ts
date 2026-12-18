@@ -80,8 +80,7 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
-/** @type {AgentProviderConfig} */
-const CLI = {
+const CLI: AgentProviderConfig = {
   name: "claude",
   kind: "cli",
   cli: "claude-code",
@@ -94,21 +93,17 @@ const CLI = {
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /**
  * `[agent]` as config.toml resolves it with only `over` set: AGENT_DEFAULTS' budgets, no default
  * provider, local_only off and no keep_days or keep_results (the product reads each of these
  * with `??`, so a config that leaves them out works the same).
- * @param {Partial<AgentConfig>} over
- * @returns {AgentConfig}
  */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -150,9 +145,10 @@ async function needCtl() {
  * Starts the fake once, untimed, with the PATH its setup test gives it, so that its interpreter
  * has started before setup's `--version` gets VERSION_MS: the first python3 start of a fresh
  * macOS runner took 2 to 5 s, and the first fake the suite runs was listed with no version
- * (#917). @param {string} bin @param {string} dir  the fake's PATH
+ * (#917).
+ * @param dir the fake's PATH
  */
-async function startInterpreter(bin, dir) {
+async function startInterpreter(bin: string, dir: string) {
   const proc = await Subprocess.call({
     command: bin,
     arguments: ["--version"],
@@ -183,16 +179,25 @@ async function installFake() {
  * What the fake CLI wrote of its run (fake_vimma_agent_cli.py): its arguments, folder and
  * environment's names, the lines on its input, each vimma-ctl call it made, its MCP
  * configuration, its PATH, and the times it ignored SIGTERM and saw its input close.
- * @typedef {{ args: string[], cwd: string, env: string[], path: string | null,
- *   lines: { message: { content: string } }[],
- *   calls: { name: string, isError: boolean, text: string, at: number }[],
- *   mcp_config_mode: string | null, dir_mode: string | null, mcp_servers: string[],
- *   server_command: string, server_args: string[], server_env_keys: string[],
- *   ignoring_term?: boolean, stdin_closed?: number }} FakeReport
  */
+type FakeReport = {
+  args: string[];
+  cwd: string;
+  env: string[];
+  path: string | null;
+  lines: { message: { content: string } }[];
+  calls: { name: string; isError: boolean; text: string; at: number }[];
+  mcp_config_mode: string | null;
+  dir_mode: string | null;
+  mcp_servers: string[];
+  server_command: string;
+  server_args: string[];
+  server_env_keys: string[];
+  ignoring_term?: boolean;
+  stdin_closed?: number;
+};
 
-/** @param {string} path @returns {Promise<FakeReport>} */
-async function readReport(path) {
+async function readReport(path: string): Promise<FakeReport> {
   return IOUtils.readJSON(path);
 }
 
@@ -203,27 +208,25 @@ function conversation(provider = CLI) {
   return c;
 }
 
-/** Sends `text` and waits for the task's end. @param {number} id @param {string} text */
-async function run(id, text) {
+/** Sends `text` and waits for the task's end. */
+async function run(id: number, text: string) {
   const sent = await AgentChat.send(id, text);
   Assert.ok("started" in sent, `the task started: ${JSON.stringify(sent)}`);
   return AgentChat.done(id);
 }
 
-const entries = (/** @type {number} */ id) => AgentChat.transcript(id).entries;
+const entries = (id: number) => AgentChat.transcript(id).entries;
 /** Steps the gate recorded for the conversation, as its transcript shows them. */
-const stepCount = (/** @type {number} */ id) =>
+const stepCount = (id: number) =>
   entries(id).filter((e) => e.kind === "step" || e.kind === "checkpoint").length;
-const texts = (/** @type {number} */ id) =>
+const texts = (id: number) =>
   entries(id).map((e) => `${e.kind}: ${e.text}${e.outcome ? ` — ${e.outcome}` : ""}`);
 
 /**
  * The fake CLI that setup installs.
- * @type {{ dir: string, bin: string, report: string, path: string }}
  */
-let fake;
-/** @type {AgentConfig | null} */
-let savedConfig = null;
+let fake: { dir: string; bin: string; report: string; path: string };
+let savedConfig: AgentConfig | null = null;
 
 async function tidy() {
   AgentChat.stopAll();
@@ -232,7 +235,7 @@ async function tidy() {
   AgentGate.revoke();
   McpHost.configureAgent(agentConfig({ default: "claude", providers: [CLI] }));
   // Every window of these tests has its workspaces, main among them.
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   ww.switchTo({ id: found(ww.model.workspaces.find((w) => w.name === "main")).id });
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
@@ -241,8 +244,7 @@ async function tidy() {
   await VimmaControl.settled();
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 add_setup(async () => {
   await SpecialPowers.pushPrefEnv({
@@ -305,14 +307,14 @@ addTidyTask(async function test_setup_lists_only_found_clis_and_stores_the_path(
   );
 });
 
-const $ = (/** @type {string} */ id) => document.getElementById(id);
+const $ = (id: string) => document.getElementById(id);
 /** The window's state: VimmaHost has started this window. */
 const hostState = () => found(VimmaHost._state(window));
 const promptOpen = () => {
   const el = $("vimma-rename");
   return !!el && !el.hidden;
 };
-const promptInput = () => /** @type {HTMLInputElement} */ ($("vimma-rename-input"));
+const promptInput = () => $("vimma-rename-input") as HTMLInputElement;
 const chatRows = () => [
   ...document.querySelectorAll("#vimma-agent-chat-log .vimma-agent-chat-row"),
 ];
@@ -321,9 +323,8 @@ const chatRows = () => [
  * The window's setup of the fake CLI, as a user does it: `:agent model` from a page, the
  * `add: agent CLI` row, then the CLI it found, with the fake first on PATH. A config.toml of
  * the test's own takes what setup saves. Resolves with that file's path.
- * @param {(path: string) => Promise<void>} task
  */
-async function inWindowSetup(task) {
+async function inWindowSetup(task: (path: string) => Promise<void>) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-cli-config");
   const path = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(path, "schema = 2\n");
@@ -370,8 +371,8 @@ async function pickFoundCli() {
   EventUtils.synthesizeKey("KEY_Enter");
 }
 
-/** Replaces the prompt line's text with `text` and submits it. @param {string} text */
-function answerPrompt(text) {
+/** Replaces the prompt line's text with `text` and submits it. */
+function answerPrompt(text: string) {
   promptInput().select();
   if (text) EventUtils.sendString(text);
   else EventUtils.synthesizeKey("KEY_Backspace");
@@ -412,7 +413,7 @@ addTidyTask(async function test_setup_asks_the_clis_model_and_saves_it() {
         ),
       `the notice names the model and where it went: ${shownNoticeText()}`,
     );
-    const id = /** @type {number} */ (hostState().agentChat.conversation);
+    const id = hostState().agentChat.conversation as number;
     Assert.equal(AgentChat.get(id).provider.model, "opus", "the conversation uses it");
     Assert.equal(
       Services.prefs.getStringPref(pathPref("claude-code"), "") !== "",
@@ -450,7 +451,7 @@ async function openModels() {
 }
 
 /** Moves the picker's selection to the row whose label starts with `label`. */
-function selectRow(/** @type {string} */ label) {
+function selectRow(label: string) {
   const at = chatRows().findIndex((r) => r.textContent.startsWith(label));
   Assert.greaterOrEqual(at, 0, `a row ${label}: ${chatRows().map((r) => r.textContent)}`);
   for (let i = 0; i < chatRows().length; i++) EventUtils.synthesizeKey("k");
@@ -497,7 +498,7 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
         ),
       `picking a model uses it for this session: ${shownNoticeText()}`,
     );
-    const id = /** @type {number} */ (hostState().agentChat.conversation);
+    const id = hostState().agentChat.conversation as number;
     Assert.equal(AgentChat.get(id).provider.model, "opus", "the conversation uses it");
     Assert.equal(AgentChat.get(id).provider.cli, "claude-code", "with the same CLI");
     Assert.equal(await IOUtils.readUTF8(path), text, "and config.toml is unchanged");
@@ -541,7 +542,7 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
       () => shownNoticeText().includes("agent: claude · claude-opus-4-1 until a restart"),
       `the typed model is used: ${shownNoticeText()}`,
     );
-    const now = /** @type {number} */ (hostState().agentChat.conversation);
+    const now = hostState().agentChat.conversation as number;
     Assert.equal(AgentChat.get(now).provider.model, "claude-opus-4-1");
   });
 });
@@ -555,7 +556,7 @@ addTidyTask(async function test_an_empty_model_leaves_it_to_the_cli() {
       () => shownNoticeText().includes("agent: claude · Claude Code's own default model · saved"),
       `the notice says the CLI picks the model: ${shownNoticeText()}`,
     );
-    const id = /** @type {number} */ (hostState().agentChat.conversation);
+    const id = hostState().agentChat.conversation as number;
     Assert.equal(AgentChat.get(id).provider.model, "", "no model of Vimma's");
     Assert.ok(!(await IOUtils.readUTF8(path)).includes("model ="), "none in config.toml");
   });
@@ -632,8 +633,7 @@ addTidyTask(async function test_a_shim_runs_as_the_cli_it_is_named_after() {
   const shim = await installShim();
   const path = Services.env.get("PATH");
   // PATH's other folders keep python3, which runs the fakes, but no agent CLI of the machine's.
-  /** @type {string[]} */
-  const rest = [];
+  const rest: string[] = [];
   for (const dir of path.split(":")) {
     let cli = false;
     for (const { bin } of Object.values(CLIS)) {
@@ -718,9 +718,9 @@ const LAUNCHD_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
  * A home-like folder whose `bin/claude` is the fake, found only on the login shell's PATH, and a
  * login shell, `sh`, that prints a banner as an rc file may, then runs the command it is given
  * with that PATH (C4, Since changed: issue #1518). It touches `ran` when it runs.
- * @param {number} [mode]  the shell file's
+ * @param mode the shell file's
  */
-async function installLoginShell(mode = 0o700) {
+async function installLoginShell(mode: number = 0o700) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-login", 0o700);
   const bin = PathUtils.join(dir, "bin");
   await IOUtils.makeDirectory(bin, { permissions: 0o700 });
@@ -747,9 +747,8 @@ async function installLoginShell(mode = 0o700) {
 
 /**
  * Runs `task` as macOS Vimma started from the Dock: launchd's PATH, `SHELL` the given one.
- * @param {string} shell @param {() => Promise<void>} task
  */
-async function asDockApp(shell, task) {
+async function asDockApp(shell: string, task: () => Promise<void>) {
   const saved = { PATH: Services.env.get("PATH"), SHELL: Services.env.get("SHELL") };
   Services.env.set("PATH", LAUNCHD_PATH);
   Services.env.set("SHELL", shell);
@@ -1040,15 +1039,14 @@ addTidyTask(async function test_enter_grant_covers_cli_steps_and_checkpoints_ask
 });
 
 addTidyTask(async function test_the_label_follows_the_conversations_provider() {
-  /** @type {AgentProviderConfig} */
-  const model = {
+  const model: AgentProviderConfig = {
     name: "m",
     kind: "openai",
     endpoint: "http://127.0.0.1:9/v1",
     model: "fake",
     vision: false,
   };
-  const labelled = (/** @type {string} */ client) =>
+  const labelled = (client: string) =>
     AgentGate.connections.filter((l) => l.client === client).length;
   const c = AgentChat.create({ provider: model });
   Assert.equal(labelled("built-in · New conversation"), 1, "a model provider's is built-in");
@@ -1275,8 +1273,7 @@ addTidyTask(async function test_a_link_beside_the_binary_is_judged_where_it_lead
     await IOUtils.setPermissions(file, 0o755);
   }
   const link = PathUtils.join(binDir, "vimma-ctl");
-  /** @param {string} target */
-  const linkTo = async (target) => {
+  const linkTo = async (target: string) => {
     await IOUtils.remove(link, { ignoreAbsent: true });
     const ln = await Subprocess.call({ command: "/bin/ln", arguments: ["-s", target, link] });
     Assert.equal((await ln.wait()).exitCode, 0, `ln -s ${target}`);
@@ -1563,7 +1560,7 @@ add_task(async function test_ending_a_process_the_worker_has_forgotten_rejects_n
   endProcess(proc, 100);
   // Sent in the same turn, so it reaches the worker right after endProcess's SIGTERM: proof that
   // the worker had already forgotten the process, and that the window was hit.
-  const { worker, id } = /** @type {ChildProcessInternals} */ (/** @type {unknown} */ (proc));
+  const { worker, id } = proc as unknown as ChildProcessInternals;
   await Assert.rejects(worker.call("kill", [id, false]), /Invalid process ID/, "in the window");
   Assert.deepEqual(await proc.wait(), { exitCode: 0 }, "it had exited by itself");
   await Promise.all([out, err]);
