@@ -16,7 +16,7 @@
 
 "use strict";
 
-/* global unloadTab, waitUntil -- from head.js */
+/* global unloadTab, waitUntil, question -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
@@ -137,12 +137,6 @@ add_setup(async () => {
   OSKeyStoreTestUtils.setup();
   registerCleanupFunction(() => OSKeyStoreTestUtils.cleanup());
 });
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0];
-}
 
 addTidyTask(async function test_works_with_mcp_off_and_enter_grants_without_a_question() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, false);

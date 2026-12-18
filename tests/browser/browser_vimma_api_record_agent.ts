@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global waitUntil, shownNoticeText -- from head.js */
+/* global waitUntil, shownNoticeText, question -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global installShop, openShop, loadShopTab, shopCall, addShopTask, shopAgentContainer,
    withShopRecording, startShopRecording, shopStatusText, SHOP_PAGE, shopLog,
@@ -47,12 +47,6 @@ async function agentClient(name: string = "shop-agent") {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** A grant for `c`, made on a list of its tabs answered `a`. */

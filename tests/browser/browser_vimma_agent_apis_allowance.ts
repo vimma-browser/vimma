@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global waitUntil, shownNoticeText -- from head.js */
+/* global waitUntil, shownNoticeText, question -- from head.js */
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
@@ -121,12 +121,6 @@ async function agentClient() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** A grant for `c`, made on a find answered `a`. */

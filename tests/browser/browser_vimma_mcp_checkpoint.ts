@@ -9,7 +9,7 @@
 // that submits no form; the question names the button, the site and the total the page states
 // (C7). Basket buttons with no such words run unasked.
 
-/* global contextOf, waitUntil, shownNoticeText -- from head.js */
+/* global contextOf, waitUntil, shownNoticeText, question -- from head.js */
 
 "use strict";
 
@@ -102,12 +102,6 @@ async function agentClient(name = "claude-code") {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /**

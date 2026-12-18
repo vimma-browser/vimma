@@ -9,7 +9,7 @@
 
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global focusContent, vimmaStateOf, waitUntil, waitForMode, runCommandLine, shownNoticeText,
-   waitForNotice, shownPromptText -- from head.js */
+   waitForNotice, shownPromptText, question -- from head.js */
 
 const PAGE = "https://example.com/";
 
@@ -151,4 +151,23 @@ add_task(async function shown_prompt_text_reads_the_open_question() {
   await waitUntil(() => answer === "no", "Esc says no");
   Assert.equal(shownPromptText(), "", "a closed prompt reads as none");
   BrowserTestUtils.removeTab(tab);
+});
+
+add_task(async function question_waits_for_the_gate_and_returns_the_first_waiting() {
+  const { AgentGate } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "sanity: no question waits");
+  let came = false;
+  const waited = question().then((q) => {
+    came = true;
+    return q;
+  });
+  await TestUtils.waitForTick();
+  Assert.ok(!came, "no question yet: it waits");
+  const outcome = AgentGate.askFull("1234");
+  const got = await waited;
+  Assert.equal(got.id, AgentGate.waiting[0].id, "the first waiting question");
+  AgentGate.answer(got.id, { kind: "deny" });
+  Assert.ok(!(await outcome).allow, "the denied question is answered");
 });

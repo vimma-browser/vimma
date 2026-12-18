@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent, waitUntil, shownNoticeText -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText, question -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -95,12 +95,6 @@ async function agentClient(name = "example-agent") {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** `agent-show` of `tab`, answered with `answer` through the gate. */

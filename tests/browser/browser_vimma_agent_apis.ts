@@ -21,7 +21,7 @@
 
 "use strict";
 
-/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, question -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global ChromeWorker -- a chrome window's global */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
@@ -490,12 +490,6 @@ async function agentClient() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "api-agent" } });
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** What `agent-api-find` answers, any of its three kinds, as a test reads it. */

@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global vimmaStateOf, waitUntil, runCommandLine, shownNoticeText -- from head.js */
+/* global vimmaStateOf, waitUntil, runCommandLine, shownNoticeText, question -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion, readApisFolder, writeApis -- from head_vimma_apis.js */
 
@@ -147,12 +147,6 @@ async function newFileNotices(task: () => Promise<void>) {
     ApiHost.takeNewFilesNotice = real;
   }
   return said;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 // Behaviour 75: the file moves as it is, `proposed` with it; the token moves with its origin and

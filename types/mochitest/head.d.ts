@@ -118,6 +118,13 @@ declare function waitForNotice(want: string | RegExp, win?: BrowserWindow): Prom
  */
 declare function shownPromptText(win?: BrowserWindow): string;
 /**
+ * The oldest question the agent gate is waiting on an answer to, once there is one. It keeps the
+ * name the agent and MCP tests gave their own copies: every copy was a function declaration and
+ * moved here, and a test's own `const question` lives inside a function, where it shadows this
+ * one rather than redeclaring it.
+ */
+declare function question(): Promise<AskedQuestion>;
+/**
  * The absolute path of `parts` in this checkout (issue #2443). `npm run mochitest` passes the
  * checkout as VIMMA_REPO: a test cannot find it from its own file, as a test written in TypeScript
  * runs from an erased copy under engine/ rather than through surfer's link into the checkout.

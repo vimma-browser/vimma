@@ -16,7 +16,7 @@
 /* exported focusContent, recordPageKeys, pageKeys, waitForPageKey, bindUnbuiltPrefixKey,
    useShippedSupportBase, openSettingsPane, contextOf, windowGlobalOf, historyOf, webProgressOf,
    contentPrincipalOf, unloadTab, vimmaStateOf, waitUntil, waitForMode, runCommandLine,
-   shownNoticeText, waitForNotice, shownPromptText, repoPath */
+   shownNoticeText, waitForNotice, shownPromptText, question, repoPath */
 
 "use strict";
 
@@ -309,6 +309,20 @@ function shownPromptText(win: BrowserWindow = window) {
   const el = win.document.getElementById("vimma-rename");
   if (!el || el.hidden) return "";
   return (el.querySelector(".vimma-cmdline-prompt")?.textContent ?? "").trim();
+}
+
+/**
+ * The oldest question the agent gate is waiting on an answer to, once there is one. It keeps the
+ * name the agent and MCP tests gave their own copies: every copy was a function declaration and
+ * moved here, and a test's own `const question` lives inside a function, where it shadows this
+ * one rather than redeclaring it.
+ */
+async function question(): Promise<AskedQuestion> {
+  const { AgentGate } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  );
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
+  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /**
