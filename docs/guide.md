@@ -33,7 +33,9 @@ What works today. Each line links to the section that explains it.
   the page's login from Firefox's saved logins or from your password manager add-on (Bitwarden,
   KeePassXC-Browser, 1Password, Proton Pass and others), and labels a manager's open list of
   logins so that one more key picks one.
-- **[Command line](#the-command-line):** `:` with completion and history.
+- **[Command line](#the-command-line):** `:` with completion and history; `|` runs several
+  commands from one line or one key, and [`[commands]`](#named-commands) gives such a line a
+  name of your own.
 - **[PDFs with the same keys](#pdf-viewer):** `J`/`K` and `12G` by page, zoom and fit (`+`, `-`,
   `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter, marks,
   presentation with `:present`, and `page 3/12` with the match count in the status bar. The
@@ -43,7 +45,9 @@ What works today. Each line links to the section that explains it.
 
 - **Tabs** ([keys](#keys)): after the prefix, `c` opens one, and `n`/`p` and `1..9` move
   between them. [Tab search and tab rename](#tab-search-and-tab-rename) find a tab in any
-  workspace and give it a name of your own.
+  workspace, close it from the list (`ctrl+x`), and give it a name of your own.
+  [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
+  wherever it is, or opens it.
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, swap, resize),
   in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
@@ -53,8 +57,8 @@ What works today. Each line links to the section that explains it.
   its tabs and split layout across restarts. `ctrl+^` goes back to the last one.
 - **[Private workspace](#private-workspace)** (`ctrl+b shift+p`): Firefox's private browsing,
   one key away.
-- **[Temporary containers](#temporary-containers)** (`ctrl+b t`, `:tmp`): a tab with cookies of
-  its own beside your signed-in tabs, even in one split, deleted when its last tab closes.
+- **[Temporary containers](#temporary-containers)** (`ctrl+b t`, `:tmp`): a pane or tab with
+  cookies of its own beside your signed-in tabs, deleted when its last tab closes.
 - **[Side panel](#side-panel)** (`ctrl+b b`): reaches any tab with Vim's counts (`4j`, `12G`)
   and shows marked tabs together as panes.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this workspace's
@@ -67,7 +71,7 @@ What works today. Each line links to the section that explains it.
   page and keeps its place, history and scroll position; selecting it loads it again. Tabs on
   screen, playing sound or sharing a camera stay loaded, and `[tabs] sleep_after` sets the time.
   `:sleep` puts this workspace's other tabs to sleep at once, and `z` in the side panel the
-  highlighted or marked ones.
+  highlighted or marked ones; `:wake` loads them again in the background.
 - **[Downloads](#downloads):** `ctrl+b d` lists them with live progress. One key opens a file,
   shows it in its folder, pauses, retries, removes or deletes it, or allows a blocked one
   through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
@@ -107,6 +111,9 @@ What works today. Each line links to the section that explains it.
   - A short message announces each new version once. A security release asks once per session
     whether to show the update command and, once it is in place, whether to restart; `:restart`
     restarts into it.
+  - After an update that changes what you see, Vimma opens its release notes once in a new tab,
+    with the releases since you last looked first, from notes built into Vimma; closing the tab
+    returns to where you were, and [`:whatsnew`](#updates) opens the notes at any time.
 
 **Agents and scripts**
 
@@ -1739,9 +1746,10 @@ The line sits above the address bar, where Firefox's tab strip was. `ctrl+b u` t
 address bar away under it, so the line never moves. Each entry is the tab's number and its name
 (its rename from `ctrl+b shift+t`, else its title, else its URL), cut to `tabline_width`
 columns; `♪` marks a tab playing sound and `▪` after the number a tab shown in a pane of the
-split. The current tab is a bold block, as in the side panel, with its number in the accent
-colour. When the tabs do not fit, the line keeps the current tab in view and shows `‹3` and `5›`
-for the tabs hidden on each side.
+split. A split's tabs are listed in the order of their panes on screen. The current tab is a
+bold block, as in the side panel, with its number in the accent colour. When the tabs do not
+fit, the line keeps the current tab in view and shows `‹3` and `5›` for the tabs hidden on each
+side.
 A private window and the agent workspace list only their own tabs.
 
 To jump, press `gb` in normal mode: every tab in the line gets a label from the link hints'
@@ -1970,7 +1978,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b c`, `ctrl+t`, `t`                                                               | Opens a new tab (the start page, address bar focused).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `ctrl+b shift+c`                                                                        | Opens a new window. `ctrl+n` does not ([Firefox's keys are Vimma bindings](#firefoxs-keys-are-vimma-bindings)).                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ctrl+b n` / `ctrl+b p`, `ctrl+tab` / `ctrl+shift+tab`, `ctrl+pagedown` / `ctrl+pageup` | Next / previous tab, wrapping around at the ends. Hidden tabs are skipped. `gt` / `gT` in normal mode; `3gt` goes to tab 3, and `12gt` to tab 12.                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `ctrl+b 1..9`, `alt+1..8`, `alt+9`                                                      | Tab 1 to 9, counting visible tabs (pinned tabs first); Firefox's `alt+9` is the last tab. On macOS Firefox's `cmd+1..8` and `cmd+9` instead. With fewer tabs than N, nothing happens. Tab 10 and above: `{N}gt` or `:tab N`. `ctrl+shift+pageup` / `ctrl+shift+pagedown` move the tab left / right among them.                                                                                                                                                                                                                                                           |
+| `ctrl+b 1..9`, `alt+1..8`, `alt+9`                                                      | Tab 1 to 9, counting visible tabs (pinned tabs first); Firefox's `alt+9` is the last tab. On macOS Firefox's `cmd+1..8` and `cmd+9` instead. With fewer tabs than N, nothing happens. Tab 10 and above: `{N}gt` or `:tab N`. `ctrl+shift+pageup` / `ctrl+shift+pagedown` move the tab left / right among them, and `:tabmove N` makes it tab N.                                                                                                                                                                                                                          |
 | `:`                                                                                     | Normal mode: opens the command line at the bottom of the window ([below](#the-command-line)). In a text field `:` is typed.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ctrl+b g`, `ctrl+shift+a`, `b`                                                         | Opens tab search over the page, ready to type (`b` in normal mode; `ctrl+shift+a` is Firefox's tab search key): every tab of every workspace and window, and the recently closed ones ([below](#tab-search-and-tab-rename)).                                                                                                                                                                                                                                                                                                                                             |
 | `ctrl+b f g`                                                                            | Opens [live grep](#live-grep): search the text of the workspace's tabs as you type. `]q` / `[q` in normal mode step through its results afterwards.                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -1981,6 +1989,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b d`                                                                              | Opens the downloads picker: open, show in folder, pause, retry, remove, delete, allow a blocked file ([below](#downloads)).                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ctrl+b v` / `ctrl+b -`                                                                 | Splits the pane right / down. The new pane opens a new tab (the start page, address bar focused). At most 8 panes by default (`[panes] max`); a refused split says why.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `ctrl+b h j k l`                                                                        | Focuses the pane left / below / above / right; when several touch, the one used last. `ctrl+w h j k l` in normal mode. The page of that pane gets focus, and the pane a 3 px border in the theme's focus colour.                                                                                                                                                                                                                                                                                                                                                         |
+| `pane.next` / `pane.previous` (no default key)                                          | Focuses the next / previous pane in reading order, the order the status bar's `pane n/m` counts, wrapping round; a count moves that many panes (`3` then the key). Bind them in `config.toml` as tmux's `ctrl+b o` or Vim's `ctrl+w w` if you want them: `next_pane = ["prefix+o"]` under `[keys]`, or `"<C-w>w" = "pane.next"` and `"<C-w>W" = "pane.previous"` under `[modal.normal]`.                                                                                                                                                                                 |
 | `ctrl+b z`, `ctrl+w o`                                                                  | Zooms the pane to the whole window, or back. The other panes' pages pause. A pane focus key unzooms when it moves.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `ctrl+b x`                                                                              | Closes the pane; its tab stays open. With one pane it closes the tab, as `ctrl+b shift+x`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `ctrl+b shift+h j k l`                                                                  | Swaps the pane with the one left / below / above / right; it keeps focus and its page. `ctrl+w H J K L` in normal mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -2017,6 +2026,16 @@ Clicking into a pane focuses it, as `ctrl+b h/j/k/l` would. So does selecting a 
 other way (tab search, `ctrl+tab`, `alt+1..9`): the status bar's `pane n/m` and the
 address bar follow, and a zoom ends, as it does when a pane key moves.
 
+The tab keys walk a split the way you see it. A split's tabs sit next to each other in the tab
+order, in the order of its panes on screen, the order the status bar's `pane n/m` counts: left
+before right and top before bottom, each side of a split before the next. So `gt` / `gT`,
+`ctrl+tab`, `ctrl+b n` / `p`, `alt+1..8` and `ctrl+b 1..9` go through the panes in that order,
+and the tab line and the side panel list them so. A new pane's tab goes right after the pane it
+was split from; a swap or a layout preset moves the tabs with their panes; a tab whose pane
+closes, or whose pane now shows another tab, goes right after the split's tabs, so `gT` from it
+shows the split again. Only the split's own tabs move: every other tab keeps its number.
+`ctrl+shift+pageup` / `ctrl+shift+pagedown` on a pane's tab moves the whole split.
+
 The focused pane has a 3 px border in the theme's focus colour, drawn over the outer edge of its
 page so the page does not move or resize when focus does; the other panes keep a thin separator
 and are not dimmed. There is no border with one pane, on a zoomed pane, while the split is
@@ -2042,7 +2061,8 @@ opened from a link on one of the split's pages goes where Firefox puts it, after
 after the tabs already opened from that page, and a closed tab you reopen with `ctrl+shift+t`
 goes back to its old place. To open new tabs in the focused pane instead, set
 `[panes] new_tab = "pane"` in [config.toml](#configtoml): the new tab then takes that pane's
-place, the split stays, and the tab that pane showed stays open in the workspace.
+place, also in the tab order, the split stays, and the tab that pane showed stays open in the
+workspace, right after the split's tabs.
 
 A split made outside Vimma (Firefox's own split-view command, an extension, or a restored
 Firefox session) becomes the workspace's panes: its tabs side by side in its order, at the
@@ -2224,12 +2244,15 @@ and `accessibility.typeaheadfind.manual` prefs are `false` in Vimma's defaults).
 
 **Any Firefox command from a key.** `:firefox <id>` runs one of the window's commands or keys by
 its id (Tab completes them): `:firefox Tools:Downloads`, `:firefox key_search2`. A value that
-starts with `:` in a `[modal.<mode>]` table binds a key to a command line; such bindings are
-listed in `ctrl+b ?` under "Commands":
+starts with `:` in a `[modal.<mode>]` table binds a key to a command line, which can run
+several commands ([The command line](#the-command-line)); such bindings are listed in `ctrl+b ?`
+under "Commands", one row each. A command in it that does not exist is an error when
+`config.toml` loads, and a count typed before the key is ignored:
 
 ```toml
 [modal.normal]
 "<C-S-y>" = ":firefox Tools:Downloads"
+"<C-p>" = ":wsnext | tabrename WS-Browse | tabline"
 ```
 
 #### On macOS the alt keys are cmd keys
@@ -2497,7 +2520,7 @@ workspace: `:b work` searches your tabs for `work`.
 |                  | `:wsmove work` / `:wsmove 2`     | Move the current tab to another workspace, by name or number.       |
 | `ctrl+b shift+p` | `:private`, `:priv`              | Go to the [private workspace](#private-workspace); again goes back. |
 |                  | `:private close`                 | Close the private workspace and discard its data, after `y/N`.      |
-| `ctrl+b t`       | `:tmp`, `:tmp vsplit`            | A tab in a new [temporary container](#temporary-containers).        |
+| `ctrl+b t`       | `:tmp pane`; `:tmp` for a tab    | A pane in a new [temporary container](#temporary-containers).       |
 
 - The keys open the command line with the command typed for you (`ctrl+b shift+w` with the
   current name to edit).
@@ -6064,6 +6087,7 @@ highlighted and its number coloured; a tab playing sound shows `♪`, one from a
 
 A new tab (`ctrl+t`, `ctrl+b c` or the `+` button) closes the panel and you type in its
 address bar, as does a click into the address bar; the bookmarks panel does the same.
+A click into the page closes either panel too, so what you type goes to the field you clicked.
 
 A window with workspaces has no pinned tabs: they are unpinned at once
 ([Managing workspaces](#managing-workspaces)). A private window keeps them: the panel lists them,
@@ -6142,8 +6166,8 @@ preview at once: `ctrl+b b`, `space` on each of the three (`j` / `k` between the
   the head the panel says `3 marked` (or `range: 2 · 3 marked`).
 - **Order and focus.** The panes take the panel's order (the tab order), whatever order you
   marked them in. The highlighted row has focus if it is marked, otherwise the first marked one.
-  Firefox keeps a split's tabs next to each other in the tab order, so after a split the rows
-  you used may sit together.
+  Firefox keeps a split's tabs next to each other in the tab order, and Vimma keeps them in the
+  order of their panes on screen, so after a split the rows you used sit together in that order.
 - **Layout.** The panes are arranged with this workspace's layout: the preset you last picked
   with `ctrl+b space` or `:layout` when its split has one, otherwise `[panes] layout`: with
   `"dwindle"` (the default) two tabs sit side by side, three make `a | b / c`, four the spiral;
@@ -6258,6 +6282,9 @@ in the background, it waits there and the status bar says `opened in "work"`.
 address you type in the address bar or with `:open` / `:tabnew`, a bookmark, history, the start
 page, `p` / `P`, and a new window (`ctrl+n`). Opening a site from a workspace is your choice of
 workspace, so a rule never takes you out of it, and the status bar does not suggest moving it.
+The one exception is [`:drop`](#a-key-for-a-site): a key bound to a site is pressed from
+anywhere, so the tab it opens when none shows the site follows the rules, as a link from another
+program does, except that `app` rules and `default_workspace` do not apply.
 `:route move` moves any tab to the workspace its rule names when you ask (it loses its
 back/forward history, as any move does). A link a page opens (a click, middle-click, `gF` hints,
 `target=_blank`, a pop-up) stays in that page's workspace too, because a page could otherwise
@@ -6410,12 +6437,18 @@ history and the address bar's suggestions. For nothing on disk, use the
 
 | Keys       | Command                      | What it does                                                                 |
 | ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
-| `ctrl+b t` | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
+| `ctrl+b t` | `:tmp pane`                  | A new pane in a new temporary container, placed as `ctrl+b enter` places it. |
+|            | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
 |            | `:tmp <url or search>`       | That page in a new temporary container.                                      |
 |            | `:tmp vsplit` / `:tmp split` | Split the pane right / down, with the new pane in a new temporary container. |
 
-- **Each `:tmp` makes a new container.** Two temporary tabs do not share cookies, so two
-  `:tmp vsplit` give you two separate sign-ins side by side.
+`ctrl+b t` puts the temporary session beside the page you are signed in to: like
+`ctrl+b enter`, it splits the focused pane along its longer side (to the right with
+`[panes] layout = "manual"`), also from a tab shown alone, and says so when `[panes] max` is
+reached.
+
+- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share
+  cookies, so two `ctrl+b t` give you two separate sign-ins side by side.
 - **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
   window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
   A tab you open yourself (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
@@ -6431,9 +6464,12 @@ history and the address bar's suggestions. For nothing on disk, use the
   there: agents work only with the agent workspace's own tabs and never see a temporary one, and
   the private workspace is discarded when it closes already. Links from other apps never open in
   a temporary container. `vimma-ctl state` marks temporary tabs with `"temporary": true`.
-- **Your key.** `ctrl+b t` is `temporary_tab` in `[keys]`; bind it to another key, or to `[]` to
-  free `ctrl+b t`. A `config.toml` that already binds `prefix+t` keeps its binding, with a
-  warning, and `temporary_tab` has no key until you bind one ([A default's key](#configtoml)).
+- **Your key.** `ctrl+b t` is `temporary_pane` in `[keys]`; bind it to another key, or to `[]`
+  to free `ctrl+b t`. `temporary_tab` (`:tmp`) has no key until you bind one. To get the tab
+  back on `ctrl+b t`, bind both: `temporary_tab = ["prefix+t"]` and `temporary_pane = []` (or
+  another key for it). A `config.toml` that binds `prefix+t` to something else keeps its
+  binding, with a warning that `temporary_pane` has no key until you bind one
+  ([A default's key](#configtoml)).
 
 ### Private workspace
 
@@ -6911,6 +6947,12 @@ while open, so nothing reaches the page.
 - `Enter` goes to the selected tab: its window comes to the front and its workspace becomes
   current. On a recently closed tab it reopens it, with its history, in its workspace, and
   goes there; on a closed window it reopens the window.
+- `ctrl+x` closes the selected tab without going to it, in any workspace or window. The list
+  stays open with what you typed, and the next open tab is selected, so `ctrl+x` again closes
+  that one. A pinned tab is not closed (unpin it first), and on a recently closed row the key
+  does nothing. The list closes first when the page asks before it leaves, or when the tab is
+  the last one its window shows: that window comes to the front and `[tabs] close_last` decides
+  what happens next, as for any close.
 - `Esc` closes it and focus returns to the page.
 
 `:tabsearch text` (`:ts`, or `:b text` as Vim's buffer command) opens it with the text already
@@ -6919,10 +6961,11 @@ typed.
 With nothing typed, the list is in sections, each under a heading such as `work · 12`: this
 window's workspaces, the current one first; then each other window's, most recently used first
 (`personal · 40 · w2`); then `Recently closed`, newest first, up to 25 tabs and 5 windows (as
-many as Firefox keeps). With a query, the best matches come first from every section. Each row
-shows the tab's number in its workspace (the one `ctrl+b 1..9` uses), its title or rename, then
-in muted text its workspace, its window (`w2`, other windows only) and its markers, and the
-site:
+many as Firefox keeps). With a query, the matching open tabs come first, best match first, then
+the matching recently closed tabs and windows, so by default a tab you have open is never pushed
+down by one you closed. Each row shows the tab's number in its workspace (the one `ctrl+b 1..9` uses),
+its title or rename, then in muted text its workspace, its window (`w2`, other windows only) and
+its markers, and the site:
 
 | Marker          | Means                                                                 |
 | --------------- | --------------------------------------------------------------------- |
@@ -6935,8 +6978,22 @@ site:
 A private window and the normal ones never see each other's tabs, open or closed: tab search
 in a normal window lists no private tab, and in the private workspace it lists only private
 tabs. Tabs that have not loaded since a restart are listed by their saved title and stay
-unloaded. Tab search only finds tabs; to close, move or reorder them, use the
-[side panel](#side-panel) (`ctrl+b b`).
+unloaded. Tab search finds tabs and closes them (`ctrl+x`); to move or reorder them, use the
+[side panel](#side-panel) (`ctrl+b b`). The keys inside tab search are fixed; the key that
+opens it can be remapped in `config.toml` (`goto_picker`).
+
+Recently closed tabs are listed after the open ones by default. To rank them together with the
+open tabs by match, or to leave them out of tab search altogether, set `search_closed` in
+`config.toml`:
+
+```toml
+[tabs]
+search_closed = "last"  # default: with a query, matching open tabs first, then closed ones
+# search_closed = "ranked"  # open and closed tabs ranked together, best match first
+# search_closed = "off"     # no recently closed tabs or windows in tab search
+```
+
+Bookmarks are not in tab search; `:bookmarkopen` lists them in a picker of its own.
 
 `ctrl+b shift+t` opens a one-line prompt at the foot of the window with the tab's current name.
 Type a name and press `Enter`; `Esc` cancels. An empty name removes the rename, so the page title
@@ -6945,6 +7002,59 @@ The name replaces the title in the status bar and in tab search and is saved wit
 it survives a restart (with Firefox's "Open previous windows and tabs") and undoing a closed tab.
 Invisible and direction-changing characters are removed, runs of spaces become one, and a name
 is cut at 100 characters.
+
+### A key for a site
+
+`:drop <url>` goes to the tab that already shows a site, or opens the site in a new tab when no tab
+shows it; `:drop <bookmark title>` does the same for a bookmark. Bound to a key, it makes a site a
+fixed destination: one key lands on your calendar, mail or issue tracker wherever its tab is,
+without a second copy of the page. The name is Vim's `:drop`, which is little known even among Vim
+users: go to where a file is already open, else open it.
+
+```toml
+[modal.normal]
+"<leader>c" = ":drop calendar.google.com"
+"<leader>m" = ":drop mail.google.com"
+"<leader>p" = ":drop github.com/*/*/pull github.com/pulls"
+```
+
+- **What matches.** A tab matches when it is on the same host and its path starts with the
+  one you wrote, ending at a `/`, `?` or `#`: `calendar.google.com` finds the calendar on
+  `/calendar/u/0/r/week`, and `github.com/vimma-browser` finds `github.com/vimma-browser/vimma`
+  but not `github.com/vimma-browser-fork`. `http`, `https` and a leading `www.` do not count;
+  `google.com` does not match `calendar.google.com`.
+- **`*`** stands for one or more characters other than `/`, `?` and `#`: `*.google.com` is any
+  subdomain of `google.com` (but not `www.google.com`, which counts as `google.com`), and
+  `facebook.com/*/messages` any single path segment before `/messages`. A pattern with `*` that no
+  tab matches says `drop: no tab matches "*.google.com"` and opens nothing, unless you give a second
+  argument.
+- **A second argument** is the URL to open when no tab matches:
+  `:drop facebook.com/*/messages facebook.com/messages`.
+- **Which tab.** The tab is selected as it is, never reloaded. A match in the workspace you are
+  in wins, then one in another workspace of this window (which becomes the current workspace),
+  then one in another window (which comes to the front); among those, the one you used last.
+  Pressed on a tab that matches, it steps to the next match, so a key for
+  `github.com/*/*/pull` walks your open pull requests; with one match nothing happens.
+- **What opens.** A miss opens a new tab in front, as `:tabnew` does, in the workspace a
+  [`[[routes]]` rule](#routing-which-workspace-a-link-opens-in) names for it, else in the
+  workspace you are in.
+- **A bookmark's title** stands for its URL: `:drop Mail` goes to the tab of the bookmark
+  titled exactly `Mail` (case and outer spaces aside), and quoting keeps a title with spaces
+  together: `"<leader>t" = ":drop 'Team calendar'"`. Only the bookmark's host and path are
+  compared, so a mail tab now on another label or a page with another query still counts, and
+  a miss opens the bookmark's whole URL. Several bookmarks with the title open the bookmark
+  picker with the title typed, and `Enter` there goes to the one you choose. Part of a title
+  (`:drop Team`) is an error, not a list, so a typo in a binding shows at once. A bookmarklet
+  is refused: `:bookmarkopen` runs it.
+- **What it never does.** Text that is neither a URL nor a bookmark's title (`:drop calendar`)
+  says so and is never sent to a search engine; `javascript:` and `data:` URLs are refused, and
+  `:drop` never runs a bookmarklet. Tabs of the
+  [agent workspace](#agent-workspace) never match, so an agent cannot decide where your key
+  lands. A normal window never goes to a private tab, and in the private workspace `:drop`
+  finds and opens only private tabs.
+
+`:drop` is for addresses you know in advance; [tab search](#tab-search-and-tab-rename)
+(`ctrl+b g`, `:b`) stays the way to find a tab by a few letters of its title or address.
 
 ## Sleeping tabs
 
@@ -7002,6 +7112,23 @@ window they say `Private tabs do not sleep`. The action is `sleep_tabs`, with no
 bind one in `[keys]` of `config.toml`, and change `z` under `[modal.panel]`, as every key, the
 prefix and the leader can be remapped. A key bound to `sleep_tabs` takes a count as `{N}gt`
 does: `3` and the key is `:sleep 3`.
+
+**Waking tabs yourself.** To have sleeping tabs loaded before you need them, after a restart or
+before going offline, without leaving the tab you are on:
+
+| Command     | What it does                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `:wake`     | Loads this workspace's sleeping tabs in the background and says how many: `12 tabs waking`.                                     |
+| `:wake all` | The same for every workspace of every window, except the agent workspace and private windows. Asks `Load N tabs? y/N` above 20. |
+| `:wake N`   | Loads tab N (the number `alt+N` and `{N}gt` use): `Tab 3 waking`, or `Tab 3 is awake` when it was loaded already.               |
+
+No tab is selected. Each tab loads as it would if you selected it, with its history, scroll
+position and form text, three at a time. Above 20 tabs `:wake all` asks
+`Load 87 tabs? y/N` first; this workspace's own tabs load without a question. Typed in the
+[agent workspace](#agent-workspace), `:wake` loads its tabs, since you are there. A woken tab
+counts as seen when it wakes, so it sleeps again after `sleep_after` unless you look at it; to
+keep a site loaded, set `sleep = false` under its `[sites."<host>"]`. The action is
+`wake_tabs`, with no key of its own; a key bound to it takes a count as `sleep_tabs` does.
 
 ## Add-ons
 
@@ -7278,8 +7405,8 @@ type reaches the page, and `ctrl+b` sequences still work.
 - **Completion.** A list of matching commands and actions, with what each does, follows what you
   type. `Tab` puts the next match on the line, `shift+Tab` the previous; both wrap around.
   `Down` does the same once you have typed something: it selects the first match, then `Down` /
-  `Up` move through the list, and `Up` on the first match goes back to what you typed. Typing more
-  narrows the list. Matching also takes letters in order (`scd` finds `scroll_down`).
+  `Up` move through the list. Past either end the arrows go back to what you typed, and one more
+  `Up` or `Down` goes on to the last or the first match, as in Vim. Typing more narrows the list. Matching also takes letters in order (`scd` finds `scroll_down`).
 - **History.** `Up` / `Down` walk the lines you ran before, newest first. With text typed, `Up`
   recalls only lines that start with it, as in Vim, and `Down` then walks back towards your text.
   On an empty line, or when nothing matches, `Down` stays in history. History lasts until Vimma
@@ -7310,8 +7437,38 @@ type reaches the page, and `ctrl+b` sequences still work.
   `no tab 20 (this workspace has 15)`. `Tab` after `:tab ` lists the tabs by number with their
   titles; type a title's letters to narrow it. `:tab` and `:tabnext` run only typed in full, so
   `:tabn` stays `:tabnew`.
+- `:tabmove N` (`:tabm N`) moves this tab so that it becomes tab N of this workspace, the number
+  `{N}gt`, `:tab N` and `alt+N` use, so a tab you keep at a fixed place keeps its key.
+  `:tabmove $`, or `:tabmove` alone, moves it last; `:tabmove +2` two places right and
+  `:tabmove -1` one left. A number past the last tab moves it last, and `0` means first, as in
+  Vim. A notice says where it ended up (`tab moved to 3`); a tab in a split takes its split
+  along, and other workspaces' tabs are not counted. A place inside another split or a
+  Firefox tab group puts the tab beside it, not into it. The one difference from Vim: Vim's
+  `:tabmove 2` puts the tab after tab 2, Vimma's makes it tab 2. `move_tab_to` has no default
+  key; bound to one in `config.toml`, a count picks the place: `3` and the key is `:tabmove 3`.
 - An argument is the rest of the line, as typed. Quotes are removed only when one pair wraps all
-  of it: `:tabrename "my  tab"`.
+  of it: `:tabrename "my  tab"`. `:drop` takes up to two arguments, each a word or text in quotes.
+- **Several commands on one line.** A `|` with a space on each side separates commands, as Vim's
+  bar does: `:wsnext | tabrename WS-Browse | tabline` goes to the next workspace, names its tab
+  and shows the tab line, in that order. A bar inside a word is left alone, so a URL such as
+  `example.com/?q=a|b` or `:grep a|b` needs nothing special; for a bar with spaces around it in
+  an argument, write `\|` (`:tabnew a \| b` searches for `a | b`). Quotes do not hide a spaced
+  bar. The whole line is checked first, so a typo in the third command runs none of them. A line
+  holds at most 16 commands. `Tab` completes the command after the last bar, and the line goes
+  into the history once, as typed.
+- **What ends a chain.** A command that fails ends it, and one notice says which command failed,
+  why, and how many did not run (`:workspace: no workspace "mail"; 2 commands not run`). A command
+  that asks something ends it too: one that opens the command line, a prompt, a picker or a `y/N`
+  question leaves that open for you and says `:wsdelete asks; 2 commands not run`. A chain never
+  answers a question. `:restart`, `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`,
+  `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
+  `:firefox` may ask only once something has loaded, so they always end a chain; put them last.
+  Hints, `/`, printing and saving the page end it as well.
+- **A chain does not wait for a page.** Each command runs when the one before it has returned:
+  after `:open example.com` or `:tabnew example.com` the next command runs once the page is
+  opened, in its tab, but before it has loaded.
+- **Commands of your own.** A name in `[commands]` runs its line, typed or from a key
+  ([Named commands](#named-commands)).
 
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.
@@ -7320,6 +7477,7 @@ give the rest.
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `:open text`                                                           | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search.                                                                    |
 | `:tabnew`, `:tabnew text`                                              | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
+| `:drop pattern [url]`, `:dr`                                           | Goes to the tab showing the site or bookmark (by its title), in any workspace or window, or opens it ([A key for a site](#a-key-for-a-site)).                                                                     |
 | `:q`, `:quit`                                                          | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
 | `:map`, `:help`, `:h`                                                  | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
 | `:messages`, `:mes`                                                    | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
@@ -7327,7 +7485,9 @@ give the rest.
 | `:tabrename [name]`                                                    | Renames the tab; without a name, opens the rename prompt.                                                                                                                                                         |
 | `:ls`                                                                  | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
 | `:tab N`, `:tabnext N`, `:tab $`                                       | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                                                                                         |
+| `:tabmove N`, `:tabmove $`, `:tabmove +N`/`-N`                         | Moves the tab to place N of this workspace; `$` (or alone) last, `+N`/`-N` along.                                                                                                                                 |
 | `:sleep`, `:sleep all`, `:sleep N`                                     | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                                                                                       |
+| `:wake`, `:wake all`, `:wake N`                                        | Loads this workspace's [sleeping tabs](#sleeping-tabs), every workspace's, or tab N, in the background.                                                                                                           |
 | `:tabsearch [text]`, `:ts`, `:b`                                       | Opens tab search with the text already typed.                                                                                                                                                                     |
 | `:grep text`, `:grep`                                                  | Opens [live grep](#live-grep) with that text; alone, with the last query.                                                                                                                                         |
 | `:vsplit`/`:vs`, `:split`/`:sp`                                        | Splits the pane right / down, as `ctrl+b v` / `ctrl+b -`.                                                                                                                                                         |
@@ -7362,6 +7522,7 @@ give the rest.
 | `:sitebind [--delete] key …`                                           | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
 | `:bug`                                                                 | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
 | `:update`                                                              | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
+| `:whatsnew`                                                            | Opens the release notes of the newest releases, those since you last looked first ([Updates](#updates)).                                                                                                          |
 | `:restart`                                                             | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
 
 A command whose action has no implementation says so for a moment, as its keys do.
@@ -7476,6 +7637,40 @@ One plain file holds your settings and keys; every key, the prefix and the leade
   suggestion, and so are malformed keys for a known action, an unknown mode in `[unbind]`, an unknown colour
   in `[theme.colors]`, an unknown key in a `[[routes]]` rule, and a value only a newer version
   accepts.
+
+### Named commands
+
+`[commands]` gives a command line a name of your own, so the same chain can sit on several keys
+or modes and be typed by name:
+
+```toml
+[commands]
+browse = "wsnext | tabrename WS-Browse | tabline"
+
+[modal.normal]
+"<C-p>" = ":browse"
+```
+
+`:browse` then runs the three commands on the command line, from `ctrl+p`, and as one command of
+a longer line (`:tabline | browse`). It completes with `Tab`, with its line beside it, and
+shortens as a built-in command does (`:brow`), except that a built-in command's short forms
+come first: `:bo` stays `:bookmark` even with a name `bookmine` of yours. Only a name typed in
+full, such as one you called `bo`, takes a short form's place; `:bookmark` itself is always
+Vimma's.
+
+- **Names** are 1 to 32 characters: a lower-case letter, then lower-case letters, digits and `_`.
+- **Vimma's names are taken.** A name that is one of Vimma's commands, their short names
+  (`quit`) or an action's name is an error that says which, so your file never changes what a
+  built-in command typed in full does. If a newer Vimma adds a command or action with your name,
+  the error at the next start says which name to change; as with any mistake in the file, the
+  whole file waits for the fix, and until then the defaults apply, so rename it before you
+  restart if the status bar names it after an update.
+- **No arguments.** `:browse x` is the error `:browse takes no argument`.
+- **One level.** A line may not run another of your names, so a name can neither loop nor nest;
+  the whole line is checked when `config.toml` loads, as a `:` key's line is.
+- **16 commands at most.** A name's line, and any line or key that uses names, runs at most 16
+  commands in all, a name counting as the commands it runs.
+- A reload of `config.toml` replaces the names; a file with a mistake keeps the ones last loaded.
 
 ### Search engines
 
@@ -7649,6 +7844,29 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
 - **`:update`** checks at once. When a newer version exists it opens `about:vimma` at its
   Updates section, with the exact commands for how you installed Vimma; otherwise it says
   `Vimma 0.1.0 is up to date`, or why the check failed.
+- **`:whatsnew`** opens `about:vimma-whatsnew`, the notes of the newest 20 releases, in a tab of
+  the current workspace, or selects that tab when it is open. The notes are part of Vimma, so
+  reading them sends no request and works offline. The releases since you last opened the page
+  come first, under one heading such as `Since 0.1.31` (the first time, the running release
+  comes first, under `This version`). Each release shows its date, the Firefox version it is
+  built on, the changes written for users, then its `Added`, `Changed` and `Fixed` lists, and
+  says on its heading when it fixes security issues. `j`, `k` and the other scroll keys move the
+  page, link hints follow its links to the project's releases and issues on GitHub, and the key
+  that closes a tab closes it. Run in the agent workspace, it opens the page in the workspace
+  you came from; in a private window the page groups nothing and records nothing.
+- **After an update**, the first start of the new version opens the same page once, as the last
+  tab of the workspace you are in, and selects it; your other tabs keep their order. Closing it
+  straight away (`x` in normal mode) returns to the tab you were on. If the page is
+  already open there, that tab is selected instead, and when the first-run setup is the tab in
+  front, the page opens behind it without taking the selection. It opens only when the releases
+  since the one you last ran have changes written for users, never on a new profile, and never
+  in a build run from its source tree. It waits, and opens when that ends, while no Vimma window
+  is in front, while the window in front is a private window or a popup, shows the agent
+  workspace, or has a page in full screen. Once opened, it does not open again for that version.
+  To stop it, set `release_notes = false` under `[updates]` in [config.toml](#configtoml), as the
+  first line of the page says; `:whatsnew` keeps working whatever it says.
+  A file that still sets `whats_new`, the older name of the key, keeps working too, with a
+  warning that names `release_notes`.
 - **The commands, by install:** each download fails on an HTTP error and goes over https only,
   and is checked against the SHA-512 the signed file gives for it (`sha512sum -c`) before
   anything is installed or replaced, so a file changed on the release page stops the command.

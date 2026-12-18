@@ -104,6 +104,15 @@ export function bookmarkOpenItems(tree: Folder): BookmarkItem[] {
 const fold = (text: string) => text.normalize("NFC").trim().toLowerCase();
 
 /**
+ * The bookmarks titled exactly `text`, case and outer spaces aside; an untitled bookmark is
+ * never one of them. `:drop` (docs/specs/drop.md decision 15) uses the same rule.
+ */
+export function bookmarksTitled(items: readonly BookmarkItem[], text: string) {
+  const want = fold(text);
+  return items.filter((i) => i.title && fold(i.title) === want);
+}
+
+/**
  * What `:bookmarkopen` does with its text: without one, the picker over every bookmark; with
  * one that exactly one bookmark is titled (case and outer spaces aside; an untitled bookmark is
  * never chosen this way, so neither its URL nor a placeholder opens it), that bookmark; with one
@@ -120,8 +129,7 @@ export function bookmarkOpenTarget(
   if (!items.length) return { kind: "refuse", text: "bookmark: none saved yet" };
   const typed = (text ?? "").trim();
   if (!typed) return { kind: "pick", query: "" };
-  const want = fold(typed);
-  const exact = items.filter((i) => i.title && fold(i.title) === want);
+  const exact = bookmarksTitled(items, typed);
   if (exact.length === 1) {
     return { kind: "open", id: exact[0]!.bookmarkId };
   }

@@ -1,11 +1,11 @@
-## 5. Add-ons and the extension layer (`host/addon-ops.mjs`, `host/login-ops.mjs`)
+## 5. Add-ons and the extension layer (`host/addon-ops.mts`, `host/login-ops.mts`)
 
 The add-on picker lists, enables, disables and removes extensions. The extension layer runs an
 installed extension's toolbar button or one of its commands, through one function with one set
-of checks (`runAddonTarget` in `host/addon-ops.mjs`): `Enter` in the add-on picker, `:addon`,
+of checks (`runAddonTarget` in `host/addon-ops.mts`): `Enter` in the add-on picker, `:addon`,
 the command picker (`addons.commands`), the keys of `[addons.keys]` (`addons.run`) and the login
 key (`login.fill`) with a password manager add-on all call it. Only the table of password
-managers (core `page/logins.ts`) and the saved-login path (`host/login-ops.mjs`) know about
+managers (core `page/logins.ts`) and the saved-login path (`host/login-ops.mts`) know about
 logins. Specs: [addon-manager](../specs/addon-manager.md),
 [keyboard-logins](../specs/keyboard-logins.md) (decision 13). The login key is on by default,
 as `gl` in normal mode and `ctrl+b s` in every mode (decision 14); the command picker and
@@ -23,17 +23,17 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   accepted Firefox's own permission prompt, which Vimma never answers. Only a trusted key or
   click on the page starts it. It never installs an add-on update; an update goes through
   about:addons, where Firefox asks about new permissions.
-  [`u_reports_the_update_check`](../../tests/browser/browser_vimma_addons.js),
+  [`u_reports_the_update_check`](../../tests/browser/browser_vimma_addons.ts),
   [`installs an add-on only from the setup page`](../../tools/security/test/chrome-source.test.ts),
-  [`content_blocker_installs_on_enter_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`the_password_manager_step_installs_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`content_blocker_installs_on_enter_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`the_password_manager_step_installs_with_the_permission_prompt`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
   [`an AMO result off addons.mozilla.org or without a sha256 hash is dropped`](../../packages/vimma-core/test/setup.test.ts)
 - A2. Removal **must** ask y/N, and a y stands only for the add-on and version asked about.
-  [`d_removes_after_yes_and_keeps_after_no`](../../tests/browser/browser_vimma_addons.js),
-  [`a_stale_yes_removes_nothing`](../../tests/browser/browser_vimma_addons.js)
+  [`d_removes_after_yes_and_keeps_after_no`](../../tests/browser/browser_vimma_addons.ts),
+  [`a_stale_yes_removes_nothing`](../../tests/browser/browser_vimma_addons.ts)
 - A3. System, built-in and hidden add-ons are **never** listed or acted on, by the picker or by
   `:addon name`.
-  [`lists_extensions_but_not_system_ones`](../../tests/browser/browser_vimma_addons.js),
+  [`lists_extensions_but_not_system_ones`](../../tests/browser/browser_vimma_addons.ts),
   [`:addon never reaches a hidden or system add-on`](../../packages/vimma-core/test/addons.test.ts)
 - A4. An extension's command or toolbar button **must** run only from the user's own key,
   command line or picker row in the focused window: `Enter` in the add-on picker, `:addon`,
@@ -47,21 +47,21 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   through `runAddonTarget`, which has no caller outside `host/`.
   The one path, with `Enter` in the add-on picker and `:addon`:
   [`runs an extension's button or command only through runAddonTarget, from host/`](../../tools/security/test/chrome-source.test.ts),
-  [`colon_addon_and_enter_refuse_a_private_window_for_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addons.js),
-  [`a_run_whose_tab_changed_during_the_lookup_runs_nothing`](../../tests/browser/browser_vimma_addon_run.js).
+  [`colon_addon_and_enter_refuse_a_private_window_for_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addons.ts),
+  [`a_run_whose_tab_changed_during_the_lookup_runs_nothing`](../../tests/browser/browser_vimma_addon_run.ts).
   The command picker, whose `Enter` runs the selected row's own id:
   [`a row's id is a target the layer parses back to its command, or to the button`](../../packages/vimma-core/test/addons.test.ts),
-  [`enter_runs_a_command_without_a_shortcut`](../../tests/browser/browser_vimma_addon_commands.js),
-  [`a_private_window_lists_every_command_and_refuses_one_not_allowed`](../../tests/browser/browser_vimma_addon_commands.js).
+  [`enter_runs_a_command_without_a_shortcut`](../../tests/browser/browser_vimma_addon_commands.ts),
+  [`a_private_window_lists_every_command_and_refuses_one_not_allowed`](../../tests/browser/browser_vimma_addon_commands.ts).
   `[addons.keys]`, whose target is fixed when `config.toml` loads:
   [`[addons.keys] binds addons.run with the id and command`](../../packages/vimma-core/test/keymap.test.ts),
-  [`an_addons_keys_binding_runs_the_command`](../../tests/browser/browser_vimma_addon_keys.js),
-  [`an_addons_keys_binding_opens_the_popup`](../../tests/browser/browser_vimma_addon_keys.js),
-  [`a_binding_for_an_add_on_not_installed_says_so`](../../tests/browser/browser_vimma_addon_keys.js),
-  [`a_menu_the_command_focuses_after_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.js).
+  [`an_addons_keys_binding_runs_the_command`](../../tests/browser/browser_vimma_addon_keys.ts),
+  [`an_addons_keys_binding_opens_the_popup`](../../tests/browser/browser_vimma_addon_keys.ts),
+  [`a_binding_for_an_add_on_not_installed_says_so`](../../tests/browser/browser_vimma_addon_keys.ts),
+  [`a_menu_the_command_focuses_after_esc_is_insert_mode`](../../tests/browser/browser_vimma_addon_keys.ts).
   The login key:
-  [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_login_fill_addons.js).
+  [`auto_runs_the_one_known_managers_fill_command`](../../tests/browser/browser_vimma_login_fill_addons.ts),
+  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_login_fill_addons.ts).
 - A5. Before every run the add-on **must** be looked up again by id through the add-on picker's
   filter (A3), and run only while it is enabled; a private window **must** refuse an add-on not
   allowed in private windows, on every path of A4, because calling `onCommand` directly skips
@@ -80,22 +80,22 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`a private window refuses an add-on not allowed there`](../../packages/vimma-core/test/addon-run.test.ts),
   [`a command the add-on does not declare is refused`](../../packages/vimma-core/test/addon-run.test.ts),
   [`the checks come in the order of the table`](../../packages/vimma-core/test/addon-run.test.ts),
-  [`a_disabled_add_on_is_refused`](../../tests/browser/browser_vimma_addon_run.js),
-  [`a_private_window_refuses_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addon_run.js),
-  [`a_system_add_on_is_not_installed`](../../tests/browser/browser_vimma_addon_run.js),
-  [`a_command_the_add_on_does_not_declare_is_refused`](../../tests/browser/browser_vimma_addon_run.js),
-  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_addon_run.js),
-  [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.js),
-  [`a_disabled_manager_is_refused`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`a_private_window_refuses_a_manager_not_allowed_there`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`a_tab_switch_while_auto_reads_the_add_ons_runs_nothing`](../../tests/browser/browser_vimma_login_fill_addons.js).
+  [`a_disabled_add_on_is_refused`](../../tests/browser/browser_vimma_addon_run.ts),
+  [`a_private_window_refuses_an_add_on_not_allowed_there`](../../tests/browser/browser_vimma_addon_run.ts),
+  [`a_system_add_on_is_not_installed`](../../tests/browser/browser_vimma_addon_run.ts),
+  [`a_command_the_add_on_does_not_declare_is_refused`](../../tests/browser/browser_vimma_addon_run.ts),
+  [`the_command_gets_active_tab`](../../tests/browser/browser_vimma_addon_run.ts),
+  [`the_button_opens_the_popup_with_focus`](../../tests/browser/browser_vimma_addon_run.ts),
+  [`a_disabled_manager_is_refused`](../../tests/browser/browser_vimma_login_fill_addons.ts),
+  [`a_private_window_refuses_a_manager_not_allowed_there`](../../tests/browser/browser_vimma_login_fill_addons.ts),
+  [`a_tab_switch_while_auto_reads_the_add_ons_runs_nothing`](../../tests/browser/browser_vimma_login_fill_addons.ts).
   A popup the button opens gets the keys from Vimma once its page has loaded and its panel
   stopped resizing (at most 1 s later), only for a press that opens the popup rather than
   closing it, and only while focus in that window is on nothing, so focus the user moved
   elsewhere (the address bar, a picker) **must** stay there.
-  [`a_popup_vimma_opens_takes_the_keys_once_loaded`](../../tests/browser/browser_vimma_addon_popup_focus.js),
-  [`focus_the_user_moved_while_the_popup_loaded_stays`](../../tests/browser/browser_vimma_addon_popup_focus.js),
-  [`a_popup_closed_before_it_loaded_is_left_alone`](../../tests/browser/browser_vimma_addon_popup_focus.js).
+  [`a_popup_vimma_opens_takes_the_keys_once_loaded`](../../tests/browser/browser_vimma_addon_popup_focus.ts),
+  [`focus_the_user_moved_while_the_popup_loaded_stays`](../../tests/browser/browser_vimma_addon_popup_focus.ts),
+  [`a_popup_closed_before_it_loaded_is_left_alone`](../../tests/browser/browser_vimma_addon_popup_focus.ts).
 - A6. The table of password managers (core `page/logins.ts`) **must** hold only, for each
   manager, its add-on id, the name of its fill command or none, the short name `config.toml`
   uses, its display name and the add-on version it was read at: Vimma ships no code of a
@@ -112,10 +112,10 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`every entry of the table names the version it was read at`](../../packages/vimma-core/test/logins.test.ts),
   [`auto with two known managers picks none and says so`](../../packages/vimma-core/test/logins.test.ts).
   The login key's use of them:
-  [`a_missing_command_opens_the_popup_and_says_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`two_known_managers_fill_nothing_and_say_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`a_named_manager_that_is_not_installed_says_so`](../../tests/browser/browser_vimma_login_fill_addons.js),
-  [`fill_command_naming_the_button_or_a_page_action`](../../tests/browser/browser_vimma_login_fill_addons.js).
+  [`a_missing_command_opens_the_popup_and_says_so`](../../tests/browser/browser_vimma_login_fill_addons.ts),
+  [`two_known_managers_fill_nothing_and_say_so`](../../tests/browser/browser_vimma_login_fill_addons.ts),
+  [`a_named_manager_that_is_not_installed_says_so`](../../tests/browser/browser_vimma_login_fill_addons.ts),
+  [`fill_command_naming_the_button_or_a_page_action`](../../tests/browser/browser_vimma_login_fill_addons.ts).
 - A7. With the list of logins of the manager the login key resolves to drawn under the focused
   field, the key labels that list's entries instead of running the manager (spec
   [keyboard-logins](../specs/keyboard-logins.md), behaviour 18 and decision 24). The list
@@ -140,14 +140,14 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`a frame drawn under the field is its list`](../../packages/vimma-core/test/logins.test.ts),
   [`a frame inside the field, the manager's icon, is not a list`](../../packages/vimma-core/test/logins.test.ts),
   [`a key more anywhere, a text in it, refuses the whole reply`](../../packages/vimma-core/test/logins.test.ts),
-  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.js),
-  [`esc_takes_the_labels_away_and_leaves_the_list`](../../tests/browser/browser_vimma_login_list.js),
-  [`another_add_ons_list_is_not_the_managers`](../../tests/browser/browser_vimma_login_list.js),
-  [`the_managers_icon_alone_is_no_list`](../../tests/browser/browser_vimma_login_list.js),
-  [`with_no_field_focused_the_list_is_not_labelled`](../../tests/browser/browser_vimma_login_list.js),
-  [`a_list_the_manager_draws_in_the_top_document_for_a_framed_field`](../../tests/browser/browser_vimma_login_list.js),
-  [`a_list_frame_showing_another_document_is_not_labelled`](../../tests/browser/browser_vimma_login_list.js),
-  [`rows_that_listen_keep_their_labels_beside_their_buttons`](../../tests/browser/browser_vimma_login_list.js),
+  [`the_key_labels_the_managers_list_and_a_label_picks_a_login`](../../tests/browser/browser_vimma_login_list.ts),
+  [`esc_takes_the_labels_away_and_leaves_the_list`](../../tests/browser/browser_vimma_login_list.ts),
+  [`another_add_ons_list_is_not_the_managers`](../../tests/browser/browser_vimma_login_list.ts),
+  [`the_managers_icon_alone_is_no_list`](../../tests/browser/browser_vimma_login_list.ts),
+  [`with_no_field_focused_the_list_is_not_labelled`](../../tests/browser/browser_vimma_login_list.ts),
+  [`a_list_the_manager_draws_in_the_top_document_for_a_framed_field`](../../tests/browser/browser_vimma_login_list.ts),
+  [`a_list_frame_showing_another_document_is_not_labelled`](../../tests/browser/browser_vimma_login_list.ts),
+  [`rows_that_listen_keep_their_labels_beside_their_buttons`](../../tests/browser/browser_vimma_login_list.ts),
   [`a bar across the page just above the field is not its list`](../../packages/vimma-core/test/logins.test.ts).
 
 Allowed without a question, as in about:addons: enable, disable, and private-window access.

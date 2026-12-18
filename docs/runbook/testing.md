@@ -2,8 +2,8 @@
 
 ### Mochitests that send keys to a page
 
-Set up, await, then press (issues #14, #18). `tests/browser/head.js`, which the harness loads
-before every test in the directory, has the helpers:
+Set up, await, then press (issues #14, #18). `tests/browser/head.ts`, which the harness loads as
+`head.js` before every test in the directory, has the helpers:
 
 ```js
 await recordPageKeys(browser); // listener in place in the content process
@@ -22,7 +22,7 @@ only chrome handles (Vimma's chords, the help overlay, the URL bar).
 Typing into an editable page makes the editor scroll the caret into view at the page's next
 refresh tick, not at once (Selection's async ScrollSelectionIntoView). A test that types and
 then scrolls must first wait for that tick (`afterRefreshTick` in
-`browser_vimma_insert_scroll.js`, issue #46), or a late tick scrolls back to the caret.
+`browser_vimma_insert_scroll.ts`, issue #46), or a late tick scrolls back to the caret.
 
 To shake out a race, run a test repeatedly on two busy CPUs (what the hosted runner has):
 
@@ -31,6 +31,22 @@ for i in 1 2 3 4; do taskset -c 0,1 sh -c 'while :; do :; done' & done
 taskset -c 0,1 npm run mochitest -- --repeat=49 tests/browser/browser_vimma_<name>.js
 kill $(jobs -p)
 ```
+
+Pinning and busy loops suit mochitests, whose browser and harness share the two pinned CPUs with
+the loops. They barely slow Vitest on a machine with many cores: 1.37 times slower with four
+loops, and under 1.3 times with twelve. To reproduce a Vitest timeout that shows only on a loaded
+machine, run the files under a CPU quota instead, which caps the whole command's CPU time
+whatever the core count:
+
+```sh
+systemd-run --user --scope -p CPUQuota=40% -- npx vitest run --maxWorkers=2 <files>
+```
+
+`CPUQuota=40%` gives the command 0.4 of one CPU, about a fifth of a CPU for each of the two
+workers. `systemd-run --user` needs a systemd user session, so it works on Linux only. macOS has
+no per-command CPU quota: `taskpolicy -c background <command>` runs the command at background
+quality of service, which on Apple silicon keeps it on the efficiency cores. That slows it, but by
+no fixed share, so a test that passes there may still time out under the quota.
 
 `--shard=N/M` runs shard N of M of the whole suite, as the Linux and macOS jobs do
 (`--shard=1/3`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
@@ -44,15 +60,39 @@ over the limit every later one also reports "exceeded the timeout threshold": co
 the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (times its
 `requestLongerTimeout`), and 68 s on the macOS job, whose runner is up to 1.5 times slower
 ("Per-file time limit" in [ci-macos-mochitests.md](ci-macos-mochitests.md)); a file near the
-limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
+limit is split, as `browser_vimma_workspace_desync.ts` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
+
+### Mochitests written in TypeScript
+
+`npm run mochitest` runs `tools/sync-tests.ts` before mach, and `npm run import` runs it after
+`surfer import`. For each `tests/browser/<name>.ts` it writes `<name>.js`, the types replaced with
+spaces, as a real file in `engine/browser/base/zen-components/tests/browser/`, where Surfer links
+every other test file. It writes through a temporary file and a rename, so it replaces the link
+and never writes through it, and it refuses an engine folder that leads into `tests/` through a
+link. It links every other file of `tests/browser/` to its source, as Surfer does, where the
+link is missing, dangling or leads elsewhere, or where a real file (an erased copy of a test that
+is JavaScript again) is in its place, so switching the checkout between commits needs no
+`npm run import` for the tests. It removes a real `.js` there with no source, and any link whose
+target is gone. It fails before writing anything on a `.ts` with a `.js` twin in
+`tests/browser/`. A file whose types cannot be erased, or whose erased text does not parse as a
+script (a leftover `import` or `export`), loses its erased copy; the step writes the other files,
+then fails, naming the file, line and column. A line in a failure is the same line of the `.ts`
+file. `./mach mochitest` run by hand uses the files of the last run. No test is converted yet
+([ADR-029](../adr/029-mochitests-typescript-erased.md), #2443).
+
+An erased test is a file in `engine/`, not a link into the checkout, so a test cannot find the
+repository from its own path. `npm run mochitest` passes the checkout's path to the browser as
+`VIMMA_REPO`, and a test reads a file of the repository with `repoPath(...parts)` from
+`head.ts`, which fails, naming `VIMMA_REPO`, when the variable is not set. A bare
+`./mach mochitest` needs `--setenv=VIMMA_REPO=<checkout>` for those tests.
 
 ### The leak guard
 
 Every file in `tests/browser/` runs in the same browser as the files before and after it, so
 Vimma state that one file leaves behind can fail another file that never touched it, and only
 when the shards happen to put the two next to each other (#1905). The harness already fails a
-file that leaves a tab, a window or a XUL popup behind. `head.js` adds a leak guard that runs
+file that leaves a tab, a window or a XUL popup behind. `head.ts` adds a leak guard that runs
 after a file's own cleanups and fails the file, naming each leak, when it leaves:
 
 - one of Vimma's prompts, pickers, panels or overlays open, a key sequence pending, or hint mode
@@ -87,7 +127,7 @@ developer's own keyring (issue #1837). The runners keep it off that bus by defau
   runtime folders live in the run's folder under `/tmp`, unlocked from the start. Both stop, and the
   folder goes, when mach exits, also after ctrl+c, SIGTERM or SIGHUP. Firefox's OSKeyStore uses
   libsecret wherever the library is installed, so the tests that store through it
-  (`browser_vimma_agent_store_keyring.js` among them) need a Secret Service; this one answers them.
+  (`browser_vimma_agent_store_keyring.ts` among them) need a Secret Service; this one answers them.
   Where libsecret is installed and no Secret Service starts (no `gnome-keyring-daemon`), the run
   says why and those tests fail; without `dbus-daemon` the browser gets
   `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
@@ -113,15 +153,15 @@ write entries under a random `test-` label into the desktop's keyring and remove
 
 ### The control socket (spec m0-control-server)
 
-`tests/browser/browser_vimma_control.js` drives the server with a raw socket client, and its last
-task runs the real `vimma-ctl state` against it. It finds the binary through the test file's
-symlink into this checkout (`tools/vimma-ctl/target/{release,debug}/vimma-ctl`), or `VIMMA_CTL`.
+`tests/browser/browser_vimma_control.ts` drives the server with a raw socket client, and its last
+task runs the real `vimma-ctl state` against it. It finds the binary in this checkout
+(`tools/vimma-ctl/target/{release,debug}/vimma-ctl`, through `repoPath`), or `VIMMA_CTL`.
 Without one it skips that task; the e2e workflow builds the binary (debug) and passes
 `--setenv=VIMMA_REQUIRE_CTL=1`, which turns the skip into a failure. Locally:
 
 ```sh
 (cd tools/vimma-ctl && cargo build --release)
-npm run mochitest -- tests/browser/browser_vimma_control.js
+npm run mochitest -- tests/browser/browser_vimma_control.ts
 ```
 
 Test-only prefs shorten the limits: `vimma.control.helloTimeoutMs` (5000) and
@@ -176,7 +216,17 @@ cannot be made the default browser, and it keeps its macOS preferences apart fro
 
 It merges `security.sandbox.content.read_path_whitelist=<repo>/src/` into the profile's `user.js`.
 In a local objdir the chrome files are symlinks into `engine/`, which `surfer import` links to the
-repo's `src/`, outside the Firefox tree; the content sandbox then refuses them and the console
+repo's `src/`, outside the Firefox tree. An edit to a `.mjs` module is therefore in place for
+the next launch with no build. A module written as `.mts` is linked from its erased copy under
+`src/browser/base/content/vimma/erased/`, which `npm start`, `npm run mochitest` and `npm run e2e`
+rewrite before they launch (they run sync-core and sync-browser), so an edit to it applies at
+the next launch through those commands; before running a build's binary by hand, run
+`npm run sync-browser`. A new, moved or converted module changes `jar.mn`, and the build then
+needs `npm run import` and `npx surfer build --ui` (in a lane,
+`node tools/artifact-build/artifact-build.ts`): until then those three commands stop with
+`sync-browser: the build is older than jar.mn`
+([ADR-028](../adr/028-browser-typescript-erased.md)). Because the links lead outside the Firefox
+tree, the content sandbox refuses them without that pref, and the console
 says `Failed to load chrome://browser/content/vimma/actors/VimmaChild.sys.mjs` (no hints, no
 insert mode). Mochitests relax the sandbox, so they never see it. The e2e harness writes the same
 pref (`devPrefs` from `tools/start.ts`) and keeps the default sandbox, and its

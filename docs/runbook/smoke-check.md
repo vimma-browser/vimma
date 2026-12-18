@@ -6,7 +6,7 @@ $bin --version   # "Vimma 0.1.0 · Firefox 158.0" (node tools/release/version-li
 grep '^Version=' engine/obj-x86_64-pc-linux-gnu/dist/bin/application.ini
                  # "Version=158.0": appinfo.version is the Firefox version (spec m0-app-version)
 # navigator.userAgent stays Firefox's: "Mozilla/5.0 (X11; Linux x86_64; rv:158.0) Gecko/20100101
-# Firefox/158.0", no Vimma token (spec m0-user-agent; browser_vimma_user_agent.js checks it)
+# Firefox/158.0", no Vimma token (spec m0-user-agent; browser_vimma_user_agent.ts checks it)
 p=$(mktemp -d)
 timeout 20 $bin --headless --no-remote --profile "$p" about:blank || true   # first run: profile + bookmarks; timeout exits 124
 $bin --headless --no-remote --profile "$p" --screenshot /tmp/shot.png "data:text/html,<h1>ok</h1>"
@@ -39,7 +39,7 @@ Profiles are stamped with the Firefox version (158.0), so a build from before m0
 `--screenshot` on a brand-new profile quits while Places is still importing the default
 bookmarks and logs "Failed to import bookmarks … 0x8046001e" (`NS_ERROR_ILLEGAL_DURING_SHUTDOWN`).
 That is an upstream shutdown race, not a broken import: hence the warm-up run above.
-`tests/browser/browser_vimma_branding.js` checks the import itself.
+`tests/browser/browser_vimma_branding.ts` checks the import itself.
 
 Mozilla services (spec m0-mozilla-services): builds have no crash reporter
 (`--disable-crashreporter` in `configs/common/mozconfig`), so a crash leaves a systemd-coredump

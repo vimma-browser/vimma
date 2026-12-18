@@ -72,9 +72,15 @@ group("Tabs", [
   ["select_last_tab", "tab.goto_last", "Jump to the last tab in this workspace"],
   ["move_tab_left", "tab.move_left", "Move the tab left"],
   ["move_tab_right", "tab.move_right", "Move the tab right"],
+  // Issue #2356: no default key; with a count, `3<key>` is `:tabmove 3`.
+  ["move_tab_to", "tab.move_to", "Move the tab to place N (:tabmove N; $, +N, -N; a count: N)"],
   ["restore_tab", "tab.restore", "Reopen the last closed tab"],
   // docs/specs/tab-sleep.md decision 15: no default key; `:sleep` and `z` in the side panel.
   ["sleep_tabs", "tab.sleep", "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)"],
+  // Issue #2357: no default key, as sleep_tabs; `:wake`.
+  ["wake_tabs", "tab.wake", "Load this workspace's sleeping tabs (:wake; :wake all, :wake N)"],
+  // docs/specs/drop.md decision 3: no default key; a `:drop <url>` binding names the site.
+  ["drop_tab", "tab.drop", "Go to the tab showing a URL, else open it (:drop pattern [url])"],
   // docs/specs/tab-line.md: the tab line's labels, and the line itself.
   [
     "tabline_hint",
@@ -91,6 +97,9 @@ group("Panes", [
   ["focus_pane_down", "pane.focus_down", "Focus pane below"],
   ["focus_pane_up", "pane.focus_up", "Focus pane above"],
   ["focus_pane_right", "pane.focus_right", "Focus pane to the right"],
+  // docs/specs/pane-order.md decision 8: no default key.
+  ["next_pane", "pane.next", "Focus the next pane, in reading order"],
+  ["previous_pane", "pane.previous", "Focus the previous pane, in reading order"],
   ["swap_pane_left", "pane.swap_left", "Swap with pane to the left"],
   ["swap_pane_down", "pane.swap_down", "Swap with pane below"],
   ["swap_pane_up", "pane.swap_up", "Swap with pane above"],
@@ -159,6 +168,8 @@ group("Workspaces", [
     "workspace.temporary_tab",
     "New tab in a new temporary container (deleted when its last tab closes)",
   ],
+  // Decision 14 (since changed): ctrl+b enter's pane, its tab in a new temporary container.
+  ["temporary_pane", "workspace.temporary_pane", "New pane in a new temporary container"],
 ]);
 
 group("Navigation", [
@@ -207,7 +218,7 @@ group("Page", [
 ]);
 
 // docs/specs/firefox-keys.md decision 3: Firefox's own features on Firefox's keys, each running
-// what Firefox's key ran (host/browser-ops.mjs).
+// what Firefox's key ran (host/browser-ops.mts).
 group("Browser", [
   ["new_window", "window.new", "New window"],
   ["close_window", "window.close", "Close the window"],
@@ -217,6 +228,10 @@ group("Browser", [
   ["check_updates", "app.update_check", "Check for a newer Vimma"],
   // docs/specs/m6a-updater.md §5: no default key; :restart. Tabs come back, private ones close.
   ["restart", "app.restart", "Restart Vimma; an installed update applies"],
+  // docs/specs/whats-new.md behaviour 4: no default key; `:whatsnew`, behind its feature pref.
+  ["whats_new", "app.whats_new", "What changed in the releases since the one you last ran"],
+  // docs/specs/tutor.md behaviour 2: no default key; `:tutor [N]`, behind its feature pref.
+  ["tutor", "app.tutor", "The tutorial: learn the keys by pressing them (:tutor)"],
   ["reload_hard", "page.reload_hard", "Reload, bypassing the cache"],
   ["stop_loading", "page.stop", "Stop loading the page"],
   ["firefox_command", "firefox.command", "Run a Firefox command or key by its id (:firefox)"],

@@ -258,8 +258,8 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** A query parameter's name: RFC 3986 unreserved, and the brackets of `filter[x]`. */
 const QUERY_NAME = /^[A-Za-z0-9._~[\]-]{1,128}$/;
 const CONTENT_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,199}$/;
-/** A cookie's name, an RFC 6265 token. */
-const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{1,128}$/;
+/** A cookie's name, an RFC 6265 token, or "" for a cookie without one (behaviour 27). */
+const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{0,128}$/;
 const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /**
  * A page storage entry's key a description may name (behaviour 71): a name's characters, as a

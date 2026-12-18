@@ -218,6 +218,13 @@ describe("editBookmarkLines: lines of every form, and every refusal", () => {
     );
   });
 
+  test("removing the only table of a file without a last line break leaves it empty", () => {
+    for (const end of ["\n", "\r\n"]) {
+      const text = `[bookmarks.a]${end}x = "https://a.example/"`;
+      expect(lines(text, [{ op: "removeTable", name: "a" }])).toBe("");
+    }
+  });
+
   test("each operation on a line or table that is not there is refused with its reason", () => {
     const text = '[bookmarks.a]\n"x" = "https://x/"\n[bookmarks.b]\n"y" = "https://y/"\n';
     const add = (table: string, after?: number | string) =>
@@ -239,6 +246,10 @@ describe("editBookmarkLines: lines of every form, and every refusal", () => {
     );
     expect(refusal(text, [{ op: "move", line: 2, table: "zz" }])).toBe(
       "no place for line 2 in [bookmarks.zz]",
+    );
+    // After itself: the line is out of the table while it moves.
+    expect(refusal(text, [{ op: "move", line: 2, table: "a", after: 2 }])).toBe(
+      "no place for line 2 in [bookmarks.a]",
     );
     expect(
       refusal(text, [
@@ -381,6 +392,25 @@ describe("editBookmarkLines: lines of every form, and every refusal", () => {
       ]),
     ).toBe("[bookmarks.a]\n\n[bookmarks.b]\n\n[bookmarks.c]\n");
     expect(lines("x = 1", [{ op: "addTable", name: "b" }])).toBe("x = 1\n\n[bookmarks.b]\n");
+  });
+
+  test("two tables added to a CRLF file without a final line break keep CRLF on every line", () => {
+    // The first table's own blank last line is where the second goes: the blank between them
+    // then gets the file's CR too, as it does when the file ends in a line break.
+    expect(
+      lines('[bookmarks.a]\r\n"x" = "https://x/"', [
+        { op: "addTable", name: "b" },
+        { op: "addTable", name: "c" },
+      ]),
+    ).toBe('[bookmarks.a]\r\n"x" = "https://x/"\r\n\r\n[bookmarks.b]\r\n\r\n[bookmarks.c]\r\n');
+  });
+
+  test("an operation the writer does not know changes nothing", () => {
+    // place() relies on it: what it returns for no lines is skipped, whatever it holds.
+    const text = '[bookmarks.a]\n"x" = "https://x/"\n';
+    const unknown = { op: "removeAll", name: "a" } as unknown as Ops[number];
+    expect(lines(text, [unknown])).toBe(text);
+    expect(lines(text, [unknown, { op: "remove", line: 2 }])).toBe("[bookmarks.a]\n");
   });
 
   test("a CRLF file without a final line break: its last line, moved, keeps no CR at the end", () => {
@@ -1152,6 +1182,8 @@ describe("the key and header readers on rows that are not what they look for", (
     expect(keyEnd("  a-b_1\t= 1", 2)).toBe(7);
     expect(keyEnd('"abc', 0)).toBe(-1);
     expect(keyEnd("'abc", 0)).toBe(-1);
+    // Unclosed after other text: never the `=` before the key.
+    expect(keyEnd("= 'abc", 2)).toBe(-1);
     expect(keyEnd("abc", 0)).toBe(-1);
     expect(keyEnd("= 1", 0)).toBe(-1);
     expect(keyEnd("ab c", 0)).toBe(-1);
@@ -1204,6 +1236,95 @@ describe("the key and header readers on rows that are not what they look for", (
     });
     expect(r.text).toBe(
       '[bookmarks.a]\n"F/a" = "https://a/"\n"F/g/y" = "https://y/"\n"F/x" = "https://x/"\n"z" = "https://z/"\n',
+    );
+  });
+});
+
+describe("multi-line strings end where TOML ends them", () => {
+  // An escaped `\"""` in a basic multi-line string is content, not its end.
+  const escaped = [
+    "[bookmarks.a]",
+    '"m" = """',
+    'https://m/?q=\\"""',
+    'x"""',
+    '"o" = """https://o/?q=\\"""',
+    'y"""',
+    '"z" = "https://z/"',
+    "[bookmarks.b]",
+    '"y" = "https://y/"',
+    "",
+  ].join("\n");
+
+  test('an escaped \\""" inside the value: the line ends at the real closing quotes', () => {
+    const s = scanBookmarkLines(escaped);
+    if ("error" in s) throw new Error(s.error);
+    expect(s.tables[0]?.lines.map((l) => [l.line, l.end, l.value])).toEqual([
+      [2, 4, 'https://m/?q="""\nx'],
+      [5, 6, 'https://o/?q="""\ny'],
+      [7, 7, "https://z/"],
+    ]);
+  });
+
+  test('an edit of a file with an escaped \\""" removes and moves the whole value', () => {
+    const r = editBookmarks(
+      escaped,
+      "bookmarks.toml",
+      { op: "remove", table: "a", kind: "bookmark", path: ["m"] },
+      { bookmarklets: "none" },
+    );
+    if (!r.ok) throw new Error(r.error);
+    expect(r.text).toBe(escaped.replace('"m" = """\nhttps://m/?q=\\"""\nx"""\n', ""));
+    expect(lines(escaped, [{ op: "remove", line: 5 }])).toBe(
+      escaped.replace('"o" = """https://o/?q=\\"""\ny"""\n', ""),
+    );
+    expect(lines(escaped, [{ op: "move", line: 2, table: "b" }])).toBe(
+      [
+        "[bookmarks.a]",
+        '"o" = """https://o/?q=\\"""',
+        'y"""',
+        '"z" = "https://z/"',
+        "[bookmarks.b]",
+        '"y" = "https://y/"',
+        '"m" = """',
+        'https://m/?q=\\"""',
+        'x"""',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("up to two quotes before the closing ones, escaped backslashes, and literal strings", () => {
+    const text = [
+      "[bookmarks.a]",
+      '"q1" = """',
+      'https://q1/""""',
+      '"q2" = """https://q2/',
+      '"""""',
+      '"bs" = """',
+      'https://bs/\\\\"""',
+      '"nl" = """\\',
+      "  https://nl/\\",
+      '  """',
+      "\"l1\" = '''",
+      "https://l1/\\'''",
+      "\"l2\" = '''https://l2/",
+      "'''''",
+      '"z" = "https://z/"',
+      "",
+    ].join("\n");
+    const s = scanBookmarkLines(text);
+    if ("error" in s) throw new Error(s.error);
+    expect(s.tables[0]?.lines.map((l) => [l.line, l.end, l.value])).toEqual([
+      [2, 3, 'https://q1/"'],
+      [4, 5, 'https://q2/\n""'],
+      [6, 7, "https://bs/\\"],
+      [8, 10, "https://nl/"],
+      [11, 12, "https://l1/\\"],
+      [13, 14, "https://l2/\n''"],
+      [15, 15, "https://z/"],
+    ]);
+    expect(lines(text, [{ op: "remove", line: 8 }])).toBe(
+      text.replace('"nl" = """\\\n  https://nl/\\\n  """\n', ""),
     );
   });
 });

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_workspace_extension_tabs.js: an extension's sign-in page. `?signin`
+// Fixture for browser_vimma_workspace_extension_tabs.ts: an extension's sign-in page. `?signin`
 // answers with a session cookie, as a sign-in does; `?whoami` answers with the cookies the
 // request carried, as the API an extension then calls from its background does. `?links` is a
 // page whose link opens a new tab with `target=_blank rel=noopener`.

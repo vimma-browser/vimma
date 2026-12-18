@@ -7,7 +7,7 @@
  * decisions 53, 55 and 60): the service files of the folder `apis/` and the services tried in
  * memory as picker rows, one line each, then the stored tokens that no service uses, the view of
  * one service that `Enter` opens, what the row keys do, and the questions `d` and `:api remove`
- * ask. Pure: services/ApiHost.sys.mjs reads the folder, the tokens' record and holds the tries.
+ * ask. Pure: services/ApiHost.sys.mts reads the folder, the tokens' record and holds the tries.
  */
 import {
   APIS_DIR,

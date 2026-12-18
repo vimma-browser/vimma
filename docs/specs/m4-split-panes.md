@@ -128,7 +128,8 @@ layout(state, rect) ──rects──▶      1 membership → wrapper          
 - Tab-strip order: joining a wrapper makes the pane tabs contiguous in `gBrowser.tabs`. Vimma's
   tab numbers (`prefix+1..9`, `tab 2/5`) come from core's `tabs` list, never from
   `gBrowser.tabs`, so the host ignores `TabMove` events caused by split membership (tagged with a
-  `reconciling` flag while `reconcile` runs).
+  `reconciling` flag while `reconcile` runs). (Since changed: a split's tabs are kept in reading
+  order in the tab strip; pane-order.)
 
 ### Geometry: our CSS, core's rectangles
 

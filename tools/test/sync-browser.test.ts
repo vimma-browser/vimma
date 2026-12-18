@@ -12,6 +12,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -20,13 +21,8 @@ import {
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  builtChromeDir,
-  removeDanglingLinks,
-  sourceOf,
-  staleBuildErrors,
-  syncBrowser,
-} from "../sync-browser.ts";
+import { builtChromeDir, syncsSources } from "../built-chrome.ts";
+import { removeDanglingLinks, sourceOf, staleBuildErrors, syncBrowser } from "../sync-browser.ts";
 import { tempDir } from "./temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -59,6 +55,14 @@ function snapshot(dir: string): Record<string, string> {
     out[path] = e.isFile() ? readFileSync(join(dir, path), "base64") : "<dir>";
   }
   return out;
+}
+
+/** The real vimma/ folder copied into a temporary one, without the git-ignored core/ and erased/. */
+function realCopy(prefix: string): string {
+  const vimma = join(tempDir(prefix), "vimma");
+  execFileSync("cp", ["-r", join(ROOT, "src/browser/base/content/vimma"), vimma]);
+  execFileSync("rm", ["-rf", join(vimma, "core"), join(vimma, "erased")]);
+  return vimma;
 }
 
 const TYPED = [
@@ -154,14 +158,47 @@ describe("sync-browser", () => {
   });
 
   it("with no .mts file, the packaged tree is unchanged", () => {
-    // The real vimma/ folder, copied: jar.mn and every file it names, before and after the step.
-    const vimma = join(tempDir("vimma-sync-browser-real-"), "vimma");
-    execFileSync("cp", ["-r", join(ROOT, "src/browser/base/content/vimma"), vimma]);
-    execFileSync("rm", ["-rf", join(vimma, "core"), join(vimma, "erased")]);
+    // The real vimma/ folder, copied, its .mts modules taken out: jar.mn and every file it names,
+    // before and after the step.
+    const vimma = realCopy("vimma-sync-browser-real-");
+    for (const p of Object.keys(snapshot(vimma)).filter((p) => p.endsWith(".mts"))) {
+      rmSync(join(vimma, p));
+    }
     const before = snapshot(vimma);
     expect(Object.keys(before).some((p) => p.endsWith(".mts"))).toBe(false);
     syncBrowser(vimma);
     expect(snapshot(vimma)).toEqual(before);
+  });
+
+  it("with the .mts modules, the step adds their erased copies and changes nothing else", () => {
+    const vimma = realCopy("vimma-sync-browser-real-mts-");
+    const before = snapshot(vimma);
+    const sources = Object.keys(before).filter((p) => p.endsWith(".mts"));
+    expect(sources.length).toBeGreaterThan(0);
+    syncBrowser(vimma);
+    const after = snapshot(vimma);
+    const added = Object.keys(after).filter((p) => !(p in before));
+    const copies = sources.map((p) => `erased/${p.slice(0, -4)}.mjs`);
+    // Each copy and the folders that hold it, and nothing more; every file that was there before
+    // has the same bytes.
+    const folders = copies.flatMap((c) => {
+      const parts = c.split("/");
+      return parts.slice(1).map((_, n) => parts.slice(0, n + 1).join("/"));
+    });
+    expect(added.sort()).toEqual([...new Set([...copies, ...folders])].sort());
+    for (const p of Object.keys(before)) expect(after[p], p).toBe(before[p]);
+    // A copy is its source with blanks over the types, and jar.mn packages it.
+    const jar = readFileSync(join(vimma, "jar.mn"), "utf8");
+    for (const [i, source] of sources.entries()) {
+      const text = readFileSync(join(vimma, source), "utf8");
+      const copy = readFileSync(join(vimma, copies[i]!), "utf8");
+      expect(copy.length, source).toBe(text.length);
+      expect(
+        copy.split("").every((c, j) => c === text[j] || c === " "),
+        source,
+      ).toBe(true);
+      expect(jar, source).toContain(`(${copies[i]})`);
+    }
   });
 
   it("a link at erased/ or core/ is replaced by a folder, and nothing behind it is touched", () => {
@@ -297,6 +334,31 @@ describe("the stale-build message", () => {
     expect(builtChromeDir(join(base, "dist/Vimma.app/Contents/MacOS/vimma"))).toBe(chrome);
     expect(builtChromeDir(join(resources, "vimma"))).toBe(chrome);
   });
+
+  it("builtChromeDir follows a link to a build's binary", () => {
+    const base = tempDir("vimma-sync-browser-link-");
+    const chrome = join(base, "dist/bin/browser/chrome/browser/content/browser/vimma");
+    mkdirSync(chrome, { recursive: true });
+    writeFileSync(join(base, "dist/bin/vimma"), "");
+    symlinkSync(join(base, "dist/bin/vimma"), join(base, "vimma"));
+    expect(builtChromeDir(join(base, "vimma"))).toBe(realpathSync(chrome));
+  });
+
+  // The macOS smoke jobs run e2e against a dmg's Vimma.app with no npm package: e2e makes the
+  // copies, which need amaro, only for a build that reads them.
+  it("e2e makes the copies for a linked build only, never for a packaged one or a tarball", () => {
+    const base = tempDir("vimma-sync-browser-syncs-");
+    mkdirSync(join(base, "obj/dist/bin/browser/chrome/browser/content/browser/vimma"), {
+      recursive: true,
+    });
+    mkdirSync(join(base, "dmg/Vimma.app/Contents/Resources/browser"), { recursive: true });
+    expect(syncsSources(join(base, "obj/dist/bin/vimma"))).toBe(true);
+    expect(syncsSources(join(base, "dmg/Vimma.app/Contents/MacOS/vimma"))).toBe(false);
+    expect(syncsSources(undefined)).toBe(false);
+    expect(readFileSync(join(ROOT, "tools/e2e/e2e.ts"), "utf8")).toMatch(
+      /if \(runnable\.length && syncsSources\(binary\)\) \{\n\s+const \{ syncSources \} = await import/,
+    );
+  });
 });
 
 describe("the commands that start a build", () => {
@@ -318,19 +380,34 @@ describe("the commands that start a build", () => {
     const tc = steps(scripts.typecheck);
     expect(tc.slice(0, 2)).toEqual(["npm run sync-core", "npm run sync-browser"]);
     // start, mochitest and e2e run both syncs, then judge the build they are about to launch,
-    // before the launch.
-    for (const [tool, launch] of [
-      ["tools/start.ts", "spawn(bin"],
-      ["tools/mochitest.ts", "runWithBus("],
-      ["tools/e2e/e2e.ts", "startPageServer("],
+    // before the launch. start and e2e load sync-browser where they call it, so that the macOS
+    // smoke jobs run e2e.ts with no npm ci (smoke-imports.test.ts).
+    const STATIC = /import \{[^}]*\bsyncSources\b[^}]*\} from "\.\.?\/(\.\.\/)?sync-browser\.ts";/;
+    const DYNAMIC = /const \{ syncSources \} = await import\("\.\.?\/sync-browser\.ts"\);/;
+    for (const [tool, launch, imports] of [
+      ["tools/start.ts", "spawn(bin", DYNAMIC],
+      ["tools/mochitest.ts", "runWithBus(", STATIC],
+      ["tools/e2e/e2e.ts", "startPageServer(", DYNAMIC],
     ] as const) {
       const text = readFileSync(join(ROOT, tool), "utf8");
-      expect(text, tool).toMatch(
-        /import \{[^}]*\bsyncSources\b[^}]*\} from "\.\.?\/(\.\.\/)?sync-browser\.ts";/,
-      );
+      expect(text, tool).toMatch(imports);
       const call = text.indexOf("syncSources(");
       expect(call, tool).toBeGreaterThan(0);
       expect(call, tool).toBeLessThan(text.indexOf(launch));
+    }
+  });
+
+  it("mochitest erases the .ts tests on every run; import after surfer import (ADR-029)", () => {
+    const steps = (scripts.import ?? "").split(" && ");
+    expect(steps.indexOf("node tools/sync-tests.ts")).toBeGreaterThan(
+      steps.findIndex((s) => s.startsWith("surfer import")),
+    );
+    expect(readFileSync(join(ROOT, "tools/mochitest.ts"), "utf8")).toMatch(
+      /syncSources\([^;]*\{ tests: true \}\);/,
+    );
+    // Only the mochitests load the erased tests: start and e2e leave them to mochitest.
+    for (const tool of ["tools/start.ts", "tools/e2e/e2e.ts"]) {
+      expect(readFileSync(join(ROOT, tool), "utf8"), tool).not.toMatch(/tests: true/);
     }
   });
 });

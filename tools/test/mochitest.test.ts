@@ -25,6 +25,16 @@ describe("mochitestCommand", () => {
     expect(args.at(-1)).toBe(`${TESTS}browser_vimma_key_capture.js`);
   });
 
+  it("maps a test's .ts source to the .js name the harness loads (ADR-029, decision 6)", () => {
+    const { args } = mochitestCommand(
+      ["tests/browser/browser_vimma_key_capture.ts", "tests/browser/head.d.ts"],
+      ENGINE,
+      undefined,
+      LINUX,
+    );
+    expect(args.slice(-2)).toEqual([`${TESTS}browser_vimma_key_capture.js`, `${TESTS}head.d.ts`]);
+  });
+
   it("drops --headless with --headed and passes other flags through", () => {
     const { args } = mochitestCommand(
       ["--headed", "--verbose", "tests/browser/"],
@@ -108,6 +118,27 @@ describe("mochitestCommand and the desktop's D-Bus", () => {
   });
 });
 
+// Issue #2443: a test erased from TypeScript is a real file under engine/, not surfer's link into
+// the checkout, so the tests that read the repository take its path from the run instead.
+describe("mochitestCommand and the repository path", () => {
+  it("passes the checkout's path to the browser as VIMMA_REPO", () => {
+    for (const argv of [[], ["--artifact"], ["--headed", "tests/browser/"]]) {
+      const { args } = mochitestCommand(argv, ENGINE, undefined, { ...LINUX, repo: "/repo" });
+      expect(args).toContain("--setenv=VIMMA_REPO=/repo");
+      expect(args.indexOf("--setenv=VIMMA_REPO=/repo")).toBeLessThan(args.indexOf(TESTS));
+    }
+  });
+
+  it("passes it on macOS too", () => {
+    const { args } = mochitestCommand(["--artifact"], ENGINE, undefined, {
+      platform: "darwin",
+      src: "/Users/u/vimma/src",
+      repo: "/Users/u/vimma",
+    });
+    expect(args).toContain("--setenv=VIMMA_REPO=/Users/u/vimma");
+  });
+});
+
 describe("mochitestCommand on macOS", () => {
   const SRC = "/Users/u/vimma/src";
 
@@ -171,7 +202,7 @@ describe("expectSafeBrowsingKey", () => {
 });
 
 // docs/specs/private-swap.md: a test browser must never reach the developer's own Hyprland,
-// even with --headed; browser_vimma_private_swap.js brings its own fake.
+// even with --headed; browser_vimma_private_swap.ts brings its own fake.
 describe("childEnv", () => {
   it("drops HYPRLAND_INSTANCE_SIGNATURE and keeps the rest", () => {
     const env = childEnv(

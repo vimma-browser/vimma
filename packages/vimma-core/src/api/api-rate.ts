@@ -5,7 +5,7 @@
 /**
  * The rates of the API tools, the back-off a service asks for, and the loop breaker
  * (docs/specs/agent-apis.md behaviours 47 to 49 and 66, decisions 39 to 41 and 57). Pure: the
- * caller passes the time, and ctl/agent-commands.mjs and services/ApiHost.sys.mjs hold the one
+ * caller passes the time, and ctl/agent-api-commands.mts and services/ApiHost.sys.mts hold the one
  * instance, since a service's counts and pause hold across connections.
  */
 

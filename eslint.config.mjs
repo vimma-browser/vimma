@@ -53,6 +53,7 @@ export default [
       "packages/vimma-core/src/**/*.ts",
       "packages/vimma-core/test/**/*.ts",
       "src/**/vimma/**/*.mts",
+      "tests/browser/**/*.ts",
       "*.config.ts",
     ],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: globals.node },
@@ -60,13 +61,15 @@ export default [
   {
     // tools/, vimma-core's modules (erased the same way by tools/sync-core.ts, #1246) and tests,
     // the browser modules written as .mts (erased by tools/sync-browser.ts,
-    // docs/specs/browser-typescript.md), and the repository-root configs written as TypeScript
-    // (vitest, commitlint)
+    // docs/specs/browser-typescript.md), the mochitests and head files written as .ts (erased by
+    // tools/sync-tests.ts, ADR-029; the tests/browser/** block below makes them scripts), and
+    // the repository-root configs written as TypeScript (vitest, commitlint)
     files: [
       "tools/**/*.ts",
       "packages/vimma-core/src/**/*.ts",
       "packages/vimma-core/test/**/*.ts",
       "src/**/vimma/**/*.mts",
+      "tests/browser/**/*.ts",
       "*.config.ts",
     ],
     languageOptions: { parser: erasedTypes },
@@ -119,7 +122,7 @@ export default [
         ...globals.browser,
         ChromeUtils: "readonly",
         Services: "readonly",
-        // XPCOM and file I/O, for system modules (ctl/VimmaControl.sys.mjs)
+        // XPCOM and file I/O, for system modules (ctl/VimmaControl.sys.mts)
         Cc: "readonly",
         Ci: "readonly",
         Cr: "readonly",
@@ -138,9 +141,9 @@ export default [
         BrowsingContext: "readonly",
         Ci: "readonly",
         Components: "readonly",
-        // Live grep's matching worker (actors/grep-worker.mjs), started by the child.
+        // Live grep's matching worker (actors/grep-worker.mts), started by the child.
         ChromeWorker: "readonly",
-        // DevTools' pseudo-class locks, for a hover (actors/hover.mjs, docs/specs/hover.md).
+        // DevTools' pseudo-class locks, for a hover (actors/hover.mts, docs/specs/hover.md).
         InspectorUtils: "readonly",
       },
     },
@@ -153,6 +156,11 @@ export default [
   {
     // about:vimma registers its nsIAboutModule factory through the component registrar.
     files: ["src/**/vimma/about/**"],
+    languageOptions: { globals: { Components: "readonly" } },
+  },
+  {
+    // about:vimma-tutor registers its nsIAboutModule factory through the component registrar.
+    files: ["src/**/vimma/tutor/Tutor.sys.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
   },
   {
@@ -192,6 +200,12 @@ export default [
     // Test keys and a test install type are honoured only under a harness: Cu.isInAutomation
     // (docs/specs/m6a-updater.md §4 rule 1).
     files: ["src/**/vimma/updates/VimmaUpdates.sys.{mjs,mts}"],
+    languageOptions: { globals: { Cu: "readonly" } },
+  },
+  {
+    // The release notes and the running version a test gives are honoured only under a harness:
+    // Cu.isInAutomation (docs/specs/whats-new.md).
+    files: ["src/**/vimma/updates/WhatsNew.sys.{mjs,mts}"],
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {

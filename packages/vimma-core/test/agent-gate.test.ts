@@ -40,12 +40,18 @@ import {
   untrustedHeader,
   wrapUntrusted,
 } from "../src/agent/agent.ts";
-import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.ts";
+import { logCells, promptKey } from "../src/agent/agent-prompt.ts";
 import { CLI_IDS } from "../src/agent/agent-cli.ts";
 import { siteKey } from "../src/agent/task-sites.ts";
 import { callAsk } from "../src/api/api-agent.ts";
 import { budget } from "./budget.ts";
 import type { Admission, LogOutcome } from "../src/agent/agent.ts";
+
+/** A `:mcp log` row's cells (logCells) as one line, the way the view lays them out. */
+function logLine(e: Parameters<typeof logCells>[0]) {
+  const { time, text, outcome } = logCells(e);
+  return `${time} ${text} · ${outcome}`;
+}
 
 const MIN = 60_000;
 const READ = "vimma_read_page";
@@ -1389,11 +1395,11 @@ describe(":mcp log (mcp-drive D14)", () => {
 
   test("a row: time, client, tool, tab title, keys or URL, outcome", () => {
     const plain = (t: string) => t.replace(/[\u2068\u2069]/g, "");
-    expect(plain(logRow(entry()))).toBe(
+    expect(plain(logLine(entry()))).toBe(
       '17:05:09 claude-code vimma_keys "Pricing · Example" 3j /"pricing"⏎ · ran under a grant',
     );
     const open = { ...entry(), tool: "vimma_open", title: "", detail: "https://a.example/x" };
-    expect(plain(logRow({ ...open, outcome: "yes" }))).toBe(
+    expect(plain(logLine({ ...open, outcome: "yes" }))).toBe(
       "17:05:09 claude-code vimma_open https://a.example/x · allowed",
     );
     const outcomes: [LogOutcome, string][] = [
@@ -1410,7 +1416,7 @@ describe(":mcp log (mcp-drive D14)", () => {
       ["checkpoint-no", "denied (checkpoint)"],
     ];
     for (const [outcome, said] of outcomes) {
-      const row = logRow({ ...entry(), outcome });
+      const row = logLine({ ...entry(), outcome });
       expect(row.endsWith(` · ${said}`), row).toBe(true);
     }
   });
@@ -1445,7 +1451,7 @@ describe(":mcp log (mcp-drive D14)", () => {
 
   test("control characters and long titles are cut to one readable line", () => {
     const hostile = { ...entry(), title: `a\u202eb\n${"x".repeat(200)}`, client: "c\u0007d" };
-    const row = logRow(hostile);
+    const row = logLine(hostile);
     expect([...row].some((c) => /\p{Cc}/u.test(c) || c === "\u202e")).toBe(false);
     expect(row).toContain("c d");
     expect(row.match(/\u2068/g)?.length).toBe(3);

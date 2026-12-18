@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_mcp_waits.js: `?page` is a page whose DOMContentLoaded comes at once
+// Fixture for browser_vimma_mcp_waits.ts: `?page` is a page whose DOMContentLoaded comes at once
 // and whose load event waits for an image that answers after 5 s; `?wait=<ms>` answers after
 // that many milliseconds (at most 5 s), for a fetch the page starts.
 const PAGE = `<!doctype html>

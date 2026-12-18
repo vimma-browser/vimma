@@ -1,6 +1,7 @@
 # ADR-028: The browser-side code is TypeScript, erased by sync-browser
 
-- Status: Accepted
+- Status: Accepted; decision 15 amended by [ADR-029](029-mochitests-typescript-erased.md) (the
+  mochitests and their head files move to TypeScript)
 - Date: 2026-12-08
 - Amends: [ADR-004](004-javascript-jsdoc.md) ("JavaScript ES modules with JSDoc types") and
   [ADR-027](027-core-typescript-erased.md), decision 11, for the modules under
@@ -129,7 +130,9 @@ decision 11.
    because a plain field declaration survives erasure as a property definition (ADR-027,
    decision 5); the browser code has 60 classes, actors among them. The strictness flags stay as
    they are during the conversion, because a new flag would force changes of logic into pull
-   requests that must make none.
+   requests that must make none. (Since changed: after the last module converted, #2403 turned
+   on six more flags in the root `tsconfig.json`, for the browser code as for core; ADR-027,
+   decision 5, lists them and why.)
 9. **The type check reads the sources, never `erased/`.** A `.mjs` module, a mochitest and the
    URL map in `types/vimma-modules.d.ts` are checked against the types of a `.mts` source, which
    tsc finds by itself (Context). Core needed a generated `core/<name>.d.mts` for this (ADR-027,
@@ -175,7 +178,10 @@ decision 11.
 15. **What stays JavaScript.**
     - Mochitests, their `head*.js` files and `.sjs` handlers, because the harness loads them by
       path through `browser.toml`, so erasing them would need a generated test tree and
-      manifest. They are type-checked as they are.
+      manifest. They are type-checked as they are. (Since changed:
+      [ADR-029](029-mochitests-typescript-erased.md) moves the mochitests and their head files
+      to TypeScript, because the erased file can take the place of Surfer's link in `engine/`
+      with no generated tree or manifest; the `.sjs` handlers stay JavaScript; #2443.)
     - `vimma.js`, because it is a classic script that `browser.xhtml` loads into the window's
       global scope, 253 lines that only wire modules together.
     - The default-pref files under `src/browser/branding/`, which Firefox's build preprocesses,
@@ -277,4 +283,8 @@ decision 11.
   implemented specs are frozen.
 - The allowlist, and what only the conversion used, are removed when the last module has
   converted. ADR-004 then decides for the mochitests, `vimma.js` and the other files of
-  decision 15 only.
+  decision 15 only. (Since changed: the last module, `ctl/agent-commands.mts`, converted in
+  #2383, and the next pull request removed `tools/test/browser-mjs-allowlist.txt` and the
+  same-program check, `tools/core-ts.ts`, which only conversions used; `mjs-ratchet.test.ts`
+  fails on any `.mjs` module under `src/browser/base/content/vimma/` outside `core/` and
+  `erased/`, #2174.)

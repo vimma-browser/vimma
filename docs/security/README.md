@@ -36,9 +36,9 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §3      | [Workspace deletion and containers](03-workspace-deletion-and-containers.md)    | W1 to W13                              |
 | §4      | [Opening URLs from untrusted text](04-opening-urls-from-untrusted-text.md)      | U1 to U8                               |
 | §5      | [Add-ons and the extension layer](05-add-ons.md)                                | A1 to A7                               |
-| §6      | [Chrome UI rendering](06-chrome-ui-rendering.md)                                | C1 to C5                               |
+| §6      | [Chrome UI rendering](06-chrome-ui-rendering.md)                                | C1 to C6                               |
 | §7      | [Omarchy hook and the `vimma-open` launcher](07-omarchy-hook-and-vimma-open.md) | O1 to O12                              |
-| §8      | [config.toml](08-config-toml.md)                                                | F1 to F13                              |
+| §8      | [config.toml](08-config-toml.md)                                                | F1 to F15                              |
 | §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P14                              |
 | §10     | [Firefox updates](10-firefox-updates.md)                                        | G1 to G15                              |
 | §11     | [Out of scope and trust boundaries](11-out-of-scope-and-trust-boundaries.md)    | none                                   |

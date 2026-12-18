@@ -5,8 +5,17 @@
     "target": "es2024",
     "moduleDetection": "force",
     "noUncheckedIndexedAccess": false,
-    "skipLibCheck": false
+    "allowUnreachableCode": null,
+    "skipLibCheck": false,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
   },
-  "include": ["browser/**/*.js", "e2e/**/*.js", "../types/*.d.ts", "../types/mochitest/*.d.ts"],
-  "exclude": []
+  "include": [
+    "browser/**/*.js",
+    "browser/**/*.ts",
+    "e2e/**/*.js",
+    "../types/*.d.ts",
+    "../types/mochitest/*.d.ts"
+  ],
+  "exclude": ["browser/head*.js", "browser/head*.ts"]
 }

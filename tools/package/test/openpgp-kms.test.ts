@@ -390,7 +390,10 @@ describe("KMS", () => {
       req.on("data", (c) => (body += c));
       req.on("end", async () => {
         seen.push(`${req.method} ${req.url} ${req.headers.authorization}`);
-        if (req.headers.authorization !== `Bearer ${TOKEN}`) return res.writeHead(401).end();
+        if (req.headers.authorization !== `Bearer ${TOKEN}`) {
+          res.writeHead(401).end();
+          return;
+        }
         if (req.method === "GET" && req.url === `/v1/${NAME}/publicKey`) {
           res.end(
             JSON.stringify({

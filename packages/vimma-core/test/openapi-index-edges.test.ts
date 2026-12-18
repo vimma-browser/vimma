@@ -470,6 +470,20 @@ describe("parameters", () => {
     expect(params([{ name: "session", in: "cookie", required: true }])?.params).toEqual([]);
   });
 
+  test("a required cookie parameter whose name is not printable and short drops the operation", () => {
+    // The rule of a path or query parameter's name (1 to 64 of letters, digits and `_.-[]$@:~`),
+    // although Vimma never sends a cookie parameter itself: an operation that needs a value under
+    // a name no line can show is not offered, whatever the value's place.
+    for (const name of ["bad name", "a".repeat(65), "", "ä", 5, undefined]) {
+      expect(params([{ name, in: "cookie", required: true }]), String(name)).toBeNull();
+      // Optional, it is only left out.
+      expect(params([{ name, in: "cookie" }])?.params, String(name)).toEqual([]);
+    }
+    for (const name of ["a".repeat(64), "sid", "a.b-c[0]$@:~"]) {
+      expect(params([{ name, in: "cookie", required: true }])?.params, name).toEqual([]);
+    }
+  });
+
   test("a query parameter named Idempotency-Key is not the header", () => {
     expect(params([{ name: "Idempotency-Key", in: "query" }])).not.toHaveProperty("idempotencyKey");
     expect(params([{ name: 5, in: "header" }, "x"])).not.toHaveProperty("idempotencyKey");
@@ -732,6 +746,19 @@ describe("bodies of alternatives", () => {
       { ...schemas, D: { properties: { kind: { const: "own" }, x: {} } } },
     );
     expect(s2.body?.variants?.map((v) => v.label)).toEqual(["kind: a, b", "B"]);
+  });
+
+  test("a reference that is not text is picked by no mapping value, even an equal one", () => {
+    // `$ref: 5` resolves to nothing, so the alternative is read as one without properties; the
+    // mapping's value 5 is the same JSON value, but only a reference written as text is matched.
+    const o = bodyOf(
+      {
+        discriminator: { propertyName: "kind", mapping: { five: 5 } },
+        oneOf: [{ $ref: 5 }, { $ref: "#/components/schemas/B" }],
+      },
+      { B: withField("y") },
+    );
+    expect(o.body?.variants?.map((v) => v.label)).toEqual(["", "B"]);
   });
 
   test("an alternative that requires a field of the body's own marks it required", () => {

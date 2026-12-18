@@ -24,7 +24,10 @@ function settingNames(toml: string): string[] {
       else table = h;
       continue;
     }
-    if (table === "keys" || table.startsWith("modal.") || table === "search.aliases") continue;
+    // Tables whose keys are names the user chooses: their example names are no settings.
+    if (["keys", "search.aliases", "commands"].includes(table) || table.startsWith("modal.")) {
+      continue;
+    }
     const key = /^(?:# )?([a-z_]+) = /.exec(line);
     if (key?.[1]) names.push(`${table}.${key[1]}`);
   }
@@ -84,11 +87,13 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "tabs.sleep_after",
         "tabs.sleep_on_low_memory",
         "tabs.close_last",
+        "tabs.search_closed",
         "passwords.save",
         "passwords.fill_on_load",
         "passwords.manager",
         "passwords.fill_command",
         "updates.check",
+        "updates.release_notes",
         "mcp.enabled",
         "mcp.workspace",
         "mcp.ask_timeout",

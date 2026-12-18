@@ -961,7 +961,7 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
   if (statusWidth(segments) <= width) return segments as Segment[];
   const out: (Segment | null)[] = segments.slice();
   const visit = segments
-    .map((s, i) => i)
+    .map((_s, i) => i)
     .sort((a, b) => segments[b]!.priority - segments[a]!.priority || b - a);
   // Boolean drops the nulls, but tsc reads only a type predicate as narrowing; the cast stays on
   // the bare identifier, where it hides no mutant from Stryker.
@@ -1109,11 +1109,6 @@ function cutUrl(s: Segment, width: number) {
   // trimEnd, not a regular expression: `\s+…$` backtracks on a long run of spaces (CodeQL
   // js/polynomial-redos).
   return cut.endsWith(ELLIPSIS) ? `${cut.slice(0, -ELLIPSIS.length).trimEnd()}${ELLIPSIS}` : cut;
-}
-
-/** The bar for `input` in `width` columns. */
-export function renderStatusBar(input: StatusInput, width: number) {
-  return fitStatus(statusSegments(input), width);
 }
 
 /**

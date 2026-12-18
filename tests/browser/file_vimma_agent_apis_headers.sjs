@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_agent_apis_headers.js (agent-apis behaviour 52): a service whose
+// Fixture for browser_vimma_agent_apis_headers.ts (agent-apis behaviour 52): a service whose
 // description (`?description`) requires header parameters on its operations, all on this file's
 // own path, since the test server maps a path to one file. `listThings` (GET) requires
 // X-Api-Version, which has one allowed value, and X-Tenant, which has a default; `lookup` (POST,

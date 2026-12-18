@@ -106,10 +106,10 @@
         "tabs": [
           {},
           {},
-          {},
           {
             "selected": true
           },
+          {},
           {}
         ],
         "panes": {
@@ -123,12 +123,12 @@
                     "index": 1
                   },
                   {
-                    "index": 3
+                    "index": 2
                   }
                 ]
               },
               {
-                "index": 2
+                "index": 3
               }
             ]
           }
@@ -147,11 +147,11 @@
             "title": "a 639"
           },
           {
-            "title": "b 639"
-          },
-          {
             "title": "c 639",
             "selected": true
+          },
+          {
+            "title": "b 639"
           },
           {},
           {}

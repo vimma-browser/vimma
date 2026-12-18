@@ -16,27 +16,33 @@ import type { Panes } from "./panes.ts";
  * `<tab-split-view-wrapper>` in DOM panel order (`[]` without one). `active`: tabs whose
  * `docShellIsActive` is true (only members, leaves and `hidden` tabs are looked at). `hidden`:
  * tabs whose panel carries the visual hiding of zoom (`-moz-subtree-hidden-only-visually`), so
- * the zoomed pane is the member that is not hidden.
+ * the zoomed pane is the member that is not hidden. `strip`: the same tabs in tab-strip order,
+ * the order of the wrapper's children (spec pane-order).
  */
 export type SplitGroupState = {
   members: readonly string[];
   active: readonly string[];
   hidden: readonly string[];
+  strip: readonly string[];
 };
-/** `before: null` moves the panel after the last member. */
+/** `before: null` moves the panel (or the tab) after the last member. */
 export type MoveBefore = { tab: string; before: string | null };
 /**
  * The host applies, in this order: membership (`leave` non-empty: `unsplitTabs()`, then
  * `addTabSplitView` of the remaining members followed by `join`, when they are at least two;
  * otherwise `join` non-empty: `addTabs(join)`, or `addTabSplitView(join)` with no wrapper), the
  * `order` moveBefore sequence (computed for that membership: remaining members in their order,
- * then `join`), `showVisually` / `hideVisually`, then `activate` / `deactivate` (docShellIsActive).
- * Every list is empty when Firefox already matches the tree.
+ * then `join`), the `strip` moveBefore sequence of the wrapper's tabs (computed for the block
+ * after membership: a rebuild's tabs in the order it was given, else the remaining tabs in their
+ * strip order, then `join`, which `addTabs` appends), `showVisually` / `hideVisually`, then
+ * `activate` / `deactivate` (docShellIsActive). Every list is empty when Firefox already matches
+ * the tree.
  */
 export type SplitPlan = {
   join: string[];
   leave: string[];
   order: MoveBefore[];
+  strip: MoveBefore[];
   activate: string[];
   deactivate: string[];
   hideVisually: string[];
@@ -126,6 +132,7 @@ export function planSplit(
   current: SplitGroupState,
 ): SplitPlan {
   checkUnique(current.members, "members");
+  checkUnique(current.strip, "strip");
   const shown = workspace.panes ? leaves(workspace.panes) : [];
   const tabs = shown.map((l) => l.tab);
   const own = new Set(workspace.tabs);
@@ -151,6 +158,14 @@ export function planSplit(
   const join = target.filter((t) => !isMember.has(t));
   // The members that stay, then those that join: the target's tabs, so never just one.
   const after = [...current.members.filter((t) => inTarget.has(t)), ...join];
+  // The block after membership (spec pane-order): a rebuild lays its tabs out as `after`; addTabs
+  // appends to the block as it stands. A member the strip does not list is taken as last.
+  const listed = new Set(current.strip);
+  const stays = [
+    ...current.strip.filter((t) => isMember.has(t) && inTarget.has(t)),
+    ...current.members.filter((t) => inTarget.has(t) && !listed.has(t)),
+  ];
+  const block = leave.length ? after : [...stays, ...join];
 
   const isActive = new Set(current.active);
   const isLive = new Set(live);
@@ -160,6 +175,7 @@ export function planSplit(
     join,
     leave,
     order: moves(after, target),
+    strip: moves(block, target),
     activate: live.filter((t) => !isActive.has(t)),
     deactivate: [...managed].filter((t) => isActive.has(t) && !isLive.has(t)),
     hideVisually: target.filter((t) => hidden.has(t) && !wasHidden.has(t)),

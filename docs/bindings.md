@@ -37,8 +37,11 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Jump to the last tab in this workspace                             | `select_last_tab` | `alt+9`                                           |
 | Move the tab left                                                  | `move_tab_left`   | `ctrl+shift+pageup`                               |
 | Move the tab right                                                 | `move_tab_right`  | `ctrl+shift+pagedown`                             |
+| Move the tab to place N (:tabmove N; $, +N, -N; a count: N)        | `move_tab_to`     | —                                                 |
 | Reopen the last closed tab                                         | `restore_tab`     | `ctrl+shift+t`                                    |
 | Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)  | `sleep_tabs`      | —                                                 |
+| Load this workspace's sleeping tabs (:wake; :wake all, :wake N)    | `wake_tabs`       | —                                                 |
+| Go to the tab showing a URL, else open it (:drop pattern [url])    | `drop_tab`        | —                                                 |
 | Jump to a tab by its label in the tab line (with a count: tab N)   | `tabline_hint`    | `gb`                                              |
 | Show / hide the tab line                                           | `toggle_tabline`  | —                                                 |
 
@@ -52,6 +55,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Focus pane below                                 | `focus_pane_down`        | `ctrl+b j`, `ctrl+w j`                                   |
 | Focus pane above                                 | `focus_pane_up`          | `ctrl+b k`, `ctrl+w k`                                   |
 | Focus pane to the right                          | `focus_pane_right`       | `ctrl+b l`, `ctrl+w l`                                   |
+| Focus the next pane, in reading order            | `next_pane`              | —                                                        |
+| Focus the previous pane, in reading order        | `previous_pane`          | —                                                        |
 | Swap with pane to the left                       | `swap_pane_left`         | `ctrl+b shift+h`, `ctrl+w H`                             |
 | Swap with pane below                             | `swap_pane_down`         | `ctrl+b shift+j`, `ctrl+w J`                             |
 | Swap with pane above                             | `swap_pane_up`           | `ctrl+b shift+k`, `ctrl+w K`                             |
@@ -92,7 +97,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Move the tab to another workspace (reopens it there)                    | `move_to_workspace`  | —                                               |
 | Routing rules: list them; :route add [workspace], :route move           | `route_rules`        | —                                               |
 | Private workspace (a private window); again goes back                   | `private_workspace`  | `ctrl+b shift+p`, `ctrl+shift+p`                |
-| New tab in a new temporary container (deleted when its last tab closes) | `temporary_tab`      | `ctrl+b t`                                      |
+| New tab in a new temporary container (deleted when its last tab closes) | `temporary_tab`      | —                                               |
+| New pane in a new temporary container                                   | `temporary_pane`     | `ctrl+b t`                                      |
 
 ## Navigation
 
@@ -144,6 +150,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Quit (asks first)                                            | `quit`                     | `ctrl+q`                  |
 | Check for a newer Vimma                                      | `check_updates`            | —                         |
 | Restart Vimma; an installed update applies                   | `restart`                  | —                         |
+| What changed in the releases since the one you last ran      | `whats_new`                | —                         |
+| The tutorial: learn the keys by pressing them (:tutor)       | `tutor`                    | —                         |
 | Reload, bypassing the cache                                  | `reload_hard`              | `ctrl+f5`, `ctrl+shift+r` |
 | Stop loading the page                                        | `stop_loading`             | `esc`                     |
 | Run a Firefox command or key by its id (:firefox)            | `firefox_command`          | —                         |

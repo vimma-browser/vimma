@@ -15,11 +15,13 @@ import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
+import { TAB_SEARCH_CLOSED_DEFAULT } from "../ui/tabsearch-closed.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
+import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
@@ -39,6 +41,8 @@ export type UserConfig = {
    * `<id>/<command>` (docs/specs/keyboard-logins.md behaviour 12)
    */
   addons?: { keys?: Record<string, string | string[]> };
+  /** `[commands]`: a name for a command line (docs/specs/command-chains.md behaviour 13) */
+  commands?: Record<string, string>;
   /** ignored: older files carry it (spec m5-core-config-and-theme) */
   schema?: unknown;
   workspaces?: Record<string, WorkspaceInput>;
@@ -58,9 +62,15 @@ export type UserConfig = {
   /**
    * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
    * (docs/specs/tab-sleep.md); what closing a window's last tab does
-   * (docs/specs/close-last-tab.md)
+   * (docs/specs/close-last-tab.md); where tab search lists recently closed tabs
+   * (docs/specs/tab-search.md, decision 3)
    */
-  tabs?: { sleep_after?: number; sleep_on_low_memory?: boolean; close_last?: CloseLast };
+  tabs?: {
+    sleep_after?: number;
+    sleep_on_low_memory?: boolean;
+    close_last?: CloseLast;
+    search_closed?: TabSearchClosed;
+  };
   /** `[[routes]]` (workspace-routing) */
   routes?: Record<string, string>[];
   /** where links from other programs that no rule matches open (docs/specs/app-routes.md) */
@@ -85,8 +95,14 @@ export type UserConfig = {
   scroll?: { step?: number };
   /** where the private workspace is shown (docs/specs/private-swap.md) */
   private?: { placement?: "swap" | "window" };
-  /** update checks (docs/specs/m6a-updater.md) */
-  updates?: { check?: boolean };
+  /** update checks (docs/specs/m6a-updater.md) and the release notes page after an update
+   * (docs/specs/whats-new.md) */
+  updates?: {
+    check?: boolean;
+    release_notes?: boolean;
+    /** the older name of `release_notes`, still read (docs/specs/whats-new.md, decision 17) */
+    whats_new?: boolean;
+  };
   /**
    * Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
    * (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
@@ -216,8 +232,9 @@ const keys = {
   // docs/specs/private-workspace.md: ctrl+shift+p is Firefox's "New Private Window", done
   // Vimma's way (go to the one private workspace, or open it).
   private_workspace: ["prefix+shift+p", "ctrl+shift+p"],
-  // docs/specs/temporary-containers.md decision 14: t for temporary, with the other tab keys.
-  temporary_tab: ["prefix+t"],
+  // docs/specs/temporary-containers.md decision 14 (since changed): t for temporary, a pane
+  // beside the signed-in page, its main use; temporary_tab (`:tmp`) has no default key.
+  temporary_pane: ["prefix+t"],
   goto_picker: ["prefix+g", "ctrl+shift+a"],
   // docs/specs/live-grep.md decision 2: prefix+f is the find group, Telescope's <leader>fg.
   live_grep: ["prefix+f g"],
@@ -630,6 +647,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
   keys,
   modal,
   unbind: {},
+  commands: {},
   workspaces: {},
   theme,
   panes: {
@@ -655,7 +673,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     toolbar: "hidden",
     pdf_outline: "shown",
     // "auto" since 20 Nov 2026 (docs/specs/tab-line.md decision 3): a lone tab's window keeps
-    // its row, and a second tab shows the line. ui/tabline.mjs falls back to it too.
+    // its row, and a second tab shows the line. ui/tabline.mts falls back to it too.
     tabline: "auto",
     tabline_width: TABLINE_WIDTH.default,
     // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
@@ -664,7 +682,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
   },
   statusbar: { tab: true },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
-  updates: { check: true },
+  updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
   mcp: {
     workspace: "agent",
@@ -888,6 +906,18 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set("normal", [], "default bindings removed in normal mode; one such line per mode"),
         ]),
       ],
+    },
+    {
+      // docs/specs/command-chains.md behaviours 13 to 19. None by default.
+      name: "commands",
+      lines: annotate([
+        say(
+          "Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain.",
+        ),
+        say("A name is lower-case letters, digits and _, not one of Vimma's commands or actions."),
+        example("[commands]"),
+        example('browse = "wsnext | tabrename WS-Browse | tabline"', "up to 16 commands"),
+      ]),
     },
     {
       name: "firefox",
@@ -1146,6 +1176,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             CLOSE_LAST_DEFAULT,
             'closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"',
           ),
+          set(
+            "search_closed",
+            TAB_SEARCH_CLOSED_DEFAULT,
+            'closed tabs in tab search: "last" (after open), "ranked" or "off"',
+          ),
         ]),
       ],
     },
@@ -1196,6 +1231,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "check",
             c.updates.check,
             "false stops every update check, even when this file has a mistake",
+          ),
+          set(
+            "release_notes",
+            c.updates.release_notes,
+            "false: no release notes page after an update; :whatsnew still opens it",
           ),
         ]),
       ],

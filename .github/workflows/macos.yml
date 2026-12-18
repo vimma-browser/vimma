@@ -22,9 +22,11 @@ on:
       - tools/package/macos-icons.ts
       - tools/package/render-icon.swift
       - src/toolkit/xre/MacApplicationDelegate-mm.patch
+      - tools/e2e/e2e.ts
       - tools/e2e/macos-app-routes.ts
       - tools/package/test/link-opener.swift
       - tools/package/vimma-open.sh
+      - tools/package/macos-vimma.sh
       - tools/package/test/process-stub.c
 
 permissions: {}
@@ -202,6 +204,21 @@ jobs:
           version=$("$APP/Contents/MacOS/vimma" --version)
           expected=$(node tools/release/version-line.ts)
           [ "$version" = "$expected" ] || { echo "::error::--version is '$version', want '$expected'"; exit 1; }
+
+      # #2461: the cask puts `vimma` on the PATH as a link to the bundle's wrapper, which answers
+      # as the binary does. A link to the binary itself is run too, for the log: Firefox's
+      # launcher, started through it, finds no XPCOM, which is why the wrapper exists.
+      - name: The version line through a link on the PATH
+        run: |
+          bin=$(mktemp -d)
+          ln -s "$APP/Contents/MacOS/vimma" "$bin/vimma-binary"
+          echo "A link to the binary:"
+          "$bin/vimma-binary" --version || echo "(exit $?)"
+          ln -s "$APP/Contents/Resources/bin/vimma" "$bin/vimma"
+          direct=$("$APP/Contents/MacOS/vimma" --version)
+          linked=$("$bin/vimma" --version)
+          echo "A link to the wrapper: $linked"
+          [ "$linked" = "$direct" ] || { echo "::error::vimma --version through a link is '$linked', want '$direct'"; exit 1; }
 
       # The first start creates the profile; the screenshot proves a content process renders a
       # page. A watchdog, as macOS has no `timeout`.

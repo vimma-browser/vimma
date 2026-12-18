@@ -4,7 +4,7 @@
 
 /**
  * Whether Vimma is the default browser behind Omarchy's link router (#855). Pure: the host reads
- * the files and asks GIO (services/AppLauncher.sys.mjs).
+ * the files and asks GIO (services/AppLauncher.sys.mts).
  *
  * Omarchy lists its router, omarchy-browser.desktop, as the http and https handler in
  * hyprland-mimeapps.list, which GIO reads before mimeapps.list on Hyprland. The router runs

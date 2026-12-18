@@ -5,10 +5,12 @@
 /**
  * Downloads from the agent workspace, pure (docs/specs/vimma-mcp.md, decision 31, sub-PR 2c):
  * what is dangerous (d) by name, type, first bytes and the names inside a zip; ClamAV's answer
- * (g); the quarantine folder (b); the notices (a, g). The browser's ctl/AgentDownloads.sys.mjs
+ * (g); the quarantine folder (b); the notices (a, g). The browser's ctl/AgentDownloads.sys.mts
  * reads the bytes and runs the checks; every byte here is the page's choice, so nothing here
  * throws on any input, and the zip lister only reads the central directory, never extracts.
  */
+
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 
 /** The gate's tool for a download: a grant covers it like any other (decision 21). */
 export const DOWNLOAD_TOOL = "vimma_download";
@@ -115,8 +117,7 @@ const danger = (kind: DangerKind, detail?: string): Danger => ({
 });
 
 /** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
-// eslint-disable-next-line no-control-regex -- the control characters are what it removes
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
+const UNSAFE = new RegExp(`${UNSAFE_TO_SHOW}+`, "g");
 
 /** @param s  one line, without control or bidi characters, cut at `max` */
 function oneLine(s: unknown, max = 80): string {
@@ -356,13 +357,6 @@ export function zipEntryList(cd: Uint8Array, entries: number): ZipEntry[] | null
     at = next;
   }
   return out;
-}
-
-/**
- * The names in a central directory, or null when it does not hold `entries` well-formed records.
- */
-export function zipEntryNames(cd: Uint8Array, entries: number): string[] | null {
-  return zipEntryList(cd, entries)?.map((e) => e.name) ?? null;
 }
 
 /** S_IFMT and S_IFLNK (sys/stat.h). */

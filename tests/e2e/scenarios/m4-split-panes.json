@@ -394,14 +394,14 @@
         "tabs": [
           {},
           {
-            "title": "a 639"
+            "title": "c 639",
+            "selected": true
           },
           {
             "title": "b 639"
           },
           {
-            "title": "c 639",
-            "selected": true
+            "title": "a 639"
           },
           {},
           {}
@@ -411,7 +411,7 @@
             "axis": "x",
             "children": [
               {
-                "index": 3
+                "index": 1
               },
               {
                 "axis": "y",
@@ -420,7 +420,7 @@
                     "index": 2
                   },
                   {
-                    "index": 1
+                    "index": 3
                   }
                 ]
               }
@@ -446,14 +446,14 @@
         "tabs": [
           {},
           {
-            "title": "a 511"
+            "title": "c 767",
+            "selected": true
           },
           {
             "title": "b 511"
           },
           {
-            "title": "c 767",
-            "selected": true
+            "title": "a 511"
           },
           {},
           {}
@@ -469,14 +469,14 @@
         "tabs": [
           {},
           {
-            "title": "a 511"
+            "title": "c 767",
+            "selected": true
           },
           {
             "title": "b 511"
           },
           {
-            "title": "c 767",
-            "selected": true
+            "title": "a 511"
           },
           {},
           {}
@@ -487,7 +487,7 @@
             "axis": "x",
             "children": [
               {
-                "index": 3
+                "index": 1
               },
               {
                 "axis": "y",
@@ -496,7 +496,7 @@
                     "index": 2
                   },
                   {
-                    "index": 1
+                    "index": 3
                   }
                 ]
               }
@@ -515,12 +515,12 @@
       "wait-for-state": {
         "tabs": [
           {},
+          {},
+          {},
           {
             "title": "a 511",
             "selected": true
           },
-          {},
-          {},
           {},
           {}
         ]
@@ -534,14 +534,14 @@
         "mode": "insert",
         "tabs": [
           {},
-          {
-            "selected": false
-          },
+          {},
           {
             "title": "b 511",
             "selected": true
           },
-          {},
+          {
+            "selected": false
+          },
           {},
           {}
         ]
@@ -569,7 +569,7 @@
             "axis": "x",
             "children": [
               {
-                "index": 3
+                "index": 1
               },
               {
                 "axis": "y",
@@ -578,7 +578,7 @@
                     "index": 2
                   },
                   {
-                    "index": 1
+                    "index": 3
                   }
                 ]
               }
@@ -596,14 +596,14 @@
         "tabs": [
           {},
           {
-            "title": "a 511"
+            "title": "c 767"
           },
           {
             "title": "b 511",
             "selected": true
           },
           {
-            "title": "c 767"
+            "title": "a 511"
           },
           {},
           {}
@@ -614,7 +614,7 @@
             "axis": "x",
             "children": [
               {
-                "index": 3
+                "index": 1
               },
               {
                 "axis": "y",
@@ -623,7 +623,7 @@
                     "index": 2
                   },
                   {
-                    "index": 1
+                    "index": 3
                   }
                 ]
               }
@@ -640,16 +640,16 @@
         "tabs": [
           {},
           {
-            "title": "b 511",
-            "selected": false
-          },
-          {
             "title": "c 767",
             "selected": false
           },
           {
             "title": "a 511",
             "selected": true
+          },
+          {
+            "title": "b 511",
+            "selected": false
           },
           {},
           {}
@@ -660,10 +660,10 @@
             "axis": "x",
             "children": [
               {
-                "index": 2
+                "index": 1
               },
               {
-                "index": 3
+                "index": 2
               }
             ]
           }
@@ -728,14 +728,14 @@
         "tabs": [
           {},
           {
-            "title": "b 511"
-          },
-          {
             "title": "c 767"
           },
           {
             "title": "a 511",
             "selected": true
+          },
+          {
+            "title": "b 511"
           },
           {},
           {}
@@ -746,10 +746,10 @@
             "axis": "x",
             "children": [
               {
-                "index": 2
+                "index": 1
               },
               {
-                "index": 3
+                "index": 2
               }
             ]
           }
@@ -764,11 +764,11 @@
         "tabs": [
           {},
           {},
-          {},
           {
             "title": "a 1280",
             "selected": true
           },
+          {},
           {},
           {}
         ],
@@ -778,10 +778,10 @@
             "axis": "x",
             "children": [
               {
-                "index": 2
+                "index": 1
               },
               {
-                "index": 3
+                "index": 2
               }
             ]
           }
@@ -796,13 +796,13 @@
         "workspace": "main",
         "tabs": [
           {},
-          {
-            "title": "b 511"
-          },
           {},
           {
             "title": "a 1280",
             "selected": true
+          },
+          {
+            "title": "b 511"
           },
           {},
           {}
@@ -813,10 +813,10 @@
             "axis": "x",
             "children": [
               {
-                "index": 2
+                "index": 1
               },
               {
-                "index": 3
+                "index": 2
               }
             ]
           }
@@ -832,14 +832,14 @@
         "tabs": [
           {},
           {
-            "title": "b 511"
-          },
-          {
             "title": "c 767"
           },
           {
             "title": "a 511",
             "selected": true
+          },
+          {
+            "title": "b 511"
           },
           {},
           {}
@@ -850,10 +850,10 @@
             "axis": "x",
             "children": [
               {
-                "index": 2
+                "index": 1
               },
               {
-                "index": 3
+                "index": 2
               }
             ]
           }
@@ -897,14 +897,14 @@
         "tabs": [
           {},
           {
-            "title": "b 511"
-          },
-          {
             "title": "c 767"
           },
           {
             "title": "a 511",
             "selected": true
+          },
+          {
+            "title": "b 511"
           },
           {},
           {}
@@ -915,10 +915,10 @@
             "axis": "x",
             "children": [
               {
-                "index": 2
+                "index": 1
               },
               {
-                "index": 3
+                "index": 2
               }
             ]
           }

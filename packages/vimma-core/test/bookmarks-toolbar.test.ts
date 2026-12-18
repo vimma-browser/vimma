@@ -8,22 +8,15 @@ import {
   bookmarksToolbarNotice,
   needsMigration,
   needsToolbarNotice,
-  settingFor,
   visibilityFor,
 } from "../src/ui/bookmarks-toolbar.ts";
 
 describe("Vimma's words and Firefox's values (decision 3)", () => {
-  test("shown is always, hidden is never, newtab is newtab, both ways", () => {
+  test("shown is always, hidden is never, newtab is newtab", () => {
     expect(BOOKMARKS_TOOLBAR_SETTINGS).toEqual(["shown", "hidden", "newtab"]);
     expect(visibilityFor("shown")).toBe("always");
     expect(visibilityFor("hidden")).toBe("never");
     expect(visibilityFor("newtab")).toBe("newtab");
-    for (const s of BOOKMARKS_TOOLBAR_SETTINGS) expect(settingFor(visibilityFor(s))).toBe(s);
-  });
-
-  test("a pref value Firefox does not know reads as null", () => {
-    expect(settingFor("sometimes")).toBeNull();
-    expect(settingFor("")).toBeNull();
   });
 });
 

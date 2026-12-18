@@ -257,6 +257,22 @@ describe("semgrep.yml scans the .mts files too", () => {
     expect(ignored).toContain("src/browser/base/content/vimma/erased/");
   });
 
+  // ADR-029, decision 13: the mochitests move from .js to .ts (#2443). The first pass's walk reads
+  // both extensions, and .semgrepignore replaces Semgrep's default list, which leaves tests/ out:
+  // nothing here may leave the tests or a .ts file out, or a renamed test would go unscanned.
+  it("walks tests/, so that a mochitest is scanned as .js and as .ts", () => {
+    const patterns = readFileSync(IGNORE, "utf8")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#"));
+    const hides = (p: string) =>
+      /^\/?(?:\*\*\/)?tests?(?:\/|$)/.test(p) || /(?:^|\/)\*+\.?[jt]s$/.test(p);
+    expect(patterns.filter(hides)).toEqual([]);
+    expect(hides("tests/")).toBe(true);
+    expect(hides("*.ts")).toBe(true);
+    expect(step("Semgrep scan")).not.toMatch(/--(?:include|exclude)\b/);
+  });
+
   // Vendored code is fixed upstream, so both passes skip it, but only where it is: a pattern for
   // vendor/ at any depth would also hide a folder of our own that happens to take the name.
   it("skips the vendored folders by their paths, not every folder named vendor/", () => {

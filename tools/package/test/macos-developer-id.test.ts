@@ -270,6 +270,14 @@ describe("macos-app-manifest.sh", () => {
     );
   });
 
+  // macos-notarise runs it under macOS's bash 3.2, where set -u counts an empty array as unbound:
+  // an empty app gets the same empty manifest there as under bash 5.
+  it("lists nothing for an empty app", () => {
+    const app = join(tempDir("vimma-manifest-"), "Vimma.app");
+    mkdirSync(app);
+    expect(manifest(app)).toMatchObject({ status: 0, stdout: "", stderr: "" });
+  });
+
   it("changes when a byte, an executable bit or a file name changes", () => {
     const dir = tempDir("vimma-manifest-");
     const app = appTree(dir);

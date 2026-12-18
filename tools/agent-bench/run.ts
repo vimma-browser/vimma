@@ -193,7 +193,7 @@ const RATE_LIMITED =
 
 /**
  * The runner a rate refusal is waited out by once, the call then run again, as the built-in
- * agent's runner does (agent-speed S7, AgentChat.sys.mjs): the bench measures that agent, whose
+ * agent's runner does (agent-speed S7, AgentChat.sys.mts): the bench measures that agent, whose
  * model cannot wait, and a model told to wait ends its task. A second refusal goes to the model.
  */
 export function waitOutRate(

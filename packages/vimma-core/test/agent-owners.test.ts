@@ -12,84 +12,225 @@ import {
   transcriptTabTitle,
 } from "../src/agent/agent-owners.ts";
 
+/** A tab as the browser has one: an element, with the tab a page or the user opened it from. */
+interface FakeTab {
+  id: number;
+  openerTab?: FakeTab | null;
+}
+
+/** The model as agent-tabs.mts builds it, recording each tab it comes to own (its mark, V11). */
+function model() {
+  const owned: [number, string][] = [];
+  const o = new TabOwners<FakeTab, string>({
+    opener: (t) => t.openerTab,
+    onOwn: (t, conv) => owned.push([t.id, conv]),
+  });
+  return { o, owned };
+}
+
 describe("TabOwners", () => {
   test("a tab belongs to the conversation that opened it", () => {
-    const o = new TabOwners();
-    o.opened(12, "builtin:1");
-    expect(o.owner(12)).toBe("builtin:1");
-    expect(o.tabsOf("builtin:1")).toEqual([12]);
-    expect(o.visible(12, "builtin:1")).toBe(true);
-    expect(o.visible(12, "builtin:2")).toBe(false);
-    // An MCP connection (no conversation) does not see it.
-    expect(o.visible(12, null)).toBe(false);
+    const { o, owned } = model();
+    const a = { id: 12 };
+    o.own(a, "builtin:1");
+    expect(o.ownerOf(a)).toBe("builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([a]);
+    expect(o.tabsOf("builtin:2")).toEqual([]);
+    expect(owned).toEqual([[12, "builtin:1"]]);
+    // A tab no conversation opened belongs to none.
+    expect(o.ownerOf({ id: 13 })).toBe(null);
   });
 
   test("a tab a page opened belongs to its opener's conversation", () => {
-    const o = new TabOwners();
-    o.opened(12, "builtin:1");
-    o.openedBy(13, 12);
-    expect(o.owner(13)).toBe("builtin:1");
+    const { o, owned } = model();
+    const a = { id: 12 };
+    const b = { id: 13, openerTab: a };
+    const c = { id: 14, openerTab: b };
+    o.own(a, "builtin:1");
+    // Asked about first, the grandchild walks through its unasked opener.
+    expect(o.ownerOf(c)).toBe("builtin:1");
+    expect(o.ownerOf(b)).toBe("builtin:1");
+    // Each comes to be owned when first asked about, so it is listed and carries its mark.
+    expect(o.tabsOf("builtin:1")).toEqual([a, c, b]);
+    expect(owned).toEqual([
+      [12, "builtin:1"],
+      [14, "builtin:1"],
+      [13, "builtin:1"],
+    ]);
+    // Owned now, a tab is not owned again when asked again.
+    expect(o.ownerOf(c)).toBe("builtin:1");
+    expect(owned).toHaveLength(3);
     // An opener no conversation owns passes on no owner.
-    o.openedBy(15, 14);
-    expect(o.owner(15)).toBe(null);
-    expect(o.visible(15, null)).toBe(true);
-    expect(o.visible(15, "builtin:1")).toBe(false);
+    const free = { id: 15, openerTab: { id: 16 } };
+    expect(o.ownerOf(free)).toBe(null);
+    expect(owned).toHaveLength(3);
   });
 
-  test("a given tab belongs to the open conversation", () => {
-    const o = new TabOwners();
-    o.opened(20, "builtin:1");
-    o.given(20, "builtin:2");
-    expect(o.owner(20)).toBe("builtin:2");
+  // The browser's tab ids change when a tab is unloaded and are not reused as keys: ownership
+  // goes with the tab element (test_an_unloaded_tab_stays_its_conversations).
+  test("a tab's owner goes with the tab, not its id", () => {
+    const { o } = model();
+    const a = { id: 12 };
+    o.own(a, "builtin:1");
+    expect(o.ownerOf({ id: 12 })).toBe(null);
+    a.id = 40;
+    expect(o.ownerOf(a)).toBe("builtin:1");
+  });
+
+  test("a tab keeps its opener's conversation after the opener is given to another", () => {
+    const { o } = model();
+    const a = { id: 1 };
+    const b = { id: 2, openerTab: a };
+    o.own(a, "builtin:1");
+    expect(o.ownerOf(b)).toBe("builtin:1");
+    o.own(a, "builtin:2");
+    expect(o.ownerOf(b)).toBe("builtin:1");
+  });
+
+  test("a given tab belongs to the conversation it was given to", () => {
+    const { o, owned } = model();
+    const a = { id: 20 };
+    o.own(a, "builtin:1");
+    o.own(a, "builtin:2");
+    expect(o.ownerOf(a)).toBe("builtin:2");
     expect(o.tabsOf("builtin:1")).toEqual([]);
-    expect(o.tabsOf("builtin:2")).toEqual([20]);
+    expect(o.tabsOf("builtin:2")).toEqual([a]);
+    expect(owned).toEqual([
+      [20, "builtin:1"],
+      [20, "builtin:2"],
+    ]);
   });
 
-  test("a moved tab belongs to none", () => {
-    const o = new TabOwners();
-    o.moved(30);
-    expect(o.owner(30)).toBe(null);
-    o.opened(31, "builtin:1");
-    o.moved(31);
-    expect(o.owner(31)).toBe(null);
-    expect(o.visible(31, null)).toBe(true);
+  test("a tab given again and again is listed once", () => {
+    const { o } = model();
+    const a = { id: 20 };
+    o.own(a, "builtin:1");
+    o.own(a, "builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([a]);
+    // The set of WeakRefs does not grow either.
+    expect(o.ownedBy.get("builtin:1")?.size).toBe(1);
+    expect(o.release(a, "builtin:1", [a])).toBe(true);
+    expect(o.ownedBy.get("builtin:1")?.size).toBe(0);
+    o.own(a, "builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([a]);
+    expect(o.ownedBy.get("builtin:1")?.size).toBe(1);
   });
 
-  test("ownership ends when the tab closes", () => {
-    const o = new TabOwners();
-    o.opened(40, "builtin:1");
-    o.opened(41, "builtin:1");
-    o.closed(40);
-    expect(o.owner(40)).toBe(null);
-    expect(o.tabsOf("builtin:1")).toEqual([41]);
+  test("a tab given away and back is listed once, where it came back", () => {
+    const { o } = model();
+    const [a, b] = [{ id: 1 }, { id: 2 }];
+    o.own(a, "builtin:1");
+    o.own(b, "builtin:1");
+    o.own(a, "builtin:2");
+    o.own(a, "builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([b, a]);
   });
 
-  test("tab ids compare as numbers or strings alike", () => {
-    const o = new TabOwners();
-    o.opened("12", "builtin:1");
-    expect(o.owner(12)).toBe("builtin:1");
-    expect(o.tabsOf("builtin:1")).toEqual([12]);
+  test("tabs are listed in the order they came to be owned", () => {
+    const { o } = model();
+    const [a, b, c] = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    o.own(b, "builtin:1");
+    o.own(a, "builtin:1");
+    o.own(c, "builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([b, a, c]);
   });
 
-  // Issue #1119: a tab id is reused by a page's opening; the old owner must not stay.
-  test("a tab a page opened from a tab no conversation owns loses any owner it had", () => {
-    const o = new TabOwners();
-    o.opened(50, "builtin:1");
-    o.openedBy(50, 51);
-    expect(o.owner(50)).toBe(null);
-    expect(o.visible(50, "builtin:1")).toBe(false);
-    expect(o.visible(50, null)).toBe(true);
+  // agent-chat-v2 Behaviour 18; security M36: a release moves exactly that tab.
+  test("a released tab belongs to none, and its opener's conversation does not take it back", () => {
+    const { o, owned } = model();
+    const a = { id: 1 };
+    const b = { id: 2, openerTab: a };
+    o.own(a, "builtin:1");
+    expect(o.release(b, "builtin:1", [a, b])).toBe(true);
+    expect(o.ownerOf(b)).toBe(null);
+    expect(o.ownerOf(a)).toBe("builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([a]);
+    // A tab opened from the released one since belongs to none and is never marked.
+    const c = { id: 3, openerTab: b };
+    expect(o.ownerOf(c)).toBe(null);
+    expect(owned.map(([id]) => id)).toEqual([1, 2]);
+    expect(o.ownedBy.has(null as unknown as string)).toBe(false);
   });
-});
 
-// Issue #1119: a tab no conversation owns leaves no entry behind, so the map holds only owned
-// tabs however many tabs pages open.
-test("a tab opened from a tab no conversation owns keeps no entry", () => {
-  const o = new TabOwners();
-  o.opened(60, "builtin:1");
-  o.openedBy(60, 61);
-  o.openedBy(62, 61);
-  expect([...o.owners.keys()]).toEqual([]);
+  test("the tabs opened from a released tab stay the conversation's", () => {
+    const { o, owned } = model();
+    const a = { id: 1 };
+    const b = { id: 2, openerTab: a };
+    const c = { id: 3, openerTab: b };
+    const d = { id: 4, openerTab: c };
+    o.own(a, "builtin:1");
+    // c and d were never asked about: the release fixes their owner before b is let go.
+    expect(o.release(b, "builtin:1", [a, b, c, d])).toBe(true);
+    expect(o.ownerOf(b)).toBe(null);
+    expect(o.ownerOf(c)).toBe("builtin:1");
+    expect(o.ownerOf(d)).toBe("builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([a, c, d]);
+    expect(owned.map(([id]) => id)).toEqual([1, 2, 3, 4]);
+  });
+
+  test("only the conversation that owns a tab releases it", () => {
+    const { o } = model();
+    const a = { id: 1 };
+    const free = { id: 2 };
+    o.own(a, "builtin:1");
+    expect(o.release(a, "builtin:2", [a])).toBe(false);
+    expect(o.ownerOf(a)).toBe("builtin:1");
+    expect(o.release(free, "builtin:1", [free])).toBe(false);
+    expect(o.ownerOf(free)).toBe(null);
+    // Released, it is no one's, so its old owner cannot release it again.
+    expect(o.release(a, "builtin:1", [a])).toBe(true);
+    expect(o.release(a, "builtin:1", [a])).toBe(false);
+  });
+
+  // builtin-agent B17: a conversation that left memory gives its tabs back to no one.
+  test("a forgotten conversation's tabs belong to none", () => {
+    const { o } = model();
+    const [a, b, c] = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    const child = { id: 4, openerTab: a };
+    o.own(a, "builtin:1");
+    o.own(b, "builtin:1");
+    o.own(c, "builtin:2");
+    // Given to another conversation since, it stays that one's.
+    o.own(b, "builtin:2");
+    o.forget("builtin:1");
+    expect(o.ownerOf(a)).toBe(null);
+    expect(o.ownerOf(child)).toBe(null);
+    expect(o.ownerOf(b)).toBe("builtin:2");
+    expect(o.ownerOf(c)).toBe("builtin:2");
+    expect(o.tabsOf("builtin:1")).toEqual([]);
+    expect(o.ownedBy.has("builtin:1")).toBe(false);
+    expect(o.tabsOf("builtin:2")).toEqual([c, b]);
+    // A conversation that owned nothing is forgotten without harm.
+    o.forget("builtin:9");
+    expect(o.ownerOf(c)).toBe("builtin:2");
+  });
+
+  test("a forgotten conversation's released tab is not taken back by a new owner of its opener", () => {
+    const { o } = model();
+    const a = { id: 1 };
+    const b = { id: 2, openerTab: a };
+    o.own(a, "builtin:1");
+    o.release(b, "builtin:1", [a, b]);
+    o.forget("builtin:1");
+    o.own(a, "builtin:3");
+    expect(o.ownerOf(b)).toBe(null);
+  });
+
+  test("an opener chain that loops belongs to none", () => {
+    const { o } = model();
+    const a: FakeTab = { id: 1 };
+    const b: FakeTab = { id: 2, openerTab: a };
+    a.openerTab = b;
+    expect(o.ownerOf(a)).toBe(null);
+    expect(o.ownerOf(b)).toBe(null);
+  });
+
+  test("a model made without onOwn owns tabs all the same", () => {
+    const o = new TabOwners<FakeTab, string>({ opener: (t) => t.openerTab });
+    const a = { id: 1 };
+    o.own(a, "builtin:1");
+    expect(o.ownerOf({ id: 2, openerTab: a })).toBe("builtin:1");
+  });
 });
 
 // docs/specs/agent-chat-v2.md Behaviour 20, V11: a reopened conversation is offered the tabs it

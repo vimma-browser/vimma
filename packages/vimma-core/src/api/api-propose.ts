@@ -101,6 +101,7 @@ function address(key: "spec" | "base", raw: unknown) {
     throw new ApiProposeError(`${key} must be at most ${MAX_PROPOSED_ADDRESS} characters`);
   }
   const r = checkBase(raw);
+  // Stryker disable next-line Regex: each checkBase message starts with "base "
   if (!r.ok) throw new ApiProposeError(r.message.replace(/^base /, `${key} `));
   if (r.base !== raw) throw new ApiProposeError(`${key} must be written as ${r.base}`);
   return r;
@@ -564,21 +565,26 @@ function fitsTemplate(
     const label = labels[i]!;
     const parts = templateLabels[i]!.split(/\{([^{}]*)\}/);
     if (parts.length === 1) {
+      // Stryker disable next-line StringLiteral: split always gives a first part
       if ((parts[0] ?? "").toLowerCase() !== label) return false;
       continue;
     }
     if (parts.length !== 3) return false;
+    // Stryker disable next-line StringLiteral: three parts: the first is always there
     const head = (parts[0] ?? "").toLowerCase();
+    // Stryker disable next-line StringLiteral: three parts: the third is always there
     const tail = (parts[2] ?? "").toLowerCase();
     if (/[{}]/.test(head + tail) || label.length <= head.length + tail.length) return false;
     if (!label.startsWith(head) || !label.endsWith(tail)) return false;
     const value = label.slice(head.length, label.length - tail.length);
+    // Stryker disable next-line StringLiteral: three parts: the variable's name is always there
     const allowed = values(parts[1] ?? "");
     if (
       allowed === null || allowed === undefined ? !DNS_LABEL.test(value) : !allowed.includes(value)
     )
       return false;
   }
+  // Stryker disable next-line StringLiteral: i stays within templateLabels
   for (let i = templateLabels.length - 1; i >= 0 && !/[{}]/.test(templateLabels[i] ?? ""); i--) {
     fixed++;
   }
@@ -646,6 +652,7 @@ export const NO_SIGN_IN = Object.freeze({
  * decides is where in a request the token goes, never where the request goes.
  */
 export function signInOf(index: Pick<ApiIndex, "schemes">): SignIn {
+  // Stryker disable next-line ArrayDeclaration: an entry without a kind is no scheme
   const schemes: readonly Scheme[] = index.schemes ?? [];
   for (const s of schemes) {
     if (s.kind === "bearer" || s.kind === "oauth") {
@@ -741,14 +748,17 @@ export function proposalFile(
   try {
     const again = checkProposal(
       { ...p, purpose: p.purpose ?? undefined, only: p.only },
+      // Stryker disable next-line ArrayDeclaration: the mutant's entry is no name
       { taken: [] },
     );
     if (
       again.spec !== p.spec ||
+      // Stryker disable next-line ConditionalExpression: checkProposal keeps base as given
       again.base !== p.base ||
       again.purpose !== p.purpose ||
       JSON.stringify(again.only) !== JSON.stringify(p.only)
     ) {
+      // Stryker disable next-line StringLiteral: the catch below replaces the message
       throw new ApiProposeError("changed");
     }
   } catch {

@@ -25,8 +25,11 @@ Tabs
   select_last_tab           alt+9                                                Jump to the last tab in this workspace
   move_tab_left             ctrl+shift+pageup                                    Move the tab left
   move_tab_right            ctrl+shift+pagedown                                  Move the tab right
+  move_tab_to               (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab               ctrl+shift+t                                         Reopen the last closed tab
   sleep_tabs                (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
+  wake_tabs                 (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
+  drop_tab                  (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
   tabline_hint              gb                                                   Jump to a tab by its label in the tab line (with a count: tab N)
   toggle_tabline            (unbound)                                            Show / hide the tab line
 
@@ -37,6 +40,8 @@ Panes
   focus_pane_down           ctrl+b j, ctrl+w j                                   Focus pane below
   focus_pane_up             ctrl+b k, ctrl+w k                                   Focus pane above
   focus_pane_right          ctrl+b l, ctrl+w l                                   Focus pane to the right
+  next_pane                 (unbound)                                            Focus the next pane, in reading order
+  previous_pane             (unbound)                                            Focus the previous pane, in reading order
   swap_pane_left            ctrl+b shift+h, ctrl+w H                             Swap with pane to the left
   swap_pane_down            ctrl+b shift+j, ctrl+w J                             Swap with pane below
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above
@@ -74,7 +79,8 @@ Workspaces
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)
   route_rules               (unbound)                                            Routing rules: list them; :route add [workspace], :route move
   private_workspace         ctrl+b shift+p, ctrl+shift+p                         Private workspace (a private window); again goes back
-  temporary_tab             ctrl+b t                                             New tab in a new temporary container (deleted when its last tab closes)
+  temporary_tab             (unbound)                                            New tab in a new temporary container (deleted when its last tab closes)
+  temporary_pane            ctrl+b t                                             New pane in a new temporary container
 
 Navigation
   goto_picker               ctrl+b g, ctrl+shift+a, b                            Tab search: every tab, every window, recently closed
@@ -117,6 +123,8 @@ Browser
   quit                      ctrl+q                                               Quit (asks first)
   check_updates             (unbound)                                            Check for a newer Vimma
   restart                   (unbound)                                            Restart Vimma; an installed update applies
+  whats_new                 (unbound)                                            What changed in the releases since the one you last ran
+  tutor                     (unbound)                                            The tutorial: learn the keys by pressing them (:tutor)
   reload_hard               ctrl+f5, ctrl+shift+r                                Reload, bypassing the cache
   stop_loading              esc                                                  Stop loading the page
   firefox_command           (unbound)                                            Run a Firefox command or key by its id (:firefox)
@@ -371,8 +379,11 @@ Tabs
   select_last_tab           meta+9                                               Jump to the last tab in this workspace
   move_tab_left             ctrl+shift+pageup                                    Move the tab left
   move_tab_right            ctrl+shift+pagedown                                  Move the tab right
+  move_tab_to               (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab               ctrl+shift+t                                         Reopen the last closed tab
   sleep_tabs                (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
+  wake_tabs                 (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
+  drop_tab                  (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
   tabline_hint              gb                                                   Jump to a tab by its label in the tab line (with a count: tab N)
   toggle_tabline            (unbound)                                            Show / hide the tab line
 
@@ -383,6 +394,8 @@ Panes
   focus_pane_down           ctrl+b j, ctrl+w j                                   Focus pane below
   focus_pane_up             ctrl+b k, ctrl+w k                                   Focus pane above
   focus_pane_right          ctrl+b l, ctrl+w l                                   Focus pane to the right
+  next_pane                 (unbound)                                            Focus the next pane, in reading order
+  previous_pane             (unbound)                                            Focus the previous pane, in reading order
   swap_pane_left            ctrl+b shift+h, ctrl+w H                             Swap with pane to the left
   swap_pane_down            ctrl+b shift+j, ctrl+w J                             Swap with pane below
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above
@@ -420,7 +433,8 @@ Workspaces
   move_to_workspace         (unbound)                                            Move the tab to another workspace (reopens it there)
   route_rules               (unbound)                                            Routing rules: list them; :route add [workspace], :route move
   private_workspace         ctrl+b shift+p, ctrl+shift+p                         Private workspace (a private window); again goes back
-  temporary_tab             ctrl+b t                                             New tab in a new temporary container (deleted when its last tab closes)
+  temporary_tab             (unbound)                                            New tab in a new temporary container (deleted when its last tab closes)
+  temporary_pane            ctrl+b t                                             New pane in a new temporary container
 
 Navigation
   goto_picker               ctrl+b g, ctrl+shift+a, b                            Tab search: every tab, every window, recently closed
@@ -463,6 +477,8 @@ Browser
   quit                      ctrl+q                                               Quit (asks first)
   check_updates             (unbound)                                            Check for a newer Vimma
   restart                   (unbound)                                            Restart Vimma; an installed update applies
+  whats_new                 (unbound)                                            What changed in the releases since the one you last ran
+  tutor                     (unbound)                                            The tutorial: learn the keys by pressing them (:tutor)
   reload_hard               ctrl+f5, ctrl+shift+r                                Reload, bypassing the cache
   stop_loading              esc                                                  Stop loading the page
   firefox_command           (unbound)                                            Run a Firefox command or key by its id (:firefox)

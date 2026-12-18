@@ -1,4 +1,4 @@
-## 8. `config.toml` (`config/ConfigHost.sys.mjs`)
+## 8. `config.toml` (`config/ConfigHost.sys.mts`)
 
 A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.md),
 [ADR-008](../adr/008-config-toml.md).
@@ -42,27 +42,27 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   chord's canonical text, so the page can neither name another key nor put text of its own in
   the file. The keys pressed while the step waits for one stay in the page's memory: Vimma does
   not keep them among its recent keys, and only the chord saved reaches the host.
-  [`a_missing_folder_is_created_private`](../../tests/browser/browser_vimma_config_first_run.js),
-  [`an_existing_file_is_never_touched`](../../tests/browser/browser_vimma_config_first_run.js),
-  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_step_creates_a_private_config_toml_when_absent`](../../tests/browser/browser_vimma_setup.js),
-  [`a_step_keeps_comments_and_mode_of_config_toml`](../../tests/browser/browser_vimma_setup.js),
+  [`a_missing_folder_is_created_private`](../../tests/browser/browser_vimma_config_first_run.ts),
+  [`an_existing_file_is_never_touched`](../../tests/browser/browser_vimma_config_first_run.ts),
+  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.ts),
+  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_step_creates_a_private_config_toml_when_absent`](../../tests/browser/browser_vimma_setup.ts),
+  [`a_step_keeps_comments_and_mode_of_config_toml`](../../tests/browser/browser_vimma_setup.ts),
   [`a_parse_error_writes_nothing_and_action_steps_still_work`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`an_edit_made_while_a_step_is_open_is_kept`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`a_symlinked_config_toml_stays_a_link`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`a_private_window_saves_nothing`](../../tests/browser/browser_vimma_setup_v2_flow.js),
   [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.js),
-  [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.js),
-  [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.js),
+  [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.ts),
+  [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.ts),
   [`the host reads only one chord in Vimma's notation`](../../packages/vimma-core/test/setup-steps.test.ts),
   [`the saved passwords step writes save = true to keep and save = false to turn off`](../../packages/vimma-core/test/setup-steps.test.ts),
-  [`the_saved_passwords_step_saves_its_choice_to_config_toml`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
-  [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.js),
+  [`the_saved_passwords_step_saves_its_choice_to_config_toml`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`keeping_saved_passwords_offers_the_primary_password_dialog_when_none_is_set`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
+  [`a_skipped_setup_leaves_saving_on`](../../tests/browser/browser_vimma_setup_v2_essentials.ts),
   [`an edit the file would not load with is refused, with the reason`](../../packages/vimma-core/test/config-set-keys.test.ts),
   [`adds [theme] before [theme.colors] when only the sub-table exists`](../../packages/vimma-core/test/toml.test.ts),
-  [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.js)
+  [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.ts)
 - F2. Every value **must** be validated; a broken file keeps the last good config and a bad
   value (such as a `javascript:` home page) is an error. An unknown key with no close match
   is left out with a warning and never reaches the resolved config (a key from a newer build);
@@ -88,8 +88,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   came from routes.toml: those are its last good read at a cold start. A routes.toml that is
   not a regular file is never opened, so it cannot block the reads of config.toml.
   [`broken text keeps the previous config active, unchanged`](../../packages/vimma-core/test/config.test.ts),
-  [`a_broken_routes_toml_keeps_the_last_good_routes_and_config_toml_applies`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_routes_toml_never_read_well_applies_no_rule`](../../tests/browser/browser_vimma_routes_file.js),
+  [`a_broken_routes_toml_keeps_the_last_good_routes_and_config_toml_applies`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_routes_toml_never_read_well_applies_no_rule`](../../tests/browser/browser_vimma_routes_file.ts),
   [`workspace %s is an error`](../../packages/vimma-core/test/config.test.ts)
 - F3. The config is **never** executed: no value is evaluated as code or run as a command. An
   agent CLI provider names only which supported CLI it is and its model; a `command`, `path`,
@@ -101,18 +101,18 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   moves rules), and write nothing when the result would not parse or the file changed meanwhile.
   A file it cannot write is said so, with the lines to add by hand. It is reachable only from
   Vimma's own command line in a window with workspaces, never a private window, the agent role
-  or a page. The host reaches `ConfigHost.addRoute` only through `host/host-services.mjs`, which
+  or a page. The host reaches `ConfigHost.addRoute` only through `host/host-services.mts`, which
   `vimma.js` fills (§21, D4); asked before that, it writes nothing.
   [`appendRouteText quotes a workspace name as a TOML string`](../../packages/vimma-core/test/routes.test.ts),
   [`appendRouteText refuses what would not parse, and says why`](../../packages/vimma-core/test/routes.test.ts),
   [`appendRouteFileText appends a quoted block and refuses a broken file`](../../packages/vimma-core/test/routes-file.test.ts),
   [`:route add into routes.toml writes the domain and workspace as given, or refuses (F4)`](../../packages/vimma-core/test/fuzz/routes.fuzz.test.ts),
-  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.js),
-  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.js),
-  [`route_add_to_a_read_only_config_toml_says_what_to_add_by_hand`](../../tests/browser/browser_vimma_routes_file.js),
-  [`route_add_in_a_private_window_writes_nothing`](../../tests/browser/browser_vimma_routes_file.js),
-  [`route_add_says_why_config_toml_refused_the_rule`](../../tests/browser/browser_vimma_workspace_routes.js),
-  [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.js)
+  [`route_add_creates_a_private_config_toml`](../../tests/browser/browser_vimma_security_invariants.ts),
+  [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`route_add_to_a_read_only_config_toml_says_what_to_add_by_hand`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`route_add_in_a_private_window_writes_nothing`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`route_add_says_why_config_toml_refused_the_rule`](../../tests/browser/browser_vimma_workspace_routes.ts),
+  [`test_before_it_is_provided_each_service_does_the_least`](../../tests/browser/browser_vimma_host_services.ts)
 - F5. Reading `config.toml` **never** throws, hangs or changes a built-in prototype; nesting
   deeper than 32 levels is refused; a key, colour or modifier named like an `Object` member
   (`constructor`, `__proto__`) is unknown, never looked up; an accepted config holds only values
@@ -126,10 +126,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   read it under the same limit. Accepted risk: a file swapped between the stat and the read or
   the hash (for a FIFO, or a link to a device) can still block or run long, on IOUtils' one
   background queue; only someone who can already write the config folder can do that.
-  [`a_file_over_1_mib_is_not_read`](../../tests/browser/browser_vimma_config_file_changes.js),
-  [`a_fifo_is_not_read_and_the_poll_goes_on`](../../tests/browser/browser_vimma_config_file_changes.js),
-  [`a_link_to_nothing_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.js),
-  [`a_file_that_is_not_utf8_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.js),
+  [`a_file_over_1_mib_is_not_read`](../../tests/browser/browser_vimma_config_file_changes.ts),
+  [`a_fifo_is_not_read_and_the_poll_goes_on`](../../tests/browser/browser_vimma_config_file_changes.ts),
+  [`a_link_to_nothing_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.ts),
+  [`a_file_that_is_not_utf8_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.ts),
   [`parseConfig never throws, on any text, and its result is well-formed`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`an accepted config holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`huge and deeply nested files are refused or read in bounded time`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
@@ -176,20 +176,20 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`titles __proto__ and constructor are ordinary titles`](../../packages/vimma-core/test/bookmarks-file.test.ts),
   [`javascript: lines are skipped below bookmarklets = "user", and those already in Places are kept`](../../packages/vimma-core/test/bookmarks-file.test.ts),
   [`parse never throws and an accepted file holds only valid lines`](../../packages/vimma-core/test/fuzz/bookmarks-file.fuzz.test.ts),
-  [`javascript_lines_wait_for_bookmarklets_and_data_lines_never_reach_places`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_broken_file_pauses_both_ways_and_names_the_line`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_missing_file_pauses_and_forget_turns_the_mirror_off`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_large_deletion_asks_and_n_applies_nothing`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_table_over_a_folder_with_bookmarks_asks_under_write_back_none`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`bookmarks_outside_mirrored_folders_are_untouched`](../../tests/browser/browser_vimma_bookmarks_file.js),
+  [`javascript_lines_wait_for_bookmarklets_and_data_lines_never_reach_places`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_broken_file_pauses_both_ways_and_names_the_line`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_missing_file_pauses_and_forget_turns_the_mirror_off`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_large_deletion_asks_and_n_applies_nothing`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_table_over_a_folder_with_bookmarks_asks_under_write_back_none`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`bookmarks_outside_mirrored_folders_are_untouched`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`allows only http, https, file and about, and javascript: behind the bookmarklets gate`](../../packages/vimma-core/test/bookmarks-file.test.ts),
   [`a 4 MiB file of deep paths or of many folders reads and plans in bounded time`](../../packages/vimma-core/test/bookmarks-file.test.ts),
   [`one claimed set: a workspace folder dragged into another table's folder is moved back, not deleted`](../../packages/vimma-core/test/bookmarks-file.test.ts),
   [`a removed table keeps protected bookmarklets, also inside its folders`](../../packages/vimma-core/test/bookmarks-file.test.ts),
   [`a base folder outside the toolbar's top that is not the workspace's is not trusted`](../../packages/vimma-core/test/bookmarks-file.test.ts),
   [`outside additions put back count toward the large-deletion question`](../../packages/vimma-core/test/bookmarks-file.test.ts),
-  [`the_question_waits_for_the_command_line_and_ignores_an_early_key`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`bookmarks_toml_is_read_with_no_pref_set`](../../tests/browser/browser_vimma_bookmarks_file.js)
+  [`the_question_waits_for_the_command_line_and_ignores_an_early_key`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`bookmarks_toml_is_read_with_no_pref_set`](../../tests/browser/browser_vimma_bookmarks_file.ts)
 - F7. Vimma writes the bookmarks file (spec: [bookmarks-file](../specs/bookmarks-file.md),
   Delivery slices 2 and 3): its own bookmark keys in a mirrored folder edit
   `bookmarks.toml` (or `config.toml`'s inline tables) first and Places after it, under
@@ -227,7 +227,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   added. The guide warns, in its first paragraph,
   that every URL in a mirrored folder, Sync's included, goes into the file and every commit of
   it. A merge whose edit does not read back as merged, or a write that fails, writes nothing and
-  pauses until the file changes, keeping Places' change; when both sides changed one bookmark
+  pauses until the file changes, keeping Places' change; so does a file saved during the merge
+  with a name the reader refuses (a control, bidirectional or invisible character, or a name over
+  4,096 characters), refused up front at its line whether or not the merge edits the file, because such a name could share the merge's path
+  key with another path and be rewritten as it (#2371); when both sides changed one bookmark
   the file wins; a removal on one side and a change on the other keeps the item. A Places item
   is taken for a base item whose guid Sync's dedupe replaced only when no table of the base
   holds its guid and the base guid is gone from Places, so a bookmark moved from another table, or a
@@ -272,18 +275,18 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`the result is checked: over the line limit is refused`](../../packages/vimma-core/test/bookmarks-edit.test.ts),
   [`a bookmark put back three times in ten minutes trips its table`](../../packages/vimma-core/test/bookmarks-edit.test.ts),
   [`tasks run one at a time, in order; a failure does not stop the next`](../../packages/vimma-core/test/bookmarks-edit.test.ts),
-  [`quick_add_writes_the_file_first_and_keeps_its_comments`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_private_window_does_not_write_the_file`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`write_back_none_refuses_vimma_keys_and_puts_library_changes_back`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_bookmark_put_back_three_times_pauses_its_table`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`config_and_bookmarks_edits_are_serialised`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_table_over_a_folder_with_bookmarks_writes_them_into_the_table`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`an_edited_file_keeps_its_mode_and_symlink`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_dangling_link_or_a_fifo_is_never_replaced`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_file_changed_during_an_edit_is_retried_once`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_move_out_whose_places_step_fails_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_paused_table_refuses_wsdelete_and_makes_no_folder`](../../tests/browser/browser_vimma_bookmarks_file.js),
-  [`a_move_into_a_table_that_fails_partway_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file.js),
+  [`quick_add_writes_the_file_first_and_keeps_its_comments`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_private_window_does_not_write_the_file`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`write_back_none_refuses_vimma_keys_and_puts_library_changes_back`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_bookmark_put_back_three_times_pauses_its_table`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`config_and_bookmarks_edits_are_serialised`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_table_over_a_folder_with_bookmarks_writes_them_into_the_table`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`an_edited_file_keeps_its_mode_and_symlink`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_dangling_link_or_a_fifo_is_never_replaced`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_file_changed_during_an_edit_is_retried_once`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_move_out_whose_places_step_fails_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_paused_table_refuses_wsdelete_and_makes_no_folder`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_move_into_a_table_that_fails_partway_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`editBookmarkLines on any parsed file either refuses or yields the expected model`](../../packages/vimma-core/test/fuzz/bookmarks-file.fuzz.test.ts),
   [`many subtrees go into a table as one edit, within budget at 5,000 lines`](../../packages/vimma-core/test/bookmarks-edit.test.ts),
   [`an outside add, rename, URL change and removal are written, keeping comments`](../../packages/vimma-core/test/bookmarks-merge.test.ts),
@@ -294,19 +297,21 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`an item moved from another table into a removed item's place is moved, not that item`](../../packages/vimma-core/test/bookmarks-merge.test.ts),
   [`a deleted table is not read from another table's subfolder of its name moved to the top`](../../packages/vimma-core/test/bookmarks-merge.test.ts),
   [`merging then parsing never loses an item present in either side, and settles`](../../packages/vimma-core/test/fuzz/bookmarks-merge.fuzz.test.ts),
-  [`write_back_all_is_the_default_and_writes_a_library_change_after_a_burst`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_private_rename_of_the_bookmark_an_apply_renames_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_normal_rename_of_the_bookmark_an_apply_renames_is_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_private_change_during_a_keyed_move_out_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_library_change_from_a_normal_window_is_written_beside_a_private_one`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`the_loop_guard_holds_across_two_simulated_devices`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_base_that_cannot_be_saved_after_a_move_out_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
-  [`a_mixed_sync_batch_answered_n_or_not_at_all_keeps_its_additions`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`write_back_all_is_the_default_and_writes_a_library_change_after_a_burst`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a name the reader refuses fails the merge at its line, also when nothing is edited`](../../packages/vimma-core/test/bookmarks-merge-edges.test.ts),
+  [`a_name_the_reader_refuses_fails_the_write_and_is_left_as_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_rename_of_the_bookmark_an_apply_renames_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_normal_rename_of_the_bookmark_an_apply_renames_is_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_change_during_a_keyed_move_out_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_library_change_from_a_normal_window_is_written_beside_a_private_one`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`the_loop_guard_holds_across_two_simulated_devices`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_base_that_cannot_be_saved_after_a_move_out_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_mixed_sync_batch_answered_n_or_not_at_all_keeps_its_additions`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`keepRemovals puts removals back and still writes the batch's additions, renames and moves`](../../packages/vimma-core/test/bookmarks-merge.test.ts)
 - F8. `:bookmarks export` writes Places' workspace folders to a new `bookmarks.toml` (spec:
   [bookmarks-file](../specs/bookmarks-file.md) Behaviour 17, Delivery slice 4). It writes through the same writer and queue as F7 (D11): a new file is created mode
@@ -337,15 +342,15 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`export: data: left out and counted; other schemes the file refuses too; javascript: kept`](../../packages/vimma-core/test/bookmarks-export.test.ts),
   [`export: more bookmarks and folders than the file holds is refused`](../../packages/vimma-core/test/bookmarks-export.test.ts),
   [`export then parse gives the same model: an exported file reads back without an error`](../../packages/vimma-core/test/fuzz/bookmarks-file.fuzz.test.ts),
-  [`export_writes_one_table_per_workspace_and_opens_it`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`a_data_bookmark_is_left_out_and_never_deleted`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`export_refuses_an_existing_file_and_export_bang_replaces_it_after_yes`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`a_file_changed_while_export_bang_asks_is_not_replaced`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`a_private_window_does_not_export`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`export_bang_twice_keeps_every_older_file_in_a_backup`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`a_backup_is_a_new_0600_file_beside_a_fifo_or_a_wider_backup`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`a_failed_replace_after_the_backup_keeps_the_file`](../../tests/browser/browser_vimma_bookmarks_export.js),
-  [`the_export_bang_question_ignores_a_key_typed_as_it_appears`](../../tests/browser/browser_vimma_bookmarks_export.js),
+  [`export_writes_one_table_per_workspace_and_opens_it`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`a_data_bookmark_is_left_out_and_never_deleted`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_refuses_an_existing_file_and_export_bang_replaces_it_after_yes`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`a_file_changed_while_export_bang_asks_is_not_replaced`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`a_private_window_does_not_export`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_bang_twice_keeps_every_older_file_in_a_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`a_backup_is_a_new_0600_file_beside_a_fifo_or_a_wider_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`a_failed_replace_after_the_backup_keeps_the_file`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`the_export_bang_question_ignores_a_key_typed_as_it_appears`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`export: the base's folder wins over the workspace's link, as at the mirror's first load`](../../packages/vimma-core/test/bookmarks-export.test.ts),
   [`export: many items of one name are named in linear time`](../../packages/vimma-core/test/bookmarks-export.test.ts)
 - F9. `routes.toml` beside `config.toml` (spec: [routes-file](../specs/routes-file.md)) holds the
@@ -361,11 +366,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`parseRoutesFile reads [[routes]] and [routing] as config.toml does`](../../packages/vimma-core/test/routes-file.test.ts),
   [`parseRoutesFile refuses another top-level key at its line`](../../packages/vimma-core/test/routes-file.test.ts),
   [`parseRoutesFile refuses a file over 1 MiB`](../../packages/vimma-core/test/routes-file.test.ts),
-  [`routes_toml_rules_apply_and_config_toml_rules_are_ignored_with_a_warning`](../../tests/browser/browser_vimma_routes_file.js),
-  [`routes_toml_is_found_beside_a_symlinked_config_toml`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.js),
-  [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.js)
+  [`routes_toml_rules_apply_and_config_toml_rules_are_ignored_with_a_warning`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`routes_toml_is_found_beside_a_symlinked_config_toml`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_fifo_or_a_dangling_link_named_routes_toml_is_an_error`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_symlinked_routes_toml_is_followed_and_a_large_one_refused`](../../tests/browser/browser_vimma_routes_file.ts),
+  [`a_broken_routes_toml_at_start_keeps_the_cached_routes_toml_rules`](../../tests/browser/browser_vimma_routes_file.ts)
 - F10. The folder `apis/` beside `config.toml` (spec: [agent-apis](../specs/agent-apis.md),
   behaviours 2 to 4, 22 to 29 and 68 to 73, decisions 27 and 59 to 61) holds the services agents
   may call, one file `<name>.toml` each. Vimma reads the first 32 `.toml` files in name order,
@@ -414,9 +419,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     JSON address until Enter is pressed; the question then shows that address whole, and the
     user's answer is the check, as for a typed address. A tab the user moved out of the agent
     workspace counts as the user's own.
-    [`api_add_without_an_address_takes_the_json_tabs_address`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
-    [`api_add_without_an_address_refuses_a_tab_without_a_json_description`](../../tests/browser/browser_vimma_agent_apis_add_tab.js),
-    [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.js)
+    [`api_add_without_an_address_takes_the_json_tabs_address`](../../tests/browser/browser_vimma_agent_apis_add_tab.ts),
+    [`api_add_without_an_address_refuses_a_tab_without_a_json_description`](../../tests/browser/browser_vimma_agent_apis_add_tab.ts),
+    [`api_add_without_an_address_refuses_an_agent_tab_and_a_private_window`](../../tests/browser/browser_vimma_agent_apis_add_tab.ts)
     No agent command or page reaches `:api add` or `:api keep`, within what
     `:control on` grants (S13). The name is 1 to 32 of `a`-`z`, `0`-`9` and
     `-` and is the file's name, so it cannot hold a path; `spec` and `base` are `https`
@@ -431,8 +436,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     prefix of its paths, never other text; `purpose` is the one free text of an agent's that
     reaches a file, so it is shown to the user in the question and `:api` and never in a tool
     result, and neither is `only`.
-    [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
-    [`the_kept_file_records_purpose_and_only`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+    [`purpose_is_in_no_tool_result`](../../tests/browser/browser_vimma_agent_apis_purpose.ts),
+    [`the_kept_file_records_purpose_and_only`](../../tests/browser/browser_vimma_agent_apis_purpose.ts)
     No comment, summary, token, `auth`, `read_ops`, `sites` or other text from the agent or the
     description reaches the file. The text is checked to read back
     as exactly that read-only, proposed service, and written into a 0600 temporary file in the
@@ -483,11 +488,11 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     allowances and records end as for a removal, since its name leaves the services in force;
     the new file is added to `vimma/apis-seen.json` before the move, so the rename is not said
     as a new file.
-    [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.js),
+    [`rename_moves_the_file_its_token_and_its_seen_record_and_keeps_the_index`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`rename_is_refused_for_a_taken_name_a_bad_name_an_unknown_name_and_a_try`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_token_that_cannot_be_moved_moves_the_file_back`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_failed_move_back_is_said_and_the_newcomer_is_announced`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_link_moves_as_a_link_and_one_at_the_new_name_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
     [`rename is refused for a try, a broken file, a taken name and a full folder`](../../packages/vimma-core/test/api-list.test.ts)
   - **Line edits.** `:api confirm <name>` (after a `y` to a question in Vimma's own question
     line that shows `base` and `spec` whole), `:api set <name> write on|off`,
@@ -544,19 +549,19 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     origin an agent chose reads only until the user has looked at it with `:api confirm`.
     [`confirm, set write and set auth each rewrite one line and keep the rest`](../../packages/vimma-core/test/apis-file.test.ts),
     [`a line the edit cannot rewrite safely, a broken file and other keys are refused`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`api_confirm_shows_base_and_removes_the_marker_on_y`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-    [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_confirm_shows_base_and_removes_the_marker_on_y`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
+    [`api_set_write_rewrites_one_line_and_is_refused_before_confirm`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
     [`each form of set rewrites one line and keeps the rest`](../../packages/vimma-core/test/apis-file.test.ts),
     [`an array over several lines, and a value the rules refuse, are never written`](../../packages/vimma-core/test/apis-file.test.ts),
     [`set only removes or adds one entry and refuses to remove the last`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.js),
-    [`api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`](../../tests/browser/browser_vimma_agent_apis_set.js),
-    [`api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`](../../tests/browser/browser_vimma_agent_apis_set.js),
-    [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-    [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+    [`api_set_writes_purpose_sites_max_chars_and_only_with_a_notice`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+    [`api_set_base_asks_with_both_addresses_and_leaves_the_service_without_a_token`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+    [`api_set_is_refused_on_a_tried_service_a_broken_file_and_in_a_private_window`](../../tests/browser/browser_vimma_agent_apis_set.ts),
+    [`api_token_on_an_auth_none_service_sets_auth_when_a_token_is_entered`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
+    [`api_add_shows_how_the_description_signs_in_and_keeps_it`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
+    [`no_agent_command_runs_confirm_set_or_keep`](../../tests/browser/browser_vimma_agent_apis_commands.ts),
     [`a widening's keep rewrites only and purpose and keeps every other line`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js)
+    [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.ts)
   - **`[headers]`** (Delivery 14, behaviour 52) is the one table a service file may hold: at
     most 8 header names (RFC 9110 tokens of at most 64 characters, each once in any case) with
     string values of 1 to 256 printable ASCII characters, so no value can carry a line break
@@ -580,7 +585,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a headers table refuses names that look like credentials`](../../packages/vimma-core/test/apis-file.test.ts),
     [`a command keeps the headers table and adds a key above it`](../../packages/vimma-core/test/apis-file.test.ts),
     [`the file a proposal writes reads back as the same read-only, proposed service`](../../packages/vimma-core/test/api-propose.test.ts),
-    [`a_headers_table_that_holds_a_credential_puts_the_service_out_of_force`](../../tests/browser/browser_vimma_agent_apis_headers.js)
+    [`a_headers_table_that_holds_a_credential_puts_the_service_out_of_force`](../../tests/browser/browser_vimma_agent_apis_headers.ts)
   - **A file Vimma did not write** is said once in a notice with its `base` when its name first
     appears; the names seen are kept in the profile (`vimma/apis-seen.json`, mode 0600), never
     in the folder, and only while the file is there, so a file that goes and comes back is said
@@ -604,25 +609,25 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
     [`a proposal's file holds the name, spec and base as given, or nothing is written`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
     [`no service file text makes the parser throw`](../../packages/vimma-core/test/fuzz/apis.fuzz.test.ts),
     [`a removed copy never takes the name of an earlier one, and restore takes the newest`](../../packages/vimma-core/test/apis-file.test.ts),
-    [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.js),
-    [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`api_keep_writes_the_tried_service_after_the_try_ended`](../../tests/browser/browser_vimma_agent_apis_try.js),
-    [`api_add_downloads_derives_base_and_name_and_asks`](../../tests/browser/browser_vimma_agent_apis_try.js),
-    [`api_add_refuses_a_local_base_and_a_taken_name_without_asking`](../../tests/browser/browser_vimma_agent_apis_try.js),
+    [`the_yes_writes_a_private_read_only_entry_marked_proposed`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`the_file_holds_no_text_but_the_three_values_and_the_fixed_keys`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`a_proposal_never_changes_an_existing_entry`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`a_broken_file_or_one_made_meanwhile_is_never_replaced`](../../tests/browser/browser_vimma_agent_apis_propose.ts),
+    [`a_kept_proposal_creates_its_own_file_and_never_replaces_one`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`api_keep_writes_the_tried_service_after_the_try_ended`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+    [`api_add_downloads_derives_base_and_name_and_asks`](../../tests/browser/browser_vimma_agent_apis_try.ts),
+    [`api_add_refuses_a_local_base_and_a_taken_name_without_asking`](../../tests/browser/browser_vimma_agent_apis_try.ts),
     [`base comes from the first public https server, or from the description's own origin`](../../packages/vimma-core/test/api-propose.test.ts),
-    [`an_error_in_one_file_leaves_the_other_services_in_force`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`api_remove_and_restore_move_the_file_and_its_description`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_poll_in_flight_says_nothing_of_vimmas_own_writes`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`](../../tests/browser/browser_vimma_agent_apis_folder.js),
-    [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.js),
-    [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.js)
+    [`an_error_in_one_file_leaves_the_other_services_in_force`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`apis_toml_is_not_read`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`d_in_the_list_asks_and_y_removes_the_file_and_forgets_its_token`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`api_remove_and_restore_move_the_file_and_its_description`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_new_file_vimma_did_not_write_is_said_once`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_poll_during_vimmas_write_says_only_a_file_vimma_did_not_write`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_poll_in_flight_says_nothing_of_vimmas_own_writes`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_file_vimma_wrote_and_that_went_meanwhile_is_not_left_seen`](../../tests/browser/browser_vimma_agent_apis_folder.ts),
+    [`a_poll_during_the_move_does_not_say_the_renamed_file`](../../tests/browser/browser_vimma_agent_apis_rename.ts),
+    [`a_file_that_takes_the_new_name_during_the_rename_is_said`](../../tests/browser/browser_vimma_agent_apis_rename.ts)
 - F11. A kept recorded service ([recorded-apis](../specs/recorded-apis.md) behaviour 21,
   decision 10; 23-recorded-apis.md) is two files in `apis/`, `<name>.toml` and
   `<name>.recorded.json` (its shapes and the date of the recording), each mode 0600 and written
@@ -640,20 +645,20 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   file is read in every build, by the reader that reads a published one's, with no option that
   turns it off:
   [`a recorded file is read in every build: no option or switch turns it off`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.js),
-  [`enter_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.js),
-  [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.js).
+  [`k_keeps_both_files_and_turns_the_listed_writes_on`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`k_on_reads_only_keeps_write_off`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`t_tries_and_api_keep_writes_what_k_would_have`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`a_kept_widening_turns_writes_on_only_when_only_held_none`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`the_seen_list_in_api_and_remove_and_restore`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`a_site_that_is_a_public_suffix_is_out_of_force`](../../tests/browser/browser_vimma_api_record_propose.ts),
+  [`enter_keeps_the_marked_and_a_relabelled_operation_runs_as_a_read`](../../tests/browser/browser_vimma_api_record_picker.ts),
+  [`a_kept_unlabelled_write_turns_writes_on`](../../tests/browser/browser_vimma_api_record_picker.ts).
   The picker's Enter, the diff's `y` and the sign-in question's answer:
-  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.js),
-  [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.js),
-  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.js),
-  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.js),
+  [`a_new_recording_shows_its_diff_and_replaces_only_on_yes`](../../tests/browser/browser_vimma_api_record_stale.ts),
+  [`a_yes_after_the_file_changed_replaces_nothing`](../../tests/browser/browser_vimma_api_record_stale.ts),
+  [`y_lets_every_conversation_use_the_agent_workspaces_sign_in`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`n_keeps_each_conversation_to_its_own_sign_in`](../../tests/browser/browser_vimma_api_record_signin.ts),
+  [`a_stop_writes_nothing_and_the_task_is_not_asked_again`](../../tests/browser/browser_vimma_api_record_signin.ts),
   [`a command writes shared_sign_in to a recorded file and nothing else`](../../packages/vimma-core/test/apis-file.test.ts)
   A recorded service's file is to hold two tables of the values a recording kept (RA15 and
   RA16 of [23-recorded-apis.md](23-recorded-apis.md); spec behaviour 59, decision 40):
@@ -675,14 +680,14 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`[headers] of a recorded file is held to a published one's rules`](../../packages/vimma-core/test/apis-file.test.ts),
   [`[defaults] is a recorded service's table, and an error on a published one`](../../packages/vimma-core/test/apis-file.test.ts),
   [`the file holds them as [headers] and [defaults], and reads back as written`](../../packages/vimma-core/test/recorded-propose.test.ts),
-  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.js).
+  [`k_writes_the_values_the_question_showed_and_the_description_none`](../../tests/browser/browser_vimma_api_record_keep.ts).
   The diff's `y` is built too: it writes, in the same edit as the narrowing of `only` and
   `read_ops`, each value its question listed, a line the table has rewritten in place with its
   comment and a new one after the table's last line or in a table added at the file's end, and
   only in a recorded service's file; it removes no line, refuses a table written inline, and
   writes nothing when the result would not read as the service, a table past its cap included:
   [`the y to a new recording's diff writes the kept values it listed, line by line`](../../packages/vimma-core/test/apis-file.test.ts),
-  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.js).
+  [`a_new_recordings_diff_shows_its_values_and_a_yes_writes_them`](../../tests/browser/browser_vimma_api_record_stale.ts).
 - F12. The caps of recordings and recorded services (spec:
   [recorded-apis](../specs/recorded-apis.md), behaviours 33 to 35) are four integer keys of
   `[mcp]`: `record_max_minutes` (1 to 120, default 30), `record_max_requests` (10 to 5,000,
@@ -739,3 +744,56 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a key parseAddonTarget refuses is an error at its line, and the file is not applied`](../../packages/vimma-core/test/config-addons-keys.test.ts),
   [`a key already bound is named with the binding at its line, and the rest applies`](../../packages/vimma-core/test/config-addons-keys.test.ts),
   [`defaults.toml and the :config template show [addons.keys] as a commented example`](../../packages/vimma-core/test/config-addons-keys.test.ts).
+- F14. A `:` binding in `[modal.<mode>]` may run a chain of commands separated by a spaced `|`
+  (spec: [command-chains](../specs/command-chains.md), behaviours 1 to 12). The whole chain
+  **must** be parsed when the file loads, every step as a typed command line is (and again when
+  the key is pressed, with the commands of features whose pref is off left out), and a step that
+  does not parse, an empty step or a chain of more than 16 steps is an error at the binding's
+  path (F2), so nothing in a bound chain runs before every step is known. The steps run one
+  after the other through the same runners as typed commands, with the user's own reach and no
+  more: a chain is no new action, and **never** feeds a key or text to a step, so a `y/N`
+  question, a prompt or a picker that a step opens is the user's to answer. Such a step, a
+  step marked in the command table as one that may ask after it returns (`:restart`,
+  `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`, `:drop` with a title, `:addon`,
+  `:addoncommands`, `:login`, `:api`, `:agent`, `:firefox`), a step that starts hints, a find,
+  printing or saving the page, and a step that fails each end the chain, so no step runs
+  behind an open question (decisions 9, 14 to 16). `vimma_keys` keeps refusing every key bound to a command line,
+  chained or not: it reads Vimma's default keymap, never the user's, and refuses
+  `cmdline.run` and `command.open` (M16 and M17 in
+  [12-agents-mcp](12-agents-mcp.md); spec [mcp-drive](../specs/mcp-drive.md) D9).
+  [`every step is parsed before the chain is returned, and an error names its step`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`an empty step is an error`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`a chain of 16 steps parses and one of 17 is refused`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`a bad step in a binding is a KeymapError at the binding's path with a suggestion`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`the command table marks the commands that end a chain, and drop only with a title`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`vimma_keys refuses a key the user bound to a chain, and the default keymap binds none`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`a_chain_with_a_bad_step_in_config_toml_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts),
+  [`a_step_that_asks_a_question_ends_the_chain_and_no_later_step_runs`](../../tests/browser/browser_vimma_command_chains.ts),
+  [`a_chain_does_not_answer_a_question`](../../tests/browser/browser_vimma_command_chains.ts),
+  [`a_failed_step_ends_the_chain_and_the_notice_names_it`](../../tests/browser/browser_vimma_command_chains.ts).
+- F15. `[commands]` names a command line (spec: [command-chains](../specs/command-chains.md),
+  behaviours 13 to 19). A name **must** be 1 to 32 characters, a lower-case letter followed by
+  lower-case letters, digits and `_`, and **must not** be one of Vimma's commands, their aliases
+  or an action's name, hidden ones included; either is an error at its key (F2). A built-in
+  command's name or alias resolves before any name of the file's, and its abbreviations before
+  any abbreviation of the file's names, so the file **never** changes what a built-in command
+  typed in full runs; only a name of the file's typed in full may take a built-in abbreviation's
+  place. Each value is parsed whole when the file
+  loads, under F14's rules, and a step that names one of the file's names is an error, so a name
+  **never** runs another, and a line or binding **must not** run more than 16 commands in all,
+  each name counted as its steps, so one key starts at most 16 commands. A name takes no
+  argument. The names travel with the keymap they were loaded with, so a file that fails keeps
+  the names last loaded with the rest of that config, and a clash that a later Vimma brings
+  fails the file as any F2 error does. No page, agent tool or agent-role control command defines
+  or reaches them; the full role's `send-keys` types into the command line as the user does,
+  within what `:control on` grants ([01-control-socket](01-control-socket.md)); F1's writers do not write
+  `[commands]`, and `vimma_keys` reads Vimma's default keymap, which has none (F14).
+  [`a name equal to a command, an alias or an action name is a config error naming the clash`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a name with an upper-case letter, a leading digit or 33 characters is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a built-in abbreviation wins over a user command's prefix`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a user command that names a user command is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a user command's bad step is a config error at its key`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a line runs at most 16 commands, counting each named command's steps`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`without the table the name is not a command, and a reload replaces the names`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`vimma_keys refuses a key bound to a named command, and never reads [commands]`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts).

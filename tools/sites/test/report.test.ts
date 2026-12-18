@@ -152,3 +152,20 @@ describe("retried sites (decision 11)", () => {
     expect(renderMarkdown(run())).not.toContain("### Retried");
   });
 });
+
+describe("permission prompts the run closed (decision 2)", () => {
+  const PROMPT = "loopback-network: github.com wants to access other apps and services";
+
+  it("lists each site's prompts", () => {
+    const r = run();
+    r.sites[1].prompts = [PROMPT];
+    const md = renderMarkdown(r);
+    expect(md).toContain("### Permission prompts");
+    expect(md).toContain(`- GitHub \\<repo\\>: ${PROMPT}`);
+    expect(renderHtml(r)).toContain(`closed prompt: ${PROMPT}`);
+  });
+
+  it("has no section when no page raised one", () => {
+    expect(renderMarkdown(run())).not.toContain("### Permission prompts");
+  });
+});

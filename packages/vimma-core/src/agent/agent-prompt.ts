@@ -7,8 +7,8 @@
  * itself (decision 14), what it says (13), what each key does (13, 20), the notices and the
  * desktop notification's text (15, 16, 23), the status bar's agent state (24), full control's
  * question (29 C) and `:control` (29 D), and the checkpoints' questions and notices, for
- * sending a form and paying (docs/specs/mcp-checkpoints.md). The browser's ui/agent-prompt.mjs draws it and
- * host/agent-ui.mjs runs it; every value here is plain text, set as text there (security.md C1).
+ * sending a form and paying (docs/specs/mcp-checkpoints.md). The browser's ui/agent-prompt.mts draws it and
+ * host/agent-ui.mts runs it; every value here is plain text, set as text there (security.md C1).
  */
 
 import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.ts";
@@ -16,6 +16,7 @@ import { pageText } from "./agent-checkpoint.ts";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.ts";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.ts";
 import { displayUrl, truncate } from "../ui/statusbar.ts";
+import { UNSAFE_TO_SHOW } from "../text/unsafe-chars.ts";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
 import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
@@ -180,8 +181,7 @@ export type PromptAnswer =
   | { kind: "more" };
 
 /** Control characters, line breaks and bidi overrides become spaces: one line, read as is. */
-// eslint-disable-next-line no-control-regex -- the control characters are what it removes
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
+const UNSAFE = new RegExp(`${UNSAFE_TO_SHOW}+`, "g");
 
 const clean = (s: unknown) =>
   String(s ?? "")
@@ -1451,7 +1451,7 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
       return { parts, hint: "y keep it unscanned · n delete" };
     }
     // The slot takes every key while its window has focus, so `:` there opens the text itself
-    // (host/agent-ui.mjs) and `:mcp request` cannot be typed (issue #1788).
+    // (host/agent-ui.mts) and `:mcp request` cannot be typed (issue #1788).
     const show = slot ? ": shows the text" : ":mcp request shows the text";
     return { parts, hint: `y save it · n stop · ${show}` };
   }
@@ -2512,14 +2512,6 @@ export function logPlace(w: Readonly<Record<string, unknown>>): {
     }
   }
   return { ...(service ? { service } : {}), ...(host ? { host } : {}) };
-}
-
-/**
- * One row of `:mcp log` as one line: `17:05:09 claude-code vimma_keys "Pricing" 3j · allowed`.
- */
-export function logRow(e: LogEntry): string {
-  const { time, text, outcome } = logCells(e);
-  return `${time} ${text} · ${outcome}`;
 }
 
 /**

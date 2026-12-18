@@ -71,7 +71,10 @@ export type SetupChapter = {
   steps: readonly SetupStep[];
 };
 
-/** The page's own keys (behaviour 17): the only keys step text may write by hand. */
+/**
+ * The page's own keys (behaviour 17): the only keys step text may write by hand. Read by
+ * setup-steps.test.ts, which holds every step's text to them.
+ */
 export const PAGE_KEYS = Object.freeze([
   "j",
   "k",
@@ -465,7 +468,7 @@ export function hintRow(
 const fromPage = (key: string): boolean => !key.includes(" [");
 
 /** @param key  as keysFor shows it (`I`, `ctrl+b u`, `gF`) @returns as a sequence */
-const sequenceOf = (key: string): string => {
+export const sequenceOf = (key: string): string => {
   // parseBinding, not one parseKey per word: keysFor keeps a run of plain characters together
   // (`gF` is `g shift+f`). Shown keys carry no prefix or leader element: displayBinding spells
   // them out.
@@ -503,7 +506,7 @@ function commandOf(action: string): string {
 }
 
 /** @returns `<kbd>a</kbd>, <kbd>b</kbd> or <kbd>c</kbd>` */
-function kbdList(keys: string[]): string {
+export function kbdList(keys: string[]): string {
   const k = keys.map((key) => `<kbd>${key}</kbd>`);
   // Stryker disable next-line StringLiteral: a list of one key or none has no separator to join with
   if (k.length < 2) return k.join("");
@@ -1211,8 +1214,11 @@ export function actionOutcome(
           ? "The import wizard cannot open here."
           : "Vimma cannot change the default browser here.",
       );
+    // The result comes back from the parent process: one the page does not know keeps the step
+    // open and says nothing.
+    default:
+      return stay("");
   }
-  return stay("");
 }
 
 /**

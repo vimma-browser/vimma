@@ -20,8 +20,10 @@ import {
 import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
+import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
+import { USER_COMMAND_NAME, userCommandClash } from "../keys/cmdline.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
@@ -38,6 +40,7 @@ import {
   isHexColor,
   normalizeHex,
 } from "./theme.ts";
+import { mergeConfigFiles } from "./imports.ts";
 import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.ts";
 import {
   formatPath,
@@ -79,8 +82,10 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
+import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { TabLineSetting, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
+import type { ConfigFiles } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts";
 import type { Route } from "./routes.ts";
@@ -110,6 +115,8 @@ export type ConfigError = {
    * docs/specs/bookmarks-file.md)
    */
   file?: string;
+  /** the path of `file` as named, for an imported file (docs/specs/config-imports.md) */
+  filePath?: string;
   /** left out of a file that applies, not a reason it was refused */
   warning?: boolean;
 };
@@ -129,6 +136,8 @@ export type ResolvedConfig = {
   /** as written; compileKeymap merges */
   modal: Record<string, unknown>;
   unbind: Record<string, string[]>;
+  /** `[commands]` as written; the keymap carries them to the host (userCommands) */
+  commands: Record<string, string>;
   /** file order = workspace order */
   workspaces: Workspace[];
   theme: ThemeConfig;
@@ -199,9 +208,15 @@ export type ResolvedConfig = {
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
    * (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
-   * does (docs/specs/close-last-tab.md)
+   * does (docs/specs/close-last-tab.md); `searchClosed` is `search_closed`, where tab search
+   * lists recently closed tabs (docs/specs/tab-search.md, decision 3)
    */
-  tabs: { sleepAfter: number; sleepOnLowMemory: boolean; closeLast: CloseLast };
+  tabs: {
+    sleepAfter: number;
+    sleepOnLowMemory: boolean;
+    closeLast: CloseLast;
+    searchClosed: TabSearchClosed;
+  };
   /**
    * `[passwords]`: `save` is Firefox's `signon.rememberSignons`, `fillOnLoad` its
    * `signon.autofillForms` (docs/specs/password-storage.md); `manager` the password manager the
@@ -211,8 +226,8 @@ export type ResolvedConfig = {
   passwords: { save: boolean; fillOnLoad: boolean; manager: string; fillCommand: string };
   /** `[search]`, null without it; docs/specs/search-engines.md */
   search: ResolvedSearch | null;
-  /** `[updates]`, docs/specs/m6a-updater.md */
-  updates: { check: boolean };
+  /** `[updates]`: docs/specs/m6a-updater.md, and `release_notes`, docs/specs/whats-new.md */
+  updates: { check: boolean; releaseNotes: boolean };
   /** `[agent]`, docs/specs/builtin-agent.md */
   agent: AgentConfig;
 };
@@ -287,11 +302,7 @@ export type FirefoxKeySetting = { disable: "all" | string[]; enable: string[] };
 
 export type ActiveConfig = { config: ResolvedConfig; keymap: Keymap };
 
-/**
- * config.toml is not read past this size: it bounds the parse on the main thread, as routes.toml's
- * limit does; the template with every line set is under 40 KiB.
- */
-export const MAX_CONFIG_FILE_BYTES = 1024 * 1024;
+export { MAX_CONFIG_FILE_BYTES, resolveSourcePath } from "./imports.ts";
 
 // Firefox container colours and icons (ContextualIdentityService.sys.mjs); workspacedefs.ts too.
 export const CONTAINER_COLORS = [
@@ -327,6 +338,7 @@ export const TOP_KEYS = [
   "keys",
   "modal",
   "unbind",
+  "commands",
   "workspaces",
   "theme",
   "panes",
@@ -348,7 +360,16 @@ export const TOP_KEYS = [
   "passwords",
   "addons",
 ];
-const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites", "addons"]);
+// `[commands]` too: a binding may run one of its names, so a bad name makes the keymap wait.
+const KEYMAP_SECTIONS = new Set([
+  "keys",
+  "modal",
+  "unbind",
+  "commands",
+  "firefox",
+  "sites",
+  "addons",
+]);
 /**
  * `[addons]`: only `[addons.keys]`, whose entries compileKeymap checks
  * (docs/specs/keyboard-logins.md behaviour 12).
@@ -375,8 +396,11 @@ export const PANES_NEW_TAB_MODES = Object.freeze(["alone", "pane"]);
 export const MAIN_SIZE_MIN = 20;
 export const MAIN_SIZE_MAX = 80;
 const SITE_KEYS = ["insert", "unbind", "sleep"];
-/** `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md). */
-const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last"];
+/**
+ * `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md;
+ * docs/specs/tab-search.md, decision 3).
+ */
+const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last", "search_closed"];
 /**
  * `[passwords]` (docs/specs/password-storage.md, decision 9; `manager` and `fill_command`,
  * docs/specs/keyboard-logins.md behaviours 2 and 7).
@@ -424,8 +448,12 @@ const UI_KEYS = [
 const STATUSBAR_KEYS = ["tab"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
-/** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"). */
-const UPDATES_KEYS = ["check"];
+/** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
+ * decision 17). */
+const UPDATES_KEYS = ["check", "release_notes"];
+/** The older name of `[updates] release_notes`, still read (docs/specs/whats-new.md, decision 17):
+ * 0.1.32 and 0.1.33 documented it, and `[updates]` refuses a key it does not know. */
+const UPDATES_OLD_RELEASE_NOTES = "whats_new";
 /** `[mcp]` (docs/specs/vimma-mcp.md, decision 26) and its bounds. */
 const MCP_KEYS = [
   "enabled",
@@ -525,6 +553,7 @@ const AGENT_CLI_KEYS = ["name", "kind", "cli", "model", "max_minutes"];
  * Every setting the parser takes, by table, from the same lists it checks against. docs/config.md
  * must have a row for each (tools/config-reference). Tables whose keys you choose, such as
  * `[keys]`, `[modal.<mode>]`, `[unbind]`, `[addons.keys]` and `[search.aliases]`, are not here.
+ * Used by tools/config-reference/test/config-reference.test.ts.
  */
 export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   modal: MODAL_KEYS,
@@ -784,6 +813,21 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     }
   }
 
+  // docs/specs/command-chains.md behaviours 14 and 15; compileKeymap parses each line.
+  if (isTable(raw.commands)) {
+    for (const [name, v] of Object.entries(raw.commands)) {
+      const path = ["commands", name];
+      const clash = USER_COMMAND_NAME.test(name) ? userCommandClash(name) : undefined;
+      if (!USER_COMMAND_NAME.test(name)) {
+        fail(
+          path,
+          "a command's name is 1 to 32 lower-case letters, digits and _, starting with a letter",
+        );
+      } else if (clash) fail(path, `"${name}" is ${clash}; pick another name`);
+      else if (typeof v !== "string") typeError(path, v, "a command line");
+    }
+  }
+
   if (isTable(raw.unbind)) {
     for (const [mode, v] of Object.entries(raw.unbind)) {
       if (!isKeymapTable(mode)) {
@@ -1008,6 +1052,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
             closest(v, CLOSE_LAST_VALUES),
           );
         }
+      } else if (key === "search_closed") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!TAB_SEARCH_CLOSED_VALUES.includes(v as TabSearchClosed)) {
+          fail(path, 'must be "last", "ranked" or "off"', closest(v, TAB_SEARCH_CLOSED_VALUES));
+        }
       } else if (key !== "sleep_after") unknownKey(path, key, TABS_KEYS);
       else if (typeof v !== "bigint") typeError(path, v, "an integer");
       else if (v !== 0n && (v < BigInt(SLEEP_AFTER.min) || v > BigInt(SLEEP_AFTER.max))) {
@@ -1047,7 +1096,17 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   if (isTable(raw.updates)) {
     for (const [key, v] of Object.entries(raw.updates)) {
       const path = ["updates", key];
-      if (key !== "check") unknownKey(path, key, UPDATES_KEYS);
+      if (key === UPDATES_OLD_RELEASE_NOTES) {
+        if (typeof v !== "boolean") typeError(path, v, "a boolean");
+        else {
+          warnings.push({
+            path,
+            message:
+              '"whats_new" is the older name of "release_notes" and still works; ' +
+              "rename it to release_notes",
+          });
+        }
+      } else if (!UPDATES_KEYS.includes(key)) unknownKey(path, key, UPDATES_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1216,9 +1275,11 @@ function validateMcp(
     } else if (key === "open_per_minute" || key === "load_per_minute" || key === "api_per_minute") {
       const { min, max: top } =
         MCP_BOUNDS[
+          // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: the three per-minute bounds are the same
           key === "open_per_minute"
             ? "openPerMinute"
-            : key === "load_per_minute"
+            : // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: the three per-minute bounds are the same
+              key === "load_per_minute"
               ? "loadPerMinute"
               : "apiPerMinute"
         ];
@@ -1277,6 +1338,7 @@ function validateAgent(
   const localOnly = agent.local_only === true;
   for (const [key, v] of Object.entries(agent)) {
     const path = ["agent", key];
+    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (key === "local_only") {
       if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -1323,6 +1385,7 @@ function validateAgent(
     if ("price_in" in p !== "price_out" in p) fail(at, "price_in and price_out go together");
     for (const [key, v] of Object.entries(p)) {
       const path = [...at, key];
+      // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
       if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
       else if (key === "name") {
         if (!text(path, v, MAX_PROVIDER_NAME)) continue;
@@ -1387,6 +1450,7 @@ function validateCliProvider(
   if (!("cli" in p)) fail(at, 'a CLI provider needs "cli"');
   for (const [key, v] of Object.entries(p)) {
     const path = [...at, key];
+    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (PROGRAM_KEYS.has(key)) fail(path, PROGRAM_IN_CONFIG);
     else if (key === "kind") {
@@ -1629,6 +1693,7 @@ export function mergeWithDefaults(
     keys: user.keys ?? {},
     modal: user.modal ?? {},
     unbind: user.unbind ?? {},
+    commands: user.commands ?? {},
     workspaces: (workspaceOrder ?? Object.keys(user.workspaces ?? {})).map((name) => {
       const w = (user.workspaces as NonNullable<UserConfig["workspaces"]>)[name] ?? {};
       const color = w.color ?? WORKSPACE_DEFAULTS.color;
@@ -1645,6 +1710,7 @@ export function mergeWithDefaults(
       // A name that is not built in gives the default; validate() lets only a removed one
       // (REMOVED_THEME_NAMES) through, with a warning.
       name:
+        // Stryker disable next-line EqualityOperator: "vimma" is the one built-in palette and the default, so either way the name is the default's
         theme.name !== undefined && THEME_NAMES.includes(theme.name) ? theme.name : defTheme.name,
       // Only when the file sets it: config.toml then wins over `:theme` (theme-appearance B4).
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
@@ -1694,6 +1760,7 @@ export function mergeWithDefaults(
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,
       closeLast: user.tabs?.close_last ?? CLOSE_LAST_DEFAULT,
+      searchClosed: user.tabs?.search_closed ?? TAB_SEARCH_CLOSED_DEFAULT,
     },
     // Firefox's defaults (decisions 6 and 8).
     passwords: {
@@ -1703,7 +1770,11 @@ export function mergeWithDefaults(
       fillCommand: user.passwords?.fill_command ?? defPasswords.fill_command,
     },
     search: resolveSearch(user.search),
-    updates: { check: user.updates?.check ?? true },
+    updates: {
+      check: user.updates?.check ?? true,
+      // release_notes decides when both are set (docs/specs/whats-new.md, decision 17).
+      releaseNotes: user.updates?.release_notes ?? user.updates?.whats_new ?? true,
+    },
     // validateAgent checked `[agent]` field by field; UserConfig keeps it as it was parsed.
     agent: resolveAgent(user.agent as AgentInput | undefined),
   };
@@ -1738,15 +1809,20 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
   return { path, message };
 }
 
+/** Where a problem is: its line, and its file when not the root (config-imports behaviour 20). */
+type Place = { line?: number; file?: string; filePath?: string };
+
 /**
- * @param text contents of config.toml
+ * @param input contents of config.toml, or config.toml with the files its `import` line names
+ *   (readImports, docs/specs/config-imports.md): those are merged, then judged as one file
+ *   (behaviour 14), and each problem names the file and line its key came from
  * @param options `mac`: compile over macOS's
  *   default keys (compileKeymap); `routesFile`: routes.toml is the routes file, so the text's
  *   `routes` and `[routing]` are left out before validation, and a stale rule there can neither
  *   apply nor keep the rest from applying (docs/specs/routes-file.md Behaviours 3 and 4).
  */
 export function parseConfig(
-  text: string,
+  input: string | ConfigFiles,
   { mac = false, routesFile = false }: { mac?: boolean; routesFile?: boolean } = {},
 ): ParseResult {
   const failed = (errors: ConfigError[]): ParseResult => ({
@@ -1756,26 +1832,62 @@ export function parseConfig(
     warnings: [],
   });
 
-  const parsed = parseToml(text, { integersAsBigInt: true });
-  if (!parsed.ok) return failed([{ path: "", ...parsed.error }]);
-  const raw = parsed.value;
+  let raw: Record<string, unknown>;
+  /** where a key path is, and its place in file order: the file's index, then the line */
+  let placeOf: (path: Path, first?: boolean) => Place & { order: [number, number] };
+  /** a key's file in merge order, for a key bound in two files (behaviour 12) */
+  let fileOf: ((path: Path) => number) | undefined;
+  const importWarnings: ConfigError[] = [];
+  if (typeof input === "string") {
+    const parsed = parseToml(input, { integersAsBigInt: true });
+    if (!parsed.ok) return failed([{ path: "", ...parsed.error }]);
+    raw = parsed.value;
+    const lineOf = locateKeys(input);
+    placeOf = (path) => {
+      const line = lineOf(path);
+      return { ...(line === undefined ? {} : { line }), order: [0, line ?? Infinity] };
+    };
+  } else {
+    if (input.errors.length) return failed(input.errors);
+    const merged = mergeConfigFiles(input);
+    if (merged.errors.length) return failed(merged.errors);
+    raw = merged.raw;
+    const files = input.files;
+    const lineOfs = files.map((f) => locateKeys(f.text ?? ""));
+    placeOf = (path, first = false) => {
+      const i = (first ? merged.origins.first : merged.origins.last)(path);
+      if (i === undefined) return { order: [Infinity, Infinity] };
+      const f = files[i]!;
+      const line = lineOfs[i]!(path);
+      return {
+        ...(line === undefined ? {} : { line }),
+        ...(f.root ? {} : { file: f.name, filePath: f.path }),
+        order: [i, line ?? Infinity],
+      };
+    };
+    fileOf = (path) => merged.origins.last(path) ?? files.length;
+    importWarnings.push(...input.warnings);
+  }
   if (routesFile) {
     delete raw.routes;
     delete raw.routing;
   }
-  const lineOf = locateKeys(text);
+  const byPlace = (a: { order: number[] }, b: { order: number[] }) =>
+    a.order[0]! - b.order[0]! || a.order[1]! - b.order[1]!;
   const located = (problems: Problem[]): ConfigError[] =>
     problems
       .map(({ path, message, suggestion }) => {
-        const line = lineOf(path);
-        return {
-          ...(line === undefined ? {} : { line }),
+        const { order, ...place } = placeOf(path);
+        const error = {
+          ...place,
           path: formatPath(path),
           message,
           ...(suggestion ? { suggestion } : {}),
         };
+        return { order, error };
       })
-      .sort((a, b) => (a.line ?? Infinity) - (b.line ?? Infinity));
+      .sort(byPlace)
+      .map(({ error }) => error);
 
   const warnings: Problem[] = [];
   const problems = validate(raw, warnings);
@@ -1789,11 +1901,12 @@ export function parseConfig(
           keys: user.keys,
           modal: user.modal,
           unbind: user.unbind,
+          commands: user.commands,
           firefox: user.firefox,
           sites: user.sites,
           addons: user.addons,
         },
-        { mac },
+        { mac, ...(fileOf ? { placeOf: fileOf } : {}) },
       );
       for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
@@ -1804,13 +1917,18 @@ export function parseConfig(
     }
   }
   if (problems.length) return failed(located(problems));
+  // Workspaces and sites in the order the files list them: the first file that names one, then
+  // its line there (JS objects list number-like keys first).
   const fileOrder = (table: "workspaces" | "sites") =>
-    Object.keys(user[table] ?? {}).sort((a, b) => lineOf([table, a])! - lineOf([table, b])!);
+    Object.keys(user[table] ?? {})
+      .map((name) => ({ name, order: placeOf([table, name], true).order }))
+      .sort(byPlace)
+      .map(({ name }) => name);
   return {
     config: mergeWithDefaults(user, fileOrder("workspaces"), fileOrder("sites")),
     keymap,
     errors: [],
-    warnings: located(warnings),
+    warnings: [...importWarnings, ...located(warnings)],
   };
 }
 
@@ -1823,7 +1941,7 @@ export function parseConfig(
  */
 export function reloadConfig(
   active: ActiveConfig | null,
-  text: string,
+  text: string | ConfigFiles,
   { mac = false, routesFile = false }: { mac?: boolean; routesFile?: boolean } = {},
 ): { active: ActiveConfig; errors: ConfigError[]; warnings: ConfigError[]; kept: boolean } {
   const r = parseConfig(text, { mac, routesFile });
@@ -1859,10 +1977,10 @@ function strayCheck(value: unknown): boolean {
  * `[updates] check` as the file says it, even when the file as a whole has errors elsewhere
  * (docs/specs/m6a-updater.md decision 31): a boolean; "missing" when the TOML parses and says
  * nothing about it; null when it cannot be read (the TOML does not parse, `updates` is not a
- * table, `check` is not a boolean, `[updates]` has other keys but no `check`, such as a
- * misspelt `chekc = false`, the file has a top-level key no section is named, such as
- * `[update]`, or a boolean `check` sits in another table), since the file may then mean
- * `check = false`.
+ * table, `check` is not a boolean, `[updates]` has a key other than a boolean `release_notes` or
+ * `whats_new` but no `check`, such as a misspelt `chekc = false`, the file has a top-level key
+ * no section is named, such as `[update]`, or a boolean `check` sits in another table), since
+ * the file may then mean `check = false`.
  */
 export function rawUpdatesCheck(text: string): boolean | "missing" | null {
   const parsed = parseToml(text, { integersAsBigInt: true });
@@ -1875,8 +1993,36 @@ export function rawUpdatesCheck(text: string): boolean | "missing" | null {
   if (Object.keys(rest).some(unknown) || strayCheck(rest)) return null;
   if (updates === undefined) return "missing";
   if (!isTable(updates)) return null;
-  if (updates.check === undefined) return Object.keys(updates).length ? null : "missing";
+  if (updates.check === undefined) {
+    // A boolean `release_notes`, or `whats_new`, its older name, says nothing about checks
+    // (docs/specs/whats-new.md, decision 17); any other key may be a misspelt `check`, and any
+    // other value of either may hold a `check`.
+    const harmless = ([k, v]: [string, unknown]) =>
+      (k === "release_notes" || k === UPDATES_OLD_RELEASE_NOTES) && typeof v === "boolean";
+    return Object.entries(updates).every(harmless) ? "missing" : null;
+  }
   return typeof updates.check === "boolean" ? updates.check : null;
+}
+
+/**
+ * `[updates] check` across config.toml and the files it imports (docs/specs/config-imports.md
+ * behaviour 22, decision 14), for updatesCheckAfterRead as rawUpdatesCheck gives it for one file:
+ * the last file in merge order that states a boolean `check` decides, "missing" when none does.
+ * null when a file was not read (missing, unreadable, over a limit, an import line with an error,
+ * so a path never followed) or does not parse, or any file's `check` cannot be read: one of them
+ * may mean `check = false`. An optional file that is absent says nothing.
+ */
+export function rawUpdatesCheckFiles(cf: ConfigFiles): boolean | "missing" | null {
+  if (!cf.complete) return null;
+  let check: boolean | "missing" = "missing";
+  for (const file of cf.files) {
+    if (file.state === "absent") continue;
+    if (file.text === undefined) return null;
+    const r = rawUpdatesCheck(file.text);
+    if (r === null) return null;
+    if (r !== "missing") check = r;
+  }
+  return check;
 }
 
 /**
@@ -2053,12 +2199,14 @@ export function addAgentProviderText(
   if (
     !read ||
     read.endpoint !== provider.endpoint ||
+    // Stryker disable next-line ConditionalExpression: a new model is written with tomlLiteral, which reads back as given; a known provider is matched by model
     read.model !== provider.model ||
     // Stryker disable next-line ConditionalExpression: a new kind reads back as written, a known one matched by kind
     read.kind !== provider.kind ||
     (makeDefault && agent.default !== name) ||
     !rawBefore.ok ||
     !rawAfter.ok ||
+    // Stryker disable next-line ConditionalExpression: a guard: the block goes after the file's last line, under its own header, and setTomlKeys sets default alone
     withoutAgent(rawBefore.value) !== withoutAgent(rawAfter.value)
   ) {
     return { error: "the edit would change other keys of config.toml; nothing written" };
@@ -2075,36 +2223,4 @@ export function formatConfigError(e: ConfigError, file: string) {
   const path = e.path ? `${e.path}: ` : "";
   const hint = e.suggestion ? ` (did you mean "${e.suggestion}"?)` : "";
   return `${file}${where}: ${path}${e.message}${hint}`;
-}
-
-/** `$HOME`, `$XDG_CONFIG_HOME`, `${HOME}`, `${XDG_CONFIG_HOME}` at the start of a path. */
-const LEADING_VAR = /^\$(?:\{(HOME|XDG_CONFIG_HOME)\}|(HOME|XDG_CONFIG_HOME)(?![A-Za-z0-9_]))/;
-
-/** Where resolveSourcePath expands `~` and the variables, and resolves a relative path from. */
-type SourceEnv = { home: string; xdgConfigHome?: string; configDir: string };
-
-/**
- * `:source <path>` (spec m5-config-load): the file a typed path names. `~`, `~/…`, `$HOME` and
- * `$XDG_CONFIG_HOME` (also as `${…}`) expand at the start; other variables and `~user` stay as
- * typed. A relative path is taken from the folder config.toml is in. `.` and `..` are resolved.
- * @param env  `xdgConfigHome` unset, empty or relative means `~/.config`, as the XDG spec says
- * @returns null for an empty argument (plain `:source`)
- */
-// Stryker disable next-line StringLiteral: any default that does not start with "/" means ~/.config, as "" does
-export function resolveSourcePath(arg: string, { home, xdgConfigHome = "", configDir }: SourceEnv) {
-  let p = arg.trim();
-  if (!p) return null;
-  const xdg = xdgConfigHome.startsWith("/") ? xdgConfigHome : `${home}/.config`;
-  if (p === "~" || p.startsWith("~/")) p = home + p.slice(1);
-  p = p.replace(LEADING_VAR, (_m: string, braced?: string, bare?: string) =>
-    (braced ?? bare) === "HOME" ? home : xdg,
-  );
-  if (!p.startsWith("/")) p = `${configDir}/${p}`;
-  const out: string[] = [];
-  for (const seg of p.split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") out.pop();
-    else out.push(seg);
-  }
-  return `/${out.join("/")}`;
 }

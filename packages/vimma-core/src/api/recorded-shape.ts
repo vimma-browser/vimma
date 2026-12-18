@@ -25,7 +25,7 @@
  * Raw observations are read here and dropped at once: the instance keeps shapes and literal path
  * segments, and DerivedTracker (recorded-derive.ts) the header, cookie and reply values it
  * compares to find where a derived value comes from, until clear(). Pure: the recorder
- * (services/ApiRecorder.sys.mjs) does the observing.
+ * (services/ApiRecorder.sys.mts) does the observing.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";
@@ -120,6 +120,7 @@ export type Observation = {
  * that what a content process sent cannot reach it in another form.
  */
 function storageOf(storage: unknown): [string, string, string][] {
+  // Stryker disable next-line ArrayDeclaration: the tracker reads a string entry as one-character key, field and value, and drops a value that short
   if (!Array.isArray(storage)) return [];
   return storage.filter(
     (e) => Array.isArray(e) && e.length === 3 && e.every((x) => typeof x === "string"),
@@ -348,6 +349,7 @@ const isOne = (word: string, stems: readonly string[]) => stems.some((stem) => h
 function basketPlaces(segments: string[][], literal?: boolean[]) {
   return segments.flatMap((words, i) =>
     words.some((w) => isOne(w, ["checkout"])) &&
+    // Stryker disable next-line ArrayDeclaration: past the last segment there is no word, and the mutant's word is no basket's
     (segments[i + 1] ?? []).some((w) => isOne(w, BASKET_WORDS)) &&
     (!literal || (literal[i] === true && literal[i + 1] === true))
       ? [i]
@@ -394,13 +396,9 @@ function pathWords(
  * makes the path hold a word or phrase of behaviour 8 as a GET's path is read for it (a saved
  * card's `card` beside `saved`, `orders`, a payment phrase). recorded-request.ts calls it for a
  * GET or HEAD.
- * @param template  the operation's path template
  * @param segments  the path as sent, decoded, a segment for each of the template's
  */
-export function readPathRefusal(
-  template: string,
-  segments: string[],
-): "basket" | "card" | "paying" | null {
+export function readPathRefusal(segments: string[]): "basket" | "card" | "paying" | null {
   // A server that decodes `%2F` routes one argument as several segments.
   const built = pathWords(
     segments.flatMap((seg) => seg.split("/")),
@@ -459,6 +457,7 @@ function isQueryName(name: string) {
   if (!QUERY_NAME.test(name)) return false;
   const parts = /^([^[\]]+)((?:\[[^[\]]+\])*)$/.exec(name);
   if (!parts) return false;
+  // Stryker disable next-line StringLiteral: the second group always matches, if only the empty string
   const inner = [...(parts[2] ?? "").matchAll(/\[([^[\]]+)\]/g)].map((m) => m[1]);
   return (
     inner.length <= MAX_BRACKETS &&
@@ -478,9 +477,11 @@ function isQueryName(name: string) {
 export function looksLikeData(name: string) {
   if (name.includes(".")) return true;
   const digitRuns = name.match(/\d+/g) ?? [];
+  // Stryker disable next-line StringLiteral: the join is read only when there is one run of digits, which has no separator
   if (digitRuns.length > 1 || digitRuns.join("").length > 2) return true;
   if ([...name.matchAll(/[0-9a-fA-F-]{8,}/g)].some((m) => /\d/.test(m[0]))) return true;
   const letters = name.replace(/[^A-Za-z]/g, "");
+  // Stryker disable next-line ArrayDeclaration: one change of case counts as none, both below the four that make data
   const changes = (letters.match(/[a-z](?=[A-Z])/g) ?? []).length;
   return changes >= 4 && changes * 3 > letters.length;
 }
@@ -828,7 +829,11 @@ function scanDocument(doc: string) {
       }
       // Stryker disable next-line StringLiteral: last is compared only with `@` and `$`
       last = '"';
-    } else if (/[0-9]/.test(c) || (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))) {
+    } else if (
+      /[0-9]/.test(c) ||
+      // Stryker disable next-line StringLiteral: a minus before a digit is a literal either way, since the digit is one; the fallback for a final minus is no digit either way
+      (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))
+    ) {
       literal = true;
       i++;
       while (i < n && /[\w.+-]/.test(doc[i]!)) i++;
@@ -844,7 +849,11 @@ function scanDocument(doc: string) {
           pending = ["query", "mutation", "subscription", "fragment"].includes(word)
             ? { type: word, name: null }
             : { type: "other", name: null };
-        } else if (pending.name === null && pending.type !== "other") {
+        } else if (
+          pending.name === null &&
+          // Stryker disable next-line StringLiteral: the name of a stray definition is never read, and the stray name refuses the document
+          pending.type !== "other"
+        ) {
           pending.name = word;
         }
         if (pending.type === "other") stray = true;
@@ -896,6 +905,7 @@ function graphqlParts(url: URL, method: string, body: unknown) {
     query = p.get("query") ?? undefined;
     const vars = p.get("variables");
     // Variables that are not a JSON object cannot be described, so the operation is not callable.
+    // Stryker disable next-line StringLiteral: a variables text that does not parse is refused as no object, and the empty string is no object either
     variables = vars === null ? undefined : (parseJson(vars) ?? "unreadable");
     const ext = p.get("extensions");
     extensions = ext === null ? undefined : parseJson(ext);
@@ -919,6 +929,7 @@ function graphqlParts(url: URL, method: string, body: unknown) {
  * hash, its variables' types, and the words that behaviour 8 reads.
  */
 function readGraphql(parts: NonNullable<ReturnType<typeof graphqlParts>>) {
+  // Stryker disable next-line BooleanLiteral: without a query string there is no document to keep, which is all these flags decide
   const scan = parts.scan ?? { defs: [], names: [], literal: false, comment: false };
   const ops = scan.defs.filter((d) => d.type !== "fragment" && d.type !== "other");
   let name: string | null = null;
@@ -1014,6 +1025,7 @@ function sentByBareId(url: URL, method: string, sent: unknown[]) {
     isRecord(b) &&
     Object.hasOwn(b as object, "variables") &&
     !hasQuery((b as Record<string, unknown>).query) &&
+    // Stryker disable next-line StringLiteral: graphqlParts reads a body's object whatever the method
     graphqlParts(url, "POST", b) === null;
   if (sent.some(bare)) return true;
   const p = url.searchParams;
@@ -1070,6 +1082,7 @@ function readObservation(observation: unknown, site: string | null) {
       ? [Object.fromEntries(new URLSearchParams(bodyText))]
       : [];
   const sentGraphql = [...sent, ...form].flatMap((b) => {
+    // Stryker disable next-line StringLiteral: graphqlParts reads a body's object whatever the method
     const p = isRecord(b) ? graphqlParts(url, "POST", b) : null;
     return p ? [readGraphql(p)] : [];
   });
@@ -1082,7 +1095,9 @@ function readObservation(observation: unknown, site: string | null) {
         scan,
         variables: undefined,
         hashValue: undefined,
+        // Stryker disable next-line StringLiteral: a document sent as application/graphql is read for its words only, and transport is not among them
         transport: "post",
+        // Stryker disable next-line BooleanLiteral: repeated only decides a read, and such a document's variables, which a read leaves out, are none
         repeated: false,
       }),
     );
@@ -1164,6 +1179,7 @@ function isBeacon(r: NonNullable<ReturnType<typeof readObservation>>) {
   }
   const segments = r.url.pathname.split("/").filter((seg) => seg !== "" && isLiteral(seg));
   if (segments.some(searchNameApart)) return false;
+  // Stryker disable next-line ArrayDeclaration: an entry that is not a pair is skipped either way
   const headers = Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : [];
   return headers.every((pair) => {
     if (!Array.isArray(pair) || typeof pair[0] !== "string") return true;
@@ -1235,6 +1251,7 @@ function exclusion(r: NonNullable<ReturnType<typeof readObservation>>) {
     return "operation";
   }
   if (readsAsPaying(graphqls.flatMap((g) => g.words).join(" / "))) return "operation";
+  // Stryker disable next-line ArrayDeclaration: the mutant's entry reads as the words stryker, was and here, none of behaviour 8's, and none starts one of its phrases
   const fields: string[] = [];
   for (const b of r.sent) if (isRecord(b)) fields.push(...Object.keys(b as object));
   // A read's variables choose what to read (`order: "desc"` sorts a listing); a write's may
@@ -1245,6 +1262,7 @@ function exclusion(r: NonNullable<ReturnType<typeof readObservation>>) {
     fields.push(...new URLSearchParams(r.bodyText).keys());
   }
   if (r.bodyText !== null && type === "multipart/form-data") {
+    // Stryker disable next-line StringLiteral: the group always matches when the pattern does
     for (const m of r.bodyText.matchAll(/\bname="([^"]{0,200})"/g)) fields.push(m[1] ?? "");
   }
   // One text of every name, read once: a body of thousands of names costs one pass.
@@ -1629,6 +1647,7 @@ function scriptHeaders(
   h: Held,
 ): [string, string][] {
   const out: [string, string][] = [];
+  // Stryker disable next-line ArrayDeclaration: an entry that is not a pair is skipped either way
   for (const pair of Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : []) {
     if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string")
       continue;
@@ -1651,6 +1670,7 @@ function paramsOf(
   const fields = (obj: unknown, names: readonly string[]) => {
     if (!isRecord(obj)) return;
     const held = new Set(names);
+    // Stryker disable next-line MethodExpression: a request's own shape holds at most MAX_SHAPE_FIELDS names, below MAX_NAMES
     for (const [name, value] of Object.entries(obj as object).slice(0, MAX_NAMES)) {
       if (held.has(name)) out.push([name, value, "json"]);
     }
@@ -1701,6 +1721,7 @@ function derivableParams(
     const seen: Map<string, string> = new Map();
     for (const [name, value] of entries) {
       const text = typeof value === "string" ? value : "";
+      // Stryker disable next-line StringLiteral: a value of differing repeats is to match nothing, which the mutant's text does not either
       seen.set(name, seen.has(name) && seen.get(name) !== text ? "" : text);
     }
     for (const [name, value] of seen) out.push([place, name, value]);
@@ -1715,6 +1736,7 @@ function derivableParams(
           return [String(i), decodeURIComponent(segment)];
         } catch {
           // A segment that does not decode is no value a call could send again.
+          // Stryker disable next-line StringLiteral: a segment that does not decode is to match nothing, as the mutant's text does not either
           return [String(i), ""];
         }
       }),
@@ -1729,6 +1751,7 @@ function derivableParams(
   };
   if (h.body?.type === "json") {
     const json =
+      // Stryker disable next-line LogicalOperator: a body parsed as JSON parses alike again
       r.jsonBody === undefined && r.bodyText !== null ? parseJson(r.bodyText) : r.jsonBody;
     if (isRecord(json)) fields(Object.entries(json as object), Object.keys(h.body.fields));
   } else if (h.body?.type === "form" && r.bodyText !== null) {
@@ -1750,6 +1773,7 @@ function mergeFields(a: Record<string, FieldShape>, b: Record<string, FieldShape
  * Whether two JSON or form bodies are sent alike: with the same type, both a list or neither.
  */
 function sameSending(a: RecordedBody, b: RecordedBody) {
+  // Stryker disable next-line LogicalOperator: combine asks only for two bodies of one type, JSON or form
   if (a.type !== "json" || b.type !== "json") return true;
   // A list and an object are not one body to send (decision 53).
   return a.contentType === b.contentType && a.list === b.list;
@@ -1851,6 +1875,7 @@ function combine(a: Held, b: Held): Held {
     seen: a.seen + b.seen,
     uncallable,
     write: a.write || b.write,
+    // Stryker disable next-line LogicalOperator: a REST key holds one path, which is a basket in every request or in none, and only the merge of literals reads basket, for REST alone
     basket: a.basket || b.basket,
     keys: new Set([...a.keys, ...b.keys]),
     shown: a.segments.map((_, i) => Boolean(a.shown[i] || b.shown[i])),
@@ -1914,6 +1939,7 @@ const namesResource = (before: string | null | undefined) =>
  * share their query names, or show in the page's address, and still become a parameter.
  */
 function staysApart(group: Held[], at: number) {
+  // Stryker disable next-line OptionalChaining: a group holds at least MERGE_LITERALS operations
   if (!namesResource(group[0]?.segments[at - 1])) return false;
   // Each literal its own set of query names: one search paged or sorted once differs from its
   // siblings in a name only, and must not keep their words.
@@ -1958,6 +1984,7 @@ function mergeLiterals(held: Held[]) {
         // An empty list says nothing of a shape: it joins its list siblings when they agree, and
         // stays apart when they do not, so that it never decides which of two shapes is merged.
         const lists = [...byNames.keys()].filter((k) => k.startsWith("array "));
+        // Stryker disable next-line OptionalChaining: the key comes from the map's own keys
         if (lists.length === 1) byNames.get(lists[0]!)?.push(...empty);
         else if (lists.length === 0 && empty.length > 0) groups.push(empty);
       }
@@ -1991,6 +2018,7 @@ function heldRead(h: Held, notByGet: ReadonlySet<string>) {
   return (
     type === "unknown" &&
     h.graphql.hashGet &&
+    // Stryker disable next-line ConditionalExpression: hashGet holds only when every request came by GET
     h.method === "GET" &&
     !notByGet.has(`${h.host} ${h.graphql.name}`) &&
     !notByGet.has("*")
@@ -2069,13 +2097,16 @@ function operationOf(h: Held, id: string, notByGet: ReadonlySet<string>): Record
     reply: h.reply,
     replyAlways: h.replyAlways,
     seen: h.seen,
+    // Stryker disable next-line ArrayDeclaration: description() and storageValues() read the derived values from the tracker, not this list
     derived: [],
   };
 }
 
 /** One type seen in every document, or unknown. */
 function graphqlType(h: Held): GraphqlShape["type"] {
+  // Stryker disable next-line OptionalChaining: graphqlType is called only for an operation with GraphQL
   const types = h.graphql?.types ?? new Set<GraphqlShape["type"]>();
+  // Stryker disable next-line OptionalChaining: graphqlType is called only for an operation with GraphQL
   return types.size === 1 && !h.graphql?.unknown ? [...types][0]! : "unknown";
 }
 
@@ -2363,6 +2394,7 @@ export class RecordingShapes {
       headers: scriptHeaders(r, h),
       params,
       counts,
+      // Stryker disable next-line LogicalOperator: an op is given only with counts (#compare)
       ...(counts && op !== undefined ? { op } : {}),
     });
   }

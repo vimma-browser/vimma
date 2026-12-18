@@ -42,6 +42,38 @@ export function tabTarget(action: Action, current: number, length: number): numb
 }
 
 /**
+ * Where `:tabmove` sends the tab (issue #2356): to tab N as `{N}gt` numbers it (0 is the first,
+ * as in Vim), N places along (`+N`, `-N`), or last (`$`).
+ */
+export type TabMove = { to: number } | { by: number } | { last: true };
+
+/**
+ * Where a moving tab goes: before or after the tab at `index`. The tab moves with its split, a
+ * block of tabs from `first` to `last`, as Firefox's moveTabTo moves a split's wrapper; `+N` and
+ * `-N` count from the block's far edge, so `+1` always passes one tab. Past either end stops at
+ * the end, as Vim's `:tabmove 99` does.
+ * @param first  index of the block's first tab
+ * @param last  index of the block's last tab (`first` for a tab on its own)
+ * @param length  how many tabs there are
+ * @returns  null when the target is inside the block: nothing moves
+ */
+export function tabMoveTarget(
+  move: TabMove,
+  first: number,
+  last: number,
+  length: number,
+): { index: number; after: boolean } | null {
+  if (length <= 0) return null;
+  let want: number;
+  if ("last" in move) want = length - 1;
+  else if ("to" in move) want = move.to - 1;
+  else want = move.by > 0 ? last + move.by : first + move.by;
+  const index = Math.min(Math.max(want, 0), length - 1);
+  if (index >= first && index <= last) return null;
+  return { index, after: index > last };
+}
+
+/**
  * Ids for the tabs of a window without workspaces (a private window, a popup, or every window
  * when containers are off), which has no workspace model to give its tabs uuids. A loaded tab's
  * id is its panel, as in a window with workspaces; an unloaded tab has no panel (Firefox's

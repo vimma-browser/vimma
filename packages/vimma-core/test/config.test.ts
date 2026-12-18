@@ -395,6 +395,7 @@ describe("mergeWithDefaults", () => {
       keys: {},
       modal: {},
       unbind: {},
+      commands: {},
       workspaces: [],
       theme: { source: "omarchy", name: "vimma", font: "monospace", fontSize: 13, colors: {} },
       panes: { max: 8, layout: "dwindle", mainSize: 0.6, maxSplits: 9, newTab: "alone" },
@@ -443,9 +444,9 @@ describe("mergeWithDefaults", () => {
         noticeMs: 1500,
       },
       statusbar: { tab: true },
-      tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker" },
+      tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
-      updates: { check: true },
+      updates: { check: true, releaseNotes: true },
       search: null,
       agent: {
         default: null,
@@ -516,12 +517,14 @@ describe("[tabs] and [sites] sleep", () => {
       sleepAfter: 120,
       sleepOnLowMemory: true,
       closeLast: "picker",
+      searchClosed: "last",
     });
     for (const v of [0, 5, 120, 10080]) {
       expect(parseConfig(toml("[tabs]", `sleep_after = ${v}`)).config?.tabs).toEqual({
         sleepAfter: v,
         sleepOnLowMemory: true,
         closeLast: "picker",
+        searchClosed: "last",
       });
     }
     for (const v of ["1", "4", "10081", "-5"]) {
@@ -553,11 +556,12 @@ describe("[tabs] and [sites] sleep", () => {
         sleepAfter: 120,
         sleepOnLowMemory: v,
         closeLast: "picker",
+        searchClosed: "last",
       });
     }
     expect(
       parseConfig(toml("[tabs]", "sleep_after = 0", "sleep_on_low_memory = true")).config?.tabs,
-    ).toEqual({ sleepAfter: 0, sleepOnLowMemory: true, closeLast: "picker" });
+    ).toEqual({ sleepAfter: 0, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" });
     expect(oneError(toml("[tabs]", 'sleep_on_low_memory = "no"'))).toEqual({
       line: 2,
       path: "tabs.sleep_on_low_memory",
@@ -624,6 +628,40 @@ describe("[tabs] close_last", () => {
     expect(oneError(toml("[tabs]", "close_last = true"))).toEqual({
       line: 2,
       path: "tabs.close_last",
+      message: "expected a string, got a boolean",
+    });
+  });
+});
+
+// docs/specs/tab-search.md, decision 3 (since changed): where recently closed tabs go in tab search.
+describe("[tabs] search_closed", () => {
+  test('defaults to "last" when absent', () => {
+    expect(parseConfig("").config?.tabs.searchClosed).toBe("last");
+    expect(mergeWithDefaults({}).tabs.searchClosed).toBe("last");
+    expect(formatDefaultsToml()).toMatch(/^search_closed = "last" +# .*$/m);
+  });
+
+  test.each([["last"], ["ranked"], ["off"]])('search_closed = "%s" is accepted', (value) => {
+    const r = parseConfig(toml("[tabs]", `search_closed = "${value}"`));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.tabs.searchClosed).toBe(value);
+  });
+
+  test("any other value or type is an error, with the nearest value when one is close", () => {
+    expect(oneError(toml("[tabs]", 'search_closed = "never"'))).toEqual({
+      line: 2,
+      path: "tabs.search_closed",
+      message: 'must be "last", "ranked" or "off"',
+    });
+    expect(oneError(toml("[tabs]", 'search_closed = "rank"'))).toEqual({
+      line: 2,
+      path: "tabs.search_closed",
+      message: 'must be "last", "ranked" or "off"',
+      suggestion: "ranked",
+    });
+    expect(oneError(toml("[tabs]", "search_closed = false"))).toEqual({
+      line: 2,
+      path: "tabs.search_closed",
       message: "expected a string, got a boolean",
     });
   });

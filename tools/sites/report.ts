@@ -2,7 +2,7 @@
 // Markdown (also the workflow's job summary) and a self-contained HTML page whose screenshots
 // sit next to it. Pure. Site titles and reasons come from live pages, so both escape them.
 import { CHECKS, summarize } from "./results.ts";
-import type { CheckResult, Run, SiteResult } from "./results.ts";
+import type { Run, SiteResult } from "./results.ts";
 
 const SYMBOL = { pass: "✓", fail: "✗", skip: "–", info: "i" } as const;
 const LEGEND = "✓ pass · ✗ fail · – skipped · i info";
@@ -75,6 +75,20 @@ export function renderMarkdown(run: Run): string {
       return `- ${md(s.name)}: ${kind}, ${md(s.block?.reason ?? "")}`;
     });
   if (blocked.length) out.push("### Blocked and consent", "", ...blocked, "");
+
+  const prompts = run.sites.flatMap((s) =>
+    (s.prompts ?? []).map((p) => `- ${md(s.name)}: ${md(p)}`),
+  );
+  if (prompts.length) {
+    out.push(
+      "### Permission prompts",
+      "",
+      "Firefox prompts over the page (permission prompts and other doorhangers), closed unanswered before the key checks.",
+      "",
+      ...prompts,
+      "",
+    );
+  }
 
   const retried = run.sites
     .filter((s) => s.retry)
@@ -214,6 +228,7 @@ export function renderHtml(run: Run): string {
         site.block ? `${html(site.block.kind)}: ${html(site.block.reason)}` : "",
         site.error ? `harness: ${html(site.error)}` : "",
         site.retry ? `retried: ${html(statusLabel(site.retry.status))} at first` : "",
+        ...(site.prompts ?? []).map((p) => `closed prompt: ${html(p)}`),
         site.finalUrl && site.finalUrl !== site.url ? `ended at ${html(site.finalUrl)}` : "",
         `${Math.round(site.durationMs / 1000)} s`,
       ]

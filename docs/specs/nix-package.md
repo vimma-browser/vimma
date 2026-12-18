@@ -5,7 +5,7 @@ as a release asset, and the tag-ref guard) · Area: `tools/package/nix.ts` (new)
 `tools/package/nixpkgs.json` (new), `tools/package/package.ts`, `tools/package/test/`,
 `.github/workflows/` (`nix.yml` new, `release.yml`, `pkgbuild.yml`, and the tag-ref guard of
 decision 13), `tools/test/workflow-tag-refs.test.ts` (new),
-`packages/vimma-core/src/updates/updates.ts`, `src/browser/base/content/vimma/about/about.mjs`, the
+`packages/vimma-core/src/updates/updates.ts`, `src/browser/base/content/vimma/about/about.mts`, the
 `vimma-browser/nix` repository (new); `docs/guide.md`,
 `docs/limits.md`, `docs/runbook/`, `docs/security/`, `README.md`, `ARCHITECTURE.md` · Upstream
 patches: none · ADR: none
@@ -313,7 +313,7 @@ session bus:
 - `packages/vimma-core/src/updates/updates.ts`: `installTypeFrom()` gives `packaged` for a
   marker it does not know, and `updateSteps()` then says "Update Vimma with the tool you
   installed it with, or from the release page." `INSTALL_TYPES` in
-  `src/browser/base/content/vimma/about/about.mjs` names each type on about:vimma, and
+  `src/browser/base/content/vimma/about/about.mts` names each type on about:vimma, and
   `tools/package/install-type.ts` prints the type an installed directory gets.
   `announcement()` in `update-notices.ts` names a command in the one-time message only for the
   Flatpak (lines 86-89), and `restartPlan()` in `packages/vimma-core/src/updates/restart.ts`
@@ -567,7 +567,7 @@ session bus:
    before their lock file moves: a flake input or a channel changes only when its user updates
    it. The marker `vimma-package=nix` gives the install type `nix` (`installTypeFrom` and the
    `InstallType` type in `packages/vimma-core/src/updates/updates.ts`); about:vimma names it
-   "Nix" (`INSTALL_TYPES` in `src/browser/base/content/vimma/about/about.mjs`), and
+   "Nix" (`INSTALL_TYPES` in `src/browser/base/content/vimma/about/about.mts`), and
    `updateSteps()` gives its steps as fixed text with no download and no part taken from the
    manifest.
    - **`:update` names both routes and one command.** Its text says to update the flake input or

@@ -29,7 +29,14 @@ import {
   splitPath,
   tableNameProblem,
 } from "./bookmarks-file.ts";
-import { parseToml, locateKeys, sameTomlValue, tomlLiteral, valueEnd } from "./toml.ts";
+import {
+  parseToml,
+  locateKeys,
+  multilineEnd,
+  sameTomlValue,
+  tomlLiteral,
+  valueEnd,
+} from "./toml.ts";
 
 import type { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.ts";
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
@@ -232,6 +239,8 @@ export function scanBookmarkLines(
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok) return { error: `line ${parsed.error.line}: ${parsed.error.message}` };
   const rows = text.split("\n");
+  const starts = [0];
+  for (const row of rows) starts.push(starts[starts.length - 1]! + row.length + 1);
   const lineOf = locateKeys(text);
   const tables: ScanTable[] = [];
   const section = parsed.value.bookmarks;
@@ -255,11 +264,10 @@ export function scanBookmarkLines(
         const path = splitPath(key, MAX_BOOKMARK_DEPTH);
         if (vs < 0 || !path) return { error: `line ${at}: not a "path" = "URL" line` };
         let end = at;
-        const delim = row.slice(vs, vs + 3);
-        if ((delim === '"""' || delim === "'''") && row.indexOf(delim, vs + 3) < 0) {
-          // Stryker disable next-line StringLiteral: the text parsed, so its closing quotes come
-          while (end < rows.length && !(rows[end] ?? "").includes(delim)) end++;
-          end++;
+        if (row.startsWith('"""', vs) || row.startsWith("'''", vs)) {
+          // The parser's own scan of the string: `\"""` in a basic string closes nothing.
+          const from = starts[at - 1]! + vs;
+          end += text.slice(from, multilineEnd(text, from)).split("\n").length - 1;
         }
         lines.push({
           line: at,
@@ -329,6 +337,7 @@ export function editBookmarkLines(
     for (const l of t.lines) entries.set(l.line, { table: t.name, end: l.end });
   }
   /** The list's start, never written. */
+  // Stryker disable next-line StringLiteral: never written, and its kind is read only past it
   const head: Rec = { text: "", kind: "other", prev: null, next: null };
   let tail = head;
   const insertAfter = (anchor: Rec, rec: Rec) => {
@@ -463,13 +472,16 @@ export function editBookmarkLines(
       const rec = recOf.get(op.line);
       if (!rec || rec.gone) return fail(`line ${op.line} is not a bookmark's line`);
       unlink(rec);
-      if (op.op === "move") {
+      // Stryker disable next-line BlockStatement: a removed line is gone, which lookups check
+      if (op.op === "remove") {
+        // Stryker disable next-line CallExpression: a removed line is gone, which lookups check
+        recOf.delete(op.line);
+      } else {
         const at = insertAt(op.table, op.after);
         if (!at) return fail(`no place for line ${op.line} in [bookmarks.${op.table}]`);
         insertAfter(at, rec);
         rec.table = op.table;
-        // Stryker disable next-line CallExpression: a removed line is gone, which lookups check
-      } else recOf.delete(op.line);
+      }
     } else if (op.op === "replace") {
       const rec = recOf.get(op.line);
       const line = lineOf.get(op.line);
@@ -539,7 +551,7 @@ export function editBookmarkLines(
         // Stryker disable next-line StringLiteral: other rows carry no table
         if (x.table === op.name && x.kind !== "other") {
           unlink(x);
-          // Stryker disable next-line EqualityOperator,CallExpression: a removed record is gone
+          // Stryker disable next-line EqualityOperator,CallExpression,ConditionalExpression: a gone record
           if (x.ref !== undefined) recOf.delete(x.ref);
         }
         x = next;
@@ -564,6 +576,7 @@ export function editBookmarkLines(
       // Stryker disable next-line ArrayDeclaration: the table's header made its list
       const list = model.get(x.table!) ?? [];
       list.push([l.names, l.folder, l.value]);
+      // Stryker disable next-line CallExpression: the header's list is this one, set already
       model.set(x.table!, list);
     }
   }

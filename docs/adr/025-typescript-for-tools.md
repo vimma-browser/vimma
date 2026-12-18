@@ -40,7 +40,9 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
    `.mjs` files still to move, and a test fails on a `.mjs`, `.js` or `.cjs` file that is not
    listed or a listed one that is gone, so the list only shrinks. Decision 7's exception stands,
    and a script a browser page loads is outside the rule: it is a `.js` file in a `fixtures/`
-   folder, which the test does not count.
+   folder, which the test does not count. (Since changed: every file moved, and the empty
+   `tools/test/mjs-allowlist.txt` was removed with the browser conversion's list, #2174; the test
+   fails on any `.mjs`, `.js` or `.cjs` file the rule covers.)
 2. Only syntax Node can erase is allowed: no `enum`, `namespace` with code, parameter properties,
    `import x = require()` or `export =`. `tools/tsconfig.json` enforces it with
    `erasableSyntaxOnly`. `verbatimModuleSyntax` makes a type-only import say `import type`, since

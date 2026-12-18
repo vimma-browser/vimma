@@ -17,7 +17,9 @@ sequence completes, is cancelled, or I press `Esc`.
 - `ui/statusbar.mjs` (`StatusBar`, one per window, started by `VimmaHost.init` after the keys,
   in a `try`/`catch` like `TabStrip`): renders `renderStatusBar()` from vimma-core
   (`statusbar.mjs`, widths in `textwidth.mjs` columns) into `#vimma-statusbar`, and
-  `whichKey()` into `#vimma-whichkey`.
+  `whichKey()` into `#vimma-whichkey`. (Since changed: the status bar calls `statusSegments`
+  and `fitStatus` itself, fitting the segments to its width less its badges, and
+  `renderStatusBar` was removed; issue #2402.)
 - `browser/themes/shared/vimma/statusbar.css`, registered in our `jar.mn` as
   `chrome://browser/skin/vimma/statusbar.css` (as m0-help-overlay did).
 - Theme tokens: until M5 wires the Omarchy adapter, `resolveTheme()` of the built-in theme

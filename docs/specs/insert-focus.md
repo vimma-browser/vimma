@@ -744,7 +744,9 @@ take effect before that reply:
     undone: a link or button that `Tab` focused keeps its focus. Clicks, `Tab` and hints after the
     `Esc` lose their focus to its blur, as before (decision 14), and the login key is not ordered
     against `Esc` (decision 27). (Since changed: the login key keeps its order with `Esc` as `gi`
-    does; see decision 38.)
+    does; see decision 38. Since changed too: a key bound to an add-on's command or button in
+    `[addons.keys]` keeps its order with `Esc` as `i` does, so that a menu it focuses in the page
+    stays in insert when the page answers the `Esc` after the key ran.)
 
 ### Research
 

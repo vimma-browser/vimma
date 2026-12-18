@@ -8,9 +8,10 @@
 // call, its result) and the gate's events for the conversation (asked, answered, ran under the
 // grant), never from a tool's own result format, so a step reads the same whatever the tool
 // returns and page text never reaches it except as the gate's notice words name a tab or a
-// button. Every value is plain text; the browser's ui/agent-chat.mjs sets it as text.
+// button. Every value is plain text; the browser's ui/agent-chat.mts sets it as text.
 
 import { closest } from "../keys/actions.ts";
+import { asLines } from "../text/unsafe-chars.ts";
 import { AGENT_GLYPH } from "./agent.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import { endHint } from "./agent-end.ts";
@@ -103,27 +104,22 @@ export const USER_LABEL = "you";
 export const OWN_TOOL_GLYPH = "◆";
 
 /**
- * C0 and C1 controls but tab and line feed, and the bidi controls, which could make a line of
- * the model's read in another order than it is stored (security.md M4).
- */
-const UNSAFE =
-  // eslint-disable-next-line no-control-regex -- the control characters are what it removes
-  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-
-/**
- * The user's or the model's text as the window shows it: line breaks and tabs kept, `\r\n` as
- * a line break, every other control and bidi character removed.
+ * The user's or the model's text as the window shows it: line breaks and tabs kept, `\r\n`,
+ * U+2028 and U+2029 as a line break, every other control and bidi character removed, since a bidi
+ * control could make a line of the model's read in another order than it is stored (security
+ * M42; text/unsafe-chars.ts asLines).
  */
 export function chatText(text: unknown) {
-  return String(text ?? "")
-    .replace(/\r\n?/g, "\n")
-    .replace(UNSAFE, "");
+  return asLines(String(text ?? "").replace(/\r\n?/g, "\n"));
 }
 
 /** What the gate's answers make of a step (Behaviour 12). */
 const ANSWERS: Readonly<Record<string, string>> = Object.freeze({
   once: "asked → yes",
   grant: "asked → yes, granted",
+  // docs/specs/agent-task-sites.md T5: `y` on an open of a site new to the task, which also
+  // adds the site (its notice says so).
+  here: "asked → yes",
   deny: "denied",
   mute: "denied (muted)",
 });
@@ -551,7 +547,8 @@ export function whereDataGoes(endpoint: string) {
 export function noModelReason(errors: readonly ConfigError[], file: string): string | null {
   const first = errors.find((e) => /^agent(?:$|[.[])/.test(e.path)) ?? errors[0];
   if (!first) return null;
-  const text = formatConfigError(first, file);
+  // An error from an imported file names that file, as the status bar does (config-imports B20).
+  const text = formatConfigError(first, first.file ?? file);
   return errors.length > 1 ? `${errors.length} errors: ${text}` : text;
 }
 

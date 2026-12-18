@@ -6,7 +6,7 @@
   [docs/rebase.md](../rebase.md) ("Security dot release: the fast path"). Source and dev builds
   have no built-in updater, and release builds will carry Firefox's updater pointed at
   updates.vimma.dev only (UP12,
-  [`update_url_matches_the_build`](../../tests/browser/browser_vimma_updater.js)); until then
+  [`update_url_matches_the_build`](../../tests/browser/browser_vimma_updater.ts)); until then
   updates come with your package or Vimma's update check (§16).
 - **Malware running as you.** It can read your profile, cookies, the control token and
   config.toml, and drive any app you run. Vimma does not defend against it; file modes keep out

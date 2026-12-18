@@ -7,7 +7,8 @@
 // of src/browser/base/content/vimma/ (comments left out, as they may name what is avoided): the
 // calls that give activation are only in actors/user-gesture.mjs, the message that asks for it
 // is only in the parent and child actors, and the functions that send it are called only from
-// the host, whose hint keys are typed in chrome. browser_vimma_security_invariants.js checks the
+// the host and its hint mode (host/hint-ops.mjs, which only the host imports), whose hint keys
+// are typed in chrome. browser_vimma_security_invariants.ts checks the
 // same chain inside those files.
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -55,7 +56,8 @@ const rules = {
     filesWith(files, /\bsetHandlingUserInput\b|\bnotifyUserGestureActivation\b/),
   message: (files: Map<string, string>) =>
     filesWith(files, /Vimma:ActivateHint|VimmaFrameHints:Press/),
-  callers: (files: Map<string, string>) => filesWith(files, /\.activateHint\(|\b_hintKey\(/),
+  callers: (files: Map<string, string>) =>
+    filesWith(files, /\.activateHint\(|\b_hintKey\(|\bHintOps\.key\(/),
   frameHints: (files: Map<string, string>) => filesWith(files, /VimmaFrameHints/),
 };
 
@@ -88,8 +90,8 @@ describe("user activation comes only from the user's hint (M26, #1303)", () => {
     ]);
   });
 
-  it("only the host calls activateHint and _hintKey", () => {
-    expect(rules.callers(tree)).toEqual(["host/VimmaHost.sys.mjs"]);
+  it("only the host and its hint mode call activateHint, _hintKey and HintOps.key", () => {
+    expect(rules.callers(tree)).toEqual(["host/VimmaHost.sys.mjs", "host/hint-ops.mjs"]);
   });
 
   // docs/specs/browser-typescript.md: a module written as .mts is read under the URL it is served
@@ -125,6 +127,9 @@ describe("user activation comes only from the user's hint (M26, #1303)", () => {
     expect(rules.message(broken)).toContain("ctl/AgentStray.sys.mjs");
     expect(rules.callers(broken)).toContain("ctl/AgentStray.sys.mjs");
     expect(rules.frameHints(broken)).toContain("ctl/AgentStray.sys.mjs");
+    // Hint mode's key function, called from outside the host, is a caller too.
+    const keyCaller = new Map([["ctl/AgentKeys.sys.mjs", "HintOps.key(host, state, chord);\n"]]);
+    expect(rules.callers(keyCaller)).toEqual(["ctl/AgentKeys.sys.mjs"]);
     // A mention in a comment is not a call.
     const note = strip("// setHandlingUserInput, Vimma:ActivateHint, x.activateHint(\n");
     const commented = new Map([["b.mjs", note]]);

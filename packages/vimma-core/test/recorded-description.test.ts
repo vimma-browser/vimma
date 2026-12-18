@@ -325,7 +325,8 @@ describe("readDescription refuses", () => {
   test("other names and bodies", () => {
     const cookie = (c: string) => (d: any) => (op(d, POST).derived[0].from.cookie = c);
     expect(refusal(edited(cookie("a b")))).toMatch(/cookie/);
-    expect(refusal(edited(cookie("")))).toMatch(/cookie/);
+    // A cookie without a name is a source like any other (decision 76).
+    expect(refusal(edited(cookie("")))).toBeNull();
     const other = (ct: string) => (d: any) =>
       (op(d, POST).body = { type: "other", contentType: ct });
     expect(refusal(edited(other("application/x-www-form-urlencoded")))).toBeNull();

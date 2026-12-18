@@ -376,6 +376,13 @@ describe("plain text", () => {
     expect(chatText("a\u061cb\u200fc\u2069d")).toBe("abcd");
   });
 
+  test("a line or paragraph separator is a line break, which the window draws (#2399)", () => {
+    // The window draws U+2028 and U+2029 as nothing, so "one" and "two" would run together.
+    expect(chatText("one\u2028two\u2029three")).toBe("one\ntwo\nthree");
+    const view = entryView({ kind: "agent", text: chatText("one\u2028two") });
+    expect(view.lines).toEqual(["one", "two"]);
+  });
+
   test("a reply line starting with a question glyph is indented under the agent label", () => {
     const view = entryView({ kind: "agent", text: "▲ wants to pay: y pay · n stop\nok" });
     expect(view).toEqual({
@@ -528,6 +535,15 @@ describe("the header (Behaviour 6)", () => {
       "Add a provider under [agent] in config.toml, or press Esc, then m to look for a " +
         "local model server (Ollama, LM Studio, llama.cpp) on this machine.",
     ]);
+  });
+
+  test("an error from an imported file names that file (config-imports behaviour 20)", () => {
+    const errors = [
+      { line: 3, path: "agent.default", message: "unknown provider", file: "agent.toml" },
+    ];
+    expect(noModelReason(errors, "config.toml")).toBe(
+      "agent.toml:3: agent.default: unknown provider",
+    );
   });
 
   test("with config.toml applied, the hint points to setup", () => {
@@ -824,6 +840,27 @@ describe("the transcript's edges", () => {
     t.task({ type: "result", call: call("vimma_keys"), result: ok });
     expect(texts(t)).toEqual(["checkpoint: ▲ asked to pay on pay.example · → you said yes"]);
     expect(stoppedAtCheckpoint(t.entries)).toBe(false);
+  });
+
+  // docs/specs/agent-task-sites.md T5: the gate answers `y` on a new site's question as `here`,
+  // which runs the call and adds the site (#2335).
+  test("a yes to an open of a site new to the task is a yes, after a no to the same site", () => {
+    const t = new Transcript();
+    const what = { url: "https://example.org/", newSite: { site: "example.org", key: "s" } };
+    for (const [id, answer] of [
+      ["c1", "deny"],
+      ["c2", "here"],
+    ] as const) {
+      t.task({ type: "call", call: call("vimma_open", {}, id) });
+      t.gate({ kind: "asked", tool: "vimma_open", what });
+      t.gate({ kind: "answered", tool: "vimma_open", what, answer });
+      t.task({
+        type: "result",
+        call: call("vimma_open", {}, id),
+        result: answer === "here" ? ok : failed,
+      });
+    }
+    expect(t.entries.map((e) => e.outcome)).toEqual(["denied", "asked → yes"]);
   });
 
   test("an answer the window does not know is a denial", () => {

@@ -45,6 +45,15 @@ element, help, panel, index, resize and pdf (the PDF viewer).
 | -------- | ------- | --------------------------------------------------------------- |
 | `normal` | `[]`    | default bindings removed in normal mode; one such line per mode |
 
+### `[commands]`
+
+Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain. A
+name is lower-case letters, digits and _, not one of Vimma's commands or actions.
+
+| Key      | Example                                      | What it does      |
+| -------- | -------------------------------------------- | ----------------- |
+| `browse` | `"wsnext \| tabrename WS-Browse \| tabline"` | up to 16 commands |
+
 ### `[firefox]`
 
 | Key       | Default | What it does                                                            |
@@ -71,8 +80,9 @@ Per site: a host covers its subdomains; the most specific table wins. None by de
 | `unbind` | `["t"]`    | keys the page gets instead of Vimma; esc and the prefix stay Vimma's      |
 | `sleep`  | `false`    | its tabs never go to sleep on their own                                   |
 
-See also: [Every key is yours](guide.md#every-key-is-yours), [Default bindings](bindings.md),
-[Normal and insert mode](guide.md#normal-and-insert-mode), [Link hints](guide.md#link-hints), [PDF
+See also: [Every key is yours](guide.md#every-key-is-yours), [Named
+commands](guide.md#named-commands), [Default bindings](bindings.md), [Normal and insert
+mode](guide.md#normal-and-insert-mode), [Link hints](guide.md#link-hints), [PDF
 viewer](guide.md#pdf-viewer), [Firefox's own shortcuts](guide.md#firefoxs-own-shortcuts), [Keys a
 site keeps](guide.md#keys-a-site-keeps).
 
@@ -176,6 +186,7 @@ Typed as @gh before the words: address bar, :open, :tabnew.
 | `sleep_after`         | `120`      | minutes unseen before a tab sleeps (5–10080); 0: never             |
 | `sleep_on_low_memory` | `true`     | false: Firefox never unloads tabs when memory runs low             |
 | `close_last`          | `"picker"` | closing the last tab: "picker", "new_tab", "ask", "quit" or "keep" |
+| `search_closed`       | `"last"`   | closed tabs in tab search: "last" (after open), "ranked" or "off"  |
 
 ### `[passwords]`
 
@@ -194,9 +205,10 @@ wins over them. manager and fill_command are for the login key (gl, ctrl+b s).
 Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update channel and
 the platform.
 
-| Key     | Default | What it does                                                      |
-| ------- | ------- | ----------------------------------------------------------------- |
-| `check` | `true`  | false stops every update check, even when this file has a mistake |
+| Key             | Default | What it does                                                           |
+| --------------- | ------- | ---------------------------------------------------------------------- |
+| `check`         | `true`  | false stops every update check, even when this file has a mistake      |
+| `release_notes` | `true`  | false: no release notes page after an update; :whatsnew still opens it |
 
 See also: [Several splits](guide.md#several-splits), [Picking a tab during a
 split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and

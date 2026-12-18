@@ -462,6 +462,18 @@ export function focusPane(s: Panes, paneId: string): Panes {
   return s.focus === paneId ? s : focused(s, paneId);
 }
 
+/**
+ * Moves focus `step` panes on in reading order (`leaves()`), wrapping both ways; negative steps
+ * go back (docs/specs/pane-order.md decision 8). Through `focusPane`, so it updates the MRU and
+ * ends a zoom as the focus keys do; landing on the focused pane changes nothing.
+ */
+export function cyclePane(s: Panes, step: number): Panes {
+  const order = leaves(s);
+  const at = order.findIndex((l) => l.pane === s.focus);
+  const n = order.length;
+  return focusPane(s, order[(((at + step) % n) + n) % n]!.pane);
+}
+
 /** Exchanges the focused leaf with its neighbour; focus stays on the (moved) pane. */
 export function swap(s: Panes, direction: Direction): Panes {
   const other = neighbour(s, direction);

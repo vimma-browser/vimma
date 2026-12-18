@@ -11,7 +11,6 @@ import { buildIndex } from "../src/api/openapi-index.ts";
 import { readDescription } from "../src/api/recorded-description.ts";
 import {
   INFO_DESCRIPTION,
-  LEFT_OUT_REASONS,
   REPLY_DESCRIPTION,
   OPENAPI_VERSION,
   exportOpenApi,
@@ -356,6 +355,22 @@ describe("the document", () => {
     ]);
   });
 
+  test("a cookie without a name is named as one", () => {
+    const doc = exported((d) => {
+      op(d, POST).derived = [{ header: "X-CSRF-Token", from: { cookie: "" } }];
+    });
+    expect(doc.paths["/api/basket/items"].post.parameters).toEqual([
+      {
+        name: "X-CSRF-Token",
+        in: "header",
+        required: true,
+        schema: { type: "string" },
+        description: "The value of the cookie without a name.",
+        "x-vimma-derived": { cookie: "" },
+      },
+    ]);
+  });
+
   test("a derived header the script-set names lack is still a parameter, once", () => {
     const doc = exported((d) => {
       op(d, POST).headers = ["x-csrf-token", "X-Other"];
@@ -483,12 +498,6 @@ describe("the document", () => {
       { id: "propfind-dav", reason: "method" },
     ]);
     expect((document as any)["x-vimma-left-out"]).toEqual(leftOut);
-    expect(LEFT_OUT_REASONS).toEqual([
-      "graphql",
-      "method",
-      "same path on another host",
-      "same path",
-    ]);
     expect(JSON.stringify(document)).not.toContain('"SearchProducts"');
     expect(JSON.stringify(document)).not.toContain("0f4c2d1e");
   });
@@ -693,7 +702,7 @@ describe("properties of every description", () => {
       ]
         .join(" ")
         .split(" "),
-      ...LEFT_OUT_REASONS,
+      ...["graphql", "method", "same path on another host", "same path"],
     ]);
     fc.assert(
       fc.property(recordedDescription(), (raw) => {

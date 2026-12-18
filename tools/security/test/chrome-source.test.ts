@@ -131,7 +131,7 @@ describe("chrome code", () => {
   // the path after `--`, no shell, no PATH search, and no other way to reach Subprocess.
   test("never starts a process, but ClamAV, an AppImage's restart and an agent CLI", () => {
     const CLAM = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
-    const RESTART = src("src/browser/base/content/vimma/host/restart.mjs");
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mts");
     const all = hits(/Subprocess|nsIProcess|@mozilla\.org\/process\/|\.launch\(\)|\.reveal\(\)/);
     expect(
       all.filter(
@@ -163,13 +163,13 @@ describe("chrome code", () => {
     // runProgram is the call's only way in: each caller passes a found scanner and a builder's
     // fixed arguments.
     expect([...text.matchAll(/runProgram\((?:[^()]|\([^()]*\))*\)/g)].map((m) => m[0])).toEqual([
-      "runProgram(program, args)",
+      "runProgram(\n  program: string,\n  args: string[],\n)",
       "runProgram(program, args)",
       "runProgram(clamd.path, clamdArguments(clamd.conf, path))",
       "runProgram(clam, clamArguments(path))",
     ]);
     expect(text.match(/definitionsProblem\((?:[^()]|\([^()]*\))*\)/g)).toEqual([
-      "definitionsProblem(program, args)",
+      "definitionsProblem(program: string, args: string[])",
       "definitionsProblem(clamd.path, clamVersionArguments(clamd.conf))",
       "definitionsProblem(clam, clamVersionArguments())",
     ]);
@@ -236,7 +236,9 @@ describe("chrome code", () => {
     // run's checked path, each with its CLIS entry's frozen arguments, before any ticket.
     expect(text.match(/runFixed\(/g)).toHaveLength(3);
     expect(text).toContain(
-      "async function runFixed(path, args, { workdir, keep, ms = VERSION_MS }) {",
+      "async function runFixed(\n  path: string,\n  args: readonly string[],\n" +
+        "  { workdir, keep, ms = VERSION_MS }: { workdir: string; keep: number; ms?: number },\n" +
+        "): Promise<{ stdout: string; stderr: string; exitCode: number | null; late?: true } | null> {",
     );
     expect(text).toContain(
       "const ran = await runFixed(r.path, cli.versionArgs, { workdir: await runBase(), keep: 400 });",
@@ -246,7 +248,7 @@ describe("chrome code", () => {
     // `version` runs only a path `inspect` passed, checked inside it whoever calls it, and only
     // while agent CLIs are on; the run only `checked`, inspect's result.
     expect(text).toMatch(
-      /async version\(path, id = CLI_IDS\[0\] \?\? ""\) \{\s*const cli = Object\.hasOwn\(CLIS, id\) \? CLIS\[id\] : null;\s*if \(!this\.enabled \|\| !cli\) return null;\s*const r = await inspect\(path, \{ cli \}\);\s*if \("problem" in r\) return null;/,
+      /async version\(\s*path: string,\s*id: string = CLI_IDS\[0\] \?\? "",\s*\): Promise<\{ stdout: string; late: boolean \} \| null> \{\s*const cli = Object\.hasOwn\(CLIS, id\) \? CLIS\[id\] : null;\s*if \(!this\.enabled \|\| !cli\) return null;\s*const r = await inspect\(path, \{ cli \}\);\s*if \("problem" in r\) return null;/,
     );
     expect(text).toContain("const checked = await inspect(path, { cli });");
     // inspect gives back the path it was given, link kept, once that path and its target pass.
@@ -297,7 +299,7 @@ describe("chrome code", () => {
   // `$APPIMAGE`. One call site, the program and arguments only from relaunchCommand, the pid and
   // the path as positional arguments that the script never reads as shell text.
   test("restarts an AppImage through one fixed script, with its path never shell text", () => {
-    const RESTART = src("src/browser/base/content/vimma/host/restart.mjs");
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mts");
     const text = readFileSync(join(ROOT, RESTART), "utf8");
     expect(text).not.toMatch(/Subprocess|\.launch\(\)|\.reveal\(\)|\brun(Async)?\(|\brunwAsync\(/);
     expect(text.match(/@mozilla\.org\/process\/util;1/g)).toHaveLength(1);
@@ -355,7 +357,7 @@ describe("chrome code", () => {
     ]);
     expect(text).toContain('const LSTAT = { aarch64: "lstat", x86_64: "lstat$INODE64" };');
     expect(text.match(/const symbol = [^;]*;/g)).toEqual([
-      "const symbol = LSTAT[/** @type {keyof typeof LSTAT} */ (arch)];",
+      "const symbol = LSTAT[arch as keyof typeof LSTAT];",
     ]);
   });
 
@@ -365,7 +367,7 @@ describe("chrome code", () => {
   // (AgentDownloads' launchDownload) are always on the way; no control, MCP or agent code can
   // reach those ops (D6).
   test("opens and reveals downloads only through Firefox's Download, from download-ops", () => {
-    const OPS = src("src/browser/base/content/vimma/host/download-ops.mjs");
+    const OPS = src("src/browser/base/content/vimma/host/download-ops.mts");
     const AGENT = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
     const TOOLBAR = src("src/browser/base/content/vimma/ui/toolbar.mjs");
     const all = hits(
@@ -374,7 +376,7 @@ describe("chrome code", () => {
     const at = (h: string) => h.replace(/:\d+:/, ":");
     expect(all.filter((h) => !h.startsWith(`${OPS}:`)).map(at)).toEqual([
       // The agent rule's override and its delegation to Firefox's own launchDownload (M12).
-      `${AGENT}: launchDownload(download, options) {`,
+      `${AGENT}: launchDownload(download: FirefoxDownload, options: unknown) {`,
       `${AGENT}: return super.launchDownload(download, options);`,
       // The toolbar's own method, not nsIFile.reveal.
       `${TOOLBAR}: this.reveal(shown);`,
@@ -416,6 +418,245 @@ describe("chrome code", () => {
     ]);
   });
 
+  // security.md C6 (docs/specs/tutor.md, decision 9 and "Security and privacy"): the tutorial
+  // only observes. Its page and its host module import core, the theme and each other, and only
+  // the host module reads the keymap's owner (ConfigHost.keymap), the host's state as the control
+  // socket's read has it (VimmaHost.socketStatus and its change callback), the key list's two
+  // flags (VimmaHost.keyList), the split the tutorial is in by ids (VimmaHost.splitOf), the
+  // workspaces by name (VimmaHost.workspaceList), nothing else of the host's, the prefs and the
+  // chrome window (to tell a private one, where its focus is and which tabs its tab line shows);
+  // every import names its module as a plain literal, so this list sees it. They add no key
+  // listener, notify no topic, and write only the progress prefs.
+  test("the tutorial imports no host operation, listens for no key, writes only its progress", () => {
+    const dir = join(ROOT, "src/browser/base/content/vimma/tutor");
+    const files = readdirSync(dir).sort();
+    expect(files).toEqual(["README.md", "Tutor.sys.mts", "tutor.html", "tutor.mts"]);
+    const page = [
+      "chrome://browser/content/vimma/core/setup-steps.mjs",
+      "chrome://browser/content/vimma/core/tutor.mjs",
+      "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
+      "chrome://browser/content/vimma/tutor/tutor.mjs",
+      "chrome://browser/content/vimma/ui/theme-host.mjs",
+    ];
+    const allowed: Record<string, string[]> = {
+      "tutor.html": page,
+      "tutor.mts": page,
+      "Tutor.sys.mts": [
+        "chrome://browser/content/vimma/core/keymap.mjs",
+        "chrome://browser/content/vimma/core/tutor.mjs",
+        "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+        "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+        "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+      ],
+    };
+    for (const file of files.filter((f) => f !== "README.md")) {
+      const text = readFileSync(join(dir, file), "utf8");
+      const own = allowed[file] ?? [];
+      // Every way to load a module takes a plain double-quoted literal here.
+      expect(text, `${file}: a module loaded by a computed name`).not.toMatch(
+        /(?:importESModule|import)\(\s*[^"\s)]|import\s+'|from\s+'|defineESModuleGetters\([^,]*,\s*[^{\s]/,
+      );
+      const relativeImports = [...text.matchAll(/(?:from|import)\s+"(\.\.?\/[^"]+)"/g)].map(
+        (m) => new URL(m[1] ?? "", "chrome://browser/content/vimma/tutor/").href,
+      );
+      const urls = [...text.matchAll(/"((?:chrome|resource|moz-src):\/\/[^"]+\.m?js)"/g)].map(
+        (m) => m[1],
+      );
+      for (const url of [...relativeImports, ...urls]) {
+        expect(own, `${file} imports ${url}`).toContain(url);
+      }
+      // Listeners only for what each file observes, each named as a literal: the page its own
+      // scroll, history, selection and practice fields, the host module the window's focus and the tab
+      // line's events, the one list it walks (`type`, held below to its literals).
+      const events: Record<string, string[]> = {
+        "tutor.mts": ['"scroll"', '"unload"', '"popstate"', '"input"', '"selectionchange"'],
+        "Tutor.sys.mts": ['"unload"', '"focus"', "type"],
+      };
+      for (const m of text.matchAll(/addEventListener\(\s*([^,]*),/g)) {
+        expect(events[file] ?? [], `${file} listens for ${m[1]}`).toContain(m[1]);
+      }
+      expect(text, `${file} adds no key handler`).not.toMatch(/onkey(down|up|press)/i);
+      expect(text, `${file} runs no action`).not.toMatch(/_runAction|runAction|_runChain|dispatch/);
+      expect(text, `${file} notifies no topic`).not.toMatch(/notifyObservers/);
+      // Lesson 10 ticks on what the reader pastes into its field (spec behaviour 27).
+      expect(text, `${file} neither reads nor writes the clipboard`).not.toMatch(
+        /nsIClipboard|widget\/clipboard|nsITransferable|clipboardhelper|clipboardData|navigator\.clipboard|execCommand|goDoCommand|cmd_(paste|copy|cut)/i,
+      );
+      if (file !== "Tutor.sys.mts") {
+        expect(text, `${file} reads no pref, config or chrome window`).not.toMatch(
+          /Services\.prefs|ConfigHost|topChromeWindow|ownerGlobal|docShell|embedderElement/,
+        );
+      }
+    }
+    // The page reads its own selection in one place, lesson 9's check, which passes on only
+    // which practice word it is on.
+    const pageScript = readFileSync(join(dir, "tutor.mts"), "utf8");
+    expect(pageScript.match(/getSelection\(/g)?.length, "the selection read in one place").toBe(1);
+    expect(pageScript).toContain('observe({ kind: "selection", match, empty });');
+    const host = readFileSync(join(dir, "Tutor.sys.mts"), "utf8");
+    expect([...host.matchAll(/\bConfigHost\.(?!sys\b)(\w+)/g)].map((m) => m[1])).toEqual([
+      "keymap",
+    ]);
+    expect(host.match(/topChromeWindow/g)?.length, "read in one place").toBe(1);
+    // The module's code, its comments left out.
+    const code = host.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    // Every VimmaHost but the import's is one of the six reads, so neither a bracketed member
+    // nor the object passed on slips past.
+    const hostUses = code.replace(/import \{ VimmaHost \} from "[^"]+";/, "");
+    expect(
+      [
+        ...hostUses.matchAll(
+          /\bVimmaHost\b(?!\.(?:socketStatus|onStateChange|keyList|splitOf|workspaceList|panels)\()/g,
+        ),
+      ].length,
+      "the host's state is only read: VimmaHost.socketStatus(, .onStateChange(, .keyList(, " +
+        ".splitOf(, .workspaceList( and .panels( only",
+    ).toBe(0);
+    // Lesson 11 reads the two panels as two flags, never their rows (spec decision 28).
+    expect(code).toContain('return [{ kind: "panel", side, bookmarks }];');
+    // The tab line's events it listens for, and only those: none carries what a page shows.
+    expect(code).toContain(
+      'const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];',
+    );
+    expect(code.match(/addEventListener\(\s*type\s*,/g)?.length, "only TAB_EVENTS is walked").toBe(
+      1,
+    );
+    expect(code).toContain("for (const type of TAB_EVENTS) strip.addEventListener(type, look);");
+    // Of the browser window the module reads only the focus, the selected tab's browser, and the
+    // tabs its tab line shows (their browsers' ids, and whether the tutorial's is hidden), named
+    // `top` (or `to` where it is bound).
+    const reads = new Set(
+      [...code.matchAll(/\b(?:top|to)\??\.([\w.?]+)/g)].map((m) => m[1]?.replace(/\?/g, "")),
+    );
+    for (const read of reads) {
+      expect(
+        [
+          "document.activeElement",
+          "gURLBar.focused",
+          "gBrowser.selectedBrowser",
+          "gBrowser.getTabForBrowser",
+          "gBrowser.visibleTabs.map",
+          "gBrowser.tabContainer",
+          "addEventListener",
+          "removeEventListener",
+        ],
+        `Tutor.sys.mts reads ${read} of the browser window`,
+      ).toContain(read);
+    }
+    // The tabs are read through these names only, and of each only what names no page: whether
+    // the tutorial's tab is hidden, a tab's browser, a browser's id, and the tab line's listeners.
+    const aliasReads = new Set(
+      [...code.matchAll(/\b(tab|t|b|strip)\??\.([\w.?]+)/g)].map(
+        (m) => `${m[1]}.${m[2]?.replace(/\?/g, "")}`,
+      ),
+    );
+    for (const read of aliasReads) {
+      expect(
+        [
+          "tab.hidden",
+          "t.linkedBrowser",
+          "b.browserId",
+          "strip.addEventListener",
+          "strip.removeEventListener",
+        ],
+        `Tutor.sys.mts reads ${read}`,
+      ).toContain(read);
+    }
+    expect(code, "Tutor.sys.mts reads no page's address, title or document").not.toMatch(
+      /ownerGlobal|docShell|currentURI|documentURI|contentTitle|contentDocument|\.label\b|\.title\b/,
+    );
+    // VimmaHost.keyList hands over two flags, and the module passes on only those.
+    expect(code).toContain("const { open, filtered } = VimmaHost.keyList(top);");
+    expect(code).toContain('return [{ kind: "keylist", open, filtered }];');
+    const vimmaHost = readFileSync(
+      join(ROOT, "src/browser/base/content/vimma/host/VimmaHost.sys.mts"),
+      "utf8",
+    );
+    expect(vimmaHost).toContain(
+      "keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {",
+    );
+    expect(vimmaHost).toContain("return { open: !!help?.isOpen, filtered: !!help?.filtered };");
+    // VimmaHost.splitOf hands over browser ids, a preset's name, a flag and a direction, and
+    // VimmaHost.workspaceList workspace ids, the shown one's name and a flag. Each is held whole,
+    // signature and body, so that no field and no read is added to either without this test.
+    const member = (name: string) => {
+      const at = vimmaHost.indexOf(`\n  ${name}(`);
+      expect(at, `VimmaHost.${name}`).toBeGreaterThan(-1);
+      return vimmaHost.slice(at + 1, vimmaHost.indexOf("\n  },\n", at) + "\n  },".length);
+    };
+    expect(member("splitOf")).toBe(
+      [
+        "  splitOf(",
+        "    win: BrowserWindow,",
+        "    browser: MozBrowser,",
+        "  ): {",
+        "    shown: string[];",
+        "    layout: string;",
+        "    zoomed: boolean;",
+        "    back: Direction | null;",
+        '    newPane: "dwindle" | "manual";',
+        "  } {",
+        "    const view = PaneViews.get(win);",
+        '    const newPane = view?.mode ?? "dwindle";',
+        "    const panes = view?.panes;",
+        "    const tab = win.gBrowser?.getTabForBrowser(browser);",
+        "    const own =",
+        "      panes && !view.hidden && tab?.linkedPanel ? paneOfTab(panes, tab.linkedPanel) : undefined;",
+        '    if (!panes || !own) return { shown: [], layout: "", zoomed: false, back: null, newPane };',
+        "    const shown = leaves(panes).flatMap((l) => {",
+        "      const t = view.tabOf(l.tab);",
+        "      return t?.linkedBrowser ? [String(t.linkedBrowser.browserId)] : [];",
+        "    });",
+        "    const back =",
+        "      panes.focus === own",
+        "        ? null",
+        "        : (DIRECTIONS.find((d) => focusToward(panes, d).focus === own) ?? null);",
+        '    return { shown, layout: panes.layout ?? "", zoomed: panes.zoom !== null, back, newPane };',
+        "  },",
+      ].join("\n"),
+    );
+    expect(member("workspaceList")).toBe(
+      [
+        "  workspaceList(win: BrowserWindow): {",
+        "    ids: string[];",
+        "    shown: { id: string; name: string } | null;",
+        "    agent: string | null;",
+        "    picker: boolean;",
+        "  } | null {",
+        "    const model = WindowWorkspaces.get(win)?.model;",
+        "    if (!model) return null;",
+        "    const active = model.workspaces.find((w) => w.id === model.active);",
+        "    return {",
+        "      ids: model.workspaces.map((w) => w.id),",
+        "      shown: active ? { id: active.id, name: active.name } : null,",
+        "      agent: WorkspaceStore.agent?.id ?? null,",
+        "      picker: !!states.get(win)?.wsPicker.isOpen,",
+        "    };",
+        "  },",
+      ].join("\n"),
+    );
+    for (const name of ["splitOf", "workspaceList"]) {
+      expect(member(name), `${name} reads no page`).not.toMatch(
+        /currentURI|URI\b|[tT]itle|label|contentDocument|contentPrincipal|documentURI/,
+      );
+    }
+    expect(code).toContain("const { shown, layout, zoomed, back } = VimmaHost.splitOf(top, b);");
+    expect(code).toContain("shown: VimmaHost.splitOf(top, browser).shown,");
+    expect(code).toContain("const { ids, shown, agent, picker } = list;");
+    expect(host, "Services.prefs is never kept under another name").not.toMatch(
+      /=\s*Services\.prefs\b(?!\.)/,
+    );
+    const writes = [
+      ...host.matchAll(
+        /Services\.prefs\.(set\w+Pref|clearUserPref|lockPref|deleteBranch)\(\s*([\w."]+)/g,
+      ),
+    ];
+    expect(writes.map((m) => `${m[1]}(${m[2]})`)).toEqual([
+      "setStringPref(DONE_PREF)",
+      "setBoolPref(OPENED_PREF)",
+    ]);
+  });
+
   test("installs an add-on only from the setup page", () => {
     const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const all = hits(
@@ -433,8 +674,8 @@ describe("chrome code", () => {
   // command runs through one function, runAddonTarget, which makes the checks first; nothing else
   // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
   test("runs an extension's button or command only through runAddonTarget, from host/", () => {
-    const OPS = src("src/browser/base/content/vimma/host/addon-ops.mjs");
-    const KEYS = src("src/browser/base/content/vimma/host/firefox-keys.mjs");
+    const OPS = src("src/browser/base/content/vimma/host/addon-ops.mts");
+    const KEYS = src("src/browser/base/content/vimma/host/firefox-keys.mts");
     const at = (h: string) => h.replace(/:\d+:/, ":");
     const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const ACTORS = src("src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
@@ -554,7 +795,7 @@ describe("chrome code", () => {
   // security.md SP4, SP5: a site permission changes only through Firefox's SitePermissions, from
   // the picker's ops, and no control, MCP or agent code can reach those ops.
   test("changes a site permission only from the site permissions picker", () => {
-    const OPS = src("src/browser/base/content/vimma/host/permission-ops.mjs");
+    const OPS = src("src/browser/base/content/vimma/host/permission-ops.mts");
     // Every Services.perms writer, including the ...ForBrowser, ...Since and ...ByType forms.
     const writes = hits(
       /setForPrincipal|removeFromPrincipal\w*\(|addFromPrincipal\w*\(|addDefaultFromPrincipal\w*\(|perms\.(add|remove|set)\w*\(|removePermission\(|removeAll(Since|ExceptTypes)\w*\(|removeBy\w*\(|SitePermissions\.(setDefault|remove|clear)\w*/,

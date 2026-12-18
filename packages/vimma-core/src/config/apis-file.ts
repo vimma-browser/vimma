@@ -931,7 +931,7 @@ function readRecorded(
     proposed: own(raw, "proposed") === true,
     purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
   };
-  // Stryker disable next-line BlockStatement: parseServiceFile also refuses a read with problems
+  // Stryker disable next-line BlockStatement,LogicalOperator: parseServiceFile also refuses a read with problems, and site, origin and only are missing only after a problem
   if (problems.length || site === null || origin === undefined || !only) {
     return { problems, service: null, partial };
   }
@@ -1173,6 +1173,7 @@ export function parseServiceFile(fileName: string, text: string): ServiceFile {
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok) return failed([{ file, path: "", ...parsed.error }]);
   const r = readService(parsed.value, name);
+  // Stryker disable next-line LogicalOperator: readService returns a service only when it found no problem
   if (r.problems.length || !r.service) {
     const lineOf = locateKeys(text);
     return failed(
@@ -1324,10 +1325,13 @@ export function serviceValueProblem(
 ) {
   const { problems } = readService(
     {
+      // Stryker disable next-line StringLiteral: only the problem at key is read, and spec is no key checked here
       spec: "https://service.example/openapi.json",
+      // Stryker disable next-line StringLiteral: a value for base takes this one's place, and only the problem at key is read
       base: "https://service.example",
       [key]: value,
     },
+    // Stryker disable next-line StringLiteral: the name is read for a recorded service alone, and this one is published
     "service",
   );
   return problems.find((p) => p.path[0] === key)?.message ?? null;
@@ -1542,8 +1546,10 @@ export function editServiceFile(
       }
     }
     if (value === null) delete want[key];
-    // Stryker disable next-line StringLiteral: sameTomlValue compares the list itself as it compares a copy
-    else want[key] = typeof value === "object" ? [...value] : value;
+    else {
+      // Stryker disable next-line StringLiteral: sameTomlValue compares the list itself as it compares a copy
+      want[key] = typeof value === "object" ? [...value] : value;
+    }
   }
   if (values) {
     const r = setValueLines(file, out, service.source === "recorded", values, want);

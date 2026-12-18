@@ -70,7 +70,7 @@ export type DownloadRecord = {
   viewsInternally: boolean;
   /** another workspace's name, for a session download */
   workspace: string | null;
-  /** a download of the agent workspace (ctl/AgentDownloads.sys.mjs) */
+  /** a download of the agent workspace (ctl/AgentDownloads.sys.mts) */
   agent: boolean;
 };
 /**

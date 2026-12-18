@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The release download for browser_vimma_update_appimage.js (docs/specs/m6a-updater.md,
+// The release download for browser_vimma_update_appimage.ts (docs/specs/m6a-updater.md,
 // decision 19): POST ?set stores the AppImage's bytes; GET ?file serves them (?redirect answers
 // 302 to ?file, as GitHub's release downloads do); GET ?log returns every download request so far
 // (its query and whether it carried a Cookie or Referer header); GET ?reset clears both.

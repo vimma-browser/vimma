@@ -9,8 +9,8 @@
  * returns a new frozen state; a no-op returns the input itself.
  */
 
-import { closePane, createRow, focusPane, leaves, paneOfTab, showView } from "./panes.ts";
-import type { Panes } from "./panes.ts";
+import { closePane, createRow, focusPane, leaves, paneOfTab, pickTab, showView } from "./panes.ts";
+import type { Panes, PickTab, PickTabOptions } from "./panes.ts";
 
 /**
  * A split: a pane tree of two panes or more, and its number (decision 8). It never carries
@@ -166,18 +166,27 @@ export function showSplit(s: Splits, number: number): Splits {
 }
 
 /**
- * What selecting `tabId` does (behaviour 2). A tab of a split shows that split with focus on the
- * tab's pane ("show"), or only moves the focus when it already shows ("focus", "none"). A tab in
- * no split shows alone: the shown split is hidden and remembered as the last ("hide").
+ * What selecting `tabId` does (behaviour 2, PaneView's TabSelect). A tab of a split shows that
+ * split with focus on the tab's pane ("show"), or only moves the focus when it already shows
+ * ("focus", "none"). Any other tab is decided by pickTab on the shown split
+ * (docs/specs/side-panel-unsplit.md decisions 21-23): a new tab (`opened`) that may join takes
+ * the focused pane's place with `newTab` "pane" ("replace"), or shows alone beside it with
+ * "alone" ("beside", docs/specs/new-tab-in-split.md); else it shows alone ("hide"). Shown alone,
+ * the split is hidden and remembered as the last. While no split shows, such a tab changes
+ * nothing.
  */
 export function selectSplitTab(
   s: Splits,
   tabId: string,
-): { splits: Splits; change: "none" | "focus" | "show" | "hide" } {
+  options: PickTabOptions = {},
+): { splits: Splits; change: PickTab["change"] } {
   const owner = splitOfTab(s, tabId);
   if (!owner) {
-    if (s.shown === null) return { splits: s, change: "none" };
-    return { splits: make(s.splits, null, s.shown), change: "hide" };
+    const shown = shownSplit(s);
+    if (!shown) return { splits: s, change: "none" };
+    const { panes, change } = pickTab(shown, tabId, options);
+    if (change === "replace") return { splits: updateSplit(s, shown.number, panes), change };
+    return { splits: make(s.splits, null, shown.number), change };
   }
   const pane = paneOfTab(owner, tabId)!;
   const focused = focusPane(owner, pane) as NumberedSplit;

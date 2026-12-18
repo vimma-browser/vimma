@@ -38,7 +38,7 @@ sequenceDiagram
 
 ## 1. Finding and reading `config.toml`
 
-`config/ConfigHost.sys.mjs` is one module for the app. `vimma.js` calls `ConfigHost.init` for each
+`config/ConfigHost.sys.mts` is one module for the app. `vimma.js` calls `ConfigHost.init` for each
 window, after `VimmaHost` and `PaneViews` exist; the first window starts it. Until the first read
 the windows run on the built-in keymap, and the read never blocks startup. The file is the one the
 pref `vimma.config.path` names, else `$XDG_CONFIG_HOME/vimma/config.toml` when that variable is an
@@ -60,7 +60,7 @@ poll timer, create a missing file from the commented template on a profile's fir
 
 One read runs at a time; a forced read asked for during one runs after it.
 
-`:source` is the action `config.reload`, whose runner in `host/runners.mjs` notifies
+`:source` is the action `config.reload`, whose runner in `host/runners.mts` notifies
 `CONFIG_RELOAD_TOPIC`, which `ConfigHost` observes, so the host never imports it.
 `ConfigHost.reload` without an argument reads `config.toml` now, changed or not. With a path,
 `source` reads that file instead and puts it in force the same way; there a missing file is an
@@ -68,8 +68,8 @@ error, since the user named it. A sourced file stays in force until `config.toml
 plain `:source`. Tests: `a_remapped_key_applies_after_the_poll`, `colon_source_reloads_at_once`,
 `colon_source_a_path_replaces_the_config_and_reports_that_file` and
 `the_poll_is_not_a_repeating_timer_a_test_could_be_blamed_for` in
-[browser_vimma_config.js](../../tests/browser/browser_vimma_config.js);
-[browser_vimma_config_first_run.js](../../tests/browser/browser_vimma_config_first_run.js); F1
+[browser_vimma_config.ts](../../tests/browser/browser_vimma_config.ts);
+[browser_vimma_config_first_run.ts](../../tests/browser/browser_vimma_config_first_run.ts); F1
 in security.md §8.
 
 ## 2. Parsing and checking in vimma-core
@@ -142,12 +142,12 @@ a refused file when it has no model. A provider whose agent CLI this build does 
 out with a warning, and the rest of the file applies. Tests:
 `a_broken_line_keeps_the_old_config_and_shows_file_and_line` and
 `an_unknown_agent_cli_skips_its_provider_and_the_file_applies` in
-[browser_vimma_config.js](../../tests/browser/browser_vimma_config.js); F2 and F3 in
+[browser_vimma_config.ts](../../tests/browser/browser_vimma_config.ts); F2 and F3 in
 security.md §8.
 
 ## 4. The theme tokens
 
-`ui/theme-host.mjs` (`ThemeHost`) is also one module for the app. `vimma.js` calls
+`ui/theme-host.mts` (`ThemeHost`) is also one module for the app. `vimma.js` calls
 `ThemeHost.init` for each window before the host starts, and it loads the current token sheet as
 an author sheet (a `data:` URI) together with Vimma's sheets for Firefox's surfaces. The first
 window starts it: it observes the theme prefs and looks once for Omarchy (`lookForOmarchy`:
@@ -189,9 +189,9 @@ with the sheet. Tests:
 `rewriting_the_file_updates_within_the_poll`, `broken_file_keeps_the_previous_colours` and
 `swapping_the_symlink_follows_the_new_theme` and
 `the_poll_is_not_a_repeating_timer_a_test_could_be_blamed_for` in
-[browser_vimma_theme.js](../../tests/browser/browser_vimma_theme.js);
+[browser_vimma_theme.ts](../../tests/browser/browser_vimma_theme.ts);
 `without_omarchy_nothing_polls_and_the_builtin_shows` in
-[browser_vimma_theme_appearance.js](../../tests/browser/browser_vimma_theme_appearance.js).
+[browser_vimma_theme_appearance.ts](../../tests/browser/browser_vimma_theme_appearance.ts).
 
 ## 5. Light, dark and web pages
 
@@ -209,15 +209,15 @@ scheme, so pages that follow `prefers-color-scheme` match the browser. It applie
 Firefox's "Website appearance" setting is Automatic and forced colours are off; a theme that
 follows the system leaves the token unset, and Firefox's own choice stands. Tests:
 `builtin_vimma_follows_the_colour_scheme_live` in
-[browser_vimma_theme.js](../../tests/browser/browser_vimma_theme.js);
+[browser_vimma_theme.ts](../../tests/browser/browser_vimma_theme.ts);
 `theme_switches_the_builtin_palette_live_and_keeps_it` and `config_toml_wins_over_theme` in
-[browser_vimma_theme_appearance.js](../../tests/browser/browser_vimma_theme_appearance.js);
-[browser_vimma_content_color_scheme.js](../../tests/browser/browser_vimma_content_color_scheme.js),
+[browser_vimma_theme_appearance.ts](../../tests/browser/browser_vimma_theme_appearance.ts);
+[browser_vimma_content_color_scheme.ts](../../tests/browser/browser_vimma_content_color_scheme.ts),
 among them `firefox_website_appearance_wins`.
 
 ## 6. The Omarchy hook: a reload without waiting for the poll
 
-`omarchy/OmarchyHook.sys.mjs` registers, once per process, a command-line handler for
+`omarchy/OmarchyHook.sys.mts` registers, once per process, a command-line handler for
 `-vimma-reload-theme`. A line that carries the flag from another process calls `ThemeHost.reload`,
 which waits for a running check, forgets the signature and checks again. On a first launch the
 handler drops the flag, and the launch opens its window as usual. When `ThemeHost` has found
@@ -233,7 +233,7 @@ every running Vimma through Firefox's own command-line remoting, the D-Bus `Open
 `vimma <args>` makes (`busctl`), so it never starts a browser; without D-Bus it falls back to
 `vimma-ctl reload-theme`, which needs the control socket on. Tests: `test_remote_reload_theme`
 and `test_installer` in
-[browser_vimma_omarchy_hook.js](../../tests/browser/browser_vimma_omarchy_hook.js);
+[browser_vimma_omarchy_hook.ts](../../tests/browser/browser_vimma_omarchy_hook.ts);
 [theme-hook.test.ts](../../tools/omarchy/test/theme-hook.test.ts), which runs the script with
 fake `busctl`, `vimma-ctl` and `vimma`; `test_reload_theme` in
-[browser_vimma_control.js](../../tests/browser/browser_vimma_control.js); and security.md §7.
+[browser_vimma_control.ts](../../tests/browser/browser_vimma_control.ts); and security.md §7.

@@ -4,7 +4,7 @@
 the address bar shares its rows between the user's pages and the search suggestions
 (`UrlbarRows.sys.mjs`).
 
-**Entry points:** `SearchHost`, which `config/ConfigHost.sys.mjs` hands the validated
+**Entry points:** `SearchHost`, which `config/ConfigHost.sys.mts` hands the validated
 `[search]` table; `UrlbarRows`, started by `vimma.js`.
 
 **May import (layer 1, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` only.

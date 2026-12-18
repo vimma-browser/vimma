@@ -365,3 +365,77 @@ describe("an index entry's GraphQL shape, as a tampered index holds it", () => {
     expect(refusal(() => build(SEARCH.id, {}, {}, index))).toContain(NOT_USABLE);
   });
 });
+
+describe("an index entry's path template (RA9)", () => {
+  /** The fixture's index with the product entry changed by `change`. */
+  const productChanged = (change: (op: Operation) => void): ApiIndex => ({
+    ...INDEX,
+    operations: INDEX.operations.map((o) => {
+      if (o.id !== PRODUCT.id) return o;
+      const copy = structuredClone(o);
+      change(copy);
+      return copy;
+    }),
+  });
+  /** The names in braces in `path`, each once. */
+  const namesIn = (path: string) => [
+    ...new Set([...path.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!)),
+  ];
+  /**
+   * The fixture's index with the product entry's path template set to `path`, and its path
+   * parameters to the names the template holds, so that only the template's shape differs.
+   */
+  const withPath = (path: string) =>
+    productChanged((op) => {
+      op.path = path;
+      op.params = [
+        ...namesIn(path).map((name) => ({ name, in: "path", required: true, type: "string" })),
+        ...op.params.filter((p) => p.in !== "path"),
+      ] as never;
+    });
+  /** A value for each parameter the template names. */
+  const argsFor = (path: string) => Object.fromEntries(namesIn(path).map((n) => [n, "fi"]));
+
+  test("a template whose parameters are each a whole {pN} segment, in order, is used", () => {
+    expect(build(PRODUCT.id, { args: { p1: "fi" } }, {}, withPath("/api/products/{p1}")).url).toBe(
+      "https://shop.example/api/products/fi",
+    );
+    const index = recordedIndex({
+      ...SHOP,
+      operations: [{ ...PRODUCT, path: "/api/{p1}/products/{p2}" }],
+    });
+    expect(build(PRODUCT.id, { args: { p1: "fi", p2: 7 } }, {}, index).url).toBe(
+      "https://shop.example/api/fi/products/7",
+    );
+  });
+
+  test("a template whose parameters are not each a whole {pN} segment, in order, is not usable", () => {
+    // "nothing was sent" is the recorded builder's own refusal: some of these shapes buildRequest
+    // refuses later with another message, and the template is to be refused before any path
+    // argument is read.
+    for (const [what, path] of [
+      ["a parameter followed by an extension", "/api/products/{p1}.json"],
+      ["a parameter after literal text", "/api/products/x{p1}"],
+      ["a parameter before literal text", "/api/products/{p1}x"],
+      ["two parameters in one segment", "/api/products/{p1}{p2}"],
+      ["a parameter not named pN", "/api/products/{id}"],
+      ["parameters out of order", "/api/{p2}/products/{p1}"],
+      ["the same parameter twice", "/api/{p1}/products/{p1}"],
+      ["an opening brace alone", "/api/products/{p1"],
+      ["a closing brace alone", "/api/products/p1}"],
+      ["an empty pair of braces", "/api/products/{}"],
+    ]) {
+      const args = argsFor(path!);
+      expect(
+        refusal(() => build(PRODUCT.id, { args }, {}, withPath(path!))),
+        what,
+      ).toContain(NOT_USABLE);
+    }
+    const noText = productChanged((op) => {
+      op.path = 5 as never;
+    });
+    expect(refusal(() => build(PRODUCT.id, { args: { p1: "fi" } }, {}, noText))).toContain(
+      NOT_USABLE,
+    );
+  });
+});

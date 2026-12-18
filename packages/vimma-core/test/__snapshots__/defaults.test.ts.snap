@@ -51,7 +51,7 @@ new_workspace = ["prefix+shift+n"]
 rename_workspace = ["prefix+shift+w"]
 close_workspace = ["prefix+shift+d"]
 private_workspace = ["prefix+shift+p", "ctrl+shift+p"]
-temporary_tab = ["prefix+t"]
+temporary_pane = ["prefix+t"]
 goto_picker = ["prefix+g", "ctrl+shift+a"]
 live_grep = ["prefix+f g"]
 toggle_sidebar = ["prefix+b"]
@@ -384,6 +384,11 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 [unbind]
 normal = []    # default bindings removed in normal mode; one such line per mode
 
+# Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain.
+# A name is lower-case letters, digits and _, not one of Vimma's commands or actions.
+# [commands]
+# browse = "wsnext | tabrename WS-Browse | tabline"  # up to 16 commands
+
 [firefox]
 disable = "all"    # Firefox's own shortcuts that are off: "all", or a list of keys
 enable = []        # Firefox's shortcuts given back as Firefox runs them, such as ["ctrl+j"]
@@ -448,6 +453,7 @@ tab = true    # false drops the status bar's tab number and title while the tab 
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low
 close_last = "picker"         # closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"
+search_closed = "last"        # closed tabs in tab search: "last" (after open), "ranked" or "off"
 
 # save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in
 # Settings wins over them. manager and fill_command are for the login key (gl, ctrl+b s).
@@ -465,7 +471,8 @@ fill_command = ""      # the add-on's command the key runs; empty: the known one
 # Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update
 # channel and the platform.
 [updates]
-check = true    # false stops every update check, even when this file has a mistake
+check = true            # false stops every update check, even when this file has a mistake
+release_notes = true    # false: no release notes page after an update; :whatsnew still opens it
 
 # AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
 [mcp]

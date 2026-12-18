@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // What a recording did not cover (docs/specs/recorded-apis.md behaviour 69, decision 47): the
-// recorder (services/ApiRecorder.sys.mjs) counts two kinds of script request it does not record,
+// recorder (services/ApiRecorder.sys.mts) counts two kinds of script request it does not record,
 // those to the site's own hosts whose replies were pages (HTML or React Server Components) and
 // those to another company's host with a JSON reply, by host. Counts and host names only: no
 // header or body of such a request reaches this module, and its address only to be read as a

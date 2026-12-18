@@ -6,10 +6,9 @@
  * A batch of writes under one question (docs/specs/agent-apis.md behaviour 38, decisions 34 and
  * 44): its items built and checked before anything is asked, what its question, `:mcp request`
  * and each item's `:mcp log` row show, each reply's share of `max_chars`, and the result that says
- * what became of each item. ctl/agent-commands.mjs asks the gate once and sends the items one by
- * one through ApiHost; nothing here reaches the network.
+ * what became of each item. ctl/agent-api-commands.mts asks the gate once and sends the items one
+ * by one through ApiHost; nothing here reaches the network.
  */
-import { MAX_API_CALLS } from "../control/control.ts";
 import {
   ApiAgentError,
   WRITE_VALUE_COLUMNS,
@@ -41,8 +40,6 @@ export type BatchWhatOptions = {
   age?: string | null;
 };
 
-/** The most writes a batch holds (decision 34): its question stays readable whole. */
-export const MAX_BATCH = MAX_API_CALLS;
 /** How long a batch waits between the starts of two requests (decision 44). */
 export const BATCH_PACE_MS = 1000;
 
@@ -186,7 +183,7 @@ export function batchSummary(
     let v: unknown;
     try {
       v = JSON.parse(r.body);
-    } catch {
+    } catch /* Stryker disable next-line BlockStatement: v stays undefined, refused below */ {
       return null;
     }
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
@@ -267,6 +264,7 @@ export function batchSummary(
     (r, k) =>
       differs.reduce(
         (u, name, i) =>
+          // Stryker disable next-line OptionalChaining: args has an entry for each request
           u.replace(marker(i), () => encodeURIComponent(String(argText(args[k]?.[name])))),
         url,
       ) === r.url,
@@ -328,6 +326,7 @@ export function batchWhat(
   const items = requests.map((r) => {
     const w = callWhat(r);
     // buildBatch admits writes only, whose what holds their fields.
+    // Stryker disable next-line ObjectLiteral,ArrayDeclaration: never used, for that reason
     const write = "write" in w ? w.write : { fields: [], more: 0 };
     return { method: w.method, url: w.url, host: w.host, service: w.service, write };
   });

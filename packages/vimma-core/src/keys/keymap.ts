@@ -7,7 +7,7 @@
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract, § Config input.
  */
 import { removedAction, resolveActionName, suggestAction } from "./actions.ts";
-import { parseCommandLine } from "./cmdline.ts";
+import { parseChain, parseUserCommand } from "./cmdline.ts";
 import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.ts";
 import {
   INSERT_EDIT_DOES,
@@ -36,6 +36,7 @@ import type { Mode } from "./modes.ts";
 import type { UserConfig } from "../config/defaults.ts";
 import type { Context } from "./modes.ts";
 import type { AddonTarget } from "../ui/addon-run.ts";
+import type { UserCommands } from "./cmdline.ts";
 
 /** The overlay group of the `[addons.keys]` bindings, the actions' own Add-ons group. */
 export const ADDONS_GROUP = "Add-ons";
@@ -121,12 +122,20 @@ function resolveOrThrow(text: string, path: string): ActionDef {
 
 /**
  * The binding a `:` value stands for (docs/specs/firefox-keys.md decision 5): it runs the rest
- * as a command line. One definition per line, so the same line bound in two modes is one row.
+ * as a command line, of one command or a chain of them. One definition per line, so the same line
+ * bound in two modes is one row.
  * @param text   as written, `:firefox Tools:Downloads`
  */
-function commandOrThrow(text: string, path: string, cache: Map<string, ActionDef>): ActionDef {
+function commandOrThrow(
+  text: string,
+  path: string,
+  cache: Map<string, ActionDef>,
+  commands: UserCommands,
+): ActionDef {
   const line = text.replace(/^[\s:]+/, "").trim();
-  const parsed = parseCommandLine(line);
+  // The whole chain, every step, when the config loads (docs/specs/command-chains.md
+  // behaviour 3): the host's runner parses the same line the same way, with the same names.
+  const parsed = parseChain(line, { commands });
   if (parsed.kind === "empty") throw new KeymapError("expected a command after :", path);
   if (parsed.kind === "error") {
     throw new KeymapError(parsed.error.message, path, parsed.error.suggestions[0]);
@@ -138,6 +147,22 @@ function commandOrThrow(text: string, path: string, cache: Map<string, ActionDef
     cache.set(shown, def);
   }
   return def;
+}
+
+/**
+ * `[commands]` (docs/specs/command-chains.md behaviour 18): each value parsed whole when the
+ * config loads, as a `:` binding's line is, and none naming another of them. config.ts has
+ * checked the names and that each value is a string.
+ */
+function userCommandsOrThrow(commands: UserCommands) {
+  for (const [name, value] of Object.entries(commands)) {
+    const path = formatPath(["commands", name]);
+    const parsed = parseUserCommand(value, { commands });
+    if (parsed.kind === "empty") throw new KeymapError("expected a command", path);
+    if (parsed.kind === "error") {
+      throw new KeymapError(parsed.error.message, path, parsed.error.suggestions[0]);
+    }
+  }
 }
 
 /**
@@ -259,9 +284,16 @@ export function readSiteKey(
 }
 
 /**
- * @param options  macOS's default keys (defaults.ts MAC_KEYS) and inventory
+ * @param options  `mac`: macOS's default keys (defaults.ts MAC_KEYS) and inventory; `placeOf`:
+ *   with config.toml's imports (docs/specs/config-imports.md behaviour 12), the place in merge
+ *   order of the file that holds a user binding, by its path (`["keys", name]`,
+ *   `["modal", mode, text]`): a key bound in two files goes to the later file's action, without a
+ *   warning, and two bindings of one file on one key stay an error
  */
-export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: boolean } = {}) {
+export function compileKeymap(
+  user: UserConfig = {},
+  { mac = false, placeOf }: { mac?: boolean; placeOf?: (path: string[]) => number } = {},
+) {
   const defKeys = defaultKeys({ mac });
   const defModal = DEFAULT_CONFIG.modal as Record<string, unknown>;
   const userKeys = user.keys ?? {};
@@ -294,6 +326,11 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
   if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs < 0) {
     throw new KeymapError("must be a non-negative number of milliseconds", "modal.timeout_ms");
   }
+  // A copy without a prototype, so that the host's lookups see only the file's names.
+  const userCommands: UserCommands = Object.freeze(
+    Object.assign(Object.create(null) as Record<string, string>, user.commands),
+  );
+  userCommandsOrThrow(userCommands);
 
   const concretise = (
     els: BindingElement[],
@@ -306,6 +343,8 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
   };
 
   const entries: Entry[] = [];
+  /** each [keys] binding the user wrote, with placeOf's place of its file */
+  const places = new Map<Entry, number>();
 
   // [keys] layer: user lists replace default lists per action (Herdr semantics).
   const keyTable: Record<string, string | string[]> = { ...defKeys };
@@ -339,7 +378,16 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
         user: userKeyNames.has(name),
         path,
       });
+      if (placeOf && userKeyNames.has(name)) places.set(entries.at(-1)!, placeOf(["keys", name]));
     });
+  }
+  // A key two files bind to different actions is the later file's, in the modes both bind it
+  // in; the earlier action keeps its other keys (config-imports decision 4).
+  for (const [u, pu] of places) {
+    for (const [e, pe] of places) {
+      if (pe >= pu || e.seq !== u.seq || e.action === u.action) continue;
+      for (const m of u.modes) e.modes.delete(m);
+    }
   }
 
   // [modal.<mode>] layer: user entries are merged over default entries per sequence.
@@ -362,11 +410,17 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
       [(userModal[mode] as Record<string, unknown> | undefined) ?? {}, true],
     ];
     for (const [table, isUser] of tables) {
-      for (const [text, value] of Object.entries(table)) {
+      // In merge order, so that a later file's binding of a sequence replaces an earlier one's.
+      const rows = Object.entries(table);
+      if (isUser && placeOf) {
+        const place = new Map(rows.map(([text]) => [text, placeOf(["modal", mode, text])]));
+        rows.sort(([a], [b]) => place.get(a)! - place.get(b)!);
+      }
+      for (const [text, value] of rows) {
         const path = `modal.${mode}.${JSON.stringify(text)}`;
         if (typeof value !== "string") throw new KeymapError("expected an action name", path);
         const action = value.startsWith(":")
-          ? commandOrThrow(value, path, commandDefs)
+          ? commandOrThrow(value, path, commandDefs, userCommands)
           : resolveOrThrow(value, path);
         const { chords, labels, seq } = concretise(notation(() => parseBinding(text), path));
         // The prefix layer must work in every mode and context (pdf-mode decision 5).
@@ -784,6 +838,11 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
     fallback: (mode: Mode, seq: string): ActionDef | null =>
       entries.find((e) => e.layer === "keys" && e.seq === seq && e.shadowed?.has(mode))?.action ??
       null,
+    /**
+     * `[commands]`: each name and the line it runs, which the command line and the `:`
+     * bindings' runner pass to parseChain (docs/specs/command-chains.md decision 17).
+     */
+    userCommands: (): UserCommands => userCommands,
     /**
      * The `:` bindings, one per command line, in config order: the overlay's Commands group.
      */

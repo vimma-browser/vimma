@@ -183,8 +183,8 @@ describe("a header's cookie", () => {
     expect(fromCookie(`x="${TOKEN}"`)).toEqual([{ header: "X-Token", from: { cookie: "x" } }]);
   });
 
-  test("a part without a name and a value is no cookie", () => {
-    expect(fromCookie(TOKEN)).toBeUndefined();
+  test("a part without `=` is the cookie without a name (decision 76)", () => {
+    expect(fromCookie(TOKEN)).toEqual([{ header: "X-Token", from: { cookie: "" } }]);
   });
 
   test("the first of a name wins", () => {
@@ -665,6 +665,26 @@ describe("a parameter's value fetched from page storage", () => {
     const fill = (n: number) => `tok-${"a".repeat(n - 4)}`;
     expect(at(fill(4096))).toEqual(new Map([["query s", fill(4096)]]));
     expect(at("x".repeat(65_537))).toHaveProperty("missing");
+  });
+
+  test("a field of an entry of exactly 64 KiB is read, of one character more is missing", () => {
+    const field: DerivedParam = {
+      in: "query",
+      name: "s",
+      from: { storage: "visitor", host: HOST, field: "id" },
+    };
+    const at = (n: number) => {
+      const head = JSON.stringify({ id: TOKEN, pad: "" });
+      const text = JSON.stringify({ id: TOKEN, pad: "x".repeat(n - head.length) });
+      expect(text).toHaveLength(n);
+      return derivedParamValues([field], {
+        cookies: new Map(),
+        replies: new Map(),
+        storage: new Map([[`${HOST}\u0000visitor`, text]]),
+      });
+    };
+    expect(at(65_536)).toEqual(new Map([["query s", TOKEN]]));
+    expect(at(65_537)).toHaveProperty("missing");
   });
 });
 

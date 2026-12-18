@@ -209,6 +209,13 @@ describe("an index entry, checked part by part", () => {
       const none = derivedParam(PRODUCT.id, { in: "body", name: "id" });
       expect(refusal(() => build(PRODUCT.id, args, {}, none))).toBe(notUsable(PRODUCT.id));
     });
+
+    test("a name that is no string is not usable, even one the body fields hold", () => {
+      const index = derivedParam(BASKET.id, { in: "body", name: 1 }, (op) => {
+        recordedOf(op).bodyFields = [...(recordedOf(op).bodyFields as unknown[]), 1];
+      });
+      expect(refusal(() => build(BASKET.id, {}, {}, index))).toBe(notUsable(BASKET.id));
+    });
   });
 });
 
@@ -291,6 +298,13 @@ describe("a kept Content-Type (behaviour 56)", () => {
     const read = tampered(PRODUCT.id, (op) => (recordedOf(op).contentType = FORM));
     expect(refusal(() => build(PRODUCT.id, { args: { p1: 1 } }, {}, read))).toBe(
       notUsable(PRODUCT.id),
+    );
+  });
+
+  test("a kept type that is null is not usable", () => {
+    const index = tampered(BASKET.id, (op) => (recordedOf(op).contentType = null));
+    expect(refusal(() => build(BASKET.id, { body: { productId: 1 } }, {}, index))).toBe(
+      notUsable(BASKET.id),
     );
   });
 
@@ -496,6 +510,16 @@ describe("a path argument as a server routes it", () => {
     );
     expect(build(PRODUCT.id, { args: { p1: "add.js-x" } }, {}, index).url).toBe(
       "https://shop.example/api/products/add.js-x",
+    );
+  });
+
+  test("a value is read decoded twice at most, as the recorder decodes a segment", () => {
+    // `ad%252564-x` decodes to `ad%2564-x`, then `ad%64-x`; only a third decoding makes `add-x`.
+    expect(build(PRODUCT.id, { args: { p1: "ad%252564-x" } }, {}, index).url).toBe(
+      "https://shop.example/api/products/ad%25252564-x",
+    );
+    expect(refusal(() => build(PRODUCT.id, { args: { p1: "ad%2564-x" } }, {}, index))).toContain(
+      "is a segment of another operation",
     );
   });
 

@@ -38,9 +38,11 @@ while IFS= read -r -d '' path; do
   paths+=("${path#./}")
 done < <(find . -mindepth 1 -print0)
 
-# Then the whole manifest into a variable, printed only when every entry has been read.
+# Then the whole manifest into a variable, printed only when every entry has been read. The
+# guarded expansion lets an empty app through macOS's bash 3.2, which under set -u counts a bare
+# "${paths[@]}" of an empty array as unbound.
 lines=""
-for path in "${paths[@]}"; do
+for path in ${paths[@]+"${paths[@]}"}; do
   if [ -x "$path" ]; then x=x; else x=-; fi
   if [ -d "$path" ]; then
     lines+="d $x - $path"$'\n'

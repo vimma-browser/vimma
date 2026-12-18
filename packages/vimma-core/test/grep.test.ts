@@ -1181,6 +1181,15 @@ describe("previewLines: edges", () => {
     expect(previewLines("", 5, 6)).toEqual({ first: 1, line: 0, at: [0, 0], lines: [] });
   });
 
+  // Never asked either: the grep actor checks that a start is an index.
+  test("a start before the text is in no line either, so it shows the last lines too", () => {
+    expect(previewLines("a\nb\nc", -1, 0, 1)).toMatchObject({
+      first: 2,
+      line: 1,
+      lines: ["b", "c"],
+    });
+  });
+
   test("the match is clipped to its line", () => {
     expect(previewLines("abc\ndef", 1, 6).at).toEqual([1, 3]);
   });
@@ -1587,6 +1596,30 @@ describe("grep: edges of the replies, the preview and the closed rows", () => {
     const entries = [0, 1, 2].map(() => ({ rank: 0, reply: reply(2) }));
     const held = holdReplies(entries, { rows: 3 });
     expect(held.map((e) => e.reply.matches.length)).toEqual([2, 1, 0]);
+  });
+
+  // V8 calls a sort's comparator as (later, earlier); SpiderMonkey, which runs this module in
+  // Vimma, calls it as (earlier, later) (js/src/builtin/Sorting-inl.h, its insertion sort).
+  test("among replies of one rank the earlier wins whichever way the sort compares", () => {
+    const sort = vi.spyOn(Array.prototype, "sort").mockImplementation(function <T>(
+      this: T[],
+      cmp?: (a: T, b: T) => number,
+    ) {
+      for (let i = 1; i < this.length; i++) {
+        const item = this[i]!;
+        let j = i - 1;
+        for (; j >= 0 && cmp!(this[j]!, item) > 0; j--) this[j + 1] = this[j]!;
+        this[j + 1] = item;
+      }
+      return this;
+    });
+    try {
+      const entries = [0, 1].map(() => ({ rank: 0, reply: reply(1) }));
+      const held = holdReplies(entries, { rows: 1 });
+      expect(held.map((e) => e.reply.matches.length)).toEqual([1, 0]);
+    } finally {
+      sort.mockRestore();
+    }
   });
 
   test("a match outside every field, or in a closed window's missing tab, is no harm", () => {

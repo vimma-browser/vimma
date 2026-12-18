@@ -472,8 +472,18 @@ of the same commit read it too, so a tree without it could not be released anywa
   lowercase SHA-256 and an `owner/name` repository, the values it places in Ruby strings. The
   cask has no `preflight`, `postflight`, `installer` or `script` stanza, runs nothing at install,
   pins the `.dmg`'s SHA-256, and zaps only Vimma's own paths under `~/Library`, never
-  `~/.config/vimma`. `macos-smoke` runs `brew style`, an offline `brew audit --cask --strict`, and
-  installs the `.dmg` through the cask before anything is signed; `pkgbuild.yml` does the same with
+  `~/.config/vimma`. The `vimma` it links onto `PATH` is `Contents/Resources/bin/vimma`
+  (`tools/package/macos-vimma.sh`), not the binary, because Firefox's launcher started through a
+  link from outside the bundle finds no XPCOM (#2461). The wrapper is part of the app that
+  `macos-dmg.sh` signs, so the signature (and notarisation, B14) seals it as a resource, and for
+  a Developer ID release `macos-notarise` compares it through the app's manifest. It **must**
+  only resolve its own real path (with `/usr/bin/readlink`, by its path), refuse to run anywhere
+  but a bundle's `Contents/Resources/bin/vimma`, and `exec` that bundle's `Contents/MacOS/vimma`
+  with its arguments unchanged, reading no environment variable, so it gives a caller nothing
+  that running the binary beside it directly does not.
+  `macos-smoke` runs `brew style`, an offline `brew audit --cask --strict`, and
+  installs the `.dmg` through the cask before anything is signed, running `vimma --version`
+  through the installed link; `pkgbuild.yml` does the same with
   a stub `.dmg` on every pull request that changes `tools/package/`. Both load the cask from a
   throwaway local tap and trust only that one cask (`brew trust --cask`) for the check, so
   Homebrew's tap trust stays on for every other tap on the runner. `homebrew.yml`'s `homebrew`
@@ -537,6 +547,10 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`caveats point to Open Anyway, never to xattr or --no-quarantine`](../../tools/package/test/cask.test.ts),
   [`checks the cask with brew style and an offline brew audit --cask --strict`](../../tools/package/test/cask.test.ts),
   [`refuses to install outside GitHub Actions`](../../tools/package/test/cask.test.ts),
+  [`runs vimma --version through the installed link and compares it with the app's binary`](../../tools/package/test/cask.test.ts),
+  [`runs the bundle's binary through an absolute link, with every argument unchanged`](../../tools/package/test/macos-vimma.test.ts),
+  [`refuses to run from outside an app bundle`](../../tools/package/test/macos-vimma.test.ts),
+  [`puts the vimma wrapper into Contents/Resources/bin, executable, before signing the app`](../../tools/package/test/macos.test.ts),
   [`macos-smoke checks the cask with brew and installs the dmg through it`](../../tools/package/test/release-workflow.test.ts),
   [`macos-tap starts homebrew.yml on main once the cask is on a published release`](../../tools/package/test/release-workflow.test.ts),
   [`every step that asks api.github.com sends the job's token`](../../tools/test/github-api-auth-workflow.test.ts),
@@ -1126,7 +1140,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   in any case, since macOS's file system does not tell `Erased/` from `erased/`. With no `.mts`
   file the step only removes leftovers of earlier runs, so a build packs the same tree as before
   it existed. `npm run import` runs it before `surfer import`, and `npm start`,
-  `npm run mochitest`, `npm run e2e` and `npm run typecheck` run it first; the release build
+  `npm run mochitest`, `npm run e2e` and `npm run typecheck` run it first (`npm run e2e` only
+  for a build that links its chrome files to the checkout: a packaged build reads its own from
+  `omni.ja`, and the macOS smoke jobs run the harness with no npm package); the release build
   runs `npm run import`, so it packs the erased copies of the commit it builds. `npm start`,
   `npm run mochitest` and `npm run e2e` also refuse a local build in which a file `jar.mn` names
   one by one (not the `core/` pattern) is missing or is a link to another file than `jar.mn`

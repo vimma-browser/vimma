@@ -1,0 +1,322 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Adopting splits made outside Vimma (docs/specs/m4-split-panes.md, sub-spec 6): a split made
+// with Firefox's own API (its Browser:AddTabSplitView command, an extension's addTabSplitView, a
+// session restore of a Firefox split) becomes the workspace's pane tree: a row in the wrapper's
+// order, the shares Firefox's splitter left, focus on the selected tab. The pane keys then work
+// on it and it is kept per workspace. A dissolved one closes its panes; a second split in a
+// workspace and a split across workspaces (m3-workspaces decision 14) are unsplit, with a notice.
+
+"use strict";
+
+/* global waitUntil, shownNoticeText -- from head.js */
+
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { WindowWorkspaces, WINDOW_KEY } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+const { PaneViews } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/split/PaneView.mjs",
+);
+const { leaves, workspaceOfTab } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/index.mjs",
+);
+const { SessionStore } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+);
+const { TabStateFlusher } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
+);
+
+const PAGE = "https://example.com/";
+
+const created: string[] = [];
+const windows: Window[] = [];
+
+registerCleanupFunction(async () => {
+  for (const w of windows) if (!w.closed) await BrowserTestUtils.closeWindow(w);
+  for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
+  Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
+  Services.prefs.clearUserPref("sidebar.verticalTabs.dragToPinPromo.dismissed");
+});
+
+function workspace(name: string) {
+  const w = WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
+  created.push(w.id);
+  return w;
+}
+
+/**
+ * A browser window's workspaces once they are built, which openWindow waits for.
+ */
+const live = (win: BrowserWindow) => WindowWorkspaces.get(win) as LiveWorkspaces;
+
+async function openWindow() {
+  const win = await BrowserTestUtils.openNewBrowserWindow();
+  windows.push(win);
+  // VimmaHost starts every new browser window's workspaces.
+  const workspaces = () => WindowWorkspaces.get(win) as WindowWorkspacesImpl;
+  await workspaces().ready;
+  await waitUntil(() => !!workspaces().model, "the new window has its workspaces");
+  return win;
+}
+
+/**
+ * Shows workspace `ws` in `win` and returns its selected tab once it is in its container.
+ */
+async function show(win: BrowserWindow, ws: WorkspaceDefinition) {
+  live(win).switchTo({ id: ws.id });
+  await waitUntil(() => live(win).model.active === ws.id, `${ws.name} shows`);
+  await waitUntil(() => win.gBrowser.selectedTab.userContextId === ws.userContextId, "its tab");
+  return win.gBrowser.selectedTab;
+}
+
+/**
+ * A loaded background tab of the shown workspace.
+ */
+async function page(win: BrowserWindow, query: string) {
+  const tab = BrowserTestUtils.addTab(win.gBrowser, `${PAGE}?${query}`);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
+  return tab;
+}
+
+/**
+ * ctrl+b, then `key`, in `win`.
+ */
+function prefix(win: Window, key: string) {
+  EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
+  EventUtils.synthesizeKey(key, {}, win);
+}
+
+/**
+ * The window's split view, which VimmaHost made when it started the window.
+ */
+const view = (win: BrowserWindow) => PaneViews.get(win) as PaneView;
+
+/**
+ * The window's panes, which a test reads while they are split.
+ */
+const panesOf = (win: BrowserWindow) => view(win).panes as Panes;
+
+/**
+ * The shown tree's tabs in reading order, and the focused pane's tab.
+ */
+function shown(win: BrowserWindow) {
+  const panes = view(win).panes;
+  if (!panes) return { tabs: [], focus: null };
+  const order = leaves(panes);
+  const byPanel = (id: string) => win.gBrowser.tabs.find((t) => t.linkedPanel === id);
+  return {
+    tabs: order.map((l) => byPanel(l.tab)),
+    focus: byPanel(order.find((l) => l.pane === panes.focus)?.tab ?? ""),
+  };
+}
+
+/**
+ * The panel rectangle of `tab`, a loaded tab, which has its panel.
+ */
+function rect(win: Window, tab: MozTabbrowserTab) {
+  const panel = win.document.getElementById(tab.linkedPanel as string);
+  return (panel as Element).getBoundingClientRect();
+}
+
+function contentWidth(win: Window) {
+  const panels = win.document.getElementById("tabbrowser-tabpanels") as Element;
+  return panels.getBoundingClientRect().width;
+}
+
+/**
+ * The workspace (id) of `tab` in `win`'s model.
+ */
+function workspaceOf(win: BrowserWindow, tab: MozTabbrowserTab) {
+  const uuid = SessionStore.getCustomTabValue(tab, "vimma-tab");
+  return workspaceOfTab(live(win).model, uuid)?.id;
+}
+
+/**
+ * Every tab of `tabs` is in one wrapper of just them, and their docshells are active.
+ */
+async function assertLive(tabs: MozTabbrowserTab[], what: string) {
+  const wrapper = tabs[0].splitview;
+  Assert.ok(
+    wrapper && tabs.every((t) => t.splitview === wrapper),
+    `${what}: one wrapper holds them`,
+  );
+  Assert.equal(wrapper?.tabs.length, tabs.length, `${what}: and nothing else`);
+  await waitUntil(
+    () => tabs.every((t) => t.linkedBrowser.docShellIsActive),
+    `${what}: every pane's docshell is active`,
+  );
+}
+
+add_task(async function a_split_made_by_firefox_becomes_panes_the_keys_work_on() {
+  const A = workspace("pa-a");
+  const B = workspace("pa-b");
+  const win = await openWindow();
+  await show(win, A);
+  const a1 = await page(win, "a1");
+  win.gBrowser.selectedTab = a1;
+
+  // Firefox's own entry point (its keyboard shortcut and the URL-bar button run it).
+  // A XUL <command>, which getElementById types as an HTML element.
+  (win.document.getElementById("Browser:AddTabSplitView") as Element as XULElement).doCommand();
+  const other = win.gBrowser.selectedTab;
+  Assert.notEqual(other, a1, "Firefox opened and selected its second tab");
+  await waitUntil(() => shown(win).tabs.length === 2, "the split is adopted");
+  Assert.deepEqual(shown(win).tabs, [a1, other], "its tabs side by side, in its order");
+  Assert.equal((panesOf(win).root as PaneSplit).axis, "x", "as a row");
+  Assert.equal(shown(win).focus, other, "focus on the selected tab");
+  await assertLive([a1, other], "adopted");
+  const half = contentWidth(win) / 2;
+  await waitUntil(
+    () =>
+      Math.abs(rect(win, a1).width - half) <= 2 &&
+      Math.abs(rect(win, other).width - half) <= 2 &&
+      rect(win, a1).right <= rect(win, other).left + 1,
+    "laid out by Vimma: two halves, left and right",
+  );
+
+  prefix(win, "h");
+  await waitUntil(() => win.gBrowser.selectedTab === a1, "ctrl+b h selects the left pane");
+  Assert.equal(shown(win).focus, a1, "and focuses it");
+  prefix(win, "z");
+  await waitUntil(() => !!panesOf(win).zoom, "ctrl+b z zooms it");
+  await waitUntil(() => Math.abs(rect(win, a1).width - 2 * half) <= 2, "to the whole width");
+  prefix(win, "z");
+  await waitUntil(() => !panesOf(win).zoom, "and back");
+
+  await show(win, B);
+  Assert.equal(view(win).panes, null, "B has no panes");
+  await show(win, A);
+  Assert.deepEqual(shown(win).tabs, [a1, other], "A's adopted split is kept across switches");
+  Assert.equal(shown(win).focus, a1, "with its focus");
+  await assertLive([a1, other], "after the switch");
+  await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function an_extensions_split_keeps_its_shares_one_per_workspace_and_can_dissolve() {
+  const A = workspace("pa-ea");
+  const win = await openWindow();
+  const gBrowser = win.gBrowser;
+  await show(win, A);
+  const [t1, t2, t3, t4] = [
+    await page(win, "t1"),
+    await page(win, "t2"),
+    await page(win, "t3"),
+    await page(win, "t4"),
+  ];
+  gBrowser.selectedTab = t2;
+
+  // As an extension would: the public API, and the share Firefox's splitter stores.
+  const wrapper = gBrowser.addTabSplitView([t1, t2], { insertBefore: t1 });
+  const width = contentWidth(win);
+  const panel = win.document.getElementById(t1.linkedPanel as string) as Element;
+  panel.setAttribute("width", String(Math.round(width * 0.6)));
+  await waitUntil(() => shown(win).tabs.length === 2, "the extension's split is adopted");
+  Assert.equal(t1.splitview, wrapper, "into the same wrapper");
+  Assert.deepEqual(shown(win).tabs, [t1, t2], "in its order");
+  Assert.equal(shown(win).focus, t2, "focus on the selected tab");
+  const ratios = (panesOf(win).root as PaneSplit).ratios;
+  Assert.ok(Math.abs(ratios[0] - 0.6) < 0.01, `the left share is the splitter's (${ratios[0]})`);
+  await waitUntil(
+    () => Math.abs(rect(win, t1).width - rect(win, t2).width * 1.5) <= 3,
+    "laid out at 60/40",
+  );
+
+  gBrowser.addTabSplitView([t3, t4], { insertBefore: t3 });
+  await waitUntil(
+    () => !t3.splitview && !t4.splitview,
+    "a second split in the workspace is undone",
+  );
+  Assert.equal(
+    shownNoticeText(win),
+    "split undone: mark tabs in ctrl+b b for another split",
+    "the notice says how to make another split",
+  );
+  Assert.deepEqual(shown(win).tabs, [t1, t2], "the first split is left as it was");
+  Assert.equal(gBrowser.selectedTab, t2, "and still shows");
+
+  // Firefox's "separate tabs" (its tab context menu and footer run this).
+  (t2.splitview as MozTabSplitViewWrapper).unsplitTabs("menu_separate");
+  await waitUntil(() => view(win).panes === null, "a dissolved split closes its panes");
+  await waitUntil(() => !t1.splitview && !t2.splitview, "and stays dissolved");
+  Assert.equal(gBrowser.selectedTab, t2, "the selected tab stays");
+  await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function a_split_across_workspaces_is_undone_with_a_notice() {
+  const A = workspace("pa-xa");
+  const B = workspace("pa-xb");
+  const win = await openWindow();
+  const gBrowser = win.gBrowser;
+  await show(win, B);
+  const b1 = await page(win, "b1");
+  await show(win, A);
+  const a1 = await page(win, "a1");
+  gBrowser.selectedTab = a1;
+  Assert.ok(b1.hidden, "B's tab is hidden");
+
+  gBrowser.addTabSplitView([a1, b1], { insertBefore: a1 });
+  await waitUntil(() => !a1.splitview && !b1.splitview, "the split across workspaces is undone");
+  Assert.ok(shownNoticeText(win).includes("different workspaces"), "the notice says why");
+  Assert.equal(view(win).panes, null, "no panes");
+  Assert.equal(workspaceOf(win, a1), A.id, "a1 stays in A");
+  Assert.equal(workspaceOf(win, b1), B.id, "b1 stays in B");
+  Assert.ok(b1.hidden && !a1.hidden, "B's tab stays hidden, A's shows");
+  Assert.equal(gBrowser.selectedTab, a1, "and selected");
+  await BrowserTestUtils.closeWindow(win);
+});
+
+add_task(async function a_restored_firefox_split_with_no_saved_panes_is_adopted() {
+  const A = workspace("pa-ra");
+  const w1 = await openWindow();
+  await show(w1, A);
+  const r1 = await page(w1, "r1");
+  const r2 = await page(w1, "r2");
+  w1.gBrowser.selectedTab = r2;
+  w1.gBrowser.addTabSplitView([r1, r2], { insertBefore: r1 });
+  await waitUntil(() => shown(w1).tabs.length === 2, "adopted before the restart");
+
+  await TabStateFlusher.flushWindow(w1);
+  await TestUtils.waitForTick();
+  /** As much of the session's state as the test reads. */
+  const state: {
+    windows: {
+      tabs: { entries: { url: string }[]; splitViewId?: number }[];
+      extData: Record<string, string>;
+    }[];
+  } = JSON.parse(SessionStore.getBrowserState());
+  const winState = state.windows.find((w) =>
+    w.tabs.some((t) => t.entries.some((e) => e.url === `${PAGE}?r2`)),
+  );
+  Assert.ok(winState, "the window is in the browser state");
+  Assert.ok(
+    winState.tabs.filter((t) => t.splitViewId).length === 2,
+    "Firefox saved the split itself",
+  );
+  // A split Vimma never saw: Firefox's, from a session without Vimma's window value.
+  delete winState.extData[WINDOW_KEY];
+  await BrowserTestUtils.closeWindow(w1);
+
+  const w2 = await openWindow();
+  const restored = BrowserTestUtils.waitForEvent(w2, "SSWindowRestored");
+  SessionStore.setWindowState(w2, JSON.stringify({ windows: [winState] }), true);
+  await restored;
+  const byQuery = (q: string) =>
+    w2.gBrowser.tabs.find((t) => t.linkedBrowser.currentURI.spec === `${PAGE}?${q}`);
+  await waitUntil(() => !!byQuery("r1") && !!byQuery("r2"), "both tabs are back");
+  // Both found: the wait above saw them.
+  const [s1, s2] = [byQuery("r1"), byQuery("r2")] as MozTabbrowserTab[];
+  await waitUntil(() => shown(w2).tabs.length === 2, "the restored split is adopted");
+  Assert.deepEqual(shown(w2).tabs, [s1, s2], "in its order");
+  Assert.equal(shown(w2).focus, s2, "focus on the selected tab");
+  Assert.equal(w2.gBrowser.selectedTab, s2, "which stays selected");
+  await assertLive([s1, s2], "restored");
+  prefix(w2, "h");
+  await waitUntil(() => w2.gBrowser.selectedTab === s1, "ctrl+b h works on it");
+  await BrowserTestUtils.closeWindow(w2);
+});

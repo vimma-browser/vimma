@@ -5,7 +5,7 @@ link targets for hints, which chrome must treat as untrusted.
 
 - U1. `p`/`P` **never** open `javascript:` or `data:` URLs, however disguised (case, tabs,
   newlines, `view-source:`).
-  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.js),
+  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.ts),
   [`refuses %j`](../../packages/vimma-core/test/pageurl.test.ts)
 - U2. Clipboard text over 8,192 characters **must** be refused, not truncated.
   [`text over the cap is refused, not truncated`](../../packages/vimma-core/test/pageurl.test.ts)
@@ -18,20 +18,20 @@ link targets for hints, which chrome must treat as untrusted.
   page's own global with the page's principal (the load Firefox makes for a picked bookmarklet,
   [bookmarklets](../specs/bookmarklets.md) B8), **never** with the system principal and never in a
   new tab or pane. A `data:` bookmark and every other scheme **never** open, at any level.
-  [`javascript_and_data_bookmarks_refuse_with_a_notice`](../../tests/browser/browser_vimma_bookmarks.js),
+  [`javascript_and_data_bookmarks_refuse_with_a_notice`](../../tests/browser/browser_vimma_bookmarks.ts),
   [`a javascript: bookmark is listed but refuses to open`](../../packages/vimma-core/test/bookmarks.test.ts),
-  [`none_refuses_from_the_panel`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`user_runs_from_the_panel_in_the_pages_principal`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`user_t_s_and_S_refuse`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`user_runs_only_on_web_pages`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`a_bookmarklet_follows_the_level`](../../tests/browser/browser_vimma_bookmark_open.js),
-  [`bookmarktab_refuses_a_bookmarklet`](../../tests/browser/browser_vimma_bookmark_open.js),
-  [`a_row_that_changed_is_refused`](../../tests/browser/browser_vimma_bookmark_open.js),
-  [`a_page_that_changed_runs_nothing`](../../tests/browser/browser_vimma_bookmark_open.js),
-  [`data_bookmarks_refuse_at_every_level`](../../tests/browser/browser_vimma_bookmarklets.js),
+  [`none_refuses_from_the_panel`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`user_runs_from_the_panel_in_the_pages_principal`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`user_t_s_and_S_refuse`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`user_runs_only_on_web_pages`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`a_bookmarklet_follows_the_level`](../../tests/browser/browser_vimma_bookmark_open.ts),
+  [`bookmarktab_refuses_a_bookmarklet`](../../tests/browser/browser_vimma_bookmark_open.ts),
+  [`a_row_that_changed_is_refused`](../../tests/browser/browser_vimma_bookmark_open.ts),
+  [`a_page_that_changed_runs_nothing`](../../tests/browser/browser_vimma_bookmark_open.ts),
+  [`data_bookmarks_refuse_at_every_level`](../../tests/browser/browser_vimma_bookmarklets.ts),
   [`a bookmarklet at %s, by the %s, %s → %j`](../../packages/vimma-core/test/bookmarklets.test.ts),
   [`data: and other schemes refuse at every level, for anyone, anywhere`](../../packages/vimma-core/test/bookmarklets.test.ts)
-- U4. `:open` and `:tabnew` **never** open `javascript:` or `data:` URLs, however disguised (case,
+- U4. `:open`, `:tabnew` and `:drop` **never** open `javascript:` or `data:` URLs, however disguised (case,
   tabs, newlines, leading controls, `view-source:`)
   ([#98](https://github.com/vimma-browser/vimma/issues/98)). No length cap applies to text typed there.
   A search alias or bookmark keyword at the start resolves as the URL bar resolves it
@@ -40,14 +40,26 @@ link targets for hints, which chrome must treat as untrusted.
   keyword resolves to (`file:`, `about:`) load as they would if typed: there is no allowlist like
   the bookmarks panel's. The query goes to the tab it was typed in (or a new tab in its
   container), even when the workspace changes while the keyword is looked up.
-  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.js),
-  [`data_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.js),
-  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
-  [`a_keyword_page_never_inherits_the_current_page`](../../tests/browser/browser_vimma_search.js),
-  [`a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed`](../../tests/browser/browser_vimma_search.js)
-- U5. Every Vimma open of text with the system principal (`p`, `P`, `:open`, `:tabnew`) **must**
+  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
+  [`data_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
+  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.ts),
+  [`a_keyword_page_never_inherits_the_current_page`](../../tests/browser/browser_vimma_search.ts),
+  [`a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed`](../../tests/browser/browser_vimma_search.ts)
+  `:drop` checks both its arguments before it looks for a tab and takes only one word that reads
+  as a URL (a scheme, or a dot in the host). A miss reads it with URL fixup without keyword
+  lookup and opens it only as an http, https, file, about or moz-extension URL, and no keyword
+  or alias is resolved, so its text never becomes a search ([drop](../specs/drop.md), decision
+  14).
+  [`drop_refuses_javascript_and_data_urls`](../../tests/browser/browser_vimma_drop.ts),
+  [`drop_never_searches_for_text`](../../tests/browser/browser_vimma_drop.ts),
+  [`javascript: and data: patterns are refused`](../../packages/vimma-core/test/drop.test.ts),
+  [`only http, https, file, about and moz-extension URLs open, never a search`](../../packages/vimma-core/test/drop.test.ts)
+- U5. Every Vimma open of text with the system principal (`p`, `P`, `:open`, `:tabnew`, `:drop`) **must**
   refuse those schemes through one shared check (`refusedScheme`, `core/pageurl.mjs`); bookmarks
-  and the socket's `open` go further and allow only http, https, file and about.
+  and the socket's `open` go further and allow only http, https, file and about. The check, a
+  bookmark's kind and the agent's user-name stripping read the text as the URL parser does
+  through one function (`asParsedUrl`, `packages/vimma-core/src/text/unsafe-chars.ts`).
+  [`reads every input as each copy it replaced did`](../../packages/vimma-core/test/unsafe-chars.test.ts),
   [`refuses %j as %s`](../../packages/vimma-core/test/pageurl.test.ts),
   [`lets %j through`](../../packages/vimma-core/test/pageurl.test.ts)
 - U6. Hint replies from a page **must** be capped (5,000 targets, 64 frames, 8 KiB links) and
@@ -71,7 +83,7 @@ link targets for hints, which chrome must treat as untrusted.
   around it, with the documents they had when the block was chosen.
   [`%s: a kind from the closed list, a length and a box`](../../packages/vimma-core/test/hints.test.ts),
   [`yank: the text, and whether the page marks it unselectable`](../../packages/vimma-core/test/hints.test.ts),
-  [`malformed_block_messages_are_refused`](../../tests/browser/browser_vimma_element.js)
+  [`malformed_block_messages_are_refused`](../../tests/browser/browser_vimma_element.ts)
   A hover target ([hover](../specs/hover.md), `gh`) **must** be of kind `hover` with a sub-kind
   from the closed list and carry nothing else; a hover target in any other collection, or another
   kind in a hover collection, refuses the whole reply. The answer to `Vimma:Hover` **must** be
@@ -88,9 +100,9 @@ link targets for hints, which chrome must treat as untrusted.
   [`refuses an unknown or missing sub-kind, another kind, and extra fields`](../../packages/vimma-core/test/hover.test.ts),
   [`a hover target is refused in every other collection`](../../packages/vimma-core/test/hover.test.ts),
   [`refuses anything else`](../../packages/vimma-core/test/hover.test.ts),
-  [`test_hover_malformed_messages`](../../tests/browser/browser_vimma_hover.js),
-  [`test_hover_bfcache`](../../tests/browser/browser_vimma_hover.js),
-  [`test_hover_keeps_devtools_locks`](../../tests/browser/browser_vimma_hover.js)
+  [`test_hover_malformed_messages`](../../tests/browser/browser_vimma_hover.ts),
+  [`test_hover_bfcache`](../../tests/browser/browser_vimma_hover.ts),
+  [`test_hover_keeps_devtools_locks`](../../tests/browser/browser_vimma_hover.ts)
   A page's answer to `Vimma:HintsMoved` (whether a wheel moved the labelled targets) **must**
   only choose between keeping the labels drawn and collecting them again: only `false` keeps
   them, and any other answer, none within 2 s, or an error collects them again through the
@@ -101,7 +113,7 @@ link targets for hints, which chrome must treat as untrusted.
   subframe the top frame's process learns a scroll direction and those keys' state, which
   only a compromised content process could read. Whether the page cancelled the wheel, read
   in the system group, likewise only chooses between the two outcomes (issue #1375).
-  [`a_wheel_the_page_takes_keeps_the_labels_and_the_keys_typed`](../../tests/browser/browser_vimma_hints_scroll.js)
+  [`a_wheel_the_page_takes_keeps_the_labels_and_the_keys_typed`](../../tests/browser/browser_vimma_hints_scroll.ts)
 - U7. Text pasted on the command line **must** be read in bounded time: a megabyte never
   freezes the window.
   [`a pasted megabyte is parsed and completed in bounded time`](../../packages/vimma-core/test/fuzz/cmdline.fuzz.test.ts),
@@ -114,16 +126,19 @@ link targets for hints, which chrome must treat as untrusted.
   a follow stay refused as in U1, U4, U5, M6 and M18, whatever the level; the setting is read
   only by the bookmarks panel (and `:bookmarkopen` / `:bookmarktab`, whose text is only compared
   with stored titles and never loaded; an untitled bookmark is reached only through the picker)
-  and `agent-bookmarklet`. Only a stored bookmark's URL,
+  and `agent-bookmarklet`. `:drop <title>` also compares its text only with stored titles, and
+  refuses a bookmarklet at every level without reading the setting. Only a stored bookmark's URL,
   unchanged, ever runs.
-  [`typed_and_keyword_bookmarklets_refuse_at_every_level`](../../tests/browser/browser_vimma_bookmarklets.js),
-  [`typed_text_never_opens_or_runs`](../../tests/browser/browser_vimma_bookmark_open.js),
+  [`drop_refuses_a_bookmarklet`](../../tests/browser/browser_vimma_drop_bookmarks.ts),
+  [`an exact bookmark title gives its URL, a shared one picks, a partial one is refused, a bookmarklet is refused`](../../packages/vimma-core/test/drop.test.ts),
+  [`typed_and_keyword_bookmarklets_refuse_at_every_level`](../../tests/browser/browser_vimma_bookmarklets.ts),
+  [`typed_text_never_opens_or_runs`](../../tests/browser/browser_vimma_bookmark_open.ts),
   [`the typed text is only compared with titles: a URL or script typed matches nothing`](../../packages/vimma-core/test/bookmark-open.test.ts),
-  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.js),
-  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.js),
-  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
-  [`test_server_checks_the_scheme_itself`](../../tests/browser/browser_vimma_control.js),
-  [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.js),
-  [`test_follow_refuses_javascript_and_data_hrefs`](../../tests/browser/browser_vimma_mcp_follow.js),
+  [`p_and_shift_p_refuse_javascript_and_data_urls`](../../tests/browser/browser_vimma_normal_extras.ts),
+  [`javascript_urls_are_blocked_with_a_notice`](../../tests/browser/browser_vimma_cmdline.ts),
+  [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.ts),
+  [`test_server_checks_the_scheme_itself`](../../tests/browser/browser_vimma_control.ts),
+  [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`test_follow_refuses_javascript_and_data_hrefs`](../../tests/browser/browser_vimma_mcp_follow.ts),
   [`another value is an error, with the nearest name when one is close`](../../packages/vimma-core/test/bookmarklets.test.ts),
   [`defaults to "none"`](../../packages/vimma-core/test/bookmarklets.test.ts)

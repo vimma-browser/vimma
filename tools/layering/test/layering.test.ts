@@ -28,9 +28,21 @@ import {
   treeErrors,
 } from "../layering.ts";
 import { EXCEPTIONS, RESTRICTED } from "../layers.ts";
+import { stripTypes } from "../../sync-core.ts";
 
 const V = "chrome://browser/content/vimma/";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/**
+ * The agent gate's program as `npm run layering` reads it (treeErrors): its TypeScript source,
+ * `host/AgentGate.sys.mts`, with the types erased.
+ */
+function gateProgram(gate: string): string {
+  const file = gate.replace(/\.mjs$/, ".mts");
+  const text = readFileSync(join(ROOT, "src/browser/base/content/vimma", file), "utf8");
+  return stripTypes(text, file, undefined, "layering");
+}
+
 const WIDEN =
   "widening this allow-list is a change to tools/layering/ that needs a fresh security review (ADR-026)";
 const REVIEW =
@@ -767,6 +779,8 @@ describe("restrictedErrors", () => {
     expect(Object.keys(RESTRICTED)).toEqual([
       "host/AgentGate.sys.mjs",
       "ctl/agent-tabs.mjs",
+      "ctl/agent-api-commands.mjs",
+      "ctl/agent-page-commands.mjs",
       "actors/agent-page.mjs",
       "actors/user-gesture.mjs",
       "actors/page-events.mjs",
@@ -775,6 +789,7 @@ describe("restrictedErrors", () => {
       "ui/agent-chat-models.mjs",
       "services/api-net.mjs",
       "services/ApiKeys.sys.mjs",
+      "host/hint-ops.mjs",
     ]);
     expect(RESTRICTED["services/api-net.mjs"]?.importers).toEqual(["services/ApiHost.sys.mjs"]);
     // The API tokens (agent-apis decision 6, M71): only ApiHost reads one.
@@ -783,19 +798,30 @@ describe("restrictedErrors", () => {
       "agent/AgentChat.sys.mjs",
       "ctl/AgentDownloads.sys.mjs",
       "ctl/VimmaControl.sys.mjs",
+      "ctl/agent-api-commands.mjs",
       "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
       "host/VimmaHost.sys.mjs",
       "host/agent-ui.mjs",
       "host/mcp-ops.mjs",
     ]);
   });
-  test("the agent tab model has one importer, agent-commands.mjs, and a new one fails", () => {
-    // ctl/agent-tabs.mjs decides which tabs an agent reaches and re-checks a tab after the yes
+  test("the agent tab model has the agent commands as importers, and a new one fails", () => {
+    // ctl/agent-tabs.mts decides which tabs an agent reaches and re-checks a tab after the yes
     // (M2, M8): another caller could give a conversation a tab or skip the re-check.
     const tabs = "ctl/agent-tabs.mjs";
-    expect(RESTRICTED[tabs]?.importers).toEqual(["ctl/agent-commands.mjs"]);
+    expect(RESTRICTED[tabs]?.importers).toEqual([
+      "ctl/agent-api-commands.mjs",
+      "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
+    ]);
     const errors = restrictedErrors(
-      [edge("ctl/agent-commands.mjs", tabs), edge("ctl/AgentAct.sys.mjs", tabs, "eager", 9)],
+      [
+        edge("ctl/agent-api-commands.mjs", tabs),
+        edge("ctl/agent-commands.mjs", tabs),
+        edge("ctl/agent-page-commands.mjs", tabs),
+        edge("ctl/AgentAct.sys.mjs", tabs, "eager", 9),
+      ],
       Object.fromEntries(Object.entries(RESTRICTED).filter(([module]) => module === tabs)),
     );
     expect(errors).toHaveLength(1);
@@ -815,6 +841,20 @@ describe("restrictedErrors", () => {
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^actors\/caret\.mjs:7: imports actors\/agent-page\.mjs, which only/);
+  });
+
+  test("hint mode has one importer, VimmaHost, and a new one fails", () => {
+    // host/hint-ops.mjs follows a label as the user's own pick: it sends the user's activation
+    // (M26) and ends Esc's hold on an extension's frame (K18). Only VimmaHost, which calls it for
+    // the user's keys, may import it; another caller could press a target as the user.
+    const hints = "host/hint-ops.mjs";
+    expect(RESTRICTED[hints]?.importers).toEqual(["host/VimmaHost.sys.mjs"]);
+    const errors = restrictedErrors(
+      [edge("host/VimmaHost.sys.mjs", hints), edge("host/mcp-ops.mjs", hints, "eager", 4)],
+      Object.fromEntries(Object.entries(RESTRICTED).filter(([module]) => module === hints)),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^host\/mcp-ops\.mjs:4: imports host\/hint-ops\.mjs, which only/);
   });
 
   test("the user's activation has the two hint children as importers, and a new one fails", () => {
@@ -901,10 +941,7 @@ describe("restrictedErrors: a listed importer may not hand the module on", () =>
   };
   /** The gate's getters, read from the module itself: a holder may read one. */
   const data = () => ({
-    [gate]: getterNames(
-      readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8"),
-      gate,
-    ),
+    [gate]: getterNames(gateProgram(gate), gate),
   });
   /** The errors for host/VimmaHost.sys.mjs with this source, its own import included. */
   function handedOn(source: string): string[] {
@@ -1064,7 +1101,7 @@ describe("getterNames: the getters a restricted module's exported objects offer"
 
   test("the agent gate's four getters", () => {
     const gate = "host/AgentGate.sys.mjs";
-    const source = readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8");
+    const source = gateProgram(gate);
     expect([...getterNames(source, gate)].sort()).toEqual([
       "connections",
       "log",
@@ -1631,10 +1668,7 @@ describe("treeErrors: a browser module written in TypeScript", () => {
 function allErrors(source: string, file: string): string[] {
   const gate = "host/AgentGate.sys.mjs";
   const data = {
-    [gate]: getterNames(
-      readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8"),
-      gate,
-    ),
+    [gate]: getterNames(gateProgram(gate), gate),
   };
   const s = scanModule(source, file);
   return [

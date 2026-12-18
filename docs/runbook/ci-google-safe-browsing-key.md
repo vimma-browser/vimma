@@ -28,7 +28,7 @@ tools/safebrowsing-smoke/safebrowsing-smoke.sh   # needs the network; prints tab
 The local artifact build copies the same mozconfig, so it is keyed too (rebuild it with
 `node tools/artifact-build/artifact-build.ts`). `npm run mochitest` passes
 `VIMMA_EXPECT_SAFEBROWSING_KEY=1` when the key file exists, so a stale keyless build fails
-`browser_vimma_safebrowsing.js`; set `VIMMA_EXPECT_SAFEBROWSING_KEY=0` to test a keyless build
+`browser_vimma_safebrowsing.ts`; set `VIMMA_EXPECT_SAFEBROWSING_KEY=0` to test a keyless build
 on purpose.
 
 **In CI**, the key is the secret `SAFEBROWSING_API_KEY` of the `build` environment, which only
@@ -56,7 +56,7 @@ gh secret list | grep SAFEBROWSING || echo "no repository secret: done"
 An environment secret takes precedence over a repository secret of the same name, so steps 1
 and 2 can come before or after the workflow change; step 3 comes after step 2. `nightly.yml` writes it to a mode-600
 file in `$RUNNER_TEMP` and deletes it after its last `mach` call. PR builds (`e2e.yml`) never get
-it: they build keyless, which `browser_vimma_safebrowsing.js` checks. `release.yml`'s `build` job
+it: they build keyless, which `browser_vimma_safebrowsing.ts` checks. `release.yml`'s `build` job
 does the same as the nightly, and its smoke check fails a release built without the key.
 
 Debugging: `browser.safebrowsing.debug` = `true` logs list updates to stdout, with the key

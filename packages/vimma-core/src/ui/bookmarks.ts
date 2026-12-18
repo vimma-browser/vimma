@@ -5,10 +5,11 @@
 /**
  * The bookmarks panel and quick add (docs/specs/bookmarks.md): paths, the tree as rows, the
  * filter and the panel's keys, as pure functions over a tree the host reads from Places
- * (PlacesUtils.promiseBookmarksTree). The host renders it (ui/bookmarks-panel.mjs).
+ * (PlacesUtils.promiseBookmarksTree). The host renders it (ui/bookmarks-panel.mts).
  */
 import { scoreField } from "./picker.ts";
 import { panelMove } from "./sidepanel.ts";
+import { asParsedUrl } from "../text/unsafe-chars.ts";
 
 /** Places' root folder guids (toolkit/components/places/Bookmarks.sys.mjs). */
 export const PLACES_ROOTS = Object.freeze({
@@ -410,8 +411,7 @@ export const BOOKMARKLETS_SETTINGS = Object.freeze<BookmarkletsSetting[]>([
 export function bookmarkKind(url: string): "openable" | "bookmarklet" | "refused" {
   // Only the leading run is dropped: trailing characters never change the scheme, and a
   // trailing `[…]+$` alternative backtracks quadratically on a long run of spaces.
-  // eslint-disable-next-line no-control-regex -- the URL parser drops exactly these (C0 and space)
-  const text = url.replace(/^[\u0000-\u0020]+/, "").replace(/[\t\n\r]/g, "");
+  const text = asParsedUrl(url);
   if (isOpenable(text)) return "openable";
   return /^javascript:/i.test(text) ? "bookmarklet" : "refused";
 }

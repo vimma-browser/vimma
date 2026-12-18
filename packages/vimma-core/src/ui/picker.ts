@@ -13,6 +13,7 @@ import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
 import { API_LIST_KEYS } from "../api/api-list.ts";
 import { deleteWordBackward } from "../text/strings.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
+import { PINNED_TEXT } from "./sidepanel.ts";
 import { graphemes } from "../text/textwidth.ts";
 
 import type { TabLabels } from "../workspaces/tablabels.ts";
@@ -118,6 +119,8 @@ export type PickerState = {
   selected: number;
   /** tab search: always typing, Esc closes (tab-search decision 2) */
   typeFirst?: boolean;
+  /** tab search's `[tabs] search_closed = "last"`: a query's closed matches after the open ones */
+  closedLast?: boolean;
 };
 /**
  * `select`: Enter on an item (a tab, workspace or add-on id); `move`: `m` on a workspace, the
@@ -126,11 +129,13 @@ export type PickerState = {
  * `permission`: a key on a site permission row (docs/specs/site-permissions.md); `download`: a key
  * on a download row, Enter included, which the host reads with core downloadKey
  * (docs/specs/downloads.md); `api`: a key on a service file's row of `:api list`
- * (docs/specs/agent-apis.md decision 60).
+ * (docs/specs/agent-apis.md decision 60); `closeTab`: `ctrl+x` on an open tab's row in tab search,
+ * which stays open; `refuse`: what the host says instead (a pinned tab).
  */
 export type PickerEffect =
   | null
-  | { type: "select" | "move" | "reopen"; id: string }
+  | { type: "select" | "move" | "reopen" | "closeTab"; id: string }
+  | { type: "refuse"; text: string }
   | { type: "close" }
   | { type: "addon"; op: AddonOp; id: string }
   | { type: "permission"; op: PermissionOp; id: string }
@@ -205,7 +210,7 @@ const unitsCache = new Map<string, Units>();
 const UNITS_CACHE_MAX = 8192;
 let built = 0;
 
-/** How many texts have been segmented so far (the cache's misses), for the tests of decision 10. */
+/** How many texts have been segmented so far (the cache's misses). Read by picker.test.ts. */
 export function unitsBuilt() {
   return built;
 }
@@ -217,7 +222,7 @@ export function unitsBuilt() {
  */
 const work = { tried: 0, full: 0, matched: 0 };
 
-/** A copy of the matching work counted so far (`work`). */
+/** A copy of the matching work counted so far (`work`). Read by picker.test.ts. */
 export function matchWork() {
   return { ...work };
 }
@@ -470,18 +475,25 @@ export function matchItem(item: AnyItem, query: string): Match | null {
 }
 
 const agentRank = (m: Match) => ("agent" in m.item && m.item.agent ? 1 : 0);
+const closedRank = (m: Match) => ("closed" in m.item && m.item.closed ? 1 : 0);
 
 /**
  * Matches sorted by score, ties in input order except that an agent workspace's row never
  * ranks above a user's (docs/specs/tab-search.md, decision 6); a blank query lists every item
- * in order.
+ * in order. `closedLast` puts every recently closed match after the open ones, each group still
+ * by score (`[tabs] search_closed = "last"`, decision 3).
  */
-export function filterItems(items: readonly AnyItem[], query: string): Match[] {
+export function filterItems(
+  items: readonly AnyItem[],
+  query: string,
+  { closedLast = false }: { closedLast?: boolean } = {},
+): Match[] {
   if (!query.trim()) return items.map((item) => ({ item, score: 0, highlights: {} }));
+  const group = closedLast ? closedRank : () => 0;
   return items
     .map((item) => matchItem(item, query))
     .filter((m) => m !== null)
-    .sort((a, b) => b.score - a.score || agentRank(a) - agentRank(b));
+    .sort((a, b) => group(a) - group(b) || b.score - a.score || agentRank(a) - agentRank(b));
 }
 
 /** The marker words of a tab (docs/specs/tab-search.md, decision 4). */
@@ -611,7 +623,8 @@ function update(s: PickerState, changes: Partial<PickerState>): PickerState {
 
 /**
  * @param options the item selected at first (`itemId`); `typeFirst` is tab search's mode: typing
- *   from the first key, with `query` already typed (docs/specs/tab-search.md, decision 2)
+ *   from the first key, with `query` already typed (docs/specs/tab-search.md, decision 2);
+ *   `closedLast` lists a query's closed matches after the open ones (filterItems)
  */
 export function openPicker(
   items: readonly AnyItem[],
@@ -619,9 +632,10 @@ export function openPicker(
     activeId = null,
     typeFirst = false,
     query = "",
-  }: { activeId?: string | null; typeFirst?: boolean; query?: string } = {},
+    closedLast = false,
+  }: { activeId?: string | null; typeFirst?: boolean; query?: string; closedLast?: boolean } = {},
 ): PickerState {
-  const matches = filterItems(items, query);
+  const matches = filterItems(items, query, { closedLast });
   const at = query.trim() ? 0 : matches.findIndex((m) => itemId(m.item) === activeId);
   const mode = typeFirst ? "search" : "browse";
   return Object.freeze({
@@ -631,6 +645,7 @@ export function openPicker(
     matches,
     selected: Math.max(0, at),
     ...(typeFirst ? { typeFirst } : {}),
+    ...(closedLast ? { closedLast } : {}),
   });
 }
 
@@ -644,7 +659,7 @@ export function pickerSelection(state: PickerState): Match | undefined {
 export function setPickerItems(state: PickerState, items: readonly AnyItem[]): PickerState {
   const current = pickerSelection(state);
   const id = current && itemId(current.item);
-  const matches = filterItems(items, state.query);
+  const matches = filterItems(items, state.query, { closedLast: !!state.closedLast });
   const at = matches.findIndex((m) => itemId(m.item) === id);
   const selected = at >= 0 ? at : Math.max(0, Math.min(state.selected, matches.length - 1));
   return update(state, { items, matches, selected });
@@ -657,7 +672,8 @@ function select(s: PickerState, to: number) {
 
 function setQuery(s: PickerState, query: string) {
   if (query === s.query) return s;
-  return update(s, { query, matches: filterItems(s.items, query), selected: 0 });
+  const matches = filterItems(s.items, query, { closedLast: !!s.closedLast });
+  return update(s, { query, matches, selected: 0 });
 }
 
 /**
@@ -700,6 +716,30 @@ function tabSection(s: PickerState, dir: 1 | -1) {
     if (at >= 0) return select(s, at);
   }
   return s;
+}
+
+/**
+ * `ctrl+x` in tab search (docs/specs/tab-search.md decision 7, since changed): closes the
+ * selected open tab, and the selection moves to the next open tab's row (the one before, at the
+ * end), as `x` does in the side panel, so the refresh after the close keeps it there. A pinned tab is
+ * refused with the side panel's text; a recently closed row and other pickers' rows do nothing.
+ */
+function closeSelected(s: PickerState) {
+  const m = pickerSelection(s);
+  if (!m || "kind" in m.item || m.item.closed) return { state: s, effect: null };
+  if (m.item.pinned) return { state: s, effect: { type: "refuse" as const, text: PINNED_TEXT } };
+  // The next open tab's row, else the one before: a closed row would end a run of ctrl+x.
+  const open = (i: number) => {
+    const item = s.matches[i]?.item;
+    return !!item && !("kind" in item) && !item.closed;
+  };
+  let next = s.selected + 1;
+  while (next < s.matches.length && !open(next)) next++;
+  if (next >= s.matches.length) {
+    next = s.selected - 1;
+    while (next > 0 && !open(next)) next--;
+  }
+  return { state: select(s, next), effect: { type: "closeTab" as const, id: m.item.tabId } };
 }
 
 const TYPED: Record<string, string> = { space: " ", minus: "-", plus: "+" };
@@ -753,6 +793,10 @@ export function pickerKey(
       return done(tabSection(state, 1));
     case "shift+tab":
       return done(tabSection(state, -1));
+    // Not ctrl+w, which deletes a word of the query below, nor ctrl+d, which live grep's
+    // preview scrolls with: ctrl+x types nothing and edits nothing (tab-search decision 7).
+    case "ctrl+x":
+      return closeSelected(state);
   }
   if (state.mode === "browse") {
     switch (key) {

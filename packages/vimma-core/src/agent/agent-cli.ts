@@ -5,12 +5,13 @@
 // An agent CLI as a provider of the chat window (docs/specs/builtin-agent-cli.md C2, C4-C8), pure:
 // the fixed command line of each supported CLI, its MCP configuration, the task it is given on
 // stdin, and its streamed JSON output mapped to the transcript's entries. The browser's
-// agent/AgentCli.sys.mjs starts the process with these and nothing else: no shell, no argument
+// agent/AgentCli.sys.mts starts the process with these and nothing else: no shell, no argument
 // from config.toml, the task never on the command line. The CLI acts on the browser only
 // through `vimma-ctl mcp`, bound by a one-time ticket to the conversation's gate connection
 // (C1, C3), so the steps it takes in the browser come from the gate, not from this stream.
 
 import { hasControl } from "../text/strings.ts";
+import { asLines } from "../text/unsafe-chars.ts";
 import { tomlLiteral } from "../config/toml.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import type { Exceeded } from "./agent-budget.ts";
@@ -223,13 +224,13 @@ export const CLI_STREAM_LIMITS = Object.freeze({
 });
 
 /**
- * C0 and C1 controls but tab and line feed, and the bidi controls (security.md M42): the window
- * removes them again, but a version line or an error is also a notice.
+ * C0 and C1 controls but tab and line feed, and the bidi controls, removed, and U+2028 and U+2029
+ * as line feeds (security M42; text/unsafe-chars.ts asLines): the window does the same again,
+ * but a version line or an error is also a notice.
  */
-const UNSAFE =
-  // eslint-disable-next-line no-control-regex -- the control characters are what it removes
-  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-const plain = (v: unknown) => String(v ?? "").replace(UNSAFE, "");
+const plain = (v: unknown) => asLines(String(v ?? ""));
+/** One line of `v`: plain, its whitespace runs (line breaks included) one space, trimmed. */
+const oneLine = (v: unknown) => plain(v).replace(/\s+/g, " ").trim();
 function cut(text: string, n = LINE_CHARS) {
   const chars = [...text];
   return chars.length > n ? `${chars.slice(0, n - 1).join("")}…` : text;
@@ -431,7 +432,7 @@ export function geminiSettings({ vimmaCtl, ticket, port }: McpTicket) {
   };
 }
 
-/** A run folder's name (AgentCli.sys.mjs, IOUtils.createUniqueDirectory). */
+/** A run folder's name (AgentCli.sys.mts, IOUtils.createUniqueDirectory). */
 const RUN_FOLDER = /^vimma-agent-cli(-\d+)?$/;
 /** A Gemini CLI project folder's name, as its registry gives it: one plain folder name. */
 const GEMINI_SLUG = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,254}$/;
@@ -759,7 +760,7 @@ export class KeptReads {
  * a busy machine) is told apart from one that printed no version.
  */
 export function versionText(cli: CliInfo, stdout: string, path: string, shim = "", late = false) {
-  const first = plain(stdout.split("\n")[0]).trim();
+  const first = oneLine(stdout.split("\n")[0]);
   // Codex prints `codex-cli 0.163.0`; the line names the program already.
   const named = first.startsWith(`${cli.bin}-cli `) ? first.slice(cli.bin.length + 5) : first;
   const version = late
@@ -1057,9 +1058,7 @@ export const cliWhere = (cli: CliInfo) => `sent where ${cli.title} sends it`;
  * error, when the CLI reported one.
  */
 export function exitText(cli: CliInfo, code: number | null, stderr: string, error = "", ran = "") {
-  const lines = [error, ...stderr.split("\n").reverse()]
-    .map((l) => plain(l).trim())
-    .filter(Boolean);
+  const lines = [error, ...stderr.split("\n").reverse()].map(oneLine).filter(Boolean);
   const head = `${cli.id}${ran ? ` at ${plain(ran)}` : ""} exited (${code ?? "?"})`;
   if (bySignal(code)) {
     // Every stop Vimma makes has its own end line (cliEndText), so this one came from elsewhere.
@@ -1216,6 +1215,7 @@ function parseJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     // Every caller refuses undefined as it refuses JSON of the wrong shape.
+    return undefined;
   }
 }
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -1340,7 +1340,7 @@ export class ClaudeStream extends JsonLines {
     this.uses = new Map();
   }
 
-  protected event(m: Record<string, unknown>): CliEvent[] {
+  protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "system" && m.subtype === "init") return this.init(m);
     if (m.type === "system" && m.subtype === "permission_denied") {
       if (
@@ -1504,7 +1504,7 @@ export class CodexStream extends JsonLines {
     this.lastError = null;
   }
 
-  protected event(m: Record<string, unknown>): CliEvent[] {
+  protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "thread.started") {
       return [{ type: "init", model: plain(this.model), version: "", tools: null }];
     }
@@ -1524,7 +1524,7 @@ export class CodexStream extends JsonLines {
     return this.skip();
   }
 
-  end(): CliEvent[] {
+  override end(): CliEvent[] {
     const out = super.end();
     if (this.failed || this.resulted || !this.lastError) return out;
     return [...out, ...this.result({ ok: false, error: this.lastError, usage: null })];
@@ -1631,7 +1631,7 @@ export class GeminiStream extends JsonLines {
     this.lastError = null;
   }
 
-  protected event(m: Record<string, unknown>): CliEvent[] {
+  protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "message" && m.role === "assistant" && typeof m.content === "string") {
       this.text += m.content;
       return [];
@@ -1650,7 +1650,7 @@ export class GeminiStream extends JsonLines {
     return out;
   }
 
-  end(): CliEvent[] {
+  override end(): CliEvent[] {
     const out = [...super.end()];
     if (this.failed) return out;
     out.push(...this.reply());

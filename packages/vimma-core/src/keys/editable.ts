@@ -150,7 +150,7 @@ export const INSERT_EDIT_DOES: Readonly<Record<string, string>> = Object.freeze(
 
 /**
  * The editor commands a text-field key may run; the content actor takes no other. INSERT_ENTER
- * is not one: the parent presses Enter itself (actors/enter-key.mjs).
+ * is not one: the parent presses Enter itself (actors/enter-key.mts).
  */
 export const INSERT_EDIT_COMMANDS = Object.freeze(
   Object.values(INSERT_EDIT_KEYS).filter((c) => c !== INSERT_ENTER),

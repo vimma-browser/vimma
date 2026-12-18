@@ -72,8 +72,8 @@ export function parseToml(
     // Stryker disable next-line Regex: every smol-toml message starts so; `^` changes nothing
     let message = e.message.replace(/^Invalid TOML document: /, "").split("\n")[0] ?? "";
     const opened = unclosedBracket(text, e.line, e.column);
-    // Past the last line: the file ends inside a bracket, or after a key with no value. The
-    // line the user wrote is the bracket's, or the last one (#1273).
+    // Past the last line: the file ends inside a bracket, whose line is the one the user wrote
+    // (#1273). Another parser could also stop there after a key with no value: the last line.
     const lines = text.split("\n");
     const last = lines.length - (text.endsWith("\n") ? 1 : 0);
     if (e.line > last) {
@@ -81,6 +81,8 @@ export function parseToml(
         message = `unclosed "${opened.char}": the file ends before it is closed`;
         return { ok: false, error: { line: opened.line, column: opened.column, message } };
       }
+      // Stryker disable all: unreachable with the vendored smol-toml 1.9.0, which reports an error
+      // past the last line only inside an open bracket; kept for a parser that does otherwise
       return {
         ok: false,
         error: {
@@ -90,6 +92,7 @@ export function parseToml(
         },
       };
     }
+    // Stryker restore all
     if (opened) message += ` (unclosed "${opened.char}" opened at line ${opened.line}?)`;
     const redefined = redefinedHeader(text, e.line, message);
     if (redefined?.dotted) {
@@ -358,20 +361,10 @@ export function locateKeys(text: string): (path: Path) => number | undefined {
       i++;
     }
   };
-  const multiline = (delim: string) => {
-    i += 3;
-    for (;;) {
-      if (delim === '"""' && text[i] === "\\") i += 2;
-      else if (text.startsWith(delim, i)) break;
-      else i++;
-    }
-    i += 3;
-    while (text[i] === delim[0]) i++; // up to two quotes may end the content
-  };
   const value = (path: Path) => {
     const c = text[i];
     if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
-      multiline(text.slice(i, i + 3));
+      i = multilineEnd(text, i);
     } else if (c === '"' || c === "'") {
       quoted(c);
     } else if (c === "[") {
@@ -448,6 +441,25 @@ export function locateKeys(text: string): (path: Path) => number | undefined {
     }
     return undefined;
   };
+}
+
+/**
+ * Where the multi-line string that opens at `text[i]` (`"""` or `'''`) ends: the index past its
+ * closing quotes, in text that parsed. A basic string's escapes are content (`\"""` closes
+ * nothing), a literal string has none, and up to two quotes right before the closing ones belong
+ * to the content (TOML 1.0, "String").
+ */
+export function multilineEnd(text: string, i: number) {
+  const delim = text.slice(i, i + 3);
+  i += 3;
+  for (;;) {
+    if (delim === '"""' && text[i] === "\\") i += 2;
+    else if (text.startsWith(delim, i)) break;
+    else i++;
+  }
+  i += 3;
+  while (text[i] === delim[0]) i++; // up to two quotes may end the content
+  return i;
 }
 
 /**
@@ -557,6 +569,7 @@ function headerName(line: string) {
  * A quoted name holding a `]` may be missed; setTomlKeys then refuses the edit as before.
  */
 function subTableHeader(line: string, table: string) {
+  // Stryker disable next-line MethodExpression: a "\r" left at the end follows the header's last "]", which nothing below reads; a header line of a file that parsed never starts with one
   const s = trimBlank(line.endsWith("\r") ? line.slice(0, -1) : line);
   if (s[0] !== "[") return false;
   const array = s.startsWith("[[");
@@ -635,6 +648,9 @@ function dottedKey(
   const last = Math.max(...rows.map(Number)) - 1;
   // A CRLF file's last line may have no line end: it gets one, and the new line none.
   const cr = eol === "\r\n" ? "\r" : "";
+  // A file that parsed never ends in a lone "\r", so a line ending in one is not the last: the
+  // second test alone decides.
+  // Stryker disable next-line MethodExpression: see above
   const ended = (lines[last] ?? "").endsWith("\r") || last < lines.length - 1;
   if (cr && !ended) lines[last] += cr;
   lines.splice(last + 1, 0, `${table}.${key} = ${literal}${cr && ended ? cr : ""}`);

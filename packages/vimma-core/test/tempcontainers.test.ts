@@ -88,8 +88,22 @@ describe("temporarySplit (behaviour 2, decision 9)", () => {
     expect(temporarySplit(" sp ")).toBe("horizontal");
   });
 
+  test("pane opens a pane along the longer side, as ctrl+b enter (decision 14, since changed)", () => {
+    expect(temporarySplit("pane")).toBe("new");
+    expect(temporarySplit(" pane ")).toBe("new");
+  });
+
   test("anything else is a page to open, not a split", () => {
-    for (const text of ["", "example.com", "vsplit example.com", "VSPLIT", "spl", "splits"]) {
+    for (const text of [
+      "",
+      "example.com",
+      "vsplit example.com",
+      "VSPLIT",
+      "spl",
+      "splits",
+      "panes",
+      "pane x",
+    ]) {
       expect(temporarySplit(text)).toBeNull();
     }
   });

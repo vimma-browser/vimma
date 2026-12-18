@@ -6,7 +6,7 @@
 // 1 to 5): the stored entries grouped into tasks, the Markdown a file holds, its name, and which
 // task a transcript entry belongs to. It reads what the store holds (agent-store.ts), so an
 // export after a restart equals one before it, and step lines, which are not stored, are left
-// out (decision 4). The browser's agent/AgentExport.sys.mjs writes the file.
+// out (decision 4). The browser's agent/AgentExport.sys.mts writes the file.
 
 import { chatText } from "./agent-chat.ts";
 import type { StoredEntry } from "./agent-store.ts";

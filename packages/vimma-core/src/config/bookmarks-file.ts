@@ -7,7 +7,7 @@
  * workspace, one `"path" = "url"` line per bookmark, mirrored into the workspace's folder in
  * Places. Everything here is pure: reading and checking the file (Behaviour 2-5), the model, the
  * stored base (D4) and the plan of Places operations that brings each table's folder to the file
- * (D5, D6, D13, D14, D16). The host (config/BookmarksFile.sys.mjs) reads the files and Places,
+ * (D5, D6, D13, D14, D16). The host (config/BookmarksFile.sys.mts) reads the files and Places,
  * asks the questions and applies the plan. This is the read-only mirror (Delivery slice 1): the
  * file always wins, and a change made in Places is put back.
  *
@@ -118,7 +118,7 @@ export const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
 /** `text` as an error repeats it: JSON-quoted, at most ECHO characters of it. */
-const echo = (text: string) =>
+export const echo = (text: string) =>
   JSON.stringify(text.length > ECHO ? `${text.slice(0, ECHO)}…` : text);
 
 /** Whether `text` is longer than `limit` bytes in UTF-8, stopping once it is. */
@@ -210,6 +210,21 @@ export function tableNameProblem(name: string): string | null {
   return null;
 }
 
+/**
+ * Why the reader refuses a line's names (its folders and its own name), or null. The bookmarks
+ * merge refuses the same names up front (bookmarks-merge.ts), since its path keys hold only names
+ * that pass.
+ */
+export function bookmarkNamesProblem(names: readonly string[]): string | null {
+  if (names.some((s) => s.length > MAX_BOOKMARK_TITLE)) {
+    return `a name longer than ${MAX_BOOKMARK_TITLE} characters`;
+  }
+  if (names.some((s) => hasControl(s) || HIDDEN.test(s))) {
+    return "a name with a control or bidirectional character";
+  }
+  return null;
+}
+
 /** A path key: the kind, then the names, joined by a character no checked name holds. */
 const keyOf = (kind: string, names: readonly string[]) => `${kind}\u0000${names.join("\u0000")}`;
 
@@ -258,12 +273,9 @@ function readTable(
       errors.push({ line, message: "empty path" });
       continue;
     }
-    if (segments.some((s) => s.length > MAX_BOOKMARK_TITLE)) {
-      errors.push({ line, message: `a name longer than ${MAX_BOOKMARK_TITLE} characters` });
-      continue;
-    }
-    if (segments.some((s) => hasControl(s) || HIDDEN.test(s))) {
-      errors.push({ line, message: "a name with a control or bidirectional character" });
+    const badName = bookmarkNamesProblem(segments);
+    if (badName) {
+      errors.push({ line, message: badName });
       continue;
     }
     let url: string | null = null;
@@ -643,8 +655,9 @@ function folderResolver(
     !!g && !roots.has(g) && all.get(g)?.node.typeCode === TYPE_FOLDER;
   // Stryker disable next-line OptionalChaining: callers pass indexed guids
   const atTop = (g: string) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
+  // Stryker disable next-line ObjectLiteral: a stand-in toolbar is read for its children alone
   const toolbar: PlacesNode = all.get(PLACES_ROOTS.toolbar)?.node ?? { guid: PLACES_ROOTS.toolbar };
-  // Stryker disable next-line ArrayDeclaration: the filter drops a non-node
+  // Stryker disable next-line ArrayDeclaration,MethodExpression: unused() takes folders only
   const topFolders = (toolbar.children ?? []).filter((c) => c.typeCode === TYPE_FOLDER);
   const baseTables = new Map((base?.tables ?? []).map((t) => [t.name, t]));
   // The base's folders at the toolbar's top, and whether a base folder is inside one of them
@@ -828,6 +841,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     let folderGuid = folderOf(table.name);
     // Stryker disable next-line OptionalChaining: folderOf gives indexed guids
     const node = folderGuid ? (all.get(folderGuid)?.node ?? null) : null;
+    // Stryker disable next-line LogicalOperator: folderOf gives indexed guids, so both or neither
     if (!folderGuid || !node) {
       folderGuid = makeGuid();
       folderInserts.push({
@@ -872,7 +886,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     }
   }
   // A held table's items belong to it, so no other table claims or removes them.
+  // Stryker disable next-line BlockStatement: claimed holds them; no sweep enters a used folder
   for (const h of held) {
+    // Stryker disable next-line CallExpression: claimed holds them; no sweep enters a used folder
     if (h.node) for (const n of subtree(h.node)) if (n.guid) mirroredIn.set(n.guid, h.table.name);
   }
 
@@ -922,6 +938,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const baseByUrl = new Map<string, BaseEntry[]>();
     for (const e of known?.entries ?? []) {
       baseByPath.set(keyOf(e.kind, e.path), e);
+      // Stryker disable next-line LogicalOperator: no line's URL is "" or undefined
       if (e.kind === "bookmark" && e.url) {
         const list = baseByUrl.get(e.url) ?? [];
         list.push(e);
@@ -1012,6 +1029,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           }
         } else {
           guid = makeGuid();
+          // Stryker disable next-line CallExpression: a new guid is in no tree, so no lookup asks
           claimed.add(guid);
           touched.add(table.name);
           if (item.kind === "folder") {
@@ -1147,6 +1165,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   // Stryker disable next-line ArrayDeclaration: it names no table or folder
   for (const known of base?.tables ?? []) {
     if (tables.some((t) => t.name === known.name) || hold.has(known.name)) continue;
+    // Stryker disable next-line LogicalOperator: mirroredIn has a used folder's items; a non-folder's sweep finds none
     if (usedFolders.has(known.folder) || !isFolderGuid(known.folder)) continue;
     if (!atTop(known.folder)) continue; // a base folder elsewhere is not trusted (above)
     // Stryker disable next-line OptionalChaining: isFolderGuid found the guid

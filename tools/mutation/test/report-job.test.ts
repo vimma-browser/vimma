@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, posix, relative, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { importGraph, specifiers } from "../../test/import-graph.ts";
 
 /**
  * mutation.yml's report job runs merge.ts and report.ts from a sparse checkout and installs no
@@ -32,36 +33,8 @@ function inCone(path: string, folder: string): boolean {
   return parent === "." || folder === parent || folder.startsWith(`${parent}/`);
 }
 
-const SPECIFIER =
-  /(?:^|\n)\s*(?:import|export)\b[^"'`;]*?\bfrom\s*["']([^"']+)["']|(?:^|\n)\s*import\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/g;
-
-/** Every module specifier `text` imports or re-exports, static or dynamic. */
-const specifiers = (text: string): string[] =>
-  [...text.matchAll(SPECIFIER)].map((m) => m[1] ?? m[2] ?? m[3] ?? "");
-
-/** The repository files the scripts reach through relative imports, and every other specifier. */
-function importGraph(entries: readonly string[]) {
-  const files = new Set<string>();
-  const external = new Set<string>();
-  const queue = [...entries];
-  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    if (files.has(file)) continue;
-    files.add(file);
-    for (const spec of specifiers(readFileSync(resolve(root, file), "utf8"))) {
-      if (!spec.startsWith(".")) {
-        external.add(`${spec} (from ${file})`);
-        continue;
-      }
-      const target = resolve(root, dirname(file), spec);
-      if (!existsSync(target)) throw new Error(`${file}: ${spec} does not exist`);
-      queue.push(relative(root, target).split(sep).join("/"));
-    }
-  }
-  return { files: [...files].sort(), external: [...external].sort() };
-}
-
 describe("the mutation report job's scripts", () => {
-  const graph = importGraph(REPORT_SCRIPTS);
+  const graph = importGraph(root, REPORT_SCRIPTS);
 
   it("import only Node's built-in modules, so the job needs no npm ci", () => {
     expect(graph.external.filter((e) => !e.startsWith("node:"))).toEqual([]);

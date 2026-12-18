@@ -7,15 +7,15 @@
 
 /** A window's workspace, as WindowWorkspaces models it (core/workspaces.mjs, WorkspaceState). */
 type WorkspaceState = NonNullable<
-  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mjs").WindowWorkspacesImpl["model"]
+  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mts").WindowWorkspacesImpl["model"]
 >["workspaces"][number];
 
 /** A workspace definition of the app (core/workspacedefs.mjs, WorkspaceDefinition). */
 type WorkspaceDefinition =
-  (typeof import("../../src/browser/base/content/vimma/workspaces/WorkspaceStore.sys.mjs"))["WorkspaceStore"]["definitions"]["workspaces"][number];
+  (typeof import("../../src/browser/base/content/vimma/workspaces/WorkspaceStore.sys.mts"))["WorkspaceStore"]["definitions"]["workspaces"][number];
 
 type AgentGateApi =
-  (typeof import("../../src/browser/base/content/vimma/host/AgentGate.sys.mjs"))["AgentGate"];
+  (typeof import("../../src/browser/base/content/vimma/host/AgentGate.sys.mts"))["AgentGate"];
 /** A row of `:mcp log` (AgentGate.log). */
 type GateLogRow = AgentGateApi["log"][number];
 /** A grant in force (AgentGate.grants()). */
@@ -24,7 +24,7 @@ type GateGrant = ReturnType<AgentGateApi["grants"]>[number];
 type GateQuestion = AgentGateApi["waiting"][number];
 
 type WindowWorkspacesImpl =
-  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mjs").WindowWorkspacesImpl;
+  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mts").WindowWorkspacesImpl;
 /**
  * A window's workspaces once they are built, as a test reads them: WindowWorkspaces.get(win) is
  * undefined for a window VimmaHost has not started, and `model` is null until the model is built
@@ -38,29 +38,30 @@ type LiveWorkspaces = Omit<WindowWorkspacesImpl, "model" | "status"> & {
 };
 
 /**
- * A question's `what` as a test reads it: plain data that ctl/agent-commands.mjs builds for each
- * tool, which AgentGate types as `object` and core/agent-prompt.mjs (the question line) reads as
- * this same Record. No field is typed until the product types `what` (issue #959).
+ * A question's `what` as a test reads it: plain data that ctl/agent-page-commands.mts and
+ * ctl/agent-api-commands.mts build for each tool, which AgentGate types as `object` and
+ * core/agent-prompt.mjs (the question line) reads as this same Record. No field is typed until
+ * the product types `what` (issue #959).
  */
 type AskedWhat = import("../../src/browser/base/content/vimma/core/agent-prompt.mjs").Asked["what"];
 /** A question waiting for the user, with its `what` as the question line reads it. */
 type AskedQuestion = Omit<GateQuestion, "what"> & { what: AskedWhat };
 
 type McpHostApi =
-  (typeof import("../../src/browser/base/content/vimma/host/mcp-ops.mjs"))["McpHost"];
+  (typeof import("../../src/browser/base/content/vimma/host/mcp-ops.mts"))["McpHost"];
 /** `[agent]` as the config resolves it (core/config.mjs AgentConfig). */
 type AgentConfig = NonNullable<Parameters<McpHostApi["configureAgent"]>[0]>;
 /** A model provider of `[[agent.providers]]` (core/config.mjs AgentProviderConfig). */
 type AgentProviderConfig = AgentConfig["providers"][number];
 
 type VimmaUpdatesApi =
-  (typeof import("../../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs"))["VimmaUpdates"];
+  (typeof import("../../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mts"))["VimmaUpdates"];
 /** Firefox's updater as VimmaUpdates uses it, which a test fakes (VimmaUpdates._setFirefox). */
 type FirefoxUpdater = NonNullable<Parameters<VimmaUpdatesApi["_setFirefox"]>[0]>;
 /** How far Firefox got with a build (core/update-notices.mjs Stage). */
 type UpdateStage = ReturnType<FirefoxUpdater["stage"]>;
 
-/** A window's split view (split/PaneView.mjs); PaneViews.get(win) is undefined before it starts. */
+/** A window's split view (split/PaneView.mts); PaneViews.get(win) is undefined before it starts. */
 type PaneView = import("../../src/browser/base/content/vimma/split/PaneView.mjs").PaneView;
 /**
  * A tab as PaneView types it: a real tab, with its panel (`linkedPanel` set), which the tabs a test
@@ -73,9 +74,9 @@ type PaneTab = Parameters<PaneView["showTabs"]>[1];
  */
 type SplitTab = MozTabbrowserTab & PaneTab;
 
-/** A service of the host's registry (host/host-services.mjs ServiceName). */
+/** A service of the host's registry (host/host-services.mts ServiceName). */
 type HostServiceName = keyof Parameters<
-  (typeof import("../../src/browser/base/content/vimma/host/host-services.mjs"))["HostServices"]["provide"]
+  (typeof import("../../src/browser/base/content/vimma/host/host-services.mts"))["HostServices"]["provide"]
 >[0];
 
 /**
@@ -130,7 +131,7 @@ type FirefoxOffer = UpdateDescription & {
 };
 
 type VimmaHostApi =
-  (typeof import("../../src/browser/base/content/vimma/host/VimmaHost.sys.mjs"))["VimmaHost"];
+  (typeof import("../../src/browser/base/content/vimma/host/VimmaHost.sys.mts"))["VimmaHost"];
 /** The hint mode of a window, while it is on (VimmaHost._hints). */
 type HostHints = NonNullable<ReturnType<VimmaHostApi["_hints"]>>;
 /** One label of it and the element it stands for. */
@@ -142,7 +143,7 @@ type PaneSplit = Extract<Panes["root"], { type: "split" }>;
 /** A pane of that tree, with its tab's panel id (core/panes.mjs Leaf). */
 type PaneLeaf = Extract<Panes["root"], { type: "leaf" }>;
 
-/** A window's live grep (host/grep.mjs); VimmaHost._grep(win) is undefined before VimmaHost starts the window. */
+/** A window's live grep (host/grep.mts); VimmaHost._grep(win) is undefined before VimmaHost starts the window. */
 type GrepSession = import("../../src/browser/base/content/vimma/host/grep.mjs").GrepSession;
 
 /** A group of the address bar's results, as search/UrlbarRows.sys.mjs reads Firefox's. */
@@ -150,7 +151,7 @@ type UrlbarResultGroup =
   import("../../src/browser/base/content/vimma/search/UrlbarRows.sys.mjs").ResultGroup;
 
 /**
- * A window's state (VimmaHost.sys.mjs WindowState). VimmaHost._state(win) is undefined for a
+ * A window's state (VimmaHost.sys.mts WindowState). VimmaHost._state(win) is undefined for a
  * window VimmaHost has not started; a test whose window it started casts the lookup to this.
  */
 type HostState = NonNullable<ReturnType<VimmaHostApi["_state"]>>;

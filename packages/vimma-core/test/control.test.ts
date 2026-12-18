@@ -635,6 +635,58 @@ describe("validateMessage: state", () => {
     }
   });
 
+  // docs/specs/tutor.md: the tutorial's finished lessons and the steps ticked on the page shown,
+  // as numbers and step ids from the lesson table, so an e2e scenario waits for a tick; never
+  // the practice field's text or anything typed (security.md S9).
+  test("tutor is the lessons done and the steps ticked, from closed lists, or null", () => {
+    for (const tutor of [
+      null,
+      { done: [], ticked: [] },
+      { done: [1, 2, 8], ticked: ["1.bottom", "1.top"] },
+      { done: [], ticked: ["7.close", "8.delete"] },
+      { done: [9, 10], ticked: ["9.find", "10.word"] },
+      { done: [11], ticked: ["11.side", "11.bookmarks-close"] },
+    ]) {
+      expect(errorsOf(ok({ ...state, tutor }), { command: "state" })).toEqual([]);
+    }
+    for (const tutor of [
+      "1",
+      [],
+      {},
+      { done: [1] },
+      { ticked: [] },
+      { done: [0], ticked: [] },
+      { done: [15], ticked: [] },
+      // a reading lesson has no steps and is never finished (tutor.md decision 29)
+      { done: [12], ticked: [] },
+      { done: [1.5], ticked: [] },
+      { done: ["1"], ticked: [] },
+      { done: [2, 1], ticked: [] },
+      { done: [1, 1], ticked: [] },
+      { done: [], ticked: ["1.typed"] },
+      { done: [], ticked: ["hello world"] },
+      { done: [], ticked: [1] },
+      { done: [], ticked: "1.top" },
+    ]) {
+      expect(
+        errorsOf(ok({ ...state, tutor }), { command: "state" }),
+        JSON.stringify(tutor),
+      ).not.toEqual([]);
+    }
+    expect(
+      errorsOf(ok({ ...state, tutor: { done: [], ticked: [], field: "x" } }), { command: "state" }),
+    ).toEqual(['unknown field "result.tutor.field"']);
+    const hidden = {
+      ...state,
+      private: true,
+      tabs: [{ id: "1", url: null, title: null, selected: true }],
+    };
+    expect(errorsOf(ok({ ...hidden, tutor: null }), { command: "state" })).toEqual([]);
+    expect(
+      errorsOf(ok({ ...hidden, tutor: { done: [], ticked: [] } }), { command: "state" }),
+    ).toEqual(["result.tutor must be null in a private window"]);
+  });
+
   test("controlUpdateState keeps only the fields the protocol names (m6a-updater 41)", () => {
     const offer = {
       appVersion: "160.0",

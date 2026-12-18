@@ -575,11 +575,8 @@ function paramsOf(root: unknown, itemParams: unknown, opParams: unknown, templat
       const p = deref(root, raw);
       if (!isObj(p)) continue;
       const place = own(p, "in");
-      if (place !== "path" && place !== "query" && place !== "header" && place !== "cookie") {
-        continue;
-      }
       // The agent sets no header (decision 8): header parameters are Vimma's (requiredHeaders).
-      if (place === "header") continue;
+      if (place !== "path" && place !== "query" && place !== "cookie") continue;
       const name = own(p, "name");
       const required = place === "path" || own(p, "required") === true;
       if (!short(name, MAX_NAME, PARAM_NAME)) {
@@ -1112,7 +1109,7 @@ export function buildIndex(doc: unknown): ApiIndex {
   PARTS.set(doc, new WeakMap());
   try {
     return indexPaths(doc, version, paths);
-  } finally {
+  } finally /* Stryker disable next-line BlockStatement: as the deletes below */ {
     // Stryker disable next-line CallExpression: the caches are WeakMaps keyed by this description,
     // so one left behind changes no other index, and this one's reads give the same parts
     PROPERTIES.delete(doc);

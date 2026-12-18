@@ -1,16 +1,16 @@
 # `vimma/config/`
 
-`config.toml`: `ConfigHost.sys.mjs` reads, validates and applies it, and writes it only when
-asked. `BookmarksFile.sys.mjs` mirrors `bookmarks.toml`, beside it, into Places; ConfigHost
+`config.toml`: `ConfigHost.sys.mts` reads, validates and applies it, and writes it only when
+asked. `BookmarksFile.sys.mts` mirrors `bookmarks.toml`, beside it, into Places; ConfigHost
 starts it, polls it and hands it config.toml's text
 ([bookmarks-file](../../../../../../docs/specs/bookmarks-file.md)). It reads the service files of the folder `apis/` beside it
-on the same poll, hands their texts to `services/ApiHost.sys.mjs` ([agent-apis](../../../../../../docs/specs/agent-apis.md)), and writes that folder's new files
+on the same poll, hands their texts to `services/ApiHost.sys.mts` ([agent-apis](../../../../../../docs/specs/agent-apis.md)), and writes that folder's new files
 and moves for it
 ([ARCHITECTURE.md](../../../../../../ARCHITECTURE.md#module-map)).
 
 **Entry points:** `ConfigHost.init(window)`, called by `vimma.js`; a reload is announced with
 `CONFIG_RELOAD_TOPIC`; `ConfigHost.addRoute`, `ConfigHost.addAgentProvider` and
-`ConfigHost.refused()`, which `vimma.js` hands the host through `host/host-services.mjs` for
+`ConfigHost.refused()`, which `vimma.js` hands the host through `host/host-services.mts` for
 `:route add` and for the agent chat window's setup and its "no model" text.
 
 **May import (layer 4, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/`, the layer 1

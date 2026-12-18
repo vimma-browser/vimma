@@ -199,6 +199,15 @@ describe("each refusal, word for word", () => {
     );
   });
 
+  test("a cookie without a name is a source like any other; a name that is not a token is not", () => {
+    expect(at(POST, (o) => (o.derived[0].from = { cookie: "" }))).toBeNull();
+    const param = (cookie: string) => [{ in: "query", name: "lang", from: { cookie } }];
+    expect(at(GET, (o) => (o.derivedParams = param("")))).toBeNull();
+    expect(at(GET, (o) => (o.derivedParams = param("a b")))).toBe(
+      `operation ${GET} derivedParams from names no cookie`,
+    );
+  });
+
   test("a page storage key that is not text", () => {
     const from = { storage: 5, host: "shop.example" };
     expect(at(GET, (o) => (o.derivedParams = [{ in: "query", name: "lang", from }]))).toBe(

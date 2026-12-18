@@ -90,7 +90,20 @@ another is named:
    would change the program. Core has no default exports and sync-core refuses one in a `.ts`
    module, because decision 7's one-line `export *` does not carry a default export. The
    strictness flags stay as they are during the conversion, because a new flag would force logic
-   changes into pull requests that must change none.
+   changes into pull requests that must change none. (Since changed: with core and the browser
+   code converted, #2403 (issue #2400) turned on `noFallthroughCasesInSwitch`, `noImplicitOverride`,
+   `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters` and `allowUnreachableCode: false`
+   in the root `tsconfig.json`, which every type-check configuration extends, because together
+   they cost about 30 fixes in product code and catch real slips: unreachable statements, returns
+   on some paths only, a missing `override`, names left unused. Those fixes change no behaviour.
+   `override` is erasable syntax. The mochitests' configuration keeps the two `noUnused*` flags
+   off until their shared helpers move into `head.js` (#2395), and allows unreachable code,
+   because `Assert.ok` narrows with `asserts` without throwing, so the line after a failed
+   assertion reads as unreachable. Since changed again: issue #2400 turns both `noUnused*` flags
+   on for the tests. The head files are checked in `tests/tsconfig.head.json`, without
+   `noUnusedLocals`, because a head file's helpers are the tests' globals, which a program that
+   checks each file as a module reads as unused; eslint's `no-unused-vars` checks those against
+   each head file's `/* exported */` list.)
 6. **Files are `.ts`, and an import names the real file, `./x.ts`.** This is the rule of `tools/`
    and of the tests (ADR-025, decision 2). Node runs core unbuilt from the tools that import it
    (`tools/gen-docs.ts`, the e2e control client, `tools/update/manifest.ts` and others), and Node
@@ -224,3 +237,6 @@ another is named:
   it to the browser modules. The import fixer and the now empty `tools/test/mjs-allowlist.txt`
   go with the browser conversion's allowlist in its last step, because the browser pilot edits
   `tools/core-ts.ts` and the ratchet test, and removing them first would conflict with it.)
+  (Since changed: that last step removed `tools/core-ts.ts`, the same-program check and the
+  import fixer together, and `tools/test/mjs-allowlist.txt`, #2174; the ratchet test fails on
+  any core `.mjs` module outside `vendor/`.)

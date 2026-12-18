@@ -341,7 +341,7 @@ interface XPCComponentsUtils {
     setContainerNode(node: Node): void;
     encodeToString(): string;
   };
-  // The PDF viewer's adapter (actors/pdf-view.mjs; xpccomponents.idl). Waived, an object shows
+  // The PDF viewer's adapter (actors/pdf-view.mts; xpccomponents.idl). Waived, an object shows
   // what the page's own scripts set on it, which no type describes: the caller checks each value
   // it reads. Unwaived, it is the Xray view again.
   waiveXrays(obj: object): { readonly [name: string]: unknown };
@@ -373,7 +373,7 @@ declare const Components: {
   isSuccessCode(code: number): boolean;
   /** An exception with an XPCOM result, which a listener throws to fail with that result. */
   Exception(message?: string, result?: number): Error;
-  // The calling script's frame (xpccomponents.idl, nsIStackFrame): host/host-services.mjs checks
+  // The calling script's frame (xpccomponents.idl, nsIStackFrame): host/host-services.mts checks
   // that only vimma.js provides the host's services.
   readonly stack: {
     readonly filename: string;
@@ -479,14 +479,14 @@ declare class JSWindowActorChild {
    */
   readonly docShell: nsIDocShell | null;
   sendAsyncMessage(name: string, data?: unknown): void;
-  /** The parent actor's answer to one of Vimma's queries (host/VimmaParent.sys.mjs). */
+  /** The parent actor's answer to one of Vimma's queries (host/VimmaParent.sys.mts). */
   sendQuery<K extends keyof VimmaChildQueries>(
     name: K,
     data?: unknown,
   ): Promise<VimmaChildQueries[K]>;
   sendQuery(name: string, data?: unknown): Promise<unknown>;
 }
-// What VimmaParent answers its child's queries with (host/VimmaParent.sys.mjs).
+// What VimmaParent answers its child's queries with (host/VimmaParent.sys.mts).
 interface VimmaChildQueries {
   /** The theme's token sheet, null for any actor but the top viewer's current one (V12). */
   "Vimma:PdfTheme": string | null;
@@ -733,6 +733,8 @@ interface LazyModules {
     setCustomTabValue(tab: MozTabbrowserTab, key: string, value: string): void;
     deleteCustomTabValue(tab: MozTabbrowserTab, key: string): void;
     getCustomWindowValue(win: Window, key: string): string;
+    /** Fulfilled once the startup restore is done, or found nothing to restore. */
+    readonly promiseAllWindowsRestored: Promise<void>;
     setCustomWindowValue(win: Window, key: string, value: string): void;
     getClosedTabDataForWindow(win: Window): SessionClosedTab[];
     getClosedTabData(options?: { private?: boolean }): SessionClosedTab[];
@@ -861,8 +863,6 @@ interface LazyModules {
   UrlbarSearchUtils: {
     tokenAliasEngines(): Promise<{ engine: SearchEngine; tokenAliases: string[] }[]>;
   };
-  // The agent's downloads and the agent pages' hooks: types/firefox-downloads.d.ts.
-  ctypes: CtypesModule;
   // engine/uriloader/exthandler/ContentDispatchChooser.sys.mjs and toolkit/mozapps/downloads/
   // HelperAppDlg.sys.mjs: the classes the agent's wrappers construct and fall back to.
   nsContentDispatchChooser: new () => ContentDispatchChooser;
@@ -884,19 +884,19 @@ interface LazyModules {
   }) => { destroy(): void };
 
   // Vimma's own modules, imported lazily to break a load cycle.
-  ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs").ApiHost;
-  AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mjs").AgentChat;
-  AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mjs").AgentCli;
+  ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mts").ApiHost;
+  AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
+  AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;
   AgentDownloads: typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs").AgentDownloads;
-  AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mjs").AgentGate;
-  AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mjs").AgentKeys;
-  ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mjs").ConfigHost;
-  McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs").McpHost;
+  AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mts").AgentGate;
+  AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts").AgentKeys;
+  ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mts").ConfigHost;
+  McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mts").McpHost;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
-  VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mjs").VimmaHost;
+  VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts").VimmaHost;
   VimmaActors: typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs").VimmaActors;
-  WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mjs").WorkspaceRouter;
+  WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts").WorkspaceRouter;
 }
 
 /** A module's `lazy` object: the named exports ChromeUtils.defineESModuleGetters defines on it. */
@@ -1141,6 +1141,8 @@ interface MozBrowser extends Element {
    */
   readonly securityUI: { readonly state: number; readonly isSecureContext: boolean } | null;
   readonly isRemoteBrowser: boolean;
+  /** The page has a beforeunload handler (browser-custom-element.mjs, `get hasBeforeUnload`). */
+  readonly hasBeforeUnload: boolean;
   /** Its context's (browser-custom-element.mjs); undefined without a context, null without one. */
   readonly webProgress: nsIWebProgress | null | undefined;
   readonly browserId: number;
@@ -1177,10 +1179,10 @@ interface nsIDragSession {
 // of a document's window global in the parent.
 interface WindowGlobalParent {
   readonly innerWindowId: number;
-  /** Vimma's actor is host/VimmaParent.sys.mjs's class (actors/VimmaActors.sys.mjs register). */
+  /** Vimma's actor is host/VimmaParent.sys.mts's class (actors/VimmaActors.sys.mts register). */
   getActor(
     name: "Vimma",
-  ): import("../src/browser/base/content/vimma/host/VimmaParent.sys.mjs").VimmaParent;
+  ): import("../src/browser/base/content/vimma/host/VimmaParent.sys.mts").VimmaParent;
   /** engine/toolkit/actors/AutoCompleteParent.sys.mjs: the popup it shows the frame's list in. */
   getActor(name: "AutoComplete"): { readonly openedPopup: Element | null };
   getActor(name: string): JSWindowActorParent;
@@ -1195,8 +1197,11 @@ interface WindowGlobalParent {
 // finder is set either way.
 interface MozTabBrowser extends MozBrowser {
   readonly currentURI: nsIURI;
-  /** The URL being loaded, kept as if typed until the load ends (Tabbrowser addTab); or null. */
-  readonly userTypedValue: string | null;
+  /** The URL being loaded, kept as if typed until the load ends (Tabbrowser addTab); or null.
+   * Firefox 162; Firefox 163 renames it urlbarOverrideValue and leaves this undefined. */
+  readonly userTypedValue: string | null | undefined;
+  /** Firefox 163's userTypedValue (browser-custom-element.mjs); undefined on 162. */
+  readonly urlbarOverrideValue?: string | null;
   readonly finder: MozFinder;
   /** Tabbrowser makes it in its browser window's document. Null once that has no window. */
   readonly documentGlobal: BrowserWindow | null;
@@ -1224,9 +1229,13 @@ interface MozTabbrowserTab extends Element {
   readonly pictureinpicture: boolean;
   /** When it was last selected, in ms; the selected tab of each window says now. */
   readonly lastAccessed: number;
+  /** When the tab was last selected in a window that was itself active (tab.mjs). */
+  readonly lastSeenActive: number;
   readonly muted: boolean;
   readonly muteReason: string | null | undefined;
   readonly splitview: MozTabSplitViewWrapper | null;
+  /** Its Firefox tab group (engine/browser/components/tabbrowser/content/tabgroup.js). */
+  readonly group: MozTabbrowserTabGroup | null;
   /** The tab it was opened from, null when none (Tabbrowser addTab's `openerTab`); undefined
    * for a tab addTab did not make, as the window's first. */
   readonly openerTab: MozTabbrowserTab | null | undefined;
@@ -1267,6 +1276,11 @@ interface AsyncTabSwitcher {
 interface MozTabpanels extends XULElement {
   /** Hides the panels of a split whose tabs are not shown; they keep their split-view class. */
   suspendSplitViewPanels(tabs: MozTabbrowserTab[]): void;
+}
+
+// engine/browser/components/tabbrowser/content/tabgroup.js
+interface MozTabbrowserTabGroup extends Element {
+  readonly tabs: MozTabbrowserTab[];
 }
 
 // engine/browser/components/tabbrowser/content/tabsplitview.mjs
@@ -1315,6 +1329,18 @@ interface Tabbrowser {
   readNotificationBox(browser?: MozBrowser): MozNotificationBox | null;
   moveTabForward(options?: { metricsContext?: unknown }): void;
   moveTabBackward(options?: { metricsContext?: unknown }): void;
+  /**
+   * Moves `tab` next to `target`, past `target`'s split view unless `tab` is itself in a split
+   * view, in which case it lands right next to `target` (Tabbrowser.sys.mjs `#moveTabNextTo`).
+   */
+  moveTabBefore(
+    tab: MozTabbrowserTab | MozTabSplitViewWrapper,
+    target: MozTabbrowserTab | MozTabSplitViewWrapper | MozTabbrowserTabGroup,
+  ): void;
+  moveTabAfter(
+    tab: MozTabbrowserTab | MozTabSplitViewWrapper,
+    target: MozTabbrowserTab | MozTabSplitViewWrapper | MozTabbrowserTabGroup,
+  ): void;
   // engine/browser/components/tabbrowser/TabMetrics.sys.mjs
   readonly TabMetrics: {
     readonly METRIC_SOURCE: { readonly KEYBOARD: string };
@@ -1721,7 +1747,7 @@ interface ContentPermissionIntegration {
 
 // engine/toolkit/components/downloads/DownloadCore.sys.mjs: a Download, with the members of its
 // DownloadSource, DownloadTarget and DownloadSaver that Vimma's agent downloads read
-// (ctl/AgentDownloads.sys.mjs). The saver is a DownloadCopySaver or, for a helper-app download,
+// (ctl/AgentDownloads.sys.mts). The saver is a DownloadCopySaver or, for a helper-app download,
 // a DownloadLegacySaver, which alone has `request` (its channel, null until it starts) and
 // `deferExecuted`. It is what Downloads.getList's lists hold: a session download.
 interface FirefoxDownload extends SessionDownload {
@@ -1775,7 +1801,7 @@ interface nsIHelperAppLauncher {
   promptForSaveDestination(): void;
   saveDestinationAvailable(file: { readonly path: string } | null): void;
 }
-// The modules ctl/AgentDownloads.sys.mjs reads lazily, named here and not there:
+// The modules ctl/AgentDownloads.sys.mts reads lazily, named here and not there:
 // tools/security/test/chrome-source.test.ts pins every mention of the process module in it.
 type AgentDownloadsLazy = Lazy<
   | "DownloadPaths"
@@ -1783,7 +1809,6 @@ type AgentDownloadsLazy = Lazy<
   | "FileUtils"
   | "Integration"
   | "Subprocess"
-  | "ctypes"
   | "clearInterval"
   | "clearTimeout"
   | "setInterval"
@@ -2416,14 +2441,14 @@ interface DownloadsModule {
   getList(type: string): Promise<DownloadList<FirefoxDownload>>;
   createDownload(properties: { source: string; target: string }): Promise<SessionDownload>;
   // A download that has already succeeded, as a restored session's (kPlainSerializableDownloadProperties):
-  // no saver runs for it (ctl/AgentDownloads.sys.mjs lists a file Vimma wrote this way).
+  // no saver runs for it (ctl/AgentDownloads.sys.mts lists a file Vimma wrote this way).
   createDownload(properties: {
     source: { url: string };
     target: { path: string };
     succeeded: true;
     totalBytes: number;
     contentType: string;
-    /** When it was saved, for the lists' times (agent/AgentExport.sys.mjs). */
+    /** When it was saved, for the lists' times (agent/AgentExport.sys.mts). */
     startTime?: Date;
   }): Promise<FirefoxDownload>;
   getPreferredDownloadsDirectory(): Promise<string>;
@@ -2592,6 +2617,11 @@ interface nsIJSCID {
   /** The class's one object, made on the first call. */
   getService<T>(iid: nsIJSIID<T>): T;
 }
+// engine/browser/components/nsIBrowserHandler.idl: true for the session in which a new profile
+// first started (BrowserContentHandler, OVERRIDE_NEW_PROFILE).
+interface nsIBrowserHandler {
+  firstRunProfile: boolean;
+}
 // engine/xpcom/base/nsID.h: a class or interface id (Components.ID, Services.uuid).
 interface nsID {
   toString(): string;
@@ -2608,6 +2638,7 @@ interface XPCOMClasses {
   "@mozilla.org/alert-notification;1": nsIJSCID;
   "@mozilla.org/alerts-service;1": nsIJSCID;
   "@mozilla.org/binaryinputstream;1": nsIJSCID;
+  "@mozilla.org/browser/clh;1": nsIJSCID;
   "@mozilla.org/browser/shell-service;1": nsIJSCID;
   "@mozilla.org/cookieJarSettings;1": nsIJSCID;
   "@mozilla.org/consoleAPI-storage;1": nsIJSCID;
@@ -2646,6 +2677,11 @@ interface XPCOMInterfaces {
   nsIAboutModule: nsIJSIID<nsIAboutModule> & {
     readonly ALLOW_SCRIPT: number;
     readonly IS_SECURE_CHROME_UI: number;
+    readonly URI_SAFE_FOR_UNTRUSTED_CONTENT: number;
+    readonly MAKE_LINKABLE: number;
+    readonly URI_MUST_LOAD_IN_CHILD: number;
+    readonly URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS: number;
+    readonly URI_MUST_LOAD_IN_EXTENSION_PROCESS: number;
   };
   nsIAlertNotification: nsIJSIID<nsIAlertNotification>;
   nsIAlertsService: nsIJSIID<nsIAlertsService>;
@@ -2678,6 +2714,7 @@ interface XPCOMInterfaces {
     readonly OPEN_NEWTAB: number;
     readonly OPEN_NEWWINDOW: number;
   };
+  nsIBrowserHandler: nsIJSIID<nsIBrowserHandler>;
   nsIClipboardHelper: nsIJSIID<nsIClipboardHelper>;
   nsIStyleSheetService: nsIJSIID<nsIStyleSheetService>;
   nsICommandLine: nsIJSIID<nsICommandLine> & {
@@ -2827,6 +2864,7 @@ interface nsIComponentRegistrar extends nsISupports {
     contractID: string | null,
     factory: nsIFactory | null,
   ): void;
+  unregisterFactory(cid: nsID, factory: nsIFactory | null): void;
   isContractIDRegistered(contractID: string): boolean;
 }
 interface nsIServiceManager extends nsISupports {
@@ -2900,7 +2938,7 @@ interface nsIReferrerInfo extends nsISupports {
 }
 // engine/netwerk/base/nsILoadInfo.idl, engine/netwerk/cookie/nsICookieJarSettings.idl and
 // engine/netwerk/protocol/http/nsIHttpChannel.idl: the cookie jar settings, the referrer and the
-// empty header a recorded call's channel is given (services/api-net.mjs).
+// empty header a recorded call's channel is given (services/api-net.mts).
 interface nsILoadInfo {
   cookieJarSettings: nsICookieJarSettings;
 }
@@ -3185,7 +3223,7 @@ interface nsICommandLine extends nsISupports {
   /** One of the STATE_ constants: the first launch, or a remote one. */
   readonly state: number;
 }
-// engine/xpcom/system/nsIGIOService.idl, the members Make Default uses (AppLauncher.sys.mjs,
+// engine/xpcom/system/nsIGIOService.idl, the members Make Default uses (AppLauncher.sys.mts,
 // #855); merged into the declarations above. findAppFromCommand throws when no entry runs it.
 interface nsIGIOService {
   findAppFromCommand(command: string): nsIGIOMimeApp;

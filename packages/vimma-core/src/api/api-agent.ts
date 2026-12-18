@@ -6,7 +6,7 @@
  * The pure part of the agent commands `agent-api-find` and `agent-api-call`
  * (docs/specs/agent-apis.md, behaviours 9 to 15 and 19, decisions 8 and 14): the services list,
  * a find's result, what the question and `:mcp log` show, and a call's result or tool error by
- * what the network answered (services/api-net.mjs). ctl/agent-commands.mjs asks the gate and
+ * what the network answered (services/api-net.mts). ctl/agent-api-commands.mts asks the gate and
  * sends; nothing here reaches the network.
  *
  * Everything that came from the network, the description's summaries and signatures, a reply's
@@ -80,7 +80,7 @@ export type SignInState = {
 /** A write's body as its question shows it (writeFields). */
 export type WriteFields = { fields: { name: string; value: string }[]; more: number };
 
-/** What the network answered a call (services/api-net.mjs), as callResult reads it. */
+/** What the network answered a call (services/api-net.mts), as callResult reads it. */
 export type CallNet = {
   kind: string;
   status?: number;
@@ -566,7 +566,7 @@ export function callWhat(
 }
 
 /**
- * How the gate asks a call (behaviours 15 to 17 and 25), as ctl/agent-commands.mjs passes it to
+ * How the gate asks a call (behaviours 15 to 17 and 25), as ctl/agent-api-commands.mts passes it to
  * AgentGate.request: a write every time, under any grant (`always`, a checkpoint); the first read
  * of a token service, or of an entry an agent proposed on a connection other than the one whose
  * proposal wrote it, under a grant too until `a` covers that service at the origin of its base
@@ -1092,7 +1092,10 @@ function problemOf(status: number, retryAfter: string, service: string, token: b
   return "";
 }
 
-/** The problem line of a reply of `status` without a token or a Retry-After (problemOf). */
+/**
+ * The problem line of a reply of `status` without a token or a Retry-After (problemOf). Read by
+ * api-agent.test.ts and api-agent-edges.test.ts, which check problemOf's lines through it.
+ */
 export const problemText = (status: number) => problemOf(status, "", "", false);
 
 const mib = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MiB`;
@@ -1280,7 +1283,7 @@ function leftOut(
 /**
  * A call with `save_as` (docs/specs/agent-export.md behaviours 13 to 22): a read's reply of 2xx
  * comes back as the page to save (savePage: checked, after `fields`, scrubbed of the token), its
- * size and its Link header scrubbed of the token, from which agent-commands follows the next
+ * size and its Link header scrubbed of the token, from which agent-api-commands follows the next
  * pages (api-pages.ts) and joins them (joinSave); it has no body, `next` or wait. Any other
  * reply is callResult's, as without `save_as`, since a failed read's reply says what was wrong
  * (decision 22).

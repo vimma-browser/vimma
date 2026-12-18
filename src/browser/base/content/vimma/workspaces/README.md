@@ -1,12 +1,12 @@
 # `vimma/workspaces/`
 
-Workspaces as Firefox containers. `WorkspaceStore.sys.mjs` holds the app's workspace
+Workspaces as Firefox containers. `WorkspaceStore.sys.mts` holds the app's workspace
 definitions and their file (`<profile>/vimma-workspaces.json`), and the temporary containers
 `:tmp` opens (created, recorded in the same file, deleted with their last tab or at the next
-start; [temporary-containers](../../../../../../docs/specs/temporary-containers.md)); `WindowWorkspaces.sys.mjs`
-keeps each window's tab membership, hidden tabs and snapshot; `WorkspaceRouter.sys.mjs` applies
+start; [temporary-containers](../../../../../../docs/specs/temporary-containers.md)); `WindowWorkspaces.sys.mts`
+keeps each window's tab membership, hidden tabs and snapshot; `WorkspaceRouter.sys.mts` applies
 the `[[routes]]` rules that send a URL to a workspace, and the `-vimma-from` command line.
-`tab-labels.mjs` keeps each tab's rename as a SessionStore tab value, which the snapshot also
+`tab-labels.mts` keeps each tab's rename as a SessionStore tab value, which the snapshot also
 saves.
 
 **Entry points:** `WorkspaceStore.init()` and `WorkspaceRouter.init()`, called by `vimma.js`;

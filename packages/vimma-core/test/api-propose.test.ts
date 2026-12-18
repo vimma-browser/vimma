@@ -1177,6 +1177,37 @@ describe("the edges of :api add's servers", () => {
     );
   });
 
+  test("an http server that names https:// later in its address is still http", () => {
+    // An http template is not listed, even when a variable has no values.
+    const kept = "http://{region}.pets.example/to/https://x";
+    expect(
+      error(
+        addBase({ servers: [kept], templates: [{ url: kept, variables: { region: null } }] }, SPEC),
+      ),
+    ).toBe(
+      `no server of the description passes the rules for base (https, not a local address): ${kept}`,
+    );
+    // One the index kept no variables of is not listed either.
+    const unkept = "http://{a}.pets.example/to/https://x";
+    expect(error(addBase({ servers: [unkept] }, SPEC))).toBe(
+      `no server of the description passes the rules for base (https, not a local address): ${unkept}`,
+    );
+  });
+
+  test("a relative server that names https:// in its path stays on the description's origin", () => {
+    expect(error(addBase({ servers: ["/to/https://pets.example"] }, SPEC))).toBe(
+      "base must be an https:// address whose path has no empty, . or .. segment",
+    );
+  });
+
+  test("a relative template whose every address fails the rules names no server", () => {
+    // Each value makes a path with a .. segment, so no address is listed and none failed alone.
+    const templates = [{ url: "https://pets.example/{v}", variables: { v: ["a/../b"] } }];
+    expect(error(addBase({ servers: ["/{v}"], templates }, "https://pets.example/api.json"))).toBe(
+      "the description names no server",
+    );
+  });
+
   test("a relative server that fails the rules says why", () => {
     const r = error(addBase({ servers: [`/${"a".repeat(3000)}`] }, SPEC));
     expect(r).toMatch(/^base /);
@@ -1194,6 +1225,12 @@ describe("the edges of a base that fits a template", () => {
     reg: (host: string) => string | null = registrable,
   ) =>
     namesBase({ servers: [url], templates: [{ url, variables }] }, at(base), { registrable: reg });
+
+  test("a variable whose name holds a colon and digits is no port", () => {
+    expect(fits("https://{a:1}.pets.example", { "a:1": ["eu"] }, "https://eu.pets.example")).toBe(
+      true,
+    );
+  });
 
   test("the template's address starts with https://", () => {
     expect(fits("xhttps://{r}.pets.example", { r: null }, "https://eu.pets.example")).toBe(false);

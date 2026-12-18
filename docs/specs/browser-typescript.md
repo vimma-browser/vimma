@@ -1,8 +1,8 @@
 # Spec: browser-typescript
 
-Status: accepted (Delivery steps 2 and 3 built: `tools/sync-browser.ts`, the `erased/` folder, the packaging rule and the stale-build message; every tool reads a browser `.mts` module, Semgrep in a second pass) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
+Status: implemented (Delivery 1 to 7; every browser module is `.mts`, and the allowlist and the same-program check went in the last step) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
 becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-browser.ts`,
-`tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check),
+`tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check, since removed),
 `package.json` scripts, `tsconfig.json`, `eslint.config.mjs`, `tools/gen-vimma-modules.ts`,
 `tools/layering/` (the packaging rule), `tools/security/test/chrome-source.test.ts`,
 `tools/test/user-activation.test.ts`, `.gitignore`, `docs/security/12-agents-mcp.md`,
@@ -61,7 +61,10 @@ Requirements on the sync step and the checks. `<vimma>` is `src/browser/base/con
    text changed, each through a temporary file and a rename, so that a running build never
    reads a missing or half-written module.
 5. `npm run import`, `npm start`, `npm run mochitest`, `npm run e2e` and `npm run typecheck`
-   **must** run the step before anything reads the erased files.
+   **must** run the step before anything reads the erased files. `npm run e2e` runs it for a
+   build that links its chrome files to the checkout and skips it for a packaged one (a tarball,
+   a dmg's Vimma.app), because a packaged build reads its own copies from `omni.ja` and the
+   macOS smoke jobs run the harness with Node alone, without the npm packages the step needs.
 6. A converted module **must** be served at the `chrome://browser/content/vimma/<path>/<name>.mjs`
    URL it had before, so that no import, actor registration, worker URL, page `<script>`,
    category entry or mochitest changes.
@@ -70,8 +73,12 @@ Requirements on the sync step and the checks. `<vimma>` is `src/browser/base/con
    `erased/`.
 8. A test **must** fail on a `.mjs` module under `<vimma>` that is not on the allowlist of
    modules still to convert, and on a listed one that is gone, so that the list only shrinks.
+   (Since changed: with every module converted the allowlist is gone, and the test fails on any
+   `.mjs` module under `<vimma>` outside `core/` and `erased/`.)
 9. The same-program check **must** fail when a converted module, erased, does not parse to the
    program of its `.mjs` at the base commit, ignoring positions and comments.
+   (Since changed: the check, `tools/core-ts.ts`, was removed with the allowlist once the last
+   module had converted, because only conversions used it.)
 10. With no `.mts` file in the tree, the step **must** leave the tree that Firefox packages
     byte-identical to the one before it existed.
 

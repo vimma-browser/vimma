@@ -42,7 +42,7 @@ the table. The split depends only on the manifest and the table. mach runs a sha
 the alphabetical order of their paths, not the manifest's order that a run of the whole
 directory follows, so a file can run after files that never precede it in a full run: a file that
 assumes nothing earlier left a row in the window fails only in some shard (`vimma-request-view`
-in `browser_vimma_statusbar.js`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
+in `browser_vimma_statusbar.ts`, [#2005](https://github.com/vimma-browser/vimma/issues/2005)).
 With that table the three shards hold 856 to 857 s of tests each; mochitest's own
 `--total-chunks`, which cuts the manifest into runs of equal file counts, left two halves 13 %
 apart in November. When the shards drift apart by more than a few minutes, or the table
@@ -88,9 +88,9 @@ runner and not the file: `requestLongerTimeout` would raise the limit on Linux a
 the same files have the headroom (their Linux medians in the table), and a new file would meet the same runner without one. Mozilla's
 harness does the same for its slower builds (90 s for debug and ASan, 120 s for TSan). The Linux
 job keeps 45 s, so a file that grows towards the limit still fails there first, and gets split.
-The one file that ran past 45 s, `browser_vimma_workspace_desync.js`, was split instead
+The one file that ran past 45 s, `browser_vimma_workspace_desync.ts`, was split instead
 ([#1566](https://github.com/vimma-browser/vimma/issues/1566)): its three cases that close the
-last window took half its time, and they are now `browser_vimma_workspace_desync_last_window.js`.
+last window took half its time, and they are now `browser_vimma_workspace_desync_last_window.ts`.
 The harness reads the pref (`testing.browserTestHarness.timeout`) directly; mach's `--timeout`
 would set it too, but also cuts the no-output limit of the whole run to that value plus 30 s,
 which a file with `requestLongerTimeout(6)` can need. Re-measure from the `TEST_START` and
@@ -101,7 +101,7 @@ It runs on every pull request except one the browser jobs skip ("Pull requests t
 skip"), gated by the same `changes` job as the Linux job, and on a manual run without a `firefox-version`. It does not run when `upstream.yml` or
 `upstream-beta.yml` call `e2e.yml` with a version, because a macOS failure must never block a
 Linux release (spec macos-build, decision 13). It does not build `vimma-ctl`, so
-`browser_vimma_control.js` skips there; vimma-ctl's own macOS tests run in `ci.yml` (`vimma-ctl
+`browser_vimma_control.ts` skips there; vimma-ctl's own macOS tests run in `ci.yml` (`vimma-ctl
 on macOS`). The e2e smoke scenarios run on macOS in the smoke jobs of `macos.yml` and
 `release.yml` instead ("macOS build" below), against the built `.dmg`.
 
@@ -124,9 +124,9 @@ ran out. An A/B run of the same commit had 15 failures with the default and 1 wi
 Two changes follow from it:
 
 - Agent commands raise the content process of the tab they work on to foreground priority while
-  they run (`raisePriority` in `ctl/agent-waits.mjs`, through `nsIRemoteTab.priorityHint`, as the
+  they run (`raisePriority` in `ctl/agent-waits.mts`, through `nsIRemoteTab.priorityHint`, as the
   tab switcher does for a tab about to be shown), so an agent on a real Mac is not slowed by
-  this either. `browser_vimma_mcp_agent.js` checks it on every platform.
+  this either. `browser_vimma_mcp_agent.ts` checks it on every platform.
 - The job runs the mochitests with
   `--setpref=threads.lower_mainthread_priority_in_background.enabled=false`, because a test's own
   loads and page scripts in hidden tabs measure the runner's scheduler rather than Vimma.
@@ -142,13 +142,13 @@ what a test waits for:
 - A page-first key (`ctrl+l`) pressed into a tab whose content process is still starting was
   lost: Firefox sends a page that is not ready for input no key and dispatches the keypress at
   the `<browser>` again, and Vimma waited for a reply that never came. Vimma now runs the key
-  from that second keypress (`browser_vimma_browser_keys.js`,
+  from that second keypress (`browser_vimma_browser_keys.ts`,
   `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting`; it was the tabstrip file's
-  first `ctrl+l`, right after `browser_vimma_tab_search.js` started new processes).
+  first `ctrl+l`, right after `browser_vimma_tab_search.ts` started new processes).
 - A Hyprland request timed out when the main thread was held past its 500 ms (a window opening)
   with the reply already queued behind the timer. The 500 ms now count in steps of at most
-  50 ms, so time the main thread was held does not use them up (`HyprIpc.sys.mjs`;
-  `browser_vimma_private_swap.js`, `a_reply_held_up_by_a_busy_main_thread_still_counts`).
+  50 ms, so time the main thread was held does not use them up (`HyprIpc.sys.mts`;
+  `browser_vimma_private_swap.ts`, `a_reply_held_up_by_a_busy_main_thread_still_counts`).
 - The toolbar's overflow menu was compared after a fixed 300 ms while CustomizableUI was still
   moving buttons, one layout flush per button. The test now waits for
   `overflowable.isHandlingOverflow()` to end, as Firefox's own tests do.
@@ -156,17 +156,17 @@ what a test waits for:
   `about:blank`, and its page then replaces that document with a new window global, after the
   tab shows in the side panel and while `webProgress` reports no load. SpecialPowers'
   `EnsureFocus`, sent to the first document, failed with "Actor 'SpecialPowers' destroyed".
-  `browser_vimma_tabline.js` now waits until each tab it opens has its page's document
+  `browser_vimma_tabline.ts` now waits until each tab it opens has its page's document
   ([#1350](https://github.com/vimma-browser/vimma/issues/1350)).
 - A wait for a reload ended on the document the reload was about to replace. pdf.js sends
   `textlayerrendered` once for each page it draws, page 2 a few milliseconds after page 1; a wait
   for that event, set for the next reload before the previous load had drawn page 2, took page 2's
   event, and the focus wait that followed failed with "Actor 'SpecialPowers' destroyed" when the reload replaced the
-  document. `browser_vimma_pdf_keys.js` now waits until the window global is replaced and the new
+  document. `browser_vimma_pdf_keys.ts` now waits until the window global is replaced and the new
   document has drawn a text layer ([#1511](https://github.com/vimma-browser/vimma/issues/1511)).
 - The harness lists repeating timers once as the run starts, and a repeating timer is out of
   that list while it fires: ConfigHost's poll firing at that moment was reported as left by the
-  first file (`browser_vimma_a11y.js`). The poll is now a one-shot timer set again at each tick.
+  first file (`browser_vimma_a11y.ts`). The poll is now a one-shot timer set again at each tick.
 
 A new flake on this job is looked for in the same places first: an event or reply that a busy
 main thread delays, and a fixed wait that a test should replace with the condition it waits for.

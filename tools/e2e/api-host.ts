@@ -11,7 +11,7 @@
 //
 // So the rules of agent-apis behaviour 4 are not relaxed for a test: a service's `base` is an
 // https name that is not local, and through a proxy the proxy is the peer, as for any user
-// behind one (services/api-net.mjs). The names end in `.example`, which RFC 2606 reserves and no
+// behind one (services/api-net.mts). The names end in `.example`, which RFC 2606 reserves and no
 // resolver answers, and the proxy tunnels only to its own services on port 443, so any other
 // https request the browser makes is refused there.
 //

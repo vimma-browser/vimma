@@ -33,7 +33,7 @@ describe("Safe Browsing key in CI", () => {
   it("the nightly build compiles the key in", () => {
     const block = job(workflow("nightly.yml"), "build");
     checkKeyFileSteps(block);
-    // browser_vimma_safebrowsing.js then fails a nightly that lost its key.
+    // browser_vimma_safebrowsing.ts then fails a nightly that lost its key.
     expect(block).toContain('VIMMA_EXPECT_SAFEBROWSING_KEY: "1"');
   });
 

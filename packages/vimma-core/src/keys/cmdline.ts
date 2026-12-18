@@ -10,9 +10,11 @@ import { ACTIONS, closest, resolveActionName } from "./actions.ts";
 import { scoreField } from "../ui/picker.ts";
 import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
+import { parseDrop } from "../ui/drop.ts";
 
 import type { Action } from "./dispatcher.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
+import type { TabMove } from "../workspaces/tabs.ts";
 
 export interface CommandDef {
   name: string;
@@ -26,6 +28,13 @@ export interface CommandDef {
   text?: string;
   /** its name and aliases run only typed in full, never abbreviated */
   exact?: boolean;
+  /** its text as typed, quotes kept: the command splits it into arguments itself */
+  raw?: boolean;
+  /**
+   * It may open a prompt, picker or question after its runner has returned, so a chain ends at
+   * it (docs/specs/command-chains.md decision 15): always, or only with a bookmark's title.
+   */
+  endsChain?: "always" | "title";
   description: string;
 }
 export interface CommandError {
@@ -35,6 +44,19 @@ export interface CommandError {
 }
 export type CommandResult =
   | { kind: "run"; command: string; action: Action; text?: string }
+  | { kind: "user"; command: string; line: string }
+  | { kind: "empty" }
+  | { kind: "error"; error: CommandError };
+/** One command of a chain, ready to run. */
+export type ChainStep = Extract<CommandResult, { kind: "run" }>;
+/**
+ * `[commands]` of config.toml: a name and the line it runs (docs/specs/command-chains.md
+ * behaviour 13). The host passes them in from its keymap; core keeps no config of its own.
+ */
+export type UserCommands = Readonly<Record<string, string>>;
+/** A whole line: every step parsed, or the first error (docs/specs/command-chains.md). */
+export type ChainResult =
+  | { kind: "run"; steps: readonly ChainStep[] }
   | { kind: "empty" }
   | { kind: "error"; error: CommandError };
 /**
@@ -73,6 +95,8 @@ interface CommandExtra {
   textAction?: string;
   text?: string;
   exact?: boolean;
+  raw?: boolean;
+  endsChain?: CommandDef["endsChain"];
 }
 
 const cmd = (
@@ -80,7 +104,7 @@ const cmd = (
   argument: CommandDef["argument"],
   action: string,
   description: string,
-  { aliases = [], textAction, text, exact }: CommandExtra = {},
+  { aliases = [], textAction, text, exact, raw, endsChain }: CommandExtra = {},
 ): CommandDef =>
   Object.freeze({
     name,
@@ -90,12 +114,19 @@ const cmd = (
     ...(textAction ? { textAction } : {}),
     ...(text ? { text } : {}),
     ...(exact ? { exact } : {}),
+    ...(raw ? { raw } : {}),
+    ...(endsChain ? { endsChain } : {}),
     description,
   });
 
 /**
  * The Vim-style commands (docs/guide.md, "The command line"; spec m1-cmdline). Any action name is
- * a command too.
+ * a command too. `endsChain` marks a command that may ask after its runner has returned
+ * (command-chains decision 15): `:restart` after the AppImage check; `:bookmark`,
+ * `:bookmarkopen`, `:bookmarktab` and `:drop` with a title once the bookmarks have loaded;
+ * `:addon`, `:addoncommands` and `:login` once the add-ons have answered; `:api` and `:agent`
+ * after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
+ * `:firefox`, whose command may open a Firefox dialog (print, save) a moment later.
  */
 export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("open", "required", "page.open", "Open a URL in this tab"),
@@ -106,6 +137,18 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("tab", "optional", "tab.next", "Go to tab N of this workspace, $ the last (alone: next)", {
     aliases: ["tabnext"],
     exact: true,
+  }),
+  // Issue #2356: Vim's `:tabmove`; `:tabm` reaches it, as nothing else starts so.
+  cmd(
+    "tabmove",
+    "optional",
+    "tab.move_to",
+    "Move the tab to place N of this workspace ($, +N, -N)",
+  ),
+  // docs/specs/drop.md: Vim's `:drop`; two arguments, so the quotes are its own to read.
+  cmd("drop", "required", "tab.drop", "Go to the tab showing a URL, or open it (pattern [url])", {
+    raw: true,
+    endsChain: "title",
   }),
   cmd("q", "none", "pane.close", "Close pane (the last one closes the tab)", {
     aliases: ["quit"],
@@ -153,6 +196,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "required",
     "firefox.command",
     "Run a Firefox command or key by id (Tab completes)",
+    { endsChain: "always" },
   ),
   // docs/specs/tab-sleep.md Behaviour 9-11: this workspace, `all` of them, or tab N.
   cmd(
@@ -160,6 +204,13 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "optional",
     "tab.sleep",
     "Put this workspace's tabs to sleep (all: every one; N: tab N)",
+  ),
+  // Issue #2357: `:sleep`'s counterpart, with its forms.
+  cmd(
+    "wake",
+    "optional",
+    "tab.wake",
+    "Load this workspace's sleeping tabs (all: every one; N: tab N)",
   ),
   cmd("ls", "none", "goto.picker", "Tab search: every tab, every window, recently closed"),
   // docs/specs/tab-search.md decision 2: the same picker, the text as its query.
@@ -176,13 +227,21 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   // docs/specs/toolbar-toggle.md decision 2: show / hide set a known state (vimma-ctl).
   cmd("toolbar", "optional", "toolbar.toggle", "Show / hide the toolbar (show | hide)"),
   // docs/specs/bookmarks.md: with a path, files the page without the prompt.
-  cmd("bookmark", "optional", "bookmark.add", "Bookmark this page (optionally folders/title)"),
+  cmd("bookmark", "optional", "bookmark.add", "Bookmark this page (optionally folders/title)", {
+    endsChain: "always",
+  }),
   // docs/specs/bookmarks-file.md Behaviour 17, 19: `export`, `export!`, `forget` while it is on.
-  cmd("bookmarks", "optional", "bookmarks.toggle", "Open / close the bookmarks panel"),
+  cmd("bookmarks", "optional", "bookmarks.toggle", "Open / close the bookmarks panel", {
+    endsChain: "always",
+  }),
   // docs/specs/bookmark-open.md: one exact title opens; otherwise a picker with the text typed.
   // No short alias: `:bo` stays `:bookmark`, which it has abbreviated since that came.
-  cmd("bookmarkopen", "optional", "bookmark.open", "Open a bookmark by title (without: picker)"),
-  cmd("bookmarktab", "optional", "bookmark.open_tab", "Open a bookmark by title in a new tab"),
+  cmd("bookmarkopen", "optional", "bookmark.open", "Open a bookmark by title (without: picker)", {
+    endsChain: "always",
+  }),
+  cmd("bookmarktab", "optional", "bookmark.open_tab", "Open a bookmark by title in a new tab", {
+    endsChain: "always",
+  }),
   // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
   cmd(
     "bookmarkstoolbar",
@@ -209,16 +268,30 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   }),
   // docs/specs/m6a-updater.md: checks now; an update opens about:vimma's steps.
   cmd("update", "none", "app.update_check", "Check for a newer Vimma and how to update"),
-  cmd("restart", "none", "app.restart", "Restart Vimma (tabs come back); applies an update"),
+  cmd("restart", "none", "app.restart", "Restart Vimma (tabs come back); applies an update", {
+    endsChain: "always",
+  }),
+  // docs/specs/whats-new.md behaviour 4: about:vimma-whatsnew, never in the agent workspace.
+  cmd("whatsnew", "none", "app.whats_new", "What changed since the version you last ran"),
+  // docs/specs/tutor.md behaviour 1: about:vimma-tutor at lesson N, or after the last one done.
+  cmd("tutor", "optional", "app.tutor", "The tutorial: learn the keys (or open lesson N)", {
+    aliases: ["tutorial"],
+  }),
   cmd("bug", "none", "tab.new", "Copy a redacted about:vimma report", {
     text: "about:vimma#bug",
   }),
   // docs/specs/addon-manager.md. Without a name, :addon asks on the command line.
   cmd("addons", "none", "addons.picker", "Add-on picker"),
-  cmd("addon", "optional", "addons.popup", "Open an add-on's popup (Tab completes names)"),
+  cmd("addon", "optional", "addons.popup", "Open an add-on's popup (Tab completes names)", {
+    endsChain: "always",
+  }),
   // docs/specs/keyboard-logins.md behaviours 1 and 11.
-  cmd("login", "none", "login.fill", "Fill the login form from your password manager"),
-  cmd("addoncommands", "none", "addons.commands", "Picker of every add-on's commands"),
+  cmd("login", "none", "login.fill", "Fill the login form from your password manager", {
+    endsChain: "always",
+  }),
+  cmd("addoncommands", "none", "addons.commands", "Picker of every add-on's commands", {
+    endsChain: "always",
+  }),
   // m1-cmdline (Since changed): Firefox's Settings, or one pane (SETTINGS_PANES).
   cmd("settings", "optional", "browser.settings", "Firefox Settings, or a pane (Tab completes)", {
     aliases: ["preferences", "prefs"],
@@ -258,6 +331,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "optional",
     "api.command",
     "APIs for agents: the list; refresh, token, remove or restore <name>",
+    { endsChain: "always" },
   ),
   // docs/specs/builtin-agent.md Behaviour 14: without a word, the window.
   cmd(
@@ -265,6 +339,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "optional",
     "agent.command",
     "Built-in agent: its window; stop, new, model, list, clear, give, forget all",
+    { endsChain: "always" },
   ),
 ]);
 
@@ -372,21 +447,46 @@ function tabCommand(text: string): CommandResult {
   return fail("invalid-argument", TAB_REFUSAL);
 }
 
-/** What `:sleep` says to an argument it does not take. */
-const SLEEP_REFUSAL = ":sleep takes all or a tab number (1, 2, …)";
+/** What `:tabmove` says to an argument it does not take. */
+export const TABMOVE_REFUSAL = ":tabmove takes a tab number (1, 2, …), +N, -N or $";
 
 /**
- * `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-11): the workspace's tabs, every
- * workspace's with `all`, or tab N as `{N}gt` numbers it, which goes along as typed for the
- * host's "no tab N".
+ * `:tabmove`'s argument (issue #2356), or null for one it does not take: nothing and `$` move
+ * the tab last, a number to that place (`0` the first, as in Vim), `+N` and `-N` along.
  * @param text  the argument, trimmed
  */
-function sleepCommand(text: string): CommandResult {
-  if (!text) return runResult("sleep", { id: "tab.sleep" });
-  if (text.toLowerCase() === "all") return runResult("sleep", { id: "tab.sleep" }, "all");
-  if (/^[1-9]\d{0,5}$/.test(text))
-    return runResult("sleep", { id: "tab.sleep", count: Number(text) }, text);
-  return fail("invalid-argument", SLEEP_REFUSAL);
+export function parseTabMove(text: string): TabMove | null {
+  if (!text || text === "$") return { last: true };
+  // Six digits at most, as `:tab N`.
+  const m = /^([+-]?)(\d{1,6})$/.exec(text);
+  if (!m) return null;
+  const n = Number(m[2]);
+  if (!m[1]) return { to: n };
+  return { by: m[1] === "-" ? -n : n };
+}
+
+/**
+ * `:tabmove [N|+N|-N|$]`: the text goes along as typed, for the host to read with parseTabMove.
+ * @param text  the argument, trimmed
+ */
+function tabmoveCommand(text: string): CommandResult {
+  if (!parseTabMove(text)) return fail("invalid-argument", TABMOVE_REFUSAL);
+  return runResult("tabmove", { id: "tab.move_to" }, text || undefined);
+}
+
+/**
+ * `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-11) and `:wake [all|N]` (issue #2357):
+ * the workspace's tabs, every workspace's with `all`, or tab N as `{N}gt` numbers it, which goes
+ * along as typed for the host's "no tab N".
+ * @param name  the command, sleep or wake
+ * @param text  the argument, trimmed
+ */
+function scopeCommand(name: "sleep" | "wake", text: string): CommandResult {
+  const id = `tab.${name}`;
+  if (!text) return runResult(name, { id });
+  if (text.toLowerCase() === "all") return runResult(name, { id }, "all");
+  if (/^[1-9]\d{0,5}$/.test(text)) return runResult(name, { id, count: Number(text) }, text);
+  return fail("invalid-argument", `:${name} takes all or a tab number (1, 2, …)`);
 }
 
 /**
@@ -499,13 +599,42 @@ const commandsWithPrefix = (word: string, hidden: readonly string[] = []) => [
  */
 interface ParseOptions {
   hidden?: readonly string[];
+  /** `[commands]`: names that run a chain (docs/specs/command-chains.md behaviour 13) */
+  commands?: UserCommands;
 }
 
+/** A `[commands]` name (docs/specs/command-chains.md behaviour 14). */
+export const USER_COMMAND_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+
 /**
- * Parse one command line (with or without leading colons, which Vim also accepts).
+ * What a `[commands]` name clashes with, or undefined (behaviour 15): a built-in command, one of
+ * its aliases or an action's name, hidden ones included, so that a feature turned on later
+ * cannot change what a name of the user's runs.
  */
-// Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
-export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {}): CommandResult {
+export function userCommandClash(name: string): string | undefined {
+  const c = byWord.get(name);
+  if (c)
+    return c.name === name
+      ? `Vimma's command :${name}`
+      : `Vimma's command :${c.name} (as :${name})`;
+  const a = resolveActionName(name);
+  if (a) return `the name of Vimma's action ${a.name}`;
+  return undefined;
+}
+
+/** The names of `[commands]` that start with `word`, in order. */
+const userWithPrefix = (word: string, commands: UserCommands) =>
+  Object.keys(commands)
+    .filter((name) => name.startsWith(word))
+    .sort();
+
+/**
+ * Parse one command line (with or without leading colons, which Vim also accepts). A name of
+ * `commands` gives `kind: "user"` with the line it runs, for parseChain to expand.
+ */
+export function parseCommandLine(line: string, options: ParseOptions = {}): CommandResult {
+  // Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
+  const { hidden = [], commands = {} } = options;
   const m = /^[\s:]*([^\s:]\S*)([\s\S]*)$/.exec(line);
   if (!m) return Object.freeze({ kind: "empty" });
   const word = m[1]!.toLowerCase();
@@ -528,6 +657,9 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
       if (def.arg !== undefined) action.arg = def.arg;
       return runResult(word, action);
     }
+    // A name of yours, typed whole; no built-in command or action has it (config.ts refuses
+    // one that does), so it changes nothing Vimma names (command-chains decision 17).
+    if (Object.hasOwn(commands, word)) return userResult(word, raw, commands);
     let candidates = commandsWithPrefix(word, hidden);
     if (candidates.length > 1) {
       // `:wor` is `:workspace`, not also `:workspaces`: a command whose name begins a word of
@@ -544,9 +676,16 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
       return fail("ambiguous-command", `ambiguous command "${word}": ${names.join(", ")}`, names);
     }
     command = candidates[0];
+    // An abbreviation of a name of yours only when no built-in command has it (behaviour 16).
+    const mine = command ? [] : userWithPrefix(word, commands);
+    if (mine.length > 1) {
+      return fail("ambiguous-command", `ambiguous command "${word}": ${mine.join(", ")}`, mine);
+    }
+    if (mine.length === 1) return userResult(mine[0]!, raw, commands);
   }
   if (!command) {
-    const words = hidden.length ? ALL_WORDS.filter((w) => !isHidden(w, hidden)) : ALL_WORDS;
+    const builtIn = hidden.length ? ALL_WORDS.filter((w) => !isHidden(w, hidden)) : ALL_WORDS;
+    const words = [...builtIn, ...Object.keys(commands)];
     const prefixed = words.filter((w) => w.startsWith(word)).slice(0, 3);
     const near = word.length <= MAX_SUGGEST ? closest(word, words) : undefined;
     const suggestions = prefixed.length ? prefixed : near ? [near] : [];
@@ -563,13 +702,155 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
     return fail("missing-argument", `:${command.name} needs an argument`);
   }
   if (command.name === "tab") return tabCommand(raw);
-  if (command.name === "sleep") return sleepCommand(raw);
+  if (command.name === "sleep" || command.name === "wake") return scopeCommand(command.name, raw);
+  if (command.name === "tabmove") return tabmoveCommand(raw);
   const id = text && command.textAction ? command.textAction : command.action;
-  return runResult(command.name, { id }, command.text ?? text);
+  return runResult(command.name, { id }, command.text ?? (command.raw ? raw : text));
 }
 
 const unexpected = (name: string, hint = "") =>
   fail("unexpected-argument", `:${name} takes no argument${hint}`);
+
+/** A name of `[commands]`, which takes no argument (behaviour 17). */
+function userResult(name: string, raw: string, commands: UserCommands): CommandResult {
+  if (raw) return unexpected(name);
+  return Object.freeze({ kind: "user", command: name, line: commands[name]! });
+}
+
+/** The most steps one chain runs (docs/specs/command-chains.md decision 4). */
+export const CHAIN_LIMIT = 16;
+
+/**
+ * A `|` with a space, a tab or an end of the line on each side (decision 12): a bar inside a word,
+ * as in a URL, never splits.
+ */
+const SEPARATOR = /(?<=^|[ \t])\|(?=[ \t]|$)/;
+/** The same, written `\|`: a literal bar, the backslash dropped. */
+const LITERAL_BAR = /(?<=^|[ \t])\\\|(?=[ \t]|$)/g;
+
+/**
+ * A line's steps, as typed around the separators, each `\|` standing alone made a bar. The split
+ * comes before any unquoting, so quotes do not hide a separator (decision 12).
+ */
+export function splitChain(line: string): string[] {
+  return line.split(SEPARATOR).map((step) => step.replace(LITERAL_BAR, "|"));
+}
+
+const chainFail = (code: string, message: string): ChainResult =>
+  Object.freeze({
+    kind: "error",
+    error: Object.freeze({ code, message, suggestions: Object.freeze([]) }),
+  });
+
+/**
+ * Parse a line of one or more commands (docs/specs/command-chains.md behaviours 1 to 5): every
+ * step, before anything runs, so that a typo in a later step leaves nothing half done. A line of
+ * one step gives that command's own error; in a longer one the error names its step. A step that
+ * names a command of `[commands]` is replaced by that command's steps (behaviour 13).
+ */
+export function parseChain(line: string, options: ParseOptions = {}): ChainResult {
+  return chainOf(line, options, false);
+}
+
+/**
+ * A `[commands]` value's steps, as parseChain gives them, except that a step naming one of
+ * `commands` is an error: a named command never runs another, so a config can neither loop nor
+ * nest, and CHAIN_LIMIT bounds what one name runs (behaviour 18).
+ */
+export function parseUserCommand(line: string, options: ParseOptions = {}): ChainResult {
+  return chainOf(line, options, true);
+}
+
+/** The error a step gives, named by its step when the line has more than one. */
+const stepError = (error: CommandError, i: number, parts: readonly string[]): ChainResult => {
+  if (parts.length === 1) return Object.freeze({ kind: "error", error });
+  const shown = parts[i]!.replace(/^[\s:]*/, "").trim();
+  return Object.freeze({
+    kind: "error",
+    error: Object.freeze({ ...error, message: `step ${i + 1} (:${shown}): ${error.message}` }),
+  });
+};
+
+function chainOf(line: string, options: ParseOptions, nested: boolean): ChainResult {
+  if (/^[\s:]*$/.test(line)) return Object.freeze({ kind: "empty" });
+  const parts = splitChain(line);
+  if (parts.length > CHAIN_LIMIT) {
+    return chainFail(
+      "chain-too-long",
+      `a chain runs at most ${CHAIN_LIMIT} commands; this one has ${parts.length}`,
+    );
+  }
+  const steps: ChainStep[] = [];
+  for (const [i, part] of parts.entries()) {
+    const r = parseCommandLine(part, options);
+    if (r.kind === "empty") return chainFail("empty-step", "empty command in a chain");
+    if (r.kind === "error") return stepError(r.error, i, parts);
+    if (r.kind === "user") {
+      const name = `:${r.command}`;
+      if (nested) {
+        const message = `${name} is a name in [commands]; one cannot run another`;
+        return stepError({ code: "nested-command", message, suggestions: [] }, i, parts);
+      }
+      // config.ts checked the line when it loaded; a feature turned off since may hide a step.
+      const inner = chainOf(r.line, options, true);
+      if (inner.kind === "error") {
+        const error = { ...inner.error, message: `${name}: ${inner.error.message}` };
+        return parts.length === 1
+          ? Object.freeze({ kind: "error", error })
+          : stepError(inner.error, i, parts);
+      }
+      // Stryker disable next-line ConditionalExpression: config.ts refuses an empty value
+      if (inner.kind === "run") steps.push(...inner.steps);
+      continue;
+    }
+    steps.push(r);
+  }
+  // Named commands count by their steps, so one line or key never runs more than CHAIN_LIMIT
+  // commands, however many names it holds (decision 4). Hidden commands are left out at run time
+  // only, so a binding checked at load may still meet a gone command then, as before.
+  if (steps.length > CHAIN_LIMIT) {
+    return chainFail(
+      "chain-too-long",
+      `a chain runs at most ${CHAIN_LIMIT} commands; this one has ${steps.length} with its named ones`,
+    );
+  }
+  return Object.freeze({ kind: "run", steps: Object.freeze(steps) });
+}
+
+/**
+ * Action ids, run by their names, that hand the keys to hints, the find prompt or a Firefox
+ * dialog (print, save) that opens after the action returns.
+ */
+const KEY_TAKING_ACTIONS = /^(?:hint\.|find\.(?:forward|backward)$|page\.(?:print|save)$)/;
+
+/**
+ * Whether the chain ends after this step, whatever happens (decision 15): its command is marked
+ * as one that may ask after it returns (`:drop` only with a bookmark's title), or it starts
+ * hints or a find, whose prompt may open once the page has answered.
+ */
+export function stepEndsChain(step: ChainStep): boolean {
+  if (KEY_TAKING_ACTIONS.test(step.action.id)) return true;
+  const def = byWord.get(step.command);
+  if (def?.name === step.command && def.endsChain) {
+    return def.endsChain === "always" || parseDrop(step.text ?? "").kind === "title";
+  }
+  // An action name that runs a marked command's action asks as the command does.
+  return COMMANDS.some((c) => c.endsChain === "always" && idsOf(c).includes(step.action.id));
+}
+
+/**
+ * The text after the last separator, and what goes before it, so completion works on the step
+ * being typed (behaviour 10). A line ending in a separator gets a space after it.
+ */
+function lastStep(line: string): { head: string; tail: string } {
+  const all = new RegExp(SEPARATOR.source, "g");
+  let end = -1;
+  for (const m of line.matchAll(all)) end = m.index + 1;
+  if (end < 0) return { head: "", tail: line };
+  const rest = line.slice(end);
+  const lead = /^[ \t]*/.exec(rest)![0];
+  return { head: line.slice(0, end) + (lead || " "), tail: rest.slice(lead.length) };
+}
 
 /**
  * Subsequence match: the span of `text` the letters of `word` cover, or -1.
@@ -660,6 +941,7 @@ const ARGUMENT_KINDS: Readonly<
   tabnew: { names: "search", kind: "search engine" },
   layout: { names: "layout", kind: "layout", fixed: LAYOUTS },
   sleep: { names: "sleep", kind: "every workspace", fixed: ["all"] },
+  wake: { names: "wake", kind: "every workspace", fixed: ["all"] },
   private: { names: "private", kind: "private workspace", fixed: ["close"] },
   // docs/specs/temporary-containers.md behaviour 2: a split with a temporary pane.
   tmp: { names: "tmp", kind: "temporary pane", fixed: TEMPORARY_SPLIT_WORDS },
@@ -781,16 +1063,39 @@ interface CL {
   limit?: number;
   args?: CompletionArgs;
   hidden?: readonly string[];
+  commands?: UserCommands;
 }
 
 /**
  * Completion candidates for the command word, or for the argument of a command that completes
  * one, from the names the host passes in `args` (`{ addon: [...], workspace: [...] }`, and
  * `search`: the `@aliases` with their engines).
- * @param options  `hidden`: action ids whose commands are left out (parseCommandLine)
+ * @param options  `hidden`: action ids whose commands are left out (parseCommandLine);
+ *   `commands`: `[commands]`, each listed with the line it runs (command-chains behaviour 19)
  */
-// Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
-export function completeCommandLine(line: string, { limit = 20, args = {}, hidden = [] }: CL = {}) {
+export function completeCommandLine(line: string, options: CL = {}) {
+  // Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
+  const { limit = 20, args = {}, hidden = [], commands = {} } = options;
+  const { head, tail } = lastStep(line);
+  const found = completeStep(tail, limit, args, hidden, commands);
+  if (!head) return found;
+  // The earlier steps stay as typed; the list shows only the step's own candidate.
+  return {
+    word: found.word,
+    candidates: found.candidates.map((c) =>
+      Object.freeze<Candidate>({ ...c, value: head + c.value, label: c.label ?? c.value }),
+    ),
+  };
+}
+
+/** Completion of one step (a whole line without a separator). */
+function completeStep(
+  line: string,
+  limit: number,
+  args: CompletionArgs,
+  hidden: readonly string[],
+  commands: UserCommands,
+): { word: string; candidates: Candidate[] } {
   const rest = line.replace(/^[\s:]*/, "");
   const m = /^(\S*)(\s?)/.exec(rest);
   // Stryker disable next-line OptionalChaining,StringLiteral: the pattern matches every string, so `m[1]` is a string
@@ -833,7 +1138,17 @@ export function completeCommandLine(line: string, { limit = 20, args = {}, hidde
   const exact: Candidate[] = [];
   const prefix: Candidate[] = [];
   const loose: Array<{ c: Candidate; span: number; start: number }> = [];
-  CANDIDATES.forEach((c) => {
+  const mine = Object.entries(commands).map(([value, description]) =>
+    Object.freeze<Candidate>({ value, kind: "command", description }),
+  );
+  // After Vimma's commands, which win over a name of the user's (behaviour 16), and before the
+  // action names, which a user rarely types.
+  const ordered = [
+    ...CANDIDATES.filter((c) => c.kind === "command"),
+    ...mine,
+    ...CANDIDATES.filter((c) => c.kind === "action"),
+  ];
+  ordered.forEach((c) => {
     if (isHidden(c.value, hidden, c.kind === "action" ? "action" : "command")) return;
     if (c.value === word) exact.push(c);
     else if (c.value.startsWith(word)) prefix.push(c);
@@ -864,12 +1179,20 @@ export function pushHistory(h: History, line: string): History {
   // after the name or in its place, would come back with Up, and one shaped like a name cannot
   // be told from it. Parsed as the command line parses it, so an abbreviation (`:ap`) or another
   // case is caught too.
-  const parsed = parseCommandLine(l);
-  if (
+  // Each step on its own (docs/specs/command-chains.md): a chain with a token step, even one
+  // whose other steps do not parse, is not kept either.
+  const isToken = (parsed: CommandResult) =>
     parsed.kind === "run" &&
     parsed.command === "api" &&
     // Stryker disable next-line StringLiteral: with no text, the placeholder does not start with the word token, as "" does not
-    /^token(?:\s|$)/i.test((parsed.text ?? "").trim())
+    /^token(?:\s|$)/i.test((parsed.text ?? "").trim());
+  // Only a step whose first word can be `:api` is parsed, so a pasted line of thousands of steps
+  // never runs the suggestions' edit distance; and a Vim-style bar without spaces, which runs as
+  // one command's text (`:tabnew|api token x`), is not kept either.
+  const mayBeApi = /^[\s:]*(?:a|ap|api)(?:\s|$)/i;
+  if (
+    /\|[\s:]*(?:a|ap|api)\s+token(?:\s|$)/i.test(l) ||
+    splitChain(l).some((part) => mayBeApi.test(part) && isToken(parseCommandLine(part)))
   ) {
     return Object.freeze({ ...h, index: null, draft: "" });
   }
@@ -918,24 +1241,28 @@ export interface ArrowState {
   selected: number | null;
   /** an Up has recalled a history line, with no edit since */
   browsing: boolean;
+  /** an arrow has left the list for the typed text, with no edit since: a stop of the cycle */
+  atTyped: boolean;
 }
 
 /**
  * Up / Down on the command line (docs/specs/cmdline-arrow-completion.md, #1222): whether the
  * key walks history or the completion list. Down with typed text and a list selects its first
- * row, as Tab; in the list Down moves on (wrapping, as Tab) and Up back, and Up on the first row
- * leaves the list for the typed text. Otherwise history: an empty line, a line with no matches,
+ * row, as Tab; in the list Down moves on and Up back. Down on the last row and Up on the first
+ * leave the list for the typed text, and from there Down goes to the first row and Up to the
+ * last, as Vim's wildmenu cycles (#2355). Otherwise history: an empty line, a line with no matches,
  * Up before the list is entered (Vim's prefix search), and Down while a recalled line is shown.
  * @param direction  Down 1, Up -1
  */
 export function cmdlineArrow(
-  { line, shown, selected, browsing }: ArrowState,
+  { line, shown, selected, browsing, atTyped }: ArrowState,
   direction: 1 | -1,
 ): { kind: "history" } | { kind: "select"; index: number } | { kind: "leave" } {
   if (selected !== null && shown > 0) {
-    if (direction > 0) return { kind: "select", index: (selected + 1) % shown };
-    return selected === 0 ? { kind: "leave" } : { kind: "select", index: selected - 1 };
+    const index = selected + direction;
+    return index < 0 || index >= shown ? { kind: "leave" } : { kind: "select", index };
   }
+  if (atTyped && shown > 0) return { kind: "select", index: direction > 0 ? 0 : shown - 1 };
   const typed = line.replace(/^[\s:]*/, "") !== "";
   if (direction > 0 && typed && shown > 0 && !browsing) return { kind: "select", index: 0 };
   return { kind: "history" };

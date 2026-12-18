@@ -15,7 +15,6 @@ import {
 import { ApiAgentError, callResult, callWhat } from "../src/api/api-agent.ts";
 import {
   IdempotencyKeys,
-  MAX_BATCH,
   batchCap,
   batchItemWhat,
   batchResult,
@@ -25,7 +24,7 @@ import {
   buildRecordedBatch,
 } from "../src/api/api-batch.ts";
 import { ApiRates, API_WRITE_PER_MINUTE, batchWaitOf } from "../src/api/api-rate.ts";
-import { buildRequest } from "../src/api/api-request.ts";
+import { MAX_URL_CHARS, buildRequest } from "../src/api/api-request.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
 import { readDescription } from "../src/api/recorded-description.ts";
@@ -109,7 +108,6 @@ const reply = (status: number, body: unknown) => ({
 describe("a batch's arguments (behaviour 38)", () => {
   test("a batch holds 2 to 20 writes of one service", () => {
     const calls = (n: number) => Array.from({ length: n }, (_, i) => label(31 + i));
-    expect(MAX_BATCH).toBe(20);
     expect(errorsOf({ service: "github", calls: calls(2) })).toEqual([]);
     expect(errorsOf({ service: "github", calls: calls(20), fields: ["id"] })).toEqual([]);
     const size = "calls must be a list of 2 to 20 writes, each an object with an operation";
@@ -921,6 +919,27 @@ describe("the edges of a batch's summary", () => {
         { operation: "addPlain", body: { n: 2 } },
       ]),
     ).toMatchObject({ url: "https://shop.example/plain", fields: [{ name: "n", value: "1–2" }] });
+    // buildRequest reads args of null as none.
+    expect(
+      sum([
+        { operation: "addPlain", args: null, body: { n: 1 } },
+        { operation: "addPlain", args: null, body: { n: 2 } },
+      ] as unknown as Call[]),
+    ).toMatchObject({ url: "https://shop.example/plain", fields: [{ name: "n", value: "1–2" }] });
+  });
+
+  test("a batch whose address leaves too little room for the summary's markers is not summed up", () => {
+    // The summary builds the address once with a marker of 15 characters in place of each
+    // argument that differs; past the address bound it is shown one numbered line a request.
+    const at = (n: number) =>
+      sum([item({ tag: "t".repeat(n) }), item({ owner: "p", tag: "t".repeat(n) })]);
+    const head = "https://shop.example/items/o?tag=".length;
+    const room = MAX_URL_CHARS - head - "Vimma0Differs2x".length + "o".length;
+    expect(at(room)).toMatchObject({
+      url: `https://shop.example/items/{owner}?tag=${"t".repeat(room)}`,
+    });
+    expect(buildBatch(shop, SHOP, [item({ tag: "t".repeat(room + 1) })])).toHaveLength(1);
+    expect(at(room + 1)).toBeNull();
   });
 
   test("an argument given to some calls only is not summed up", () => {

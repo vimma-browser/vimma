@@ -153,7 +153,8 @@ function derivedOf(
       if (/^(?:authorization|cookie|cookie2|host|origin|referer)$/i.test(header)) unusable();
       const keys = Object.keys(from).sort().join(",");
       if (keys === "cookie") {
-        if (!isHeaderName(from.cookie)) unusable();
+        // A cookie without a name is named "" (behaviour 27).
+        if (from.cookie !== "" && !isHeaderName(from.cookie)) unusable();
         return Object.freeze({ header, from: Object.freeze({ cookie: from.cookie }) });
       }
       if (keys !== "field,operation") return unusable();
@@ -466,6 +467,9 @@ function checkPathArgs(
     op.recorded.read !== true ||
     isCheckoutBasket(op.path);
   /** Each segment's forms as sent, a literal's alone. */
+  // Stryker disable next-line ArrayDeclaration: a stand-in lands at place 0, the empty text before
+  // the path's first slash; its one letter there makes no word of behaviour 8 or 65, and no
+  // phrase starts with one
   const sent: string[][] = [];
   for (const [place, segment] of segments.entries()) {
     const m = /^\{([^{}]*)\}$/.exec(segment);
@@ -529,7 +533,6 @@ function checkPathArgs(
   const whys = [0, 1, 2].flatMap((depth) =>
     [0, 1, 2].map((fold) =>
       readPathRefusal(
-        op.path,
         segments.map((seg, i) => {
           const forms = sent[i];
           if (!forms) return seg;
@@ -553,6 +556,21 @@ function checkPathArgs(
             "sends; nothing was sent. Use the site's pages",
     );
   }
+}
+
+/**
+ * Whether a path template names its parameters as the description's reader requires
+ * (recorded-description.ts checkPath): each one a whole segment `{pN}`, numbered from 1 in order.
+ * checkPathArgs reads a parameter only in a segment of that shape, while buildRequest fills one
+ * anywhere in a segment, so an index entry of another shape is not built (RA9).
+ */
+function wellFormedPath(path: string) {
+  let n = 0;
+  return path.split("/").every((segment) => {
+    if (!/[{}]/.test(segment)) return true;
+    n += 1;
+    return segment === `{p${n}}`;
+  });
 }
 
 /** A recorded service as buildRecordedRequest reads it. */
@@ -613,6 +631,7 @@ export function buildRecordedRequest(
   if (!isObj(rec) || !Array.isArray(rec.bodyFields) || !Array.isArray(rec.derived)) {
     return unusable();
   }
+  if (typeof op.path !== "string" || !wellFormedPath(op.path)) return unusable();
   if (rec.accept !== undefined && keptMediaType(rec.accept, { list: true }) !== rec.accept) {
     return unusable();
   }

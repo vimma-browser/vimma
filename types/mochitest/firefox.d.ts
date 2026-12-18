@@ -121,7 +121,7 @@ interface XPCOMClasses {
   "@mozilla.org/network/protocol;1?name=resource": nsIJSCID;
   "@mozilla.org/libjar/zip-reader;1": nsIJSCID;
 }
-// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.js):
+// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.ts):
 // engine/netwerk/protocol/res/nsIResProtocolHandler.idl (via nsISubstitutingProtocolHandler),
 // engine/netwerk/base/nsIFileURL.idl, engine/modules/libjar/nsIJARURI.idl and nsIZipReader.idl.
 interface XPCOMInterfaces {
@@ -131,6 +131,8 @@ interface XPCOMInterfaces {
   nsIZipReader: nsIJSIID<nsIZipReader>;
 }
 interface nsIResProtocolHandler extends nsISupports {
+  /** Whether `root` (a resource:// host) is registered. */
+  hasSubstitution(root: string): boolean;
   resolveURI(uri: nsIURI): string;
 }
 interface nsIFileURL extends nsIURI {
@@ -261,6 +263,10 @@ interface Tabbrowser {
     tabs: MozTabbrowserTab[],
     options?: { id?: number | null; insertBefore?: MozTabbrowserTab | null; trigger?: string },
   ): MozTabSplitViewWrapper;
+  addTabGroup(
+    tabs: MozTabbrowserTab[],
+    options?: { insertBefore?: MozTabbrowserTab | null },
+  ): MozTabbrowserTabGroup & { ungroupTabs(): void };
   duplicateTab(
     tab: MozTabbrowserTab,
     restoreTabImmediately?: boolean,
@@ -1054,11 +1060,6 @@ interface nsIStringBundle {
 interface nsIStringBundleService {
   createBundle(urlSpec: string): nsIStringBundle;
 }
-
-// engine/browser/components/tabbrowser/NewTabPagePreloading.sys.mjs, a browser window global
-// (engine/browser/base/content/browser.js): removes the window's preloaded new-tab browser, if
-// it has one.
-declare var NewTabPagePreloading: { removePreloadedBrowser(window: Window): void };
 
 // engine/browser/components/sidebar/sidebar-history.mjs (SidebarHistory): the History sidebar's
 // <sidebar-history>. Its constructor makes `controller`, so it is undefined until the element is

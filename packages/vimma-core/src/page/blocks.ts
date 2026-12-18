@@ -117,7 +117,7 @@ const NEVER_SELF = new Set([
   "col",
 ]);
 
-/** The text model's notion of a block (actors/text-model.mjs): not inline, contents or ruby. */
+/** The text model's notion of a block (actors/text-model.mts): not inline, contents or ruby. */
 const blockLevel = (display: string | undefined) =>
   typeof display === "string" &&
   display !== "" &&

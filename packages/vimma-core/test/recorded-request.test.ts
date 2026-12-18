@@ -1036,6 +1036,17 @@ describe("buildRecordedRequest: the review's findings", () => {
     ).toContain("not usable");
   });
 
+  test("a derived value from a cookie without a name is kept", () => {
+    const from = { cookie: "" };
+    const req = build(
+      "post-api-basket-items",
+      { body: {} },
+      {},
+      withDerived([{ header: "X-T", from }]),
+    );
+    expect(req.recorded?.derived).toEqual([{ header: "X-T", from }]);
+  });
+
   test("a derived value from a read's field is kept, with nothing else", () => {
     const from = { operation: "get-api-products-p1", field: "price.amount" };
     const req = build(

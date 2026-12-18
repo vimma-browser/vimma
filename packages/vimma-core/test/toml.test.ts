@@ -741,6 +741,14 @@ describe("setTomlKeys: a table made by its sub-tables alone (setup-v2 decision 6
     });
   });
 
+  test("a sub-table name with `[1]` in literal quotes still gets the table's header first", () => {
+    // parsePath knows only double quotes: it reads '[1]' as an index between two bare segments.
+    expect(set("[[t.'[1]']]\nx = 1\n", "t", "k", "v")).toEqual({
+      ok: true,
+      text: "[t]\nk = \"v\"\n\n[[t.'[1]']]\nx = 1\n",
+    });
+  });
+
   test("adds [modal] before [modal.normal] when only the sub-table exists", () => {
     const text =
       '[keys]\nprefix = "ctrl+b"\n\n[modal.normal]\n"x" = "close_tab"\n\n[modal.insert]\n';

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /* Each document Firefox's sidebar loads (history, bookmarks, synced tabs; spec
- * docs/specs/firefox-sidebar-theme.md), loaded by ui/theme-host.mjs with the token sheet and
+ * docs/specs/firefox-sidebar-theme.md), loaded by ui/theme-host.mts with the token sheet and
  * focus.css. These documents import browser-colors.css again, so the window's variables
  * (firefox-sidebar.css) do not reach them: the same variables are pointed at the tokens here.
  * The root stays transparent, as Firefox has it: the #sidebar browser behind it is the surface.

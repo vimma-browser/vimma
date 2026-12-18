@@ -833,7 +833,10 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   own new lines after the line they followed; a folder the file reordered keeps the file's. The
   edit moves the fewest lines (the longest run already in order stays), so a drag in the Library
   is a one-line diff, and a folder whose lines would not give the merged order is laid out again
-  in it.
+  in it. (Since changed: in a folder the file reordered, an item Places added or moved in goes
+  after the item before it in Places, not at the end, so that it lands in one place whether the
+  file's reorder is merged with it or before it;
+  [#2476](https://github.com/vimma-browser/vimma/issues/2476).)
 - **Guid changes.** `bookmark-guid-changed` names the new guid only, so the run finds an item by
   its kind, its place and its URL (Sync's dedupe changes the guid only of an item with the same
   content in the same folder) and a table's folder by its name at the toolbar's top; the base
@@ -871,7 +874,13 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   fails (after one more try when the file changed meanwhile), writes nothing and pauses both ways until the file changes, with a notice, keeping
   Places' change: an outside change is never put back because the file could not take it. The
   base is saved as soon as the file is written, so a crash before the run ends leaves the two in
-  agreement.
+  agreement. (Since changed: a line whose names the reader refuses, a control, bidirectional or
+  invisible character or a name over 4,096 characters, fails the merge at once with the
+  reader's error at its line, `bookmarks.toml:<line>: <message>`, whether or not the merge
+  edits the file, because the merge's path keys join names with U+0000: a name such as
+  `"a\u0000b"` shared a key with the folders `a/b`, and its line was rewritten as `a/b/...`
+  or left a folder of that name in the base. A URL the reader refuses still fails the merge
+  only when the merge edits the file, since a URL never takes part in a path key. #2371.)
 - **Loop guard under "all" (open question 2).** Sync's changes the file takes are not put-backs.
   A put-back is the file winning over Places' change of one bookmark, counted by its guid, which
   Sync keeps across devices; three in ten minutes pause the table as before. A put-back after a

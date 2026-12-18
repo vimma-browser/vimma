@@ -295,7 +295,8 @@ export function displayBinding(
 
 /**
  * Canonical, space-separated text for a binding. `prefix` followed by a chord prints as
- * `prefix+<chord>`; `leader` prints as `<leader>`.
+ * `prefix+<chord>`; `leader` prints as `<leader>`. Read by the keys tests: parseBinding's
+ * round-trip property goes through it (docs/specs/m0-core-dispatcher.md).
  */
 export function formatBinding(elements: BindingElement[]): string {
   const out: string[] = [];
