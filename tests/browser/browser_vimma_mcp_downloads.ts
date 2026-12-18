@@ -12,7 +12,7 @@
 "use strict";
 
 /* global focusContent, contextOf, waitUntil, shownNoticeText -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global saveBrowser, DownloadsPanel, FileUtils -- the browser window's */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
@@ -272,12 +272,7 @@ async function agentTab() {
 }
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "example-agent") {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name }, via: "example" });
-  return c;
-}
+const agentClient = (name = "example-agent") => connectAgent(name, { hello: { via: "example" } });
 
 /** The next download added to the list (addView reports those there already: not them). */
 async function nextDownload(): Promise<FirefoxDownload> {

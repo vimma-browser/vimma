@@ -15,7 +15,7 @@
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText,
    shownPromptText, question -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
@@ -126,14 +126,7 @@ async function withApis(
 }
 
 /** An agent connection after its hello, with MCP on. */
-async function agentClient() {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  await VimmaControl.settled();
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "set-agent" } });
-  return c;
-}
+const agentClient = () => connectAgent("set-agent", { mcpOn: true });
 
 /** `:` in the selected page, in normal mode, with the notice cleared. */
 async function openCommandLine() {

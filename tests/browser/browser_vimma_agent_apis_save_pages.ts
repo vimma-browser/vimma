@@ -14,7 +14,7 @@
 /* global waitUntil, question -- from head.js */
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
 
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
@@ -158,12 +158,7 @@ async function served() {
 }
 
 /** An agent connection after its hello. */
-async function agentClient() {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "api-agent" } });
-  return c;
-}
+const agentClient = () => connectAgent("api-agent");
 
 /** A grant for `c`, made on a find answered `a`. */
 async function grant(c: Client) {

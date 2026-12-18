@@ -13,7 +13,7 @@
 /* global focusContent -- from head.js */
 /* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, vimmaStateOf,
    question -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -143,12 +143,7 @@ async function openAgentTab(url = PAGE) {
 }
 
 /** An agent connection, after its agent-hello. */
-async function agentClient() {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "example-agent" } });
-  return c;
-}
+const agentClient = () => connectAgent("example-agent");
 
 add_task(async function setup() {
   await (WindowWorkspaces.get(window) as WindowWorkspacesImpl).ready;
