@@ -300,7 +300,9 @@ the one function `native-swap.mjs` took from `private-swap.mjs`, moved to `nativ
   the form `target (source)` with no `.` or `..` segment, `%` lines that override one `.svg`
   image with another outside `content/vimma/`, and word for word the one `category` line that
   has BrowserGlue call `AppLauncher.beforeUIStartup` by its own `chrome://` URL before the command
-  line runs (#855, security §7 O10); a preprocessor directive (`#include`, `#ifdef`,
+  line runs (#855, security §7 O10) (since changed, #1898: and the one that has it call
+  `WorkspaceRouter.beforeUIStartup` the same way, which registers routing's command-line
+  handlers before the startup command line runs); a preprocessor directive (`#include`, `#ifdef`,
   `#filter`), a preprocessed (`*`) entry or any other line is refused. A script or page (`.mjs`,
   `.js`, `.html`, `.xhtml`), and any file taken from `vimma/`, is packaged only as
   `content/browser/vimma/<its path>`. `vimma/moz.build` must have its shape of today line by

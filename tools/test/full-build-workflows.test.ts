@@ -58,7 +58,7 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     },
   );
 
-  // B26: the SDK is never stored outside the job, since redistributing it is not known to be
+  // B27: the SDK is never stored outside the job, since redistributing it is not known to be
   // permitted.
   it("no workflow uploads or caches the macOS SDK", () => {
     for (const { name, text } of ALL) {

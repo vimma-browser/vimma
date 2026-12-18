@@ -666,21 +666,6 @@ interface nsICategoryManager {
   getCategoryEntry(category: string, entry: string): string;
 }
 
-// engine/toolkit/components/commandlines/nsICommandLine.idl
-interface nsICommandLine extends nsISupports {
-  /** The arguments not handled yet. */
-  readonly length: number;
-  /** A handler set it: the browser's own handler opens nothing for the line. */
-  preventDefault: boolean;
-  /** The flag's index among the arguments, -1 when it is not there. */
-  findFlag(flag: string, caseSensitive: boolean): number;
-}
-// engine/js/xpconnect/idl/xpccomponents.idl: a command line as another process hands one over;
-// `state` is an nsICommandLine STATE_* constant.
-interface XPCComponentsUtils {
-  createCommandLine(args: string[], workingDir: nsIFile | null, state: number): nsISupports;
-}
-
 // engine/dom/webidl/Window.webidl (chrome-only): opens a window, passing `extraArguments` to it
 // as its arguments.
 interface Window {

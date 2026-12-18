@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fetches and unpacks the macOS SDK that Firefox's configure asks for, for the cross build
-# (spec macos-build; docs/security/14-build-and-release-supply-chain.md, B26).
+# (spec macos-build; docs/security/14-build-and-release-supply-chain.md, B27).
 #
 # Firefox's --enable-bootstrap fetches the same package itself, but in one try: its
 # taskcluster/scripts/misc/unpack-sdk.py stops the build on the first HTTP error, and its retry

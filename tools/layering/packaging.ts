@@ -13,11 +13,14 @@ import { canonical, vimmaPath } from "./urls.ts";
 /**
  * Manifest lines allowed word for word besides the .svg overrides. AppLauncher's: BrowserGlue
  * calls it at final-ui-startup, before the command line runs, so Firefox's shell service knows
- * vimma-open before `-setDefaultBrowser` reaches it (#855). It names a module by its own
+ * vimma-open before `-setDefaultBrowser` reaches it (#855). WorkspaceRouter's: its command-line
+ * handlers are registered before the startup command line runs, so a link that starts Vimma on a
+ * profile whose routes were never read waits for them (#1898). Each names a module by its own
  * chrome:// URL (no second copy) and one method; any other category, module or method fails.
  */
 const STARTUP_ENTRIES = new Set([
   "% category browser-before-ui-startup chrome://browser/content/vimma/services/AppLauncher.sys.mjs AppLauncher.beforeUIStartup",
+  "% category browser-before-ui-startup chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs WorkspaceRouter.beforeUIStartup",
 ]);
 
 const OWN_PATH =

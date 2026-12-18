@@ -1,0 +1,24 @@
+{
+  "name": "issue-1898-cold-start-link",
+  "issue": 1898,
+  "description": "docs/specs/workspace-routing.md, decision 8: a link that starts Vimma on a profile that has never read its routes (a fresh profile with config.toml's rules, tests/e2e/fixtures/app-routes.toml) opens in the workspace its rule names, admin by the domain rule, however the first window's first tab and config.toml's first read are ordered: the link waits for the read.",
+  "timeoutSeconds": 60,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/app-routes.toml"
+  },
+  "start": "fixture:article.html",
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "admin",
+        "tabs": [
+          {
+            "title": "article",
+            "selected": true
+          }
+        ]
+      },
+      "timeoutSeconds": 30
+    }
+  ]
+}

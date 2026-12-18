@@ -8,13 +8,13 @@ Spec: [build-supply-chain](../specs/build-supply-chain.md), [ADR-001](../adr/001
 hosted runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package
 mirrors and Flathub (`dl.flathub.org`); for the Nix package's check only (B9), Nix's release
 tarball on `releases.nixos.org`, nixpkgs' source from github.com's archive downloads
-(`codeload.github.com`) and `cache.nixos.org`; for the macOS builds only (B26), Apple's
+(`codeload.github.com`) and `cache.nixos.org`; for the macOS builds only (B27), Apple's
 `swcdn.apple.com`. Dependabot pull requests run and auto-merge today, whether or not a build runs.
 
 The macOS build, `macos.yml` ([ADR-018](../adr/018-macos-cross-build.md)), also runs on pull
 requests that touch it. It holds no secret and only a read-only token, builds on hosted runners
 under B1, B2 and B5 like the release build, and adds two downloads: rcodesign, pinned by SHA-256,
-and the macOS SDK, pinned by SHA-512 (B26).
+and the macOS SDK, pinned by SHA-512 (B27).
 Its ad hoc signature proves nothing about who built the app. Its `smoke` job builds `vimma-ctl`
 with the toolchain of `rust-toolchain.toml` and the crates of `Cargo.lock` (`--locked`), as
 `ci.yml` does, to drive the app through the e2e smoke scenarios; that binary is never packaged.
@@ -1166,7 +1166,39 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`with no .mts file, the packaged tree is unchanged`](../../tools/test/sync-browser.test.ts),
   [`import, start, mochitest, e2e and typecheck run sync-browser first`](../../tools/test/sync-browser.test.ts),
   [`sync-browser fails with the import instruction when a built link does not lead to the file jar.mn names`](../../tools/test/sync-browser.test.ts)
-- B26. The macOS builds (`macos.yml`'s `build` and `release.yml`'s `macos-build`) **must** take
+- B26. Only the release path's jobs **may** run on a release tag's ref, and only with actions
+  that touch no Actions cache. Every run on the same tag shares that tag's cache scope: a published
+  release's runs of `aur.yml` (whose `aur` job holds `AUR_SSH_KEY`), `flatpak.yml`,
+  `homebrew.yml`, `site-dispatch.yml` and `update-publish.yml`, their re-runs, and any workflow
+  that someone with write access dispatches on the tag (spec
+  [nix-package](../specs/nix-package.md), decision 13). Those release-path jobs restore no cache;
+  a dispatch on a tag could otherwise start jobs that do, such as the `cache: npm` of `ci.yml`,
+  `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` and `sites.yml`, or CodeQL's TRAP cache in
+  `codeql.yml`. So every other job that a tag's run can start carries the guard
+  `!startsWith(github.ref, 'refs/tags/')` as an operand of its condition's outermost `&&`, or a
+  condition such as `github.ref == 'refs/heads/main'` that a tag's ref fails on any tag name, or
+  depends on such jobs under a condition that a skipped need skips (`failure()` only when every
+  job it depends on, directly or through other jobs, is kept off). The guard reads `github.ref`, the ref the cache
+  scope is keyed by: a tag's ref always starts with `refs/tags/`, and a branch's with
+  `refs/heads/`, whatever the branch is named, so no branch is mistaken for a tag. On a pull
+  request (`refs/pull/N/merge`), a push to `main` and a scheduled run the guard is true, so no
+  required check is skipped by it. The release path's jobs use only `actions/checkout`,
+  `sigstore/cosign-installer`, and `actions/setup-node` with `package-manager-cache: false` and no
+  `cache:`, because a run on a tag can also restore what runs on `main` saved, a scope the guard
+  does not close; restoring nothing keeps those jobs out of both. A test reads every job of every workflow, a called workflow's jobs with their caller's
+  events included, and counts as able to run on a tag any job whose condition it cannot judge, so
+  a new workflow that a tag can start, or a new action on the release path, fails it until it is
+  guarded or allowed. **⚠ limit:** a run on a tag uses the workflows of the tag's commit, so the
+  guard holds only on tags made after it: an earlier release's tag runs unguarded workflows in its
+  own scope, which no release-path job of a later release shares. A tag on another commit can
+  only be pushed by someone with write access, who can change the workflows anyway.
+  [`a job that a release event or a dispatch on a tag can start is on the release path`](../../tools/test/workflow-tag-refs.test.ts),
+  [`a release-path job uses only actions that touch no cache, with their cache inputs off`](../../tools/test/workflow-tag-refs.test.ts),
+  [`every release-path job runs on a published release's tag`](../../tools/test/workflow-tag-refs.test.ts),
+  [`a guard that a tag passes, or that sits under ||, keeps nothing off`](../../tools/test/workflow-tag-refs.test.ts),
+  [`a dependent job is kept off only when a skipped need skips it`](../../tools/test/workflow-tag-refs.test.ts),
+  [`counts a release, a tag push and a called workflow's caller, not a branch push or a PR`](../../tools/test/workflow-tag-refs.test.ts)
+- B27. The macOS builds (`macos.yml`'s `build` and `release.yml`'s `macos-build`) **must** take
   the macOS SDK only from `tools/package/fetch-macos-sdk.sh`, run after `firefox-source.sh` and
   before the build, which reads it through `MACOS_SDK_DIR` (configure's `--with-macos-sdk`) and
   so never bootstraps the SDK itself. The script takes the package's URL, its SHA-512 and the

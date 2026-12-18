@@ -258,9 +258,10 @@ export default [
     languageOptions: { globals: { Components: "readonly", Cu: "readonly" } },
   },
   {
-    // The -vimma-from command-line handler: the component registrar (workspace-routing).
+    // The -vimma-from and held-link command-line handlers: the component registrar, and
+    // Cu.createCommandLine for a held link opened as a remote command line's (#1898).
     files: ["src/**/vimma/workspaces/WorkspaceRouter.sys.{mjs,mts}"],
-    languageOptions: { globals: { Components: "readonly" } },
+    languageOptions: { globals: { Components: "readonly", Cu: "readonly" } },
   },
   {
     // The about:home, about:newtab and about:welcome stand-ins: the component registrar (#863).

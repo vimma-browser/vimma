@@ -1101,7 +1101,7 @@ jobs:
 
       # Firefox's bootstrap fetches the SDK in one try and stops on Apple's CDN's first 403 or
       # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
-      # source, with retries; configure then takes it from MACOS_SDK_DIR (B26).
+      # source, with retries; configure then takes it from MACOS_SDK_DIR (B27).
       - name: macOS SDK (Firefox's pinned package, from Apple)
         timeout-minutes: 30
         run: |
