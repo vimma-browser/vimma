@@ -51,7 +51,7 @@ const REF_READS = new Set([
   "github.ref",
   "github.ref_type",
   "github.ref_name",
-  "startsWith()",
+  "startswith()",
 ]);
 
 /** Tags whose names a guard must not depend on: an operand keeps a job off only on all of them. */
@@ -101,14 +101,15 @@ function operandKeepsOff(operand: string, event: string) {
 /**
  * Whether a job whose needs were all skipped is skipped too: under GitHub's implicit
  * `success()`, or an outermost `success()` operand; under an outermost `failure()` operand only
- * when no job before it, its needs' needs included, could run and fail.
+ * when no job it depends on, directly or through other jobs, could run and fail.
  */
 function skippedNeedSkips(condition: string, ancestorsOff: boolean) {
   const r = reads(condition);
   const status = ["success()", "failure()", "cancelled()", "always()"].filter((f) => r.has(f));
   if (status.length === 0) return true;
   const parts = conjuncts(condition);
-  return parts.includes("success ( )") || (ancestorsOff && parts.includes("failure ( )"));
+  const lower = parts.map((p) => p.toLowerCase());
+  return lower.includes("success ( )") || (ancestorsOff && lower.includes("failure ( )"));
 }
 
 /** For each job, whether a run of `event` on a tag's ref can start it. */
@@ -268,6 +269,7 @@ describe("the tag-ref check itself", () => {
       `${GUARD} || vars.X == 'true'`,
       `vars.X == 'true'`,
       `!(${GUARD} && vars.X == 'true')`,
+      "!github.ref_type != 'x'",
     ]) {
       expect(
         check(`on: workflow_dispatch\njobs:\n  a:\n    if: "${condition}"\n`),
@@ -282,9 +284,11 @@ describe("the tag-ref check itself", () => {
     expect(check(yaml(""))).toEqual([]);
     expect(check(yaml("failure() && vars.X != ''"))).toEqual([]);
     expect(check(yaml("!cancelled()"))).toEqual(["t.yml b (workflow_dispatch)"]);
+    expect(check(yaml("Always()"))).toEqual(["t.yml b (workflow_dispatch)"]);
+    expect(check(yaml("!Cancelled()"))).toEqual(["t.yml b (workflow_dispatch)"]);
     expect(check(yaml("always() && vars.X == 'true'"))).toEqual(["t.yml b (workflow_dispatch)"]);
     expect(check(yaml("failure() || vars.X == 'true'"))).toEqual(["t.yml b (workflow_dispatch)"]);
-    // failure() reads every job before it, not only its needs.
+    // failure() reads every job it depends on, through other jobs too, not only its needs.
     const chain = `on: workflow_dispatch\njobs:\n  a:\n    runs-on: x\n  b:\n    needs: a\n    if: "${GUARD}"\n  c:\n    needs: b\n    if: "failure()"\n`;
     expect(check(chain)).toEqual(["t.yml a (workflow_dispatch)", "t.yml c (workflow_dispatch)"]);
   });

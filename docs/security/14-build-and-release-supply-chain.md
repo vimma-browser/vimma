@@ -1176,13 +1176,14 @@ of the same commit read it too, so a tree without it could not be released anywa
   `!startsWith(github.ref, 'refs/tags/')` as an operand of its condition's outermost `&&`, or a
   condition such as `github.ref == 'refs/heads/main'` that a tag's ref fails on any tag name, or
   depends on such jobs under a condition that a skipped need skips (`failure()` only when every
-  job before it, not just its needs, is kept off). The guard reads `github.ref`, the ref the cache
+  job it depends on, directly or through other jobs, is kept off). The guard reads `github.ref`, the ref the cache
   scope is keyed by: a tag's ref always starts with `refs/tags/`, and a branch's with
   `refs/heads/`, whatever the branch is named, so no branch is mistaken for a tag. On a pull
   request (`refs/pull/N/merge`), a push to `main` and a scheduled run the guard is true, so no
   required check is skipped by it. The release path's jobs use only `actions/checkout`,
   `sigstore/cosign-installer`, and `actions/setup-node` with `package-manager-cache: false` and no
-  `cache:`. A test reads every job of every workflow, a called workflow's jobs with their caller's
+  `cache:`, because a run on a tag can also restore what runs on `main` saved, a scope the guard
+  does not close; restoring nothing keeps those jobs out of both. A test reads every job of every workflow, a called workflow's jobs with their caller's
   events included, and counts as able to run on a tag any job whose condition it cannot judge, so
   a new workflow that a tag can start, or a new action on the release path, fails it until it is
   guarded or allowed. **⚠ limit:** a run on a tag uses the workflows of the tag's commit, so the

@@ -29,6 +29,13 @@ describe("evaluate", () => {
     ["!startsWith(github.ref, 'refs/tags/')", true],
     ["startsWith(vars.MISSING, '')", true],
     ["startsWith(vars.MISSING, 'x')", false],
+    // `!` binds tighter than `==` and `!=`: (!'true') != 'x' compares 0 with NaN.
+    ["!vars.ON != 'x'", true],
+    ["!vars.ON == false", true],
+    // Function names and context paths match without case, as on GitHub.
+    ["Always()", true],
+    ["StartsWith(GITHUB.REF, 'refs/heads/')", true],
+    ["!Cancelled() && Success()", true],
   ])("%s is %j", (expression, value) => {
     expect(evaluate(expression, CONTEXT)).toEqual(value);
   });
@@ -64,7 +71,15 @@ describe("reads", () => {
   it("names the context paths and the functions an expression reads, not its literals", () => {
     expect([
       ...reads("${{ !cancelled() && startsWith(github.ref, 'x') && vars.A != true }}"),
-    ]).toEqual(["cancelled()", "startsWith()", "github.ref", "vars.A"]);
+    ]).toEqual(["cancelled()", "startswith()", "github.ref", "vars.a"]);
+  });
+
+  it("gives names in lower case, since GitHub matches them without case", () => {
+    expect([...reads("Always() && StartsWith(GITHUB.Ref, 'x')")]).toEqual([
+      "always()",
+      "startswith()",
+      "github.ref",
+    ]);
   });
 });
 
@@ -87,6 +102,16 @@ describe("runJobs", () => {
     const on = runJobs(JOBS, { github: {}, vars: { ON: "true" }, outputs: { first: { id: "7" } } });
     expect(on.get("second")).toEqual({ result: "success", with: { id: "7" } });
     expect(on.get("third")?.result).toBe("skipped");
+  });
+
+  it("knows a status function written in another case", () => {
+    const jobs = new Map(
+      Object.entries({
+        first: { if: "vars.ON == 'true'" },
+        second: { needs: "first", if: "Always()" },
+      }),
+    );
+    expect(runJobs(jobs, { github: {}, vars: {} }).get("second")?.result).toBe("success");
   });
 
   it("ends a job as results says, and a cancelled job cancels the run", () => {

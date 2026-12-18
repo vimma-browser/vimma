@@ -95,16 +95,20 @@ export function evaluate(expression: string, context: Context): Value {
     }
     return v;
   };
-  const unary = (): Value => {
+  // `!` binds tighter than `==` and `!=`, as in GitHub's grammar: `!a != b` is `(!a) != b`.
+  const prefix = (): Value => {
     if (peek() === "!") {
       i += 1;
-      return !truthy(unary());
+      return !truthy(prefix());
     }
-    const left = primary();
+    return primary();
+  };
+  const unary = (): Value => {
+    const left = prefix();
     const op = peek();
     if (op === "==" || op === "!=") {
       i += 1;
-      const right = primary();
+      const right = prefix();
       return op === "==" ? equal(left, right) : !equal(left, right);
     }
     return left;
@@ -123,6 +127,8 @@ export function evaluate(expression: string, context: Context): Value {
     if (t === "true" || t === "false") return t === "true";
     if (t === "null") return null;
     if (peek() === "(") {
+      // GitHub matches function names without case: Always() is always().
+      const name = t.toLowerCase();
       take("(");
       const args: Value[] = [];
       while (peek() !== ")") {
@@ -130,18 +136,26 @@ export function evaluate(expression: string, context: Context): Value {
         args.push(or());
       }
       take(")");
-      if (t === "startsWith" && args.length === 2) {
+      if (name === "startswith" && args.length === 2) {
         // GitHub compares without case, after converting both to strings.
         return toText(args[0]!).toLowerCase().startsWith(toText(args[1]!).toLowerCase());
       }
-      if (args.length === 0 && t === "always") return true;
-      if (args.length === 0 && (t === "success" || t === "failure" || t === "cancelled")) {
-        return !!context.status?.[t];
+      if (args.length === 0 && name === "always") return true;
+      if (args.length === 0 && (name === "success" || name === "failure" || name === "cancelled")) {
+        return !!context.status?.[name];
       }
       throw new Error(`function ${t}() with ${args.length} arguments is not supported here`);
     }
     let v: unknown = context;
-    for (const key of t.split(".")) v = v == null ? null : (v as Record<string, unknown>)[key];
+    // Context paths match without case too: GITHUB.REF is github.ref.
+    for (const key of t.split(".")) {
+      if (v == null || typeof v !== "object") {
+        v = null;
+        break;
+      }
+      const found = Object.keys(v).find((k) => k.toLowerCase() === key.toLowerCase());
+      v = found === undefined ? null : (v as Record<string, unknown>)[found];
+    }
     return v === undefined ? null : (v as Value);
   };
   const value = or();
@@ -171,7 +185,7 @@ export function conjuncts(expression: string): string[] {
 
 /**
  * What an expression reads: each context path it names (`github.ref`), and each function it
- * calls, as `name()`.
+ * calls, as `name()`, all in lower case, since GitHub matches both without case.
  * @param expression  with or without `${{ }}`
  */
 export function reads(expression: string): Set<string> {
@@ -179,7 +193,8 @@ export function reads(expression: string): Set<string> {
   const out = new Set<string>();
   tokens.forEach((t, i) => {
     if (!IDENTIFIER.test(t) || LITERALS.has(t)) return;
-    out.add(tokens[i + 1] === "(" ? `${t}()` : t);
+    const name = t.toLowerCase();
+    out.add(tokens[i + 1] === "(" ? `${name}()` : name);
   });
   return out;
 }
@@ -229,7 +244,7 @@ export function runJobs(
       },
     };
     const condition = String(job.if ?? "");
-    const explicit = /\b(success|failure|cancelled|always)\(\)/.test(condition);
+    const explicit = /\b(success|failure|cancelled|always)\s*\(\s*\)/i.test(condition);
     const starts =
       (explicit || context.status.success) &&
       (condition === "" || truthy(evaluate(condition, context)));
