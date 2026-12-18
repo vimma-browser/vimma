@@ -39,6 +39,7 @@ concurrency:
 
 jobs:
   detect:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -299,7 +300,8 @@ jobs:
     # Also after failed tests (a draft PR says so); never without a finished patch check.
     if: >-
       always() && needs.detect.outputs.rebase == 'true' &&
-      needs.patch-check.result == 'success' && needs.test.result != 'cancelled'
+      needs.patch-check.result == 'success' && needs.test.result != 'cancelled' &&
+      !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The App's key lives in this environment, which only main may deploy to (docs/security/10-firefox-updates.md,
@@ -494,7 +496,7 @@ jobs:
   # agent; no model runs in CI (spec upstream-bump-automation, decisions 16 to 21 and 23).
   patch-issue:
     needs: [detect, patch-check, publish]
-    if: always() && needs.patch-check.outputs.result == 'fail'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && always() && needs.patch-check.outputs.result == 'fail' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

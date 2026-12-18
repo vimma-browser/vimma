@@ -313,9 +313,23 @@ async function expectShown(
   }
 }
 
-/** Connects to the Vimma that owns `dir`'s control socket. */
-async function connect(dir: string) {
-  const discovery = await waitForDiscovery(dir, { timeoutMs: 120_000, intervalMs: 250 });
+/** Waits for `state` to show `workspace`. */
+async function expectWorkspace(client: ControlClient, workspace: string) {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const r = await client.call("state", {});
+    if (r?.ok && r.result?.workspace === workspace) return;
+    if (Date.now() > deadline) throw new Error(`${workspace} was never shown`);
+    await sleep(500);
+  }
+}
+
+/**
+ * Connects to the Vimma that owns `dir`'s control socket; `stalePid`: an earlier Vimma's, whose
+ * discovery file may still be there.
+ */
+async function connect(dir: string, stalePid: number | null = null) {
+  const discovery = await waitForDiscovery(dir, { timeoutMs: 120_000, intervalMs: 250, stalePid });
   const client = await ControlClient.connect({ ...discovery, role: "full" });
   return { client, pid: discovery.pid };
 }
@@ -385,6 +399,24 @@ async function main() {
       const vimma = await connect(dir);
       try {
         await expectShown(vimma.client, { workspace: "work", url: article }, "cold start");
+      } finally {
+        await quit(vimma);
+      }
+    });
+    await check("cold start, routes read before", async () => {
+      // A profile that has read its routes at an earlier start: the cache routes the first tab
+      // at once. The fresh profile above has never read them: its link waits for the first read
+      // (#1898), whichever of the read and the first tab comes first.
+      const dir = profile(root, pages.base);
+      await run("open", ["-a", apps.vimma, "--args", "--profile", dir]);
+      const first = await connect(dir);
+      // config.toml read: its first workspace is shown.
+      await expectWorkspace(first.client, "home");
+      await quit(first);
+      await openWithHelper(apps, root, article, ["--profile", dir]);
+      const vimma = await connect(dir, first.pid);
+      try {
+        await expectShown(vimma.client, { workspace: "work", url: article }, "cold start, read");
       } finally {
         await quit(vimma);
       }

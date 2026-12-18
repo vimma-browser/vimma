@@ -255,7 +255,17 @@ caller reaches the running Vimma.
 
 8. **The routes at startup.** A cold start's first tab is set up before `ConfigHost` has read
    `config.toml`, so the router caches the resolved rules in `vimma.routes.cache` (JSON) whenever
-   they change and starts from it, as the store caches `lastActive`'s container.
+   they change and starts from it, as the store caches `lastActive`'s container. (Since changed,
+   #1898: a profile with no cache yet has nothing to start from, and its first tab was routed
+   only when the first read happened to come first, which it often did not on macOS. A
+   command-line handler registered at `final-ui-startup` (`w-vimma-held-link`, after
+   `m-browser`, before `x-default`) now holds the one http(s) link of a command line while the
+   routes have never been read, in this process or an earlier one; the first window opens as a
+   start with no link, and once the first read has set the rules and the workspaces' containers
+   exist, the link opens as the remote command line's does, with its programs, so it is routed by
+   the rules just read. Ten seconds after a window has started, a read that has not come yet no
+   longer holds it. A profile that has read its routes before still routes its first tab from the
+   cache, without a second tab.)
 
 ## Architecture
 

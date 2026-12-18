@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* exported Client, discovery, hmacHex, tidyTask */
+/* exported Client, connectAgent, discovery, hmacHex, tidyTask */
 
 const CONTROL_DISCOVERY = PathUtils.join(PathUtils.profileDir, "vimma-control.json");
 
@@ -207,4 +207,35 @@ class Client {
   close() {
     this.transport.close(Cr.NS_OK);
   }
+}
+
+/**
+ * A client connected as the agent role that has said `agent-hello` as `name`.
+ * @param mcpOn  turn MCP on first and wait for the server, for a file that does not
+ * @param hello  more of the hello: `via`, `ctl` (a rate refusal's retryAfter needs it, #592),
+ *               `session`
+ * @param track  the file's list of clients to close at cleanup; the client joins it before
+ *               the handshake
+ */
+async function connectAgent(
+  name: string,
+  { mcpOn = false, hello = {}, track }: { mcpOn?: boolean; hello?: object; track?: Client[] } = {},
+): Promise<Client> {
+  // Imported here, not at the top: a test file's own top-level `const { VimmaControl }` would be
+  // a redeclaration in the scope this file is loaded into.
+  const { VimmaControl } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+  );
+  if (mcpOn) {
+    const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/host/mcp-ops.mjs",
+    );
+    Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
+    await VimmaControl.settled();
+  }
+  const c = new Client(VimmaControl.port as number);
+  track?.push(c);
+  await c.handshake({ protocol: 2, role: "agent" });
+  await c.call("agent-hello", { client: { name }, ...hello });
+  return c;
 }

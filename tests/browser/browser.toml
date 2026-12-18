@@ -287,6 +287,8 @@ support-files = ["file_vimma_routes_redirect.sjs"]
 
 ["browser_vimma_workspace_routes_external.js"]
 
+["browser_vimma_workspace_routes_cold_start.js"]
+
 ["browser_vimma_workspace_routes_windows.js"]
 
 ["browser_vimma_routes_file.js"]

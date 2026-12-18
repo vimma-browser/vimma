@@ -28,7 +28,7 @@ concurrency:
 jobs:
   check:
     name: Compare spec statuses with their issues
-    if: github.repository == 'vimma-browser/vimma'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && github.repository == 'vimma-browser/vimma' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -71,7 +71,7 @@ jobs:
   report:
     name: Update the spec status issue
     needs: check
-    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

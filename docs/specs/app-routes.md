@@ -169,7 +169,9 @@ Today none of these paths names the right program:
   `SetupMacCommandLine` appends them as `-url` to the startup command line
   (`toolkit/xre/nsCommandLineServiceMac.mm:111-117`), which runs later, outside any Apple Event.
   Workspace-routing's command-line handler is registered by the first window, after that command
-  line ran, which is why a cold start's names travel in `VIMMA_FROM`.
+  line ran, which is why a cold start's names travel in `VIMMA_FROM`. (Since changed, #1898: the
+  handlers are registered at `final-ui-startup`, before the startup command line runs; the names
+  still travel in `VIMMA_FROM`, which the startup command line does not carry.)
 - **Handoff** (`continueUserActivity`) calls the same `openURLs:` with a URL from another device
   and no Apple Event (`MacApplicationDelegate.mm:371-381`).
 - **A second `vimma` process** run from a shell sends its command line to the running one over a

@@ -11,14 +11,15 @@
 
 "use strict";
 
-/* global focusContent, waitUntil, shownNoticeText -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global focusContent, waitUntil, shownNoticeText, question -- from head.js */
+/* global connectAgent -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
 );
+const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -88,23 +89,10 @@ async function openAgentTab(url = LONG) {
 }
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "example-agent") {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  // As vimma-ctl of this Vimma's version says it in its hello: a rate refusal's retryAfter
-  // goes only to a client that new (issue #592).
-  const { AppConstants } = ChromeUtils.importESModule(
-    "resource://gre/modules/AppConstants.sys.mjs",
-  );
-  await c.call("agent-hello", { client: { name }, ctl: AppConstants.MOZ_APP_VERSION_DISPLAY });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+// As vimma-ctl of this Vimma's version says it in its hello: a rate refusal's retryAfter
+// goes only to a client that new (issue #592).
+const agentClient = (name = "example-agent") =>
+  connectAgent(name, { hello: { ctl: AppConstants.MOZ_APP_VERSION_DISPLAY } });
 
 /** `agent-keys` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
 async function keys(

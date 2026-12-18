@@ -67,7 +67,10 @@ async function setSwitches({ control = false, mcp = false }) {
   await VimmaControl.settled();
 }
 
-/** An agent connection, after its agent-hello. */
+/**
+ * An agent connection, after its agent-hello. Not head_vimma_control's connectAgent: this one
+ * asserts that the welcome is for the agent role.
+ */
 async function agentClient(name = "example-agent") {
   const c = new Client(VimmaControl.port as number);
   const welcome = await c.handshake({ protocol: 2, role: "agent" });

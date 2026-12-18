@@ -30,7 +30,7 @@ concurrency:
 jobs:
   rehearse:
     name: Update the previous release from updates.vimma.dev
-    if: github.repository == 'vimma-browser/vimma' && vars.UPDATES_ENABLED == 'true'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && github.repository == 'vimma-browser/vimma' && vars.UPDATES_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

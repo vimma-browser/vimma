@@ -10,9 +10,9 @@
 
 "use strict";
 
-/* global waitUntil, shownNoticeText -- from head.js */
+/* global waitUntil, shownNoticeText, question -- from head.js */
 
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -88,18 +88,7 @@ async function openAgentTab(url = PAGE) {
 }
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "example-agent") {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+const agentClient = (name = "example-agent") => connectAgent(name);
 
 /** `agent-console` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
 async function readConsole(
