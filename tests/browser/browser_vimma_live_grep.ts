@@ -194,6 +194,19 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   await waitUntil(() => !isOpen(), "closed");
 });
 
+/**
+ * Resolves once Enter's jump to a result is done. The picker closes as the jump begins
+ * (chooseRow), which waits for its tab switch and its frame's answer and then ends the other
+ * frames: a step started before that saw those ends during its own jump on the macOS runner,
+ * where a tab switch takes 300 to 400 ms.
+ */
+async function enterJumped() {
+  await waitUntil(
+    () => !isOpen() && (VimmaHost._grep(window) as GrepSession).jumping === 0,
+    "jumped to the first result",
+  );
+}
+
 add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
   await reset();
   const a = await openFixture({ title: "Alpha", t: "alpha needle" });
@@ -204,7 +217,7 @@ add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
   type("needle");
   await resultsSettle(4);
   EventUtils.synthesizeKey("KEY_Enter");
-  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await enterJumped();
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
@@ -518,7 +531,7 @@ add_task(async function a_step_that_ends_after_grep_reopens_leaves_the_new_searc
   type("needle");
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Enter");
-  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await enterJumped();
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
@@ -578,7 +591,7 @@ add_task(async function a_step_whose_tab_switch_ends_after_the_next_step_leaves_
   type("needle");
   await resultsSettle(3);
   EventUtils.synthesizeKey("KEY_Enter");
-  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await enterJumped();
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
@@ -633,7 +646,7 @@ add_task(async function a_step_whose_tab_switch_ends_during_the_next_steps_jump_
   type("needle");
   await resultsSettle(3);
   EventUtils.synthesizeKey("KEY_Enter");
-  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await enterJumped();
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
@@ -708,7 +721,7 @@ add_task(async function a_step_whose_tab_switch_ends_after_grep_reopens_stops_th
   type("needle");
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Enter");
-  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await enterJumped();
   await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 

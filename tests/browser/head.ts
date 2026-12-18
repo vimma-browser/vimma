@@ -23,8 +23,16 @@
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
+ *
+ * The selected tab is focused only once Firefox's tab switch has shown it: the switch moves the
+ * focus itself then (Tabbrowser's _adjustFocusAfterTabSwitch, to the URL bar for a tab that last
+ * had it), and until then the page is not active, so it gets no click and may not ask for a
+ * security key. A switch takes 300 to 400 ms on the macOS runner, longer than a test's next step.
  */
 async function focusContent(browser: XULBrowserElement) {
+  if (browser === gBrowser.selectedBrowser) {
+    await waitUntil(() => !!browser.browsingContext?.isActive, "the tab switch shows the tab");
+  }
   await SimpleTest.promiseFocus(browser);
   Assert.equal(document.activeElement, browser, "focus is in the content browser");
   Assert.ok(
@@ -559,4 +567,38 @@ registerCleanupFunction(() =>
       }
     }),
   );
+}
+
+// VIMMA_SLOW_TAB_SWITCH=<ms> (`--setenv`): makes each tab switch as slow as on the macOS runner,
+// 300 to 400 ms, where a test that acts on a tab before the switch has shown it fails
+// (docs/runbook/testing.md). Firefox's tab switcher (AsyncTabSwitcher) hears each tab's layers
+// and each paint `ms` late, while every other listener still gets them on time. Off unless set.
+{
+  const ms = Number(Services.env.get("VIMMA_SLOW_TAB_SWITCH") || 0);
+  if (ms > 0) {
+    const { AsyncTabSwitcher } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs",
+    );
+    const proto = AsyncTabSwitcher.prototype;
+    const handle = proto.handleEvent;
+    proto.handleEvent = function (this: { tabbrowser: { _switcher: unknown } }, e: Event) {
+      if (e.type !== "MozLayerTreeReady" && e.type !== "MozAfterPaint") {
+        handle.call(this, e);
+        return;
+      }
+      // The event's fields, read now: the event object is reused once its dispatch ends.
+      const late = {
+        type: e.type,
+        originalTarget: e.originalTarget,
+        transactionId: (e as Event & { transactionId?: number }).transactionId,
+      };
+      // A switcher that finished meanwhile is gone: a new switch makes its own.
+      setTimeout(() => {
+        if (this.tabbrowser._switcher === this) handle.call(this, late as unknown as Event);
+      }, ms);
+    };
+    registerCleanupFunction(() => {
+      proto.handleEvent = handle;
+    });
+  }
 }

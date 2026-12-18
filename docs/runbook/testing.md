@@ -63,6 +63,14 @@ the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (t
 limit is split, as `browser_vimma_workspace_desync.ts` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
+A macOS tab switch on Linux: on the macOS runner Firefox's tab switch takes 300 to 400 ms, against
+a few milliseconds on Linux, and a test that acts on a tab before the switch has shown it fails
+there only. `--setenv=VIMMA_SLOW_TAB_SWITCH=400` makes the switch as slow on Linux: `head.ts`
+hands each layer and paint event to Firefox's tab switcher (`AsyncTabSwitcher`) 400 ms late, and
+every other listener still gets them on time. Until the switch shows the tab, its page is not active: it gets no click, may
+not ask for a security key, and the switch then moves the focus itself. `focusContent` waits for
+that on the selected tab.
+
 ### Mochitests written in TypeScript
 
 `npm run mochitest` runs `tools/sync-tests.ts` before mach, and `npm run import` runs it after

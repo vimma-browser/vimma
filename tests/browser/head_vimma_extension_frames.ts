@@ -124,6 +124,12 @@ type ScreenPlace = { mozInnerScreenX: number; mozInnerScreenY: number };
  */
 async function clickInFrame(selector: string, frame: BrowsingContext) {
   const browser = frame.top.embedderElement as XULBrowserElement;
+  // A click reaches a tab only once Firefox's tab switch has shown it, 300 to 400 ms after it was
+  // selected on the macOS runner (docs/runbook/testing.md).
+  await TestUtils.waitForCondition(
+    () => !!browser.browsingContext?.isActive,
+    "the tab switch shows the tab",
+  );
   const { x, y } = await SpecialPowers.spawn(frame, [selector], (sel) => {
     const r = (content.document.querySelector(sel) as Element).getBoundingClientRect();
     const at = content as unknown as ScreenPlace;

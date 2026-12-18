@@ -6,6 +6,11 @@
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
+ *
+ * The selected tab is focused only once Firefox's tab switch has shown it: the switch moves the
+ * focus itself then (Tabbrowser's _adjustFocusAfterTabSwitch, to the URL bar for a tab that last
+ * had it), and until then the page is not active, so it gets no click and may not ask for a
+ * security key. A switch takes 300 to 400 ms on the macOS runner, longer than a test's next step.
  */
 declare function focusContent(browser: XULBrowserElement): Promise<void>;
 /**
