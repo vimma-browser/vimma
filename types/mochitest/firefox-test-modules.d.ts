@@ -22,6 +22,11 @@ interface VimmaModules {
       };
     };
   };
+  // engine/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs: head.ts's
+  // VIMMA_SLOW_TAB_SWITCH hands the events its prototype's handleEvent hears to it late.
+  "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs": {
+    AsyncTabSwitcher: { prototype: { handleEvent(e: Event, delayed?: boolean): void } };
+  };
   // engine/browser/components/miniwindow/MiniWindowManager.sys.mjs: pops a tab into a mini
   // window, as the tab context menu does.
   "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs": {

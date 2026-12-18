@@ -167,9 +167,26 @@ what a test waits for:
 - The harness lists repeating timers once as the run starts, and a repeating timer is out of
   that list while it fires: ConfigHost's poll firing at that moment was reported as left by the
   first file (`browser_vimma_a11y.ts`). The poll is now a one-shot timer set again at each tick.
+- A tab switch takes 300 to 400 ms here, and tests acted on the tab before it was shown. A page
+  that is not active yet has `navigator.credentials.create` turned down with `NotAllowedError`
+  at once, so the security key prompt never came (`browser_vimma_webauthn_prompts.ts`); a click
+  into an add-on's frame reached nothing (`browser_vimma_extension_frames.ts`,
+  `browser_vimma_login_guard.ts`); and a scroll followed by `f` was checked before the page had
+  drawn it (`browser_vimma_hints_scroll.ts`). `focusContent` and `clickInFrame` now wait for the
+  selected tab with `tabShown` in `head.ts`, and `VIMMA_SLOW_TAB_SWITCH` reproduces such a switch
+  on Linux ("Testing" in [testing.md](testing.md)).
+- Live grep's picker closes as Enter's jump begins; the jump then waits for its tab switch and
+  its frame, and ends the other frames. A step pressed after the picker closed could see those
+  ends during its own jump (`browser_vimma_live_grep.ts`). The tests now wait until the jump is
+  done.
+- pdf.js draws a page's text layer and its links (the annotation layer) side by side, the links
+  after a second request to its worker. A wait for the text layer ended before the links were
+  drawn, and `f` labelled only the toolbar (`browser_vimma_pdf_marks.ts`). Its load now waits for
+  both layers, as Mozilla's own pdf.js tests do.
 
 A new flake on this job is looked for in the same places first: an event or reply that a busy
-main thread delays, and a fixed wait that a test should replace with the condition it waits for.
+main thread delays, a tab switch the test did not wait for, and a fixed wait that a test should
+replace with the condition it waits for.
 
 When it fails:
 
