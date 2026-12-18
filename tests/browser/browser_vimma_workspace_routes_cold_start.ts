@@ -185,10 +185,40 @@ add_task(async function a_link_from_another_program_during_startup_waits_too() {
     WorkspaceRouter.resetStartupAppForTesting();
     const url = `${WORK}?remote-unread`;
     runInitialLaunch(["-url", url], Ci.nsICommandLine.STATE_REMOTE_EXPLICIT);
+    Assert.equal(windows().size, before.size, "no empty window for the held line");
     route([{ domain: "example.com", workspace: "cs-work" }]);
     const tab = await tabOn(url);
     Assert.equal(tab.userContextId, work.userContextId, "the link opens in its rule's workspace");
   } finally {
+    await closeNew(before);
+  }
+});
+
+add_task(async function each_held_link_keeps_its_own_programs() {
+  const before = windows();
+  try {
+    neverRead();
+    Services.env.set("VIMMA_FROM", "coldapp");
+    WorkspaceRouter.resetStartupAppForTesting();
+    const first = `${WORK}?held-first`;
+    const second = `${WORK}?held-second`;
+    const opened = BrowserTestUtils.waitForNewWindow();
+    runInitialLaunch(["-url", first]);
+    await opened;
+    // A second link, from a program that names nothing, while the first is held.
+    runInitialLaunch([second], Ci.nsICommandLine.STATE_REMOTE_EXPLICIT);
+    route([
+      { app: "coldapp", workspace: "cs-home" },
+      { domain: "example.com", workspace: "cs-work" },
+    ]);
+    Assert.equal((await tabOn(first)).userContextId, home.userContextId, "the app's link");
+    Assert.equal(
+      (await tabOn(second)).userContextId,
+      work.userContextId,
+      "the next link does not take the first one's names",
+    );
+  } finally {
+    Services.env.set("VIMMA_FROM", "");
     await closeNew(before);
   }
 });

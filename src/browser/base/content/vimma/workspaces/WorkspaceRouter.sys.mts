@@ -111,6 +111,8 @@ type HeldLink = { url: string; flag: string; apps: string[] };
 let held: HeldLink[] = [];
 /** Called once the routes are read; then cleared. */
 let onRoutesRead: (() => void)[] = [];
+/** HOLD_LIMIT_MS passed without a read: links are no longer held in this process. */
+let holdExpired = false;
 
 /**
  * A tab an app rule placed: the link's names and host (app-routes, decision 14). The hint,
@@ -226,7 +228,7 @@ function holdApps(names: string[]) {
 
 /** Whether the profile's routes have been read: in this process, or at an earlier start. */
 function routesKnown() {
-  return routesRead || Services.prefs.prefHasUserValue(CACHE_PREF);
+  return routesRead || holdExpired || Services.prefs.prefHasUserValue(CACHE_PREF);
 }
 
 /**
@@ -266,7 +268,11 @@ function routableLink(text: string) {
  */
 const linkHandler = {
   handle(cmdLine: nsICommandLine) {
-    if (routesKnown() || cmdLine.preventDefault) return;
+    // Once a link is held, later ones wait behind it, so they open in the order they came.
+    if ((routesKnown() && !held.length) || cmdLine.preventDefault) return;
+    const initial = cmdLine.state === Ci.nsICommandLine.STATE_INITIAL_LAUNCH;
+    // x-default ignores a remote line that says it is an autostart (dch_handle).
+    if (!initial && cmdLine.findFlag("os-autostart", true) !== -1) return;
     if (!Services.prefs.getBoolPref("privacy.userContext.enabled", false)) return;
     if (lazy.PrivateBrowsingUtils.permanentPrivateBrowsing) return;
     if (cmdLine.findFlag("screenshot", true) !== -1) return;
@@ -275,12 +281,18 @@ const linkHandler = {
     const url = link && links.length === 1 ? routableLink(link.url) : null;
     if (!link || !url) return;
     cmdLine.removeArguments(link.from, link.to);
-    const initial = cmdLine.state === Ci.nsICommandLine.STATE_INITIAL_LAUNCH;
+    // A remote line left with no link would have x-default open an empty window; the first
+    // start's window is wanted.
+    if (!initial) cmdLine.preventDefault = true;
     // The cold start's programs are taken now: the first window, which no longer carries the
     // link, would otherwise drop them.
     const apps = (initial ? WorkspaceRouter.takeStartupApps() : null) ?? pendingApps;
     held.push({ url, flag: link.flag, apps: [...apps] });
-    if (held.length === 1) whenReadyToOpen().then(openHeld, (e) => console.error(e));
+    if (held.length === 1) {
+      whenReadyToOpen()
+        .then(openHeld)
+        .catch((e) => console.error("vimma: opening the held links failed", e));
+    }
   },
   helpInfo: "",
   QueryInterface: ChromeUtils.generateQI(["nsICommandLineHandler"]),
@@ -310,7 +322,10 @@ async function whenReadyToOpen() {
   if (!routesRead) {
     await new Promise<void>((resolve) => {
       onRoutesRead.push(resolve);
-      lazy.setTimeout(() => resolve(), HOLD_LIMIT_MS);
+      lazy.setTimeout(() => {
+        if (!routesRead) holdExpired = true;
+        resolve();
+      }, HOLD_LIMIT_MS);
     });
   }
   await WorkspaceStore.init().catch(() => {});
@@ -322,18 +337,23 @@ function openHeld() {
   const links = held;
   held = [];
   const x = Cc["@mozilla.org/browser/final-clh;1"].getService(Ci.nsICommandLineHandler);
-  for (const { url, flag, apps } of links) {
-    try {
-      const cmdLine = Cu.createCommandLine(
-        [`-${flag}`, url],
-        null,
-        Ci.nsICommandLine.STATE_REMOTE_EXPLICIT,
-      );
-      holdApps(apps);
-      x.handle(cmdLine);
-    } catch (e) {
-      console.error("vimma: opening a held link failed", e);
+  try {
+    for (const { url, flag, apps } of links) {
+      try {
+        const cmdLine = Cu.createCommandLine(
+          [`-${flag}`, url],
+          null,
+          Ci.nsICommandLine.STATE_REMOTE_EXPLICIT,
+        );
+        // Each link's own programs, none included: never the previous link's.
+        pendingApps = apps;
+        x.handle(cmdLine);
+      } catch (e) {
+        console.error("vimma: opening a held link failed", e);
+      }
     }
+  } finally {
+    pendingApps = [];
   }
 }
 
@@ -689,6 +709,7 @@ export const WorkspaceRouter = {
     startupApps = null;
     coldStart = true;
     routesRead = false;
+    holdExpired = false;
     readStartupEnv();
     armStartupDrop();
   },
