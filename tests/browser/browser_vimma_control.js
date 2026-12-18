@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/m0-control-server.md (protocol: docs/specs/m0-control-protocol-and-vimma-ctl.md)
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contentPrincipalOf -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contentPrincipalOf, repoPath -- from head.js */
 
 "use strict";
 
@@ -1067,17 +1067,12 @@ add_task(async function test_limits() {
   await disable();
 });
 
-/** tools/vimma-ctl's binary in this checkout, found through the symlinked test file. */
+/** tools/vimma-ctl's binary in this checkout. */
 async function vimmaCtlPath() {
   const fromEnv = Services.env.get("VIMMA_CTL");
   if (fromEnv) return fromEnv;
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(/** @type {string} */ (gTestPath.split("/").pop()));
-  self.normalize(); // resolves `surfer import`'s symlink into the repository
-  const repo = self.parent?.parent?.parent; // tests/browser/<file>
-  if (!repo) throw new Error("the test file is not inside the repository");
   for (const profile of ["release", "debug"]) {
-    const bin = PathUtils.join(repo.path, "tools", "vimma-ctl", "target", profile, "vimma-ctl");
+    const bin = repoPath("tools", "vimma-ctl", "target", profile, "vimma-ctl");
     if (await IOUtils.exists(bin)) return bin;
   }
   return null;

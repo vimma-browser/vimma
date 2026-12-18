@@ -16,7 +16,7 @@
 /* exported focusContent, recordPageKeys, pageKeys, waitForPageKey, bindUnbuiltPrefixKey,
    useShippedSupportBase, openSettingsPane, contextOf, windowGlobalOf, historyOf, webProgressOf,
    contentPrincipalOf, unloadTab, vimmaStateOf, waitUntil, waitForMode, runCommandLine,
-   shownNoticeText, waitForNotice, shownPromptText */
+   shownNoticeText, waitForNotice, shownPromptText, repoPath */
 
 "use strict";
 
@@ -309,6 +309,22 @@ function shownPromptText(win: BrowserWindow = window) {
   const el = win.document.getElementById("vimma-rename");
   if (!el || el.hidden) return "";
   return (el.querySelector(".vimma-cmdline-prompt")?.textContent ?? "").trim();
+}
+
+/**
+ * The absolute path of `parts` in this checkout (issue #2443). `npm run mochitest` passes the
+ * checkout as VIMMA_REPO: a test cannot find it from its own file, as a test written in TypeScript
+ * runs from an erased copy under engine/ rather than through surfer's link into the checkout.
+ */
+function repoPath(...parts: string[]): string {
+  const repo = Services.env.get("VIMMA_REPO");
+  if (!repo) {
+    throw new Error(
+      "VIMMA_REPO is not set: run the mochitests with `npm run mochitest`, which passes the " +
+        "checkout's path, or set VIMMA_REPO=<checkout> for a bare `./mach mochitest`",
+    );
+  }
+  return PathUtils.join(repo, ...parts);
 }
 
 // Diagnostic for #1762: the harness fails a file when vsync is still on 5 s after its cleanups,

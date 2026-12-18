@@ -57,16 +57,17 @@ const jsPath = (path: string) =>
  * @param argv arguments after `npm run mochitest --`
  * @param engine absolute path of engine/, with a trailing slash
  * @param expectKey passed to the tests as VIMMA_EXPECT_SAFEBROWSING_KEY
- * @param host the OS, the real path of the repo's src/, and the raw log the start lock watches
+ * @param host the OS, the real path of the repo's src/, the raw log the start lock watches, and
+ *   the checkout's path, which the tests read as VIMMA_REPO (head.ts, repoPath)
  * @returns mach arguments and extra env
  */
 export function mochitestCommand(
   argv: string[],
   engine: string,
   expectKey?: boolean,
-  host: { platform?: string; src?: string; rawLog?: string } = {},
+  host: { platform?: string; src?: string; rawLog?: string; repo?: string } = {},
 ): { args: string[]; env: Record<string, string> } {
-  const { platform = process.platform, rawLog } = host;
+  const { platform = process.platform, rawLog, repo } = host;
   const flags = argv.filter((a) => a.startsWith("-"));
   const paths = argv.filter((a) => !a.startsWith("-"));
   const mapped = (paths.length ? paths : ["tests/browser/"]).map(
@@ -86,6 +87,9 @@ export function mochitestCommand(
     rest.unshift(`--sandbox-read-whitelist=${src}`);
   }
   if (rawLog) rest.unshift(`--log-raw=${rawLog}`);
+  // Issue #2443: a test erased from TypeScript is a real file under engine/, not surfer's link
+  // into the checkout, so it cannot find the repository from its own path.
+  if (repo) rest.unshift(`--setenv=VIMMA_REPO=${repo}`);
   if (!artifact)
     return {
       args: ["mochitest", ...headless, ...keyEnv, ...rest, ...mapped],
@@ -140,7 +144,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const release = lockPort ? await acquireStartLock(lockPort) : () => {};
   const logDir = lockPort ? mkdtempSync(join(tmpdir(), "vimma-mochitest-log-")) : null;
   const rawLog = logDir ? join(logDir, "raw.json") : undefined;
-  const { args, env } = mochitestCommand(argv, engine, expectKey, { rawLog });
+  const repo = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
+  const { args, env } = mochitestCommand(argv, engine, expectKey, { rawLog, repo });
   // The build mach runs: obj-artifact with --artifact, else the full build, found as start.ts
   // finds it on every platform; its chrome files are checked against jar.mn. builtChromeDir reads
   // only the binary's folder, so the artifact build's is the one beside application.ini's

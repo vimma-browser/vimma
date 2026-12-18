@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText, repoPath -- from head.js */
 /* global tidyTask -- from head_vimma_control.js */
 /* global installTools -- from head_vimma_agent_cli.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
@@ -122,22 +122,12 @@ const agentConfig = (over) => ({
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId));
 
-/** This test's own folder in the repository, through `surfer import`'s symlink. */
-function repoFile(/** @type {string[]} */ ...parts) {
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(found(gTestPath.split("/").pop()));
-  self.normalize();
-  const repo = self.parent?.parent?.parent;
-  if (!repo) throw new Error("the test file is not inside the repository");
-  return PathUtils.join(repo.path, ...parts);
-}
-
 /** tools/vimma-ctl's binary in this checkout, or null (CI builds it: VIMMA_REQUIRE_CTL). */
 async function vimmaCtl() {
   const fromEnv = Services.env.get("VIMMA_CTL");
   if (fromEnv) return fromEnv;
   for (const profile of ["release", "debug"]) {
-    const bin = repoFile("tools", "vimma-ctl", "target", profile, "vimma-ctl");
+    const bin = repoPath("tools", "vimma-ctl", "target", profile, "vimma-ctl");
     if (await IOUtils.exists(bin)) return bin;
   }
   return null;
@@ -179,7 +169,7 @@ async function startInterpreter(bin, dir) {
 async function installFake() {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-fake-cli", 0o700);
   const bin = PathUtils.join(dir, "claude");
-  await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_cli.py"), bin);
+  await IOUtils.copy(repoPath("tests", "browser", "fake_vimma_agent_cli.py"), bin);
   await IOUtils.setPermissions(bin, 0o700);
   const path = `${dir}:${await installTools(dir)}`;
   await startInterpreter(bin, path);
@@ -627,7 +617,7 @@ addTidyTask(async function test_path_checks_refuse_a_file_others_can_write() {
 async function installShim() {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-fake-mise", 0o700);
   const program = PathUtils.join(dir, "fakemise");
-  await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_dispatcher.py"), program);
+  await IOUtils.copy(repoPath("tests", "browser", "fake_vimma_agent_dispatcher.py"), program);
   await IOUtils.copy(fake.bin, PathUtils.join(dir, "fake_vimma_agent_cli.py"));
   await IOUtils.setPermissions(program, 0o700);
   const shims = PathUtils.join(dir, "shims");
@@ -1281,7 +1271,7 @@ addTidyTask(async function test_a_link_beside_the_binary_is_judged_where_it_lead
   const away = PathUtils.join(shared, "vimma-ctl");
   const near = PathUtils.join(binDir, "vimma-ctl-real");
   for (const file of [away, near]) {
-    await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_cli.py"), file);
+    await IOUtils.copy(repoPath("tests", "browser", "fake_vimma_agent_cli.py"), file);
     await IOUtils.setPermissions(file, 0o755);
   }
   const link = PathUtils.join(binDir, "vimma-ctl");

@@ -7,7 +7,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
-/* global waitUntil, runCommandLine -- from head.js */
+/* global waitUntil, runCommandLine, repoPath -- from head.js */
 /* global writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -49,16 +49,6 @@ function found(value) {
  * @param {XULBrowserElement} browser
  */
 const docOf = (browser) => found(browser.contentDocument);
-
-/** The repository, found through `surfer import`'s symlink to this test file. */
-function repoDir() {
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(gTestPath.split("/").at(-1) ?? "");
-  self.normalize();
-  const repo = self.parent?.parent?.parent; // tests/browser/<file>
-  if (!repo) throw new Error("the test file is not inside the repository");
-  return repo;
-}
 
 /**
  * Every *.patch under `path`, recursively.
@@ -119,7 +109,7 @@ add_task(async function the_url_opens_the_page_with_versions_and_patches() {
   Assert.stringContains(version, AppConstants.MOZ_APP_VERSION_DISPLAY, "Vimma's version");
   Assert.stringContains(version, AppConstants.MOZ_UPDATE_CHANNEL, "the update channel");
 
-  const expected = await countPatches(PathUtils.join(repoDir().path, "src"));
+  const expected = await countPatches(repoPath("src"));
   Assert.greater(expected, 0, "sanity: the repository carries patches");
   const count = docOf(browser).getElementById("patch-count")?.textContent;
   Assert.equal(count, String(expected), "the patch count is the number of src/**/*.patch");
