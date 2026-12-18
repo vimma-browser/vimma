@@ -16,7 +16,7 @@
 /* exported focusContent, recordPageKeys, pageKeys, waitForPageKey, bindUnbuiltPrefixKey,
    useShippedSupportBase, openSettingsPane, contextOf, windowGlobalOf, historyOf, webProgressOf,
    contentPrincipalOf, unloadTab, vimmaStateOf, waitUntil, waitForMode, runCommandLine,
-   shownNoticeText, waitForNotice, shownPromptText, question, repoPath */
+   shownNoticeText, waitForNotice, shownPromptText, question, repoPath, tabShown */
 
 "use strict";
 
@@ -24,20 +24,34 @@
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
  *
- * The selected tab is focused only once Firefox's tab switch has shown it: the switch moves the
- * focus itself then (Tabbrowser's _adjustFocusAfterTabSwitch, to the URL bar for a tab that last
- * had it), and until then the page is not active, so it gets no click and may not ask for a
- * security key. A switch takes 300 to 400 ms on the macOS runner, longer than a test's next step.
+ * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`).
  */
 async function focusContent(browser: XULBrowserElement) {
-  if (browser === gBrowser.selectedBrowser) {
-    await waitUntil(() => !!browser.browsingContext?.isActive, "the tab switch shows the tab");
-  }
+  if (browser === gBrowser.selectedBrowser) await tabShown(browser);
   await SimpleTest.promiseFocus(browser);
   Assert.equal(document.activeElement, browser, "focus is in the content browser");
   Assert.ok(
     await SpecialPowers.spawn(browser, [], () => content.document.hasFocus()),
     "the page has focus",
+  );
+}
+
+/**
+ * Resolves once Firefox's tab switch shows `browser`, the selected tab's: its page is active and
+ * on screen. The switch marks the page active as it starts, or later when an earlier switch is
+ * still loading, and shows it once its layers come, 300 to 400 ms after the selection on the macOS
+ * runner. Before that the page gets no click and may not ask for a security key, and the switch
+ * then moves the focus itself (Tabbrowser's _adjustFocusAfterTabSwitch, to the URL bar for a tab
+ * that last had it). The window is raised first: a covered window's page is not active on macOS.
+ */
+async function tabShown(browser: XULBrowserElement) {
+  await SimpleTest.promiseFocus(window);
+  const switcher = () => (gBrowser as unknown as { _switcher?: { visibleTab: unknown } })._switcher;
+  await waitUntil(
+    () =>
+      !!browser.browsingContext?.isActive &&
+      (switcher()?.visibleTab ?? gBrowser.selectedTab) === gBrowser.selectedTab,
+    "the tab switch shows the tab",
   );
 }
 
@@ -581,9 +595,15 @@ registerCleanupFunction(() =>
     );
     const proto = AsyncTabSwitcher.prototype;
     const handle = proto.handleEvent;
-    proto.handleEvent = function (this: { tabbrowser: { _switcher: unknown } }, e: Event) {
-      if (e.type !== "MozLayerTreeReady" && e.type !== "MozAfterPaint") {
-        handle.call(this, e);
+    proto.handleEvent = function (
+      this: { tabbrowser: { _switcher: unknown } },
+      e: Event,
+      delayed?: boolean,
+    ) {
+      // An event the busy switcher queued comes back with `delayed`, which it checks; it was late
+      // once already.
+      if (delayed || (e.type !== "MozLayerTreeReady" && e.type !== "MozAfterPaint")) {
+        handle.call(this, e, delayed);
         return;
       }
       // The event's fields, read now: the event object is reused once its dispatch ends.

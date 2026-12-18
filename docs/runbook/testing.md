@@ -67,9 +67,10 @@ A macOS tab switch on Linux: on the macOS runner Firefox's tab switch takes 300 
 a few milliseconds on Linux, and a test that acts on a tab before the switch has shown it fails
 there only. `--setenv=VIMMA_SLOW_TAB_SWITCH=400` makes the switch as slow on Linux: `head.ts`
 hands each layer and paint event to Firefox's tab switcher (`AsyncTabSwitcher`) 400 ms late, and
-every other listener still gets them on time. Until the switch shows the tab, its page is not active: it gets no click, may
-not ask for a security key, and the switch then moves the focus itself. `focusContent` waits for
-that on the selected tab.
+every other listener still gets them on time. Until the switch shows the tab, its page gets no
+click, may not be active (a security key request is then turned down), and the switch then moves
+the focus itself. `tabShown`, which `focusContent` and `clickInFrame` call for the selected tab,
+waits until the page is active and the switch shows it.
 
 ### Mochitests written in TypeScript
 
