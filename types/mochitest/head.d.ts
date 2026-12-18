@@ -723,6 +723,26 @@ declare class Client {
   call<C extends string>(command: C, args?: object): Promise<ControlReply<C>>;
   close(): void;
 }
+/**
+ * A client connected as the agent role that has said `agent-hello` as `name`.
+ * @param mcpOn  turn MCP on first and wait for the server, for a file that does not
+ * @param hello  more of the hello: `via`, `ctl` (a rate refusal's retryAfter needs it, #592),
+ *               `session`
+ * @param track  the file's list of clients to close at cleanup; the client joins it before
+ *               the handshake
+ */
+declare function connectAgent(
+  name: string,
+  {
+    mcpOn,
+    hello,
+    track,
+  }?: {
+    mcpOn?: boolean;
+    hello?: object;
+    track?: Client[];
+  },
+): Promise<Client>;
 
 // tests/browser/head_vimma_drop.ts
 

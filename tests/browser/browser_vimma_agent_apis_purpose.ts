@@ -14,7 +14,7 @@
 "use strict";
 
 /* global waitUntil, runCommandLine, shownNoticeText, question -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -110,14 +110,7 @@ async function tomlFiles(folder: string) {
 }
 
 /** An agent connection after its hello, with MCP on. */
-async function agentClient(name: string = "purpose-agent") {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  await VimmaControl.settled();
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
+const agentClient = (name = "purpose-agent") => connectAgent(name, { mcpOn: true });
 
 /** A grant for `c`, made on a find answered `a`. */
 async function grant(c: Client) {

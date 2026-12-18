@@ -35,7 +35,7 @@
 
 "use strict";
 
-/* global Client, tidyTask -- from head_vimma_control.js */
+/* global connectAgent, tidyTask -- from head_vimma_control.js */
 /* global focusContent, contextOf, waitUntil, question -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
@@ -124,13 +124,7 @@ async function openAgentTab(url = RACE) {
 }
 
 /** An agent connection, after its agent-hello. */
-async function agentClient() {
-  const c = new Client(VimmaControl.port as number);
-  clients.push(c);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "example-agent" } });
-  return c;
-}
+const agentClient = () => connectAgent("example-agent", { track: clients });
 
 /** The list's elements by what they say. */
 async function labels(c: Client, tab: MozTabbrowserTab) {

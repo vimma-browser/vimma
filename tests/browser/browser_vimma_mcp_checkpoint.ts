@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global Client, tidyTask -- from head_vimma_control.js */
+/* global connectAgent, tidyTask -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -96,13 +96,7 @@ async function putBack() {
 const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "claude-code") {
-  const c = new Client(VimmaControl.port as number);
-  clients.push(c);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
+const agentClient = (name = "claude-code") => connectAgent(name, { track: clients });
 
 /**
  * The list's elements by what they say; the first list of the connection is answered with a

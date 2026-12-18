@@ -96,7 +96,8 @@ async function openAgentTab(url = PAGE) {
 }
 
 /**
- * An agent connection, after its agent-hello.
+ * An agent connection, after its agent-hello. Not head_vimma_control's connectAgent: this one
+ * asserts the welcome and the hello's answer.
  * @param session  the vimma-ctl mcp process's id
  */
 async function agentClient(

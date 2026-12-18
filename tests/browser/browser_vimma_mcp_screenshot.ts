@@ -15,7 +15,7 @@
 
 "use strict";
 
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global FRAME_PAGE, installFrameAddon -- from head_vimma_extension_frames.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -108,12 +108,7 @@ async function openAgentTab(url = SHOT) {
 }
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "example-agent") {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
+const agentClient = (name = "example-agent") => connectAgent(name);
 
 /** `agent-screenshot` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
 async function screenshot(

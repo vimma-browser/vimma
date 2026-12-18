@@ -78,7 +78,10 @@ async function openAgentTab() {
   return tab;
 }
 
-/** An agent connection, after its agent-hello. */
+/**
+ * An agent connection, after its agent-hello. Not head_vimma_control's connectAgent: this one
+ * also waits until the gate counts the connection.
+ */
 async function agentClient() {
   const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });

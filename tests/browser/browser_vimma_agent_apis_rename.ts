@@ -13,7 +13,7 @@
 "use strict";
 
 /* global vimmaStateOf, waitUntil, runCommandLine, shownNoticeText, question -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion, readApisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -119,14 +119,7 @@ async function withApis(
 }
 
 /** An agent connection after its hello, with MCP on. */
-async function agentClient() {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  await VimmaControl.settled();
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "rename-agent" } });
-  return c;
-}
+const agentClient = () => connectAgent("rename-agent", { mcpOn: true });
 
 /**
  * Every new-file notice (decision 61) ConfigHost takes from ApiHost while `task` runs, with what

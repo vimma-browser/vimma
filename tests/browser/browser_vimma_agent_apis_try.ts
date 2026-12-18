@@ -13,7 +13,7 @@
 "use strict";
 
 /* global waitUntil, runCommandLine, shownNoticeText, shownPromptText, question -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global apiFileTexts, apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -122,14 +122,7 @@ async function cacheFiles() {
 }
 
 /** An agent connection after its hello, with MCP on. */
-async function agentClient(name: string = "try-agent") {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  await VimmaControl.settled();
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
+const agentClient = (name = "try-agent") => connectAgent(name, { mcpOn: true });
 
 /** A grant for `c`, made on a find answered `a`. */
 async function grant(c: Client) {

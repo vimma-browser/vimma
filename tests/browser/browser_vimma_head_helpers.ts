@@ -10,6 +10,9 @@
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global focusContent, vimmaStateOf, waitUntil, waitForMode, runCommandLine, shownNoticeText,
    waitForNotice, shownPromptText, question -- from head.js */
+/* global connectAgent -- from head_vimma_control.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
 const PAGE = "https://example.com/";
 
@@ -173,4 +176,42 @@ add_task(async function question_waits_for_the_gate_and_returns_the_first_waitin
   AgentGate.answer(got.id, { kind: "once" });
   Assert.ok((await outcome).allow, "the question is answered");
   AgentGate.disconnect("full");
+});
+
+add_task(async function connect_agent_turns_mcp_on_says_hello_and_tracks_the_client() {
+  const { AgentGate } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  );
+  const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/mcp-ops.mjs",
+  );
+  const { VimmaControl } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+  );
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, false);
+  const track: Client[] = [];
+  try {
+    const c = await connectAgent("helper-agent", {
+      mcpOn: true,
+      hello: { via: "example" },
+      track,
+    });
+    Assert.ok(Services.prefs.getBoolPref(MCP_ENABLED_PREF), "mcpOn turns MCP on");
+    Assert.deepEqual(track, [c], "the client is pushed onto track");
+    await waitUntil(() => AgentGate.connections.length === 1, "the agent is connected");
+    Assert.equal(AgentGate.connections[0].client, "helper-agent", "under the name given");
+    Assert.equal(AgentGate.connections[0].via, "example", "with the hello's extras");
+    const second = await connectAgent("second-agent");
+    try {
+      await waitUntil(() => AgentGate.connections.length === 2, "a second agent with defaults");
+      Assert.deepEqual(track, [c], "no track: nothing is pushed");
+    } finally {
+      second.close();
+    }
+  } finally {
+    for (const t of track) t.close();
+    await waitUntil(() => AgentGate.connections.length === 0, "the agents are gone");
+    Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+    await VimmaControl.settled();
+  }
 });

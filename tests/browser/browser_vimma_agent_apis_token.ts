@@ -16,7 +16,7 @@
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global vimmaStateOf, waitUntil, runCommandLine, shownNoticeText, question -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
@@ -130,14 +130,7 @@ async function served() {
 }
 
 /** An agent connection after its hello, with MCP on. */
-async function agentClient() {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  await VimmaControl.settled();
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "api-agent" } });
-  return c;
-}
+const agentClient = () => connectAgent("api-agent", { mcpOn: true });
 
 /** `agent-api-call` with `args`, its question answered `answer`. */
 async function callAsked(
