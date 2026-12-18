@@ -58,6 +58,27 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     },
   );
 
+  // B26: the SDK is never stored outside the job, since redistributing it is not known to be
+  // permitted.
+  it("no workflow uploads or caches the macOS SDK", () => {
+    for (const { name, text } of ALL) {
+      for (const m of text.matchAll(
+        /uses: actions\/(?:upload-artifact|cache)[^\n]*\n((?: {8,}.*\n)*)/g,
+      )) {
+        expect(m[1], name).not.toMatch(/macos-sdk|RUNNER_TEMP\s*$|runner\.temp\s*}}\s*$/m);
+      }
+    }
+  });
+
+  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+    "%s gives the macOS SDK step its own timeout",
+    (_name, block) => {
+      const start = at(block, "- name: macOS SDK (Firefox's pinned package, from Apple)");
+      const step = block.slice(start, block.indexOf("\n      - ", start + 1));
+      expect(step).toMatch(/^ {8}timeout-minutes: 30$/m);
+    },
+  );
+
   it("only the macOS builds fetch the macOS SDK", () => {
     for (const { name, text } of ALL) {
       if (name === "macos.yml" || name === "release.yml") continue;

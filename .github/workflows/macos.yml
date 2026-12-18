@@ -109,6 +109,7 @@ jobs:
       # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
       # source, with retries; configure then takes it from MACOS_SDK_DIR (B26).
       - name: macOS SDK (Firefox's pinned package, from Apple)
+        timeout-minutes: 30
         run: |
           tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"
           echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"

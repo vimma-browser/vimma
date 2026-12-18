@@ -12,7 +12,7 @@ The `build` job follows the release build's steps ("Full builds" above), with
 (`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches clang and the disk-image tools
 from Mozilla. The macOS SDK comes before the build from `tools/package/fetch-macos-sdk.sh`: Apple's
 package at the URL and SHA-512 that Firefox's `taskcluster/kinds/toolchain/macos-sdk.yml` pins,
-fetched from `swcdn.apple.com` with up to 60 tries over about 17 minutes, since Apple's CDN
+fetched from `swcdn.apple.com` with up to 60 tries in at most 25 minutes, since Apple's CDN
 answers most requests from hosted runners with a 403 or a cut-off transfer (#2511), and handed to
 configure as `MACOS_SDK_DIR`. A build that stops at "could not fetch MacOSX….sdk" met a longer
 outage than that; run it again later. After `./mach package`, `tools/package/macos-dmg.sh` unpacks the

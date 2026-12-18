@@ -129,7 +129,7 @@ function run(e: Engine, out: string, replies: string[], env: Record<string, stri
 }
 
 const calls = (e: Engine, cmd: string) =>
-  readFileSync(e.log, "utf8")
+  (existsSync(e.log) ? readFileSync(e.log, "utf8") : "")
     .split("\n")
     .filter((l) => l.startsWith(`${cmd} `));
 
@@ -178,8 +178,30 @@ describe("fetch-macos-sdk.sh", () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/could not fetch/i);
     expect(calls(e, "curl")).toHaveLength(5);
-    expect(existsSync(e.log) && calls(e, "unpack")).toEqual([]);
+    expect(calls(e, "unpack")).toEqual([]);
     expect(existsSync(out)).toBe(false);
+  });
+
+  it("stops retrying at its deadline, so the job fails with its own message", () => {
+    const dir = tempDir("vimma-macsdk-");
+    const e = fakeEngine(dir);
+    const out = join(dir, "sdk");
+    const r = run(e, out, ["403", "403", "403", "rest"], {
+      FETCH_MACOS_SDK_DELAYS: "0 1 1 1",
+      FETCH_MACOS_SDK_DEADLINE: "1",
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/could not fetch/i);
+    expect(calls(e, "curl").length).toBeLessThan(4);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("limits each try to 300 seconds", () => {
+    const dir = tempDir("vimma-macsdk-");
+    const e = fakeEngine(dir);
+    const r = run(e, join(dir, "sdk"), ["rest"]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(calls(e, "curl")[0]).toContain("--max-time 300");
   });
 
   it("refuses an SDK URL outside Apple's https://swcdn.apple.com/", () => {

@@ -16,14 +16,21 @@
 #
 # Usage: tools/package/fetch-macos-sdk.sh <engine> <out>   -> the SDK in <out>
 # FETCH_MACOS_SDK_DELAYS: the seconds to wait before each try, one number per try (for tests).
+# FETCH_MACOS_SDK_DEADLINE: no try starts after this many seconds (for tests).
 set -eu
+# No globbing: the values split below come from files and must stay words.
+set -f
 
 engine=${1:?usage: fetch-macos-sdk.sh <engine> <out>}
 out=${2:?usage: fetch-macos-sdk.sh <engine> <out>}
 
-# 60 tries over about 17 minutes. On 2026-12-18 about 2 tries in 15 succeeded from a runner.
+# 60 tries with about 17 minutes of waits between them. On 2026-12-18 about 2 tries in 15
+# succeeded from a runner.
 delays=${FETCH_MACOS_SDK_DELAYS:-"0 $(printf '5 %.0s' $(seq 19)) $(printf '15 %.0s' $(seq 20)) \
 $(printf '30 %.0s' $(seq 20))"}
+# 25 minutes: the workflow step's 30-minute timeout then never cuts a try short, so a failure
+# ends with this script's own message.
+deadline=$(($(date +%s) + ${FETCH_MACOS_SDK_DEADLINE:-1500}))
 
 # The SDK version configure requires (and bootstraps as MacOSX<version>.sdk).
 version=$(sed -n '/def mac_sdk_min_version/{n;s/^ *return "\([0-9.]*\)"$/\1/p;}' \
@@ -61,11 +68,12 @@ try=0
 for delay in $delays; do
   try=$((try + 1))
   sleep "$delay"
+  [ "$(date +%s)" -lt "$deadline" ] || { try=$((try - 1)); break; }
   rm -f "$pkg"
   rc=0
   # No resume of a cut-off transfer: from a runner, every request for the rest of one (a Range
   # request) was refused with a 403, 18 times in a row, while whole requests got through.
-  curl --fail --silent --show-error --proto =https --connect-timeout 30 --max-time 900 \
+  curl --fail --silent --show-error --proto =https --connect-timeout 30 --max-time 300 \
     --output "$pkg" "$url" || rc=$?
   if [ -s "$pkg" ] && [ "$(sha512sum < "$pkg" | cut -d' ' -f1)" = "$sha512" ]; then
     got=1

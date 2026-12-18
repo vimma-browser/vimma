@@ -1176,13 +1176,17 @@ of the same commit read it too, so a tree without it could not be released anywa
   fetch over HTTPS only, accept the file only when its SHA-512 is the pinned one, and unpack it
   with Firefox's own `taskcluster/scripts/misc/unpack-sdk.py`, which checks the SHA-512 again as
   it reads the file. It retries, each time from the start, because Apple's CDN answers hosted
-  runners with 403s and cut-off transfers for days at a time (#2511); a wrong or partial file is
-  never used. The SDK is never stored outside the job: no Actions cache, artifact or release
-  asset holds it, since Apple's SDK licence does not provide for redistributing it. ⚠ limit:
+  runners with 403s and cut-off transfers for days at a time (#2511), for at most 25 minutes with
+  300 seconds a try, inside a 30-minute step timeout; a wrong or partial file is never used. The SDK is never stored outside the job: no Actions cache, artifact or release
+  asset holds it, since redistributing it is not known to be permitted (spec macos-build). ⚠ limit:
   when Apple's CDN fails every try, the macOS build fails; the Linux builds do not depend on it.
   [`fetches Firefox's pinned SDK past 403s and cut-off transfers, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`throws away a whole download whose SHA-512 is wrong and fetches it again`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`gives up after its rounds, unpacking nothing`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`stops retrying at its deadline, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`limits each try to 300 seconds`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`%s gives the macOS SDK step its own timeout`](../../tools/test/full-build-workflows.test.ts),
+  [`no workflow uploads or caches the macOS SDK`](../../tools/test/full-build-workflows.test.ts),
   [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
