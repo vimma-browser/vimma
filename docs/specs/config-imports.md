@@ -1,9 +1,10 @@
 # Spec: config-imports
 
-Status: accepted · Area: `packages/vimma-core/src/config/` (new `imports.ts`: the paths an `import`
-line names, the order of the files, the merge and each value's file; `config.ts` for parsing the
-merged files, the update opt-out across files and error positions per file; `defaults.ts` for the
-template's line), `packages/vimma-core/src/keys/keymap.ts` (a key bound in two files);
+Status: accepted (sub-PR 1 of 4 built: the core merge in vimma-core) · Area:
+`packages/vimma-core/src/config/` (new `imports.ts`: the paths an `import` line names, the order
+of the files, the merge and each value's file; `config.ts` for parsing the merged files, the
+update opt-out across files and error positions per file; `defaults.ts` for the template's line),
+`packages/vimma-core/src/keys/keymap.ts` (a key bound in two files);
 `src/browser/base/content/vimma/` (`config/ConfigHost.sys.mts`: reading and polling every file,
 `:source`, the writers; `setup/SetupHost.sys.mts`; `about/` for the list of files);
 `docs/guide.md`, `docs/config.md` (generated), `docs/security/08-config-toml.md` · Upstream

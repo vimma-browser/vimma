@@ -284,9 +284,16 @@ export function readSiteKey(
 }
 
 /**
- * @param options  macOS's default keys (defaults.ts MAC_KEYS) and inventory
+ * @param options  `mac`: macOS's default keys (defaults.ts MAC_KEYS) and inventory; `placeOf`:
+ *   with config.toml's imports (docs/specs/config-imports.md behaviour 12), the place in merge
+ *   order of the file that holds a user binding, by its path (`["keys", name]`,
+ *   `["modal", mode, text]`): a key bound in two files goes to the later file's action, without a
+ *   warning, and two bindings of one file on one key stay an error
  */
-export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: boolean } = {}) {
+export function compileKeymap(
+  user: UserConfig = {},
+  { mac = false, placeOf }: { mac?: boolean; placeOf?: (path: string[]) => number } = {},
+) {
   const defKeys = defaultKeys({ mac });
   const defModal = DEFAULT_CONFIG.modal as Record<string, unknown>;
   const userKeys = user.keys ?? {};
@@ -336,6 +343,8 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
   };
 
   const entries: Entry[] = [];
+  /** each [keys] binding the user wrote, with placeOf's place of its file */
+  const places = new Map<Entry, number>();
 
   // [keys] layer: user lists replace default lists per action (Herdr semantics).
   const keyTable: Record<string, string | string[]> = { ...defKeys };
@@ -369,7 +378,16 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
         user: userKeyNames.has(name),
         path,
       });
+      if (placeOf && userKeyNames.has(name)) places.set(entries.at(-1)!, placeOf(["keys", name]));
     });
+  }
+  // A key two files bind to different actions is the later file's, in the modes both bind it
+  // in; the earlier action keeps its other keys (config-imports decision 4).
+  for (const [u, pu] of places) {
+    for (const [e, pe] of places) {
+      if (pe >= pu || e.seq !== u.seq || e.action === u.action) continue;
+      for (const m of u.modes) e.modes.delete(m);
+    }
   }
 
   // [modal.<mode>] layer: user entries are merged over default entries per sequence.
@@ -392,7 +410,13 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
       [(userModal[mode] as Record<string, unknown> | undefined) ?? {}, true],
     ];
     for (const [table, isUser] of tables) {
-      for (const [text, value] of Object.entries(table)) {
+      // In merge order, so that a later file's binding of a sequence replaces an earlier one's.
+      const rows = Object.entries(table);
+      if (isUser && placeOf) {
+        const place = new Map(rows.map(([text]) => [text, placeOf(["modal", mode, text])]));
+        rows.sort(([a], [b]) => place.get(a)! - place.get(b)!);
+      }
+      for (const [text, value] of rows) {
         const path = `modal.${mode}.${JSON.stringify(text)}`;
         if (typeof value !== "string") throw new KeymapError("expected an action name", path);
         const action = value.startsWith(":")

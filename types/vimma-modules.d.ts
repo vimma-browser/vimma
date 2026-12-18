@@ -114,6 +114,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/help.mjs": typeof import("../src/browser/base/content/vimma/core/help.mjs");
   "chrome://browser/content/vimma/core/hints.mjs": typeof import("../src/browser/base/content/vimma/core/hints.mjs");
   "chrome://browser/content/vimma/core/hyprswap.mjs": typeof import("../src/browser/base/content/vimma/core/hyprswap.mjs");
+  "chrome://browser/content/vimma/core/imports.mjs": typeof import("../src/browser/base/content/vimma/core/imports.mjs");
   "chrome://browser/content/vimma/core/index-memory.mjs": typeof import("../src/browser/base/content/vimma/core/index-memory.mjs");
   "chrome://browser/content/vimma/core/index.mjs": typeof import("../src/browser/base/content/vimma/core/index.mjs");
   "chrome://browser/content/vimma/core/keymap.mjs": typeof import("../src/browser/base/content/vimma/core/keymap.mjs");

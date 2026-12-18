@@ -40,6 +40,7 @@ import {
   isHexColor,
   normalizeHex,
 } from "./theme.ts";
+import { mergeConfigFiles } from "./imports.ts";
 import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.ts";
 import {
   formatPath,
@@ -84,6 +85,7 @@ import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { TabLineSetting, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
+import type { ConfigFiles } from "./imports.ts";
 import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts";
 import type { Route } from "./routes.ts";
@@ -113,6 +115,8 @@ export type ConfigError = {
    * docs/specs/bookmarks-file.md)
    */
   file?: string;
+  /** the path of `file` as named, for an imported file (docs/specs/config-imports.md) */
+  filePath?: string;
   /** left out of a file that applies, not a reason it was refused */
   warning?: boolean;
 };
@@ -298,11 +302,7 @@ export type FirefoxKeySetting = { disable: "all" | string[]; enable: string[] };
 
 export type ActiveConfig = { config: ResolvedConfig; keymap: Keymap };
 
-/**
- * config.toml is not read past this size: it bounds the parse on the main thread, as routes.toml's
- * limit does; the template with every line set is under 40 KiB.
- */
-export const MAX_CONFIG_FILE_BYTES = 1024 * 1024;
+export { MAX_CONFIG_FILE_BYTES, resolveSourcePath } from "./imports.ts";
 
 // Firefox container colours and icons (ContextualIdentityService.sys.mjs); workspacedefs.ts too.
 export const CONTAINER_COLORS = [
@@ -1809,15 +1809,20 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
   return { path, message };
 }
 
+/** Where a problem is: its line, and its file when not the root (config-imports behaviour 20). */
+type Place = { line?: number; file?: string; filePath?: string };
+
 /**
- * @param text contents of config.toml
+ * @param input contents of config.toml, or config.toml with the files its `import` line names
+ *   (readImports, docs/specs/config-imports.md): those are merged, then judged as one file
+ *   (behaviour 14), and each problem names the file and line its key came from
  * @param options `mac`: compile over macOS's
  *   default keys (compileKeymap); `routesFile`: routes.toml is the routes file, so the text's
  *   `routes` and `[routing]` are left out before validation, and a stale rule there can neither
  *   apply nor keep the rest from applying (docs/specs/routes-file.md Behaviours 3 and 4).
  */
 export function parseConfig(
-  text: string,
+  input: string | ConfigFiles,
   { mac = false, routesFile = false }: { mac?: boolean; routesFile?: boolean } = {},
 ): ParseResult {
   const failed = (errors: ConfigError[]): ParseResult => ({
@@ -1827,26 +1832,62 @@ export function parseConfig(
     warnings: [],
   });
 
-  const parsed = parseToml(text, { integersAsBigInt: true });
-  if (!parsed.ok) return failed([{ path: "", ...parsed.error }]);
-  const raw = parsed.value;
+  let raw: Record<string, unknown>;
+  /** where a key path is, and its place in file order: the file's index, then the line */
+  let placeOf: (path: Path, first?: boolean) => Place & { order: [number, number] };
+  /** a key's file in merge order, for a key bound in two files (behaviour 12) */
+  let fileOf: ((path: Path) => number) | undefined;
+  const importWarnings: ConfigError[] = [];
+  if (typeof input === "string") {
+    const parsed = parseToml(input, { integersAsBigInt: true });
+    if (!parsed.ok) return failed([{ path: "", ...parsed.error }]);
+    raw = parsed.value;
+    const lineOf = locateKeys(input);
+    placeOf = (path) => {
+      const line = lineOf(path);
+      return { ...(line === undefined ? {} : { line }), order: [0, line ?? Infinity] };
+    };
+  } else {
+    if (input.errors.length) return failed(input.errors);
+    const merged = mergeConfigFiles(input);
+    if (merged.errors.length) return failed(merged.errors);
+    raw = merged.raw;
+    const files = input.files;
+    const lineOfs = files.map((f) => locateKeys(f.text ?? ""));
+    placeOf = (path, first = false) => {
+      const i = (first ? merged.origins.first : merged.origins.last)(path);
+      if (i === undefined) return { order: [Infinity, Infinity] };
+      const f = files[i]!;
+      const line = lineOfs[i]!(path);
+      return {
+        ...(line === undefined ? {} : { line }),
+        ...(f.root ? {} : { file: f.name, filePath: f.path }),
+        order: [i, line ?? Infinity],
+      };
+    };
+    fileOf = (path) => merged.origins.last(path) ?? files.length;
+    importWarnings.push(...input.warnings);
+  }
   if (routesFile) {
     delete raw.routes;
     delete raw.routing;
   }
-  const lineOf = locateKeys(text);
+  const byPlace = (a: { order: number[] }, b: { order: number[] }) =>
+    a.order[0]! - b.order[0]! || a.order[1]! - b.order[1]!;
   const located = (problems: Problem[]): ConfigError[] =>
     problems
       .map(({ path, message, suggestion }) => {
-        const line = lineOf(path);
-        return {
-          ...(line === undefined ? {} : { line }),
+        const { order, ...place } = placeOf(path);
+        const error = {
+          ...place,
           path: formatPath(path),
           message,
           ...(suggestion ? { suggestion } : {}),
         };
+        return { order, error };
       })
-      .sort((a, b) => (a.line ?? Infinity) - (b.line ?? Infinity));
+      .sort(byPlace)
+      .map(({ error }) => error);
 
   const warnings: Problem[] = [];
   const problems = validate(raw, warnings);
@@ -1865,7 +1906,7 @@ export function parseConfig(
           sites: user.sites,
           addons: user.addons,
         },
-        { mac },
+        { mac, ...(fileOf ? { placeOf: fileOf } : {}) },
       );
       for (const w of keymap.warnings) warnings.push(asWritten(w.path, w.message, user));
     } catch (e) {
@@ -1876,13 +1917,18 @@ export function parseConfig(
     }
   }
   if (problems.length) return failed(located(problems));
+  // Workspaces and sites in the order the files list them: the first file that names one, then
+  // its line there (JS objects list number-like keys first).
   const fileOrder = (table: "workspaces" | "sites") =>
-    Object.keys(user[table] ?? {}).sort((a, b) => lineOf([table, a])! - lineOf([table, b])!);
+    Object.keys(user[table] ?? {})
+      .map((name) => ({ name, order: placeOf([table, name], true).order }))
+      .sort(byPlace)
+      .map(({ name }) => name);
   return {
     config: mergeWithDefaults(user, fileOrder("workspaces"), fileOrder("sites")),
     keymap,
     errors: [],
-    warnings: located(warnings),
+    warnings: [...importWarnings, ...located(warnings)],
   };
 }
 
@@ -1895,7 +1941,7 @@ export function parseConfig(
  */
 export function reloadConfig(
   active: ActiveConfig | null,
-  text: string,
+  text: string | ConfigFiles,
   { mac = false, routesFile = false }: { mac?: boolean; routesFile?: boolean } = {},
 ): { active: ActiveConfig; errors: ConfigError[]; warnings: ConfigError[]; kept: boolean } {
   const r = parseConfig(text, { mac, routesFile });
@@ -1956,6 +2002,27 @@ export function rawUpdatesCheck(text: string): boolean | "missing" | null {
     return Object.entries(updates).every(harmless) ? "missing" : null;
   }
   return typeof updates.check === "boolean" ? updates.check : null;
+}
+
+/**
+ * `[updates] check` across config.toml and the files it imports (docs/specs/config-imports.md
+ * behaviour 22, decision 14), for updatesCheckAfterRead as rawUpdatesCheck gives it for one file:
+ * the last file in merge order that states a boolean `check` decides, "missing" when none does.
+ * null when a file was not read (missing, unreadable, over a limit, an import line with an error,
+ * so a path never followed) or does not parse, or any file's `check` cannot be read: one of them
+ * may mean `check = false`. An optional file that is absent says nothing.
+ */
+export function rawUpdatesCheckFiles(cf: ConfigFiles): boolean | "missing" | null {
+  if (!cf.complete) return null;
+  let check: boolean | "missing" = "missing";
+  for (const file of cf.files) {
+    if (file.state === "absent") continue;
+    if (file.text === undefined) return null;
+    const r = rawUpdatesCheck(file.text);
+    if (r === null) return null;
+    if (r !== "missing") check = r;
+  }
+  return check;
 }
 
 /**
@@ -2156,36 +2223,4 @@ export function formatConfigError(e: ConfigError, file: string) {
   const path = e.path ? `${e.path}: ` : "";
   const hint = e.suggestion ? ` (did you mean "${e.suggestion}"?)` : "";
   return `${file}${where}: ${path}${e.message}${hint}`;
-}
-
-/** `$HOME`, `$XDG_CONFIG_HOME`, `${HOME}`, `${XDG_CONFIG_HOME}` at the start of a path. */
-const LEADING_VAR = /^\$(?:\{(HOME|XDG_CONFIG_HOME)\}|(HOME|XDG_CONFIG_HOME)(?![A-Za-z0-9_]))/;
-
-/** Where resolveSourcePath expands `~` and the variables, and resolves a relative path from. */
-type SourceEnv = { home: string; xdgConfigHome?: string; configDir: string };
-
-/**
- * `:source <path>` (spec m5-config-load): the file a typed path names. `~`, `~/…`, `$HOME` and
- * `$XDG_CONFIG_HOME` (also as `${…}`) expand at the start; other variables and `~user` stay as
- * typed. A relative path is taken from the folder config.toml is in. `.` and `..` are resolved.
- * @param env  `xdgConfigHome` unset, empty or relative means `~/.config`, as the XDG spec says
- * @returns null for an empty argument (plain `:source`)
- */
-// Stryker disable next-line StringLiteral: any default that does not start with "/" means ~/.config, as "" does
-export function resolveSourcePath(arg: string, { home, xdgConfigHome = "", configDir }: SourceEnv) {
-  let p = arg.trim();
-  if (!p) return null;
-  const xdg = xdgConfigHome.startsWith("/") ? xdgConfigHome : `${home}/.config`;
-  if (p === "~" || p.startsWith("~/")) p = home + p.slice(1);
-  p = p.replace(LEADING_VAR, (_m: string, braced?: string, bare?: string) =>
-    (braced ?? bare) === "HOME" ? home : xdg,
-  );
-  if (!p.startsWith("/")) p = `${configDir}/${p}`;
-  const out: string[] = [];
-  for (const seg of p.split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") out.pop();
-    else out.push(seg);
-  }
-  return `/${out.join("/")}`;
 }
