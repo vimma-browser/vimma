@@ -752,8 +752,10 @@ add_task(async function grep_reopened_during_enters_jump_ends_the_frames_it_drop
     window.removeEventListener("TabSwitchDone", hold, true);
     session.ask = ask;
   }
-  const listed = new Set(session.list?.rows.map((r) => r.tabId));
-  Assert.ok(!listed.has(o.tabId), "the grep list does not hold Other");
+  const { tabById } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/goto.mjs");
+  const listed = (session.list?.rows ?? []).map((r) => tabById(window, r.tabId));
+  Assert.ok(listed.includes(a), "the grep list holds Alpha");
+  Assert.ok(!listed.includes(o), "and not Other");
   Assert.ok(
     ended.includes(contextOf(o.linkedBrowser)),
     "Other's frame, which the new search dropped, is told to end",
