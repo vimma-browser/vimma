@@ -867,6 +867,20 @@ interface PdfJsViewer {
   spreadMode: number;
   /** 13636: settles once every page is fetched; null while no document is open. */
   readonly pagesPromise: Promise<void> | null;
+  /** 13654: the view of the page at `index`, from 0. */
+  getPageView(index: number): PdfJsPageView | undefined;
+}
+/** `class PDFPageView` (line 12649): `pdfPage` is the page it draws, null until it has one. */
+interface PdfJsPageView {
+  readonly pdfPage: PdfJsPage | null;
+}
+/**
+ * `class PDFPageProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15592):
+ * `getAnnotations` (15653) asks pdf.js's worker for the page's annotations, its links among them,
+ * which the page view's annotation layer then draws.
+ */
+interface PdfJsPage {
+  getAnnotations(...args: unknown[]): Promise<unknown[]>;
 }
 /**
  * `class PDFDocumentProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15353):

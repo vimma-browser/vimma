@@ -39,16 +39,31 @@ add_setup(async () => {
 });
 
 /**
- * Like pdfjs/test/head.js waitForPdfJS: resolves once the text layer has rendered.
+ * Resolves once every page pdf.js has drawn has its text layer and its annotation layer, which
+ * holds its links, as pdfjs/test/head.js waitForPdfJSAnnotationLayer does. pdf.js draws the two
+ * layers side by side (PDFPageView's draw), the annotations after a second request to its worker,
+ * so on a slow runner the links come well after the text.
  */
 function loadPdf(browser: XULBrowserElement, url: string) {
-  const rendered = BrowserTestUtils.waitForContentEvent(
-    browser,
-    "textlayerrendered",
-    false,
-    null,
-    true,
-  );
+  const drawn = (name: string) =>
+    BrowserTestUtils.waitForContentEvent(
+      browser,
+      name,
+      false,
+      // Run in the content process, as source: it checks the pages, not the event, as an event
+      // can be for a page whose layer has not been added yet (pdfjs/test/head.js).
+      (e) => {
+        const doc = (e.target as Node).ownerDocument ?? (e.target as Document);
+        const layer =
+          e.type === "textlayerrendered"
+            ? ".textLayer:not([hidden]) .endOfContent"
+            : ".annotationLayer:not([hidden])";
+        const pages = [...doc.querySelectorAll(".page[data-loaded='true']")];
+        return pages.length > 0 && pages.every((page) => page.querySelector(layer));
+      },
+      true,
+    );
+  const rendered = Promise.all([drawn("textlayerrendered"), drawn("annotationlayerrendered")]);
   BrowserTestUtils.startLoadingURIString(browser, url);
   return rendered;
 }
@@ -432,6 +447,79 @@ async function labelOf(key: string, which: (href: string) => boolean) {
   Assert.ok(hit, "a label on the link");
   return hit.label;
 }
+
+/**
+ * Holds pdf.js's annotations for page 1 of the next document `browser` shows, so its links are
+ * drawn only after its text layer: the order on a slow runner, where the annotations come from a
+ * second request to pdf.js's worker. Resolves once the hold is in place, with what releases it.
+ */
+async function holdPageOneLinks(browser: XULBrowserElement) {
+  await BrowserTestUtils.waitForContentEvent(
+    browser,
+    "pagerender",
+    false,
+    // Run in the content process, as source; pdf.js sends pagerender before it draws the page.
+    (e) => {
+      const detail = (e as CustomEvent<{ pageNumber?: number }>).detail;
+      if (detail?.pageNumber !== 1) return false;
+      const win = Cu.waiveXrays((e.target as Document).defaultView as Window) as PdfJsWindow & {
+        vimmaReleaseLinks?: () => void;
+      };
+      const page = win.PDFViewerApplication.pdfViewer?.getPageView(0)?.pdfPage;
+      if (!page) return false;
+      const gate = win.Promise.withResolvers<void>();
+      // Bound in the page, with no argument: an object from this sandbox would reach pdf.js as a
+      // wrapper it cannot read, and the annotation layer asks with the default intent.
+      const ask = page.getAnnotations.bind(page);
+      page.getAnnotations = Cu.exportFunction(() => gate.promise.then(ask), win);
+      win.vimmaReleaseLinks = gate.resolve;
+      return true;
+    },
+    true,
+  );
+  return () =>
+    SpecialPowers.spawn(browser, [], () => {
+      (content.wrappedJSObject as { vimmaReleaseLinks: () => void }).vimmaReleaseLinks();
+    });
+}
+
+// The macOS flake in links below: its wait for the PDF ended on the text layer, and `f` then
+// labelled only pdf.js's toolbar, as page 1's links were drawn later. The load waits for them.
+add_task(async function a_pdf_is_loaded_once_its_links_are_drawn() {
+  const tab = BrowserTestUtils.addTab(gBrowser, "about:blank");
+  gBrowser.selectedTab = tab;
+  const browser = tab.linkedBrowser;
+  try {
+    const held = holdPageOneLinks(browser);
+    const text = BrowserTestUtils.waitForContentEvent(
+      browser,
+      "textlayerrendered",
+      false,
+      (e) => (e as CustomEvent<{ pageNumber?: number }>).detail?.pageNumber === 1,
+      true,
+    );
+    let loaded = false;
+    const load = loadPdf(browser, LINKS).then(() => {
+      loaded = true;
+    });
+    const release = await held;
+    await text;
+    // Any message the content process sent before this reply has been handled by now.
+    await SpecialPowers.spawn(browser, [], () => {});
+    Assert.ok(!loaded, "page 1's text is drawn and its links are not: the load waits");
+    await release();
+    await load;
+    const links = await SpecialPowers.spawn(
+      browser,
+      [],
+      () =>
+        content.document.querySelectorAll(".page[data-page-number='1'] .linkAnnotation > a").length,
+    );
+    Assert.equal(links, 3, "page 1's three links are drawn once it is loaded");
+  } finally {
+    BrowserTestUtils.removeTab(tab);
+  }
+});
 
 add_task(async function links() {
   await withPdf(async (browser) => {
