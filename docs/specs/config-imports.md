@@ -1,6 +1,7 @@
 # Spec: config-imports
 
-Status: accepted (sub-PR 1 of 4 built: the core merge in vimma-core) · Area:
+Status: accepted (sub-PRs 1 and 2 of 4 built: the core merge in vimma-core, and ConfigHost
+reading and polling every file) · Area:
 `packages/vimma-core/src/config/` (new `imports.ts`: the paths an `import` line names, the order
 of the files, the merge and each value's file; `config.ts` for parsing the merged files, the
 update opt-out across files and error positions per file; `defaults.ts` for the template's line),
@@ -63,7 +64,9 @@ Until the last pull request of Delivery, all of this applies only while the pref
 2. `import` **must** come before the first `[table]` header, as TOML requires of a top-level
    key. An `import` key inside a table (`[tabs]` followed by `import = [...]`) is an error at its
    line: `import belongs at the top of the file, before the first [table]`. It is never skipped
-   as an unknown key.
+   as an unknown key. A top-level key that is a near miss of `import` (decision 23), such as
+   `imports = [...]` or `Import = [...]`, is an error at its line too
+   (`unknown key "imports" (did you mean "import"?)`), and the files it names are not read.
 3. A value that is not an array of strings, an empty string, a string that holds `://`, and more
    than 16 entries are errors at the line.
 
@@ -350,6 +353,28 @@ come before the first table header, which is the reason Alacritty's and Vimma's 
     then not move exactly the settings people most want to keep out of a public repository, and
     a user who imports another person's file can inspect one file as easily as two.
 
+23. **A near miss of `import` is an error.** A top-level key other than `import` whose name,
+    lower-cased, is at most two single-character edits (an insertion, a deletion or a
+    replacement) from `import` is an error at its line in any file, whatever its value, and the
+    paths it names are never followed. Examples: `imports`, `Import`, `IMPORT`, `imprt`,
+    `improt`. A key three or more edits away (`importing`, `include`) stays an unknown key,
+    skipped with a warning as any other (behaviour 14), and the rule does not reach below the top
+    level, where a table such as `[commands]` takes names the user chooses. No table of
+    `config.toml` is within two edits of `import`, and a unit test holds the list of tables to
+    that. The reason is decision 10's: a misspelt line would otherwise leave its files unread
+    with only a warning, and with them any setting that tightens the config (`[updates]
+check = false`, `[mcp]`, `[agent]`). Because a path was never followed, the update opt-out
+    across files reads as unknown (behaviour 22), so update checks are never turned on by it.
+    While the feature is off (decision 20), the key is the unknown key it is today.
+24. **A file named a second time keeps its first place.** Behaviour 8 stays as written: a file
+    reached again outside a cycle takes part once, at its first place in the order, and the later
+    line gets a warning. Moving it to its last place would let a later line silently change which
+    file wins a key, and decision 12's reason against merging a file at every mention applies to
+    choosing between its places too. A user who wants a shared file to win over another names it
+    later and only once. The guide and `docs/security/08-config-toml.md` state the rule, since a
+    reader of a file that imports a shared file a second time may expect the later place to
+    count (Delivery, sub-PR 4).
+
 ## Security and privacy
 
 `config.toml` is "a local file you trust and edit" ([08](../security/08-config-toml.md)). An
@@ -363,8 +388,8 @@ imported file becomes part of it, with the same trust: the user names it in thei
   from someone else's repository trusts that file as they would trust pasting it into
   `config.toml`; the guide must say so.
 - **No silent loss of a restriction.** A required file that is missing, unreadable or wrong
-  refuses the whole config (decisions 10 and 13), and the update opt-out fails closed across
-  files (decision 14).
+  refuses the whole config (decisions 10 and 13), a misspelt `import` line refuses it too
+  (decision 23), and the update opt-out fails closed across files (decision 14).
 - **Older builds.** A build without this feature skips `import` with a warning and applies the
   rest of `config.toml`, so settings held only in an imported file do not apply there. This is
   F2's accepted risk for a key a newer build added; the guide tells users to keep
@@ -397,6 +422,7 @@ map of path to text):
 - `an import line merges the named files, config.toml last` (1, 7, 10)
 - `import inside a table is an error at its line, never skipped` (2)
 - `a value that is not a list of paths, a URL and a 17th entry are errors` (3)
+- `a near miss of import is an error, never a skipped key, and checks stay off` (2, decision 23)
 - `paths: absolute, ~, $HOME, $XDG_CONFIG_HOME and relative to the importing file` (4)
 - `a missing file is an error, and a ? file is left out silently` (6)
 - `nested imports are read depth first` (7)
@@ -420,8 +446,12 @@ Mochitests (`tests/browser/browser_vimma_config_imports.js`):
 - `an_imported_file_applies_and_its_change_reloads_within_the_poll` (15)
 - `an_optional_file_that_appears_is_applied` (6, 15)
 - `an_imported_file_replaced_by_an_editor_causes_no_error` (16)
+- `config_toml_gone_for_one_poll_while_an_import_changes_keeps_the_config` (16)
+- `an_unreadable_imported_file_is_an_error_and_holds_update_checks` (8, 22)
 - `an_error_in_an_imported_file_keeps_the_whole_config_and_names_the_file` (19, 20)
-- `a_missing_required_file_holds_update_checks_at_a_cold_start` (22)
+- `a_near_miss_of_import_is_an_error_and_its_files_are_not_read` (2, decision 23)
+- `a_missing_required_file_never_turns_update_checks_on` (22; a cold start's hold is
+  `updatesCheckAfterRead`'s, unit-tested with an unreadable value)
 - `source_with_a_file_follows_its_imports` (17)
 - `config_opens_config_toml_and_creates_no_imported_file` (18)
 - `the_setup_writes_config_toml_and_the_value_is_in_force` (23, 24)
@@ -452,12 +482,15 @@ Mochitests (`tests/browser/browser_vimma_config_imports.js`):
    `parseConfig` over merged files, the update opt-out across files, the keymap's rule for two
    files; unit and fuzz tests. Nothing calls it from the browser yet.
 2. **Reading.** `ConfigHost` reads and polls every file behind `vimma.feature.configImports`,
-   errors with their file in the status bar, `:source`; mochitests.
+   errors with their file in the status bar, `:source`; a near miss of `import` refused in core
+   (decision 23); mochitests.
 3. **Writers.** The setup, the agent's setup, `:siteunbind`, `:route add` and the bookmarks
    write-back under imports (behaviours 23 to 25); mochitests.
 4. **Finish.** about:vimma's list, the template line and generated docs, the guide, the security
-   page after a fresh review, the pref removed.
+   page after a fresh review, the pref removed. The guide and the security page also state
+   decision 24: a file named a second time keeps its first place in the order.
 
 ## Open questions
 
-None. The questions this spec raised are answered in Design, decisions 2, 3, 10, 18, 21 and 22.
+None. The questions this spec raised are answered in Design, decisions 2, 3, 10, 18, 21, 22, 23
+and 24.

@@ -6,8 +6,14 @@ import {
   parseConfig,
   rawUpdatesCheck,
   rawUpdatesCheckFiles,
+  TOP_KEYS,
 } from "../src/config/config.ts";
-import { MAX_CONFIG_FILE_BYTES, mergeConfigFiles, readImports } from "../src/config/imports.ts";
+import {
+  MAX_CONFIG_FILE_BYTES,
+  mergeConfigFiles,
+  nearImport,
+  readImports,
+} from "../src/config/imports.ts";
 
 import type { ConfigError } from "../src/config/config.ts";
 import type { ConfigFiles, FileRead } from "../src/config/imports.ts";
@@ -134,6 +140,48 @@ describe("config imports: the line", () => {
       "local.toml": "[scroll]\nstep = 4\n",
     });
     expect(spaced.config?.scroll.step).toBe(4);
+  });
+
+  test("a near miss of import is an error, never a skipped key, and checks stay off", () => {
+    const off = "[updates]\ncheck = false\n";
+    for (const key of ["imports", "Import", "IMPORT", "Imports", "imprt", "inport", "improt"]) {
+      const cf = load({ [ROOT]: `${key} = ["a.toml"]\n[scroll]\nstep = 5\n`, "a.toml": off });
+      // The files it names are never read, so a setting in them cannot count.
+      expect(names(cf), key).toEqual(["config.toml"]);
+      expect(cf.complete, key).toBe(false);
+      expect(rawUpdatesCheckFiles(cf), key).toBeNull();
+      const r = parseConfig(cf);
+      expect(r.config, key).toBeNull();
+      expect(r.errors.map(shown), key).toEqual([
+        `config.toml:1: ${key}: unknown key "${key}" (did you mean "import"?)`,
+      ]);
+    }
+    // Whatever its value, a table included.
+    expect(parse({ [ROOT]: "[imports]\nfiles = []\n" }).errors.map(shown)).toEqual([
+      'config.toml:1: imports: unknown key "imports" (did you mean "import"?)',
+    ]);
+    // In an imported file too, located there.
+    const nested = parse({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": '\nImport = ["b.toml"]\n' });
+    expect(nested.errors).toMatchObject([
+      { file: "a.toml", filePath: `${DIR}/a.toml`, line: 2, path: "Import", suggestion: "import" },
+    ]);
+    // Three edits away, or a longer name, is an ordinary unknown key: skipped with a warning.
+    for (const key of ["importing", "include", "ports", "imported_files"]) {
+      const r = parse({ [ROOT]: `${key} = ["a.toml"]\n` });
+      expect(r.errors, key).toEqual([]);
+      expect(
+        r.warnings.map((w) => w.message),
+        key,
+      ).toEqual([`unknown key "${key}"; skipped`]);
+    }
+    // Below the top level the rule does not reach: a [commands] name may be anything.
+    expect(parse({ [ROOT]: '[commands]\nimports = "tabline"\n' }).errors).toEqual([]);
+    // No table of config.toml is a near miss, so the rule never refuses a known table.
+    expect(TOP_KEYS.filter((k) => nearImport(k))).toEqual([]);
+    // A single text, as the host parses config.toml while the feature is off, is unchanged.
+    expect(parseConfig('imports = ["a.toml"]\n').warnings.map((w) => w.message)).toEqual([
+      'unknown key "imports"; skipped',
+    ]);
   });
 });
 
