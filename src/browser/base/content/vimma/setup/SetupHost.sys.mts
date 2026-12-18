@@ -15,7 +15,7 @@ import { AppLauncher } from "../services/AppLauncher.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { MCP_CHANGED_TOPIC, McpHost } from "../host/mcp-ops.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
-import { parseConfig, setConfigKeysText } from "../core/config.mjs";
+import { setConfigKeysText } from "../core/config.mjs";
 import {
   ADDON_STEPS,
   AMO_API,
@@ -317,7 +317,8 @@ async function runtime(): Promise<SetupRuntime> {
  * loads, else the config in force, which the broken file did not replace, else the defaults.
  */
 function inForceFor(text: string | null, rt: SetupRuntime) {
-  const parsed = parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
+  // With the files config.toml imports (docs/specs/config-imports.md decision 7).
+  const parsed = ConfigHost.parseConfigText(text);
   const config = parsed.errors.length ? ConfigHost.config : parsed.config;
   return inForceOf(config ?? null, rt);
 }
@@ -422,14 +423,19 @@ export const SetupHost = {
       return notFound(e) ? null : `cannot read ${path}`;
     }
     const mac = Services.appinfo.OS === "Darwin";
-    // A file that does not load: its first error, with its line.
-    const first = parseConfig(text, { mac }).errors[0];
+    // A file that does not load: its first error, with its file (config.toml, or a file it
+    // imports) and line.
+    const first = ConfigHost.parseConfigText(text).errors[0];
     if (first) {
-      return `${path}:${first.line ?? 1}: ${first.path ? `${first.path}: ` : ""}${first.message}`;
+      const where = first.filePath ?? path;
+      return `${where}:${first.line ?? 1}: ${first.path ? `${first.path}: ` : ""}${first.message}`;
     }
     // Else the writer's own check (ConfigHost.setConfigKeys), so that whatever it would refuse
     // after `enter` shows before it.
-    const r = setConfigKeysText(text, [{ table: "search", key: "default", value: "x" }], { mac });
+    const r = setConfigKeysText(text, [{ table: "search", key: "default", value: "x" }], {
+      mac,
+      files: ConfigHost.writerFiles,
+    });
     return "error" in r ? `${path}${r.error.slice("config.toml".length)}` : null;
   },
 
@@ -647,9 +653,16 @@ export const SetupHost = {
     let written: TomlEdit[] | null = [];
     let turnsOn = false;
     const why = await ConfigHost.setConfigKeys((text) => {
-      const parsed = parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
+      // Judged with the files config.toml imports: the values in force are the merge's
+      // (docs/specs/config-imports.md behaviour 24).
+      const parsed = ConfigHost.parseConfigText(text);
       if (!parsed.config || parsed.errors.length) {
-        return { error: "config.toml does not load; fix it first (:config shows it)" };
+        const file = parsed.errors[0]?.file;
+        return {
+          error: file
+            ? `${file} does not load; fix it first`
+            : "config.toml does not load; fix it first (:config shows it)",
+        };
       }
       // The hold read now, inside the queue with the file: `:mcp off` may have run meanwhile.
       const now = inForceOf(parsed.config, { ...rt, mcp: McpHost.switchState });

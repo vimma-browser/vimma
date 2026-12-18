@@ -1,7 +1,7 @@
 # Spec: config-imports
 
-Status: accepted (sub-PRs 1 and 2 of 4 built: the core merge in vimma-core, and ConfigHost
-reading and polling every file) · Area:
+Status: accepted (sub-PRs 1 to 3 of 4 built: the core merge in vimma-core, ConfigHost reading
+and polling every file, and the writers judging the merged config) · Area:
 `packages/vimma-core/src/config/` (new `imports.ts`: the paths an `import` line names, the order
 of the files, the merge and each value's file; `config.ts` for parsing the merged files, the
 update opt-out across files and error positions per file; `defaults.ts` for the template's line),
@@ -441,6 +441,11 @@ map of path to text):
 - Fuzz (`test/fuzz/config.fuzz.test.ts`): `merging never throws, on any texts`, and
   `an accepted merge holds only what the schema allows`.
 
+Vitest (`packages/vimma-core/test/config-import-writes.test.ts`), the writers' text edits with
+the imported files as last read (behaviours 23 to 25): the setup's keys, `:route add`, the agent's
+setup and `[sites."<host>"] unbind`, each judged on the merge, and the two lists refused with
+their file and lines.
+
 Mochitests (`tests/browser/browser_vimma_config_imports.js`):
 
 - `an_imported_file_applies_and_its_change_reloads_within_the_poll` (15)
@@ -457,6 +462,7 @@ Mochitests (`tests/browser/browser_vimma_config_imports.js`):
 - `the_setup_writes_config_toml_and_the_value_is_in_force` (23, 24)
 - `a_list_from_an_imported_file_is_refused_with_the_file_and_lines` (25)
 - `route_add_and_the_bookmarks_write_back_never_write_an_imported_file` (23)
+- `a_bookmarks_write_back_that_would_break_the_merged_config_writes_nothing` (24)
 - `a_fifo_named_by_import_is_not_read` (8)
 - `a_symlinked_folder_resolves_relative_imports_beside_the_link` (4, 5)
 - `about_vimma_lists_the_files_in_order` (26)

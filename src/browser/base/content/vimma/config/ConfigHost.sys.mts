@@ -26,7 +26,9 @@ import {
   MAX_CONFIG_FILE_BYTES,
   addAgentProviderText,
   appendRouteText,
+  configReader,
   formatConfigError,
+  parseConfig,
   rawUpdatesCheck,
   rawUpdatesCheckFiles,
   reloadConfig,
@@ -93,6 +95,8 @@ import type {
   ActiveConfig,
   AgentProviderConfig,
   ConfigError,
+  ConfigReader,
+  ParseResult,
   ResolvedConfig,
 } from "../core/config.mjs";
 import type { ConfigFiles, FileRead } from "../core/imports.mjs";
@@ -190,6 +194,11 @@ let lastUse: {
 let importSignatures = new Map<string, string>();
 /** A poll found an imported file gone: the next one that finds it gone too reads again (B16). */
 let importGoneOnce = false;
+/**
+ * What config.toml's last read found at each path its imports named, for the writers' check of
+ * the merged config (docs/specs/config-imports.md decision 7); empty before a read with imports.
+ */
+let importReads: ReadonlyMap<string, FileRead> = new Map();
 
 /** the config in force; null until the first read */
 let active: ActiveConfig | null = null;
@@ -260,7 +269,12 @@ let bookmarksErrors: ConfigError[] = [];
 const bookmarksFile = new BookmarksFileImpl({
   configPath,
   queue: edits,
-  writeFile: (path, compute) => writeFileNow(path, compute, MAX_BOOKMARKS_FILE_BYTES),
+  writeFile: (path, compute) =>
+    writeFileNow(
+      path,
+      path === configPath() ? checkedBookmarksEdit(compute) : compute,
+      MAX_BOOKMARKS_FILE_BYTES,
+    ),
   reloadConfig: () => {
     ConfigHost.reload().catch((e) => console.error("vimma: config.toml not read", e));
   },
@@ -643,7 +657,11 @@ function fileRead(path: string, got: Awaited<ReturnType<typeof readConfig>>): Fi
 async function readFiles(
   path: string,
   text: string,
-): Promise<{ files: ConfigFiles; signatures: Map<string, string> }> {
+): Promise<{
+  files: ConfigFiles;
+  signatures: Map<string, string>;
+  reads: ReadonlyMap<string, FileRead>;
+}> {
   const signatures = new Map<string, string>();
   const reads = new Map<string, FileRead>();
   const env = { home: home(), xdgConfigHome: Services.env.get("XDG_CONFIG_HOME") };
@@ -652,7 +670,7 @@ async function readFiles(
   // the config as a file that was not read does, update checks included (complete: false).
   for (let round = 0; round < MAX_IMPORTS + 2; round++) {
     const r = readImports({ path, text }, env, reads);
-    if (!("need" in r)) return { files: r, signatures };
+    if (!("need" in r)) return { files: r, signatures, reads };
     await Promise.all(
       r.need.map(async (p) => {
         const got = await readConfig(p);
@@ -665,6 +683,7 @@ async function readFiles(
   return {
     files: { files: [], errors: [{ path: "", message }], warnings: [], complete: false },
     signatures,
+    reads,
   };
 }
 
@@ -688,6 +707,39 @@ async function importsChanged(): Promise<boolean> {
   }
   importGoneOnce = false;
   return changed.length > 0;
+}
+
+/**
+ * How Vimma's writers judge config.toml's text (docs/specs/config-imports.md decision 7): with
+ * the files its import line names, as the last read found them, while the feature is on; alone
+ * (undefined) while it is off.
+ */
+function writerFiles(): ConfigReader | undefined {
+  if (!importsOn()) return undefined;
+  const env = { home: home(), xdgConfigHome: Services.env.get("XDG_CONFIG_HOME") };
+  return configReader(configPath(), env, importReads, { mac: Services.appinfo.OS === "Darwin" });
+}
+
+/**
+ * The bookmarks write-back's edit of config.toml's inline tables, checked as every other writer
+ * checks its edit (docs/specs/config-imports.md behaviour 24): a config that loads must still
+ * load, its imports merged, after the edit. A config that does not load now is left to say so
+ * itself, as before.
+ */
+function checkedBookmarksEdit<R extends { text: string | null }>(
+  compute: (text: string | null) => R | { error: string },
+): (text: string | null) => R | { error: string } {
+  return (text) => {
+    const r = compute(text);
+    const files = writerFiles();
+    if (!files || "error" in r || r.text === null || text === null) return r;
+    if (files.parse(text).errors.length) return r;
+    const first = files.parse(r.text).errors[0];
+    if (!first) return r;
+    return {
+      error: `config.toml would not load with the change: ${formatConfigError(first, first.file ?? "config.toml")}`,
+    };
+  };
 }
 
 /**
@@ -769,6 +821,7 @@ async function check(force: boolean) {
     // Its imports are unknown until it reads: none is polled, so a change in one does not hash
     // every file again at each poll while config.toml cannot be read.
     importSignatures = new Map();
+    importReads = new Map();
     failed = read && "problem" in read ? read.problem : "a link to a missing file; not read";
     routesOnly();
     refuse(path, failed);
@@ -779,6 +832,7 @@ async function check(force: boolean) {
     // read the defaults apply at once, as for a file that is not there.
     signature = "";
     importSignatures = new Map();
+    importReads = new Map();
     routesOnly();
     return;
   }
@@ -790,8 +844,9 @@ async function check(force: boolean) {
   const text = read && "text" in read ? read.text : "";
   let files: ConfigFiles | null = null;
   importSignatures = new Map();
+  importReads = new Map();
   if (importsOn() && !missing) {
-    ({ files, signatures: importSignatures } = await readFiles(path, text));
+    ({ files, signatures: importSignatures, reads: importReads } = await readFiles(path, text));
   }
   const applied = use(path, text, [], files);
   if (gone && !force) {
@@ -1286,7 +1341,10 @@ async function writeRoute(rule: {
         if (isLink(routes) || existsNow(routes)) {
           return { error: `${ROUTES_FILE} appeared meanwhile; nothing written` };
         }
-        const a = appendRouteText(text, rule, { mac: Services.appinfo.OS === "Darwin" });
+        const a = appendRouteText(text, rule, {
+          mac: Services.appinfo.OS === "Darwin",
+          files: writerFiles(),
+        });
         if ("error" in a) return a;
         return { text: "create" in a ? a.create : text + a.append };
       }
@@ -1664,7 +1722,10 @@ export const ConfigHost = {
         const dotted = new RegExp(`^[ \\t]*${e.table}[ \\t]*\\.`, "m");
         if (!header.test(text ?? "") && dotted.test(text ?? "")) dottedTables.add(e.table);
       }
-      return setConfigKeysText(text, edits, { mac: Services.appinfo.OS === "Darwin" });
+      return setConfigKeysText(text, edits, {
+        mac: Services.appinfo.OS === "Darwin",
+        files: writerFiles(),
+      });
     });
     if (!("error" in r)) return null;
     return readOnly(
@@ -1697,6 +1758,7 @@ export const ConfigHost = {
       const out = addAgentProviderText(text, provider, {
         makeDefault,
         mac: Services.appinfo.OS === "Darwin",
+        files: writerFiles(),
       });
       if (!("error" in out)) added = out.added;
       return out;
@@ -1718,12 +1780,30 @@ export const ConfigHost = {
     const r = await rewriteConfig((text) => {
       const edit = editSiteUnbindText(text, table, change, {
         mac: Services.appinfo.OS === "Darwin",
+        files: writerFiles(),
       });
       if ("error" in edit) return edit;
       return { ...edit, text: edit.text === text ? null : edit.text };
     });
     if ("error" in r) return r;
     return { added: r.added, already: r.already, removed: r.removed };
+  },
+
+  /**
+   * config.toml's text as Vimma's writers judge it (the setup's plan and its check): parsed with
+   * the files it imports as last read while the feature is on (docs/specs/config-imports.md
+   * decision 7), else alone. Null: no file, the defaults.
+   */
+  parseConfigText(text: string | null): ParseResult {
+    const files = writerFiles();
+    return files
+      ? files.parse(text ?? "")
+      : parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
+  },
+
+  /** The files config.toml imports, as core's writers take them; undefined while off. */
+  get writerFiles(): ConfigReader | undefined {
+    return writerFiles();
   },
 
   /**
