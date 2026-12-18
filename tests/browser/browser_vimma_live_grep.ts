@@ -660,11 +660,14 @@ add_task(async function a_step_whose_tab_switch_ends_during_the_next_steps_jump_
   };
   const hold = (e: Event) => e.stopPropagation();
   window.addEventListener("TabSwitchDone", hold, true);
+  let next: Promise<void> | undefined;
   try {
     type("]q");
     await waitUntil(() => gBrowser.selectedTab === b, "]q selects Bravo");
-    await focusContent(b.linkedBrowser);
-    type("]q");
+    // The step `]q` runs, called at once: the first step's wait for its switch stops after
+    // 1 second even while TabSwitchDone is held, and a focus round trip and keys could use it up
+    // on a slow runner.
+    next = session.step(1);
     await waitUntil(() => held.length === 1, "the next step asks Bravo's frame at once");
     window.removeEventListener("TabSwitchDone", hold, true);
     window.dispatchEvent(new Event("TabSwitchDone"));
@@ -673,12 +676,14 @@ add_task(async function a_step_whose_tab_switch_ends_during_the_next_steps_jump_
     await new Promise((r) => setTimeout(r, 0));
     Assert.deepEqual(endedDuringJump, [], "no frame is told to end while a newer jump waits");
     for (const release of held) release();
-    await waitUntil(() => jumps === 2, "the next step's jump ends");
+    await next;
+    Assert.equal(jumps, 2, "the next step's jump ends");
   } finally {
     window.removeEventListener("TabSwitchDone", hold, true);
     session.ask = ask;
     session.jump = jump;
   }
+  Assert.equal(await grepTextsAfterDrop(b), 0, "and that step ends Bravo's frame (L5)");
   const line = await SpecialPowers.spawn(b.linkedBrowser, [], () => {
     const sel = content.getSelection() as Selection;
     return sel.anchorNode?.textContent ?? "";
