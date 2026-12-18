@@ -101,7 +101,7 @@ It runs on every pull request except one the browser jobs skip ("Pull requests t
 skip"), gated by the same `changes` job as the Linux job, and on a manual run without a `firefox-version`. It does not run when `upstream.yml` or
 `upstream-beta.yml` call `e2e.yml` with a version, because a macOS failure must never block a
 Linux release (spec macos-build, decision 13). It does not build `vimma-ctl`, so
-`browser_vimma_control.js` skips there; vimma-ctl's own macOS tests run in `ci.yml` (`vimma-ctl
+`browser_vimma_control.ts` skips there; vimma-ctl's own macOS tests run in `ci.yml` (`vimma-ctl
 on macOS`). The e2e smoke scenarios run on macOS in the smoke jobs of `macos.yml` and
 `release.yml` instead ("macOS build" below), against the built `.dmg`.
 

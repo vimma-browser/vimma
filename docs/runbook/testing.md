@@ -153,7 +153,7 @@ write entries under a random `test-` label into the desktop's keyring and remove
 
 ### The control socket (spec m0-control-server)
 
-`tests/browser/browser_vimma_control.js` drives the server with a raw socket client, and its last
+`tests/browser/browser_vimma_control.ts` drives the server with a raw socket client, and its last
 task runs the real `vimma-ctl state` against it. It finds the binary in this checkout
 (`tools/vimma-ctl/target/{release,debug}/vimma-ctl`, through `repoPath`), or `VIMMA_CTL`.
 Without one it skips that task; the e2e workflow builds the binary (debug) and passes
@@ -161,7 +161,7 @@ Without one it skips that task; the e2e workflow builds the binary (debug) and p
 
 ```sh
 (cd tools/vimma-ctl && cargo build --release)
-npm run mochitest -- tests/browser/browser_vimma_control.js
+npm run mochitest -- tests/browser/browser_vimma_control.ts
 ```
 
 Test-only prefs shorten the limits: `vimma.control.helloTimeoutMs` (5000) and

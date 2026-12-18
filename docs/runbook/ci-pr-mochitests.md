@@ -25,7 +25,7 @@ for review or `gh workflow run e2e.yml --ref <branch>`.
 - `e2e scenarios (artifact build, Linux)`: the e2e harness's own tests, `npm run e2e -- --artifact`,
   the site snapshot gate and the agent bench.
 
-Each builds `vimma-ctl` (`browser_vimma_control.js` needs it) and repeats the Firefox download,
+Each builds `vimma-ctl` (`browser_vimma_control.ts` needs it) and repeats the Firefox download,
 the import, the checks and the artifact build, about 3 minutes. `fail-fast` is off, so one job's
 failure does not cancel the others. The required check `mochitest (artifact build)` is a short
 job that needs all four and fails unless every one succeeded, so ruleset "main" names the same

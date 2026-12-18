@@ -52,7 +52,7 @@ it readable by others. `discoveryOf` puts in the protocol (2), the port, the tok
 the roles served (`agent` here; `full` only with the pref `vimma.control.enabled`) and Vimma's
 version. On stop the file goes before the socket (`stopServer`), so it never names a port with
 nothing behind it. Tests: `test_pref_starts_and_stops_the_server` in
-[browser_vimma_control.js](../../tests/browser/browser_vimma_control.js),
+[browser_vimma_control.ts](../../tests/browser/browser_vimma_control.ts),
 `test_agent_role_has_its_own_switch` in
 [browser_vimma_mcp_agent.ts](../../tests/browser/browser_vimma_mcp_agent.ts).
 
@@ -113,7 +113,7 @@ to this process. These are labels for the question, never proof of identity. In 
 `COMMANDS["agent-hello"]` in `ctl/agent-commands.mts` registers the connection with
 `AgentGate.connect` and answers with the agent workspace's name.
 
-Tests: `test_handshake` in [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js);
+Tests: `test_handshake` in [browser_vimma_control.ts](../../tests/browser/browser_vimma_control.ts);
 `the_token_never_leaves_the_handshake`, `role_off_at_the_hello_says_mcp_is_off` and
 `mcp_off_says_to_run_mcp_on_without_connecting` in
 [tests/mcp.rs](../../tools/vimma-ctl/tests/mcp.rs); `refuses_a_file_others_can_read` in
@@ -275,5 +275,5 @@ comes back in through steps 1 to 3 with a one-time ticket instead of the token:
 Tests: `mcp_connects_with_a_ticket_from_the_environment` and
 `a_ticket_handshake_proves_the_server_first` in
 [tests/mcp.rs](../../tools/vimma-ctl/tests/mcp.rs), and
-[browser_vimma_agent_cli_run.js](../../tests/browser/browser_vimma_agent_cli_run.js). The rules are
+[browser_vimma_agent_cli_run.ts](../../tests/browser/browser_vimma_agent_cli_run.ts). The rules are
 M35 to M61 in security.md §12.

@@ -148,7 +148,7 @@ reporter, the `--version` line and the updater); `nightly.yml` runs the whole su
 build. The separate job `mochitest-macos` only reports: on three hosted Macs at once, as
 `mochitest (artifact build, macOS, shard 1/3)` to `shard 3/3`, it runs a third of the same suite
 each (`--shard=N/3`, split by file on measured times) and `npm test` in shard 1, without
-`vimma-ctl` (so `browser_vimma_control.js` skips), and it has no draft skip.
+`vimma-ctl` (so `browser_vimma_control.ts` skips), and it has no draft skip.
 
 **Locally.** In a worktree, `npm run lane:setup` once (a copy of the primary checkout's engine,
 docs/runbook/parallel-browser-lanes.md, "Parallel browser lanes"), then

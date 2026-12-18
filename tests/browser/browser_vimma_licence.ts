@@ -9,8 +9,7 @@
 
 "use strict";
 
-/** @param {string} s */
-function squash(s) {
+function squash(s: string) {
   return s.replace(/\s+/g, " ").trim();
 }
 
@@ -24,7 +23,7 @@ add_task(async function about_license_lists_smol_toml_with_its_full_licence() {
   // about:license loads in the parent process (nsAboutRedirector.cpp gives it no
   // URI_MUST_LOAD_IN_CHILD), so the browser has its document; a read through a missing one
   // throws, as it did before.
-  const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+  const doc = tab.linkedBrowser.contentDocument as Document;
 
   const link = doc.querySelector('a[href="about:license#smol-toml"]');
   Assert.ok(link, "the index links to the smol-toml entry");
