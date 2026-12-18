@@ -297,6 +297,29 @@ addTidyTask(async function test_enter_grants_and_the_transcript_shows_each_step(
   Assert.ok(logText().includes("grant ended"), "the transcript says the grant ended");
 });
 
+addTidyTask(async function test_a_line_separator_in_a_reply_breaks_the_line() {
+  // The window draws U+2028 and U+2029 as nothing, so a reply's words on either side would run
+  // together; each is the line break it stands for (#2399, security.md M42).
+  await openChat();
+  send(script([{ reply: "first second third" }]));
+  await finished();
+  await waitUntil(() => logText().includes("third"), "the reply is shown");
+  const reply = found(
+    [...log().querySelectorAll(".vimma-agent-chat-entry")].find((e) =>
+      e.getAttribute("data-text")?.endsWith("third"),
+    ),
+  );
+  Assert.equal(
+    reply.getAttribute("data-text"),
+    "first\nsecond\nthird",
+    "line feeds, as `y` copies",
+  );
+  const range = document.createRange();
+  range.selectNodeContents(found(reply.querySelector(".vimma-agent-chat-md")));
+  const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+  Assert.equal(tops.size, 3, "drawn on three lines");
+});
+
 addTidyTask(async function test_shift_enter_adds_a_line_and_ctrl_enter_asks() {
   await openChat();
   EventUtils.sendString("one");

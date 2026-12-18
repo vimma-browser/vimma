@@ -152,8 +152,16 @@ describe("claude-code's command line (C2)", () => {
     );
   });
 
-  test("every control character in a model is refused, tab, line feed and DEL included", () => {
-    for (const bad of ["son\tnet", "sonnet\n--bare", "sonnet\r", "son\u007fnet", "\u0000"]) {
+  test("every control character in a model is refused, tab, line feed, DEL and U+2028 included", () => {
+    for (const bad of [
+      "son\tnet",
+      "sonnet\n--bare",
+      "sonnet\r",
+      "son\u007fnet",
+      "\u0000",
+      "sonnet\u2028--bare",
+      "sonnet\u2029",
+    ]) {
       expect(modelProblem(bad)).toMatch(/it has control characters$/);
     }
   });
@@ -813,6 +821,8 @@ describe("the window's words (Behaviour 4, 9, 13)", () => {
     expect(ownToolDetail({ toJSON: () => undefined })).toBe("");
     // JSON writes a C0 control as an escape, which is text; a bidi control it keeps is removed.
     expect(ownToolDetail({ a: "x\u202ey\u0007" })).toBe('{\n  "a": "xy\\u0007"\n}');
+    // JSON keeps U+2028 and U+2029 as they are: each is the line break it stands for (#2399).
+    expect(ownToolDetail({ a: "x\u2028y\u2029z" })).toBe('{\n  "a": "x\ny\nz"\n}');
     const huge = ownToolDetail({ a: "z".repeat(10_000) });
     expect([...huge].length).toBe(DETAIL_CHARS);
     expect(huge.endsWith("…")).toBe(true);
