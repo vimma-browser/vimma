@@ -168,6 +168,9 @@ add_task(async function question_waits_for_the_gate_and_returns_the_first_waitin
   const outcome = AgentGate.askFull("1234");
   const got = await waited;
   Assert.equal(got.id, AgentGate.waiting[0].id, "the first waiting question");
-  AgentGate.answer(got.id, { kind: "deny" });
-  Assert.ok(!(await outcome).allow, "the denied question is answered");
+  // A yes, not a no: three noes in a row mute full-control questions (decision 18), and the
+  // gate's state outlives this file when the suite runs in one browser.
+  AgentGate.answer(got.id, { kind: "once" });
+  Assert.ok((await outcome).allow, "the question is answered");
+  AgentGate.disconnect("full");
 });
