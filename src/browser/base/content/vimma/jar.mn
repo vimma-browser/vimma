@@ -123,6 +123,7 @@ browser.jar:
         content/browser/vimma/workspaces/WorkspaceStore.sys.mjs (erased/workspaces/WorkspaceStore.sys.mjs)
         content/browser/vimma/workspaces/WindowWorkspaces.sys.mjs (erased/workspaces/WindowWorkspaces.sys.mjs)
         content/browser/vimma/workspaces/WorkspaceRouter.sys.mjs (erased/workspaces/WorkspaceRouter.sys.mjs)
+% category browser-before-ui-startup chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs WorkspaceRouter.beforeUIStartup
         content/browser/vimma/host/route-ops.mjs          (erased/host/route-ops.mjs)
         content/browser/vimma/host/api-ops.mjs            (erased/host/api-ops.mjs)
         content/browser/vimma/host/sleep-ops.mjs          (erased/host/sleep-ops.mjs)

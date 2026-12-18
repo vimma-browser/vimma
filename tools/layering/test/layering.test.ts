@@ -1398,6 +1398,23 @@ describe("jarErrors: manifest lines", () => {
     ).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(MANIFEST));
   });
 
+  test("WorkspaceRouter's startup entry passes, exactly as written, and nothing like it", () => {
+    const entry =
+      "% category browser-before-ui-startup chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs WorkspaceRouter.beforeUIStartup";
+    expect(jarErrors(["browser.jar:", entry].join("\n"))).toEqual([]);
+    expect(
+      jarErrors(
+        [
+          "browser.jar:",
+          entry.replace("WorkspaceRouter.beforeUIStartup", "WorkspaceRouter.init"),
+          entry.replace("WorkspaceRouter.sys.mjs", "WorkspaceStore.sys.mjs"),
+          entry.replace("browser-before-ui-startup", "browser-idle-startup"),
+          `${entry} application=x`,
+        ].join("\n"),
+      ),
+    ).toEqual([2, 3, 4, 5].map(MANIFEST));
+  });
+
   test("an override of a page, or of a file with no extension, fails too", () => {
     expect(
       jarErrors(

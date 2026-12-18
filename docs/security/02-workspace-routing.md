@@ -13,6 +13,7 @@ from a link), and local programs on macOS (the Apple Event's sender); pages try 
   browser stays in the active workspace's container (workspace-routing, decision 9).
   [`an_external_link_routes_by_the_app_that_opened_it`](../../tests/browser/browser_vimma_workspace_routes_external.ts),
   [`only_a_window_opened_for_another_programs_link_is_routed`](../../tests/browser/browser_vimma_workspace_routes_windows.ts),
+  [`a_cold_start_link_waits_for_the_first_read_of_the_routes`](../../tests/browser/browser_vimma_workspace_routes_cold_start.ts),
   [`the_url_bar_opens_a_routed_site_in_the_shown_workspace`](../../tests/browser/browser_vimma_workspace_routes.ts),
   [`tabnew_and_shift_p_open_a_routed_site_in_the_shown_workspace`](../../tests/browser/browser_vimma_workspace_routes.ts),
   [`a_bookmark_or_a_new_window_opens_a_routed_site_in_the_shown_workspace`](../../tests/browser/browser_vimma_workspace_routes.ts)
@@ -35,7 +36,8 @@ from a link), and local programs on macOS (the Apple Event's sender); pages try 
   [`an_app_list_with_a_bad_name_routes_by_the_rest`](../../tests/browser/browser_vimma_workspace_routes_external.ts)
 - R5. `VIMMA_FROM` **must** be read once and cleared, so it never reaches a later window or a
   process Vimma starts.
-  [`a_new_windows_first_tab_is_routed_with_the_startup_app`](../../tests/browser/browser_vimma_workspace_routes_windows.ts)
+  [`a_new_windows_first_tab_is_routed_with_the_startup_app`](../../tests/browser/browser_vimma_workspace_routes_windows.ts),
+  [`a_cold_start_link_from_an_app_waits_with_its_names`](../../tests/browser/browser_vimma_workspace_routes_cold_start.ts)
 - R6. A domain rule **never** matches a host outside its domain: not a lookalike
   (`evil-github.com`, `github.com.evil`, letters from another script), nor a disguise
   (`github.com@evil`, a path, query or fragment, `\`, `%2e`, the ideographic full stop).

@@ -274,6 +274,7 @@
   "browser_vimma_workspace_restore.js": 15,
   "browser_vimma_workspace_restore_splits.js": 10,
   "browser_vimma_workspace_routes.js": 18,
+  "browser_vimma_workspace_routes_cold_start.js": 4,
   "browser_vimma_workspace_routes_external.js": 9,
   "browser_vimma_workspace_routes_windows.js": 7,
   "browser_vimma_workspace_routing.js": 8,
