@@ -1203,20 +1203,22 @@ of the same commit read it too, so a tree without it could not be released anywa
   before the build, which reads it through `MACOS_SDK_DIR` (configure's `--with-macos-sdk`) and
   so never bootstraps the SDK itself. The script takes the package's URL, its SHA-512 and the
   SDK's path inside it from the verified Firefox source (Firefox's `macos-sdk.yml` toolchain
-  list, the entry named for the `MacOSX<version>.sdk` that `toolchain.configure` requires), so the pin is Mozilla's, covered by B1, and moves with each Firefox update. It
-  **must** refuse a URL outside `https://swcdn.apple.com/` and a value that is not a SHA-512,
-  fetch over HTTPS only, accept the file only when its SHA-512 is the pinned one, and unpack it
-  with Firefox's own `taskcluster/scripts/misc/unpack-sdk.py`, which checks the SHA-512 again as
-  it reads the file. It retries, each time from the start, because Apple's CDN answers hosted
-  runners with 403s and cut-off transfers for days at a time (#2511), for at most 25 minutes with
-  300 seconds a try, inside a 30-minute step timeout; a wrong or partial file is never used. The SDK is never stored outside the job: no Actions cache, artifact or release
-  asset holds it, since redistributing it is not known to be permitted (spec macos-build). ⚠ limit:
-  when Apple's CDN fails every try, the macOS build fails; the Linux builds do not depend on it.
-  [`fetches Firefox's pinned SDK past 403s and cut-off transfers, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
-  [`throws away a whole download whose SHA-512 is wrong and fetches it again`](../../tools/package/test/fetch-macos-sdk.test.ts),
-  [`gives up after its rounds, unpacking nothing`](../../tools/package/test/fetch-macos-sdk.test.ts),
-  [`stops retrying at its deadline, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
-  [`limits each try to 300 seconds`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  list, the entry named for the `MacOSX<version>.sdk` that `toolchain.configure` requires), so
+  the pin is Mozilla's, covered by B1, and moves with each Firefox update. It **must** refuse a
+  URL outside `https://swcdn.apple.com/` and a value that is not a SHA-512, fetch over HTTPS
+  only and without following a redirect, accept the file only when its SHA-512 is the pinned
+  one, and unpack it with Firefox's own `taskcluster/scripts/misc/unpack-sdk.py`, which checks
+  the SHA-512 again as it reads the file. It fetches the file in pieces of 4 MiB, each tried again
+  until it arrives whole, because Apple's CDN answers hosted runners with 403s and cut-off
+  transfers for days at a time, and refuses or cuts off a whole request far more often than a
+  piece (#2511). A wrong joined file starts over. Each try is limited to 300 seconds, no try
+  starts after 25 minutes, and the step's timeout is 30 minutes. The SDK is never stored outside
+  the job: no Actions cache, artifact or release asset holds it, since redistributing it is not
+  known to be permitted (spec macos-build). ⚠ limit: when Apple's CDN refuses a piece for 25
+  minutes, the macOS build fails; the Linux builds do not depend on it.
+  [`fetches Firefox's pinned SDK piece by piece past 403s and cut-off pieces, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`throws away pieces whose whole has the wrong SHA-512 and fetches them again`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`stops at its deadline, unpacking nothing, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s gives the macOS SDK step its own timeout`](../../tools/test/full-build-workflows.test.ts),
   [`no workflow uploads or caches the macOS SDK`](../../tools/test/full-build-workflows.test.ts),
   [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),

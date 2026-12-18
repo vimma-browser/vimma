@@ -9,8 +9,8 @@ import { tempDir } from "../../test/temp-dir.ts";
 // The macOS SDK for the cross build (spec macos-build; docs/security/14, B27). Firefox's own
 // bootstrap fetches it once from Apple's CDN and fails the build on the first 403 or cut-off
 // transfer, which Apple's CDN serves to GitHub's hosted runners for long stretches (#2511). The
-// script fetches the same package, by the URL and SHA-512 in Firefox's verified source, with
-// retries, each from the start, and unpacks it with Firefox's own unpack-sdk.py.
+// script fetches the same package, by the URL and SHA-512 in Firefox's verified source, in
+// pieces that are each tried again, and unpacks it with Firefox's own unpack-sdk.py.
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const SCRIPT = join(repo, "tools/package/fetch-macos-sdk.sh");
 const URL_ = "https://swcdn.apple.com/content/downloads/00/00/1-2-A_X/y/CLTools_macOSNMOS_SDK.pkg";
@@ -25,7 +25,7 @@ interface Engine {
   sha512: string;
   /** Where the stubs log their calls. */
   log: string;
-  /** The stub curl's replies, one per call: `403`, `part:<bytes>`, `rest` or `junk`. */
+  /** The stub curl's replies, one per call: `403`, `ok`, `cut` or `junk`. */
   replies: string;
   /** A directory with the stub curl, put first on PATH. */
   bin: string;
@@ -94,21 +94,28 @@ function fakeEngine(dir: string, opts: { url?: string; alias?: string } = {}): E
       "",
     ].join("\n"),
   );
+  // Serves the byte range asked for. `ok` sends it whole (for the first, one-byte request also a
+  // Content-Range header naming the size), `cut` half of it with curl's exit 18, `junk` zeros of
+  // the right length, and `403` nothing with curl's exit 22 (--fail).
   writeFileSync(
     join(bin, "curl"),
     `#!/bin/sh
-out=
-for a in "$@"; do [ "$prev" = --output ] && out=$a; prev=$a; done
-have=0; [ -f "$out" ] && have=$(wc -c < "$out")
-echo "curl have=$have $*" >> "${log}"
+out= range= head=
+for a in "$@"; do
+  case "$prev" in --output) out=$a ;; --range) range=$a ;; --dump-header) head=$a ;; esac
+  prev=$a
+done
+echo "curl $*" >> "${log}"
 # Not sed -i, whose argument differs between GNU and macOS sed: the test runs on both.
 reply=$(head -n 1 "${replies}"); tail -n +2 "${replies}" > "${replies}.next"; mv "${replies}.next" "${replies}"
+from=\${range%-*} to=\${range#*-} len=$((to - from + 1))
+piece() { tail -c +$((from + 1)) "${join(dir, "payload")}" | head -c "$1"; }
 case "$reply" in
   403) echo "curl: (22) The requested URL returned error: 403" >&2; exit 22 ;;
-  part:*) n=\${reply#part:}
-    tail -c +$((have + 1)) "${join(dir, "payload")}" | head -c $((n - have)) >> "$out"; exit 18 ;;
-  rest) tail -c +$((have + 1)) "${join(dir, "payload")}" >> "$out"; exit 0 ;;
-  junk) head -c 4096 /dev/zero > "$out"; exit 0 ;;
+  ok) [ -n "$head" ] && printf 'HTTP/1.1 206 Partial Content\\r\\nContent-Range: bytes 0-0/4096\\r\\n\\r\\n' > "$head"
+    piece "$len" > "$out"; exit 0 ;;
+  cut) piece $((len / 2)) > "$out"; exit 18 ;;
+  junk) head -c "$len" /dev/zero > "$out"; exit 0 ;;
   *) echo "stub curl: no reply left" >&2; exit 7 ;;
 esac
 `,
@@ -123,7 +130,8 @@ function run(e: Engine, out: string, replies: string[], env: Record<string, stri
     encoding: "utf8",
     env: {
       PATH: `${e.bin}:${process.env.PATH ?? ""}`,
-      FETCH_MACOS_SDK_DELAYS: "0 0 0 0 0 0",
+      FETCH_MACOS_SDK_PAUSE: "0",
+      FETCH_MACOS_SDK_CHUNK: "1024",
       ...env,
     },
   });
@@ -135,74 +143,63 @@ const calls = (e: Engine, cmd: string) =>
     .filter((l) => l.startsWith(`${cmd} `));
 
 describe("fetch-macos-sdk.sh", () => {
-  it("fetches Firefox's pinned SDK past 403s and cut-off transfers, then unpacks it", () => {
+  it("fetches Firefox's pinned SDK piece by piece past 403s and cut-off pieces, then unpacks it", () => {
     const dir = tempDir("vimma-macsdk-");
     const e = fakeEngine(dir);
     const out = join(dir, "sdk");
-    const r = run(e, out, ["403", "part:1000", "403", "part:3000", "rest"]);
+    // The size, then four pieces of 1024 bytes, each piece tried again until it comes whole.
+    const r = run(e, out, ["403", "ok", "403", "ok", "cut", "ok", "ok", "403", "403", "ok"]);
     expect(r.status, r.stderr).toBe(0);
     expect(existsSync(join(out, "SDKSettings.json"))).toBe(true);
     const curls = calls(e, "curl");
-    expect(curls).toHaveLength(5);
+    expect(curls.map((c) => /--range (\S+)/.exec(c)?.[1])).toEqual([
+      "0-0",
+      "0-0",
+      "0-1023",
+      "0-1023",
+      "1024-2047",
+      "1024-2047",
+      "2048-3071",
+      "3072-4095",
+      "3072-4095",
+      "3072-4095",
+    ]);
     for (const c of curls) {
-      // Each try starts from nothing: from a runner, a request for the rest of a cut-off
-      // transfer (a Range request) was refused with a 403 18 times in a row. HTTPS only,
-      // failing on an HTTP error.
-      expect(c).toMatch(/^curl have=0 /);
-      expect(c).not.toMatch(/--continue-at|--range|-C /);
+      // HTTPS only, no redirect, failing on an HTTP error, each try limited to 300 seconds.
       expect(c).toContain("--proto =https");
       expect(c).toContain("--fail");
+      expect(c).toContain("--max-time 300");
+      expect(c).not.toMatch(/--location|-L /);
       expect(c).toContain(URL_);
     }
     const [unpack] = calls(e, "unpack");
     expect(unpack).toMatch(new RegExp(`^unpack file:///\\S+ ${e.sha512} ${PREFIX} ${out}$`));
   });
 
-  it("throws away a whole download whose SHA-512 is wrong and fetches it again", () => {
+  it("throws away pieces whose whole has the wrong SHA-512 and fetches them again", () => {
     const dir = tempDir("vimma-macsdk-");
     const e = fakeEngine(dir);
     const out = join(dir, "sdk");
-    const r = run(e, out, ["junk", "rest"]);
+    const r = run(e, out, ["ok", "junk", "ok", "ok", "ok", "ok", "ok", "ok", "ok"]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).toMatch(/SHA-512/);
-    expect(calls(e, "curl")).toHaveLength(2);
+    expect(calls(e, "curl")).toHaveLength(9);
     expect(calls(e, "unpack")).toHaveLength(1);
   });
 
-  it("gives up after its rounds, unpacking nothing", () => {
+  it("stops at its deadline, unpacking nothing, so the job fails with its own message", () => {
     const dir = tempDir("vimma-macsdk-");
     const e = fakeEngine(dir);
     const out = join(dir, "sdk");
-    const r = run(e, out, ["403", "403", "403", "part:10", "403"], {
-      FETCH_MACOS_SDK_DELAYS: "0 0 0 0 0",
-    });
-    expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/could not fetch/i);
-    expect(calls(e, "curl")).toHaveLength(5);
-    expect(calls(e, "unpack")).toEqual([]);
-    expect(existsSync(out)).toBe(false);
-  });
-
-  it("stops retrying at its deadline, so the job fails with its own message", () => {
-    const dir = tempDir("vimma-macsdk-");
-    const e = fakeEngine(dir);
-    const out = join(dir, "sdk");
-    const r = run(e, out, ["403", "403", "403", "rest"], {
-      FETCH_MACOS_SDK_DELAYS: "0 1 1 1",
+    const r = run(e, out, ["403", "403", "403", "ok", "ok", "ok", "ok", "ok"], {
+      FETCH_MACOS_SDK_PAUSE: "1",
       FETCH_MACOS_SDK_DEADLINE: "1",
     });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/could not fetch/i);
     expect(calls(e, "curl").length).toBeLessThan(4);
+    expect(calls(e, "unpack")).toEqual([]);
     expect(existsSync(out)).toBe(false);
-  });
-
-  it("limits each try to 300 seconds", () => {
-    const dir = tempDir("vimma-macsdk-");
-    const e = fakeEngine(dir);
-    const r = run(e, join(dir, "sdk"), ["rest"]);
-    expect(r.status, r.stderr).toBe(0);
-    expect(calls(e, "curl")[0]).toContain("--max-time 300");
   });
 
   it("refuses an SDK URL outside Apple's https://swcdn.apple.com/", () => {

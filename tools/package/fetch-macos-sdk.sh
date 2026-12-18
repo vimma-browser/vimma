@@ -5,18 +5,18 @@
 # Firefox's --enable-bootstrap fetches the same package itself, but in one try: its
 # taskcluster/scripts/misc/unpack-sdk.py stops the build on the first HTTP error, and its retry
 # after a wrong hash keeps hashing the bad bytes, so it can never succeed. Apple's CDN answers
-# most requests from GitHub's hosted runners with a 403 for days at a time, and some with a
-# transfer cut short, while a request a few seconds later succeeds (#2511). Mozilla's own CI is
+# many requests from GitHub's hosted runners with a 403 or a transfer cut short, for days at a
+# time, while a request for a piece of the file often succeeds (#2511). Mozilla's own CI is
 # unaffected: there the script reads a copy on Mozilla's internal tooltool. So this script takes
 # the URL, the SHA-512 and the path inside the package from the Firefox source that
 # firefox-source.sh verified against Mozilla's signed SHA512SUMS, downloads over HTTPS only
-# from Apple's swcdn.apple.com with retries, each from the start, and hands the file
+# from Apple's swcdn.apple.com in pieces, each tried again until it arrives, and hands the file
 # to Firefox's own unpack-sdk.py, which checks the SHA-512 again as it reads it. The build then
 # takes the SDK from MACOS_SDK_DIR (--with-macos-sdk) and does not bootstrap it.
 #
 # Usage: tools/package/fetch-macos-sdk.sh <engine> <out>   -> the SDK in <out>
-# FETCH_MACOS_SDK_DELAYS: the seconds to wait before each try, one number per try (for tests).
-# FETCH_MACOS_SDK_DEADLINE: no try starts after this many seconds (for tests).
+# FETCH_MACOS_SDK_CHUNK, FETCH_MACOS_SDK_PAUSE, FETCH_MACOS_SDK_DEADLINE: the piece size in bytes,
+# the seconds between tries and the seconds after which no try starts (for tests).
 set -eu
 # No globbing: the values split below come from files and must stay words.
 set -f
@@ -24,12 +24,11 @@ set -f
 engine=${1:?usage: fetch-macos-sdk.sh <engine> <out>}
 out=${2:?usage: fetch-macos-sdk.sh <engine> <out>}
 
-# 60 tries with about 17 minutes of waits between them. On 2026-12-18 about 2 tries in 15
-# succeeded from a runner.
-delays=${FETCH_MACOS_SDK_DELAYS:-"0 $(printf '5 %.0s' $(seq 19)) $(printf '15 %.0s' $(seq 20)) \
-$(printf '30 %.0s' $(seq 20))"}
-# 25 minutes: the workflow step's 30-minute timeout then never cuts a try short, so a failure
-# ends with this script's own message.
+# Pieces of 4 MiB, each tried again 5 seconds after a failure, until 25 minutes have passed: the
+# workflow step's 30-minute timeout then never cuts a try short, so a failure ends with this
+# script's own message.
+chunk=${FETCH_MACOS_SDK_CHUNK:-4194304}
+pause=${FETCH_MACOS_SDK_PAUSE:-5}
 deadline=$(($(date +%s) + ${FETCH_MACOS_SDK_DEADLINE:-1500}))
 
 # The SDK version configure requires (and bootstraps as MacOSX<version>.sdk).
@@ -63,30 +62,61 @@ printf '%s' "$sha512" | grep -Eqx '[0-9a-f]{128}' ||
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 pkg="$work/sdk.pkg"
-got=
-try=0
-for delay in $delays; do
-  try=$((try + 1))
-  sleep "$delay"
-  [ "$(date +%s)" -lt "$deadline" ] || { try=$((try - 1)); break; }
-  rm -f "$pkg"
+tries=0
+
+# One try at the bytes $1 into the file $2 (more curl options after them); its exit status in rc.
+# HTTPS only and no redirect, so every byte comes from swcdn.apple.com.
+get() {
+  range=$1 file=$2
+  shift 2
+  tries=$((tries + 1))
+  rm -f "$file"
   rc=0
-  # No resume of a cut-off transfer: from a runner, every request for the rest of one (a Range
-  # request) was refused with a 403, 18 times in a row, while whole requests got through.
   curl --fail --silent --show-error --proto =https --connect-timeout 30 --max-time 300 \
-    --output "$pkg" "$url" || rc=$?
-  if [ -s "$pkg" ] && [ "$(sha512sum < "$pkg" | cut -d' ' -f1)" = "$sha512" ]; then
-    got=1
-    break
-  fi
-  if [ "$rc" = 0 ]; then
-    echo "fetch-macos-sdk: try $try: the file's SHA-512 is not $sha512" >&2
-  else
-    echo "fetch-macos-sdk: try $try: curl exited $rc" >&2
-  fi
+    --range "$range" --output "$file" "$@" "$url" || rc=$?
+  [ "$rc" = 0 ] || echo "fetch-macos-sdk: bytes $range: curl exited $rc" >&2
+}
+
+# Waits before the next try, or stops at the deadline.
+pause() {
+  sleep "$pause"
+  [ "$(date +%s)" -lt "$deadline" ] && return 0
+  echo "fetch-macos-sdk: could not fetch $name in $tries tries before the deadline" >&2
+  exit 1
+}
+
+# The package's size, from the Content-Range of a one-byte request.
+size=
+while [ -z "$size" ]; do
+  get 0-0 "$work/first" --dump-header "$work/head"
+  [ "$rc" = 0 ] && size=$(tr -d '\r' < "$work/head" |
+    sed -n 's|^[Cc]ontent-[Rr]ange: bytes 0-0/\([0-9]\{1,10\}\)$|\1|p' | tail -n 1)
+  [ -n "$size" ] || pause
 done
-[ -n "$got" ] || { echo "fetch-macos-sdk: could not fetch $name after $try tries" >&2; exit 1; }
-echo "fetch-macos-sdk: $name fetched in $try tries, SHA-512 $sha512"
+
+# Piece by piece: Apple's CDN refuses or cuts off a whole request to a runner far more often
+# than it does a piece (#2511). A piece counts only when it arrived whole; the SHA-512 of the
+# joined file decides, and a wrong one starts over.
+while :; do
+  : > "$pkg"
+  from=0
+  while [ "$from" -lt "$size" ]; do
+    to=$((from + chunk - 1))
+    [ "$to" -lt "$size" ] || to=$((size - 1))
+    get "$from-$to" "$work/piece"
+    if [ "$rc" = 0 ] && [ -f "$work/piece" ] &&
+      [ "$(($(wc -c < "$work/piece")))" -eq $((to - from + 1)) ]; then
+      cat "$work/piece" >> "$pkg"
+      from=$((to + 1))
+    else
+      pause
+    fi
+  done
+  [ "$(sha512sum < "$pkg" | cut -d' ' -f1)" = "$sha512" ] && break
+  echo "fetch-macos-sdk: the file's SHA-512 is not $sha512; fetching it again" >&2
+  pause
+done
+echo "fetch-macos-sdk: $name fetched in $tries tries, SHA-512 $sha512"
 
 rm -rf "$out"
 env -u MOZ_AUTOMATION PYTHONPATH="$engine/python/mozbuild" \
