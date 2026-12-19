@@ -575,7 +575,10 @@ add_task(async function a_bookmarks_write_back_that_would_break_the_merged_confi
 add_task(async function about_vimma_lists_the_files_in_order() {
   await withConfig(async ({ config, at }) => {
     await IOUtils.writeUTF8(at("common.toml"), "[scroll]\nstep = 4\n");
-    await IOUtils.writeUTF8(at("keys.toml"), 'import = ["common.toml"]\n[keys]\nnew_tab = "prefix+m"\n');
+    await IOUtils.writeUTF8(
+      at("keys.toml"),
+      'import = ["common.toml"]\n[keys]\nnew_tab = "prefix+m"\n',
+    );
     await IOUtils.writeUTF8(config, 'import = ["keys.toml", "?local.toml"]\n');
     await ConfigHost.poll();
     Assert.deepEqual(ConfigHost.errors, [], "sanity: the files load");

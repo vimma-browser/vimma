@@ -7715,7 +7715,7 @@ nothing and give the lines to change by hand:
   Writing the list to `config.toml` would replace the imported list whole.
 - A change to a site's `unbind` list when `[sites."<host>"] unbind` comes from an imported file:
   `[sites."example.com"] unbind is in ~/dotfiles/vimma/keys.toml; nothing written; change it there
-  by hand: …`.
+by hand: …`.
 
 A write right after you edit the `import` line, before Vimma has read the files it now names, is
 refused with `the files config.toml imports changed since the last read; try again`; the next

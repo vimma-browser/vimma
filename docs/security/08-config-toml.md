@@ -822,7 +822,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   - **No silent loss of a restriction.** An error in any file refuses the whole config and keeps
     the last good one (decision 13). A path without `?` **must** exist: a missing, unreadable or
     wrong required file refuses the config (decision 10). Restrictions (`[updates] check =
-    false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a `?`
+false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a `?`
     optional file, whose absence is silent by design. A near miss of `import` (`imports`,
     `Import`) is an error, never a skipped key, and its files are never read (decision 23).
     The update opt-out is read from each file's raw text and fails closed across files: when a
@@ -854,32 +854,32 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   - **Older builds** skip `import` with a warning and apply the rest of config.toml: F2's
     accepted risk for a key a newer build added. The guide tells users to keep restrictions in
     config.toml itself while machines run older versions.
-  [`an import line merges the named files, config.toml last`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`import inside a table is an error at its line, never skipped`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`a near miss of import is an error, never a skipped key, and checks stay off`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`paths: absolute, ~, $HOME, $XDG_CONFIG_HOME and relative to the importing file`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`a missing file is an error, and a ? file is left out silently`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`a cycle is an error that names the chain`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`a file imported twice takes part once, with a warning`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`more than 16 files in all is refused at the line that names the 17th`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`more than 1 MiB in total is refused`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`routes, routing and inline bookmarks in an imported file are errors`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`an unknown key in an imported [updates] refuses the config`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`the update opt-out across files never turns checks on when a file is unreadable`](../../packages/vimma-core/test/config-imports.test.ts),
-  [`merging never throws, on any texts`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
-  [`an accepted merge holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
-  [`an import line that names a file the last read did not is refused, never read here`](../../packages/vimma-core/test/config-import-writes.test.ts),
-  [`an error in an imported file refuses the edit and names that file`](../../packages/vimma-core/test/config-import-writes.test.ts),
-  [`a provider list an imported file holds is refused, with the file and the lines`](../../packages/vimma-core/test/config-import-writes.test.ts),
-  [`adding to a list an imported file holds is refused, with the file and the line`](../../packages/vimma-core/test/config-import-writes.test.ts),
-  [`a URL's user and password are not shown in the lines`](../../packages/vimma-core/test/config-import-writes.test.ts),
-  [`an_unreadable_imported_file_is_an_error_and_holds_update_checks`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`an_error_in_an_imported_file_keeps_the_whole_config_and_names_the_file`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`a_near_miss_of_import_is_an_error_and_its_files_are_not_read`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`a_missing_required_file_never_turns_update_checks_on`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`a_fifo_named_by_import_is_not_read`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`the_setup_writes_config_toml_and_the_value_is_in_force`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`a_list_from_an_imported_file_is_refused_with_the_file_and_lines`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`route_add_and_the_bookmarks_write_back_never_write_an_imported_file`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`a_bookmarks_write_back_that_would_break_the_merged_config_writes_nothing`](../../tests/browser/browser_vimma_config_imports.ts),
-  [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)
+    [`an import line merges the named files, config.toml last`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`import inside a table is an error at its line, never skipped`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a near miss of import is an error, never a skipped key, and checks stay off`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`paths: absolute, ~, $HOME, $XDG_CONFIG_HOME and relative to the importing file`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a missing file is an error, and a ? file is left out silently`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a cycle is an error that names the chain`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a file imported twice takes part once, with a warning`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`more than 16 files in all is refused at the line that names the 17th`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`more than 1 MiB in total is refused`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`routes, routing and inline bookmarks in an imported file are errors`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`an unknown key in an imported [updates] refuses the config`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`the update opt-out across files never turns checks on when a file is unreadable`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`merging never throws, on any texts`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+    [`an accepted merge holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+    [`an import line that names a file the last read did not is refused, never read here`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`an error in an imported file refuses the edit and names that file`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`a provider list an imported file holds is refused, with the file and the lines`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`adding to a list an imported file holds is refused, with the file and the line`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`a URL's user and password are not shown in the lines`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`an_unreadable_imported_file_is_an_error_and_holds_update_checks`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`an_error_in_an_imported_file_keeps_the_whole_config_and_names_the_file`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_near_miss_of_import_is_an_error_and_its_files_are_not_read`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_missing_required_file_never_turns_update_checks_on`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_fifo_named_by_import_is_not_read`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`the_setup_writes_config_toml_and_the_value_is_in_force`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_list_from_an_imported_file_is_refused_with_the_file_and_lines`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`route_add_and_the_bookmarks_write_back_never_write_an_imported_file`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_bookmarks_write_back_that_would_break_the_merged_config_writes_nothing`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)
