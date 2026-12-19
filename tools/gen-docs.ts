@@ -79,6 +79,11 @@ lines.push(
   "| Key | Firefox | In Vimma |",
   "| --- | --- | --- |",
 );
+/** " and on the `:` line" when the command line binds `chord` to `action` too (issue #2518). */
+const onLine = (chord: string, action: string | undefined) =>
+  action && keymap.trie("command").children.get(chord)?.action?.name === action
+    ? " and on the `:` line"
+    : "";
 const fate = (r: (typeof FIREFOX_SHORTCUTS)[number]) => {
   // The row's action is on other keys (ctrl+n: new_window, page-suggestions decision 7); Firefox's
   // key stays off while a mode binds the chord, ctrl+n's suggestion_next in insert mode.
@@ -89,13 +94,15 @@ const fate = (r: (typeof FIREFOX_SHORTCUTS)[number]) => {
       keymap.trie("insert").children.get(r.chord)?.action?.name;
     return [
       `\`${r.action}\` ${keys.length ? `is ${keys.join(", ")}` : "has no default key"}`,
-      ...(insert ? [`\`${insert}\` in insert mode`] : []),
+      ...(insert ? [`\`${insert}\` in insert mode${onLine(r.chord, insert)}`] : []),
     ].join("; ");
   }
   // A suggestion key in insert mode on a chord with another meaning (ctrl+p, ctrl+j, ctrl+k):
   // it moves an open list, and the chord keeps that meaning outside one (issue #1261).
   const insert = keymap.trie("insert").children.get(r.chord)?.action?.name;
-  const list = insert?.startsWith("suggestion_") ? `; \`${insert}\` in an open list` : "";
+  const list = insert?.startsWith("suggestion_")
+    ? `; \`${insert}\` in an open list${onLine(r.chord, insert)}`
+    : "";
   if (r.action) {
     const where = r.modes === "normal" ? " (normal mode)" : "";
     // In a text field ctrl+j and ctrl+m are Enter (docs/specs/key-handling-batch.md § 2).

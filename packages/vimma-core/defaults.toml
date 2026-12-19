@@ -290,6 +290,8 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 
 [modal.command]
 "<Esc>" = "command.cancel"
+"<C-n>" = "page.suggestion_next"
+"<C-p>" = "page.suggestion_prev"
 
 [modal.hint]
 "<Esc>" = "hint.cancel"

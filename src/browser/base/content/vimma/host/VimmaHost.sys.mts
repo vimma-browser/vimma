@@ -2278,7 +2278,10 @@ export const VimmaHost = {
         // (ctrl+j is Enter) or the field's own (Cocoa's ctrl+k on macOS).
         let run = result;
         if (isSuggestionAction(result.action.id) && !this._contentBrowser(state)) {
-          if (this._urlbarStep(state, result.action.id)) {
+          if (
+            this._cmdlineStep(state, result.action.id) ||
+            this._urlbarStep(state, result.action.id)
+          ) {
             consume(e);
             return;
           }
@@ -2400,6 +2403,18 @@ export const VimmaHost = {
       command,
       () => sameMode() && Services.focus.focusedContentBrowsingContext === asked,
     );
+  },
+
+  /**
+   * A suggestion key on the focused `:` line (issue #2518): Down or Up there, through its
+   * completion list or its history, as Vim's command line has ctrl+n and ctrl+p. Returns
+   * whether the line took it.
+   * @param id  page.suggestion_next or page.suggestion_prev
+   */
+  _cmdlineStep(state: WindowState, id: string) {
+    if (!state.cmdline.focused) return false;
+    state.cmdline.arrow(id === "page.suggestion_prev" ? -1 : 1);
+    return true;
   },
 
   /**

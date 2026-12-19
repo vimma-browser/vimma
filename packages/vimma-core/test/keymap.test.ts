@@ -283,8 +283,32 @@ describe("suggestion keys in insert mode", () => {
     expect(km.trie("normal").children.get("ctrl+b")?.children.get("shift+c")?.action?.name).toBe(
       "new_window",
     );
-    for (const mode of ["normal", "visual", "panel", "help", "command"] as const)
+    for (const mode of ["normal", "visual", "panel", "help"] as const)
       expect(km.trie(mode).children.get("ctrl+n"), mode).toBeUndefined();
+  });
+
+  // Issue #2518: on the `:` line ctrl+n and ctrl+p are Down and Up, as in Vim's command line.
+  test("ctrl+n and ctrl+p move through the command line's list too, but not ctrl+j or ctrl+k", () => {
+    const km = compileKeymap();
+    expect(km.trie("command").children.get("ctrl+n")?.action?.name).toBe("suggestion_next");
+    expect(km.trie("command").children.get("ctrl+p")?.action?.name).toBe("suggestion_prev");
+    // ctrl+j is the line's Enter (key-handling-batch § 2), and ctrl+k stays unbound beside it.
+    expect(km.trie("command").children.get("ctrl+j")).toBeUndefined();
+    expect(km.trie("command").children.get("ctrl+k")).toBeUndefined();
+    expect(km.keysFor("suggestion_next")).toEqual([
+      "ctrl+n [insert]",
+      "ctrl+j [insert]",
+      "ctrl+n [command]",
+    ]);
+    expect(km.keysFor("suggestion_prev")).toEqual([
+      "ctrl+p [insert]",
+      "ctrl+k [insert]",
+      "ctrl+p [command]",
+    ]);
+    const unbound = compileKeymap({ unbind: { command: ["<C-n>", "<C-p>"] } });
+    expect(unbound.trie("command").children.get("ctrl+n")).toBeUndefined();
+    expect(unbound.trie("command").children.get("ctrl+p")).toBeUndefined();
+    expect(unbound.trie("insert").children.get("ctrl+n")?.action?.name).toBe("suggestion_next");
   });
 
   test("a user's [keys] binding on the chord is the fallback", () => {
@@ -319,8 +343,6 @@ describe("suggestion keys in insert mode", () => {
     const km = compileKeymap();
     expect(km.trie("insert").children.get("ctrl+j")?.action?.name).toBe("suggestion_next");
     expect(km.trie("insert").children.get("ctrl+k")?.action?.name).toBe("suggestion_prev");
-    expect(km.keysFor("suggestion_next")).toEqual(["ctrl+n [insert]", "ctrl+j [insert]"]);
-    expect(km.keysFor("suggestion_prev")).toEqual(["ctrl+p [insert]", "ctrl+k [insert]"]);
     expect(km.trie("normal").children.get("ctrl+j")?.action?.name).toBe("web_search");
     expect(km.trie("normal").children.get("ctrl+k")).toBeUndefined();
   });
@@ -343,7 +365,7 @@ describe("suggestion keys in insert mode", () => {
     const own = compileKeymap({ modal: { insert: { "<C-j>": "tab.new", "<C-k>": "tab.close" } } });
     expect(own.trie("insert").children.get("ctrl+j")?.action?.name).toBe("new_tab");
     expect(own.trie("insert").children.get("ctrl+k")?.action?.name).toBe("close_tab");
-    expect(own.keysFor("suggestion_next")).toEqual(["ctrl+n [insert]"]);
+    expect(own.keysFor("suggestion_next")).toEqual(["ctrl+n [insert]", "ctrl+n [command]"]);
     const keys = compileKeymap({ keys: { new_tab: ["ctrl+k"] } });
     expect(keys.fallback("insert", "ctrl+k")?.name).toBe("new_tab");
     expect(keys.trie("normal").children.get("ctrl+k")?.action?.name).toBe("new_tab");
@@ -355,7 +377,7 @@ describe("suggestion keys in insert mode", () => {
   test("[firefox] enable = ['ctrl+j'] drops the suggestion binding on ctrl+j alone", () => {
     const km = compileKeymap({ firefox: { enable: ["ctrl+j"] } });
     expect(km.trie("insert").children.get("ctrl+j")).toBeUndefined();
-    expect(km.keysFor("suggestion_next")).toEqual(["ctrl+n [insert]"]);
+    expect(km.keysFor("suggestion_next")).toEqual(["ctrl+n [insert]", "ctrl+n [command]"]);
     expect(km.trie("insert").children.get("ctrl+k")?.action?.name).toBe("suggestion_prev");
   });
 });

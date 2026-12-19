@@ -1965,7 +1965,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `r`, `F5`, `ctrl+r`                                                                     | Reloads the page (in a split, the focused pane's); `r` in normal mode, Firefox's `F5` and `ctrl+r` everywhere. In insert mode `H`, `L` and `r` are typed into the field. `ctrl+F5` / `ctrl+shift+r` reload bypassing the cache.                                                                                                                                                                                                                                                                                                                                          |
 | `i`                                                                                     | Normal mode: focus the text field you were last in (else the first) and enter insert mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `gi`                                                                                    | Normal mode: focus the first visible text field, insert mode; `3gi` the third (or the last). With none, it says so and stays normal.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `ctrl+n` / `ctrl+p`, `ctrl+j` / `ctrl+k`                                                | Insert mode: down / up an open suggestion list (a page's, Firefox's own for a form field, the address bar's results). With none open, `ctrl+j` is `Enter` ([Normal and insert mode](#normal-and-insert-mode)).                                                                                                                                                                                                                                                                                                                                                           |
+| `ctrl+n` / `ctrl+p`, `ctrl+j` / `ctrl+k`                                                | Insert mode: down / up an open suggestion list (a page's, Firefox's own for a form field, the address bar's results). With none open, `ctrl+j` is `Enter` ([Normal and insert mode](#normal-and-insert-mode)). On the `:` line `ctrl+n` / `ctrl+p` move as `Down` / `Up` ([The command line](#the-command-line)).                                                                                                                                                                                                                                                        |
 | `yy`                                                                                    | Normal mode: copies the page's URL (in a split, the focused pane's); the notice shows it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `p` / `P`                                                                               | Normal mode: opens the clipboard here / in a new tab, as `:open` / `:tabnew`: a URL loads, other text is searched. No `javascript:`, `data:`.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `gu` / `gU`                                                                             | Normal mode: up one level in the URL / to the site's root, without query and hash; `2gu` goes up two. At the top it says so.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -2025,8 +2025,9 @@ In every picker (tab search, live grep, the workspace, split, downloads, add-on,
 site permission and `:api` lists, and the agent chat's model picker and conversation list),
 `ctrl+n` or `ctrl+j` moves the selection down and `ctrl+p` or `ctrl+k` moves it up, as the arrow
 keys do. They also work while you type a filter, where plain `j` and `k` are text. The command
-line's completion list is not a picker: `Tab`, `shift+Tab` and the arrow keys move in it, and
-`ctrl+j` runs the line as `Enter` does, as in Vim ([The command line](#the-command-line)).
+line's completion list is not a picker: `Tab`, `shift+Tab`, the arrow keys, `ctrl+n` and
+`ctrl+p` move in it, and `ctrl+j` runs the line as `Enter` does, as in Vim
+([The command line](#the-command-line)).
 
 Clicking into a pane focuses it, as `ctrl+b h/j/k/l` would. So does selecting a pane's tab any
 other way (tab search, `ctrl+tab`, `alt+1..9`): the status bar's `pane n/m` and the
@@ -7409,14 +7410,18 @@ and press `Enter`; `Esc` closes it and puts focus back on the page. While it is 
 type reaches the page, and `ctrl+b` sequences still work.
 
 - **Completion.** A list of matching commands and actions, with what each does, follows what you
-  type. `Tab` puts the next match on the line, `shift+Tab` the previous; both wrap around.
-  `Down` does the same once you have typed something: it selects the first match, then `Down` /
-  `Up` move through the list. Past either end the arrows go back to what you typed, and one more
-  `Up` or `Down` goes on to the last or the first match, as in Vim. Typing more narrows the list. Matching also takes letters in order (`scd` finds `scroll_down`).
-- **History.** `Up` / `Down` walk the lines you ran before, newest first. With text typed, `Up`
-  recalls only lines that start with it, as in Vim, and `Down` then walks back towards your text.
-  On an empty line, or when nothing matches, `Down` stays in history. History lasts until Vimma
-  quits; a private window keeps its own, forgotten when it closes.
+  type. `Tab` puts the next match on the line, `shift+Tab` the previous; both wrap around. `Down`
+  does the same once you have typed something: it selects the first match, then `Down` / `Up` move
+  through the list. Past either end the arrows go back to what you typed, and one more `Up` or
+  `Down` goes on to the last or the first match, as in Vim. `ctrl+n` and `ctrl+p` are `Down` and
+  `Up` here, as on Vim's command line, so the keys that move a page's suggestion list move this one
+  too. On the line they come before a `[keys]` binding of yours on the same chord; to run another
+  action there, bind the chord under `[modal.command]` in `config.toml` (`"<C-p>" = "page.print"`).
+  Typing more narrows the list. Matching also takes letters in order (`scd` finds `scroll_down`).
+- **History.** `Up` / `Down` (and `ctrl+p` / `ctrl+n`) walk the lines you ran before, newest first.
+  With text typed, `Up` recalls only lines that start with it, as in Vim, and `Down` then walks back
+  towards your text. On an empty line, or when nothing matches, `Down` stays in history. History
+  lasts until Vimma quits; a private window keeps its own, forgotten when it closes.
 - `:open @` and `Tab` lists the search aliases (`@gh`, `@google`, …) with the engine each one
   searches; the chosen one ends in a space, ready for the words.
 - `:open` and `:tabnew` refuse `javascript:` and `data:` URLs (also behind `view-source:`), with a

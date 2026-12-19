@@ -41,6 +41,17 @@ walked history, so a user had to know that `Tab` was the way into the list.
 8. `Tab` and `shift+Tab` are unchanged: both wrap at either end, and `Up` / `Down` continue from
    wherever `Tab` left the selection.
 
+(Since changed: [#2518](https://github.com/vimma-browser/vimma/issues/2518) gave the line `ctrl+n`
+and `ctrl+p`, which do exactly what `Down` and `Up` do above, in the list and in history, as on
+Vim's command line. They are the default `[modal.command]` bindings of `suggestion_next` and
+`suggestion_prev`, the actions insert mode binds to the same keys for a page's suggestion list
+([page-suggestions](page-suggestions.md)), because a user who has learned them there expects them in
+this list too, and `[modal.command]` rebinds them by the same action names as `[modal.insert]`. On
+the line they come before the user's own `[keys]` binding on the chord; a `[modal.command]` binding
+on it takes the chord over. `ctrl+j` and `ctrl+k` are not bound here: `ctrl+j` is the line's `Enter`, as in Vim.
+`ctrl+p` on the line printed the page before; it still prints everywhere else, and `:print_page`
+prints from the line.)
+
 ## Research
 
 - `ui/cmdline.mjs` (before this change): the input's own `keydown` sent `ArrowUp` / `ArrowDown`
