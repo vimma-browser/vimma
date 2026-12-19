@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "../../test/temp-dir.ts";
@@ -126,7 +134,7 @@ esac
 
 function run(e: Engine, out: string, replies: string[], env: Record<string, string> = {}) {
   writeFileSync(e.replies, replies.join("\n") + "\n");
-  return spawnSync("sh", [SCRIPT, e.engine, out], {
+  return spawnSync("sh", [SCRIPT, ...(out === "--cache-key" ? [out, e.engine] : [e.engine, out])], {
     encoding: "utf8",
     env: {
       PATH: `${e.bin}:${process.env.PATH ?? ""}`,
@@ -218,5 +226,92 @@ describe("fetch-macos-sdk.sh", () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("MacOSX27.2.sdk");
     expect(existsSync(e.log)).toBe(false);
+  });
+
+  // The Actions cache only carries the package between macos.yml's runs: a cached file is used
+  // only after the same pinned SHA-512 check as a download (B28).
+  describe("with the Actions cache (FETCH_MACOS_SDK_CACHE)", () => {
+    it("prints the cache key: the SDK version and the pinned SHA-512, fetching nothing", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir);
+      const r = run(e, "--cache-key", ["rest"]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe(`macos-sdk-27.2-${e.sha512}\n`);
+      expect(existsSync(e.log)).toBe(false);
+    });
+
+    it("uses a cached package with the pinned SHA-512 and does not ask Apple", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir);
+      const cache = join(dir, "cache");
+      mkdirSync(cache);
+      writeFileSync(join(cache, "sdk.pkg"), e.payload);
+      const out = join(dir, "sdk");
+      const r = run(e, out, ["rest"], { FETCH_MACOS_SDK_CACHE: cache });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain(
+        `MacOSX27.2.sdk from the Actions cache, SHA-512 ${e.sha512} as pinned; not fetched from Apple`,
+      );
+      expect(calls(e, "curl")).toEqual([]);
+      const [unpack] = calls(e, "unpack");
+      expect(unpack).toMatch(new RegExp(`^unpack file:///\\S+ ${e.sha512} ${PREFIX} ${out}$`));
+      expect(existsSync(join(out, "SDKSettings.json"))).toBe(true);
+    });
+
+    it("ignores a cached package with another SHA-512, warns, and fetches from Apple", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir);
+      const cache = join(dir, "cache");
+      mkdirSync(cache);
+      writeFileSync(join(cache, "sdk.pkg"), randomBytes(4096));
+      const r = run(e, join(dir, "sdk"), ["ok", "ok", "ok", "ok", "ok"], {
+        FETCH_MACOS_SDK_CACHE: cache,
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toMatch(/^::warning::.*SHA-512 is not the pinned one.*gh cache delete/m);
+      expect(calls(e, "curl")).toHaveLength(5);
+      expect(r.stdout).not.toContain("from the Actions cache, SHA-512");
+      expect(readFileSync(join(cache, "sdk.pkg"))).toEqual(e.payload);
+    });
+
+    it("replaces a restored link instead of writing through it", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir);
+      const cache = join(dir, "cache");
+      mkdirSync(cache);
+      symlinkSync(join(dir, "elsewhere"), join(cache, "sdk.pkg"));
+      const r = run(e, join(dir, "sdk"), ["ok", "ok", "ok", "ok", "ok"], {
+        FETCH_MACOS_SDK_CACHE: cache,
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toMatch(/^::warning::/m);
+      expect(existsSync(join(dir, "elsewhere"))).toBe(false);
+      expect(lstatSync(join(cache, "sdk.pkg")).isFile()).toBe(true);
+      expect(readFileSync(join(cache, "sdk.pkg"))).toEqual(e.payload);
+    });
+
+    it("keeps a fetched package for the cache only once its SHA-512 is the pinned one", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir);
+      const cache = join(dir, "cache");
+      const r = run(e, join(dir, "sdk"), ["ok", "junk", "ok", "ok", "ok", "ok", "ok", "ok", "ok"], {
+        FETCH_MACOS_SDK_CACHE: cache,
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(readFileSync(join(cache, "sdk.pkg"))).toEqual(e.payload);
+    });
+
+    it("keeps nothing for the cache when the fetch fails", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir);
+      const cache = join(dir, "cache");
+      const r = run(e, join(dir, "sdk"), ["403", "403", "403"], {
+        FETCH_MACOS_SDK_CACHE: cache,
+        FETCH_MACOS_SDK_PAUSE: "1",
+        FETCH_MACOS_SDK_DEADLINE: "1",
+      });
+      expect(r.status).not.toBe(0);
+      expect(existsSync(join(cache, "sdk.pkg"))).toBe(false);
+    });
   });
 });

@@ -134,6 +134,9 @@ nothing until the release gate opens. Windows is not a target platform.
   hosted runners with 403s and cut-off transfers, so `macos.yml` and `release.yml` fetch it first
   with `tools/package/fetch-macos-sdk.sh`, by the URL and SHA-512 in this same file, and pass it
   as `MACOS_SDK_DIR`; #2511, `docs/security/14-build-and-release-supply-chain.md`, B28.)
+  (Since changed: `macos.yml` keeps the package in the Actions cache, saved only by runs on
+  `main` and used only with the pinned SHA-512, because Apple's CDN refused hosted runners for
+  long stretches; `release.yml` still fetches it from Apple; #2511, B28.)
 - **Deployment target** defaults to 11.0 for aarch64 and 10.15 for x86_64
   (`toolchain.configure:197-208`).
 - **Mozilla builds macOS on Linux.** Its macOS build tasks run on `b-linux-docker-amd` workers

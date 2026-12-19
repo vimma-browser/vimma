@@ -15,14 +15,25 @@
 # takes the SDK from MACOS_SDK_DIR (--with-macos-sdk) and does not bootstrap it.
 #
 # Usage: tools/package/fetch-macos-sdk.sh <engine> <out>   -> the SDK in <out>
+#        tools/package/fetch-macos-sdk.sh --cache-key <engine>   -> macos-sdk-<version>-<sha512>
+# FETCH_MACOS_SDK_CACHE: a directory the Actions cache restores <dir>/sdk.pkg into and saves it
+# from (macos.yml only). The cache is a transport, never a source of trust: a cached file is used
+# only when its SHA-512 is the pinned one, and a fetched file is put there only after that check.
 # FETCH_MACOS_SDK_CHUNK, FETCH_MACOS_SDK_PAUSE, FETCH_MACOS_SDK_DEADLINE: the piece size in bytes,
 # the seconds between tries and the seconds after which no try starts (for tests).
 set -eu
 # No globbing: the values split below come from files and must stay words.
 set -f
 
-engine=${1:?usage: fetch-macos-sdk.sh <engine> <out>}
-out=${2:?usage: fetch-macos-sdk.sh <engine> <out>}
+key_only=
+if [ "${1:-}" = --cache-key ]; then
+  key_only=1
+  engine=${2:?usage: fetch-macos-sdk.sh --cache-key <engine>}
+else
+  engine=${1:?usage: fetch-macos-sdk.sh <engine> <out>}
+  out=${2:?usage: fetch-macos-sdk.sh <engine> <out>}
+fi
+cache=${FETCH_MACOS_SDK_CACHE:-}
 
 # Pieces of 4 MiB, each tried again 5 seconds after a failure, until 25 minutes have passed: the
 # workflow step's 30-minute timeout then never cuts a try short, so a failure ends with this
@@ -58,6 +69,14 @@ case "$url" in
 esac
 printf '%s' "$sha512" | grep -Eqx '[0-9a-f]{128}' ||
   { echo "fetch-macos-sdk: $sha512 is not a SHA-512" >&2; exit 1; }
+printf '%s' "$version" | grep -Eqx '[0-9]+(\.[0-9]+)*' ||
+  { echo "fetch-macos-sdk: $version is not an SDK version" >&2; exit 1; }
+
+# The Actions cache key names both pins, so another SDK or another hash is another entry.
+if [ -n "$key_only" ]; then
+  echo "macos-sdk-$version-$sha512"
+  exit 0
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -85,8 +104,25 @@ pause() {
   exit 1
 }
 
+# A package the Actions cache restored counts only with the pinned SHA-512, the same check a
+# download passes. An entry is never overwritten under its key, so a wrong one stays until
+# someone deletes it; until then every run warns and fetches from Apple.
+cached=
+if [ -n "$cache" ] && { [ -e "$cache/sdk.pkg" ] || [ -L "$cache/sdk.pkg" ]; }; then
+  if [ -f "$cache/sdk.pkg" ] && [ ! -L "$cache/sdk.pkg" ] &&
+    [ "$(sha512sum < "$cache/sdk.pkg" | cut -d' ' -f1)" = "$sha512" ]; then
+    cp "$cache/sdk.pkg" "$pkg"
+    cached=1
+    echo "fetch-macos-sdk: $name from the Actions cache, SHA-512 $sha512 as pinned; not fetched from Apple"
+  else
+    echo "::warning::fetch-macos-sdk: the cached $name package's SHA-512 is not the pinned one; fetching it from Apple. Delete the entry: gh cache delete macos-sdk-$version-$sha512"
+  fi
+  rm -rf "$cache/sdk.pkg"
+fi
+
 # The package's size, from the Content-Range of a one-byte request.
 size=
+[ -z "$cached" ] || size=0
 while [ -z "$size" ]; do
   get 0-0 "$work/first" --dump-header "$work/head"
   [ "$rc" = 0 ] && size=$(tr -d '\r' < "$work/head" |
@@ -97,7 +133,7 @@ done
 # Piece by piece: Apple's CDN refuses or cuts off a whole request to a runner far more often
 # than it does a piece (#2511). A piece counts only when it arrived whole; the SHA-512 of the
 # joined file decides, and a wrong one starts over.
-while :; do
+while [ -z "$cached" ]; do
   : > "$pkg"
   from=0
   while [ "$from" -lt "$size" ]; do
@@ -116,7 +152,16 @@ while :; do
   echo "fetch-macos-sdk: the file's SHA-512 is not $sha512; fetching it again" >&2
   pause
 done
-echo "fetch-macos-sdk: $name fetched in $tries tries, SHA-512 $sha512"
+if [ -z "$cached" ]; then
+  echo "fetch-macos-sdk: $name fetched in $tries tries, SHA-512 $sha512"
+  # Kept for the save step only now that the SHA-512 is the pinned one.
+  if [ -n "$cache" ]; then
+    mkdir -p "$cache"
+    rm -rf "$cache/sdk.pkg"
+    cp "$pkg" "$cache/sdk.pkg.new"
+    mv -f "$cache/sdk.pkg.new" "$cache/sdk.pkg"
+  fi
+fi
 
 rm -rf "$out"
 env -u MOZ_AUTOMATION PYTHONPATH="$engine/python/mozbuild" \

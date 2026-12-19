@@ -10,13 +10,15 @@ Flathub (`dl.flathub.org`); for the Nix package's checks only, `pkgbuild.yml`'s 
 (B9) and `nix.yml`'s `check` job on a release's tag (B27), Nix's release tarball on
 `releases.nixos.org`, nixpkgs' source from github.com's archive downloads (`codeload.github.com`)
 and `cache.nixos.org`; for `nix.yml`'s push only (B27), the `vimma-browser/nix` repository over SSH;
-for the macOS builds only (B28), Apple's `swcdn.apple.com`. Dependabot pull requests run and
+for the macOS builds only (B28), Apple's `swcdn.apple.com`, and for `macos.yml`'s `build` only, the
+Actions cache entry that holds Apple's SDK package. Dependabot pull requests run and
 auto-merge today, whether or not a build runs.
 
 The macOS build, `macos.yml` ([ADR-018](../adr/018-macos-cross-build.md)), also runs on pull
 requests that touch it. It holds no secret and only a read-only token, builds on hosted runners
 under B1, B2 and B5 like the release build, and adds two downloads: rcodesign, pinned by SHA-256,
-and the macOS SDK, pinned by SHA-512 (B28).
+and the macOS SDK, pinned by SHA-512 (B28). The SDK package is the one thing it restores from
+the Actions cache, and only after the same SHA-512 check as a download (B28).
 Its ad hoc signature proves nothing about who built the app. Its `smoke` job builds `vimma-ctl`
 with the toolchain of `rust-toolchain.toml` and the crates of `Cargo.lock` (`--locked`), as
 `ci.yml` does, to drive the app through the e2e smoke scenarios; that binary is never packaged.
@@ -27,7 +29,7 @@ files (B6, B9, B10). Apple's Developer ID signing and notarisation add the `maco
 environment and its secrets (B14). No Linux job needs them, so a macOS failure holds back no Linux release.
 [`no Linux job needs a macOS job`](../../tools/package/test/release-workflow.test.ts),
 [`macos-build checks the tag like build, then cross-builds with the key`](../../tools/package/test/release-workflow.test.ts),
-[`the build jobs check out clean and restore nothing from the Actions cache`](../../tools/test/full-build-workflows.test.ts),
+[`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts),
 [`reads no secret, deploys to no environment and only reads the repository`](../../tools/package/test/macos.test.ts),
 [`pins one rcodesign release and its SHA-256, checked before the file is used`](../../tools/package/test/macos.test.ts)
 
@@ -117,10 +119,12 @@ of the same commit read it too, so a tree without it could not be released anywa
 - B2. A nightly or release build **never** builds from an `engine/` it did not extract in the
   same job from the tarball it verified, and **never** restores a tree, an objdir or a compiler
   cache from the Actions cache; a release **must** build in a fresh objdir with an empty
-  compiler cache.
+  compiler cache. `macos.yml`'s `build` restores one input from the Actions cache, Apple's SDK
+  package, which it uses only with the SHA-512 that the verified source pins (B28); no release
+  job restores it.
   [`a tarball already on disk is verified again and engine/ is extracted from it afresh`](../../tools/upstream/test/firefox-source.test.ts),
   [`no workflow reads or writes engine/.vimma-firefox-version`](../../tools/test/full-build-workflows.test.ts),
-  [`the build jobs check out clean and restore nothing from the Actions cache`](../../tools/test/full-build-workflows.test.ts),
+  [`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts),
   [`a release builds in a fresh objdir with an empty compiler cache`](../../tools/test/full-build-workflows.test.ts)
 - B3. Surfer **must** be pinned to one exact version, locked by its integrity hash, and a
   Dependabot change to any package on the release path (Surfer, `ajv`, `amaro` and every package
@@ -1320,15 +1324,55 @@ of the same commit read it too, so a tree without it could not be released anywa
   until it arrives whole, because Apple's CDN answers hosted runners with 403s and cut-off
   transfers for days at a time, and refuses or cuts off a whole request far more often than a
   piece (#2511). A wrong joined file starts over. Each try is limited to 300 seconds, no try
-  starts after 25 minutes, and the step's timeout is 30 minutes. The SDK is never stored outside
-  the job: no Actions cache, artifact or release asset holds it, since redistributing it is not
-  known to be permitted (spec macos-build). ⚠ limit: when Apple's CDN refuses a piece for 25
-  minutes, the macOS build fails; the Linux builds do not depend on it.
+  starts after 25 minutes, and the step's timeout is 30 minutes. No artifact or release asset
+  holds the SDK, since redistributing it is not known to be permitted (spec macos-build): a public
+  repository's artifacts can be downloaded by any signed-in GitHub user.
+  `macos.yml`'s `build` keeps the package in the Actions cache, since Apple's CDN refused or cut
+  off hosted runners for long stretches (one fetch took 277 tries over 22 minutes, others failed
+  at the deadline; #2511). The cache is readable only by this repository's runs, so it stores
+  the package for the repository's builds rather than distributing it; a fork's pull request run,
+  once approved, restores the entry too and could copy it out, but the same package is public on
+  `swcdn.apple.com`. The cache is a transport,
+  never a source of trust. The key is `macos-sdk-<version>-<sha512>`, printed by
+  `fetch-macos-sdk.sh --cache-key` from the same verified pins, so another SDK or another hash is
+  another entry. The restore names no `restore-keys`; with no exact entry GitHub still restores an
+  entry whose key starts with that key, and an exact entry, once saved, wins. The script uses
+  a restored file only when it is a regular file whose SHA-512 is the pinned one, the check a
+  download passes, and `unpack-sdk.py` checks it again; any other file is deleted, the step warns
+  with the `gh cache delete` command for the entry (an entry is never replaced under its key),
+  and the package is fetched from Apple. Restore and save are `actions/cache`'s separate
+  `restore` and `save` actions, pinned by commit. The save runs only when `github.ref` is
+  `refs/heads/main` and the event is not a pull request (a scheduled or dispatched run on
+  `main`), after a miss, and only on a file the script put in the cache folder once its SHA-512
+  matched. A pull request's run restores `main`'s entry but never writes one, and the job never
+  runs on a tag. `release.yml`'s `macos-build` keeps fetching from Apple and touches no cache
+  (B26): a SHA-512 check covers the package's bytes, not the restore. `actions/cache` unpacks an
+  entry with `tar -P`, so a forged entry could write files anywhere the runner's user can before
+  any check runs, and any job in `main`'s scope that is made to run hostile code can write an
+  entry under a key no run has saved yet; a job that holds the Safe Browsing key and builds a
+  release restores nothing.
+  ⚠ limit: the restore in `macos.yml`'s `build` trusts `main`'s cache scope as the pull request
+  jobs already do (`cache: npm`). An entry forged while no exact entry exists for the key (before
+  the first save, after each eviction, one forced by filling the repository's 10 GB of cache
+  included, and after each change of the SDK pin) would run code in that job, which holds no
+  secret and a read-only token. Its ad hoc signed `.dmg` is not a release, and a scheduled run's
+  `.dmg` is only as trustworthy as `main`'s cache scope: do not install it as if it were one. ⚠ limit: GitHub evicts an entry no run has used for 7 days, and the build runs weekly;
+  after an eviction the next run on `main` fetches from Apple and saves it again. ⚠ limit: when
+  there is no entry and Apple's CDN refuses a piece for 25 minutes, the macOS build fails; the
+  Linux builds do not depend on it.
   [`fetches Firefox's pinned SDK piece by piece past 403s and cut-off pieces, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`throws away pieces whose whole has the wrong SHA-512 and fetches them again`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`stops at its deadline, unpacking nothing, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s gives the macOS SDK step its own timeout`](../../tools/test/full-build-workflows.test.ts),
-  [`no workflow uploads or caches the macOS SDK`](../../tools/test/full-build-workflows.test.ts),
+  [`no workflow uploads the macOS SDK, and only macos.yml's build caches it`](../../tools/test/full-build-workflows.test.ts),
+  [`macos.yml restores the SDK package by its pinned key, and only a run on main saves it`](../../tools/test/full-build-workflows.test.ts),
+  [`release.yml's macos-build fetches the SDK from Apple and touches no Actions cache`](../../tools/test/full-build-workflows.test.ts),
+  [`prints the cache key: the SDK version and the pinned SHA-512, fetching nothing`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`uses a cached package with the pinned SHA-512 and does not ask Apple`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`ignores a cached package with another SHA-512, warns, and fetches from Apple`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`keeps a fetched package for the cache only once its SHA-512 is the pinned one`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`keeps nothing for the cache when the fetch fails`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`replaces a restored link instead of writing through it`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
