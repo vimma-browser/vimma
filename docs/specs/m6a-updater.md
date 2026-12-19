@@ -1,6 +1,6 @@
 # Spec: m6a-updater
 
-Status: accepted (sub-PRs 1 to 4, sub-PR 5's e2e scenarios, and the nightly's signed MAR, release and manifest implemented, the last off until `NIGHTLY_RELEASE_ENABLED` is set (decision 42), and its skip of unchanged days (decision 44); the security rehearsal's scheduled install check implemented (`update-rehearsal.yml`), and the rehearsal's chain from advisory to release with no person acting still to run (decision 23), tracked in [#456](https://github.com/vimma-browser/vimma/issues/456)) · Area: `configs/common/mozconfig`, `src/browser/branding/vimma/pref/firefox-branding.js`,
+Status: accepted (sub-PRs 1 to 4, sub-PR 5's e2e scenarios, and the nightly's signed MAR, release and manifest implemented, the last off until `NIGHTLY_RELEASE_ENABLED` is set (decision 42), and its skip of unchanged days (decision 44); the security rehearsal's scheduled install check implemented (`update-rehearsal.yml`), and the rehearsal's chain from advisory to release with no person acting still to run (decision 23), tracked in [#2508](https://github.com/vimma-browser/vimma/issues/2508)) · Area: `configs/common/mozconfig`, `src/browser/branding/vimma/pref/firefox-branding.js`,
 `src/browser/base/content/vimma/updates/` (new), `packages/vimma-core/src/updates.mjs` (new),
 `packages/vimma-core/src/update-keys.mjs` (new), `vimma/about/`,
 `config.mjs`, `actions.mjs`, `cmdline.mjs`, `statusbar.mjs`, `tools/package/`, `tools/update/`
@@ -17,7 +17,8 @@ lines), ADR-010 (the artifact-build gap, unchanged)
 
 Issues: [#217](https://github.com/vimma-browser/vimma/issues/217) (delivered parts),
 [#456](https://github.com/vimma-browser/vimma/issues/456) (Firefox's updater for tarball installs),
-[#2232](https://github.com/vimma-browser/vimma/issues/2232) (an install folder the user cannot write)
+[#2232](https://github.com/vimma-browser/vimma/issues/2232) (an install folder the user cannot write),
+[#2508](https://github.com/vimma-browser/vimma/issues/2508) (the security rehearsal, decision 23)
 
 Prerequisites: m0-updater (whose `--disable-updater` this reverses for release and nightly
 builds), m6-packaging (the artifacts), build-supply-chain delivery 4
