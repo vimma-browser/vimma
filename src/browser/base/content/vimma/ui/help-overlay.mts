@@ -6,6 +6,7 @@
 // chrome document, so it sits above every page: about:preferences, pdf.js, remote content.
 // Keys reach it only through VimmaHost; it owns no key handling of its own.
 
+import { scrollKey } from "./scroll-keys.mjs";
 import { focusOpener } from "./toolbar.mjs";
 import { bindingTable, filterBindings, keyLegend } from "../core/help.mjs";
 
@@ -149,6 +150,15 @@ export class HelpOverlay {
     this.dialog = null;
     this.input = null;
     this.empty = null;
+  }
+
+  /**
+   * A key help mode leaves unbound: the scroll keys of the other read-only views (scroll-keys.mts,
+   * issue #2517), so j, k, ctrl+d, ctrl+u, gg and G move through the rows.
+   * @param key  as formatKey writes it
+   */
+  scrollKey(key: string): boolean {
+    return this.isOpen && scrollKey(this.win, this.dialog as HTMLDialogElement, key);
   }
 
   focusFilter() {

@@ -314,6 +314,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/picker.mjs": typeof import("../src/browser/base/content/vimma/ui/picker.mts");
   "chrome://browser/content/vimma/ui/rename-prompt.mjs": typeof import("../src/browser/base/content/vimma/ui/rename-prompt.mts");
   "chrome://browser/content/vimma/ui/request-view.mjs": typeof import("../src/browser/base/content/vimma/ui/request-view.mts");
+  "chrome://browser/content/vimma/ui/scroll-keys.mjs": typeof import("../src/browser/base/content/vimma/ui/scroll-keys.mts");
   "chrome://browser/content/vimma/ui/side-panel.mjs": typeof import("../src/browser/base/content/vimma/ui/side-panel.mts");
   "chrome://browser/content/vimma/ui/statusbar.mjs": typeof import("../src/browser/base/content/vimma/ui/statusbar.mts");
   "chrome://browser/content/vimma/ui/tabline.mjs": typeof import("../src/browser/base/content/vimma/ui/tabline.mts");

@@ -2204,7 +2204,11 @@ export const VimmaHost = {
         if (!state.keymap.unbinds(site, formatKey(chord)) && this._editKey(state, e, mode, chord)) {
           return;
         }
-        if (modal) consume(e);
+        if (modal) {
+          consume(e);
+          // The overlay's rows scroll with the keys its own bindings leave free (issue #2517).
+          if (mode === "help") state.help.scrollKey(formatKey(chord));
+        }
         // Firefox runs these outside its keysets (tabbox.js, browser-ctrlTab.js, Tabbrowser's
         // on_keydown, Firefox 158), where a disabled <key> cannot stop them; each skips a keydown
         // that is defaultPrevented. Unbound and not enabled, the chord does nothing, as `all`
