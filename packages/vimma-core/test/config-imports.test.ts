@@ -3,6 +3,7 @@
 import { describe, expect, test } from "vitest";
 import {
   formatConfigError,
+  keyPlaces,
   parseConfig,
   rawUpdatesCheck,
   rawUpdatesCheckFiles,
@@ -14,6 +15,8 @@ import {
   nearImport,
   readImports,
 } from "../src/config/imports.ts";
+
+import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
 
 import type { ConfigError } from "../src/config/config.ts";
 import type { ConfigFiles, FileRead } from "../src/config/imports.ts";
@@ -714,5 +717,42 @@ describe("config imports: errors", () => {
     expect(rawUpdatesCheckFiles(refused)).toBe(false);
     // The import line itself is no unknown table to rawUpdatesCheck.
     expect(rawUpdatesCheck(`import = ["a.toml"]\n${off}`)).toBe(false);
+  });
+});
+
+describe("config imports: where a key is, after the merge", () => {
+  test("keyPlaces names the file and line a key's value in force comes from", () => {
+    const files = load({
+      [ROOT]: 'import = ["search.toml"]\n\n[scroll]\nstep = 5\n',
+      "search.toml": '# engines\n[search]\ndefault = "Nope"\n',
+    });
+    const at = keyPlaces(files);
+    expect(at(["search", "default"])).toEqual({
+      line: 3,
+      file: "search.toml",
+      filePath: `${DIR}/search.toml`,
+    });
+    expect(at(["scroll", "step"]), "config.toml's own key has no file").toEqual({ line: 4 });
+    expect(at(["tabs", "close_last"]), "a key no file sets").toEqual({});
+  });
+
+  test("keyPlaces over one text locates by its lines", () => {
+    expect(keyPlaces('[search]\ndefault = "x"\n')(["search", "default"])).toEqual({ line: 2 });
+    expect(keyPlaces("[search]\n")(["tabs", "close_last"]), "a key the text lacks").toEqual({});
+  });
+});
+
+describe("config imports: the template", () => {
+  test("the template and defaults.toml show the import line, commented, before the first table", () => {
+    for (const text of [formatConfigTemplate(), formatDefaultsToml()]) {
+      const lines = text.split("\n");
+      const at = lines.indexOf('# import = ["keys.toml", "?local.toml"]');
+      expect(at, "the line is there").toBeGreaterThan(0);
+      expect(at).toBeLessThan(lines.findIndex((l) => /^#? ?\[/.test(l)));
+      // Uncommented, it is the top-level key the files take.
+      const one = text.replace('# import = ["keys.toml"', 'import = ["keys.toml"');
+      const r = parseConfig(load({ [ROOT]: one, "keys.toml": "", "local.toml": "" }));
+      expect(r.errors).toEqual([]);
+    }
   });
 });

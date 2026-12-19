@@ -1,7 +1,6 @@
 # Spec: config-imports
 
-Status: accepted (sub-PRs 1 to 3 of 4 built: the core merge in vimma-core, ConfigHost reading
-and polling every file, and the writers judging the merged config) · Area:
+Status: implemented · Area:
 `packages/vimma-core/src/config/` (new `imports.ts`: the paths an `import` line names, the order
 of the files, the merge and each value's file; `config.ts` for parsing the merged files, the
 update opt-out across files and error positions per file; `defaults.ts` for the template's line),
@@ -44,8 +43,9 @@ the setup page need one known file to write to; this spec keeps that property by
 
 ## Behaviour
 
-Until the last pull request of Delivery, all of this applies only while the pref
-`vimma.feature.configImports` is `true`.
+Until the last pull request of Delivery, all of this applied only while the pref
+`vimma.feature.configImports` was `true`. (Since changed: the last pull request removed the pref,
+and every build reads the `import` line.)
 
 ### The line
 
@@ -333,7 +333,7 @@ come before the first table header, which is the reason Alacritty's and Vimma's 
     keys already.
 20. **Behind `vimma.feature.configImports`.** The feature lands in several pull requests, so the
     pref keeps `main` releasable (`CONTRIBUTING.md`, "Unfinished features"). While it is off, an
-    `import` key is the unknown key it is today.
+    `import` key is the unknown key it is today. The last pull request removes the pref.
 21. **The line is a top-level key.** `import = [...]` stands at the top level of the file, before
     the first table (behaviours 1 and 2), because every other top-level name in `config.toml` is
     a feature's table, and one line is what a reader of someone else's dotfiles recognises. TOML
@@ -467,6 +467,8 @@ Mochitests (`tests/browser/browser_vimma_config_imports.js`):
 - `a_symlinked_folder_resolves_relative_imports_beside_the_link` (4, 5)
 - `about_vimma_lists_the_files_in_order` (26)
 - `with_the_feature_off_import_is_an_unknown_key` (decision 20; removed with the pref)
+- `search_errors_from_an_imported_file_name_it_and_its_line` (20)
+- `source_reads_its_file_as_config_toml_is_read` (8, 17)
 
 ## Docs and changelog
 

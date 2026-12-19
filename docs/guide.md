@@ -84,6 +84,9 @@ What works today. Each line links to the section that explains it.
   [config.toml](#configtoml), which applies on save. Firefox's own shortcuts are Vimma bindings
   too ([Firefox's own shortcuts](#firefoxs-own-shortcuts)), and `ctrl+b ?` lists every binding,
   searchable.
+- **[Several files](#several-files):** `config.toml` can import other files with one `import`
+  line, so one set of dotfiles serves several machines and a private part stays out of a public
+  repository.
 - **[Search engines](#search-engines)** and `@aliases` from `config.toml`, such as `@gh vimma`.
 - **[Bookmarks in a file](#bookmarks-in-a-file):** each workspace's bookmarks in
   `bookmarks.toml` beside `config.toml`, mirrored into Firefox's bookmarks and reloaded on save.
@@ -7543,8 +7546,10 @@ Refresh for the current state. It is an ordinary page, so `j` / `k` scroll it.
 - **Modes and keys:** each window's mode, and the last 20 keys Vimma saw with what each did
   (`j → scroll.down`, `pass` when the key went to the page). Letters typed into a text field or
   the command line show as `·`, so nothing you type is kept.
-- **Config:** the `config.toml` path, whether it was read, every error with its
-  line, and the full binding table with the keys your file changes marked `*`.
+- **Config:** the `config.toml` path, whether it was read, every error with its file and
+  line, the files `config.toml` imports in the order they merge, each with its path and state
+  (read, optional and absent, or why it was not read), and the full binding table with the keys
+  your file changes marked `*`.
 - **Theme:** the colour source (`built in`, or `Omarchy`), the theme's name (the Omarchy
   theme's, or the built-in palette's, e.g. `vimma (built in)`), its appearance (`system`,
   `dark` or `light`, where that comes from and how to change it), and on Omarchy the theme
@@ -7637,6 +7642,94 @@ One plain file holds your settings and keys; every key, the prefix and the leade
   suggestion, and so are malformed keys for a known action, an unknown mode in `[unbind]`, an unknown colour
   in `[theme.colors]`, an unknown key in a `[[routes]]` rule, and a value only a newer version
   accepts.
+
+### Several files
+
+`config.toml` can name other TOML files with an `import` line, and Vimma reads them as parts of
+the same config. Shared keys and settings can live in one file while each machine keeps its own
+keys, workspaces or agent settings in another, and a file with intranet host names can stay out
+of the repository you publish:
+
+```toml
+import = ["keys.toml", "~/dotfiles/vimma/work.toml", "?local.toml"]
+
+[scroll]
+step = 5
+```
+
+- **The line** comes first in the file, before the first `[table]`, as TOML requires of a
+  top-level key. Written under a table it is an error that says so, and a near miss such as
+  `imports` or `Import` is an error too, never a skipped key, so a typo never leaves a file
+  unread.
+- **Paths** start with `/`, `~/`, `$HOME` or `$XDG_CONFIG_HOME`, or are relative to the file that
+  holds the line (to its path as you named it, so a folder of links made by `stow` finds its
+  neighbours). A file may be anywhere you can read, and an imported file may import more.
+- **Optional files** start with `?`: `?local.toml` is left out without a word when it does not
+  exist. Any other file must exist; a missing one is an error, because it may hold a setting that
+  tightens something.
+- **Order:** a file's imports are read in the order listed, each with its own imports first, and
+  then the file itself, so `config.toml` comes last and has the last word. A later file wins over
+  an earlier one.
+- **Merging:** tables merge key by key, so a later `[scroll] step = 5` leaves the other `[scroll]`
+  keys as they were. Any other value, a list included, replaces the earlier one whole: a later
+  `new_tab = ["ctrl+t"]` leaves `new_tab` with that one key. A key bound in two files goes to the
+  later file's action, and the earlier action keeps its other keys; within one file, one key on
+  two actions stays an error.
+- **Merged first, then checked:** the files are merged before anything is checked, so a value
+  `config.toml` sets replaces an imported file's value before it is judged. An imported file's
+  mistake that `config.toml` overrides is therefore never shown; it shows once the line in
+  `config.toml` goes.
+- **A file named twice** takes part once, at its first place in the order, and the later line
+  gets a warning (`common.toml is already imported; skipped`). To make a shared file win over
+  another, name it later and only once.
+- **Limits:** at most 16 imported files, each a regular file of UTF-8 text, and 1 MiB for all of
+  them with `config.toml`. A file that imports itself, directly or through others, is an error
+  that names the chain (`import cycle: config.toml → a.toml → config.toml`).
+- **Not in an imported file:** `[[routes]]`, `[routing]` and `[bookmarks.<name>]` tables, because
+  Vimma writes those itself; each is an error that names where it belongs (`config.toml`, or
+  `routes.toml` and `bookmarks.toml`). The `[bookmarks]` settings themselves are allowed.
+- **Saving any file** applies the change within 2 seconds, as for `config.toml`, and `:source`
+  reads them all at once. `:source other.toml` applies that file with its own imports, relative to
+  its folder, and nothing of `config.toml`.
+- **Mistakes:** an error in any file keeps the whole config in force, as for one file: Vimma
+  never applies some files without the others. The status bar names the file and line
+  (`keys.toml:12: keys.new_tabb: unknown action "new_tabb"`), and [about:vimma](#aboutvimma) lists
+  every file with its path and state.
+
+Two layouts work well for several machines:
+
+- A small `config.toml` on each machine that imports the shared file and then sets that
+  machine's own values, which win because `config.toml` comes last.
+- A shared `config.toml` that imports `?local.toml`, where each machine adds the keys the shared
+  file leaves unset.
+
+**What Vimma writes where.** Vimma writes the files it always has, never an imported file and
+never an `import` line. The setup's steps, the built-in agent's setup, `:siteunbind --save` and
+`:sitebind --delete` write `config.toml`; `:route add` writes `routes.toml` or `config.toml`; and
+the bookmarks write-back writes `bookmarks.toml` or `config.toml`'s inline tables. Each judges
+the merged config, so a value written to `config.toml` is in force afterwards. Two cases write
+nothing and give the lines to change by hand:
+
+- A new model provider when `[[agent.providers]]` comes from an imported file:
+  `[[agent.providers]] is in ~/dotfiles/vimma/agent.toml; nothing written; add there by hand: …`.
+  Writing the list to `config.toml` would replace the imported list whole.
+- A change to a site's `unbind` list when `[sites."<host>"] unbind` comes from an imported file:
+  `[sites."example.com"] unbind is in ~/dotfiles/vimma/keys.toml; nothing written; change it there
+  by hand: …`.
+
+A write right after you edit the `import` line, before Vimma has read the files it now names, is
+refused with `the files config.toml imports changed since the last read; try again`; the next
+check reads them within 2 seconds.
+
+**Importing someone else's file.** An imported file can set anything `config.toml` can, `[mcp]`,
+`[agent]`, `[passwords]`, `[updates]` and `[bookmarks] bookmarklets` included. Read a file from
+another person's repository before you name it, as you would before pasting it into
+`config.toml`. Vimma runs nothing in it, and checks it as it checks `config.toml`.
+
+**Older Vimma versions** skip the `import` line with a warning and apply the rest of
+`config.toml`, so settings held only in an imported file do not apply there. While some machines
+run a version without imports, keep `[updates] check = false` and other restrictions in
+`config.toml` itself.
 
 ### Named commands
 

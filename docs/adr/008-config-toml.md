@@ -1,6 +1,6 @@
 # ADR-008: Config: one `config.toml`
 
-- Status: Accepted; amended by [ADR-012](012-toml-parser-smol-toml.md) (the parser is smol-toml, BSD-3-Clause), and by #1379: config.toml has no `schema` version or migrations any more ([m5-core-config-and-theme](../specs/m5-core-config-and-theme.md))
+- Status: Accepted; amended by [ADR-012](012-toml-parser-smol-toml.md) (the parser is smol-toml, BSD-3-Clause), by #1379: config.toml has no `schema` version or migrations any more ([m5-core-config-and-theme](../specs/m5-core-config-and-theme.md)), and by [config-imports](../specs/config-imports.md): config.toml can import other TOML files with an `import` line, merged into one config, and stays the one file Vimma creates and writes settings to
 - Date: 2026-10-09
 
 ## Context

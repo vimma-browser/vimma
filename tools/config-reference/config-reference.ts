@@ -93,6 +93,10 @@ const INTRO = [
   "",
   "**unset** means a setting has no value until you give it one. A table whose second column is",
   "**Example** does not exist until you add it; its values show what each key takes.",
+  "",
+  "A top-level `import` line, before the first table, reads other files as parts of the same",
+  'config: `import = ["keys.toml", "?local.toml"]`. Each takes the tables below, and',
+  "`config.toml` has the last word ([Several files](guide.md#several-files)).",
 ];
 
 /** One TOML table of the template: its header, the lines that introduce it, and its settings. */
