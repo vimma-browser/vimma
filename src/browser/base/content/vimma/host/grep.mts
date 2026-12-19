@@ -367,7 +367,14 @@ export class GrepSession {
     const kept = new Set(
       (this.list?.rows ?? []).map((r) => `${r.tabId}:${r.kind === "match" ? r.frameKey : ""}`),
     );
-    for (const key of this.frames.keys()) if (!kept.has(key)) this.frames.delete(key);
+    // Each frame dropped here is ended too: a jump under way (Enter's, or a step's) sees grep
+    // open and leaves the frame map to this search, so no one else would end them (decision 14).
+    // A frame a jump still selects in is in the list, and that jump or this search ends it.
+    for (const [key, { bc }] of this.frames) {
+      if (kept.has(key)) continue;
+      this.frames.delete(key);
+      this.ask(bc, {}, "Vimma:GrepEnd").catch(() => {});
+    }
     const query = text ?? "";
     this.opened++;
     this.state = openGrepPicker(query);
