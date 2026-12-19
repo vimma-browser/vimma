@@ -236,6 +236,15 @@ describe("config imports: the agent's setup (behaviour 25)", () => {
     });
   });
 
+  test("without a default to set, the refusal names only the provider's lines", () => {
+    const lines =
+      "[[agent.providers]] is in ~/.config/vimma/agent.toml; nothing written; add there by hand: " +
+      '[[agent.providers]] / name = "local" / kind = "openai" / ' +
+      'endpoint = "http://localhost:11434/v1" / model = "llama3" / vision = false';
+    const r = addAgentProviderText(text, PROVIDER, { makeDefault: false, files: reader(AGENT) });
+    expect(r).toEqual({ error: lines });
+  });
+
   test("a URL's user and password are not shown in the lines", () => {
     const secret = { ...PROVIDER, endpoint: "https://me:pw@llm.example/v1" };
     const r = addAgentProviderText(text, secret, { makeDefault: false, files: reader(AGENT) });

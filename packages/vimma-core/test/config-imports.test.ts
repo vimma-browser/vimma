@@ -669,6 +669,29 @@ describe("config imports: errors", () => {
     ]);
   });
 
+  test("a bad value set in two files is the later file's, so its error names that file", () => {
+    const later = parse({
+      [ROOT]: 'import = ["a.toml"]\n\n[scroll]\nstep = "x"\n',
+      "a.toml": "[scroll]\nstep = 5\n",
+    });
+    expect(later.errors.map((e) => [e.file, e.line, e.path])).toEqual([
+      [undefined, 4, "scroll.step"],
+    ]);
+    const imported = parse({
+      [ROOT]: 'import = ["a.toml"]\n\n[scroll]\nstep = 5\n',
+      "a.toml": '# scroll\n[scroll]\nstep = "x"\n',
+    });
+    expect(imported.config, "config.toml's 5 is in force").not.toBeNull();
+    const both = parse({
+      [ROOT]: 'import = ["a.toml", "b.toml"]\n',
+      "a.toml": '[scroll]\nstep = "x"\n',
+      "b.toml": '# b\n\n[scroll]\nstep = "y"\n',
+    });
+    expect(both.errors.map((e) => [e.file, e.line, e.path])).toEqual([
+      ["b.toml", 4, "scroll.step"],
+    ]);
+  });
+
   test("an unknown key in an imported [updates] refuses the config", () => {
     const r = parse({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": "[updates]\nchekc = false\n" });
     expect(r.config).toBeNull();
@@ -733,12 +756,22 @@ describe("config imports: where a key is, after the merge", () => {
       filePath: `${DIR}/search.toml`,
     });
     expect(at(["scroll", "step"]), "config.toml's own key has no file").toEqual({ line: 4 });
-    expect(at(["tabs", "close_last"]), "a key no file sets").toEqual({});
+    expect(at(["tabs", "close_last"]), "a key no file sets").toStrictEqual({});
+  });
+
+  test("keyPlaces locates nothing in files that do not read", () => {
+    const files = load({ [ROOT]: 'import = ["gone.toml"]\n\n[scroll]\nstep = 5\n' });
+    expect(files.errors).not.toEqual([]);
+    expect(keyPlaces(files)(["scroll", "step"])).toStrictEqual({});
   });
 
   test("keyPlaces over one text locates by its lines", () => {
     expect(keyPlaces('[search]\ndefault = "x"\n')(["search", "default"])).toEqual({ line: 2 });
-    expect(keyPlaces("[search]\n")(["tabs", "close_last"]), "a key the text lacks").toEqual({});
+    // No `line` key at all, as Place's optional line says.
+    expect(keyPlaces("[search]\n")(["tabs", "close_last"]), "a key the text lacks").toStrictEqual(
+      {},
+    );
+    expect(keyPlaces("")(["search"])).toStrictEqual({});
   });
 });
 

@@ -1828,6 +1828,7 @@ export function keyPlaces(input: string | ConfigFiles): (path: Path) => Place {
   }
   if (input.errors.length) return () => ({});
   const merged = mergeConfigFiles(input);
+  // Stryker disable next-line StringLiteral: a file without text sets no key, so no path is ever located in it
   const lineOfs = input.files.map((f) => locateKeys(f.text ?? ""));
   return (path) => {
     const i = merged.errors.length ? undefined : merged.origins.last(path);
@@ -1882,9 +1883,11 @@ export function parseConfig(
     if (merged.errors.length) return failed(merged.errors);
     raw = merged.raw;
     const files = input.files;
+    // Stryker disable next-line StringLiteral: a file without text sets no key, so no path is ever located in it
     const lineOfs = files.map((f) => locateKeys(f.text ?? ""));
     placeOf = (path, first = false) => {
       const i = (first ? merged.origins.first : merged.origins.last)(path);
+      // Stryker disable next-line ObjectLiteral,ArrayDeclaration: every problem and every workspace or site placed here is under a key some file set, so its file is known
       if (i === undefined) return { order: [Infinity, Infinity] };
       const f = files[i]!;
       const line = lineOfs[i]!(path);
