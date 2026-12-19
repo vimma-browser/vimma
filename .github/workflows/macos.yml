@@ -39,7 +39,8 @@ concurrency:
 jobs:
   # As release.yml's build job (spec build-supply-chain, B1, B2 and B5): a standard hosted runner,
   # Firefox source that firefox-source.sh verifies and extracts here, nothing restored from the
-  # Actions cache, a fresh objdir and an empty compiler cache.
+  # Actions cache but Apple's SDK package, checked by its pinned SHA-512 (B28), a fresh objdir
+  # and an empty compiler cache.
   build:
     if: ${{ !startsWith(github.ref, 'refs/tags/') && (github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma') }}
     runs-on: ubuntu-24.04
@@ -107,12 +108,38 @@ jobs:
 
       # Firefox's bootstrap fetches the SDK in one try and stops on Apple's CDN's first 403 or
       # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
-      # source, in pieces tried again; configure then takes it from MACOS_SDK_DIR (B28).
-      - name: macOS SDK (Firefox's pinned package, from Apple)
+      # source; configure then takes it from MACOS_SDK_DIR (B28). Apple's CDN refuses hosted
+      # runners for long stretches, so a run on main keeps the package it fetched in the Actions
+      # cache under a key naming the SDK version and the pinned SHA-512, and later runs restore
+      # it. The cache is only a transport: fetch-macos-sdk.sh uses a restored file only when its
+      # SHA-512 is the pinned one, and fetches from Apple otherwise. Restore and save are the
+      # action's separate halves, so the save runs only on main (no pull request writes the
+      # entry; the job never runs on a tag), only after a miss and only after the check.
+      - name: macOS SDK cache key (its version and pinned SHA-512)
+        id: sdk-key
+        run: echo "key=$(tools/package/fetch-macos-sdk.sh --cache-key engine)" >> "$GITHUB_OUTPUT"
+
+      - name: macOS SDK package from the Actions cache (checked in the next step)
+        id: sdk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/macos-sdk-cache/sdk.pkg
+          key: ${{ steps.sdk-key.outputs.key }}
+
+      - name: macOS SDK (Firefox's pinned package, from the cache or Apple)
         timeout-minutes: 30
+        env:
+          FETCH_MACOS_SDK_CACHE: ${{ runner.temp }}/macos-sdk-cache
         run: |
           tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"
           echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
+
+      - name: Save the checked macOS SDK package to the Actions cache (main only)
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.sdk-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/macos-sdk-cache/sdk.pkg
+          key: ${{ steps.sdk-key.outputs.key }}
 
       - name: Import patches and our sources
         run: npm run import
