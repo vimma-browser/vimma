@@ -561,7 +561,8 @@ add_task(async function route_add_says_why_config_toml_refused_the_rule() {
     await waitUntil(
       () =>
         shownNoticeText() ===
-        ":route add: config.toml does not parse now; fix it first (:config shows it)",
+        ":route add: config.toml does not parse now; fix it first (:config shows it): " +
+          "config.toml:2:10: expected end of table array declaration",
       "the notice says why config.toml took nothing",
     );
     Assert.equal(await IOUtils.readUTF8(file), broken, "and the file is as it was");

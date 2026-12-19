@@ -623,7 +623,8 @@ add_task(async function about_vimma_lists_the_files_in_order() {
       Assert.equal(data.config.files[2]!.state, "read");
       const named = AboutVimma.report(data);
       Assert.stringContains(named, "keys.toml:1:", "the report names the file of an error");
-      Assert.ok(!named.includes(PathUtils.parent(config)!), "never its folder");
+      // config.toml's own path stays, as before (redacted under home): only imports lose theirs.
+      Assert.ok(!named.includes(at("keys.toml")), "never its path");
 
       // The page itself lists them in the Config section.
       const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma");
