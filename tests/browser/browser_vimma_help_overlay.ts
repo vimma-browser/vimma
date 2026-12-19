@@ -453,6 +453,50 @@ add_task(async function q_closes_the_overlay() {
   });
 });
 
+// Issue #2517: the overlay scrolls with the keys of its read-only sibling, `:mcp request`'s view
+// (request-view.mts): j and k a line, ctrl+d and ctrl+u a page, gg (or g) and G the ends.
+add_task(async function vim_motions_scroll_the_overlay() {
+  await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
+    browser.focus();
+    await openHelp();
+    const dialog = shown();
+    Assert.greater(dialog.scrollHeight, dialog.clientHeight, "the rows overflow the overlay");
+    Assert.equal(dialog.scrollTop, 0, "opens at the top");
+
+    EventUtils.synthesizeKey("j");
+    await TestUtils.waitForCondition(() => dialog.scrollTop > 0, "j scrolls down");
+    const line = dialog.scrollTop;
+    EventUtils.synthesizeKey("k");
+    await TestUtils.waitForCondition(() => dialog.scrollTop === 0, "k scrolls back up");
+
+    EventUtils.synthesizeKey("d", { ctrlKey: true });
+    await TestUtils.waitForCondition(() => dialog.scrollTop > line, "ctrl+d scrolls a page");
+    const page = dialog.scrollTop;
+    EventUtils.synthesizeKey("G", { shiftKey: true });
+    const bottom = () => dialog.scrollTop + dialog.clientHeight >= dialog.scrollHeight - 1;
+    await TestUtils.waitForCondition(bottom, "G goes to the end");
+    const end = dialog.scrollTop;
+    EventUtils.synthesizeKey("u", { ctrlKey: true });
+    await TestUtils.waitForCondition(() => dialog.scrollTop < end, "ctrl+u scrolls a page up");
+    Assert.lessOrEqual(Math.abs(end - dialog.scrollTop - page), 1, "a page each way");
+    EventUtils.synthesizeKey("g");
+    EventUtils.synthesizeKey("g");
+    await TestUtils.waitForCondition(() => dialog.scrollTop === 0, "gg goes to the top");
+
+    // In the filter, j is a letter of the query, not a motion. A line down first, so a j that
+    // scrolled would show: the rows matching "j" still overflow the overlay.
+    EventUtils.synthesizeKey("j");
+    await TestUtils.waitForCondition(() => dialog.scrollTop === line, "j scrolls a line again");
+    EventUtils.synthesizeKey("/");
+    await TestUtils.waitForCondition(() => document.activeElement === filterInput(), "filter");
+    EventUtils.synthesizeKey("j");
+    Assert.equal(filterInput()?.value, "j", "j types into the filter");
+    Assert.equal(dialog.scrollTop, line, "and does not scroll");
+    Assert.ok(isShown(), "the overlay stays open");
+    await closeHelp();
+  });
+});
+
 add_task(async function help_mode_consumes_unbound_chords() {
   await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
     browser.focus();

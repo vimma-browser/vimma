@@ -10,13 +10,11 @@
 // back once the view closes.
 
 import { loadCmdlineSheet } from "./cmdline.mjs";
+import { scrollKey } from "./scroll-keys.mjs";
 
 export const REQUEST_VIEW_ID = "vimma-request-view";
 const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-/** One line's scroll at the default 13px text, in CSS pixels, where the line height is `normal`. */
-const LINE_PX = 20;
-const LINE_FONT_PX = 13;
 /** How often an open view checks that its question still waits. */
 const WAIT_CHECK_MS = 200;
 /**
@@ -107,54 +105,14 @@ export class RequestView {
   }
 
   /**
-   * A key while open: j and k (or the arrows) a line, space and ctrl+d or ctrl+u (or the page
-   * keys) a page, g and G the ends; q, Esc and Enter close. Every other key does nothing.
+   * A key while open: the scroll keys (scroll-keys.mts: j, k, ctrl+d, ctrl+u, g, G and the like);
+   * q, Esc and Enter close. Every other key does nothing.
    * @param key  as formatKey writes it
    */
   key(key: string) {
     const body = this.body;
-    if (!body) return;
-    // A line of the body's text at the size in force (`[theme] font_size`, ui-font-size
-    // decision 14): its line height, or today's 20px in proportion where that is `normal`.
-    const style = this.win.getComputedStyle(body);
-    const line =
-      parseFloat(style.lineHeight) ||
-      (parseFloat(style.fontSize) * LINE_PX) / LINE_FONT_PX ||
-      LINE_PX;
-    const page = Math.max(line, body.clientHeight - line);
-    switch (key) {
-      case "j":
-      case "down":
-        body.scrollTop += line;
-        break;
-      case "k":
-      case "up":
-        body.scrollTop -= line;
-        break;
-      case "space":
-      case "ctrl+d":
-      case "pagedown":
-        body.scrollTop += page;
-        break;
-      case "ctrl+u":
-      case "pageup":
-        body.scrollTop -= page;
-        break;
-      case "g":
-      case "home":
-        body.scrollTop = 0;
-        break;
-      case "G":
-      case "shift+g":
-      case "end":
-        body.scrollTop = body.scrollHeight;
-        break;
-      case "q":
-      case "esc":
-      case "enter":
-        this.close();
-        break;
-    }
+    if (!body || scrollKey(this.win, body, key)) return;
+    if (key === "q" || key === "esc" || key === "enter") this.close();
   }
 
   /** Close and remove the element (VimmaHost.uninit). */
