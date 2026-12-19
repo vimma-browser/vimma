@@ -709,6 +709,68 @@ add_task(async function a_step_whose_tab_switch_ends_during_the_next_steps_jump_
   );
 });
 
+// Grep opened again while Enter's jump waits for its tab switch: that jump then leaves the frame
+// map to the new search, so the frames the new picker drops from it, those the grep list does
+// not hold, must be told to end as they are dropped, or their pages keep the text (decision 14).
+// The real TabSwitchDone is held, as in the test above, and grep opens at once.
+add_task(async function grep_reopened_during_enters_jump_ends_the_frames_it_drops() {
+  await reset();
+  const a = await openFixture({ title: "Alpha", t: "alpha needle" });
+  const o = await openFixture({ title: "Other", t: "other line" });
+  await openGrep();
+  type("needle");
+  await resultsSettle(1);
+  const textsIn = (tab: MozTabbrowserTab) =>
+    SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+      const { GrepMatcher } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/actors/grep-matcher.mjs",
+      );
+      return GrepMatcher.frames.length;
+    });
+  Assert.equal(await textsIn(o), 1, "Other's page holds its text while grep is open");
+
+  const session = VimmaHost._grep(window) as GrepSession;
+  const { ask } = session;
+  const ended: CanonicalBrowsingContext[] = [];
+  session.ask = (...args: Parameters<GrepSession["ask"]>) => {
+    if (args[2] === "Vimma:GrepEnd") ended.push(args[0]);
+    return ask.apply(session, args);
+  };
+  const hold = (e: Event) => e.stopPropagation();
+  window.addEventListener("TabSwitchDone", hold, true);
+  try {
+    EventUtils.synthesizeKey("KEY_Enter");
+    await waitUntil(() => gBrowser.selectedTab === a, "Enter selects Alpha");
+    Assert.greater(session.jumping, 0, "and its jump waits for the tab switch");
+    // Called at once: the jump's wait for its switch stops after 1 second even while
+    // TabSwitchDone is held.
+    session.open();
+    Assert.ok(isOpen(), "grep is open again");
+    await waitUntil(() => session.jumping === 0, "Enter's jump ends");
+    await new Promise((r) => setTimeout(r, 0));
+  } finally {
+    window.removeEventListener("TabSwitchDone", hold, true);
+    session.ask = ask;
+  }
+  const { tabById } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/goto.mjs");
+  const listed = (session.list?.rows ?? []).map((r) => tabById(window, r.tabId));
+  Assert.ok(listed.includes(a), "the grep list holds Alpha");
+  Assert.ok(!listed.includes(o), "and not Other");
+  Assert.ok(
+    ended.includes(contextOf(o.linkedBrowser)),
+    "Other's frame, which the new search dropped, is told to end",
+  );
+  Assert.equal(await grepTextsAfterDrop(o), 0, "and Other's page holds no text");
+  Assert.ok(
+    !ended.includes(contextOf(a.linkedBrowser)),
+    "Alpha's frame, which the grep list holds, is left to the new search",
+  );
+  EventUtils.synthesizeKey("KEY_Escape");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await waitUntil(() => !isOpen(), "closed");
+  Assert.equal(await grepTextsAfterDrop(a), 0, "closing the new search ends Alpha's frame (L5)");
+});
+
 // #419: a step's jump waits for its tab switch (TabSwitchDone, at most 1 second), 300 to 400 ms
 // on the macOS runner; grep opened meanwhile must keep its frame and the keyboard. Holding
 // TabSwitchDone makes the jump wait the full second.

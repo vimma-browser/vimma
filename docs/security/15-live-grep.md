@@ -60,8 +60,11 @@ Rules:
   stops watching a closed window. The recently closed titles and URLs a search sends to the
   parent's worker are held under one key a picker session and dropped when the picker closes.
   A `]q`/`[q` step that ends after the picker opened again leaves its frame to that search,
-  which tells it to drop its text when it closes.
+  which tells it to drop its text when it closes. A picker that opens while Enter's jump is
+  under way tells each frame it stops tracking, those the grep list does not hold, to drop its
+  text at once.
   [`closing_tells_every_searched_frame_to_drop_its_text`](../../tests/browser/browser_vimma_live_grep.ts),
+  [`grep_reopened_during_enters_jump_ends_the_frames_it_drops`](../../tests/browser/browser_vimma_live_grep.ts),
   [`a_step_that_ends_after_grep_reopens_leaves_the_new_search_alone`](../../tests/browser/browser_vimma_live_grep.ts),
   [`a_step_whose_tab_switch_ends_after_grep_reopens_stops_there`](../../tests/browser/browser_vimma_live_grep.ts),
   [`a_reply_held_past_close_still_gets_grep_end`](../../tests/browser/browser_vimma_live_grep.ts),
