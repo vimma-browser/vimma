@@ -23,7 +23,8 @@ Apple". The script uses a restored file only with the pinned SHA-512 (security B
 package's SHA-512 is not the pinned one names the entry to remove: run the `gh cache delete`
 command it prints, then dispatch `macos.yml` on `main` to save a good one. GitHub evicts an entry
 that no run has used for 7 days. A build that stops at "could not fetch MacOSX….sdk" met a longer
-outage than that with no entry to restore; run it again later. After `./mach package`, `tools/package/macos-dmg.sh` unpacks the
+outage than that with no entry to restore; run it again later. After `./mach package`,
+`tools/package/macos-dmg.sh` unpacks the
 `.dmg`, ad hoc signs `Vimma.app` with rcodesign (`tools/package/fetch-rcodesign.sh`, pinned by
 SHA-256), with `tools/package/vimma-open.sh` copied in as `Contents/Resources/vimma-open` and
 `tools/package/macos-vimma.sh` as `Contents/Resources/bin/vimma` (the `vimma` the Homebrew cask

@@ -108,7 +108,7 @@ pause() {
 # download passes. An entry is never overwritten under its key, so a wrong one stays until
 # someone deletes it; until then every run warns and fetches from Apple.
 cached=
-if [ -n "$cache" ] && [ -e "$cache/sdk.pkg" ]; then
+if [ -n "$cache" ] && { [ -e "$cache/sdk.pkg" ] || [ -L "$cache/sdk.pkg" ]; }; then
   if [ -f "$cache/sdk.pkg" ] && [ ! -L "$cache/sdk.pkg" ] &&
     [ "$(sha512sum < "$cache/sdk.pkg" | cut -d' ' -f1)" = "$sha512" ]; then
     cp "$cache/sdk.pkg" "$pkg"
@@ -117,7 +117,7 @@ if [ -n "$cache" ] && [ -e "$cache/sdk.pkg" ]; then
   else
     echo "::warning::fetch-macos-sdk: the cached $name package's SHA-512 is not the pinned one; fetching it from Apple. Delete the entry: gh cache delete macos-sdk-$version-$sha512"
   fi
-  rm -f "$cache/sdk.pkg"
+  rm -rf "$cache/sdk.pkg"
 fi
 
 # The package's size, from the Content-Range of a one-byte request.
@@ -157,7 +157,9 @@ if [ -z "$cached" ]; then
   # Kept for the save step only now that the SHA-512 is the pinned one.
   if [ -n "$cache" ]; then
     mkdir -p "$cache"
-    cp "$pkg" "$cache/sdk.pkg"
+    rm -rf "$cache/sdk.pkg"
+    cp "$pkg" "$cache/sdk.pkg.new"
+    mv -f "$cache/sdk.pkg.new" "$cache/sdk.pkg"
   fi
 fi
 

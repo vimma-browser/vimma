@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "../../test/temp-dir.ts";
@@ -263,6 +271,22 @@ describe("fetch-macos-sdk.sh", () => {
       expect(r.stdout).toMatch(/^::warning::.*SHA-512 is not the pinned one.*gh cache delete/m);
       expect(calls(e, "curl")).toHaveLength(5);
       expect(r.stdout).not.toContain("from the Actions cache, SHA-512");
+      expect(readFileSync(join(cache, "sdk.pkg"))).toEqual(e.payload);
+    });
+
+    it("replaces a restored link instead of writing through it", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir);
+      const cache = join(dir, "cache");
+      mkdirSync(cache);
+      symlinkSync(join(dir, "elsewhere"), join(cache, "sdk.pkg"));
+      const r = run(e, join(dir, "sdk"), ["ok", "ok", "ok", "ok", "ok"], {
+        FETCH_MACOS_SDK_CACHE: cache,
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toMatch(/^::warning::/m);
+      expect(existsSync(join(dir, "elsewhere"))).toBe(false);
+      expect(lstatSync(join(cache, "sdk.pkg")).isFile()).toBe(true);
       expect(readFileSync(join(cache, "sdk.pkg"))).toEqual(e.payload);
     });
 

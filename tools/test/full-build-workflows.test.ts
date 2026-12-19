@@ -88,7 +88,9 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     const pin = "@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
     const key = step("tools/package/fetch-macos-sdk.sh --cache-key engine");
     expect(key).toMatch(/^ {8}id: sdk-key$/m);
-    expect(key).toContain('echo "key=$(tools/package/fetch-macos-sdk.sh --cache-key engine)"');
+    // Its own line, so a failing script fails the step (set -e skips a substitution in an argument).
+    expect(key).toMatch(/^ {10}key=\$\(tools\/package\/fetch-macos-sdk\.sh --cache-key engine\)$/m);
+    expect(key).toContain('echo "key=$key" >> "$GITHUB_OUTPUT"');
     const restore = step("uses: actions/cache/restore@");
     const save = step("uses: actions/cache/save@");
     expect(block).not.toMatch(/uses: actions\/cache@/);
@@ -96,7 +98,8 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
       expect(s).toContain(pin);
       expect(s).toMatch(/^ {10}path: \$\{\{ runner\.temp }}\/macos-sdk-cache\/sdk\.pkg$/m);
       expect(s).toMatch(/^ {10}key: \$\{\{ steps\.sdk-key\.outputs\.key }}$/m);
-      // An exact key only: no prefix match could restore an entry another SDK left.
+      // No restore-keys: only an entry whose key starts with both pins can be restored, and the
+      // script checks the SHA-512 of whatever is.
       expect(s).not.toMatch(/restore-keys|lookup-only|enableCrossOsArchive/);
     }
     expect(restore).toMatch(/^ {8}id: sdk-cache$/m);

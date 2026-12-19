@@ -117,7 +117,9 @@ jobs:
       # entry; the job never runs on a tag), only after a miss and only after the check.
       - name: macOS SDK cache key (its version and pinned SHA-512)
         id: sdk-key
-        run: echo "key=$(tools/package/fetch-macos-sdk.sh --cache-key engine)" >> "$GITHUB_OUTPUT"
+        run: |
+          key=$(tools/package/fetch-macos-sdk.sh --cache-key engine)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: macOS SDK package from the Actions cache (checked in the next step)
         id: sdk-cache

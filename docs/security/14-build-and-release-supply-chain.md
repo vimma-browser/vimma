@@ -1329,11 +1329,14 @@ of the same commit read it too, so a tree without it could not be released anywa
   repository's artifacts can be downloaded by any signed-in GitHub user.
   `macos.yml`'s `build` keeps the package in the Actions cache, since Apple's CDN refused or cut
   off hosted runners for long stretches (one fetch took 277 tries over 22 minutes, others failed
-  at the deadline; #2511). The cache is readable only by this repository's own runs, so it stores
-  the package for the repository's builds rather than distributing it. The cache is a transport,
+  at the deadline; #2511). The cache is readable only by this repository's runs, so it stores
+  the package for the repository's builds rather than distributing it; a fork's pull request run,
+  once approved, restores the entry too and could copy it out, but the same package is public on
+  `swcdn.apple.com`. The cache is a transport,
   never a source of trust. The key is `macos-sdk-<version>-<sha512>`, printed by
   `fetch-macos-sdk.sh --cache-key` from the same verified pins, so another SDK or another hash is
-  another entry, and the restore takes that exact key only, with no prefix match. The script uses
+  another entry. The restore names no `restore-keys`; with no exact entry GitHub still restores an
+  entry whose key starts with that key, and an exact entry, once saved, wins. The script uses
   a restored file only when it is a regular file whose SHA-512 is the pinned one, the check a
   download passes, and `unpack-sdk.py` checks it again; any other file is deleted, the step warns
   with the `gh cache delete` command for the entry (an entry is never replaced under its key),
@@ -1349,9 +1352,11 @@ of the same commit read it too, so a tree without it could not be released anywa
   entry under a key no run has saved yet; a job that holds the Safe Browsing key and builds a
   release restores nothing.
   ⚠ limit: the restore in `macos.yml`'s `build` trusts `main`'s cache scope as the pull request
-  jobs already do (`cache: npm`). An entry forged before the first save would run code in that
-  job, which holds no secret and a read-only token, and whose ad hoc signed `.dmg` is not a
-  release. ⚠ limit: GitHub evicts an entry no run has used for 7 days, and the build runs weekly;
+  jobs already do (`cache: npm`). An entry forged while no exact entry exists for the key (before
+  the first save, after each eviction, one forced by filling the repository's 10 GB of cache
+  included, and after each change of the SDK pin) would run code in that job, which holds no
+  secret and a read-only token. Its ad hoc signed `.dmg` is not a release, and a scheduled run's
+  `.dmg` is only as trustworthy as `main`'s cache scope: do not install it as if it were one. ⚠ limit: GitHub evicts an entry no run has used for 7 days, and the build runs weekly;
   after an eviction the next run on `main` fetches from Apple and saves it again. ⚠ limit: when
   there is no entry and Apple's CDN refuses a piece for 25 minutes, the macOS build fails; the
   Linux builds do not depend on it.
@@ -1367,6 +1372,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`ignores a cached package with another SHA-512, warns, and fetches from Apple`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`keeps a fetched package for the cache only once its SHA-512 is the pinned one`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`keeps nothing for the cache when the fetch fails`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`replaces a restored link instead of writing through it`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
