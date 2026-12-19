@@ -1099,6 +1099,15 @@ jobs:
       - name: Firefox source (surfer.json), verified and freshly extracted
         run: tools/upstream/firefox-source.sh
 
+      # Firefox's bootstrap fetches the SDK in one try and stops on Apple's CDN's first 403 or
+      # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
+      # source, in pieces tried again; configure then takes it from MACOS_SDK_DIR (B28).
+      - name: macOS SDK (Firefox's pinned package, from Apple)
+        timeout-minutes: 30
+        run: |
+          tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"
+          echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
+
       - name: Safe Browsing key file
         env:
           SAFEBROWSING_API_KEY: ${{ secrets.SAFEBROWSING_API_KEY }}

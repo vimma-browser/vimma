@@ -44,6 +44,51 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(block).not.toMatch(/surfer download/);
   });
 
+  // Firefox's --enable-bootstrap fetches the SDK in one try and stops the build on Apple's
+  // CDN's first 403 or cut-off transfer (#2511). fetch-macos-sdk.sh fetches the same package,
+  // pinned by the SHA-512 in the verified source, so the build must find it before configure.
+  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+    "%s fetches the macOS SDK itself before building",
+    (_name, block) => {
+      const sdk = at(block, 'tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+      expect(sdk).toBeGreaterThan(at(block, "run: tools/upstream/firefox-source.sh"));
+      const env = at(block, 'echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"');
+      expect(env).toBeGreaterThan(sdk);
+      expect(at(block, "npx --no -- surfer build")).toBeGreaterThan(env);
+    },
+  );
+
+  // B28: the SDK is never stored outside the job, since redistributing it is not known to be
+  // permitted.
+  it("no workflow uploads or caches the macOS SDK", () => {
+    for (const { name, text } of ALL) {
+      for (const m of text.matchAll(
+        /uses: actions\/(?:upload-artifact|cache)[^\n]*\n((?: {8,}.*\n)*)/g,
+      )) {
+        expect(m[1], name).not.toMatch(/macos-sdk|RUNNER_TEMP\s*$|runner\.temp\s*}}\s*$/m);
+      }
+    }
+  });
+
+  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+    "%s gives the macOS SDK step its own timeout",
+    (_name, block) => {
+      const start = at(block, "- name: macOS SDK (Firefox's pinned package, from Apple)");
+      const step = block.slice(start, block.indexOf("\n      - ", start + 1));
+      expect(step).toMatch(/^ {8}timeout-minutes: 30$/m);
+    },
+  );
+
+  it("only the macOS builds fetch the macOS SDK", () => {
+    for (const { name, text } of ALL) {
+      if (name === "macos.yml" || name === "release.yml") continue;
+      expect(text, name).not.toContain("fetch-macos-sdk.sh");
+    }
+    for (const { name, block } of BUILDS.slice(0, 2)) {
+      expect(block, name).not.toContain("fetch-macos-sdk.sh");
+    }
+  });
+
   it("no workflow runs surfer download itself", () => {
     for (const { name, text } of ALL) expect(text, name).not.toMatch(/surfer download/);
     // The PR and site-compat jobs use the same script, so every path verifies the same way.

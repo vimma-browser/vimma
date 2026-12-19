@@ -4,17 +4,19 @@ Vimma's binaries are built from Mozilla's Firefox source, this repository, and t
 that drive the build, chiefly Surfer. These rules keep what reaches a build pinned and reviewed.
 Spec: [build-supply-chain](../specs/build-supply-chain.md), [ADR-001](../adr/001-engine-firefox-surfer.md).
 
-**Reach:** Mozilla's archive and Taskcluster, the npm registry, this repository, and GitHub's
-hosted runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package
-mirrors and Flathub (`dl.flathub.org`); for the Nix package's checks only, `pkgbuild.yml`'s on
-pull requests (B9) and `nix.yml`'s `check` job on a release's tag (B27), Nix's release tarball on
+**Reach:** Mozilla's archive and Taskcluster, the npm registry, this repository, and GitHub's hosted
+runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package mirrors and
+Flathub (`dl.flathub.org`); for the Nix package's checks only, `pkgbuild.yml`'s on pull requests
+(B9) and `nix.yml`'s `check` job on a release's tag (B27), Nix's release tarball on
 `releases.nixos.org`, nixpkgs' source from github.com's archive downloads (`codeload.github.com`)
-and `cache.nixos.org`; for `nix.yml`'s push only (B27), the `vimma-browser/nix` repository over
-SSH. Dependabot pull requests run and auto-merge today, whether or not a build runs.
+and `cache.nixos.org`; for `nix.yml`'s push only (B27), the `vimma-browser/nix` repository over SSH;
+for the macOS builds only (B28), Apple's `swcdn.apple.com`. Dependabot pull requests run and
+auto-merge today, whether or not a build runs.
 
 The macOS build, `macos.yml` ([ADR-018](../adr/018-macos-cross-build.md)), also runs on pull
 requests that touch it. It holds no secret and only a read-only token, builds on hosted runners
-under B1, B2 and B5 like the release build, and adds one download, rcodesign, pinned by SHA-256.
+under B1, B2 and B5 like the release build, and adds two downloads: rcodesign, pinned by SHA-256,
+and the macOS SDK, pinned by SHA-512 (B28).
 Its ad hoc signature proves nothing about who built the app. Its `smoke` job builds `vimma-ctl`
 with the toolchain of `rust-toolchain.toml` and the crates of `Cargo.lock` (`--locked`), as
 `ci.yml` does, to drive the app through the e2e smoke scenarios; that binary is never packaged.
@@ -1304,3 +1306,30 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`a guard that a tag passes, or that sits under ||, keeps nothing off`](../../tools/test/workflow-tag-refs.test.ts),
   [`a dependent job is kept off only when a skipped need skips it`](../../tools/test/workflow-tag-refs.test.ts),
   [`counts a release, a tag push and a called workflow's caller, not a branch push or a PR`](../../tools/test/workflow-tag-refs.test.ts)
+- B28. The macOS builds (`macos.yml`'s `build` and `release.yml`'s `macos-build`) **must** take
+  the macOS SDK only from `tools/package/fetch-macos-sdk.sh`, run after `firefox-source.sh` and
+  before the build, which reads it through `MACOS_SDK_DIR` (configure's `--with-macos-sdk`) and
+  so never bootstraps the SDK itself. The script takes the package's URL, its SHA-512 and the
+  SDK's path inside it from the verified Firefox source (Firefox's `macos-sdk.yml` toolchain
+  list, the entry named for the `MacOSX<version>.sdk` that `toolchain.configure` requires), so
+  the pin is Mozilla's, covered by B1, and moves with each Firefox update. It **must** refuse a
+  URL outside `https://swcdn.apple.com/` and a value that is not a SHA-512, fetch over HTTPS
+  only and without following a redirect, accept the file only when its SHA-512 is the pinned
+  one, and unpack it with Firefox's own `taskcluster/scripts/misc/unpack-sdk.py`, which checks
+  the SHA-512 again as it reads the file. It fetches the file in pieces of 4 MiB, each tried again
+  until it arrives whole, because Apple's CDN answers hosted runners with 403s and cut-off
+  transfers for days at a time, and refuses or cuts off a whole request far more often than a
+  piece (#2511). A wrong joined file starts over. Each try is limited to 300 seconds, no try
+  starts after 25 minutes, and the step's timeout is 30 minutes. The SDK is never stored outside
+  the job: no Actions cache, artifact or release asset holds it, since redistributing it is not
+  known to be permitted (spec macos-build). ⚠ limit: when Apple's CDN refuses a piece for 25
+  minutes, the macOS build fails; the Linux builds do not depend on it.
+  [`fetches Firefox's pinned SDK piece by piece past 403s and cut-off pieces, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`throws away pieces whose whole has the wrong SHA-512 and fetches them again`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`stops at its deadline, unpacking nothing, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`%s gives the macOS SDK step its own timeout`](../../tools/test/full-build-workflows.test.ts),
+  [`no workflow uploads or caches the macOS SDK`](../../tools/test/full-build-workflows.test.ts),
+  [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
+  [`only the macOS builds fetch the macOS SDK`](../../tools/test/full-build-workflows.test.ts)
