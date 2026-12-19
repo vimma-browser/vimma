@@ -658,6 +658,8 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
   let overflow = false;
   // Every query value is read: they are short, and one may name the action whatever it holds.
   const all = [...url.searchParams.values()];
+  // Stryker disable next-line MethodExpression: past the cap the write is unmatched (below), so
+  // allowanceOffer returns null for it whatever readsAsLasting reads
   const values = all.slice(0, FIELD_NAMES);
   // More query values than are read: nothing is covered, as with a body over the cap.
   if (all.length > FIELD_NAMES) overflow = true;
@@ -683,7 +685,11 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
     }
     if (!isObj(value)) return;
     for (const [name, inner] of Object.entries(value)) {
+      // Past FIELD_NAMES paths, leavesOf has counted more than FIELD_NAMES values and left the
+      // write unmatched: these two lines only stop the walk and the reading of its names early.
+      // Stryker disable next-line BlockStatement: see above
       if (paths.size >= FIELD_NAMES) {
+        // Stryker disable next-line BooleanLiteral: see above
         overflow = true;
         return;
       }
