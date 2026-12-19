@@ -523,7 +523,13 @@ const modal = {
     gy: "link.yank",
     I: "urlbar.focus",
   },
-  command: { "<Esc>": "command.cancel" },
+  // Vim's command-line ctrl+n and ctrl+p: Down and Up on the `:` line, through its completion
+  // list or history (issue #2518). Not ctrl+j, which is the line's Enter (key-handling-batch § 2).
+  command: {
+    "<Esc>": "command.cancel",
+    "<C-n>": "page.suggestion_next",
+    "<C-p>": "page.suggestion_prev",
+  },
   hint: { "<Esc>": "hint.cancel" },
   // A focused text block (docs/specs/element-focus.md decision 7): v and V select it in copy
   // mode, y copies it, + and - grow and shrink the focus, j and k move it, F picks another.
