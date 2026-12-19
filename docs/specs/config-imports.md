@@ -470,6 +470,10 @@ Mochitests (`tests/browser/browser_vimma_config_imports.js`):
 - `search_errors_from_an_imported_file_name_it_and_its_line` (20)
 - `source_reads_its_file_as_config_toml_is_read` (8, 17)
 
+e2e (`tests/e2e/scenarios/issue-2440-cold-start-imports.json`): a cold start whose `[workspaces]`
+come from an imported file shows the first of them, as with the table in `config.toml`, because
+WorkspaceStore's init waits for the first config read, at most one second (15).
+
 ## Docs and changelog
 
 - `docs/guide.md`, "config.toml": a "Several files" part with the line, the order, optional

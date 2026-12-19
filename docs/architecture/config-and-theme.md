@@ -83,7 +83,11 @@ absent optional ones included, and a change in any of them reads all of them aga
 for one poll is not a change yet. `:source <file>` reads the named file the same way and follows
 its own imports. The last read's files are cached (`importReads`): the writers judge
 config.toml's text against them (`configReader`) and never read an imported file inside an edit.
-about:vimma's Config section lists the files with their state (`ConfigHost.files`). Tests:
+about:vimma's Config section lists the files with their state (`ConfigHost.files`). Because the
+imported files take more rounds of reads than WorkspaceStore's load of its own file, `start`
+hands the first read to `WorkspaceStore.awaitConfig`, and init waits for it, at most one second,
+so that the start still shows the first workspace an imported `[workspaces]` names
+(`issue-2440-cold-start-imports`). Tests:
 [browser_vimma_config_imports.ts](../../tests/browser/browser_vimma_config_imports.ts),
 [config-imports.test.ts](../../packages/vimma-core/test/config-imports.test.ts); F16 in
 security.md §8.

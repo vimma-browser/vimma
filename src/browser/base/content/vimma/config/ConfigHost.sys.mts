@@ -1191,9 +1191,12 @@ function start(win: BrowserWindow) {
   // Never blocks startup: the windows start on the built-in keymap and swap when read. The
   // first run's file, all comments, means the defaults: read after it either way.
   const created = firstRunBlocked() ? Promise.resolve() : firstRun(win);
-  created
+  const first = created
     .catch((e) => console.warn("vimma: first run config not created", e))
     .finally(() => poll(true));
+  // Its [workspaces] decide the workspace shown at the start, also when an imported file holds
+  // them, which takes more rounds of reads than WorkspaceStore's load (config-imports).
+  WorkspaceStore.awaitConfig(first);
 }
 
 function stop() {
