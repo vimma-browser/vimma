@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.35](https://github.com/vimma-browser/vimma/compare/v0.1.34...v0.1.35) (2026-12-19)
+## [Unreleased]
+
+## [0.1.35](https://github.com/vimma-browser/vimma/compare/v0.1.34...v0.1.35) · Firefox 162.0.1 (2026-12-19)
 
 
 ### Added
@@ -44,7 +46,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 * **tutor:** lesson 7's panes no longer tick lesson 6 ([#2457](https://github.com/vimma-browser/vimma/issues/2457)) ([e0c3fb8](https://github.com/vimma-browser/vimma/commit/e0c3fb809b16879f1b64bae9e153dcf4bef63a82))
 * **updates:** the page after an update stays a tab away from the setup on firefox 163 ([#2525](https://github.com/vimma-browser/vimma/issues/2525)) ([01757ca](https://github.com/vimma-browser/vimma/commit/01757cadbc6bf1c39424a38eab9e8e1936ca32d2)), closes [#2515](https://github.com/vimma-browser/vimma/issues/2515)
 
-## [Unreleased]
 
 ### Changed
 
