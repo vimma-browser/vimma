@@ -1,7 +1,7 @@
 # Spec: nix-package
 
-Status: accepted (sub-PRs 1 to 3 built: the `nix` install type and its update steps, `vimma.nix`
-as a release asset, and the tag-ref guard) · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
+Status: accepted (sub-PRs 1 to 4 built: the `nix` install type and its update steps, `vimma.nix`
+as a release asset, the tag-ref guard, and `nix.yml`) · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
 `tools/package/nixpkgs.json` (new), `tools/package/package.ts`, `tools/package/test/`,
 `.github/workflows/` (`nix.yml` new, `release.yml`, `pkgbuild.yml`, and the tag-ref guard of
 decision 13), `tools/test/workflow-tag-refs.test.ts` (new),
@@ -621,7 +621,7 @@ session bus:
      `tools/package/vimma-open.sh` alone (a sparse checkout) at the commit the release was built
      from, which `package.nix` records, rather than by the tag's name, because a tag ruleset
      that stops a release tag from moving is recommended, not required
-     (docs/runbook/ci-release-packages.md, "Release packages", step 9). Until the first
+     (docs/runbook/ci-release-packages.md, "Release packages", step 10). Until the first
      release's push, the repository has no `package.nix`, and the check says so and passes.
 
    The check builds against the locked nixpkgs, the current NixOS stable branch (`nixos-26.11` now)
@@ -640,6 +640,17 @@ session bus:
    `main`, in the cache scope of every other run there, and the lock refresh's push job holds a key.
    Its files other than `package.nix` and `flake.lock` change by pull request there, the first of
    them before `NIX_RELEASE_ENABLED` is set (Delivery).
+
+   (Since changed: the Nix repository's check also takes `tools/package/install-nix.sh` and
+   `tools/package/nixpkgs.json` in its sparse checkout, reads the stable branch from that commit's
+   `nixpkgs.json` rather than naming it, so that a new NixOS release needs no edit there, and
+   first checks that the commit `package.nix` records is on this repository's `main`, because
+   GitHub serves a fork's commits through the parent repository too. Nix gets the job's read-only
+   token, through `NIX_CONFIG`'s `access-tokens`, only in the step that resolves a branch, because
+   GitHub's API answered an unauthenticated runner with HTTP 403. Only a pull request's older run
+   of the check is cancelled, so that a lock push cannot cancel the check of a release push. Its
+   Actions settings also make the default token read-only and keep Actions from approving pull
+   requests, and secret scanning and push protection are on, as defaults that cost nothing there.)
 
 9. **`nix.yml` pushes the package, as `homebrew.yml` pushes the cask**
    (docs/security/14-build-and-release-supply-chain.md, B11):
@@ -750,6 +761,19 @@ session bus:
     refresh, with the guide telling users to set `inputs.nixpkgs.follows` or
     `--override-input nixpkgs nixpkgs`, because every flake user who does not would run stale
     libraries.
+
+    (Since changed: the lock refresh runs three jobs. `update` runs Nix with a read-only token and
+    no key. `verify`, with no key either, takes nothing from `update`: it reads the release commit
+    itself, resolves `nixos-unstable` with `nix flake prefetch`, which evaluates nothing, and gives
+    the revision, its `narHash` and its `lastModified`. `push` writes the lock from `main`'s lock
+    and `verify`'s values, and pushes only when that equals the lock `update` tested. Beyond the
+    input's owner, repository and ref, it checks that only the nixpkgs node's `rev`, `narHash` and
+    `lastModified` change, that `lastModified` does not go back, and, through GitHub's compare API,
+    that the new revision is newer than the old one and on `nixos-unstable`; its retry on a moved
+    `main` refuses when `main`'s `flake.lock` itself moved. Reason: the job that holds the key
+    pushes a lock it wrote from values it derived itself, not bytes from the job that ran a
+    nixpkgs closure. A failed run opens or comments on a "flake.lock refresh failed" issue there.)
+
 13. **The real tarball's package is built and tested in `nix.yml`'s `check` job, after the release
     is published and before the push.** `check` builds the published release's `vimma.nix` against
     the pinned nixpkgs, with Nix from its official installer pinned by SHA-256 the way

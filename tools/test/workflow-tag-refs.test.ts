@@ -18,6 +18,7 @@ const RELEASE_PATH: Record<string, string[]> = {
   "aur.yml": ["aur", "failure"],
   "flatpak.yml": ["release"],
   "homebrew.yml": ["start", "failure"],
+  "nix.yml": ["check", "start", "failure"],
   "site-dispatch.yml": ["start"],
   "update-publish.yml": ["start", "failure"],
 };
@@ -212,6 +213,32 @@ function cacheUse(job: Job): string[] {
   return problems;
 }
 
+/**
+ * The release-path jobs that may install or run Nix, and why: Nix's installer starts a root daemon
+ * and a nixpkgs closure from cache.nixos.org runs on the runner, code that no review here covers.
+ * Only nix.yml's check job, which holds a read-only token, no environment and no secret, builds
+ * the release's package before its push (spec nix-package, decision 13).
+ */
+const RUNS_NIX = new Set(["nix.yml check"]);
+
+/** A step that installs Nix, runs one of its commands, or runs a script that does. */
+const NIX_STEP =
+  /install-nix|nix-smoke\.sh|\bnix-(?:build|store|instantiate|shell|env|channel|collect-garbage)\b|\bnix (?:build|develop|eval|flake|profile|run|shell|store)\b|nixos\.org|cachix/;
+
+/** Why a job's steps run Nix; empty when they do not. */
+function nixUse(job: Job): string[] {
+  const out: string[] = [];
+  for (const step of job.steps ?? []) {
+    const text = [step.run, step.uses]
+      .filter((v) => v !== undefined)
+      .map(String)
+      .join("\n");
+    const m = NIX_STEP.exec(text);
+    if (m) out.push(`${step.name ?? String(step.uses ?? "a step")}: ${m[0]}`);
+  }
+  return out;
+}
+
 const REPO = load(
   Object.fromEntries(
     readdirSync(DIR)
@@ -233,6 +260,31 @@ describe("the tag-ref guard over this repository's workflows", () => {
         if (!job) problems.push(`${file} has no job ${id}`);
         else for (const p of cacheUse(job)) problems.push(`${file} ${id}: ${p}`);
       }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("only nix.yml's check job runs Nix on a tag's ref, with a read-only token and no secret", () => {
+    const problems: string[] = [];
+    for (const found of jobsOnATag(REPO)) {
+      const [file, id] = found.split(" ") as [string, string];
+      const job = REPO.get(file)!.jobs.get(id)!;
+      const uses = nixUse(job);
+      if (uses.length === 0) continue;
+      if (!RUNS_NIX.has(`${file} ${id}`)) problems.push(`${found}: ${uses.join(", ")}`);
+    }
+    for (const key of RUNS_NIX) {
+      const [file, id] = key.split(" ") as [string, string];
+      const job = REPO.get(file)?.jobs.get(id);
+      if (!job) {
+        problems.push(`${file} has no job ${id}`);
+        continue;
+      }
+      if (nixUse(job).length === 0) problems.push(`${key} runs no Nix: drop it from RUNS_NIX`);
+      if (JSON.stringify(job.permissions) !== JSON.stringify({ contents: "read" }))
+        problems.push(`${key}: permissions ${JSON.stringify(job.permissions)}`);
+      if (job.environment !== undefined) problems.push(`${key}: an environment`);
+      if (/\bsecrets\./.test(JSON.stringify(job))) problems.push(`${key}: reads a secret`);
     }
     expect(problems).toEqual([]);
   });
@@ -308,6 +360,28 @@ describe("the tag-ref check itself", () => {
     ]);
     const guarded = `on: workflow_dispatch\njobs:\n  c:\n    if: "${GUARD}"\n    uses: ./.github/workflows/t.yml\n`;
     expect(check(called, { "caller.yml": guarded })).toEqual([]);
+  });
+
+  it("finds a step that installs or runs Nix", () => {
+    const job = (steps: string) =>
+      load({ "t.yml": `on: release\njobs:\n  a:\n    steps:\n${steps}` })
+        .get("t.yml")!
+        .jobs.get("a")!;
+    // One step's text a line, each of which installs or runs Nix.
+    const nixRuns = `tools/package/install-nix.sh
+tools/package/nix-smoke.sh vimma.nix
+nix-build -A vimma
+nix-store --add-fixed sha256 x
+nix build .#vimma
+nix flake update
+curl -fLO https://releases.nixos.org/nix/nix-2.35.6/install`.split("\n");
+    for (const run of nixRuns) {
+      expect(nixUse(job(`      - run: ${run}\n`)), run).not.toEqual([]);
+    }
+    expect(nixUse(job("      - uses: cachix/install-nix-action@x\n"))).not.toEqual([]);
+    for (const run of ["echo vimma.nix", "sha256sum -c SHA256SUMS", "git clone x nix"]) {
+      expect(nixUse(job(`      - run: ${run}\n`)), run).toEqual([]);
+    }
   });
 
   it("refuses an action that can use the cache on the release path", () => {
