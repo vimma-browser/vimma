@@ -8,7 +8,7 @@
 | `upstream.yml`             | every 4 h (`:17`), manual                          | `ubuntu-latest` + e2e.yml | allow Actions to open PRs; optional token  |
 | `claude.yml`               | `@claude`, `spec`+`claude:go`                      | `ubuntu-latest`           | a secret, two labels, Actions may open PRs |
 | `release-please.yml`       | push to `main`, manual                             | `ubuntu-latest`           | Actions may open PRs; optional token       |
-| `release.yml`              | release published, manual                          | `ubuntu-24.04`            | see "Release packages" (gated off)         |
+| `release.yml`              | `release-please.yml`'s `release-build`, manual     | `ubuntu-24.04`            | see "Release packages" (gated off)         |
 | `homebrew.yml`             | release published, `macos-tap`, manual (`main`)    | `ubuntu-24.04`            | see "Release packages" (gated off)         |
 | `nix.yml`                  | release published, manual (on the tag)             | `ubuntu-24.04`            | see "Release packages" (gated off)         |
 | `pkgbuild.yml`             | `tools/package/` on PRs and `main` (once per tree) | `ubuntu-24.04` + macOS    | nothing (containers in docker; brew)       |

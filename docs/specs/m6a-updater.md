@@ -289,7 +289,11 @@ appVersion="1.23.2b" buildID=…>` with one complete MAR from the GitHub Release
   writes the version line.
 - Releases are drafts until the maintainer has daily-driven Vimma (the release gate, spec
   release-versioning); `release.yml` runs on `release: published` only, so it does not run for a
-  draft. The rolling `nightly` release is a public prerelease (`nightly.yml`, `gh release create
+  draft. (Since changed: `release.yml` starts only by `workflow_dispatch`, from
+  `release-please.yml`'s `release-build` job for the draft release-please creates, or by hand,
+  and uploads to that draft; publishing the draft starts `update-publish.yml` on
+  `release: released`; docs/runbook/ci-releases.md, "Releases".) The rolling `nightly` release
+  is a public prerelease (`nightly.yml`, `gh release create
 nightly --prerelease`), and its schedule does nothing until the repository variable
   `NIGHTLY_ENABLED` is `true`.
 - `vimma-site` deploys `main` to vimma.dev via Cloudflare Workers Builds in one or two minutes;
@@ -760,6 +764,9 @@ decision 44.)
 upstream-bump-automation merges a green bump PR under `AUTO_MERGE_UPSTREAM`, and spec
 firefox-versions (decision 17) merges the release PR under `AUTO_SECURITY_RELEASE` and releases
 whatever is on `main` after the bump. From there `release.yml` and the jobs above publish.
+(Since changed: `release.yml` builds and uploads to the draft release, started by
+`release-please.yml`'s `release-build` job; a person publishes the draft, and that publish
+starts `update-publish.yml` on `release: released`; docs/runbook/ci-releases.md, "Releases".)
 `update-publish` comments on the m7 tracking issue "reached <host> at <time>, <hours> after the
 advisory", so the issue shows the whole path from advisory to installs.
 
