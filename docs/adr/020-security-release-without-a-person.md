@@ -52,6 +52,9 @@ decisions 11 to 15, 17 and 18.
 
 - With the variable on, a merged security bump becomes a draft release with no person acting;
   publishing the draft stays a person's click while releases are drafts.
+  (Since changed: publishing the draft stays a person's step for security releases too, also
+  once Vimma is advertised, because a person checks what ships before users get it; spec
+  m6a-updater, decision 23. The variable was turned on.)
 - The first release is never merged automatically: the job requires an existing release.
 - Turning the variable off, or `gh pr merge --disable-auto <n>`, stops the chain. The guarantees
   are G11 and G12 in `docs/security/10-firefox-updates.md` §10; the switch and its dry run are in

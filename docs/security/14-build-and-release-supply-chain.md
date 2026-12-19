@@ -781,7 +781,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   setting:** the `macos-sign` environment's only deployment policy is the branch `main`, so no
   branch or tag can run an edited workflow that reads the secrets (as in B6), and no repository
   secret of these names exists. It has no required reviewer, since a Firefox security release
-  ships without a person. **⚠ limit:** whoever can merge to `main` can change `release.yml` to
+  is built and signed into its draft without a person. **⚠ limit:** whoever can merge to `main` can change `release.yml` to
   misuse the secrets, as for every other environment. **⚠ limit:** the manifest hash comes from
   the same release run as the build, so it guards against `macos-unpack`, not against a
   compromised build, which signs what it builds anyway. Nor does it catch a disk-image tool that

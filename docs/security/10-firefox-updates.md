@@ -2,8 +2,10 @@
 
 Vimma is only as safe as the Firefox release under it. The autopilot finds each new release,
 rebases our patches onto it, runs the suites and opens the PR; a person reviews and merges a
-bump unless `AUTO_MERGE_UPSTREAM` lets GitHub's auto-merge take a green, version-only bump (G13). A merged bump labelled `security` then releases on its own when `AUTO_SECURITY_RELEASE` is
-on ([ADR-020](../adr/020-security-release-without-a-person.md), G11 and G12). Spec:
+bump unless `AUTO_MERGE_UPSTREAM` lets GitHub's auto-merge take a green, version-only bump (G13). A merged bump labelled `security` then releases on its own up to a draft release when `AUTO_SECURITY_RELEASE` is
+on, as it is ([ADR-020](../adr/020-security-release-without-a-person.md), G11 and G12); a person
+publishes the draft, the one step left by hand, so someone checks what ships before installs take
+it ([m6a-updater](../specs/m6a-updater.md), decision 23). Spec:
 [m7-upstream-autopilot](../specs/m7-upstream-autopilot.md), [ADR-015](../adr/015-upstream-autopilot.md),
 playbook: [docs/rebase.md](../rebase.md). The Beta canary tests `main` on each Firefox Beta build and
 reports in an issue, so a release's breakage is known before its deadline (spec
