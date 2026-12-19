@@ -4,6 +4,49 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.1.35](https://github.com/vimma-browser/vimma/compare/v0.1.34...v0.1.35) · Firefox 162.0.1 (2026-12-19)
+
+
+### Added
+
+* **cmdline:** ctrl+n and ctrl+p move through the command line's list ([#2527](https://github.com/vimma-browser/vimma/issues/2527)) ([95fd783](https://github.com/vimma-browser/vimma/commit/95fd783bec73f3a5b5118e5867840d2503987ffe)), closes [#2518](https://github.com/vimma-browser/vimma/issues/2518)
+* **config:** config.toml can import other files with an import line ([#2522](https://github.com/vimma-browser/vimma/issues/2522)) ([741837c](https://github.com/vimma-browser/vimma/commit/741837cbeb15b25d516b6a9d8a91d73184d41e90)), closes [#2440](https://github.com/vimma-browser/vimma/issues/2440) [#2412](https://github.com/vimma-browser/vimma/issues/2412)
+* **config:** core merge of config.toml's import line ([#2500](https://github.com/vimma-browser/vimma/issues/2500)) ([e37c615](https://github.com/vimma-browser/vimma/commit/e37c61584d92a3e96bf1bf528192000c66b36ca1))
+* **config:** read and poll the files config.toml imports ([#2503](https://github.com/vimma-browser/vimma/issues/2503)) ([91c7dd7](https://github.com/vimma-browser/vimma/commit/91c7dd784109c5eb36a709c75d58f55387e09519))
+* **config:** vimma's writers judge the merged config under imports ([#2504](https://github.com/vimma-browser/vimma/issues/2504)) ([b387540](https://github.com/vimma-browser/vimma/commit/b3875402919bf1691dd7b88515c36442f7011517))
+* **release:** install and update vimma with nix from vimma-browser/nix ([#2519](https://github.com/vimma-browser/vimma/issues/2519)) ([0c1cd7a](https://github.com/vimma-browser/vimma/commit/0c1cd7a905a58e5f7700ac42f5a2e00a10266ddb))
+* **tutor:** :tutor opens about:vimma-tutor with lesson 1, behind vimma.feature.tutor ([#2451](https://github.com/vimma-browser/vimma/issues/2451)) ([ef9bb90](https://github.com/vimma-browser/vimma/commit/ef9bb90d23d82283c448258b5ea923ab4a187040))
+* **tutor:** lesson 11, the side panel and bookmarks ([#2492](https://github.com/vimma-browser/vimma/issues/2492)) ([575f480](https://github.com/vimma-browser/vimma/commit/575f4809fec2e5ce2b325cb9282a76f6a310424b))
+* **tutor:** lessons 12 to 14, your keys, colours and where next ([#2495](https://github.com/vimma-browser/vimma/issues/2495)) ([4309883](https://github.com/vimma-browser/vimma/commit/43098836cc552e6d1776579aed54c8aa965b7ee0))
+* **tutor:** lessons 2 to 4, follow a link, type and get unstuck, go somewhere ([#2453](https://github.com/vimma-browser/vimma/issues/2453)) ([dc92efa](https://github.com/vimma-browser/vimma/commit/dc92efaee5a337418a42e40ba2b8a3598f66f87a))
+* **tutor:** lessons 5 and 6, the key list and tabs, read from the window ([#2454](https://github.com/vimma-browser/vimma/issues/2454)) ([e8a1092](https://github.com/vimma-browser/vimma/commit/e8a10924129784f6b2655f985c922517ec69f0fc))
+* **tutor:** lessons 7 and 8, panes and workspaces, read from the window ([#2455](https://github.com/vimma-browser/vimma/issues/2455)) ([a167830](https://github.com/vimma-browser/vimma/commit/a167830f578524b3fa8dbfd350a4f440662e1055))
+* **tutor:** lessons 9 and 10, find and copy ([#2486](https://github.com/vimma-browser/vimma/issues/2486)) ([4cc14a9](https://github.com/vimma-browser/vimma/commit/4cc14a9368a00145fcd242a1ecbf84566a964445))
+* **tutor:** the lessons, key fill and checks of :tutor in core ([#2447](https://github.com/vimma-browser/vimma/issues/2447)) ([58acbec](https://github.com/vimma-browser/vimma/commit/58acbec5b7060ad7d16b5d5ba9609586147d0d33))
+* **updates:** open the release notes page once after an update ([#2487](https://github.com/vimma-browser/vimma/issues/2487)) ([9bc4823](https://github.com/vimma-browser/vimma/commit/9bc48232dbd94262112c2b010bdd24fe017607c0)), closes [#2484](https://github.com/vimma-browser/vimma/issues/2484)
+
+
+### Fixed
+
+* **agent:** a line separator in chat and agent cli text is a line break ([#2499](https://github.com/vimma-browser/vimma/issues/2499)) ([a088e35](https://github.com/vimma-browser/vimma/commit/a088e350c02949c998ee33306c3bbe9bbb00a0b3)), closes [#2399](https://github.com/vimma-browser/vimma/issues/2399)
+* **bookmarks:** a library change lands in one place when the file reorders its folder ([#2478](https://github.com/vimma-browser/vimma/issues/2478)) ([c9c8d02](https://github.com/vimma-browser/vimma/commit/c9c8d02896dd3790cf6e5b557bbf7981379ba1d4)), closes [#2476](https://github.com/vimma-browser/vimma/issues/2476)
+* **cmdline:** a line opened during a tab switch stays open ([#2448](https://github.com/vimma-browser/vimma/issues/2448)) ([1ab048a](https://github.com/vimma-browser/vimma/commit/1ab048afa5b62325666272370175e378c39f08a1))
+* **config:** a keymap error on an alias quotes the user's key text as written ([#2530](https://github.com/vimma-browser/vimma/issues/2530)) ([02bd69d](https://github.com/vimma-browser/vimma/commit/02bd69d180240ae5057c3f04b4219231181f0e95))
+* **grep:** a step's grep end no longer stops the next step's jump ([#2507](https://github.com/vimma-browser/vimma/issues/2507)) ([84f3a16](https://github.com/vimma-browser/vimma/commit/84f3a16457a9263b8661660a6104f92b405f4afe)), closes [#2505](https://github.com/vimma-browser/vimma/issues/2505)
+* **grep:** live grep ends every searched page's text when the list reopens ([#2516](https://github.com/vimma-browser/vimma/issues/2516)) ([aa5b17a](https://github.com/vimma-browser/vimma/commit/aa5b17a5de929cf0ef8caf23f7fd3fd598f1688a))
+* **help:** j, k, ctrl+d, ctrl+u, gg and G scroll the bindings overlay ([#2526](https://github.com/vimma-browser/vimma/issues/2526)) ([8bd18e0](https://github.com/vimma-browser/vimma/commit/8bd18e0d216160ee184beb8a6b754e5fc07b1af7)), closes [#2517](https://github.com/vimma-browser/vimma/issues/2517)
+* **hints:** gF says so in the status bar when it will not open a link in a new tab ([#2523](https://github.com/vimma-browser/vimma/issues/2523)) ([89647ad](https://github.com/vimma-browser/vimma/commit/89647adb3e862fd1eb6c21c6bb67a605601fda74))
+* **package:** vimma from a homebrew install runs on macos ([#2482](https://github.com/vimma-browser/vimma/issues/2482)) ([5567c0c](https://github.com/vimma-browser/vimma/commit/5567c0c84988446ce7dd75aad0402cea67acb3f4)), closes [#2461](https://github.com/vimma-browser/vimma/issues/2461)
+* **panel:** a click into the page closes the side and bookmarks panels ([#2483](https://github.com/vimma-browser/vimma/issues/2483)) ([9af7d6f](https://github.com/vimma-browser/vimma/commit/9af7d6f67255c1d82c83624697b8c738e174fdeb)), closes [#2459](https://github.com/vimma-browser/vimma/issues/2459)
+* **routing:** a link that starts vimma waits for the first read of the routes ([#2510](https://github.com/vimma-browser/vimma/issues/2510)) ([4c124d9](https://github.com/vimma-browser/vimma/commit/4c124d99dbc3024d0242d81a283485a57b7021ac))
+* **tests:** mochitests find the repository through VIMMA_REPO ([#2498](https://github.com/vimma-browser/vimma/issues/2498)) ([7986045](https://github.com/vimma-browser/vimma/commit/7986045bcfb07b2346d5c41fdbef8aea8c5e54f8))
+* **tests:** mochitests wait for the tab switch and the links macos shows late ([#2513](https://github.com/vimma-browser/vimma/issues/2513)) ([6799763](https://github.com/vimma-browser/vimma/commit/67997633dee20d970d83c685880a6e3a21c5bf3d))
+* **tools:** sync-tests links every test file, so a checkout switch needs no import ([#2491](https://github.com/vimma-browser/vimma/issues/2491)) ([35946b6](https://github.com/vimma-browser/vimma/commit/35946b6333d6101617785e19d16bdd4675f18eb5))
+* **tools:** the same-program check reports a cast that moved to another expression ([#2468](https://github.com/vimma-browser/vimma/issues/2468)) ([e1aeb3a](https://github.com/vimma-browser/vimma/commit/e1aeb3a0e02e43e654e37e54c7952490a75036bf))
+* **tutor:** lesson 7's panes no longer tick lesson 6 ([#2457](https://github.com/vimma-browser/vimma/issues/2457)) ([e0c3fb8](https://github.com/vimma-browser/vimma/commit/e0c3fb809b16879f1b64bae9e153dcf4bef63a82))
+* **updates:** the page after an update stays a tab away from the setup on firefox 163 ([#2525](https://github.com/vimma-browser/vimma/issues/2525)) ([01757ca](https://github.com/vimma-browser/vimma/commit/01757cadbc6bf1c39424a38eab9e8e1936ca32d2)), closes [#2515](https://github.com/vimma-browser/vimma/issues/2515)
+
+
 ### Changed
 
 - After an update with changes written for users, Vimma opens its release notes once, as a new tab at the end of the workspace you are in, instead of a message above the status bar. Closing the tab at once returns to the tab you were on. `release_notes = false` under `[updates]` in config.toml stops it, and `:whatsnew` opens the notes at any time.
