@@ -483,12 +483,15 @@ add_task(async function vim_motions_scroll_the_overlay() {
     EventUtils.synthesizeKey("g");
     await TestUtils.waitForCondition(() => dialog.scrollTop === 0, "gg goes to the top");
 
-    // In the filter, j is a letter of the query, not a motion.
+    // In the filter, j is a letter of the query, not a motion. A line down first, so a j that
+    // scrolled would show: the rows matching "j" still overflow the overlay.
+    EventUtils.synthesizeKey("j");
+    await TestUtils.waitForCondition(() => dialog.scrollTop === line, "j scrolls a line again");
     EventUtils.synthesizeKey("/");
     await TestUtils.waitForCondition(() => document.activeElement === filterInput(), "filter");
     EventUtils.synthesizeKey("j");
     Assert.equal(filterInput()?.value, "j", "j types into the filter");
-    Assert.equal(dialog.scrollTop, 0, "and does not scroll");
+    Assert.equal(dialog.scrollTop, line, "and does not scroll");
     Assert.ok(isShown(), "the overlay stays open");
     await closeHelp();
   });

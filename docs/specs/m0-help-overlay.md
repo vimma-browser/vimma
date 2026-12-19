@@ -75,7 +75,8 @@ vimma/help-overlay.css`); the overlay loads it with `windowUtils.loadSheetUsingU
     `normal` mode and the content actor are real, decide per action whether it is consumed.
     Revisited in [m1-actor-insert-scroll](m1-actor-insert-scroll.md) (Settled): unbound keys
     pass; the first key of a sequence with nothing runnable under it passes too (`ctrl+w`).
-  - (Since changed: issue #2517. The keys help mode leaves unbound scroll the rows: `j` and `k`
-    a line, `ctrl+d` and `ctrl+u` a page, `gg` (or `g`) and `G` the ends, with the arrow, page,
+  - (Since changed: the keys help mode leaves unbound scroll the rows, `j` and `k` a line,
+    `ctrl+d`, `ctrl+u` and `space` a page, `gg` (or `g`) and `G` the ends, with the arrow, page,
     `Home` and `End` keys, from the same table as `:mcp request`'s view (`ui/scroll-keys.mts`),
-    because a list longer than the window could otherwise be read only through the filter.)
+    because a list longer than the window could otherwise be read only through the filter,
+    #2517; docs/guide.md, the bindings overlay rows.)
