@@ -13,6 +13,7 @@
 import { bindingTable } from "../core/help.mjs";
 import { compileKeymap } from "../core/keymap.mjs";
 import { formatConfigError } from "../core/config.mjs";
+import type { ConfigError } from "../core/config.mjs";
 import { leaves } from "../core/panes.mjs";
 import { describeRoute } from "../core/routes.mjs";
 import { redactReport, workspaceReport } from "../core/report.mjs";
@@ -60,6 +61,13 @@ export interface AboutData {
     file: "pending" | "missing" | "read";
     errors: string[];
     warnings: string[];
+    /** the files an import line read, in merge order (docs/specs/config-imports.md B26) */
+    files: { path: string; state: string }[];
+    /**
+     * `errors`, `warnings` and `[search]`'s errors for the report: an imported file by its name
+     * alone, since a folder outside home is not redacted and can name the user or their employer
+     */
+    named: { errors: string[]; warnings: string[]; search: string[] };
   };
   bindings: { name: string; group: string; bindings: string[]; overridden: boolean }[];
   /**
@@ -370,6 +378,7 @@ export const AboutVimma = {
     const keymap =
       ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
     const configPath = ConfigHost.path;
+    const named = (e: ConfigError) => formatConfigError(e, e.file ?? ConfigHost.errorsPath);
     const hiddenNames = tutorHiddenNames();
     const theme = ThemeHost.status;
     // A normal window's page lists no private window (private-workspace decision 8b).
@@ -401,10 +410,18 @@ export const AboutVimma = {
         warnings: ConfigHost.warnings.map((e) =>
           formatConfigError(e, e.filePath ?? ConfigHost.errorsPath),
         ),
+        files: ConfigHost.files,
+        named: {
+          errors: ConfigHost.errors.map(named),
+          warnings: ConfigHost.warnings.map(named),
+          search: SearchHost.errors.map(named),
+        },
       },
       search: {
         ...SearchHost.status,
-        errors: SearchHost.errors.map((e) => formatConfigError(e, ConfigHost.errorsPath)),
+        errors: SearchHost.errors.map((e) =>
+          formatConfigError(e, e.filePath ?? ConfigHost.errorsPath),
+        ),
       },
       bindings: bindingTable(keymap)
         // docs/specs/tutor.md behaviour 7: no tutor row while its feature is off.
@@ -463,8 +480,16 @@ export const AboutVimma = {
       `Modes: ${data.modes.map((m) => `window ${m.window} ${m.mode}`).join(", ")}`,
       `Last keys: ${data.keys.map((k) => `${k.key}→${k.outcome}`).join(" ") || "none"}`,
       `Config: ${data.config.path} (${data.config.file})`,
-      ...data.config.errors.map((e) => `  error: ${e}`),
-      ...data.config.warnings.map((e) => `  warning: ${e}`),
+      ...data.config.named.errors.map((e) => `  error: ${e}`),
+      ...data.config.named.warnings.map((e) => `  warning: ${e}`),
+      // Names only: a folder outside home can name the user or their employer.
+      ...(data.config.files.length
+        ? [
+            `  files: ${data.config.files
+              .map((f) => `${f.path.slice(f.path.lastIndexOf("/") + 1)} (${f.state})`)
+              .join(", ")}`,
+          ]
+        : []),
       `Overrides: ${
         data.bindings
           .filter((b) => b.overridden)
@@ -479,7 +504,7 @@ export const AboutVimma = {
           : `a config.toml template (@${data.search.template})`
       }` +
         `${data.search.fromConfig ? " (config.toml)" : ""}, ${data.search.aliases.length} aliases`,
-      ...data.search.errors.map((e) => `  error: ${e}`),
+      ...data.config.named.search.map((e) => `  error: ${e}`),
       `Theme: ${data.theme.source}, ${data.theme.state}, ${data.theme.path}` +
         (data.theme.name ? `, ${data.theme.name}` : ""),
       ...(data.theme.lastError ? [`  error: ${data.theme.lastError}`] : []),

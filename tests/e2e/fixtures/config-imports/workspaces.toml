@@ -1,0 +1,6 @@
+# Imported by config.toml beside it; home is the first workspace, shown at the start.
+[workspaces.home]
+color = "green"
+
+[workspaces.work]
+color = "blue"

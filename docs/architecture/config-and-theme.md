@@ -72,6 +72,26 @@ plain `:source`. Tests: `a_remapped_key_applies_after_the_poll`, `colon_source_r
 [browser_vimma_config_first_run.ts](../../tests/browser/browser_vimma_config_first_run.ts); F1
 in security.md §8.
 
+### Imported files
+
+config.toml's `import` line names more files ([config-imports](../specs/config-imports.md)).
+After config.toml is read, `readFiles` loops over core's `readImports`, which returns the paths it
+still needs round by round, and reads each with the same `readConfig` (a regular file within the
+1 MiB cap, strict UTF-8). The result, every file in merge order with its state, goes to
+`parseConfig` instead of the text. Every poll also stats each imported file of the last read,
+absent optional ones included, and a change in any of them reads all of them again; a file gone
+for one poll is not a change yet. `:source <file>` reads the named file the same way and follows
+its own imports. The last read's files are cached (`importReads`): the writers judge
+config.toml's text against them (`configReader`) and never read an imported file inside an edit.
+about:vimma's Config section lists the files with their state (`ConfigHost.files`). Because the
+imported files take more rounds of reads than WorkspaceStore's load of its own file, `start`
+hands the first read to `WorkspaceStore.awaitConfig`, and init waits for it, at most one second,
+so that the start still shows the first workspace an imported `[workspaces]` names
+(`issue-2440-cold-start-imports`). Tests:
+[browser_vimma_config_imports.ts](../../tests/browser/browser_vimma_config_imports.ts),
+[config-imports.test.ts](../../packages/vimma-core/test/config-imports.test.ts); F16 in
+security.md §8.
+
 ## 2. Parsing and checking in vimma-core
 
 `reloadConfig(active, text)` in `packages/vimma-core/src/config/config.ts` calls `parseConfig`,

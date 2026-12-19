@@ -1810,7 +1810,36 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
 }
 
 /** Where a problem is: its line, and its file when not the root (config-imports behaviour 20). */
-type Place = { line?: number; file?: string; filePath?: string };
+export type Place = { line?: number; file?: string; filePath?: string };
+
+/**
+ * Where each key path of a config is: the line, and the file when not the root, of the value in
+ * force (the last file that sets it), for problems found after the config applied, such as
+ * `[search]`'s (docs/specs/config-imports.md behaviour 20). A text or files that do not parse or
+ * merge locate nothing.
+ */
+export function keyPlaces(input: string | ConfigFiles): (path: Path) => Place {
+  if (typeof input === "string") {
+    const lineOf = locateKeys(input);
+    return (path) => {
+      const line = lineOf(path);
+      return line === undefined ? {} : { line };
+    };
+  }
+  if (input.errors.length) return () => ({});
+  const merged = mergeConfigFiles(input);
+  const lineOfs = input.files.map((f) => locateKeys(f.text ?? ""));
+  return (path) => {
+    const i = merged.errors.length ? undefined : merged.origins.last(path);
+    if (i === undefined) return {};
+    const f = input.files[i]!;
+    const line = lineOfs[i]!(path);
+    return {
+      ...(line === undefined ? {} : { line }),
+      ...(f.root ? {} : { file: f.name, filePath: f.path }),
+    };
+  };
+}
 
 /**
  * @param input contents of config.toml, or config.toml with the files its `import` line names

@@ -1,0 +1,17 @@
+{
+  "name": "issue-2440-cold-start-imports",
+  "issue": 2440,
+  "description": "docs/specs/config-imports.md: a cold start whose [workspaces] come from a file config.toml imports (tests/e2e/fixtures/config-imports) shows the first of them, home, as a cold start with the same table in config.toml does. The imported file is read in a second round after config.toml, so without WorkspaceStore's init waiting for the first config read, init reconciled without the table and the start showed main.",
+  "timeoutSeconds": 60,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/config-imports/config.toml"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "home"
+      },
+      "timeoutSeconds": 20
+    }
+  ]
+}

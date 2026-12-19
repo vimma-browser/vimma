@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/config-imports.md, "Reading and reloading", "Errors" and "Vimma's own writes".
-// config.toml's `import` line behind vimma.feature.configImports: every file is read and polled,
+// config.toml's `import` line: every file is read and polled,
 // an error in any of them keeps the whole config in force and is shown with its file,
 // `:source <file>` follows that file's imports, and Vimma's writers judge the merged config but
 // write only config.toml (or routes.toml, bookmarks.toml), never an imported file.
@@ -31,8 +31,11 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
+const { AboutVimma } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
+);
+
 const PAGE = "https://example.com/";
-const FEATURE = "vimma.feature.configImports";
 
 function segText(id: string) {
   return (
@@ -62,19 +65,18 @@ const symlink = (target: string, link: string) =>
 const mkfifo = (path: string) => python("import os,sys; os.mkfifo(sys.argv[1], 0o600)", path);
 
 /**
- * A throwaway folder whose config.toml is in force for `task`, the feature on (or as `feature`
- * says), with the timer's poll held off: the task polls by hand, so that one poll means one.
+ * A throwaway folder whose config.toml is in force for `task`, with the timer's poll held off:
+ * the task polls by hand, so that one poll means one.
  */
 async function withConfig(
   task: (paths: { dir: string; config: string; at: (name: string) => string }) => Promise<void>,
-  { feature = true, config = "config.toml" } = {},
+  { config = "config.toml" } = {},
 ) {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-config-imports");
   const at = (name: string) => PathUtils.join(dir, ...name.split("/"));
   const paths = { dir, config: at(config), at };
   await SpecialPowers.pushPrefEnv({
     set: [
-      [FEATURE, feature],
       ["vimma.config.path", paths.config],
       ["vimma.config.pollMs", 600000],
     ],
@@ -384,6 +386,10 @@ add_task(async function the_setup_writes_config_toml_and_the_value_is_in_force()
     await ConfigHost.poll();
     const broken = (await SetupHost.stepView(browser, "tab_line")) as typeof view;
     Assert.stringContains(broken.blocked ?? "", `${at("ui.toml")}:3: ui.tabline_width:`);
+    Assert.ok(
+      broken.blocked?.endsWith(". config.toml is not written until ui.toml loads."),
+      `the line names the file that must load: ${broken.blocked}`,
+    );
     const before = await read(config);
     const always = broken.choices.findIndex((c) => c.label === "Always");
     const refused = await SetupHost.saveStep(browser, "tab_line", always, broken.serial);
@@ -548,6 +554,10 @@ add_task(async function a_bookmarks_write_back_that_would_break_the_merged_confi
         () => shownNoticeText().includes("config.toml would not load with the change"),
         "the write-back is refused and said",
       );
+      Assert.ok(
+        shownNoticeText().startsWith("config.toml: Firefox's change could not be written"),
+        `the notice names the file it could not write: ${shownNoticeText()}`,
+      );
       await mirror.settledRuns();
       Assert.equal(await read(config), text, "config.toml is not written");
       Assert.equal(await read(at("b.toml")), other, "nor the imported file");
@@ -562,24 +572,132 @@ add_task(async function a_bookmarks_write_back_that_would_break_the_merged_confi
   });
 });
 
-add_task(async function with_the_feature_off_import_is_an_unknown_key() {
-  await withConfig(
-    async ({ config, at }) => {
-      await IOUtils.writeUTF8(at("keys.toml"), '[keys]\nnew_tab = "prefix+m"\n');
-      await IOUtils.writeUTF8(config, 'import = ["keys.toml"]\n\n[scroll]\nstep = 5\n');
+add_task(async function about_vimma_lists_the_files_in_order() {
+  await withConfig(async ({ config, at }) => {
+    await IOUtils.writeUTF8(at("common.toml"), "[scroll]\nstep = 4\n");
+    await IOUtils.writeUTF8(
+      at("keys.toml"),
+      'import = ["common.toml"]\n[keys]\nnew_tab = "prefix+m"\n',
+    );
+    await IOUtils.writeUTF8(config, 'import = ["keys.toml", "?local.toml"]\n');
+    await ConfigHost.poll();
+    Assert.deepEqual(ConfigHost.errors, [], "sanity: the files load");
+    let data = await AboutVimma.collect(window);
+    Assert.deepEqual(
+      data.config.files,
+      [
+        { path: at("common.toml"), state: "read" },
+        { path: at("keys.toml"), state: "read" },
+        { path: at("local.toml"), state: "optional, absent" },
+        { path: config, state: "read" },
+      ],
+      "every file in merge order, config.toml last, each with its state",
+    );
+    const report = AboutVimma.report(data);
+    Assert.stringContains(
+      report,
+      "  files: common.toml (read), keys.toml (read), local.toml (optional, absent), " +
+        "config.toml (read)\n",
+      "the report names the files, never their folders",
+    );
+
+    // A file that cannot be read, and one that is not TOML: each shows why.
+    await IOUtils.writeUTF8(at("keys.toml"), "[keys\n");
+    await IOUtils.writeUTF8(at("local.toml"), "[scroll]\nstep = 6\n");
+    await IOUtils.setPermissions(at("local.toml"), 0o000);
+    try {
       await ConfigHost.poll();
-      Assert.equal(step(), 5, "config.toml applies");
-      Assert.equal(newTab(), undefined, "the imported file is not read");
+      await waitUntil(() => ConfigHost.errors.length > 0, "the files are refused");
+      data = await AboutVimma.collect(window);
       Assert.deepEqual(
-        ConfigHost.warnings.map((w: { message: string }) => w.message),
-        ['unknown key "import"; skipped'],
-        "import is skipped as today",
+        data.config.files.map((f: { path: string }) => f.path),
+        [at("keys.toml"), at("local.toml"), config],
+        "a file that is not TOML follows no import line",
       );
-      // A change to the file the line names is not polled either.
-      await IOUtils.writeUTF8(at("keys.toml"), '[keys]\nnew_tab = "prefix+y"\n');
-      await ConfigHost.poll();
-      Assert.equal(newTab(), undefined, "still not read");
-    },
-    { feature: false },
-  );
+      Assert.stringMatches(data.config.files[0]!.state, /^line 1/, "its parse error");
+      Assert.equal(
+        data.config.files[1]!.state,
+        "cannot be read (no permission); not read",
+        "why the optional file was not read",
+      );
+      Assert.equal(data.config.files[2]!.state, "read");
+      const named = AboutVimma.report(data);
+      Assert.stringContains(named, "keys.toml:1:", "the report names the file of an error");
+      // config.toml's own path stays, as before (redacted under home): only imports lose theirs.
+      Assert.ok(!named.includes(at("keys.toml")), "never its path");
+
+      // The page itself lists them in the Config section.
+      const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma");
+      try {
+        const items = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
+          const ready = () => content.document.querySelectorAll("#config-files li").length;
+          await ContentTaskUtils.waitForCondition(() => ready() === 3, "the list is drawn");
+          return [...content.document.querySelectorAll("#config-files li")].map(
+            (li) => li.textContent,
+          );
+        });
+        Assert.equal(items.length, 3);
+        Assert.ok(items[1]!.startsWith(at("local.toml")), `path first: ${items[1]}`);
+        Assert.ok(items[1]!.includes("no permission"), "then its state");
+      } finally {
+        BrowserTestUtils.removeTab(tab);
+      }
+    } finally {
+      await IOUtils.setPermissions(at("local.toml"), 0o600);
+    }
+
+    // Without an import line there is one file: no list.
+    await IOUtils.writeUTF8(config, "[scroll]\nstep = 5\n");
+    await ConfigHost.poll();
+    Assert.deepEqual((await AboutVimma.collect(window)).config.files, [], "no list");
+  });
+});
+
+add_task(async function search_errors_from_an_imported_file_name_it_and_its_line() {
+  await withConfig(async ({ config, at }) => {
+    await IOUtils.writeUTF8(at("search.toml"), '# engines\n[search]\ndefault = "No Such Engine"\n');
+    await IOUtils.writeUTF8(config, 'import = ["search.toml"]\n\n[scroll]\nstep = 5\n');
+    await ConfigHost.poll();
+    await waitUntil(
+      () => segText("error")?.startsWith("search.toml:3: search.default: no search engine named"),
+      "the status bar names the imported file and its line",
+    );
+    const data = await AboutVimma.collect(window);
+    Assert.ok(
+      data.search.errors[0]?.startsWith(`${at("search.toml")}:3: search.default:`),
+      `about:vimma names its path: ${data.search.errors[0]}`,
+    );
+    await IOUtils.writeUTF8(at("search.toml"), "[search]\n");
+    await ConfigHost.poll();
+    await waitUntil(() => segText("error") === null, "fixed: the error is gone");
+  });
+});
+
+add_task(async function source_reads_its_file_as_config_toml_is_read() {
+  await withConfig(async ({ config, at }) => {
+    await IOUtils.writeUTF8(config, "[scroll]\nstep = 5\n");
+    await ConfigHost.poll();
+    // Never opened: a FIFO would block the read, and every later one, for good.
+    await mkfifo(at("fifo.toml"));
+    await ConfigHost.reload(at("fifo.toml"));
+    await waitUntil(
+      () => segText("error") === "fifo.toml: not a regular file; not read",
+      "a FIFO is refused",
+    );
+    await IOUtils.write(at("latin1.toml"), new Uint8Array([0x23, 0x20, 0xe4, 0x0a]));
+    await ConfigHost.reload(at("latin1.toml"));
+    await waitUntil(
+      () => segText("error") === "latin1.toml: not UTF-8 text; not read",
+      "text that is not UTF-8 is refused, never read with replacement characters",
+    );
+    await IOUtils.writeUTF8(at("big.toml"), `#${"x".repeat(1024 * 1024)}\n`);
+    await ConfigHost.reload(at("big.toml"));
+    await waitUntil(
+      () => segText("error") === "big.toml: larger than 1 MiB; not read",
+      "a file over the cap is refused",
+    );
+    await ConfigHost.reload(at("gone.toml"));
+    await waitUntil(() => segText("error") === "gone.toml: no such file", "a missing file");
+    Assert.equal(step(), 5, "config.toml stays in force throughout");
+  });
 });

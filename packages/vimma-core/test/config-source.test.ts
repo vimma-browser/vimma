@@ -85,7 +85,8 @@ describe("formatConfigTemplate", () => {
 
   test("its header, all comments, says how to edit it, that saves reload, :config and ctrl+b ?", () => {
     const text = formatConfigTemplate();
-    const header = text.slice(0, text.indexOf("\n\n[keys]")).split("\n");
+    // The header ends at the first blank line; the commented import line follows it.
+    const header = text.slice(0, text.indexOf("\n\n")).split("\n");
     expect(header.every((line) => line.startsWith("#"))).toBe(true);
     const said = header.join("\n");
     expect(said).toMatch(/uncomment/i);

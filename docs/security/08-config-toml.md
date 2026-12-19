@@ -1,10 +1,11 @@
 ## 8. `config.toml` (`config/ConfigHost.sys.mts`)
 
-A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.md),
+A local file you trust and edit, with the files its `import` line names (F16). Spec:
+[m5-config-load](../specs/m5-config-load.md), [config-imports](../specs/config-imports.md),
 [ADR-008](../adr/008-config-toml.md).
 
 - F1. A config.toml Vimma creates **must** be mode 0600 in a 0700 folder; Vimma never creates
-  routes.toml (F9). Vimma changes an existing file only from `:route add` (an append to the
+  routes.toml (F9), and never creates or writes a file config.toml imports (F16). Vimma changes an existing file only from `:route add` (an append to the
   routes file: routes.toml when it exists, else config.toml), the setup page's setting steps
   (each step's own keys on its `enter`, never from a private window; the saved passwords step's
   only key is `[passwords] save`, and its primary password offer writes nothing: the password
@@ -63,7 +64,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`an edit the file would not load with is refused, with the reason`](../../packages/vimma-core/test/config-set-keys.test.ts),
   [`adds [theme] before [theme.colors] when only the sub-table exists`](../../packages/vimma-core/test/toml.test.ts),
   [`route_add_waits_for_a_running_rewrite`](../../tests/browser/browser_vimma_workspace_routes.ts)
-- F2. Every value **must** be validated; a broken file keeps the last good config and a bad
+- F2. Every value **must** be validated, in config.toml and in every file it imports (F16); a
+  broken file keeps the last good config and a bad
   value (such as a `javascript:` home page) is an error. An unknown key with no close match
   is left out with a warning and never reaches the resolved config (a key from a newer build);
   in `[updates]`, a boolean `check` elsewhere, a table's name under another table, and an agent
@@ -121,7 +123,9 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   `__proto__` (a page at `http://__proto__/`), and edit that table as any other, in tables
   without a prototype. `ConfigHost` reads only a regular file (a FIFO would block every later
   read), of at most 1 MiB, with a byte cap in case it grows meanwhile, and as strict UTF-8; a
-  file it does not read is an error in the status bar and the config in force stays. The poll
+  file it does not read is an error in the status bar and the config in force stays. The same
+  rules read every file config.toml imports (F16), the file `:source <file>` names, with its
+  imports, and config.toml for the setup page's check. The poll
   hashes only what its stat found to be a regular file within that limit. Edits of config.toml
   read it under the same limit. Accepted risk: a file swapped between the stat and the read or
   the hash (for a FIFO, or a link to a device) can still block or run long, on IOUtils' one
@@ -130,6 +134,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_fifo_is_not_read_and_the_poll_goes_on`](../../tests/browser/browser_vimma_config_file_changes.ts),
   [`a_link_to_nothing_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.ts),
   [`a_file_that_is_not_utf8_is_said_and_the_config_in_force_stays`](../../tests/browser/browser_vimma_config_file_changes.ts),
+  [`source_reads_its_file_as_config_toml_is_read`](../../tests/browser/browser_vimma_config_imports.ts),
   [`parseConfig never throws, on any text, and its result is well-formed`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`an accepted config holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
   [`huge and deeply nested files are refused or read in bounded time`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
@@ -797,3 +802,84 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`without the table the name is not a command, and a reload replaces the names`](../../packages/vimma-core/test/named-commands.test.ts),
   [`vimma_keys refuses a key bound to a named command, and never reads [commands]`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts).
+- F16. config.toml's `import` line (spec: [config-imports](../specs/config-imports.md)) names
+  other files, which Vimma reads as parts of the same config, with the same trust: the user names
+  each one in config.toml or in a file it imports. An imported file **may** set every table
+  config.toml can, `[mcp]`, `[agent]`, `[passwords]`, `[updates]` and `[bookmarks] bookmarklets`
+  included (decision 22), and is validated on the merge as config.toml is (F2); nothing in it is
+  executed (F3). It **must not** hold `[[routes]]`, `[routing]` or a `[bookmarks.<name>]` table,
+  which Vimma writes (F4, F7); each is an error at its line.
+  - **Read as config.toml is.** Each file is read under F5's rules (a regular file, at most
+    1 MiB, strict UTF-8; a FIFO or device is never opened), at most 16 of them and 1 MiB for all
+    of them with config.toml. Paths start with `/`, `~`, `$HOME` or `$XDG_CONFIG_HOME`, or are
+    relative to the importing file's path as named; no other variable or pattern is expanded,
+    so a path names exactly one file. A file may be outside the config folder and links are
+    followed, because config.toml and its neighbours may already be links (decision 9). Cycles
+    are errors that name the chain, and the 16-file cap stops one made of differently named
+    links. Accepted risk, as in F5, now for any named path: a file swapped between the stat and
+    the read, or a path on a network mount that hangs, can block IOUtils' background queue; only
+    someone who can write config.toml or a file it names can cause it.
+  - **No silent loss of a restriction.** An error in any file refuses the whole config and keeps
+    the last good one (decision 13). A path without `?` **must** exist: a missing, unreadable or
+    wrong required file refuses the config (decision 10). Restrictions (`[updates] check =
+false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a `?`
+    optional file, whose absence is silent by design. A near miss of `import` (`imports`,
+    `Import`) is an error, never a skipped key, and its files are never read (decision 23).
+    The update opt-out is read from each file's raw text and fails closed across files: when a
+    file is not read, does not parse, or a path was never followed, the files never turn checks
+    on (behaviour 22).
+  - **Merge order.** A file's imports come first, in the order listed, then the file itself, so
+    config.toml has the last word, and a later file wins over an earlier one. Tables merge key by
+    key; every other value, lists included, replaces the earlier one whole. The files are merged
+    before validation, so a value config.toml sets replaces an imported file's value, valid or
+    not, and that file's error at that key is never shown (behaviours 10, 14). A file named a
+    second time takes part once, at its first place, and the later line gets a warning
+    (decision 24): a later line can never silently move which file wins a key.
+  - **Where errors show.** Errors and warnings from any file name that file and its line, and
+    show only in the browser's own UI: the status bar, the agent chat window's notice that no
+    model is set up, about:vimma and about:vimma-setup, and the Browser Console. None reaches
+    an agent's tools, the control socket's agent role or web content, so a file that is not
+    Vimma config (a wrong path) is shown only to the user, by parse position, key names and
+    value types. The redacted report (`:bug`, [22](22-bug-report.md)) names an imported file by its name alone, in its errors and in its list of files, because `redactReport` hides only paths under the home folder and a folder elsewhere can name the user or their employer.
+  - **Writers.** Vimma writes the files F1 lists and no other, never an imported file and never
+    an `import` line: no page, control-socket command or MCP tool can name a file to import. Each
+    writer judges config.toml's text with the imported files as the last read found them (the
+    cached reads, never a new read inside the edit), checks that the merged config loads before
+    and after its edit, and refuses an edit while the import line names a file the last read did
+    not (`the files config.toml imports changed since the last read; try again`). A change to a
+    list whose value in force comes from an imported file, `[[agent.providers]]` or
+    `[sites."<host>"] unbind`, writes nothing and gives the file and the lines to change there by
+    hand, with a URL's user part hidden (behaviour 25). Vimma checks no file mode or owner of an
+    imported file, as for config.toml, and creates none.
+  - **Older builds** skip `import` with a warning and apply the rest of config.toml: F2's
+    accepted risk for a key a newer build added. The guide tells users to keep restrictions in
+    config.toml itself while machines run older versions.
+    [`an import line merges the named files, config.toml last`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`import inside a table is an error at its line, never skipped`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a near miss of import is an error, never a skipped key, and checks stay off`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`paths: absolute, ~, $HOME, $XDG_CONFIG_HOME and relative to the importing file`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a missing file is an error, and a ? file is left out silently`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a cycle is an error that names the chain`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`a file imported twice takes part once, with a warning`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`more than 16 files in all is refused at the line that names the 17th`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`more than 1 MiB in total is refused`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`routes, routing and inline bookmarks in an imported file are errors`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`an unknown key in an imported [updates] refuses the config`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`the update opt-out across files never turns checks on when a file is unreadable`](../../packages/vimma-core/test/config-imports.test.ts),
+    [`merging never throws, on any texts`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+    [`an accepted merge holds only what the schema allows`](../../packages/vimma-core/test/fuzz/config.fuzz.test.ts),
+    [`an import line that names a file the last read did not is refused, never read here`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`an error in an imported file refuses the edit and names that file`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`a provider list an imported file holds is refused, with the file and the lines`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`adding to a list an imported file holds is refused, with the file and the line`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`a URL's user and password are not shown in the lines`](../../packages/vimma-core/test/config-import-writes.test.ts),
+    [`an_unreadable_imported_file_is_an_error_and_holds_update_checks`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`an_error_in_an_imported_file_keeps_the_whole_config_and_names_the_file`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_near_miss_of_import_is_an_error_and_its_files_are_not_read`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_missing_required_file_never_turns_update_checks_on`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_fifo_named_by_import_is_not_read`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`the_setup_writes_config_toml_and_the_value_is_in_force`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_list_from_an_imported_file_is_refused_with_the_file_and_lines`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`route_add_and_the_bookmarks_write_back_never_write_an_imported_file`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`a_bookmarks_write_back_that_would_break_the_merged_config_writes_nothing`](../../tests/browser/browser_vimma_config_imports.ts),
+    [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)

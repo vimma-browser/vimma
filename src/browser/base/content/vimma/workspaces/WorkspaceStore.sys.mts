@@ -64,6 +64,12 @@ const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
 );
 
 const lazy = {} as Lazy<LazyName>;
+/**
+ * How long init waits for the first config read: a read over every imported file takes a few
+ * milliseconds, and a file on a mount that hangs must not hold the start's workspaces.
+ */
+const FIRST_CONFIG_WAIT_MS = 1000;
+
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ContextualIdentityService:
@@ -208,6 +214,8 @@ export class WorkspaceStoreImpl {
   #watching = false;
   #file: JSONFileInstance | null = null;
   #ready: Promise<void> | null = null;
+  /** The first config read under way (awaitConfig), which init waits for; null: none. */
+  #firstConfig: Promise<unknown> | null = null;
   /** Active workspace id per window (WindowWorkspaces sets it, sub-spec 2b). */
   #active: WeakMap<Window, string> = new WeakMap();
   /** `[mcp] workspace`: the agent workspace's name, or null (a test's store has none). */
@@ -288,6 +296,15 @@ export class WorkspaceStoreImpl {
     }
     const file = this.#open();
     await file.load();
+    // The first config's [workspaces] decide the workspace shown at the start. A config.toml
+    // that imports them is read over several rounds (docs/specs/config-imports.md), which ended
+    // after this load, so the start showed main: wait for that read, never longer than the cap.
+    if (this.#firstConfig) {
+      await Promise.race([
+        this.#firstConfig.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, FIRST_CONFIG_WAIT_MS)),
+      ]);
+    }
     this.definitions = await this.#parse(file.data);
     const { definitions, changed, agentCreated } = reconcileDefinitions(
       this.definitions,
@@ -634,6 +651,14 @@ export class WorkspaceStoreImpl {
    * @param config  core `mergeWithDefaults(...).workspaces`
    * @param options  left out: the agent name stays
    */
+  /**
+   * The first read of the config has started (ConfigHost's start): init waits for it, at most
+   * FIRST_CONFIG_WAIT_MS, before it reconciles the definitions with `[workspaces]`.
+   */
+  awaitConfig(read: Promise<unknown>) {
+    this.#firstConfig = read;
+  }
+
   async setConfig(config: readonly Workspace[], { agent }: { agent?: string | null } = {}) {
     this.#config = config;
     if (agent !== undefined) this.#agent = agent;

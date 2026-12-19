@@ -1448,6 +1448,11 @@ export function formatDefaultsToml(): string {
     "# Generated from packages/vimma-core/src/config/defaults.ts by `npm run gen-docs`; do not edit.",
     "# Copy any line into ~/.config/vimma/config.toml to change it.",
     "",
+    // docs/specs/config-imports.md: a top-level key, so it stands before the first table.
+    "# Other files read as parts of this config, each merged before the file that names it,",
+    "# so this file has the last word. A ? marks a file that may be absent.",
+    '# import = ["keys.toml", "?local.toml"]',
+    "",
     configTables()
       .map((t) => t.lines.join("\n"))
       .join("\n\n"),
