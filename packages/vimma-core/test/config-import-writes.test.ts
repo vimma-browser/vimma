@@ -184,14 +184,17 @@ describe("config imports: the setup's keys (behaviours 23, 24)", () => {
     expect("text" in r && r.text).toBeTruthy();
     const after = files.parse((r as { text: string }).text);
     expect(after.config?.search?.default).toMatchObject({ name: "Google" });
-    // A table in config.toml over a scalar in the imported file: the merge refuses it.
-    const clash = reader({ "a.toml": "scroll = 3\n" });
-    const refused = setConfigKeysText(
-      text.replace("a.toml", "a.toml"),
-      [{ table: "scroll", key: "step", value: 7 }],
-      { files: clash },
-    );
-    expect(refused).toHaveProperty("error");
+    // A scalar in config.toml over a table in the imported file: each loads alone (an action
+    // this version does not know is skipped, whatever its type), but the merge refuses the pair.
+    const clash = reader({ "a.toml": '[keys.zzz_later]\nx = "a"\n' });
+    expect(clash.parse(text).errors).toEqual([]);
+    const refused = setConfigKeysText(text, [{ table: "keys", key: "zzz_later", value: "b" }], {
+      files: clash,
+    });
+    expect(refused).toEqual({
+      error:
+        "config.toml would not load with the edit: keys.zzz_later: a string here, but a table in a.toml: a key keeps its type across files",
+    });
   });
 });
 
