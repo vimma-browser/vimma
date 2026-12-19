@@ -85,9 +85,12 @@ describe("curlCommands", () => {
 
 describe("steps that ask api.github.com authenticate (#1170)", () => {
   it("finds the release-metadata checks", () => {
-    // release.yml's macos-tap (two), homebrew.yml's start, update-publish.yml's start
+    // release.yml's macos-tap (two), homebrew.yml's start, nix.yml's check and start,
+    // update-publish.yml's start
     expect(calls.map((c) => c.label).sort()).toEqual([
       'homebrew.yml start "Start the tap push on main"',
+      'nix.yml check "Read the release\'s metadata"',
+      'nix.yml start "Start the Nix push on main"',
       'release.yml macos-tap "Start homebrew.yml for a published release"',
       'release.yml macos-tap "Start update-publish.yml for the macOS manifest"',
       'update-publish.yml start "Start the manifest run on main"',
