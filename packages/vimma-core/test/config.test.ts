@@ -310,6 +310,19 @@ describe("parseConfig: errors carry line numbers", () => {
     expect(e.message).toMatch(/already bound to prev_workspace/);
   });
 
+  test("an error on an alias quotes the user's own key text as written", () => {
+    const e = oneError(toml("[keys]", 'prev_workspace = "ctrl+previous_workspace"'));
+    expect(e).toMatchObject({ line: 2, path: "keys.prev_workspace" });
+    expect(e.message).toBe('unknown key "previous_workspace" in "ctrl+previous_workspace"');
+  });
+
+  test("an error on an alias still names the alias where it names the action", () => {
+    const e = oneError(
+      toml("[keys]", 'prev_workspace = ["ctrl+alt+p"]', 'new_tab = ["ctrl+alt+p"]'),
+    );
+    expect(e.message).toBe('"ctrl+alt+p" is already bound to prev_workspace in normal mode');
+  });
+
   test("an unknown top-level table suggests the closest one", () => {
     const e = oneError(toml("[thmee]", 'source = "file"'));
     expect(e).toMatchObject({ line: 1, path: "thmee", suggestion: "theme" });
