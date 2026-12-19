@@ -65,7 +65,8 @@ const pageTabs = (win: Window = window) =>
   [...(win as BrowserWindow).gBrowser.tabs].filter(
     (t) =>
       t.linkedBrowser.currentURI.spec === PAGE ||
-      (t.linkedBrowser as { userTypedValue?: string }).userTypedValue === PAGE,
+      // Firefox 163 renames userTypedValue urlbarOverrideValue.
+      (t.linkedBrowser.urlbarOverrideValue ?? t.linkedBrowser.userTypedValue) === PAGE,
   );
 
 /** What the window's notice area said this session, for `:messages`. */
