@@ -134,8 +134,8 @@ CHANGELOG.md --version X.Y.Z` on the tag's checkout prints the notes to paste.
   `· Firefox <version>` in the `0.1.1` heading). From then on every entry is generated.
 - **A merged security bump releases itself** (`security-release`, spec firefox-versions,
   ADR-020), while `AUTO_SECURITY_RELEASE` is `true`, as it is now. After a push to `main` that
-  is the squash merge of the autopilot's `upstream/firefox-<version>` PR labelled `upstream` and `security`,
-  `tools/release/security-release.ts` sets the open release PR to auto-merge with
+  is the squash merge of the autopilot's `upstream/firefox-<version>` PR labelled `upstream` and
+  `security`, `tools/release/security-release.ts` sets the open release PR to auto-merge with
   `RELEASE_PLEASE_TOKEN`, pinned to its head commit (`--match-head-commit`), and comments on the
   bump PR. A draft release PR is first marked ready for review through the same token, since
   GitHub never merges a draft; that starts the full checks the draft skipped, and the job sets

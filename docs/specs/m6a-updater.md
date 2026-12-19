@@ -39,7 +39,8 @@ Firefox's own updater back on and point it at a static, signed manifest on updat
 applies complete MARs signed with Vimma's own key, never Mozilla's server. The AppImage replaces
 its own file; `.deb` and AUR installs get a status-bar hint. A release that carries a Firefox
 security fix is marked urgent and reaches installs with no person in the pipeline, and Vimma never
-restarts on its own.
+restarts on its own. (Since changed: a person publishes the draft release, the one step by hand,
+security releases included; decision 23.)
 
 ## Problem
 

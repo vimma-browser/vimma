@@ -67,6 +67,9 @@ automatic security release ships whatever else is on `main`.
 9. While releases are drafts (the release gate, spec release-versioning), the automatic path
    produces a draft release and nothing public. The first release, which the runbook has a person
    edit by hand, is never merged automatically.
+   (Since changed: releases stay drafts, and a person publishes each one, security releases
+   included, because a person checks what ships before installs take it; the automatic path of
+   behaviour 7 ends at the draft release. Spec m6a-updater, decision 23; ADR-020.)
 10. An unfinished feature lands behind a `vimma.feature.<name>` pref whose default is `false`; the
     sub-PR that finishes it removes the pref. Every `vimma.feature.*` default in
     `firefox-branding.js` is `false`.
