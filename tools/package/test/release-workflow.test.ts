@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CORE_SCHEMA, load } from "js-yaml";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "../../test/temp-dir.ts";
 import { CTL_LICENSE_FILES, IDENTITY_REGEXP, pkgbuild, srcinfo } from "../package.ts";
@@ -2071,6 +2072,770 @@ describe("homebrew.yml", () => {
   it("the failure issue tells how to re-run the tap push", () => {
     expect(job("failure")).toContain("gh workflow run homebrew.yml -f tag=$TAG");
     expect(job("failure")).toMatch(/^ {6}issues: write/m);
+  });
+
+  it("every action is pinned by a full commit SHA", () => {
+    const uses = [...file.matchAll(/^\s+(?:- )?uses: (\S+)/gm)].map((m) => m[1] ?? "");
+    expect(uses.length).toBeGreaterThan(0);
+    for (const u of uses) expect(u, u).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+  });
+});
+
+// nix.yml: pushes the published release's Nix package to vimma-browser/nix as package.nix, as
+// homebrew.yml pushes the cask, after its check job has built that package from the release
+// tarball on the tag's ref (spec nix-package, decisions 9 and 13; docs/security/14, B27).
+describe("nix.yml", () => {
+  const file = readFileSync(new URL("../../../.github/workflows/nix.yml", import.meta.url), "utf8");
+  const all = new Map<string, string>();
+  {
+    const body = file.slice(file.indexOf("\njobs:\n") + 7);
+    const parts = body.split(/^ {2}([a-z][a-z0-9-]*):\n/m).slice(1);
+    for (let i = 0; i < parts.length; i += 2) all.set(parts[i] ?? "", parts[i + 1] ?? "");
+  }
+  const job = (id: string) => all.get(id) ?? "";
+  const CHECK_TAG = "Check the tag, and that this run is on it";
+  const CHECK_RELEASE = "Read the release's metadata";
+  const CHECK_FILES = "Download vimma.nix and the tarball, and check them against SHA256SUMS";
+  const START = "Start the Nix push on main";
+  const FORM = "Check the tag's and the SHA-256's form";
+  const FETCH = "Download the published release's vimma.nix";
+  const PUSH = "Push package.nix";
+  const TAG_ON_TAG = "startsWith(github.ref, 'refs/tags/')";
+  const ON_THE_TAG =
+    `${TAG_ON_TAG} && ` +
+    "(github.event_name == 'release' || github.event_name == 'workflow_dispatch') && " +
+    "github.repository == 'vimma-browser/vimma'";
+  const COMMIT = "c".repeat(40);
+  const nixFile = (version: string, commit = COMMIT) =>
+    `{ lib }:\nlet\n  version = "${version}";\n  commit = "${commit}";\nin\n{ }\n`;
+  const sha = (data: string) => createHash("sha256").update(data).digest("hex");
+
+  /**
+   * Runs one step's script with stub `curl` (serving `served`, name -> content, by the URL's last
+   * segment, and the release API from `api`) and a `gh` that logs its arguments.
+   */
+  const runStep = (
+    script: string,
+    {
+      env = {},
+      served = {},
+      api = { code: 200, body: { draft: false, assets: [] as unknown[] } },
+    }: {
+      env?: Record<string, string>;
+      served?: Record<string, string>;
+      api?: { code: number; body: unknown };
+    },
+  ) => {
+    const dir = mkdtempSync(join(tmpdir(), "nix-step-"));
+    try {
+      const bin = join(dir, "bin");
+      const files = join(dir, "served");
+      const work = join(dir, "work");
+      mkdirSync(bin);
+      mkdirSync(files);
+      mkdirSync(work);
+      for (const [name, content] of Object.entries(served))
+        writeFileSync(join(files, name), content);
+      writeFileSync(join(dir, "api.json"), JSON.stringify(api.body));
+      const log = join(dir, "log");
+      writeFileSync(log, "");
+      // curl ... -o <file> [-w '%{http_code}'] <url>: the API answers `api`; a download URL
+      // serves the file its last segment names, or fails as curl -f does on a 404.
+      writeFileSync(
+        join(bin, "curl"),
+        `#!/bin/bash
+echo "curl $*" >> "${log}"
+out=/dev/stdout; w=""; url=""
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out=$2; shift ;; -w) w=$2; shift ;; -H) shift ;; https://*) url=$1 ;; esac
+  shift
+done
+case "$url" in
+  https://api.github.com/*) cat "${join(dir, "api.json")}" > "$out"; printf ${api.code} ;;
+  *) name=\${url##*/}; [ -f "${files}/$name" ] || exit 22; cp "${files}/$name" "$out" ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "gh $*" >> "${log}"\n`, { mode: 0o755 });
+      const output = join(dir, "output");
+      writeFileSync(output, "");
+      const result = spawnSync("bash", ["-e", "-c", script], {
+        cwd: work,
+        encoding: "utf8",
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          HOME: dir,
+          TAG: "v0.1.40",
+          GITHUB_REPOSITORY: "vimma-browser/vimma",
+          GITHUB_REF: "refs/tags/v0.1.40",
+          GITHUB_SHA: COMMIT,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: join(dir, "summary"),
+          RUNNER_TEMP: dir,
+          GH_TOKEN: "ghs_stub",
+          RELEASE_ENABLED: "true",
+          NIX_RELEASE_ENABLED: "true",
+          ...env,
+        },
+      });
+      return {
+        ...result,
+        log: readFileSync(log, "utf8").replaceAll(dir, "<RUNNER_TEMP>"),
+        outputs: readFileSync(output, "utf8"),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const published = (names: string[]) => ({
+    code: 200,
+    body: { draft: false, assets: names.map((name) => ({ name, state: "uploaded" })) },
+  });
+
+  it("has the start job, the push job and its failure report", () => {
+    expect([...all.keys()]).toEqual(["check", "start", "push", "failure"]);
+    expect(job("failure")).toMatch(/^ {4}needs: \[check, start, push\]$/m);
+  });
+
+  // `released`, as homebrew.yml: never a pre-release, which Nix users must not be offered.
+  it("runs when a release is published, or by dispatch with a tag; never on a push or a PR", () => {
+    const on = triggersOf(file);
+    expect(on).toMatch(
+      /^on:\n {2}release:\n {4}types: \[released\]\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/m,
+    );
+    expect(on).toMatch(/^ {6}sha256:\n(?: {8}.*\n)*? {8}required: false\n/m);
+    expect(on).not.toMatch(/pull_request|push:|schedule:|workflow_run:|repository_dispatch/);
+    expect(file).toMatch(
+      /^env:\n {2}TAG: \$\{\{ github\.event\.release\.tag_name \|\| inputs\.tag \}\}$/m,
+    );
+    expect(file).toMatch(/^permissions: \{\}$/m);
+  });
+
+  it("reads the release event nowhere but the start condition, TAG and the concurrency group", () => {
+    const outside = file
+      .replace(/^ {2}TAG: .*$/m, "")
+      .replace(/^ {2}group: .*$/m, "")
+      .replaceAll(
+        /^ {6}\(github\.event_name == 'release' \|\| github\.event_name == 'workflow_dispatch'\) &&$/gm,
+        "",
+      )
+      .replace(/^ {6}github\.event_name == 'workflow_dispatch' &&$/m, "")
+      .replace(/^ {6}\(github\.event_name == 'release' \|\| startsWith\(github\.ref, .*$/m, "");
+    expect(outside).not.toMatch(/github\.event|GITHUB_EVENT|event_name/);
+  });
+
+  it("the push job runs only by dispatch, when the Nix release is enabled, here, from main", () => {
+    expect(condition(job("push"))).toBe(
+      "github.event_name == 'workflow_dispatch' && " +
+        "vars.RELEASE_ENABLED == 'true' && github.repository == 'vimma-browser/vimma' && " +
+        "github.ref == 'refs/heads/main' && vars.NIX_RELEASE_ENABLED == 'true'",
+    );
+    expect(job("push")).not.toMatch(/^ {4}needs:/m);
+  });
+
+  it("the failure report also covers check and start, on the release event and on the tag", () => {
+    expect(condition(job("failure"))).toBe(
+      "failure() && vars.RELEASE_ENABLED == 'true' && " +
+        "github.repository == 'vimma-browser/vimma' && " +
+        "(github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || " +
+        "github.ref == 'refs/heads/main') && vars.NIX_RELEASE_ENABLED == 'true'",
+    );
+    expect(job("failure")).toMatch(/^ {4}permissions:\n {6}issues: write(?: #.*)?\n {4}[a-z]/m);
+    expect(job("failure")).not.toMatch(/environment:|secrets\.|actions\/checkout|node |npm /);
+  });
+
+  it("the failure issue's re-run line runs nix.yml on the tag's ref, so that the check runs", () => {
+    const run = runOf(job("failure"), "Open or update the failure issue");
+    expect(run).toContain("gh workflow run nix.yml --ref $TAG -f tag=$TAG");
+    // the tag's form is checked before it reaches the issue
+    expect(run.indexOf("=~")).toBeGreaterThan(-1);
+    expect(run.indexOf("=~")).toBeLessThan(run.indexOf("gh issue"));
+  });
+
+  // GitHub keeps one pending run per concurrency group: the runs on the tag's ref (check and
+  // start) and the push from main have groups of their own, so neither waits behind the other.
+  it("runs one push per tag at a time, the release event's run apart", () => {
+    expect(file).toMatch(
+      /^concurrency:\n {2}group: nix-\$\{\{ github\.ref \}\}-\$\{\{ github\.event\.release\.tag_name \|\| inputs\.tag \}\}\n {2}cancel-in-progress: false$/m,
+    );
+  });
+
+  it("the runs on the tag's ref have a concurrency group apart from the push's", () => {
+    // the tag's ref for the release event's run and a dispatch on the tag, refs/heads/main for
+    // the push, and another branch's ref for a stray dispatch, which so never replaces the push
+    expect(file).toContain("group: nix-${{ github.ref }}-");
+  });
+
+  it("passes the tag, the check's SHA-256 and every event value to run: through env only", () => {
+    const parsed = load(file, { schema: CORE_SCHEMA }) as {
+      jobs: Record<string, { steps?: { run?: unknown }[] }>;
+    };
+    const runs = Object.values(parsed.jobs).flatMap((j) =>
+      (j.steps ?? []).map((s) => s.run).filter((r): r is string => typeof r === "string"),
+    );
+    expect(runs.length).toBeGreaterThan(5);
+    for (const run of runs) expect(run, run.slice(0, 200)).not.toContain("${{");
+    expect(job("start")).toMatch(/^ {6}CHECK_SHA256: \$\{\{ needs\.check\.outputs\.sha256 \}\}$/m);
+    expect(job("push")).toMatch(/^ {6}CHECK_SHA256: \$\{\{ inputs\.sha256 \}\}$/m);
+  });
+
+  describe("the check job", () => {
+    it("has a check job that runs only on the tag's ref, before start", () => {
+      expect(condition(job("check"))).toBe(ON_THE_TAG);
+      expect(job("start")).toMatch(/^ {4}needs: check$/m);
+    });
+
+    it("the check job holds contents: read only, with no environment and no secret", () => {
+      expect(job("check")).toMatch(/^ {4}permissions:\n {6}contents: read(?: #.*)?\n {4}[a-z]/m);
+      expect(job("check")).not.toMatch(/environment:|secrets\.|id-token/);
+      expect(job("check")).not.toMatch(/actions\/cache|^\s+cache:/m);
+      expect(job("check")).toContain("persist-credentials: false");
+    });
+
+    it.each([
+      ["RELEASE_ENABLED is not true", { env: { RELEASE_ENABLED: "" } }],
+      ["NIX_RELEASE_ENABLED is not true", { env: { NIX_RELEASE_ENABLED: "false" } }],
+    ])("the check job builds nothing, green, when %s", (_, options) => {
+      const result = runStep(runOf(job("check"), CHECK_TAG), options);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("::notice::");
+      expect(result.outputs).toBe("");
+    });
+
+    it("the check job builds nothing, green, when the release has no vimma.nix", () => {
+      const result = runStep(runOf(job("check"), CHECK_RELEASE), {
+        api: published(["SHA256SUMS", "vimma-0.1.40-linux-x86_64.tar.xz"]),
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("::notice::");
+      expect(result.outputs).toBe("");
+      // every later step needs listed=true
+      for (const step of [CHECK_FILES, "Nix (pinned by version and SHA-256)"]) {
+        const at = job("check").indexOf(`- name: ${step}\n`);
+        expect(job("check").slice(at, at + 200), step).toContain(
+          "if: steps.release.outputs.listed == 'true'",
+        );
+      }
+    });
+
+    it("the check job builds nothing, green, for a pre-release", () => {
+      const pre = published(["SHA256SUMS", "vimma.nix"]);
+      const result = runStep(runOf(job("check"), CHECK_RELEASE), {
+        api: { code: 200, body: { ...pre.body, prerelease: true } },
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("::notice::");
+      expect(result.outputs).toBe("");
+    });
+
+    it("the check job reads the release's metadata and lists vimma.nix once it is published", () => {
+      const result = runStep(runOf(job("check"), CHECK_RELEASE), {
+        api: published(["SHA256SUMS", "vimma.nix"]),
+      });
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(result.outputs).toBe("listed=true\n");
+      expect(result.log).toBe(
+        "curl -sS --proto =https --retry 3 -o <RUNNER_TEMP>/release.json -w %{http_code} -H Authorization: Bearer ghs_stub https://api.github.com/repos/vimma-browser/vimma/releases/tags/v0.1.40\n",
+      );
+    });
+
+    it.each(["refs/heads/main", "refs/tags/v0.1.39", "refs/tags/v0.1.40x"])(
+      "the check job refuses a dispatch whose tag input is not its ref (%s)",
+      (ref) => {
+        const result = runStep(runOf(job("check"), CHECK_TAG), { env: { GITHUB_REF: ref } });
+        expect(result.status).not.toBe(0);
+        expect(result.stdout).toContain("::error::");
+        expect(result.outputs).toBe("");
+      },
+    );
+
+    it.each(["v0.1", "v0.1.40-rc1", "0.1.40", "v0.1.40\n", "v0.1.40; true"])(
+      "the check job refuses the tag %j before anything is fetched",
+      (tag) => {
+        const result = runStep(runOf(job("check"), CHECK_TAG), {
+          env: { TAG: tag, GITHUB_REF: `refs/tags/${tag}` },
+        });
+        expect(result.status).not.toBe(0);
+        expect(result.log).toBe("");
+      },
+    );
+
+    const tarball = "vimma-0.1.40-linux-x86_64.tar.xz";
+    const goodNix = nixFile("0.1.40");
+    const goodFiles = {
+      "vimma.nix": goodNix,
+      [tarball]: "tarball\n",
+      SHA256SUMS: `${sha("tarball\n")}  ${tarball}\n${sha(goodNix)}  vimma.nix\n`,
+    };
+    const files = (served: Record<string, string>) =>
+      runStep(runOf(job("check"), CHECK_FILES), { served });
+
+    it("the check job gives the SHA-256 of the vimma.nix it checked as an output", () => {
+      const result = files(goodFiles);
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(result.outputs).toBe(`sha256=${sha(goodNix)}\n`);
+      expect(job("check")).toMatch(
+        /^ {4}outputs:\n {6}sha256: \$\{\{ steps\.files\.outputs\.sha256 \}\}$/m,
+      );
+    });
+
+    it.each([
+      ["a vimma.nix that does not match SHA256SUMS", { "vimma.nix": `${goodNix}#\n` }],
+      ["a tarball that does not match SHA256SUMS", { [tarball]: "other\n" }],
+      ["a SHA256SUMS without vimma.nix", { SHA256SUMS: `${sha("tarball\n")}  ${tarball}\n` }],
+      ["a missing tarball", { [tarball]: undefined }],
+      [
+        "a vimma.nix of another version",
+        {
+          "vimma.nix": nixFile("0.1.39"),
+          SHA256SUMS: `${sha("tarball\n")}  ${tarball}\n${sha(nixFile("0.1.39"))}  vimma.nix\n`,
+        },
+      ],
+      [
+        "a vimma.nix built from another commit than the tag's",
+        {
+          "vimma.nix": nixFile("0.1.40", "d".repeat(40)),
+          SHA256SUMS: `${sha("tarball\n")}  ${tarball}\n${sha(nixFile("0.1.40", "d".repeat(40)))}  vimma.nix\n`,
+        },
+      ],
+    ])("the check job refuses %s", (_, change) => {
+      const served = Object.fromEntries(
+        Object.entries({ ...goodFiles, ...change }).filter(([, v]) => v !== undefined),
+      ) as Record<string, string>;
+      const result = files(served);
+      expect(result.status).not.toBe(0);
+      expect(result.outputs).toBe("");
+    });
+
+    it("the check job checks vimma.nix and the tarball against SHA256SUMS before it installs Nix", () => {
+      const check = job("check");
+      const at = (s: string) => check.indexOf(s);
+      expect(at(`- name: ${CHECK_FILES}`)).toBeGreaterThan(-1);
+      expect(at(`- name: ${CHECK_FILES}`)).toBeLessThan(at("tools/package/install-nix.sh"));
+      const run = runOf(check, CHECK_FILES);
+      expect(run).toContain('base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"');
+      expect(run).toContain("sha256sum -c -");
+    });
+
+    it("the check job builds vimma.nix against the pinned nixpkgs and runs nix-smoke.sh", () => {
+      const check = job("check");
+      expect(check).toMatch(/^ {8}run: tools\/package\/install-nix\.sh$/m);
+      expect(check).toMatch(
+        /- name: Build vimma\.nix from the release tarball and smoke-test it\n {8}if: steps\.release\.outputs\.listed == 'true'\n {8}run: \|\n {10}tools\/package\/nix-smoke\.sh "\$RUNNER_TEMP\/nix\/vimma\.nix" "\$RUNNER_TEMP\/nix\/vimma-\$\{TAG#v\}-linux-x86_64\.tar\.xz"\n/,
+      );
+      // nix-smoke.sh builds against tools/package/nixpkgs.json unless told otherwise
+      expect(check).not.toContain("--nixpkgs");
+      expect(check).toMatch(/^ {4}runs-on: ubuntu-24\.04$/m);
+      expect(check).toMatch(/^ {4}timeout-minutes: 20$/m);
+      // the token reaches neither Nix nor the smoke script
+      const smoke = check.slice(check.indexOf("- name: Nix (pinned"));
+      expect(smoke).not.toMatch(/GH_TOKEN|github\.token|NIX_CONFIG|access-tokens/);
+      expect(check).not.toMatch(/^ {6}GH_TOKEN:/m);
+    });
+  });
+
+  describe("the start job", () => {
+    const startWith = (
+      options: { env?: Record<string, string>; api?: { code: number; body: unknown } } = {},
+    ) =>
+      runStep(runOf(job("start"), START), {
+        api: published(["SHA256SUMS", "vimma.nix"]),
+        ...options,
+        env: { CHECK_SHA256: "a".repeat(64), ...options.env },
+      });
+
+    it("start runs only on the tag's ref: the published release's run, or a dispatch on the tag", () => {
+      expect(condition(job("start"))).toBe(ON_THE_TAG);
+    });
+
+    it("start needs the check job, so the push starts only once the check has passed", () => {
+      expect(job("start")).toMatch(/^ {4}needs: check$/m);
+      // GitHub's implicit success(): no status function in its condition
+      expect(condition(job("start"))).not.toMatch(/always\(\)|failure\(\)|cancelled\(\)/);
+    });
+
+    it("start holds actions: write and contents: read, no environment and no secret", () => {
+      expect(job("start")).toMatch(
+        /^ {4}permissions:\n {6}actions: write(?: #.*)?\n {6}contents: read(?: #.*)?\n {4}[a-z]/m,
+      );
+      expect(job("start")).not.toMatch(
+        /environment:|secrets\.|actions\/checkout|setup-node|node |npm /,
+      );
+    });
+
+    it("start passes the check's SHA-256 of vimma.nix to main's copy once its form is checked", () => {
+      const result = startWith();
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(result.log).toBe(
+        "curl -sS --proto =https --retry 3 -o <RUNNER_TEMP>/release.json -w %{http_code} -H Authorization: Bearer ghs_stub https://api.github.com/repos/vimma-browser/vimma/releases/tags/v0.1.40\n" +
+          `gh workflow run nix.yml --repo vimma-browser/vimma --ref main -f tag=v0.1.40 -f sha256=${"a".repeat(64)}\n`,
+      );
+    });
+
+    it("start starts nothing, green, for a pre-release", () => {
+      const pre = published(["SHA256SUMS", "vimma.nix"]);
+      const result = startWith({ api: { code: 200, body: { ...pre.body, prerelease: true } } });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("::notice::");
+      expect(result.log).not.toContain("gh ");
+    });
+
+    it("start fails when the release lists vimma.nix but the check gave no SHA-256", () => {
+      const result = startWith({ env: { CHECK_SHA256: "" } });
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain("::error::");
+      expect(result.log).not.toContain("gh ");
+    });
+
+    it.each(["A".repeat(64), "a".repeat(63), `${"a".repeat(64)}\n`, "x; true"])(
+      "start refuses the check's SHA-256 %j before anything is fetched",
+      (sha256) => {
+        const result = startWith({ env: { CHECK_SHA256: sha256 } });
+        expect(result.status).not.toBe(0);
+        expect(result.log).toBe("");
+      },
+    );
+
+    it("start takes its tag from the release event or the tag input, never from the check job", () => {
+      expect(job("start")).not.toMatch(/needs\.check\.outputs\.(?!sha256)/);
+      expect(job("start")).not.toMatch(/^ {6}TAG:/m);
+    });
+
+    it.each([
+      ["RELEASE_ENABLED is not true", { RELEASE_ENABLED: "" }],
+      ["NIX_RELEASE_ENABLED is not true", { NIX_RELEASE_ENABLED: "false" }],
+    ])("the start step does nothing, green, when %s", (_, env) => {
+      const result = startWith({ env });
+      expect(result.status).toBe(0);
+      expect(result.log).toBe("");
+      expect(result.stdout).toContain("::notice::");
+    });
+
+    it.each(["v0.1", "v0.1.40-rc1", "0.1.40", "v0.1.40\n", "v0.1.40; true"])(
+      "the start step refuses the tag %j before anything is fetched",
+      (tag) => {
+        const result = startWith({ env: { TAG: tag } });
+        expect(result.status).not.toBe(0);
+        expect(result.stdout).toContain("::error::");
+        expect(result.log).toBe("");
+      },
+    );
+  });
+
+  describe("the push job", () => {
+    const nix = nixFile("0.1.40");
+    const sums = `${sha("tarball\n")}  vimma-0.1.40-linux-x86_64.tar.xz\n${sha(nix)}  vimma.nix\n`;
+    const fetchWith = (served: Record<string, string>, env: Record<string, string> = {}) =>
+      runStep(runOf(job("push"), FETCH), { served, env });
+
+    it("takes the key from the nix environment", () => {
+      expect(job("push")).toMatch(/^ {4}environment: nix$/m);
+      for (const id of ["check", "start", "failure"])
+        expect(job(id), id).not.toContain("environment:");
+    });
+
+    it("the key reaches only the push step", () => {
+      expect(file.match(/secrets\.NIX_SSH_KEY/g)).toHaveLength(2);
+      expect(job("push")).toMatch(/^ {6}KEY_SET: \$\{\{ secrets\.NIX_SSH_KEY != '' \}\}$/m);
+      const push = job("push").slice(job("push").indexOf(`- name: ${PUSH}`));
+      expect(push).toMatch(/^ {10}NIX_SSH_KEY: \$\{\{ secrets\.NIX_SSH_KEY \}\}$/m);
+      expect(file.match(/secrets\./g)).toHaveLength(2);
+    });
+
+    it("takes vimma.nix from the published release only, with no GitHub token", () => {
+      const push = job("push");
+      expect(push).toMatch(/^ {4}permissions: \{\}$/m);
+      expect(push).not.toMatch(/github\.token|GH_TOKEN|gh release|gh api|actions\/checkout|node /);
+      const fetch = runOf(push, FETCH);
+      expect(fetch).toContain(
+        'base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"',
+      );
+      expect(fetch).toContain("for f in SHA256SUMS SHA256SUMS.sigstore.json; do");
+      expect(fetch).toContain("sha256sum -c -");
+    });
+
+    it("runs no repository code and no Nix, and restores no Actions cache", () => {
+      const push = job("push")
+        .split("\n")
+        .filter((l) => !/^\s*#/.test(l))
+        .join("\n");
+      expect(push).not.toMatch(
+        /actions\/checkout|tools\/|install-nix|nix-smoke|nix-build|nix-store|actions\/cache|^\s+cache:/m,
+      );
+    });
+
+    it("checks the tag's form before anything is fetched", () => {
+      const push = job("push");
+      expect(push.indexOf(`- name: ${FORM}`)).toBeGreaterThan(-1);
+      expect(push.indexOf(`- name: ${FORM}`)).toBeLessThan(push.indexOf("curl "));
+    });
+
+    it.each([
+      ["v0.1", ""],
+      ["v0.1.40; true", ""],
+      ["v0.1.40", "A".repeat(64)],
+      ["v0.1.40", "a".repeat(63)],
+      ["v0.1.40", "a; true"],
+    ])(
+      "the push checks the form of the tag %j and the check's SHA-256 %j before anything is fetched",
+      (tag, sha256) => {
+        const result = runStep(runOf(job("push"), FORM), {
+          env: { TAG: tag, CHECK_SHA256: sha256 },
+        });
+        expect(result.status).not.toBe(0);
+        expect(result.stdout).toContain("::error::");
+      },
+    );
+
+    it("the form step accepts a release tag with or without the check's SHA-256", () => {
+      for (const sha256 of ["", "a".repeat(64)]) {
+        const result = runStep(runOf(job("push"), FORM), { env: { CHECK_SHA256: sha256 } });
+        expect(result.status, sha256).toBe(0);
+      }
+    });
+
+    it("the download step accepts the release's vimma.nix listed in SHA256SUMS", () => {
+      const result = fetchWith({ "vimma.nix": nix, SHA256SUMS: sums });
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(result.outputs).toBe("ready=true\n");
+    });
+
+    it("the push takes a vimma.nix whose SHA-256 is the one the check gave", () => {
+      const result = fetchWith({ "vimma.nix": nix, SHA256SUMS: sums }, { CHECK_SHA256: sha(nix) });
+      expect(result.status).toBe(0);
+      expect(result.outputs).toBe("ready=true\n");
+    });
+
+    it("the push refuses a vimma.nix whose SHA-256 is not the one the check gave", () => {
+      const result = fetchWith(
+        { "vimma.nix": nix, SHA256SUMS: sums },
+        { CHECK_SHA256: "b".repeat(64) },
+      );
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain("::error::");
+      expect(result.outputs).toBe("");
+    });
+
+    // A dispatch of main's copy by hand, without the check, is the documented way to push an
+    // earlier tag whose own check cannot run; it says so in a notice.
+    it("without the check's SHA-256, the push takes the release's vimma.nix unchecked", () => {
+      const result = fetchWith({ "vimma.nix": nix, SHA256SUMS: sums }, { CHECK_SHA256: "" });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("::warning::");
+      expect(result.outputs).toBe("ready=true\n");
+    });
+
+    // start dispatches the push only once it has seen the file on the release, so a missing one
+    // here is a fault, unlike in start.
+    it("the download step fails on a release without vimma.nix", () => {
+      const result = fetchWith({ SHA256SUMS: sums });
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain("::error::");
+      expect(result.outputs).toBe("");
+    });
+
+    it.each([
+      [
+        "a vimma.nix that does not match SHA256SUMS",
+        { "vimma.nix": `${nix}#\n`, SHA256SUMS: sums },
+      ],
+      [
+        "a SHA256SUMS without vimma.nix",
+        { "vimma.nix": nix, SHA256SUMS: `${sha("tarball\n")}  vimma-0.1.40-linux-x86_64.tar.xz\n` },
+      ],
+      ["a missing SHA256SUMS", { "vimma.nix": nix }],
+      [
+        "a vimma.nix of another version",
+        { "vimma.nix": nixFile("0.1.39"), SHA256SUMS: `${sha(nixFile("0.1.39"))}  vimma.nix\n` },
+      ],
+      [
+        "a vimma.nix with two version lines",
+        {
+          "vimma.nix": `${nix}  version = "0.1.41";\n`,
+          SHA256SUMS: `${sha(`${nix}  version = "0.1.41";\n`)}  vimma.nix\n`,
+        },
+      ],
+    ])("the download step refuses %s", (_, served) => {
+      const result = fetchWith(served);
+      expect(result.status).not.toBe(0);
+      expect(result.outputs).toBe("");
+    });
+
+    it("checks SHA256SUMS's signature against the documented identity when signing is on", () => {
+      const push = job("push");
+      expect(push).toContain(`--certificate-identity-regexp '${IDENTITY_REGEXP}'`);
+      expect(push).toContain(
+        "--certificate-oidc-issuer https://token.actions.githubusercontent.com",
+      );
+      expect(push).toContain("cosign verify-blob --bundle SHA256SUMS.sigstore.json");
+      expect(push).toMatch(
+        /if: steps\.package\.outputs\.ready == 'true' && vars\.SIGNING_ENABLED == 'true'/,
+      );
+    });
+
+    // github.com's Ed25519 host key, as GitHub publishes it (api.github.com/meta, ssh_keys).
+    it("pushes package.nix over SSH with github.com's pinned host key, never with --force", () => {
+      const push = runOf(job("push"), PUSH);
+      expect(job("push")).toContain(
+        "GITHUB_HOST_KEY: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+      );
+      expect(push).toContain("-o StrictHostKeyChecking=yes");
+      expect(push).toContain(
+        "git clone --quiet --branch main git@github.com:vimma-browser/nix.git nix",
+      );
+      expect(push).toContain("cp ../vimma.nix package.nix");
+      // the commit changes package.nix alone
+      expect(push).toContain("git add package.nix\n");
+      expect(push).not.toMatch(/git add (?!package\.nix\n)|git commit[^\n]* -a|commit --all/);
+      expect(push).toContain('[ "$(git diff --cached --name-only)" = package.nix ]');
+      expect(push).toContain("git push --quiet origin HEAD:main");
+      expect(push).not.toMatch(/--force|-f origin|\+HEAD|push -f/);
+    });
+
+    describe("the push step", () => {
+      /**
+       * Runs the push step against a bare repository standing in for vimma-browser/nix: `git
+       * clone` of its URL is redirected there. `moves` is how many of the step's pushes find main
+       * moved: a stand-in `git` pushes a flake.lock commit to the bare repository first.
+       * @param current the repository's package.nix before the push, null for none
+       */
+      const push = (
+        current: string | null,
+        tag: string,
+        moves = 0,
+        moved: string | null = null,
+      ) => {
+        const dir = mkdtempSync(join(tmpdir(), "nix-push-"));
+        try {
+          const bare = join(dir, "nix.git");
+          const git = (...args: string[]) =>
+            execFileSync("git", args, { cwd: dir, stdio: "pipe", encoding: "utf8" });
+          git("init", "-q", "--bare", "-b", "main", bare);
+          git("clone", "-q", bare, "seed");
+          const seed = join(dir, "seed");
+          writeFileSync(join(seed, "flake.lock"), "0\n");
+          if (current !== null) writeFileSync(join(seed, "package.nix"), current);
+          const id = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+          execFileSync("git", ["add", "-A"], { cwd: seed });
+          execFileSync("git", [...id, "commit", "-qm", "seed"], { cwd: seed });
+          execFileSync("git", ["push", "-q", "origin", "HEAD:main"], { cwd: seed });
+          const work = join(dir, "work");
+          const bin = join(dir, "bin");
+          mkdirSync(work);
+          mkdirSync(bin);
+          writeFileSync(join(work, "vimma.nix"), nixFile(tag.slice(1)));
+          writeFileSync(join(dir, "moves"), String(moves));
+          if (moved !== null) writeFileSync(join(dir, "moved.nix"), moved);
+          const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+          // Before each of the first `moves` pushes, the lock refresh moves main.
+          writeFileSync(
+            join(bin, "git"),
+            `#!/bin/bash
+if [ "$1" = push ] && [ "$(cat "${dir}/moves")" -gt 0 ]; then
+  echo $(( $(cat "${dir}/moves") - 1 )) > "${dir}/moves"
+  ( cd "${seed}" && "${realGit}" pull -q --rebase origin main && date +%s%N > flake.lock &&
+    { [ ! -f "${dir}/moved.nix" ] || cp "${dir}/moved.nix" package.nix; } && "${realGit}" add -A &&
+    "${realGit}" -c user.name=t -c user.email=t@example.invalid commit -qam lock &&
+    "${realGit}" push -q origin HEAD:main ) >&2
+fi
+exec "${realGit}" "$@"
+`,
+            { mode: 0o755 },
+          );
+          const gitconfig = join(dir, "gitconfig");
+          writeFileSync(
+            gitconfig,
+            `[url "${bare}"]\n\tinsteadOf = git@github.com:vimma-browser/nix.git\n`,
+          );
+          const result = spawnSync("bash", ["-e", "-c", runOf(job("push"), PUSH)], {
+            cwd: work,
+            encoding: "utf8",
+            env: {
+              PATH: `${bin}:${process.env.PATH ?? ""}`,
+              HOME: dir,
+              GIT_CONFIG_GLOBAL: gitconfig,
+              TAG: tag,
+              NIX_SSH_KEY: "not a key",
+              GITHUB_HOST_KEY: "github.com ssh-ed25519 AAAA",
+              MAINTAINER: "A Maintainer <a@example.org>",
+            },
+          });
+          const log = git("--git-dir", bare, "log", "--format=%s %an", "main");
+          const changed = git("--git-dir", bare, "show", "--format=", "--name-only", "main");
+          const now = spawnSync("git", ["--git-dir", bare, "show", "main:package.nix"], {
+            encoding: "utf8",
+          }).stdout;
+          return { ...result, log, changed, now };
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      };
+
+      it("commits the package as vimma X.Y.Z", () => {
+        const result = push(null, "v0.1.40");
+        expect(result.stderr).not.toMatch(/error|fatal/i);
+        expect(result.status).toBe(0);
+        expect(result.log).toBe("vimma 0.1.40 A Maintainer\nseed t\n");
+        expect(result.changed).toBe("package.nix\n");
+        expect(result.now).toBe(nixFile("0.1.40"));
+      });
+
+      it("replaces an older package", () => {
+        const result = push(nixFile("0.1.39"), "v0.1.40");
+        expect(result.status).toBe(0);
+        expect(result.log).toBe("vimma 0.1.40 A Maintainer\nseed t\n");
+        expect(result.now).toBe(nixFile("0.1.40"));
+      });
+
+      it("pushes nothing when the Nix repository already has this package", () => {
+        const result = push(nixFile("0.1.40"), "v0.1.40");
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("::notice::");
+        expect(result.log).toBe("seed t\n");
+      });
+
+      it("never replaces a newer package with an older one", () => {
+        const result = push(nixFile("0.1.41"), "v0.1.40");
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("::notice::");
+        expect(result.log).toBe("seed t\n");
+        expect(result.now).toBe(nixFile("0.1.41"));
+      });
+
+      // Two releases' pushes run in groups of their own: a newer one that lands between this
+      // push's clone and its push must not be replaced by the retry.
+      it("on a main that moved to a newer package, the retry pushes nothing", () => {
+        const result = push(nixFile("0.1.39"), "v0.1.40", 1, nixFile("0.1.41"));
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("::notice::");
+        expect(result.log).toBe("lock t\nseed t\n");
+        expect(result.now).toBe(nixFile("0.1.41"));
+      });
+
+      it("rebases once onto a moved main, then fails", () => {
+        const once = push(nixFile("0.1.39"), "v0.1.40", 1);
+        expect(once.status).toBe(0);
+        expect(once.log).toBe("vimma 0.1.40 A Maintainer\nlock t\nseed t\n");
+        expect(once.changed).toBe("package.nix\n");
+        const twice = push(nixFile("0.1.39"), "v0.1.40", 2);
+        expect(twice.status).not.toBe(0);
+        expect(twice.stdout).toContain("::error::");
+        expect(twice.log).toBe("lock t\nlock t\nseed t\n");
+        expect(twice.now).toBe(nixFile("0.1.39"));
+      });
+    });
+  });
+
+  it("no job restores or saves an Actions cache", () => {
+    expect(file).not.toMatch(/actions\/cache|^\s+cache:|magic-nix-cache|cachix/m);
+    // setup-node caches by itself unless told not to (tools/test/runner-node.test.ts)
+    const setups = file.split("uses: actions/setup-node@").slice(1);
+    for (const s of setups) expect(s.slice(0, 300)).toContain("package-manager-cache: false");
   });
 
   it("every action is pinned by a full commit SHA", () => {

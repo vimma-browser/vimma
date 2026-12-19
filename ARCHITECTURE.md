@@ -425,13 +425,15 @@ hold secrets are in security.md §10 and §14.
 | `update-rehearsal.yml`     | Daily                       | Installs the previous release and checks it takes the release updates.vimma.dev offers.                                               |
 | `aur.yml`                  | A published release         | Pushes `vimma-bin` to the AUR; skipped until the `AUR_SSH_KEY` secret exists.                                                         |
 | `homebrew.yml`             | A published release         | Pushes the cask to the Homebrew tap.                                                                                                  |
+| `nix.yml`                  | A published release         | Builds the Nix package from the release tarball on the tag, then pushes it to `vimma-browser/nix`.                                    |
 | `site-dispatch.yml`        | Bindings change, releases   | Tells vimma.dev to sync the key list or the latest release.                                                                           |
 | `dependabot-automerge.yml` | Dependabot pull requests    | Lets patch and minor updates merge once green, except Actions and the release path.                                                   |
 | `claude.yml`               | Issue and review comments   | Claude Code answering `@claude` in issues and pull requests.                                                                          |
 
 How a release flows: release-please keeps a release pull request open; merging it tags the
 version and creates a draft release; `release.yml` builds, signs and uploads the packages; a
-maintainer publishes the draft, which starts `update-publish.yml`, `aur.yml` and `homebrew.yml`.
+maintainer publishes the draft, which starts `update-publish.yml`, `aur.yml`, `homebrew.yml` and
+`nix.yml`.
 With `AUTO_SECURITY_RELEASE` on, a merged Firefox security bump becomes a draft release with no
 person acting; publishing the draft stays a person's click
 ([ADR-020](docs/adr/020-security-release-without-a-person.md)). Step by step:
