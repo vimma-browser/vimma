@@ -18,9 +18,8 @@
 // one to its new name.
 // Every edit of config.toml and of bookmarks.toml, and every apply of bookmarks.toml to Places,
 // runs in one queue (docs/specs/bookmarks-file.md D11).
-// Behind vimma.feature.configImports, config.toml's `import` line names more files
-// (docs/specs/config-imports.md): each is read as config.toml is, all are polled together, and
-// core judges them as one config.
+// config.toml's `import` line names more files (docs/specs/config-imports.md): each is read as
+// config.toml is, all are polled together, and core judges them as one config.
 
 import {
   MAX_CONFIG_FILE_BYTES,
@@ -30,7 +29,7 @@ import {
   IMPORTS_CHANGED,
   formatConfigError,
   hideUserInfo,
-  parseConfig,
+  keyPlaces,
   rawUpdatesCheck,
   rawUpdatesCheckFiles,
   reloadConfig,
@@ -58,7 +57,7 @@ import {
 import { formatConfigTemplate } from "../core/defaults.mjs";
 import { editSiteUnbindText } from "../core/site-edit.mjs";
 import { updatesCheckAfterRead } from "../core/updates.mjs";
-import { locateKeys, tomlLiteral } from "../core/toml.mjs";
+import { tomlLiteral } from "../core/toml.mjs";
 import { routeBlockFor } from "../core/routes.mjs";
 import {
   CONFIG_EDIT_TOPIC,
@@ -99,13 +98,14 @@ import type {
   ConfigError,
   ConfigReader,
   ParseResult,
+  Place,
   ResolvedConfig,
 } from "../core/config.mjs";
 import type { ConfigFiles, FileRead } from "../core/imports.mjs";
 import type { RoutesFile } from "../core/routes-file.mjs";
 import type { BookmarkletsSetting } from "../core/bookmarks.mjs";
 import type { WriteBack } from "../core/bookmarks-file.mjs";
-import type { TomlEdit } from "../core/toml.mjs";
+import type { Path, TomlEdit } from "../core/toml.mjs";
 import type { ServiceFileRead } from "../services/ApiHost.sys.mjs";
 
 const lazy = {} as Lazy<"clearTimeout" | "setTimeout" | "PrivateBrowsingUtils">;
@@ -123,12 +123,6 @@ const PATH_PREF = "vimma.config.path";
  */
 export const CONFIG_READ_TOPIC = "vimma-config-read";
 const POLL_PREF = "vimma.config.pollMs";
-/**
- * config.toml's `import` line (docs/specs/config-imports.md), off until the feature is complete:
- * while off, `import` is the unknown key it always was (decision 20).
- */
-const IMPORTS_PREF = "vimma.feature.configImports";
-const importsOn = () => Services.prefs.getBoolPref(IMPORTS_PREF, false);
 /** Set once the first run has looked for config.toml: a file deleted later stays deleted. */
 const FIRST_RUN_PREF = "vimma.config.firstRunDone";
 /**
@@ -201,6 +195,11 @@ let importGoneOnce = false;
  * the merged config (docs/specs/config-imports.md decision 7); empty before a read with imports.
  */
 let importReads: ReadonlyMap<string, FileRead> = new Map();
+/**
+ * The files of the last read that had any, config.toml's or `:source <file>`'s, with what was
+ * read at each path, for about:vimma's list (behaviour 26); null when no file was read.
+ */
+let lastRead: { files: ConfigFiles } | null = null;
 
 /** the config in force; null until the first read */
 let active: ActiveConfig | null = null;
@@ -304,9 +303,9 @@ function applyToWindow(win: BrowserWindow, config: ResolvedConfig) {
 }
 
 /**
- * @param text  the file it was read from, to locate `[search]`'s problems
+ * @param locate  where each key of the files it was read from is, for `[search]`'s problems
  */
-function apply(next: ActiveConfig, text: string) {
+function apply(next: ActiveConfig, locate: (path: Path) => Place) {
   const { config, keymap } = next;
   VimmaHost.configure({
     keymap,
@@ -369,7 +368,7 @@ function apply(next: ActiveConfig, text: string) {
     },
   );
   // docs/specs/search-engines.md: its problems arrive later and join the file's (showErrors).
-  SearchHost.setConfig(config.search, locateKeys(text)).catch((e) =>
+  SearchHost.setConfig(config.search, locate).catch((e) =>
     console.error("vimma: [search] not applied", e),
   );
   // `[mcp] workspace` names the agent workspace the reconcile ensures (vimma-mcp decision 8).
@@ -447,7 +446,7 @@ function use(
   active = r.active;
   const wasFallback = fallback;
   fallback = previous === null ? r.errors.length > 0 : fallback && r.errors.length > 0;
-  if (active !== previous) apply(active, text);
+  if (active !== previous) apply(active, keyPlaces(files ?? text));
   if (!r.errors.length) {
     appliedText = text;
     appliedPath = path;
@@ -713,11 +712,9 @@ async function importsChanged(): Promise<boolean> {
 
 /**
  * How Vimma's writers judge config.toml's text (docs/specs/config-imports.md decision 7): with
- * the files its import line names, as the last read found them, while the feature is on; alone
- * (undefined) while it is off.
+ * the files its import line names, as the last read found them.
  */
-function writerFiles(): ConfigReader | undefined {
-  if (!importsOn()) return undefined;
+function writerFiles(): ConfigReader {
   const env = { home: home(), xdgConfigHome: Services.env.get("XDG_CONFIG_HOME") };
   return configReader(configPath(), env, importReads, { mac: Services.appinfo.OS === "Darwin" });
 }
@@ -734,7 +731,7 @@ function checkedBookmarksEdit<R extends { text: string | null }>(
   return (text) => {
     const r = compute(text);
     const files = writerFiles();
-    if (!files || "error" in r || r.text === null || text === null) return r;
+    if ("error" in r || r.text === null || text === null) return r;
     // An import line changed since the last read names files not read yet: refused as every
     // other writer refuses it, never let through as a config that "does not load now".
     if (!files.fresh(text)) {
@@ -761,7 +758,7 @@ function refuse(path: string, message: string) {
   if (!active) {
     active = reloadConfig(null, "", { mac: Services.appinfo.OS === "Darwin" }).active;
     fallback = true;
-    apply(active, "");
+    apply(active, keyPlaces(""));
     applyRoutes();
   }
   // An unreadable config.toml may say `[updates] check = false`: hold checks off.
@@ -780,7 +777,7 @@ async function check(force: boolean) {
   const [got, routesNow, importsNow] = await Promise.all([
     readConfig(path),
     routesStat(routesPath()),
-    importsOn() ? importsChanged() : false,
+    importsChanged(),
   ]);
   const seen = got.signature;
   // A link to nothing is the user's config.toml all the same: said, never the defaults.
@@ -829,6 +826,7 @@ async function check(force: boolean) {
     // every file again at each poll while config.toml cannot be read.
     importSignatures = new Map();
     importReads = new Map();
+    lastRead = null;
     failed = read && "problem" in read ? read.problem : "a link to a missing file; not read";
     routesOnly();
     refuse(path, failed);
@@ -840,6 +838,7 @@ async function check(force: boolean) {
     signature = "";
     importSignatures = new Map();
     importReads = new Map();
+    lastRead = null;
     routesOnly();
     return;
   }
@@ -852,8 +851,10 @@ async function check(force: boolean) {
   let files: ConfigFiles | null = null;
   importSignatures = new Map();
   importReads = new Map();
-  if (importsOn() && !missing) {
+  lastRead = null;
+  if (!missing) {
     ({ files, signatures: importSignatures, reads: importReads } = await readFiles(path, text));
+    lastRead = { files };
   }
   const applied = use(path, text, [], files);
   if (gone && !force) {
@@ -880,14 +881,16 @@ async function source(path: string) {
   // (docs/specs/routes-file.md Behaviour 7, decision 12).
   routesSignature = await routesStat(routesPath());
   await readRoutes(routesSignature);
-  let text;
-  try {
-    text = await IOUtils.readUTF8(path);
-  } catch (e) {
-    if (!notFound(e)) console.error(`vimma: cannot read ${path}`, e);
-    report(path, [{ path: "", message: notFound(e) ? "no such file" : "cannot be read" }], true);
+  // As config.toml and its imports are read (readConfig): a regular file within the cap, as
+  // strict UTF-8, so that a FIFO named here never blocks this read and every later one.
+  const got = await readConfig(path);
+  if (!("text" in got)) {
+    const message = "problem" in got ? got.problem : "no such file";
+    lastRead = null;
+    report(path, [{ path: "", message }], true);
     return;
   }
+  const { text } = got;
   // docs/specs/bookmarks-file.md Behaviour 6: a config tried out with `:source` never changes
   // bookmarks, so its inline tables are left out, each with a warning.
   const ignored = inlineBookmarkTables(text).map((t) => ({
@@ -897,7 +900,8 @@ async function source(path: string) {
   }));
   // Its own imports, relative to its folder, and nothing of config.toml (behaviour 17); the poll
   // still watches config.toml's files, whose change puts config.toml in force again.
-  const files = importsOn() ? (await readFiles(path, text)).files : null;
+  const { files } = await readFiles(path, text);
+  lastRead = { files };
   if (use(path, text, ignored, files)) sourced = path;
 }
 
@@ -1180,7 +1184,6 @@ const editObserver = (subject: unknown) => {
 function start(win: BrowserWindow) {
   Services.prefs.addObserver(PATH_PREF, onPref);
   Services.prefs.addObserver(POLL_PREF, onPref);
-  Services.prefs.addObserver(IMPORTS_PREF, onPref);
   Services.obs.addObserver(reloadObserver, CONFIG_RELOAD_TOPIC);
   Services.obs.addObserver(editObserver, CONFIG_EDIT_TOPIC);
   startTimer();
@@ -1199,7 +1202,6 @@ function stop() {
   timer = null;
   Services.prefs.removeObserver(PATH_PREF, onPref);
   Services.prefs.removeObserver(POLL_PREF, onPref);
-  Services.prefs.removeObserver(IMPORTS_PREF, onPref);
   Services.obs.removeObserver(reloadObserver, CONFIG_RELOAD_TOPIC);
   Services.obs.removeObserver(editObserver, CONFIG_EDIT_TOPIC);
 }
@@ -1798,19 +1800,44 @@ export const ConfigHost = {
 
   /**
    * config.toml's text as Vimma's writers judge it (the setup's plan and its check): parsed with
-   * the files it imports as last read while the feature is on (docs/specs/config-imports.md
-   * decision 7), else alone. Null: no file, the defaults.
+   * the files it imports as last read (docs/specs/config-imports.md decision 7). Null: no file,
+   * the defaults.
    */
   parseConfigText(text: string | null): ParseResult {
-    const files = writerFiles();
-    return files
-      ? files.parse(text ?? "")
-      : parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
+    return writerFiles().parse(text ?? "");
   },
 
-  /** The files config.toml imports, as core's writers take them; undefined while off. */
-  get writerFiles(): ConfigReader | undefined {
+  /**
+   * config.toml's text as a poll reads it (readConfig: a regular file within the cap, strict
+   * UTF-8), for the setup's check: null when it is missing, `{ problem }` when it cannot be read.
+   */
+  async readConfigText(): Promise<string | null | { problem: string }> {
+    const got = await readConfig(configPath());
+    if ("text" in got) return got.text;
+    return "problem" in got ? { problem: got.problem } : null;
+  },
+
+  /** The files config.toml imports, as core's writers take them. */
+  get writerFiles(): ConfigReader {
     return writerFiles();
+  },
+
+  /**
+   * The files of the last read in merge order, config.toml (or the sourced file) last, each with
+   * its path and state: "read", "optional, absent", or why it was not read
+   * (docs/specs/config-imports.md behaviour 26). Empty without an import line.
+   */
+  get files(): { path: string; state: string }[] {
+    if (!lastRead || lastRead.files.files.length < 2) return [];
+    return lastRead.files.files.map((f) => ({
+      path: f.path,
+      state:
+        f.state === "read"
+          ? "read"
+          : f.state === "absent"
+            ? "optional, absent"
+            : (f.reason ?? "not read"),
+    }));
   },
 
   /**
