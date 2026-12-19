@@ -621,6 +621,9 @@ add_task(async function about_vimma_lists_the_files_in_order() {
         "why the optional file was not read",
       );
       Assert.equal(data.config.files[2]!.state, "read");
+      const named = AboutVimma.report(data);
+      Assert.stringContains(named, "keys.toml:1:", "the report names the file of an error");
+      Assert.ok(!named.includes(PathUtils.parent(config)!), "never its folder");
 
       // The page itself lists them in the Config section.
       const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma");

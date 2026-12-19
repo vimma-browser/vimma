@@ -57,6 +57,12 @@ errors.
   [`the counts of about:vimma's APIs section`](../../packages/vimma-core/test/api-list.test.ts),
   [`the_apis_section_counts_services_and_names_none`](../../tests/browser/browser_vimma_about.ts),
   [`the_report_holds_no_service_name_purpose_or_address`](../../tests/browser/browser_vimma_about.ts)
+- BG8. A file config.toml imports appears in the report by its name alone, in its list of files
+  and in each error or warning located in it, never by its folder
+  ([config-imports](../specs/config-imports.md) behaviour 26), because BG2 redacts only paths
+  under the home and an import may live elsewhere (`/work/<employer>/vimma.toml`). An error
+  about an `import` line still shows the path as the user wrote it there.
+  [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)
 
 **Limits.** Read the report before you paste it. Redaction knows only `$HOME` and URLs:
 

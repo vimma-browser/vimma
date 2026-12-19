@@ -756,3 +756,23 @@ describe("config imports: the template", () => {
     }
   });
 });
+
+describe("config imports: why a file was not read", () => {
+  test("each file not read carries its reason, for about:vimma's list", () => {
+    const big = `#${"x".repeat(MAX_CONFIG_FILE_BYTES - 10)}\n`;
+    const cf = load(
+      {
+        [ROOT]: 'import = ["fifo.toml", "gone.toml", "bad.toml", "big.toml"]\n',
+        "bad.toml": "\n[keys\n",
+        "big.toml": big,
+      },
+      { unreadable: { "fifo.toml": "not a regular file; not read" } },
+    );
+    const why = Object.fromEntries(cf.files.map((f) => [f.name, f.reason]));
+    expect(why["fifo.toml"]).toBe("not a regular file; not read");
+    expect(why["gone.toml"]).toBe("no such file");
+    expect(why["bad.toml"]).toMatch(/^line 2: /);
+    expect(why["big.toml"]).toBe("the config files are over 1 MiB together");
+    expect(why["config.toml"], "a file read has none").toBeUndefined();
+  });
+});

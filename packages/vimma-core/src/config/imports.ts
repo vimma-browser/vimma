@@ -50,6 +50,8 @@ export type ConfigFile = {
   root: boolean;
   optional: boolean;
   state: "read" | "absent" | "error";
+  /** why a file in state "error" was not read, without its path (about:vimma's list, B26) */
+  reason?: string;
   text?: string;
   value?: Record<string, unknown>;
 };
@@ -213,6 +215,8 @@ export function readImports(
     const parsed = parseToml(text, { integersAsBigInt: true });
     if (!parsed.ok) {
       file.state = "error";
+      const { line, message } = parsed.error;
+      file.reason = line ? `line ${line}: ${message}` : message;
       complete = false;
       errors.push({ path: "", ...parsed.error, ...where(file) });
       files.push(file);
@@ -308,17 +312,20 @@ export function readImports(
     named.set(path, file);
     if ("missing" in read) {
       file.state = optional ? "absent" : "error";
+      if (!optional) file.reason = "no such file";
       files.push(file);
       if (!optional) fail(`${written}: no such file`, ["import"]);
       return;
     }
     if ("error" in read) {
       file.state = "error";
+      file.reason = read.error;
       files.push(file);
       return fail(`${written}: ${read.error}`, ["import"]);
     }
     if (bytes + utf8Bytes(read.text) > MAX_CONFIG_FILE_BYTES) {
       file.state = "error";
+      file.reason = "the config files are over 1 MiB together";
       files.push(file);
       return fail(`${written}: the config files are over 1 MiB together`, ["import"]);
     }

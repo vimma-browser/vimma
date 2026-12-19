@@ -7570,7 +7570,8 @@ Refresh for the current state. It is an ordinary page, so `j` / `k` scroll it.
 
 **Copy redacted report** (or `:bug`) copies all of that as text, without the binding table's
 defaults, with every URL replaced by `<url>` and your home directory by `~`. It never contains
-page titles or addresses. Read it before you paste it in a public issue: your user name can still
+page titles or addresses, and names a file `config.toml` imports by its name alone. Read it
+before you paste it in a public issue: your user name can still
 be in a path outside your home or in a workspace name
 ([what it redacts and its limits](security/22-bug-report.md)).
 

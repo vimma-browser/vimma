@@ -124,8 +124,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   without a prototype. `ConfigHost` reads only a regular file (a FIFO would block every later
   read), of at most 1 MiB, with a byte cap in case it grows meanwhile, and as strict UTF-8; a
   file it does not read is an error in the status bar and the config in force stays. The same
-  rules read every file config.toml imports (F16) and the file `:source <file>` names, with its
-  imports. The poll
+  rules read every file config.toml imports (F16), the file `:source <file>` names, with its
+  imports, and config.toml for the setup page's check. The poll
   hashes only what its stat found to be a regular file within that limit. Edits of config.toml
   read it under the same limit. Accepted risk: a file swapped between the stat and the read or
   the hash (for a FIFO, or a link to a device) can still block or run long, on IOUtils' one
@@ -840,7 +840,7 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
     model is set up, about:vimma and about:vimma-setup, and the Browser Console. None reaches
     an agent's tools, the control socket's agent role or web content, so a file that is not
     Vimma config (a wrong path) is shown only to the user, by parse position, key names and
-    value types.
+    value types. The redacted report (`:bug`, [22](22-bug-report.md)) names an imported file by its name alone, in its errors and in its list of files, because `redactReport` hides only paths under the home folder and a folder elsewhere can name the user or their employer.
   - **Writers.** Vimma writes the files F1 lists and no other, never an imported file and never
     an `import` line: no page, control-socket command or MCP tool can name a file to import. Each
     writer judges config.toml's text with the imported files as the last read found them (the
