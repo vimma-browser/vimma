@@ -1112,7 +1112,9 @@ a new tab and switches to it, and the page you came from stays open behind it, s
 brings you back. Caps Lock counts as `Shift`. While the labels are up, the status bar shows both
 choices with a label you can type, such as `sd background · sD go there`. A label ending in a digit
 or punctuation (possible with a custom `hint_chars`) has no upper case and always opens in the
-background.
+background. `gF` opens web and file links (`http:`, `https:`, `file:`) that the page itself could
+open. On any other link, such as a page's script link or a link to a place in a browser page, it
+opens nothing and the status bar says so; follow that link with `f` instead.
 
 For hints that always switch to the new tab, whatever the case typed, bind the action
 `follow_link_new_tab_fg` (`hint.follow_new_tab_fg`), which has no key by default:

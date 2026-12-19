@@ -12,6 +12,7 @@ import type { BlockKind } from "./blocks.ts";
 import type { LinkUrlsReply } from "./link-urls.ts";
 import type { AgentElementInfo, AgentForm } from "../agent/agent-element.ts";
 
+import { ACTIONS } from "../keys/actions.ts";
 import { BLOCK_KINDS } from "./blocks.ts";
 import { stripInvisible } from "./pdf.ts";
 import { parseLinkUrlsReply } from "./link-urls.ts";
@@ -277,6 +278,24 @@ export function upperLast(label: string): string | null {
   return [...up].length === 1 && up !== last && up.toLowerCase() === last
     ? chars.join("") + up
     : null;
+}
+
+/**
+ * What a new-tab follow (`gF`) says in the status bar when it will not open the chosen link in a
+ * new tab: one that is not `http:`, `https:` or `file:`, or one the page may not load
+ * (VimmaActors.openInNewTab). Said rather than nothing, so the key does not look broken.
+ * @param keysOf  the keys that run an action from a page (setup-steps stepKeys over the keymap in
+ *   force), so the notice names the key as config.toml binds it
+ */
+export function newTabRefusal(
+  action: HintAction,
+  keysOf: (name: string) => readonly string[],
+): string {
+  const name = ACTIONS.find((a) => a.id === action)?.name;
+  const key = name ? keysOf(name)[0] : undefined;
+  return key
+    ? `${key} opens only web and file links in a new tab`
+    : "only web and file links open in a new tab";
 }
 
 /**

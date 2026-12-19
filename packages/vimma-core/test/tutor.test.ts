@@ -381,7 +381,8 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
       return [t.goal, ...t.steps.map((s) => s.text), ...t.notes].join("\n");
     };
     expect(flat(1)).toMatch(/do not delete or undo/);
-    expect(flat(2)).toMatch(/<kbd>gF<\/kbd> opens a link in a new tab/);
+    expect(flat(2)).toMatch(/<kbd>gF<\/kbd> opens a link to another web page in a new tab/);
+    expect(flat(2)).toMatch(/practice links here are for <kbd>f<\/kbd>/);
     expect(flat(2)).toMatch(/<kbd>F<\/kbd> focuses/);
     expect(flat(2)).toMatch(/hidden from screen readers/);
     expect(flat(3)).toMatch(/When keys do nothing, press <kbd>esc<\/kbd>/);

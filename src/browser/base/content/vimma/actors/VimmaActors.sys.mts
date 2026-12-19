@@ -899,17 +899,19 @@ export const VimmaActors = {
    * foreground tab is opened selected rather than selected afterwards: its TabOpen and TabSelect
    * in one task make it a new tab in a split, shown alone beside it, or in the focused pane with
    * `[panes] new_tab = "pane"` (decision 4; docs/specs/new-tab-in-split.md).
-   * @returns whether a tab was opened
+   * @returns `opened`; `refused` for a link it will not open, which the caller says so about; or
+   *   `gone` when the target's document is no longer the frame's, and there is nothing to say
    */
   openInNewTab(
     browser: MozBrowser,
     target: HintTarget,
     { background }: { background: boolean },
-  ): boolean {
+  ): "opened" | "refused" | "gone" {
     const wg = target.bc.currentWindowGlobal;
-    if (target.kind !== "link" || !target.href || wg !== target.wg) return false;
+    if (wg !== target.wg) return "gone";
+    if (target.kind !== "link" || !target.href) return "refused";
     const url = URL.parse(target.href);
-    if (!url || !OPENABLE.has(url.protocol)) return false;
+    if (!url || !OPENABLE.has(url.protocol)) return "refused";
     const principal = wg.documentPrincipal;
     try {
       Services.scriptSecurityManager.checkLoadURIWithPrincipal(
@@ -918,7 +920,7 @@ export const VimmaActors = {
         Ci.nsIScriptSecurityManager.DISALLOW_INHERIT_PRINCIPAL,
       );
     } catch {
-      return false;
+      return "refused";
     }
     // Its document's view: ownerGlobal reads undefined from this module.
     const view: Window | null = browser.ownerDocument.defaultView;
@@ -936,7 +938,7 @@ export const VimmaActors = {
       triggeringRemoteType: wg.domProcess?.remoteType,
       referrerInfo: new ReferrerInfo(Ci.nsIReferrerInfo.EMPTY, true, wg.documentURI),
     });
-    return true;
+    return "opened";
   },
 
   /**
