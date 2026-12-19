@@ -29,7 +29,8 @@ function settingNames(toml: string): string[] {
       continue;
     }
     const key = /^(?:# )?([a-z_]+) = /.exec(line);
-    if (key?.[1]) names.push(`${table}.${key[1]}`);
+    // A key above the first table is a top-level key (import, docs/specs/config-imports.md).
+    if (key?.[1]) names.push(table ? `${table}.${key[1]}` : key[1]);
   }
   return names;
 }
@@ -47,6 +48,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
     expect(keys).toMatch(/^prefix = "ctrl\+b"/m);
     expect(new Set(settingNames(toml))).toEqual(
       new Set([
+        "import",
         "modal.leader",
         "modal.timeout_ms",
         "modal.hint_chars",

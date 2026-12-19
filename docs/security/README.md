@@ -38,7 +38,7 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §5      | [Add-ons and the extension layer](05-add-ons.md)                                | A1 to A7                               |
 | §6      | [Chrome UI rendering](06-chrome-ui-rendering.md)                                | C1 to C6                               |
 | §7      | [Omarchy hook and the `vimma-open` launcher](07-omarchy-hook-and-vimma-open.md) | O1 to O12                              |
-| §8      | [config.toml](08-config-toml.md)                                                | F1 to F15                              |
+| §8      | [config.toml](08-config-toml.md)                                                | F1 to F16                              |
 | §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P14                              |
 | §10     | [Firefox updates](10-firefox-updates.md)                                        | G1 to G15                              |
 | §11     | [Out of scope and trust boundaries](11-out-of-scope-and-trust-boundaries.md)    | none                                   |
@@ -53,5 +53,5 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §19     | [Site permissions](19-site-permissions.md)                                      | SP1 to SP5                             |
 | §20     | [The PDF viewer](20-pdf-viewer.md)                                              | V1 to V12                              |
 | §21     | [Downloads picker](21-downloads-picker.md)                                      | D1 to D6                               |
-| §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG7                             |
+| §22     | [The `:bug` report](22-bug-report.md)                                           | BG1 to BG8                             |
 | §23     | [Recorded site APIs](23-recorded-apis.md)                                       | RA1 to RA24                            |
