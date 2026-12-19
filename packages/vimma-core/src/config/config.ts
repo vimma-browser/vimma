@@ -1796,17 +1796,22 @@ export type ParseResult = {
 
 /**
  * compileKeymap names actions canonically; a problem says what the user wrote (prev_workspace).
+ * A message quotes the user's own text ("ctrl+previous_workspace") and names actions unquoted,
+ * so only the unquoted parts are renamed.
  * @param at compileKeymap's path, `keys.previous_workspace[0]`
  */
 function asWritten(at: string, message: string, user: UserConfig): Problem {
   let path = parsePath(at);
+  // A quoted part, escapes included: a key text in JSON.stringify's quotes may hold a \".
+  const parts = message.split(/("(?:[^"\\]|\\.)*")/);
   for (const written of Object.keys(user.keys ?? {})) {
     const name = resolveActionName(written)?.name;
     if (!name || name === written) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
-    message = message.replace(new RegExp(`\\b${name}\\b`, "g"), written);
+    const word = new RegExp(`\\b${name}\\b`, "g");
+    for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);
   }
-  return { path, message };
+  return { path, message: parts.join("") };
 }
 
 /** Where a problem is: its line, and its file when not the root (config-imports behaviour 20). */
