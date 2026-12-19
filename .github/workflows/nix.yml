@@ -1,0 +1,392 @@
+# Spec nix-package, decisions 9 and 13: push the published release's Nix package (the release
+# asset vimma.nix) to vimma-browser/nix as package.nix, as homebrew.yml pushes the cask to the tap
+# (docs/security/14-build-and-release-supply-chain.md, B11 and B27). Flake users read the Nix
+# repository's main at their next lock update, and Nix builds package.nix on their machine, so the
+# push takes only the published release's own vimma.nix, checked against its SHA256SUMS and, with
+# signing on, SHA256SUMS against release.yml's signature.
+#
+# A published release (or a dispatch on its tag, --ref vX.Y.Z, the runbook's retry) runs this
+# file as the tag has it, and anyone with write access can create a tag on an unmerged commit with
+# an edited copy. So the jobs on the tag's ref hold no secret and no environment: `check` builds
+# the release's vimma.nix from the release tarball with Nix and runs tools/package/nix-smoke.sh,
+# with a read-only token; `start` then starts main's copy for the tag, passing on the SHA-256 of
+# the vimma.nix that `check` checked. The push runs only from main's copy, in the nix environment,
+# which accepts main alone, holds no GitHub token, and runs neither repository code nor Nix.
+# Nix runs only on the tag's ref, whose Actions cache scope no run on main or on a pull request
+# reads (decision 13; B26), and no job here restores or saves a cache.
+# Nothing runs until RELEASE_ENABLED and NIX_RELEASE_ENABLED are `true`; the push is skipped (green,
+# with a notice) until the NIX_SSH_KEY secret exists. Retry: gh workflow run nix.yml --ref vX.Y.Z
+# -f tag=vX.Y.Z (docs/runbook/ci-release-packages.md, "Release packages").
+name: nix
+
+# `released`, as homebrew.yml has: a full release, or a pre-release promoted to one, never a
+# pre-release, which Nix users must not be offered.
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release tag (vX.Y.Z). Run on the tag (--ref vX.Y.Z) so that the check runs first"
+        required: true
+        type: string
+      sha256:
+        description: "SHA-256 of the vimma.nix the check job checked (start passes it; empty pushes unchecked)"
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+# One push per tag at a time (from main); the runs on the tag's ref, which check and start one,
+# have a group of their own, so they never wait behind or replace the push they start, and a run
+# on any other branch cannot replace a push waiting on main.
+concurrency:
+  group: nix-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  # Builds the release's vimma.nix from the release tarball, against the nixpkgs that the tag's
+  # tools/package/nixpkgs.json pins, and runs the smoke test, before anything is pushed. Runs the
+  # tag's copy of this file and of the tools; holds a read-only token, no environment, no secret.
+  check:
+    if: >-
+      startsWith(github.ref, 'refs/tags/') &&
+      (github.event_name == 'release' || github.event_name == 'workflow_dispatch') &&
+      github.repository == 'vimma-browser/vimma'
+    runs-on: ubuntu-24.04
+    # About 5 minutes expected; two steps fetch from Nix's hosts.
+    timeout-minutes: 20
+    permissions:
+      contents: read # the release's metadata and the tag's checkout
+    outputs:
+      sha256: ${{ steps.files.outputs.sha256 }}
+    env:
+      RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
+      NIX_RELEASE_ENABLED: ${{ vars.NIX_RELEASE_ENABLED }}
+    steps:
+      # Sets enabled=true once the tag is a release tag and this run is on its ref; the steps
+      # below run only then.
+      - name: Check the tag, and that this run is on it
+        id: tag
+        run: |
+          if [ "$RELEASE_ENABLED" != true ] || [ "$NIX_RELEASE_ENABLED" != true ]; then
+            echo "::notice::RELEASE_ENABLED or NIX_RELEASE_ENABLED is not true; nothing checked"
+            exit 0
+          fi
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::the tag is not a vX.Y.Z release tag"; exit 1; }
+          # A dispatch names its tag as an input; the check must run on that tag's own files.
+          [ "$GITHUB_REF" = "refs/tags/$TAG" ] \
+            || { echo "::error::this run is on $GITHUB_REF; run it on the tag: --ref $TAG -f tag=$TAG"; exit 1; }
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      # The release's metadata, never a file, as start reads it (docs/runbook/ci-release-download-counts.md).
+      # A release built before NIX_RELEASE_ENABLED was set has no vimma.nix: nothing to check.
+      - name: Read the release's metadata
+        id: release
+        if: steps.tag.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -sS --proto =https --retry 3 -o "$RUNNER_TEMP/release.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG") || true
+          case "$code" in
+            200) jq -e '.assets | type == "array"' "$RUNNER_TEMP/release.json" > /dev/null 2>&1 \
+                 || { echo "::error::the release API's answer for $TAG is not a release"; exit 1; } ;;
+            404) ;;
+            *) echo "::error::the release API answered $code for $TAG"; exit 1 ;;
+          esac
+          if [ "$code" = 200 ] && jq -e --arg f "vimma.nix" \
+            '.draft == false and .prerelease != true and any(.assets[]; .name == $f and .state == "uploaded")' \
+            "$RUNNER_TEMP/release.json" > /dev/null; then
+            echo "listed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG has no vimma.nix on a published release; nothing to check or push"
+          fi
+
+      # From the public download URLs, which serve a published release only. SHA256SUMS is not
+      # checked against its signature here: this job pushes nothing, and the push job checks it.
+      - name: Download vimma.nix and the tarball, and check them against SHA256SUMS
+        id: files
+        if: steps.release.outputs.listed == 'true'
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          version=${TAG#v}
+          tarball="vimma-$version-linux-x86_64.tar.xz"
+          mkdir -p "$RUNNER_TEMP/nix"
+          cd "$RUNNER_TEMP/nix"
+          for f in SHA256SUMS vimma.nix "$tarball"; do
+            curl -fsSL --proto =https --retry 3 -o "$f" "$base/$f" \
+              || { echo "::error::$base/$f: not found"; exit 1; }
+          done
+          for f in vimma.nix "$tarball"; do
+            pattern="  ${f//./\\.}\$"
+            [ "$(grep -cE "$pattern" SHA256SUMS || true)" = 1 ] \
+              || { echo "::error::SHA256SUMS does not list $f once"; exit 1; }
+            grep -E "$pattern" SHA256SUMS | sha256sum -c -
+          done
+          # The package must be this release's, built from the commit this run checks out.
+          { [ "$(grep -c '^  version = ' vimma.nix)" = 1 ] && grep -qx "  version = \"$version\";" vimma.nix; } \
+            || { echo "::error::vimma.nix is not version $version"; exit 1; }
+          { [ "$(grep -c '^  commit = ' vimma.nix)" = 1 ] && grep -qx "  commit = \"$GITHUB_SHA\";" vimma.nix; } \
+            || { echo "::error::vimma.nix was not built from $GITHUB_SHA, the tag's commit"; exit 1; }
+          sum=$(sha256sum vimma.nix | cut -d ' ' -f 1)
+          [[ $sum =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no SHA-256 for vimma.nix"; exit 1; }
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.listed == 'true'
+        with:
+          persist-credentials: false
+
+      # The installer's release tarball, pinned by version and SHA-256; no token reaches Nix,
+      # which fetches nixpkgs by revision from github.com's archive, never through the API.
+      - name: Nix (pinned by version and SHA-256)
+        if: steps.release.outputs.listed == 'true'
+        run: tools/package/install-nix.sh
+
+      # nix-smoke.sh runs Node only for --stub, which this does not pass; setup-node keeps the
+      # job off the runner image's own Node should that change (tools/test/runner-node.test.ts).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.release.outputs.listed == 'true'
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Build vimma.nix from the release tarball and smoke-test it
+        if: steps.release.outputs.listed == 'true'
+        run: |
+          tools/package/nix-smoke.sh "$RUNNER_TEMP/nix/vimma.nix" "$RUNNER_TEMP/nix/vimma-${TAG#v}-linux-x86_64.tar.xz"
+
+  # Runs from the tag's copy of this file, so it does nothing but start main's copy: no
+  # environment, no secret, no repository code. It takes from check only its result and the
+  # SHA-256 it checked; its tag comes from the event. Its token reads the release's metadata
+  # (contents: read), against the API's rate limit (#1170).
+  start:
+    needs: check
+    if: >-
+      startsWith(github.ref, 'refs/tags/') &&
+      (github.event_name == 'release' || github.event_name == 'workflow_dispatch') &&
+      github.repository == 'vimma-browser/vimma'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # start this workflow on main
+      contents: read # the release's metadata, read with this job's token
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
+      NIX_RELEASE_ENABLED: ${{ vars.NIX_RELEASE_ENABLED }}
+      CHECK_SHA256: ${{ needs.check.outputs.sha256 }}
+    steps:
+      - name: Start the Nix push on main
+        run: |
+          if [ "$RELEASE_ENABLED" != true ] || [ "$NIX_RELEASE_ENABLED" != true ]; then
+            echo "::notice::RELEASE_ENABLED or NIX_RELEASE_ENABLED is not true; no Nix push"
+            exit 0
+          fi
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::the tag is not a vX.Y.Z release tag"; exit 1; }
+          [ -z "$CHECK_SHA256" ] || [[ $CHECK_SHA256 =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::the check job's SHA-256 is not 64 lower-case hex digits"; exit 1; }
+          # The release's metadata, never the file: GitHub counts any request for a release file,
+          # a HEAD too, as a download (docs/runbook/ci-release-download-counts.md, "Release
+          # download counts"). A draft answers 404 here, as at its download URLs. With the job's
+          # token: without one, the runner shares GitHub's 60 requests an hour per IP, and a 403 is
+          # that limit, not the answer (#1170). curl --retry waits out a 429.
+          code=$(curl -sS --proto =https --retry 3 -o "$RUNNER_TEMP/release.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG") || true
+          case "$code" in
+            200) jq -e '.assets | type == "array"' "$RUNNER_TEMP/release.json" > /dev/null 2>&1 \
+                 || { echo "::error::the release API's answer for $TAG is not a release"; exit 1; } ;;
+            404) ;;
+            *) echo "::error::the release API answered $code for $TAG"; exit 1 ;;
+          esac
+          if [ "$code" = 200 ] && jq -e --arg f "vimma.nix" \
+            '.draft == false and .prerelease != true and any(.assets[]; .name == $f and .state == "uploaded")' \
+            "$RUNNER_TEMP/release.json" > /dev/null; then
+            # check found no vimma.nix, or the file arrived after it looked: never push unchecked.
+            [ -n "$CHECK_SHA256" ] \
+              || { echo "::error::$TAG lists vimma.nix but the check job gave no SHA-256; re-run on the tag"; exit 1; }
+            gh workflow run nix.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG" -f sha256="$CHECK_SHA256"
+            echo "Started nix.yml on main for $TAG" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::$TAG has no vimma.nix on a published release; no Nix push (the next release brings it)"
+          fi
+
+  # No GitHub token at all: the files come from public download URLs, and the push uses the Nix
+  # repository's deploy key alone. No repository code, no Nix, no cache.
+  push:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      vars.RELEASE_ENABLED == 'true' && github.repository == 'vimma-browser/vimma' &&
+      github.ref == 'refs/heads/main' &&
+      vars.NIX_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    # Holds NIX_SSH_KEY; its only deployment ref is main (docs/runbook/ci-release-packages.md,
+    # "Release packages", step 8), so no tag and no other branch can read the key, whatever its
+    # copy of this file says.
+    environment: nix
+    env:
+      KEY_SET: ${{ secrets.NIX_SSH_KEY != '' }}
+      CHECK_SHA256: ${{ inputs.sha256 }}
+    steps:
+      - name: Without NIX_SSH_KEY, skip
+        if: env.KEY_SET != 'true'
+        run: echo "::notice::NIX_SSH_KEY is not set; the Nix package was not pushed (docs/runbook/ci-release-packages.md, Release packages)"
+
+      - name: Check the tag's and the SHA-256's form
+        if: env.KEY_SET == 'true'
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::the tag is not a vX.Y.Z release tag"; exit 1; }
+          [ -z "$CHECK_SHA256" ] || [[ $CHECK_SHA256 =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::the sha256 input is not 64 lower-case hex digits"; exit 1; }
+
+      # Sets ready=true once vimma.nix is downloaded and checked; the steps below run only then.
+      - name: Download the published release's vimma.nix
+        id: package
+        if: env.KEY_SET == 'true'
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          curl -fsSL --proto =https --retry 3 -o vimma.nix "$base/vimma.nix" || {
+            echo "::error::$base/vimma.nix: not found; is $TAG published, with vimma.nix?"
+            exit 1
+          }
+          for f in SHA256SUMS SHA256SUMS.sigstore.json; do
+            # The bundle exists only when the release was signed; the next step needs it then.
+            curl -fsSL --proto =https --retry 3 -o "$f" "$base/$f" || {
+              [ "$f" = SHA256SUMS.sigstore.json ] && continue
+              echo "::error::$base/$f: not found; is $TAG published?"
+              exit 1
+            }
+          done
+          [ "$(grep -cE '  vimma\.nix$' SHA256SUMS || true)" = 1 ] \
+            || { echo "::error::SHA256SUMS does not list vimma.nix once"; exit 1; }
+          grep -E '  vimma\.nix$' SHA256SUMS | sha256sum -c -
+          # A signed SHA256SUMS is not bound to its tag; the package must be this release's.
+          { [ "$(grep -c '^  version = ' vimma.nix)" = 1 ] && grep -qx "  version = \"${TAG#v}\";" vimma.nix; } \
+            || { echo "::error::vimma.nix is not version ${TAG#v}"; exit 1; }
+          # The file check built and smoke-tested; a replace_published run since then changes it.
+          sum=$(sha256sum vimma.nix | cut -d ' ' -f 1)
+          if [ -n "$CHECK_SHA256" ]; then
+            [ "$sum" = "$CHECK_SHA256" ] \
+              || { echo "::error::vimma.nix is not the file the check job checked ($sum, not $CHECK_SHA256)"; exit 1; }
+          else
+            echo "::warning::no SHA-256 from the check job: pushing $TAG's vimma.nix without the build check (run on the tag to check it)"
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: steps.package.outputs.ready == 'true' && vars.SIGNING_ENABLED == 'true'
+
+      # The identity users verify (IDENTITY_REGEXP in tools/package/package.ts; a test keeps
+      # the two equal), so Nix users get only what release.yml built and signed.
+      - name: Verify the release's signature
+        if: steps.package.outputs.ready == 'true' && vars.SIGNING_ENABLED == 'true'
+        run: |
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity-regexp '^https://github\.com/vimma-browser/vimma/\.github/workflows/release\.yml@refs/heads/main$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            SHA256SUMS
+
+      # The Nix repository's ruleset lets its deploy keys push to main without a pull request. The
+      # weekly lock refresh there pushes flake.lock with a key of its own, so main can move between
+      # the clone and the push: then one more try on main's new tip, never --force.
+      - name: Push package.nix
+        if: steps.package.outputs.ready == 'true'
+        env:
+          NIX_SSH_KEY: ${{ secrets.NIX_SSH_KEY }}
+          MAINTAINER: ${{ vars.PACKAGE_MAINTAINER }}
+          # github.com's Ed25519 host key; fingerprint
+          # SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU as GitHub publishes it
+          # (https://api.github.com/meta, ssh_keys)
+          GITHUB_HOST_KEY: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$NIX_SSH_KEY" > ~/.ssh/nix
+          chmod 600 ~/.ssh/nix
+          printf '%s\n' "$GITHUB_HOST_KEY" > ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/nix -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          version=${TAG#v}
+          name=$(printf '%s' "$MAINTAINER" | sed -E 's/ *<.*//')
+          email=$(printf '%s' "$MAINTAINER" | sed -E 's/.*<(.*)>.*/\1/')
+          git clone --quiet --branch main git@github.com:vimma-browser/nix.git nix
+          cd nix
+          # Commits vimma.nix as package.nix on the checked-out main and sets committed=true; a
+          # repository that has this package, or a newer one (a re-run for an older release), is
+          # left as it is.
+          commit() {
+            committed=false
+            old=$(sed -nE 's/^  version = "(.*)";$/\1/p' package.nix 2> /dev/null || true)
+            if [ -n "$old" ] && [ "$old" != "$version" ] \
+              && [ "$(printf '%s\n%s\n' "$old" "$version" | sort -V | tail -n 1)" = "$old" ]; then
+              echo "::notice::vimma-browser/nix has vimma $old, newer than $version; nothing pushed"
+              return 0
+            fi
+            cp ../vimma.nix package.nix
+            git add package.nix
+            if git diff --cached --quiet; then
+              echo "::notice::vimma-browser/nix already has vimma $version"
+              return 0
+            fi
+            [ "$(git diff --cached --name-only)" = package.nix ] \
+              || { echo "::error::the commit would change more than package.nix"; exit 1; }
+            git -c user.name="$name" -c user.email="$email" commit --quiet -m "vimma $version"
+            committed=true
+          }
+          commit
+          [ "$committed" = true ] || exit 0
+          if git push --quiet origin HEAD:main; then
+            echo "Pushed vimma $version to vimma-browser/nix" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
+          echo "::notice::main moved since the clone; committing again on its new tip"
+          git fetch --quiet origin main
+          git reset --quiet --hard FETCH_HEAD
+          commit
+          [ "$committed" = true ] || exit 0
+          git push --quiet origin HEAD:main \
+            || { echo "::error::main moved again; not retried"; exit 1; }
+          echo "Pushed vimma $version to vimma-browser/nix" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+  # Reports a failed check, start or push, which would otherwise leave the Nix repository on the
+  # previous release unnoticed: on the release event's run and on a dispatch on the tag (the tag's
+  # copy of this file) and on main's push. Holds no secret and no environment.
+  failure:
+    needs: [check, start, push]
+    if: >-
+      failure() && vars.RELEASE_ENABLED == 'true' && github.repository == 'vimma-browser/vimma' &&
+      (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main') &&
+      vars.NIX_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # open or comment on the release-failure issue
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the failure issue
+        run: |
+          # A malformed tag (the failure may be that) never reaches the issue's text.
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || TAG=vX.Y.Z
+          gh label create release-failure --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description "release.yml, aur.yml, homebrew.yml or nix.yml failed" --force
+          body="Nix package push for $TAG failed: $RUN_URL. Fix, then re-run on the tag, so that the check runs first: \`gh workflow run nix.yml --ref $TAG -f tag=$TAG\`."
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label release-failure --state open \
+            --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Nix package push for $TAG failed" \
+              --label release-failure --body "$body"
+          fi

@@ -133,7 +133,7 @@ nothing until the release gate opens. Windows is not a target platform.
   (Since changed: bootstrap fetches the package in one try, and Apple's CDN answers GitHub's
   hosted runners with 403s and cut-off transfers, so `macos.yml` and `release.yml` fetch it first
   with `tools/package/fetch-macos-sdk.sh`, by the URL and SHA-512 in this same file, and pass it
-  as `MACOS_SDK_DIR`; #2511, `docs/security/14-build-and-release-supply-chain.md`, B27.)
+  as `MACOS_SDK_DIR`; #2511, `docs/security/14-build-and-release-supply-chain.md`, B28.)
 - **Deployment target** defaults to 11.0 for aarch64 and 10.15 for x86_64
   (`toolchain.configure:197-208`).
 - **Mozilla builds macOS on Linux.** Its macOS build tasks run on `b-linux-docker-amd` workers

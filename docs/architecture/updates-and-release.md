@@ -116,7 +116,7 @@ a release-failure issue (`failure`).
 A maintainer publishes the draft; that click rebuilds nothing. The `released` event starts
 `update-publish.yml`, whose `start` job only dispatches the same workflow again on `main` with the
 tag, so that every job with a secret runs from `main`'s copy of the file. The published release
-also starts `aur.yml` and `homebrew.yml`.
+also starts `aur.yml`, `homebrew.yml` and `nix.yml`.
 
 1. **`prepare`** (no secret) checks that the release is published and its tag is on `main`,
    downloads the target's files, verifies `SHA256SUMS` against its cosign bundle with the

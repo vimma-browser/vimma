@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "../../test/temp-dir.ts";
 
-// The macOS SDK for the cross build (spec macos-build; docs/security/14, B27). Firefox's own
+// The macOS SDK for the cross build (spec macos-build; docs/security/14, B28). Firefox's own
 // bootstrap fetches it once from Apple's CDN and fails the build on the first 403 or cut-off
 // transfer, which Apple's CDN serves to GitHub's hosted runners for long stretches (#2511). The
 // script fetches the same package, by the URL and SHA-512 in Firefox's verified source, in
