@@ -67,6 +67,49 @@ add_task(async function following_a_practice_link_and_going_back_ticks_lesson_tw
   }
 });
 
+add_task(async function gF_on_a_practice_link_says_it_opens_only_web_links_in_a_new_tab() {
+  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
+  try {
+    const { VimmaHost } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+    );
+    const { tab, doc } = await openTutor("tutor 2");
+    await waitUntil(() => lessonInView(doc) === "2", ":tutor 2 opens lesson 2");
+    (doc.getElementById("lesson-2") as HTMLElement).scrollIntoView({ behavior: "instant" });
+    const link = doc.querySelector('#lesson-2 a[href^="#tutor-target-"]') as HTMLAnchorElement;
+    const before = hashOf(tab);
+    const tabs = gBrowser.tabs.length;
+    EventUtils.synthesizeKey("g");
+    EventUtils.synthesizeKey("F", { shiftKey: true });
+    await waitUntil(() => VimmaHost._hints(window)?.hints.length, "gF's labels are drawn");
+    const hints = VimmaHost._hints(window) as HostHints;
+    const r = link.getBoundingClientRect();
+    const c = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    const label = hints.hints.find(
+      (h) =>
+        c.x >= h.target.rect.x &&
+        c.x <= h.target.rect.x + h.target.rect.width &&
+        c.y >= h.target.rect.y &&
+        c.y <= h.target.rect.y + h.target.rect.height,
+    )?.label;
+    Assert.ok(label, "the practice link has a gF label");
+    typeLabel(label as string);
+    await waitUntil(
+      () =>
+        document.getElementById("vimma-notice")?.textContent ===
+        "gF opens only web and file links in a new tab",
+      "the status bar says why gF opened nothing",
+    );
+    await TestUtils.waitForTick();
+    Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+    Assert.equal(hashOf(tab), before, "the tutorial stayed where it was");
+    Assert.ok(!ticked(doc).includes("2.follow"), "gF is not lesson 2's follow");
+  } finally {
+    tidy();
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 add_task(async function the_practice_field_takes_the_tab_into_insert_mode_and_out_again() {
   await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {

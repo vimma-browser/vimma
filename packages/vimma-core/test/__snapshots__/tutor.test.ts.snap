@@ -25,7 +25,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "goal": "Follow a link without the mouse, and come back.",
     "n": 2,
     "notes": [
-      "<kbd>gF</kbd> opens a link in a new tab, and <kbd>F</kbd> focuses a block of text, not a link.",
+      "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
       "Hint labels are hidden from screen readers; a screen reader's own list of links reaches the same links.",
     ],
     "steps": [
@@ -348,7 +348,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "goal": "Follow a link without the mouse, and come back.",
     "n": 2,
     "notes": [
-      "<kbd>gF</kbd> opens a link in a new tab, and <kbd>F</kbd> focuses a block of text, not a link.",
+      "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
       "Hint labels are hidden from screen readers; a screen reader's own list of links reaches the same links.",
     ],
     "steps": [
@@ -671,7 +671,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "goal": "Follow a link without the mouse, and come back.",
     "n": 2,
     "notes": [
-      "<kbd>gF</kbd> opens a link in a new tab, and <kbd>F</kbd> focuses a block of text, not a link.",
+      "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
       "Hint labels are hidden from screen readers; a screen reader's own list of links reaches the same links.",
     ],
     "steps": [

@@ -16,10 +16,12 @@ import {
   HintError,
   hintKey,
   hintLabelCase,
+  newTabRefusal,
   refilterHints,
   startHints,
 } from "../core/hints.mjs";
 import { chordFromEvent } from "../core/keys.mjs";
+import { stepKeys } from "../core/setup-steps.mjs";
 import { startTabLabels, tabCountRefusal, tabLabelKey } from "../core/tabline.mjs";
 import { stripInvisible } from "../core/pdf.mjs";
 import { selectTab, selectableTabs } from "./tab-ops.mjs";
@@ -426,7 +428,13 @@ export const HintOps = {
         }
         if (result.action === "hint.follow_new_tab" || result.action === "hint.follow_new_tab_fg") {
           // docs/specs/follow-link-switch.md: an upper-case last key, or the switching action.
-          VimmaActors.openInNewTab(session.browser, result.target, { background: !result.switch });
+          const opened = VimmaActors.openInNewTab(session.browser, result.target, {
+            background: !result.switch,
+          });
+          if (opened === "refused") {
+            const keysOf = (name: string) => stepKeys(state.keymap, name);
+            state.notice.show(newTabRefusal(result.action, keysOf), { error: true });
+          }
         } else {
           // A label over an extension's frame is the user's move into it, as their click would
           // be: it ends Esc's hold, and the frame is theirs (keyboard-logins decision 9; K4).

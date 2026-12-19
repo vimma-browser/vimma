@@ -479,6 +479,35 @@ add_task(async function the_switching_action_selects_the_tab_in_either_case() {
   }
 });
 
+add_task(async function gF_on_a_link_it_will_not_open_says_so_and_opens_nothing() {
+  const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
+  await withPage(PAGE, async (browser) => {
+    // Links whose scheme gF does not open in a new tab: the page's own script, and a browser page.
+    await SpecialPowers.spawn(browser, [], () => {
+      (content.document.querySelector("main") as HTMLElement).insertAdjacentHTML(
+        "afterbegin",
+        '<p><a id="js" href="javascript:void 0">script</a> <a id="about" href="about:robots">robots</a></p>',
+      );
+    });
+    for (const id of ["js", "about"]) {
+      const tabs = gBrowser.tabs.length;
+      const label = await labelFor(browser, id, "gF");
+      VimmaHost._state(window)?.notice.hide();
+      type(label);
+      await TestUtils.waitForCondition(
+        () => notice() === "gF opens only web and file links in a new tab",
+        `${id}: the status bar says why nothing opened`,
+      );
+      await TestUtils.waitForTick();
+      Assert.equal(gBrowser.tabs.length, tabs, `${id}: no tab opened`);
+      Assert.ok(
+        found(browser.currentURI).spec.endsWith("file_vimma_hints.html"),
+        "this tab stayed",
+      );
+    }
+  });
+});
+
 add_task(async function the_status_bar_shows_both_outcomes_in_gF() {
   const segment = () =>
     document.querySelector('#vimma-statusbar [data-segment="hint"]')?.textContent ?? null;
