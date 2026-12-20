@@ -4,8 +4,8 @@
 
 // The commands of higher folders that the host runs (ADR-026, decision 4): the built-in agent's
 // conversations (agent/), the agent-download test (ctl/) and `:route add`'s write to config.toml
-// (config/), `:siteunbind --save`'s and `:sitebind --delete`'s edit of it (config/), and what
-// the agent chat window the host builds uses of them: the agent CLIs and the
+// (config/), `:siteunbind --save`'s and `:sitebind --delete`'s edit of it (config/), `:bug`'s
+// report (about/), and what the agent chat window the host builds uses of them: the agent CLIs and the
 // API keys (agent/), config.toml's refusal and setup's write to it (config/). The host may not
 // import those folders, so vimma.js, the window script, which imports every folder, hands them
 // over here before the first window's host starts, and the host calls them through here or
@@ -119,6 +119,8 @@ interface Services {
    * while the bookmarks.toml mirror runs
    */
   bookmarksFileWords: () => string[];
+  /** about/AboutVimma.sys.mts's: the redacted report (docs/security/22-bug-report.md) */
+  bugReport: (win: BrowserWindow) => Promise<string>;
 }
 
 type ServiceName = keyof Services;
@@ -141,6 +143,7 @@ const NAMES: readonly ServiceName[] = Object.freeze([
   "bookmarksFileForget",
   "bookmarksFileExport",
   "bookmarksFileWords",
+  "bugReport",
 ]);
 
 const NOT_STARTED = "the built-in agent is not started";
@@ -226,6 +229,9 @@ const UNPROVIDED: Readonly<Services> = Object.freeze({
   bookmarksFileForget: async () => "bookmarks.toml is not read before Vimma has started",
   bookmarksFileExport: async () => "bookmarks.toml is not written before Vimma has started",
   bookmarksFileWords: () => [],
+  bugReport: async () => {
+    throw new Error("there is no report before Vimma has started");
+  },
 });
 
 type ObjectServiceName = "agentChat" | "agentCli" | "agentKeys";
@@ -378,6 +384,9 @@ export function createHostServices(provider: string = PROVIDER) {
     },
     get bookmarksFileWords() {
       return get("bookmarksFileWords");
+    },
+    get bugReport() {
+      return get("bugReport");
     },
   });
 }

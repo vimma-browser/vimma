@@ -4,12 +4,14 @@
 
 /**
  * about:vimma's pure parts (spec docs/specs/m5-about-vimma.md): what a key event did, and the
- * redaction `:bug` applies before the report reaches the clipboard.
+ * redaction `:bug` applies before the report reaches the clipboard. Also the version line of
+ * `:version` and the addresses of the issue forms (issue #2533).
  */
 
 import { trimTrailing } from "../text/strings.ts";
 
 import type { DispatchResult } from "../keys/dispatcher.ts";
+import type { InstallType } from "../updates/updates.ts";
 
 /** Any `scheme://…` up to whitespace: web pages, file:///, extensions. */
 const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/\S*?(?=[\s,;)\]]|[.,;:!?]?(?:\s|$))/gi;
@@ -273,4 +275,67 @@ export function workspaceReport({
     lines.push(`  error: ${flat.length > ERROR_MAX ? `${flat.slice(0, ERROR_MAX - 1)}…` : flat}`);
   }
   return lines;
+}
+
+/** What about:vimma's Version section and the bug form ask for. */
+export interface Versions {
+  vimma: string;
+  firefox: string;
+  buildId: string;
+}
+
+/** The line `:version` shows and copies, and the bug form's "Vimma version". */
+export const versionText = ({ vimma, firefox, buildId }: Versions): string =>
+  `Vimma ${vimma}, Firefox ${firefox}, Build ID ${buildId}`;
+
+const NEW_ISSUE_URL = "https://github.com/vimma-browser/vimma/issues/new";
+
+/** What `:feature` opens (.github/ISSUE_TEMPLATE/feature_request.yml). */
+export const FEATURE_FORM_URL = `${NEW_ISSUE_URL}?template=feature_request.yml`;
+
+/**
+ * The bug form's "Install type" option for each install type it lists. The others (Vimma's pacman
+ * repository, Flatpak, Nix, an unknown package) are left for the user to answer.
+ */
+export const BUG_FORM_INSTALL: Readonly<Partial<Record<InstallType, string>>> = Object.freeze({
+  aur: "Arch PKGBUILD",
+  "pkgbuild-release": "Arch PKGBUILD",
+  deb: ".deb",
+  rpm: ".rpm",
+  appimage: "AppImage",
+  tarball: "Tarball",
+  dmg: "macOS .dmg",
+  homebrew: "Homebrew (macOS)",
+  source: "Built from source",
+});
+
+/** A distribution's name as os-release gives it: one short line. */
+const DISTRIBUTION = /^[^\p{C}\p{Zl}\p{Zp}]{1,80}$/u;
+
+/**
+ * What `:bug` opens: the bug form (.github/ISSUE_TEMPLATE/bug_report.yml) with the fields Vimma
+ * knows filled in by their ids. GitHub gets the address when the page loads, before the user
+ * submits anything, so it holds these values and never more (docs/security/22-bug-report.md BG9).
+ * `distribution` is os-release's PRETTY_NAME; in a Flatpak that is the runtime's, not the system's.
+ */
+export function bugFormUrl({
+  version,
+  installType,
+  distribution,
+}: {
+  /** {@link versionText}'s line */
+  version: string;
+  installType: InstallType | null;
+  distribution: string | null;
+}): string {
+  const install = installType ? BUG_FORM_INSTALL[installType] : undefined;
+  const system =
+    installType !== "flatpak" && distribution && DISTRIBUTION.test(distribution)
+      ? distribution
+      : undefined;
+  const fields = { version, install, system };
+  return Object.entries(fields).reduce(
+    (url, [id, value]) => (value ? `${url}&${id}=${encodeURIComponent(value)}` : url),
+    `${NEW_ISSUE_URL}?template=bug_report.yml`,
+  );
 }

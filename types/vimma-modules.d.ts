@@ -239,6 +239,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/host-services.mjs": typeof import("../src/browser/base/content/vimma/host/host-services.mts");
   "chrome://browser/content/vimma/host/hover-ops.mjs": typeof import("../src/browser/base/content/vimma/host/hover-ops.mts");
   "chrome://browser/content/vimma/host/hypr/HyprIpc.sys.mjs": typeof import("../src/browser/base/content/vimma/host/hypr/HyprIpc.sys.mts");
+  "chrome://browser/content/vimma/host/issue-ops.mjs": typeof import("../src/browser/base/content/vimma/host/issue-ops.mts");
   "chrome://browser/content/vimma/host/key-log.mjs": typeof import("../src/browser/base/content/vimma/host/key-log.mts");
   "chrome://browser/content/vimma/host/login-guard.mjs": typeof import("../src/browser/base/content/vimma/host/login-guard.mts");
   "chrome://browser/content/vimma/host/login-ops.mjs": typeof import("../src/browser/base/content/vimma/host/login-ops.mts");

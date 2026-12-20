@@ -299,7 +299,7 @@ both on every import form (`import`, `ChromeUtils.importESModule`, lazy getter m
 
 A lower layer reaches a higher one through an observer topic, a callback or an interface object
 passed in, as `host/runners.mts` is passed the host. The commands of higher folders the host runs
-(`:route add`, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
+(`:route add`, `:bug`'s report, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
 picker's agent mark) come from `host/host-services.mts`, which `vimma.js` fills, once,
 before the first window's host starts; so do the agent CLIs, the API keys and `config.toml`'s
 refusal and setup write, which the host hands the agent chat window (`ui/agent-chat.mts`) when

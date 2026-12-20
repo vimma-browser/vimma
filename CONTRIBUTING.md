@@ -24,8 +24,9 @@ How to build, run and test Vimma, and how changes get in. For why Vimma exists, 
 
 - **Use the forms.** [New issue](https://github.com/vimma-browser/vimma/issues/new/choose)
   offers a bug report, a feature request and a spec proposal form; blank issues are turned off. A
-  bug report needs the Vimma version from `about:vimma`, the install type and the steps to
-  reproduce.
+  bug report needs the Vimma version (`:version` copies it), the install type and the steps to
+  reproduce; `:bug` in Vimma opens the form with the version filled in, and `:feature` the feature
+  request.
 - **Feature request or spec proposal.** A feature request fits a small idea: a key, an option, a
   change to something that already works. A spec proposal fits a larger feature, anything in an
   area that [docs/security/](docs/security/) covers (the control socket, agents and MCP, the
