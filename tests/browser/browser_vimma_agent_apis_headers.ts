@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global waitUntil -- from head.js */
+/* global question -- from head.js */
 
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
@@ -109,12 +109,6 @@ async function grantedClient() {
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
   return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
 }
 
 /** The headers the fixture got. */

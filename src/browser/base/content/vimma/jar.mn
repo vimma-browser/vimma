@@ -123,6 +123,7 @@ browser.jar:
         content/browser/vimma/workspaces/WorkspaceStore.sys.mjs (erased/workspaces/WorkspaceStore.sys.mjs)
         content/browser/vimma/workspaces/WindowWorkspaces.sys.mjs (erased/workspaces/WindowWorkspaces.sys.mjs)
         content/browser/vimma/workspaces/WorkspaceRouter.sys.mjs (erased/workspaces/WorkspaceRouter.sys.mjs)
+% category browser-before-ui-startup chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs WorkspaceRouter.beforeUIStartup
         content/browser/vimma/host/route-ops.mjs          (erased/host/route-ops.mjs)
         content/browser/vimma/host/api-ops.mjs            (erased/host/api-ops.mjs)
         content/browser/vimma/host/sleep-ops.mjs          (erased/host/sleep-ops.mjs)
@@ -173,6 +174,7 @@ browser.jar:
         content/browser/vimma/ui/api-record-picker.mjs    (erased/ui/api-record-picker.mjs)
         content/browser/vimma/ui/api-token-field.mjs      (erased/ui/api-token-field.mjs)
         content/browser/vimma/ui/request-view.mjs         (erased/ui/request-view.mjs)
+        content/browser/vimma/ui/scroll-keys.mjs          (erased/ui/scroll-keys.mjs)
         content/browser/vimma/ui/agent-prompt.mjs         (erased/ui/agent-prompt.mjs)
         content/browser/vimma/ui/agent-chat.mjs           (erased/ui/agent-chat.mjs)
         content/browser/vimma/ui/agent-chat-view.mjs      (erased/ui/agent-chat-view.mjs)

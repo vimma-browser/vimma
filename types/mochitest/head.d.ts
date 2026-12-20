@@ -6,8 +6,19 @@
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
+ *
+ * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`).
  */
 declare function focusContent(browser: XULBrowserElement): Promise<void>;
+/**
+ * Resolves once Firefox's tab switch shows `browser`, the selected tab's: its page is active and
+ * on screen. The switch marks the page active as it starts, or later when an earlier switch is
+ * still loading, and shows it once its layers come, 300 to 400 ms after the selection on the macOS
+ * runner. Before that the page gets no click and may not ask for a security key, and the switch
+ * then moves the focus itself (Tabbrowser's _adjustFocusAfterTabSwitch, to the URL bar for a tab
+ * that last had it). The window is raised first: a covered window's page is not active on macOS.
+ */
+declare function tabShown(browser: XULBrowserElement): Promise<void>;
 /**
  * Records every keydown the page sees, in the capture phase on its window, as `key`, or `!key` if
  * something upstream prevented it. Resolves once the listener is in place in the content process.
@@ -117,6 +128,19 @@ declare function waitForNotice(want: string | RegExp, win?: BrowserWindow): Prom
  * closed.
  */
 declare function shownPromptText(win?: BrowserWindow): string;
+/**
+ * The oldest question the agent gate is waiting on an answer to, once there is one. It keeps the
+ * name the agent and MCP tests gave their own copies: every copy was a function declaration and
+ * moved here, and a test's own `const question` lives inside a function, where it shadows this
+ * one rather than redeclaring it.
+ */
+declare function question(): Promise<AskedQuestion>;
+/**
+ * The absolute path of `parts` in this checkout (issue #2443). `npm run mochitest` passes the
+ * checkout as VIMMA_REPO: a test cannot find it from its own file, as a test written in TypeScript
+ * runs from an erased copy under engine/ rather than through surfer's link into the checkout.
+ */
+declare function repoPath(...parts: string[]): string;
 
 // tests/browser/head_vimma_agent_cli.ts
 
@@ -710,6 +734,26 @@ declare class Client {
   call<C extends string>(command: C, args?: object): Promise<ControlReply<C>>;
   close(): void;
 }
+/**
+ * A client connected as the agent role that has said `agent-hello` as `name`.
+ * @param mcpOn  turn MCP on first and wait for the server, for a file that does not
+ * @param hello  more of the hello: `via`, `ctl` (a rate refusal's retryAfter needs it, #592),
+ *               `session`
+ * @param track  the file's list of clients to close at cleanup; the client joins it before
+ *               the handshake
+ */
+declare function connectAgent(
+  name: string,
+  {
+    mcpOn,
+    hello,
+    track,
+  }?: {
+    mcpOn?: boolean;
+    hello?: object;
+    track?: Client[];
+  },
+): Promise<Client>;
 
 // tests/browser/head_vimma_drop.ts
 

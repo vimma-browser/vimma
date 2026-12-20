@@ -241,6 +241,23 @@ function render(d: AboutData) {
     ...(c.warnings.length
       ? [el("ul", {}, ...c.warnings.map((e) => el("li", { class: "error" }, e)))]
       : []),
+    // The files an import line read, in merge order (docs/specs/config-imports.md B26).
+    ...(c.files.length
+      ? [
+          el("h3", {}, "Files, in merge order"),
+          el(
+            "ol",
+            { id: "config-files" },
+            ...c.files.map((f) =>
+              el(
+                "li",
+                f.state === "read" || f.state === "optional, absent" ? {} : { class: "error" },
+                `${f.path} (${f.state})`,
+              ),
+            ),
+          ),
+        ]
+      : []),
   );
 
   // docs/specs/search-engines.md decision 14: the default, the aliases, the problems.

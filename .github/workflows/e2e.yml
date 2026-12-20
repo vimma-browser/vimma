@@ -75,6 +75,7 @@ jobs:
   # base whose classifier predates the output (`!= 'false'` and !cancelled() below).
   changes:
     name: changes (browser tests?)
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -116,7 +117,7 @@ jobs:
     # Issue #443: a push to a draft pull request skips it too (the release PR, rebuilt after each
     # merge), and reports success; marking it ready (ready_for_review above) runs it on the same
     # head. Only opened and synchronize skip: they bring a new head, so no real result is replaced.
-    if: ${{ !cancelled() && needs.changes.outputs.browser-tests != 'false' && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.changes.outputs.browser-tests != 'false' && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -279,7 +280,7 @@ jobs:
         id: artifact-build
         run: node tools/artifact-build/artifact-build.ts
 
-      # browser_vimma_control.js runs the vimma-ctl built above (target/debug) against the live
+      # browser_vimma_control.ts runs the vimma-ctl built above (target/debug) against the live
       # server; without it the task skips, and VIMMA_REQUIRE_CTL=1 makes that skip a failure.
       # Beta mode also writes mozlog's TBPL log for suite-results.json: mach prints its own format,
       # without the TEST-UNEXPECTED-* lines. --shard=N/3 runs this shard's files of tests/browser/
@@ -414,7 +415,7 @@ jobs:
   mochitest:
     name: mochitest (artifact build)
     needs: [changes, suites]
-    if: ${{ ((inputs.firefox-version == '' && always()) || !cancelled()) && needs.changes.outputs.browser-tests != 'false' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && ((inputs.firefox-version == '' && always()) || !cancelled()) && needs.changes.outputs.browser-tests != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -515,7 +516,7 @@ jobs:
   mochitest-macos:
     name: mochitest (artifact build, macOS, shard ${{ matrix.shard }}/3)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.browser-tests != 'false' && inputs.firefox-version == '' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.changes.outputs.browser-tests != 'false' && inputs.firefox-version == '' }}
     runs-on: macos-15
     strategy:
       fail-fast: false
@@ -571,7 +572,7 @@ jobs:
       - name: Artifact build (tools/artifact-build)
         run: node tools/artifact-build/artifact-build.ts
 
-      # Headless. browser_vimma_control.js skips here: this job builds no vimma-ctl.
+      # Headless. browser_vimma_control.ts skips here: this job builds no vimma-ctl.
       # Tests that cannot pass on macOS carry skip-if = ["os == 'mac'"] with an issue in
       # tests/browser/browser.toml.
       # Issue #605: Firefox on macOS runs the main thread of a background content process (every

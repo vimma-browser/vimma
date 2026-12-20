@@ -16,10 +16,10 @@
 
 "use strict";
 
-/* global vimmaStateOf, waitUntil, shownNoticeText -- from head.js */
+/* global vimmaStateOf, waitUntil, shownNoticeText, question -- from head.js */
 
 /* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
 
 const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
@@ -151,20 +151,7 @@ function sendTimes() {
 }
 
 /** An agent connection after its hello, with MCP on. */
-async function agentClient() {
-  Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  await VimmaControl.settled();
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "api-agent" } });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+const agentClient = () => connectAgent("api-agent", { mcpOn: true });
 
 /** A grant for `c`, made on a find answered `a`. */
 async function grant(c: Client) {

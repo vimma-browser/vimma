@@ -12,8 +12,8 @@
 
 "use strict";
 
-/* global focusContent, waitUntil, shownNoticeText -- from head.js */
-/* global Client, tidyTask -- from head_vimma_control.js */
+/* global focusContent, waitUntil, shownNoticeText, question -- from head.js */
+/* global connectAgent, tidyTask -- from head_vimma_control.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global XULBrowserWindow -- a browser window global (browser.js) */
 
@@ -25,6 +25,7 @@ requestLongerTimeout(2);
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
 );
+const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -110,24 +111,10 @@ async function putBack() {
 const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "example-agent") {
-  const c = new Client(VimmaControl.port as number);
-  clients.push(c);
-  await c.handshake({ protocol: 2, role: "agent" });
-  // As vimma-ctl of this Vimma's version says it in its hello: a rate refusal's retryAfter
-  // goes only to a client that new (issue #592).
-  const { AppConstants } = ChromeUtils.importESModule(
-    "resource://gre/modules/AppConstants.sys.mjs",
-  );
-  await c.call("agent-hello", { client: { name }, ctl: AppConstants.MOZ_APP_VERSION_DISPLAY });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+// As vimma-ctl of this Vimma's version says it in its hello: a rate refusal's retryAfter
+// goes only to a client that new (issue #592).
+const agentClient = (name = "example-agent") =>
+  connectAgent(name, { track: clients, hello: { ctl: AppConstants.MOZ_APP_VERSION_DISPLAY } });
 
 /** The list's elements by what they say. */
 async function labels(c: Client, tab: MozTabbrowserTab) {

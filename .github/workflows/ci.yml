@@ -95,7 +95,7 @@ jobs:
   check:
     name: lint, typecheck, test, commitlint, licences
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -270,7 +270,7 @@ jobs:
   vimma-ctl-macos:
     name: vimma-ctl on macOS
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: macos-15
     timeout-minutes: 15
     permissions:

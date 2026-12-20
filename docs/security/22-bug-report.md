@@ -12,7 +12,7 @@ errors.
 - BG1. The report **never** contains a URL: every `scheme://…` (web pages, `file:///`,
   extensions) becomes `<url>`, and page titles **never** enter it.
   [`drops URLs, whatever the scheme`](../../packages/vimma-core/test/report.test.ts),
-  [`bug_copies_a_redacted_report`](../../tests/browser/browser_vimma_about.js)
+  [`bug_copies_a_redacted_report`](../../tests/browser/browser_vimma_about.ts)
 - BG2. Every path under `$HOME` **must** start with `~`, with the home matched as a whole name:
   what follows it in the report is the end or a character that ends a name. Those are
   whitespace, `/`, `\`, the ASCII punctuation around a path in the report or an error message
@@ -47,7 +47,7 @@ errors.
   [`stays linear on near misses and on one long run of non-ASCII text`](../../packages/vimma-core/test/report.test.ts),
   [`each runs in bounded time on long runs of one character`](../../packages/vimma-core/test/fuzz/strings.fuzz.test.ts)
 - BG6. The control socket's token **never** appears in `about:vimma` or the report.
-  [`the_control_token_never_appears`](../../tests/browser/browser_vimma_about.js)
+  [`the_control_token_never_appears`](../../tests/browser/browser_vimma_about.ts)
 - BG7. The agent APIs appear in `about:vimma` and the report as counts only: services kept,
   tried and off, files with an error and services paused
   ([agent-apis](../specs/agent-apis.md) behaviour 67, decision 58). Neither **ever** holds a
@@ -55,8 +55,14 @@ errors.
   because the services set up say which ones a person uses and a parser's message can carry the
   file's own text; the report's line is the page's, with nothing to strip.
   [`the counts of about:vimma's APIs section`](../../packages/vimma-core/test/api-list.test.ts),
-  [`the_apis_section_counts_services_and_names_none`](../../tests/browser/browser_vimma_about.js),
-  [`the_report_holds_no_service_name_purpose_or_address`](../../tests/browser/browser_vimma_about.js)
+  [`the_apis_section_counts_services_and_names_none`](../../tests/browser/browser_vimma_about.ts),
+  [`the_report_holds_no_service_name_purpose_or_address`](../../tests/browser/browser_vimma_about.ts)
+- BG8. A file config.toml imports appears in the report by its name alone, in its list of files
+  and in each error or warning located in it, never by its folder
+  ([config-imports](../specs/config-imports.md) behaviour 26), because BG2 redacts only paths
+  under the home and an import may live elsewhere (`/work/<employer>/vimma.toml`). An error
+  about an `import` line still shows the path as the user wrote it there.
+  [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)
 
 **Limits.** Read the report before you paste it. Redaction knows only `$HOME` and URLs:
 

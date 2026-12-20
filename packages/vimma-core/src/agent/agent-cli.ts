@@ -11,7 +11,7 @@
 // (C1, C3), so the steps it takes in the browser come from the gate, not from this stream.
 
 import { hasControl } from "../text/strings.ts";
-import { UNSAFE_IN_LINES } from "../text/unsafe-chars.ts";
+import { asLines } from "../text/unsafe-chars.ts";
 import { tomlLiteral } from "../config/toml.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import type { Exceeded } from "./agent-budget.ts";
@@ -224,11 +224,13 @@ export const CLI_STREAM_LIMITS = Object.freeze({
 });
 
 /**
- * C0 and C1 controls but tab and line feed, and the bidi controls (security.md M42): the window
- * removes them again, but a version line or an error is also a notice.
+ * C0 and C1 controls but tab and line feed, and the bidi controls, removed, and U+2028 and U+2029
+ * as line feeds (security M42; text/unsafe-chars.ts asLines): the window does the same again,
+ * but a version line or an error is also a notice.
  */
-const UNSAFE = new RegExp(UNSAFE_IN_LINES, "g");
-const plain = (v: unknown) => String(v ?? "").replace(UNSAFE, "");
+const plain = (v: unknown) => asLines(String(v ?? ""));
+/** One line of `v`: plain, its whitespace runs (line breaks included) one space, trimmed. */
+const oneLine = (v: unknown) => plain(v).replace(/\s+/g, " ").trim();
 function cut(text: string, n = LINE_CHARS) {
   const chars = [...text];
   return chars.length > n ? `${chars.slice(0, n - 1).join("")}…` : text;
@@ -758,7 +760,7 @@ export class KeptReads {
  * a busy machine) is told apart from one that printed no version.
  */
 export function versionText(cli: CliInfo, stdout: string, path: string, shim = "", late = false) {
-  const first = plain(stdout.split("\n")[0]).trim();
+  const first = oneLine(stdout.split("\n")[0]);
   // Codex prints `codex-cli 0.163.0`; the line names the program already.
   const named = first.startsWith(`${cli.bin}-cli `) ? first.slice(cli.bin.length + 5) : first;
   const version = late
@@ -1056,9 +1058,7 @@ export const cliWhere = (cli: CliInfo) => `sent where ${cli.title} sends it`;
  * error, when the CLI reported one.
  */
 export function exitText(cli: CliInfo, code: number | null, stderr: string, error = "", ran = "") {
-  const lines = [error, ...stderr.split("\n").reverse()]
-    .map((l) => plain(l).trim())
-    .filter(Boolean);
+  const lines = [error, ...stderr.split("\n").reverse()].map(oneLine).filter(Boolean);
   const head = `${cli.id}${ran ? ` at ${plain(ran)}` : ""} exited (${code ?? "?"})`;
   if (bySignal(code)) {
     // Every stop Vimma makes has its own end line (cliEndText), so this one came from elsewhere.

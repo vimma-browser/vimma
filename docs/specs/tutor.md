@@ -136,7 +136,9 @@ the checks observe (behaviour 11).
     scroll half a page and do not delete or undo, for a reader coming from Vim.
 19. **Lesson 2, follow a link.** The practice links lead to places on the tutorial page itself,
     so following one requests nothing and `H` comes back. The lesson says that `F` is element
-    focus and that `gF` (`follow_link_new_tab`) opens a link in a new tab.
+    focus and that `gF` (`follow_link_new_tab`) opens a link to another web page in a new tab,
+    so the practice links are for `f`: `gF` opens only `http:`, `https:` and `file:` links, and
+    on a practice link it says so in the status bar (docs/specs/m1-hints.md, Since changed).
 20. **Lesson 3, type and get unstuck.** The practice field is a text field on the page. The
     lesson ends with the rule: when keys do nothing, press `esc` and read the mode in the status
     bar.

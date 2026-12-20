@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global waitUntil -- from head.js */
+/* global waitUntil, repoPath -- from head.js */
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global installTools -- from head_vimma_agent_cli.js */
@@ -48,8 +48,7 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
 );
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 
-/** @type {AgentProviderConfig} */
-const GEMINI = {
+const GEMINI: AgentProviderConfig = {
   name: "gemini",
   kind: "cli",
   cli: "gemini",
@@ -60,23 +59,11 @@ const GEMINI = {
 };
 
 /**
- * A value the test's own lookup found. It changes nothing at run time: a read through a missing
- * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
- */
-function found(value) {
-  return /** @type {T} */ (value);
-}
-
-/**
  * `[agent]` as config.toml resolves it with only `over` set: AGENT_DEFAULTS' budgets, no default
  * provider, local_only off and no keep_days or keep_results (the product reads each of these
  * with `??`, so a config that leaves them out works the same).
- * @param {Partial<AgentConfig>} over
- * @returns {AgentConfig}
  */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -86,22 +73,12 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-/** This test's own folder in the repository, through `surfer import`'s symlink. */
-function repoFile(/** @type {string[]} */ ...parts) {
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(found(gTestPath.split("/").pop()));
-  self.normalize();
-  const repo = self.parent?.parent?.parent;
-  if (!repo) throw new Error("the test file is not inside the repository");
-  return PathUtils.join(repo.path, ...parts);
-}
-
 /** tools/vimma-ctl's binary in this checkout, or null (CI builds it: VIMMA_REQUIRE_CTL). */
 async function vimmaCtl() {
   const fromEnv = Services.env.get("VIMMA_CTL");
   if (fromEnv) return fromEnv;
   for (const profile of ["release", "debug"]) {
-    const bin = repoFile("tools", "vimma-ctl", "target", profile, "vimma-ctl");
+    const bin = repoPath("tools", "vimma-ctl", "target", profile, "vimma-ctl");
     if (await IOUtils.exists(bin)) return bin;
   }
   return null;
@@ -122,11 +99,9 @@ async function needCtl() {
 
 /**
  * The fake CLI that setup installs.
- * @type {{ dir: string, bin: string, path: string, report: string, home: string }}
  */
-let fake;
-/** @type {AgentConfig | null} */
-let savedConfig = null;
+let fake: { dir: string; bin: string; path: string; report: string; home: string };
+let savedConfig: AgentConfig | null = null;
 
 /** Each run's report, in the order they ran; none before the first run. */
 async function runs() {
@@ -140,20 +115,19 @@ function conversation(provider = GEMINI) {
   return c;
 }
 
-/** Sends `text` and waits for the task's end. @param {number} id @param {string} text */
-async function run(id, text) {
+/** Sends `text` and waits for the task's end. */
+async function run(id: number, text: string) {
   const sent = await AgentChat.send(id, text);
   Assert.ok("started" in sent, `the task started: ${JSON.stringify(sent)}`);
   return AgentChat.done(id);
 }
 
-const entries = (/** @type {number} */ id) => AgentChat.transcript(id).entries;
-const texts = (/** @type {number} */ id) =>
+const entries = (id: number) => AgentChat.transcript(id).entries;
+const texts = (id: number) =>
   entries(id).map((e) => `${e.kind}: ${e.text}${e.outcome ? ` — ${e.outcome}` : ""}`);
 
 /** Gemini CLI's folder in the throwaway home. */
-const geminiPath = (/** @type {string[]} */ ...parts) =>
-  PathUtils.join(fake.home, ".gemini", ...parts);
+const geminiPath = (...parts: string[]) => PathUtils.join(fake.home, ".gemini", ...parts);
 
 /** A project of the user's own, recorded as Gemini CLI records one: never Vimma's to remove. */
 async function seedUserProject() {
@@ -208,16 +182,16 @@ async function tidy() {
   await VimmaControl.settled();
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 /**
  * Starts the fake once, untimed, with the PATH its setup test gives it, so that its interpreter
  * has started before setup's `--version` gets VERSION_MS: the first python3 start of a fresh
  * macOS runner took 2 to 5 s, and the first fake the suite runs was listed with no version
- * (#917). @param {string} bin @param {string} path  the fake's PATH
+ * (#917).
+ * @param path the fake's PATH
  */
-async function startInterpreter(bin, path) {
+async function startInterpreter(bin: string, path: string) {
   const proc = await Subprocess.call({
     command: bin,
     arguments: ["--version"],
@@ -237,7 +211,7 @@ add_setup(async () => {
   AgentCli._macOS = false;
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-fake-gemini", 0o700);
   const bin = PathUtils.join(dir, "gemini");
-  await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_gemini.py"), bin);
+  await IOUtils.copy(repoPath("tests", "browser", "fake_vimma_agent_gemini.py"), bin);
   await IOUtils.setPermissions(bin, 0o700);
   const path = `${dir}:${await installTools(dir)}`;
   await startInterpreter(bin, path);
@@ -311,11 +285,8 @@ addTidyTask(async function test_task_on_stdin_fixed_arguments_and_the_folders_se
     "the ticket reaches vimma-ctl from its entry's env",
   );
   Assert.ok(!report.env.includes("VIMMA_AGENT_TICKET"), "never gemini's own environment");
-  Assert.ok(!report.env.some((/** @type {string} */ k) => /^MOZ_/.test(k)), "nor MOZ_ ones");
-  Assert.ok(
-    !report.args.some((/** @type {string} */ a) => /[0-9a-f]{64}/.test(a)),
-    "and no argument holds it",
-  );
+  Assert.ok(!report.env.some((k: string) => /^MOZ_/.test(k)), "nor MOZ_ ones");
+  Assert.ok(!report.args.some((a: string) => /[0-9a-f]{64}/.test(a)), "and no argument holds it");
   Assert.equal(report.calls[0]?.name, "vimma_tabs", "vimma's tool ran through vimma-ctl");
   Assert.ok(!report.calls[0]?.isError, `under the conversation: ${report.calls[0]?.text}`);
   Assert.ok(

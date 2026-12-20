@@ -109,6 +109,8 @@ export type Scenario = {
   pending?: string;
   timeoutSeconds?: number;
   prefs?: Record<string, boolean | number | string | null>;
+  /** The one link on the first start's command line, `fixture:<name>`; about:blank without. */
+  start?: string;
   programs?: Record<string, string>;
   update?: { updater: "test" | "shipped" };
   apis?: Record<string, string>;
@@ -199,6 +201,7 @@ const FIELDS = new Set([
   "pending",
   "timeoutSeconds",
   "prefs",
+  "start",
   "programs",
   "update",
   "apis",
@@ -267,6 +270,9 @@ export function validateScenario(s: unknown, fileName: string | undefined): stri
   }
   if ("pending" in s && (typeof s.pending !== "string" || s.pending.trim() === "")) {
     errors.push("pending must be a non-empty string saying why the scenario cannot run yet");
+  }
+  if ("start" in s && !(typeof s.start === "string" && /^fixture:[\w.-]+$/.test(s.start))) {
+    errors.push('start must be "fixture:<name>", a fixture page the first start opens');
   }
   if ("timeoutSeconds" in s && !positive(s.timeoutSeconds)) {
     errors.push("timeoutSeconds must be a positive number");

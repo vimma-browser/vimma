@@ -63,6 +63,15 @@ the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (t
 limit is split, as `browser_vimma_workspace_desync.ts` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
+A macOS tab switch on Linux: on the macOS runner Firefox's tab switch takes 300 to 400 ms, against
+a few milliseconds on Linux, and a test that acts on a tab before the switch has shown it fails
+there only. `--setenv=VIMMA_SLOW_TAB_SWITCH=400` makes the switch as slow on Linux: `head.ts`
+hands each layer and paint event to Firefox's tab switcher (`AsyncTabSwitcher`) 400 ms late, and
+every other listener still gets them on time. Until the switch shows the tab, its page gets no
+click, may not be active (a security key request is then turned down), and the switch then moves
+the focus itself. `tabShown`, which `focusContent` and `clickInFrame` call for the selected tab,
+waits until the page is active and the switch shows it.
+
 ### Mochitests written in TypeScript
 
 `npm run mochitest` runs `tools/sync-tests.ts` before mach, and `npm run import` runs it after
@@ -80,6 +89,12 @@ script (a leftover `import` or `export`), loses its erased copy; the step writes
 then fails, naming the file, line and column. A line in a failure is the same line of the `.ts`
 file. `./mach mochitest` run by hand uses the files of the last run. No test is converted yet
 ([ADR-029](../adr/029-mochitests-typescript-erased.md), #2443).
+
+An erased test is a file in `engine/`, not a link into the checkout, so a test cannot find the
+repository from its own path. `npm run mochitest` passes the checkout's path to the browser as
+`VIMMA_REPO`, and a test reads a file of the repository with `repoPath(...parts)` from
+`head.ts`, which fails, naming `VIMMA_REPO`, when the variable is not set. A bare
+`./mach mochitest` needs `--setenv=VIMMA_REPO=<checkout>` for those tests.
 
 ### The leak guard
 
@@ -147,15 +162,15 @@ write entries under a random `test-` label into the desktop's keyring and remove
 
 ### The control socket (spec m0-control-server)
 
-`tests/browser/browser_vimma_control.js` drives the server with a raw socket client, and its last
-task runs the real `vimma-ctl state` against it. It finds the binary through the test file's
-symlink into this checkout (`tools/vimma-ctl/target/{release,debug}/vimma-ctl`), or `VIMMA_CTL`.
+`tests/browser/browser_vimma_control.ts` drives the server with a raw socket client, and its last
+task runs the real `vimma-ctl state` against it. It finds the binary in this checkout
+(`tools/vimma-ctl/target/{release,debug}/vimma-ctl`, through `repoPath`), or `VIMMA_CTL`.
 Without one it skips that task; the e2e workflow builds the binary (debug) and passes
 `--setenv=VIMMA_REQUIRE_CTL=1`, which turns the skip into a failure. Locally:
 
 ```sh
 (cd tools/vimma-ctl && cargo build --release)
-npm run mochitest -- tests/browser/browser_vimma_control.js
+npm run mochitest -- tests/browser/browser_vimma_control.ts
 ```
 
 Test-only prefs shorten the limits: `vimma.control.helloTimeoutMs` (5000) and

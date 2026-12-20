@@ -500,8 +500,8 @@ vimma-browser/vimma` prints what it would rehearse, and `node tools/update/rehea
 no running Vimma and no installed profile, and kills only the processes it started). Each run
 downloads the previous release's tarball and the offered MAR once, which `downloads.yml` counts
 like any download. It covers the install side of the security rehearsal only: the chain from a
-Firefox advisory to a published release with no person acting is still checked when it first
-runs.
+Firefox advisory to a draft release with no person acting, followed by the person's publish
+(spec m6a-updater, decision 23), is checked when the next Firefox security release comes.
 
 **9. The package repositories** (spec package-repositories). `updates.vimma.dev` also serves
 signed apt, rpm (dnf and zypper) and pacman repositories, so that a system's own upgrade

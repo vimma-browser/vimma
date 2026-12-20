@@ -265,6 +265,17 @@ add_task(async function the_suggestion_keys_move_in_the_login_list() {
     () => popup().selectedIndex === 0,
     "the first login is selected",
   );
+  // The frame hears of its open popup in a message of its own (AutoComplete:PopupOpened),
+  // which a key, sent at input priority, may overtake. On macOS the frame reads that state at
+  // the keypress, and without it Cocoa's moveDown: in the field takes ctrl+n, so the key waits.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+    ContentTaskUtils.waitForCondition(
+      () =>
+        (content.windowGlobalChild?.getActor("AutoComplete") as { popupOpen?: boolean } | undefined)
+          ?.popupOpen === true,
+      "the frame knows its popup is open",
+    ),
+  );
   EventUtils.synthesizeKey("n", { ctrlKey: true });
   await TestUtils.waitForCondition(() => popup().selectedIndex === 1, "ctrl+n moves down");
   EventUtils.synthesizeKey("p", { ctrlKey: true });

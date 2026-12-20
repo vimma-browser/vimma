@@ -196,3 +196,41 @@ add_task(async function history_keeps_up_and_down_on_an_empty_line_and_while_rec
   press("KEY_Escape");
   BrowserTestUtils.removeTab(tab);
 });
+
+// Issue #2518: ctrl+n and ctrl+p are Down and Up on the line, as in Vim's command line.
+add_task(async function ctrl_n_and_ctrl_p_move_as_down_and_up() {
+  const tab = await openPage();
+  const expected = completeCommandLine("tabn").candidates.map((c) => c.value);
+  Assert.equal(expected[0], "tabnew", "sanity: the first match");
+  Assert.greater(expected.length, 1, "sanity: a second match to move to and back from");
+
+  const tabs = gBrowser.tabs.length;
+  typeCommand("tabn");
+  press("n", { ctrlKey: true });
+  Assert.equal(input().value, expected[0], "ctrl+n selects the first match, as Down");
+  Assert.equal(selectedValue(), expected[0], "the list marks it");
+  press("n", { ctrlKey: true });
+  Assert.equal(input().value, expected[1], "ctrl+n again moves to the next match");
+  press("p", { ctrlKey: true });
+  Assert.equal(input().value, expected[0], "ctrl+p moves back");
+  Assert.ok(isOpen(), "the line stays open");
+  Assert.equal(document.activeElement, input(), "with focus in it");
+  Assert.equal(gBrowser.tabs.length, tabs, "and neither key opened a tab");
+
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser);
+  press("KEY_Enter");
+  const newTab = await opened;
+  Assert.ok(!isOpen(), "Enter ran the selected command and closed the line");
+  BrowserTestUtils.removeTab(newTab);
+
+  await focusContent(tab.linkedBrowser);
+  typeCommand("");
+  press("p", { ctrlKey: true });
+  Assert.equal(input().value, "tabnew", "ctrl+p on an empty line recalls history, as Up");
+  press("n", { ctrlKey: true });
+  Assert.equal(input().value, "", "and ctrl+n walks it back");
+  press("KEY_Escape");
+  Assert.ok(!isOpen(), "Esc closes the line");
+  Assert.deepEqual(await pageKeysThenZ(tab), ["z"], "the page saw none of the line's keys");
+  BrowserTestUtils.removeTab(tab);
+});

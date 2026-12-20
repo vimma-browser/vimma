@@ -64,12 +64,16 @@ export function leaveAgentWorkspace(win: BrowserWindow, command = ":whatsnew"): 
 
 /**
  * Whether `tab` shows `url`, or is loading it: until a new tab's load commits, its currentURI is
- * still about:blank and the address it was opened with is its browser's userTypedValue.
+ * still about:blank and the address it was opened with is kept for the address bar, as the
+ * browser's userTypedValue on Firefox 162 and its urlbarOverrideValue from Firefox 163, which
+ * renames it (browser-custom-element.mjs). The userTypedValue read goes with the bump to 163.
  */
 function shows(tab: MozTabbrowserTab | undefined, url: string): boolean {
-  const browser = tab?.linkedBrowser as
-    { currentURI?: nsIURI; userTypedValue?: string } | undefined;
-  return browser?.currentURI?.spec === url || browser?.userTypedValue === url;
+  const browser = tab?.linkedBrowser as MozTabBrowser | undefined;
+  return (
+    browser?.currentURI?.spec === url ||
+    (browser?.urlbarOverrideValue ?? browser?.userTypedValue) === url
+  );
 }
 
 /** The window's tab of the workspace shown that has the page, if any: the others' are hidden. */

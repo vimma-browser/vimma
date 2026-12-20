@@ -9,8 +9,22 @@ the Linux nightly or the Linux release jobs depends on it.
 
 The `build` job follows the release build's steps ("Full builds" above), with
 `SURFER_PLATFORM=darwin` for `surfer build`, so Surfer reads `configs/macos/mozconfig`
-(`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches the macOS SDK, clang and the
-disk-image tools from Mozilla. After `./mach package`, `tools/package/macos-dmg.sh` unpacks the
+(`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches clang and the disk-image tools
+from Mozilla. The macOS SDK comes before the build from `tools/package/fetch-macos-sdk.sh`: Apple's
+package at the URL and SHA-512 that Firefox's `taskcluster/kinds/toolchain/macos-sdk.yml` pins,
+fetched from `swcdn.apple.com` in 4 MiB pieces, each tried again for up to 25 minutes, since
+Apple's CDN answers many requests from hosted runners with a 403 or a cut-off transfer (#2511),
+and handed to
+configure as `MACOS_SDK_DIR`. A scheduled or dispatched run on `main` saves the package it
+fetched in the Actions cache under `macos-sdk-<version>-<sha512>`, and later runs, pull requests
+included, restore it and log "from the Actions cache, SHA-512 … as pinned; not fetched from
+Apple". The script uses a restored file only with the pinned SHA-512 (security B28); release.yml's
+`macos-build` never uses the cache and always fetches from Apple. A warning that the cached
+package's SHA-512 is not the pinned one names the entry to remove: run the `gh cache delete`
+command it prints, then dispatch `macos.yml` on `main` to save a good one. GitHub evicts an entry
+that no run has used for 7 days. A build that stops at "could not fetch MacOSX….sdk" met a longer
+outage than that with no entry to restore; run it again later. After `./mach package`,
+`tools/package/macos-dmg.sh` unpacks the
 `.dmg`, ad hoc signs `Vimma.app` with rcodesign (`tools/package/fetch-rcodesign.sh`, pinned by
 SHA-256), with `tools/package/vimma-open.sh` copied in as `Contents/Resources/vimma-open` and
 `tools/package/macos-vimma.sh` as `Contents/Resources/bin/vimma` (the `vimma` the Homebrew cask

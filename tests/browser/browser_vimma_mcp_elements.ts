@@ -12,8 +12,8 @@
 
 "use strict";
 
-/* global focusContent, contextOf, waitUntil, shownNoticeText -- from head.js */
-/* global Client, tidyTask -- from head_vimma_control.js */
+/* global focusContent, contextOf, waitUntil, shownNoticeText, question -- from head.js */
+/* global connectAgent, tidyTask -- from head_vimma_control.js */
 /* global FRAME_PAGE, installFrameAddon, frameAddonFrame -- from head_vimma_extension_frames.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
@@ -140,19 +140,7 @@ async function putBack() {
 const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "example-agent") {
-  const c = new Client(VimmaControl.port as number);
-  clients.push(c);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+const agentClient = (name = "example-agent") => connectAgent(name, { track: clients });
 
 /** `agent-elements` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
 async function elements(

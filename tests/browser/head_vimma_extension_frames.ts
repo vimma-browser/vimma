@@ -15,6 +15,8 @@
 /* exported FRAME_ADDON_ID, FRAME_PAGE, installFrameAddon, frameAddonFrame, clickInFrame,
    focusInFrame */
 
+/* global tabShown -- from head.js */
+
 const FRAME_ADDON_ID = "frames@vimma.test";
 const FRAME_PAGE = `https://example.com${getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -124,6 +126,8 @@ type ScreenPlace = { mozInnerScreenX: number; mozInnerScreenY: number };
  */
 async function clickInFrame(selector: string, frame: BrowsingContext) {
   const browser = frame.top.embedderElement as XULBrowserElement;
+  // A click reaches a tab only once Firefox's tab switch has shown it.
+  if (browser === gBrowser.selectedBrowser) await tabShown(browser);
   const { x, y } = await SpecialPowers.spawn(frame, [selector], (sel) => {
     const r = (content.document.querySelector(sel) as Element).getBoundingClientRect();
     const at = content as unknown as ScreenPlace;

@@ -1122,7 +1122,8 @@ export const SYSTEM_PROGRAMS = ["python3", "sleep"];
  * it (agent conversations) falls back to the saved passwords' key and says so in the chat, so a
  * machine with libsecret would otherwise see other transcripts than one without it.
  * @param options `onProfile` changes the new profile before the browser first starts on it (the
- *   update scenarios trust their host's CA in it)
+ *   update scenarios trust their host's CA in it); `startUrl` is the one page on the first
+ *   start's command line (about:blank by default), as a link that starts Vimma passes it
  */
 export async function launch({
   build,
@@ -1145,6 +1146,7 @@ export async function launch({
     // Imported here: mochitest-bus.ts imports this module for its session bus.
     (await import("../mochitest-bus.ts")).startTestBus(dir),
   args = [],
+  startUrl = "about:blank",
   discoveryTimeoutMs = DEFAULT_DISCOVERY_TIMEOUT_MS,
   slowLaunchMs = SLOW_LAUNCH_MS,
   graceMs = 5000,
@@ -1173,6 +1175,7 @@ export async function launch({
   keyring?: boolean;
   startKeyringBus?: (dir: string) => Promise<TestBus>;
   args?: readonly string[];
+  startUrl?: string;
   discoveryTimeoutMs?: number;
   slowLaunchMs?: number;
   graceMs?: number;
@@ -1385,7 +1388,7 @@ export async function launch({
     } else if (sessionBus && !tearingDown) await adoptBus(await startBus(profile));
     const stop = cancelled();
     if (stop) throw stop;
-    const first = await start("about:blank");
+    const first = await start(startUrl);
     signal?.removeEventListener("abort", onAbort);
     const session: Session = {
       profile,

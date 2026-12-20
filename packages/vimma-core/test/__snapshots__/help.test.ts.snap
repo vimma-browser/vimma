@@ -112,8 +112,8 @@ Page
   open_clipboard_tab        P                                                    Open the clipboard's URL or search in a new tab
   focus_input               gi                                                   Focus the first text field (with a count: the Nth)
   view_source               gf                                                   View the page's source in a new tab
-  suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
-  suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  suggestion_next           ctrl+n [insert], ctrl+j [insert], ctrl+n [command]   Next suggestion in an open list
+  suggestion_prev           ctrl+p [insert], ctrl+k [insert], ctrl+p [command]   Previous suggestion in an open list
   login_fill                ctrl+b s, gl                                         Fill the login form from your password manager (:login)
 
 Browser
@@ -466,8 +466,8 @@ Page
   open_clipboard_tab        P                                                    Open the clipboard's URL or search in a new tab
   focus_input               gi                                                   Focus the first text field (with a count: the Nth)
   view_source               gf                                                   View the page's source in a new tab
-  suggestion_next           ctrl+n [insert], ctrl+j [insert]                     Next suggestion in an open list
-  suggestion_prev           ctrl+p [insert], ctrl+k [insert]                     Previous suggestion in an open list
+  suggestion_next           ctrl+n [insert], ctrl+j [insert], ctrl+n [command]   Next suggestion in an open list
+  suggestion_prev           ctrl+p [insert], ctrl+k [insert], ctrl+p [command]   Previous suggestion in an open list
   login_fill                ctrl+b s, gl                                         Fill the login form from your password manager (:login)
 
 Browser

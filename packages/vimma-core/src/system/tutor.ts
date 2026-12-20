@@ -487,8 +487,9 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       },
     ],
     notes: [
-      "{key:follow_link_new_tab:gF} opens a link in a new tab, and {key:focus_element:F} " +
-        "focuses a block of text, not a link.",
+      "{key:follow_link_new_tab:gF} opens a link to another web page in a new tab, so the " +
+        "practice links here are for {key:follow_link:f}; {key:focus_element:F} focuses a " +
+        "block of text, not a link.",
       "Hint labels are hidden from screen readers; a screen reader's own list of links reaches " +
         "the same links.",
     ],

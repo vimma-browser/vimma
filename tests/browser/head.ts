@@ -16,20 +16,42 @@
 /* exported focusContent, recordPageKeys, pageKeys, waitForPageKey, bindUnbuiltPrefixKey,
    useShippedSupportBase, openSettingsPane, contextOf, windowGlobalOf, historyOf, webProgressOf,
    contentPrincipalOf, unloadTab, vimmaStateOf, waitUntil, waitForMode, runCommandLine,
-   shownNoticeText, waitForNotice, shownPromptText */
+   shownNoticeText, waitForNotice, shownPromptText, question, repoPath, tabShown */
 
 "use strict";
 
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
+ *
+ * The selected tab is focused only once Firefox's tab switch has shown it (`tabShown`).
  */
 async function focusContent(browser: XULBrowserElement) {
+  if (browser === gBrowser.selectedBrowser) await tabShown(browser);
   await SimpleTest.promiseFocus(browser);
   Assert.equal(document.activeElement, browser, "focus is in the content browser");
   Assert.ok(
     await SpecialPowers.spawn(browser, [], () => content.document.hasFocus()),
     "the page has focus",
+  );
+}
+
+/**
+ * Resolves once Firefox's tab switch shows `browser`, the selected tab's: its page is active and
+ * on screen. The switch marks the page active as it starts, or later when an earlier switch is
+ * still loading, and shows it once its layers come, 300 to 400 ms after the selection on the macOS
+ * runner. Before that the page gets no click and may not ask for a security key, and the switch
+ * then moves the focus itself (Tabbrowser's _adjustFocusAfterTabSwitch, to the URL bar for a tab
+ * that last had it). The window is raised first: a covered window's page is not active on macOS.
+ */
+async function tabShown(browser: XULBrowserElement) {
+  await SimpleTest.promiseFocus(window);
+  const switcher = () => (gBrowser as unknown as { _switcher?: { visibleTab: unknown } })._switcher;
+  await waitUntil(
+    () =>
+      !!browser.browsingContext?.isActive &&
+      (switcher()?.visibleTab ?? gBrowser.selectedTab) === gBrowser.selectedTab,
+    "the tab switch shows the tab",
   );
 }
 
@@ -311,6 +333,36 @@ function shownPromptText(win: BrowserWindow = window) {
   return (el.querySelector(".vimma-cmdline-prompt")?.textContent ?? "").trim();
 }
 
+/**
+ * The oldest question the agent gate is waiting on an answer to, once there is one. It keeps the
+ * name the agent and MCP tests gave their own copies: every copy was a function declaration and
+ * moved here, and a test's own `const question` lives inside a function, where it shadows this
+ * one rather than redeclaring it.
+ */
+async function question(): Promise<AskedQuestion> {
+  const { AgentGate } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+  );
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
+  return AgentGate.waiting[0] as AskedQuestion;
+}
+
+/**
+ * The absolute path of `parts` in this checkout (issue #2443). `npm run mochitest` passes the
+ * checkout as VIMMA_REPO: a test cannot find it from its own file, as a test written in TypeScript
+ * runs from an erased copy under engine/ rather than through surfer's link into the checkout.
+ */
+function repoPath(...parts: string[]): string {
+  const repo = Services.env.get("VIMMA_REPO");
+  if (!repo) {
+    throw new Error(
+      "VIMMA_REPO is not set: run the mochitests with `npm run mochitest`, which passes the " +
+        "checkout's path, or set VIMMA_REPO=<checkout> for a bare `./mach mochitest`",
+    );
+  }
+  return PathUtils.join(repo, ...parts);
+}
+
 // Diagnostic for #1762: the harness fails a file when vsync is still on 5 s after its cleanups,
 // without saying what asked for frames. Registered from a cleanup so that it runs after every
 // cleanup the test file registered; it prints only when vsync is still on 1 s later.
@@ -529,4 +581,44 @@ registerCleanupFunction(() =>
       }
     }),
   );
+}
+
+// VIMMA_SLOW_TAB_SWITCH=<ms> (`--setenv`): makes each tab switch as slow as on the macOS runner,
+// 300 to 400 ms, where a test that acts on a tab before the switch has shown it fails
+// (docs/runbook/testing.md). Firefox's tab switcher (AsyncTabSwitcher) hears each tab's layers
+// and each paint `ms` late, while every other listener still gets them on time. Off unless set.
+{
+  const ms = Number(Services.env.get("VIMMA_SLOW_TAB_SWITCH") || 0);
+  if (ms > 0) {
+    const { AsyncTabSwitcher } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs",
+    );
+    const proto = AsyncTabSwitcher.prototype;
+    const handle = proto.handleEvent;
+    proto.handleEvent = function (
+      this: { tabbrowser: { _switcher: unknown } },
+      e: Event,
+      delayed?: boolean,
+    ) {
+      // An event the busy switcher queued comes back with `delayed`, which it checks; it was late
+      // once already.
+      if (delayed || (e.type !== "MozLayerTreeReady" && e.type !== "MozAfterPaint")) {
+        handle.call(this, e, delayed);
+        return;
+      }
+      // The event's fields, read now: the event object is reused once its dispatch ends.
+      const late = {
+        type: e.type,
+        originalTarget: e.originalTarget,
+        transactionId: (e as Event & { transactionId?: number }).transactionId,
+      };
+      // A switcher that finished meanwhile is gone: a new switch makes its own.
+      setTimeout(() => {
+        if (this.tabbrowser._switcher === this) handle.call(this, late as unknown as Event);
+      }, ms);
+    };
+    registerCleanupFunction(() => {
+      proto.handleEvent = handle;
+    });
+  }
 }

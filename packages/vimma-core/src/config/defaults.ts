@@ -523,7 +523,13 @@ const modal = {
     gy: "link.yank",
     I: "urlbar.focus",
   },
-  command: { "<Esc>": "command.cancel" },
+  // Vim's command-line ctrl+n and ctrl+p: Down and Up on the `:` line, through its completion
+  // list or history (issue #2518). Not ctrl+j, which is the line's Enter (key-handling-batch § 2).
+  command: {
+    "<Esc>": "command.cancel",
+    "<C-n>": "page.suggestion_next",
+    "<C-p>": "page.suggestion_prev",
+  },
   hint: { "<Esc>": "hint.cancel" },
   // A focused text block (docs/specs/element-focus.md decision 7): v and V select it in copy
   // mode, y copies it, + and - grow and shrink the focus, j and k move it, F picks another.
@@ -1447,6 +1453,11 @@ export function formatDefaultsToml(): string {
     "# vimma default configuration.",
     "# Generated from packages/vimma-core/src/config/defaults.ts by `npm run gen-docs`; do not edit.",
     "# Copy any line into ~/.config/vimma/config.toml to change it.",
+    "",
+    // docs/specs/config-imports.md: a top-level key, so it stands before the first table.
+    "# Other files read as parts of this config, each merged before the file that names it,",
+    "# so this file has the last word. A ? marks a file that may be absent.",
+    '# import = ["keys.toml", "?local.toml"]',
     "",
     configTables()
       .map((t) => t.lines.join("\n"))

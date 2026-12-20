@@ -469,10 +469,10 @@ describe("workflow wiring", () => {
     // while the required check runs there and fails; it also runs and fails on a cancelled run of
     // the pinned version (tools/test/linux-mochitest-workflow.test.ts).
     expect(jobIf(suites)).toBe(
-      `\${{ !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
+      `\${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && ${RUNS} && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize')) }}`,
     );
     expect(jobIf(mochitest)).toBe(
-      `\${{ ((inputs.firefox-version == '' && always()) || !cancelled()) && ${RUNS} }}`,
+      `\${{ !startsWith(github.ref, 'refs/tags/') && ((inputs.firefox-version == '' && always()) || !cancelled()) && ${RUNS} }}`,
     );
   });
 
@@ -486,7 +486,9 @@ describe("workflow wiring", () => {
     );
     expect(mac).toMatch(/^ {4}runs-on: macos-15$/m);
     expect(mac).toMatch(/^ {4}needs: changes$/m);
-    expect(jobIf(mac)).toBe(`\${{ !cancelled() && ${RUNS} && inputs.firefox-version == '' }}`);
+    expect(jobIf(mac)).toBe(
+      `\${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && ${RUNS} && inputs.firefox-version == '' }}`,
+    );
     // Informational by branch protection, not by hiding a failure.
     expect(mac).not.toContain("continue-on-error");
     const names = steps(mac).map((s) => s.text);
@@ -566,7 +568,9 @@ describe("workflow wiring", () => {
     const mac = job(text, "vimma-ctl-macos");
     expect(mac).toMatch(/^ {4}runs-on: macos-15$/m);
     expect(mac).toMatch(/^ {4}needs: covered$/m);
-    expect(jobIf(mac)).toBe("${{ !cancelled() && needs.covered.outputs.skip != 'true' }}");
+    expect(jobIf(mac)).toBe(
+      "${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}",
+    );
     expect(mac).toMatch(/^ {4}permissions:\n {6}contents: read\n(?! {6})/m);
     expect(mac).toContain("persist-credentials: false");
     expectClassifyStep(mac);

@@ -5,34 +5,17 @@
 // Issue #16: about:license carries the notice of the third-party code Vimma itself vendors
 // (smol-toml, BSD-3-Clause), which clause 2 requires in binary redistributions.
 
+/* global repoPath -- from head.js */
+
 "use strict";
 
-/** The repository, found through `surfer import`'s symlink to this test file. */
-function repoDir() {
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(gTestPath.split("/").at(-1) ?? "");
-  self.normalize();
-  const repo = self.parent?.parent?.parent; // tests/browser/<file>
-  if (!repo) throw new Error("the test file is not inside the repository");
-  return repo;
-}
-
-/** @param {string} s */
-function squash(s) {
+function squash(s: string) {
   return s.replace(/\s+/g, " ").trim();
 }
 
 add_task(async function about_license_lists_smol_toml_with_its_full_licence() {
   const licence = await IOUtils.readUTF8(
-    PathUtils.join(
-      repoDir().path,
-      "packages",
-      "vimma-core",
-      "src",
-      "vendor",
-      "smol-toml",
-      "LICENSE",
-    ),
+    repoPath("packages", "vimma-core", "src", "vendor", "smol-toml", "LICENSE"),
   );
   Assert.stringContains(licence, "Copyright (c) Squirrel Chat et al.", "sanity: the LICENSE file");
 
@@ -40,7 +23,7 @@ add_task(async function about_license_lists_smol_toml_with_its_full_licence() {
   // about:license loads in the parent process (nsAboutRedirector.cpp gives it no
   // URI_MUST_LOAD_IN_CHILD), so the browser has its document; a read through a missing one
   // throws, as it did before.
-  const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+  const doc = tab.linkedBrowser.contentDocument as Document;
 
   const link = doc.querySelector('a[href="about:license#smol-toml"]');
   Assert.ok(link, "the index links to the smol-toml entry");

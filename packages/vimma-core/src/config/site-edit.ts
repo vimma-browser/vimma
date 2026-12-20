@@ -10,9 +10,11 @@
  * list changed, and must load: an edit the line scan got wrong is an error, never a changed file.
  */
 
-import { parseConfig } from "./config.ts";
+import { formatConfigError, parseConfig } from "./config.ts";
 import { formatConfigTemplate } from "./defaults.ts";
 import { locateKeys, parseToml, sameTomlValue, tomlLiteral } from "./toml.ts";
+
+import type { ConfigReader } from "./config.ts";
 
 export type SiteEdit =
   | { text: string | null; added: string[]; already: string[]; removed: string[] }
@@ -135,7 +137,7 @@ export function editSiteUnbindText(
     // Stryker disable next-line ArrayDeclaration: the default removes nothing whatever it holds
     remove = [],
   }: { add?: readonly string[]; remove?: readonly string[] },
-  { mac = false }: { mac?: boolean } = {},
+  { mac = false, files }: { mac?: boolean; files?: ConfigReader } = {},
 ): SiteEdit {
   if (
     // Stryker disable next-line ConditionalExpression: the template has no [sites], so the edit below writes nothing either
@@ -144,8 +146,13 @@ export function editSiteUnbindText(
   )
     return { text, added: [], already: [], removed: [] };
   const base = text ?? formatConfigTemplate();
-  const now = parseConfig(base, { mac });
+  const parse = files?.parse ?? ((t: string) => parseConfig(t, { mac }));
+  const now = parse(base);
   const first = now.errors[0];
+  if (first?.file) {
+    const where = formatConfigError(first, first.file);
+    return { error: `${first.file} does not load now; fix it first: ${where}` };
+  }
   if (first) {
     // For an error without a line, which parseConfig has none of today.
     const where =
@@ -166,7 +173,11 @@ export function editSiteUnbindText(
   const doc = parsed();
   const sites = isTable(doc.sites) ? doc.sites : Object.create(null);
   const own = isTable(sites[table]) ? (sites[table] as Record<string, unknown>) : null;
-  const list = own && Array.isArray(own.unbind) ? (own.unbind as string[]) : [];
+  // The list in force may be an imported file's (docs/specs/config-imports.md behaviour 25).
+  const held = files?.heldIn(base, ["sites", table, "unbind"]) ?? null;
+  const ownList = own && Array.isArray(own.unbind) ? (own.unbind as string[]) : [];
+  // A config that loads holds `unbind` as a list of strings (validate).
+  const list = held ? (held.value as string[]) : ownList;
   const canonical = (k: string) => {
     const r = keymap.siteKey(k);
     return r.ok ? r.key : k;
@@ -176,6 +187,15 @@ export function editSiteUnbindText(
   const already = add.filter((k, i) => listed.includes(k) && add.indexOf(k) === i);
   const removed = remove.filter((k, i) => listed.includes(k) && remove.indexOf(k) === i);
   if (added.length === 0 && removed.length === 0) return { text, added, already, removed };
+  if (held) {
+    // Written in config.toml, the list would replace the imported one whole: the user changes it
+    // there instead.
+    const want = [...list.filter((_, i) => !removed.includes(listed[i]!)), ...added];
+    const line = `[sites.${tomlLiteral(table)}] unbind = [${want.map(tomlLiteral).join(", ")}]`;
+    return {
+      error: `[sites.${tomlLiteral(table)}] unbind is in ${held.shown}; nothing written; change it there by hand: ${line}`,
+    };
+  }
 
   const leftAlone = {
     error: `config.toml writes [sites.${tomlLiteral(table)}] in a form this edit leaves alone; edit it there (:config)`,
@@ -323,7 +343,7 @@ export function editSiteUnbindText(
   }
   if (!sameTomlValue(after.value, expected)) return leftAlone;
   // Stryker disable next-line ObjectLiteral: a site's keys read the same with macOS's keys, and the file loaded with them before
-  const loads = parseConfig(out, { mac }).errors[0];
+  const loads = parse(out).errors[0];
   if (loads) {
     return { error: `config.toml would not load with the change: ${loads.path}: ${loads.message}` };
   }

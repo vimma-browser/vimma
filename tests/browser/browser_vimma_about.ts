@@ -7,7 +7,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
-/* global waitUntil, runCommandLine -- from head.js */
+/* global waitUntil, runCommandLine, repoPath -- from head.js */
 /* global writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -35,37 +35,22 @@ const file = PathUtils.join(dir, "config.toml");
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
  */
-function found(value) {
-  return /** @type {T} */ (value);
+function found<T>(value: T | null | undefined) {
+  return value as T;
 }
 
 /**
  * about:vimma's document. The page loads in the parent process (AboutVimma.sys.mts's
  * getURIFlags has no URI_MUST_LOAD_IN_CHILD), so the browser has it; contentDocument is null only
  * for a remote page, where a read through it throws.
- * @param {XULBrowserElement} browser
  */
-const docOf = (browser) => found(browser.contentDocument);
-
-/** The repository, found through `surfer import`'s symlink to this test file. */
-function repoDir() {
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(gTestPath.split("/").at(-1) ?? "");
-  self.normalize();
-  const repo = self.parent?.parent?.parent; // tests/browser/<file>
-  if (!repo) throw new Error("the test file is not inside the repository");
-  return repo;
-}
+const docOf = (browser: XULBrowserElement) => found(browser.contentDocument);
 
 /**
  * Every *.patch under `path`, recursively.
- * @param {string} path
- * @returns {Promise<number>}
  */
-async function countPatches(path) {
+async function countPatches(path: string): Promise<number> {
   let n = 0;
   for (const child of await IOUtils.getChildren(path)) {
     const info = await IOUtils.stat(child);
@@ -82,16 +67,14 @@ async function openAbout() {
   return tab;
 }
 
-/** @param {XULBrowserElement} browser */
-async function ready(browser) {
+async function ready(browser: XULBrowserElement) {
   await waitUntil(
     () => browser.contentDocument?.documentElement?.dataset.ready === "true",
     "about:vimma rendered",
   );
 }
 
-/** @param {XULBrowserElement} browser @param {string} id */
-function section(browser, id) {
+function section(browser: XULBrowserElement, id: string) {
   return docOf(browser).getElementById(id)?.textContent ?? "";
 }
 
@@ -99,7 +82,7 @@ add_task(async function setup() {
   await IOUtils.makeDirectory(dir, { createAncestors: true });
   registerCleanupFunction(async () => {
     while (gBrowser.tabs.length > 1) {
-      gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+      gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
     }
     await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
   });
@@ -119,7 +102,7 @@ add_task(async function the_url_opens_the_page_with_versions_and_patches() {
   Assert.stringContains(version, AppConstants.MOZ_APP_VERSION_DISPLAY, "Vimma's version");
   Assert.stringContains(version, AppConstants.MOZ_UPDATE_CHANNEL, "the update channel");
 
-  const expected = await countPatches(PathUtils.join(repoDir().path, "src"));
+  const expected = await countPatches(repoPath("src"));
   Assert.greater(expected, 0, "sanity: the repository carries patches");
   const count = docOf(browser).getElementById("patch-count")?.textContent;
   Assert.equal(count, String(expected), "the patch count is the number of src/**/*.patch");
@@ -270,7 +253,7 @@ add_task(async function bug_copies_a_redacted_report() {
   Assert.ok(!text.includes(home + "/"), "no path under $HOME");
   Assert.ok(!text.includes("secret-page") && !/https?:\/\//.test(text), "no URLs");
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
@@ -316,9 +299,8 @@ add_task(async function the_report_counts_open_tabs_beside_the_workspace_model()
  * and a file with an error, and a service tried with `:api add`, in force for `task`
  * (docs/specs/agent-apis.md behaviour 67). Each name, address, purpose and the file's error is
  * one the page and the report must never show.
- * @param {() => Promise<void>} task
  */
-async function withApiServices(task) {
+async function withApiServices(task: () => Promise<void>) {
   const { ApiHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
   );

@@ -12,8 +12,8 @@
 
 "use strict";
 
-/* global waitUntil, shownNoticeText -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global waitUntil, shownNoticeText, question -- from head.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global installShop, openShop, loadShopTab, shopCall, addShopTask, shopAgentContainer,
    withShopRecording, startShopRecording, shopStatusText, SHOP_PAGE, shopLog,
    holdShopReplies -- from head_vimma_api_record.js */
@@ -23,9 +23,6 @@ Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_ap
 
 const { ApiRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
-);
-const { VimmaControl } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
 );
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
@@ -42,18 +39,7 @@ const { questionLine, isRecordAsk } = ChromeUtils.importESModule(
 const RUNS = "a recording already runs in Vimma: one runs at a time";
 
 /** An agent connection after its hello. */
-async function agentClient(name: string = "shop-agent") {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+const agentClient = (name = "shop-agent") => connectAgent(name);
 
 /** A grant for `c`, made on a list of its tabs answered `a`. */
 async function grant(c: Client) {

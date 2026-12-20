@@ -2,6 +2,10 @@
 # Generated from packages/vimma-core/src/config/defaults.ts by `npm run gen-docs`; do not edit.
 # Copy any line into ~/.config/vimma/config.toml to change it.
 
+# Other files read as parts of this config, each merged before the file that names it,
+# so this file has the last word. A ? marks a file that may be absent.
+# import = ["keys.toml", "?local.toml"]
+
 [keys]
 prefix = "ctrl+b"    # the tmux-style prefix: prefix+c means ctrl+b, then c
 # Each action's keys, in place of its defaults; ctrl+b ? lists every action by name.
@@ -286,6 +290,8 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 
 [modal.command]
 "<Esc>" = "command.cancel"
+"<C-n>" = "page.suggestion_next"
+"<C-p>" = "page.suggestion_prev"
 
 [modal.hint]
 "<Esc>" = "hint.cancel"

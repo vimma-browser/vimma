@@ -11,11 +11,11 @@
 // of an extension is in the page, drawn or hidden (docs/specs/keyboard-logins.md, behaviour 15
 // and decision 21; security.md M92).
 
-/* global contextOf, waitUntil, shownNoticeText -- from head.js */
+/* global contextOf, waitUntil, shownNoticeText, question -- from head.js */
 
 "use strict";
 
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global FRAME_PAGE, installFrameAddon -- from head_vimma_extension_frames.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -108,18 +108,7 @@ async function openAgentTab(url = SHOT) {
 }
 
 /** An agent connection, after its agent-hello. */
-async function agentClient(name = "example-agent") {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+const agentClient = (name = "example-agent") => connectAgent(name);
 
 /** `agent-screenshot` on `tab`, answered with `answer` (null: not asked, a grant runs it). */
 async function screenshot(

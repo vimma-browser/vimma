@@ -15,7 +15,7 @@ import { AppLauncher } from "../services/AppLauncher.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { MCP_CHANGED_TOPIC, McpHost } from "../host/mcp-ops.mjs";
 import { ThemeHost } from "../ui/theme-host.mjs";
-import { parseConfig, setConfigKeysText } from "../core/config.mjs";
+import { setConfigKeysText } from "../core/config.mjs";
 import {
   ADDON_STEPS,
   AMO_API,
@@ -184,8 +184,6 @@ function offersPrimaryPassword() {
   );
 }
 
-const notFound = (e: unknown) => (e as Thrown)?.name === "NotFoundError";
-
 /**
  * The choices each setup page was sent, by step, with the serial of that list (decision 7):
  * `enter` names an index into the list that page was shown and that list's serial, so a list
@@ -317,18 +315,16 @@ async function runtime(): Promise<SetupRuntime> {
  * loads, else the config in force, which the broken file did not replace, else the defaults.
  */
 function inForceFor(text: string | null, rt: SetupRuntime) {
-  const parsed = parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
+  // With the files config.toml imports (docs/specs/config-imports.md decision 7).
+  const parsed = ConfigHost.parseConfigText(text);
   const config = parsed.errors.length ? ConfigHost.config : parsed.config;
   return inForceOf(config ?? null, rt);
 }
 
+/** config.toml's text, read as a poll reads it; null when it is missing or cannot be read. */
 async function readConfigText() {
-  try {
-    return await IOUtils.readUTF8(configFile());
-  } catch (e) {
-    if (notFound(e)) return null;
-    throw e;
-  }
+  const text = await ConfigHost.readConfigText();
+  return typeof text === "string" ? text : null;
 }
 
 export const SetupHost = {
@@ -414,23 +410,38 @@ export const SetupHost = {
    * edit, or null.
    */
   async configProblem() {
+    return (await this.configProblemAt())?.text ?? null;
+  },
+
+  /**
+   * As configProblem, with the name of the file that must load first: config.toml, or the file
+   * it imports that holds the error (docs/specs/config-imports.md).
+   */
+  async configProblemAt(): Promise<{ text: string; file: string } | null> {
     const path = configFile();
-    let text;
-    try {
-      text = await IOUtils.readUTF8(path);
-    } catch (e) {
-      return notFound(e) ? null : `cannot read ${path}`;
-    }
+    const at = (text: string | null, file = "config.toml") => (text ? { text, file } : null);
+    // Read as a poll reads it, so that a FIFO in its place never blocks IOUtils' queue.
+    const text = await ConfigHost.readConfigText();
+    if (text === null) return null;
+    if (typeof text !== "string") return at(`${path}: ${text.problem}`);
     const mac = Services.appinfo.OS === "Darwin";
-    // A file that does not load: its first error, with its line.
-    const first = parseConfig(text, { mac }).errors[0];
+    // A file that does not load: its first error, with its file (config.toml, or a file it
+    // imports) and line.
+    const first = ConfigHost.parseConfigText(text).errors[0];
     if (first) {
-      return `${path}:${first.line ?? 1}: ${first.path ? `${first.path}: ` : ""}${first.message}`;
+      const where = first.filePath ?? path;
+      return at(
+        `${where}:${first.line ?? 1}: ${first.path ? `${first.path}: ` : ""}${first.message}`,
+        first.file,
+      );
     }
     // Else the writer's own check (ConfigHost.setConfigKeys), so that whatever it would refuse
     // after `enter` shows before it.
-    const r = setConfigKeysText(text, [{ table: "search", key: "default", value: "x" }], { mac });
-    return "error" in r ? `${path}${r.error.slice("config.toml".length)}` : null;
+    const r = setConfigKeysText(text, [{ table: "search", key: "default", value: "x" }], {
+      mac,
+      files: ConfigHost.writerFiles,
+    });
+    return at("error" in r ? `${path}${r.error.slice("config.toml".length)}` : null);
   },
 
   /** Notified after every read of config.toml (behaviour 12: a step draws its line again). */
@@ -523,9 +534,12 @@ export const SetupHost = {
     const offer = passwords && offersPrimaryPassword();
     let blocked: string | null = null;
     if (step.kind === "setting") {
-      const problem = await this.configProblem();
+      const problem = await this.configProblemAt();
       if (isPrivate(browser)) blocked = "A private window saves nothing to config.toml.";
-      else if (problem) blocked = `${problem}. config.toml is not written until it loads.`;
+      else if (problem) {
+        const until = problem.file === "config.toml" ? "it loads" : `${problem.file} loads`;
+        blocked = `${problem.text}. config.toml is not written until ${until}.`;
+      }
     }
     const keymap = ConfigHost.keymap;
     return {
@@ -647,9 +661,16 @@ export const SetupHost = {
     let written: TomlEdit[] | null = [];
     let turnsOn = false;
     const why = await ConfigHost.setConfigKeys((text) => {
-      const parsed = parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
+      // Judged with the files config.toml imports: the values in force are the merge's
+      // (docs/specs/config-imports.md behaviour 24).
+      const parsed = ConfigHost.parseConfigText(text);
       if (!parsed.config || parsed.errors.length) {
-        return { error: "config.toml does not load; fix it first (:config shows it)" };
+        const file = parsed.errors[0]?.file;
+        return {
+          error: file
+            ? `${file} does not load; fix it first`
+            : "config.toml does not load; fix it first (:config shows it)",
+        };
       }
       // The hold read now, inside the queue with the file: `:mcp off` may have run meanwhile.
       const now = inForceOf(parsed.config, { ...rt, mcp: McpHost.switchState });

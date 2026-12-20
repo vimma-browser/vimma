@@ -2204,7 +2204,11 @@ export const VimmaHost = {
         if (!state.keymap.unbinds(site, formatKey(chord)) && this._editKey(state, e, mode, chord)) {
           return;
         }
-        if (modal) consume(e);
+        if (modal) {
+          consume(e);
+          // The overlay's rows scroll with the keys its own bindings leave free (issue #2517).
+          if (mode === "help") state.help.scrollKey(formatKey(chord));
+        }
         // Firefox runs these outside its keysets (tabbox.js, browser-ctrlTab.js, Tabbrowser's
         // on_keydown, Firefox 158), where a disabled <key> cannot stop them; each skips a keydown
         // that is defaultPrevented. Unbound and not enabled, the chord does nothing, as `all`
@@ -2274,7 +2278,10 @@ export const VimmaHost = {
         // (ctrl+j is Enter) or the field's own (Cocoa's ctrl+k on macOS).
         let run = result;
         if (isSuggestionAction(result.action.id) && !this._contentBrowser(state)) {
-          if (this._urlbarStep(state, result.action.id)) {
+          if (
+            this._cmdlineStep(state, result.action.id) ||
+            this._urlbarStep(state, result.action.id)
+          ) {
             consume(e);
             return;
           }
@@ -2396,6 +2403,18 @@ export const VimmaHost = {
       command,
       () => sameMode() && Services.focus.focusedContentBrowsingContext === asked,
     );
+  },
+
+  /**
+   * A suggestion key on the focused `:` line (issue #2518): Down or Up there, through its
+   * completion list or its history, as Vim's command line has ctrl+n and ctrl+p. Returns
+   * whether the line took it.
+   * @param id  page.suggestion_next or page.suggestion_prev
+   */
+  _cmdlineStep(state: WindowState, id: string) {
+    if (!state.cmdline.focused) return false;
+    state.cmdline.arrow(id === "page.suggestion_prev" ? -1 : 1);
+    return true;
   },
 
   /**

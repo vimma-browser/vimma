@@ -19,7 +19,7 @@
 
 /* global waitUntil, runCommandLine -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
-/* global Client -- from head_vimma_control.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, SHOP_HASHES, installShop, shopLog, shopAgentContainer, signInShop,
    signOutShop, shopDescription, withShopRecording, addShopTask, seedShopSeen, openShop, shopCall,
@@ -40,9 +40,6 @@ const { ApiHost } = ChromeUtils.importESModule(
 );
 const { ApiRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
-);
-const { VimmaControl } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
 );
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
@@ -148,12 +145,7 @@ async function withKeptShop(
 }
 
 /** An agent connection after its hello. */
-async function agentClient() {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name: "shop-agent" } });
-  return c;
-}
+const agentClient = () => connectAgent("shop-agent");
 
 /** A grant for `c`, made on a find answered `a`. */
 async function grant(c: Client) {

@@ -11,8 +11,8 @@
 
 "use strict";
 
-/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
-/* global Client -- from head_vimma_control.js */
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText, question -- from head.js */
+/* global connectAgent -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 /* global shopDescription, seedShopSeen, tidyShop -- from head_vimma_api_record.js */
 
@@ -104,18 +104,7 @@ async function withRecorded(
 }
 
 /** An agent connection after its hello. */
-async function agentClient(name: string = "shop-agent") {
-  const c = new Client(VimmaControl.port as number);
-  await c.handshake({ protocol: 2, role: "agent" });
-  await c.call("agent-hello", { client: { name } });
-  return c;
-}
-
-/** The oldest waiting question, once there is one. */
-async function question() {
-  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
-  return AgentGate.waiting[0] as AskedQuestion;
-}
+const agentClient = (name = "shop-agent") => connectAgent(name);
 
 /** A grant for `c`, made on a find answered `a`. */
 async function grant(c: Client) {

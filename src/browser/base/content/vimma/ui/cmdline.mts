@@ -7,7 +7,8 @@
 // opens and cancels it (`command.open`, `command.cancel` on Esc) and runs what it parses; the
 // input's own keydown handles the line's editing keys: Tab / shift+Tab, Up / Down and Enter.
 // Up / Down walk history, or the completion list once Down enters it
-// (docs/specs/cmdline-arrow-completion.md).
+// (docs/specs/cmdline-arrow-completion.md); the host's suggestion keys, ctrl+p / ctrl+n by
+// default, do the same through `arrow` (issue #2518).
 
 import { focusOpener, isTabSwitchBlur, pageAfterTabSwitch } from "./toolbar.mjs";
 import {
@@ -224,54 +225,14 @@ export class CommandLine {
    */
   private onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
-    const input = this.input as HTMLInputElement;
     switch (e.key) {
       case "Tab":
         this.complete(e.shiftKey ? -1 : 1);
         break;
       case "ArrowUp":
-      case "ArrowDown": {
-        const direction = e.key === "ArrowUp" ? -1 : 1;
-        // Core's matches, not the list's rows: an error empties the list but keeps the line,
-        // and Tab still completes it then.
-        const shown =
-          this.cycle?.candidates.length ??
-          completeCommandLine(input.value, {
-            args: this.args(),
-            hidden: this.hidden(),
-            commands: this.commands(),
-          }).candidates.length;
-        const move = cmdlineArrow(
-          {
-            line: input.value,
-            shown,
-            selected: this.cycle && this.cycle.index >= 0 ? this.cycle.index : null,
-            browsing: this.cursor.index !== null,
-            atTyped: this.cycle?.index === -1,
-          },
-          direction,
-        );
-        if (move.kind === "select") {
-          this.complete(direction);
-          break;
-        }
-        if (move.kind === "leave") {
-          const cycle = this.cycle as NonNullable<CommandLine["cycle"]>;
-          input.value = cycle.typed;
-          cycle.index = -1;
-          this.renderList(cycle.candidates);
-          break;
-        }
-        const step = direction < 0 ? historyPrevious : historyNext;
-        const view = Object.freeze({ ...this.store.history, ...this.cursor });
-        const next = step(view, input.value);
-        this.cursor = { index: next.history.index, draft: next.history.draft };
-        input.value = next.text;
-        this.cycle = null;
-        this.showError(null);
-        this.refreshList();
+      case "ArrowDown":
+        this.arrow(e.key === "ArrowUp" ? -1 : 1);
         break;
-      }
       case "Enter":
         this.submit();
         break;
@@ -280,6 +241,53 @@ export class CommandLine {
     }
     e.preventDefault();
     e.stopPropagation();
+  }
+
+  /**
+   * Up (-1) or Down (1): the completion list or history (core `cmdlineArrow`). The host runs it
+   * for ctrl+p and ctrl+n too, the suggestion keys (issue #2518), as Vim's command line has them.
+   */
+  arrow(direction: 1 | -1) {
+    if (!this.focused) return;
+    const input = this.input as HTMLInputElement;
+    // Core's matches, not the list's rows: an error empties the list but keeps the line,
+    // and Tab still completes it then.
+    const shown =
+      this.cycle?.candidates.length ??
+      completeCommandLine(input.value, {
+        args: this.args(),
+        hidden: this.hidden(),
+        commands: this.commands(),
+      }).candidates.length;
+    const move = cmdlineArrow(
+      {
+        line: input.value,
+        shown,
+        selected: this.cycle && this.cycle.index >= 0 ? this.cycle.index : null,
+        browsing: this.cursor.index !== null,
+        atTyped: this.cycle?.index === -1,
+      },
+      direction,
+    );
+    if (move.kind === "select") {
+      this.complete(direction);
+      return;
+    }
+    if (move.kind === "leave") {
+      const cycle = this.cycle as NonNullable<CommandLine["cycle"]>;
+      input.value = cycle.typed;
+      cycle.index = -1;
+      this.renderList(cycle.candidates);
+      return;
+    }
+    const step = direction < 0 ? historyPrevious : historyNext;
+    const view = Object.freeze({ ...this.store.history, ...this.cursor });
+    const next = step(view, input.value);
+    this.cursor = { index: next.history.index, draft: next.history.draft };
+    input.value = next.text;
+    this.cycle = null;
+    this.showError(null);
+    this.refreshList();
   }
 
   private onInput() {

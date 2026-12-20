@@ -1,9 +1,10 @@
 # Spec: config-imports
 
-Status: draft · Area: `packages/vimma-core/src/config/` (new `imports.ts`: the paths an `import`
-line names, the order of the files, the merge and each value's file; `config.ts` for parsing the
-merged files, the update opt-out across files and error positions per file; `defaults.ts` for the
-template's line), `packages/vimma-core/src/keys/keymap.ts` (a key bound in two files);
+Status: implemented · Area:
+`packages/vimma-core/src/config/` (new `imports.ts`: the paths an `import` line names, the order
+of the files, the merge and each value's file; `config.ts` for parsing the merged files, the
+update opt-out across files and error positions per file; `defaults.ts` for the template's line),
+`packages/vimma-core/src/keys/keymap.ts` (a key bound in two files);
 `src/browser/base/content/vimma/` (`config/ConfigHost.sys.mts`: reading and polling every file,
 `:source`, the writers; `setup/SetupHost.sys.mts`; `about/` for the list of files);
 `docs/guide.md`, `docs/config.md` (generated), `docs/security/08-config-toml.md` · Upstream
@@ -42,8 +43,9 @@ the setup page need one known file to write to; this spec keeps that property by
 
 ## Behaviour
 
-Until the last pull request of Delivery, all of this applies only while the pref
-`vimma.feature.configImports` is `true`.
+Until the last pull request of Delivery, all of this applied only while the pref
+`vimma.feature.configImports` was `true`. (Since changed: the last pull request removed the pref,
+and every build reads the `import` line.)
 
 ### The line
 
@@ -62,7 +64,9 @@ Until the last pull request of Delivery, all of this applies only while the pref
 2. `import` **must** come before the first `[table]` header, as TOML requires of a top-level
    key. An `import` key inside a table (`[tabs]` followed by `import = [...]`) is an error at its
    line: `import belongs at the top of the file, before the first [table]`. It is never skipped
-   as an unknown key.
+   as an unknown key. A top-level key that is a near miss of `import` (decision 23), such as
+   `imports = [...]` or `Import = [...]`, is an error at its line too
+   (`unknown key "imports" (did you mean "import"?)`), and the files it names are not read.
 3. A value that is not an array of strings, an empty string, a string that holds `://`, and more
    than 16 entries are errors at the line.
 
@@ -224,7 +228,7 @@ Other tools:
 
 TOML itself defines no include, so each tool that has one picks its own key. A top-level key must
 come before the first table header, which is the reason Alacritty's and Vimma's lines differ
-(open question 1).
+(decision 21).
 
 ## Design
 
@@ -236,12 +240,18 @@ come before the first table header, which is the reason Alacritty's and Vimma's 
    itself over them, so that the file a user opens with `:config` has the last word and a value
    Vimma writes there is always in force (decision 6). This is Alacritty's order. A machine's own
    settings go either in a small `config.toml` that imports the shared file, or in an imported
-   file for keys the shared `config.toml` leaves unset. Open question 2 records the alternative.
+   file for keys the shared `config.toml` leaves unset. Rejected: imports that win over the file
+   that names them, as in Ghostty, because a setup step could then write a value to
+   `config.toml` that an import silently overrides, and every writer would need a refusal for
+   scalars as well as for lists (behaviour 25).
 3. **Tables merge, everything else replaces.** Tables merge key by key so that a file can change
    one key of a table without repeating the rest. Arrays replace because one rule is easier to
    predict than a rule per key, because a later file can then shorten a list, and because the
    order of a list can matter. Rejected: appending arrays as Alacritty does, because a later file
    could then never remove a key from `new_tab = [...]` or an entry from `[firefox] disable`.
+   Also rejected: replacing in general but merging `[[agent.providers]]` by provider `name`,
+   because it adds a rule for one key before anyone has split providers across files; it can
+   follow as a later change without altering the rest.
 4. **A later file may take a key.** A key bound in two files goes to the later file's action,
    since giving a shared key another action on one machine is the main use of the feature, and
    the error for one key on two actions would forbid it. `compileKeymap` gets each binding's
@@ -276,7 +286,11 @@ come before the first table header, which is the reason Alacritty's and Vimma's 
     imported file can hold a setting that tightens something (`[mcp]`, `[agent]`,
     `[updates] check = false`), and skipping it silently would loosen the config; refusing keeps
     the last good config instead. The `?` prefix states that absence is fine, for a machine-local
-    file. Open question 3 records the alternatives.
+    file. Rejected: skipping every missing file with a warning, close to Alacritty, which skips
+    silently, because a mistyped path or a file lost in a move would drop its settings,
+    restrictions included, with only a warning. Also rejected: an inline table
+    (`{ path = "local.toml", optional = true }`), because it is long for the common case of one
+    machine-local file.
 11. **One cap, no separate depth limit.** At most 16 imported files and 1 MiB in total, because
     each file costs one stat per poll and the whole config is parsed on the main thread within
     the bound `MAX_CONFIG_FILE_BYTES` sets today. The cap also bounds the depth of nesting, so a
@@ -309,8 +323,9 @@ come before the first table header, which is the reason Alacritty's and Vimma's 
     `:source` must not allow bookmarklets.
 18. **`:config` opens config.toml only.** It is the root of the tree and the one file Vimma
     creates; about:vimma lists the others with their paths, because a command that opened an
-    arbitrary imported file would need a picker and completion for a rare need. Open question 6
-    records the alternative.
+    arbitrary imported file would need a picker and completion for a rare need. Rejected for the
+    first version: `:config <file>` with completion, because it can follow later without
+    changing anything here.
 19. **The pref names the root.** `vimma.config.path` and `$XDG_CONFIG_HOME` choose the root file
     as today, and its `import` line is followed from there, so tests and alternative setups get
     imports without another pref. `routes.toml`, `bookmarks.toml` and `apis/` stay beside the
@@ -318,7 +333,47 @@ come before the first table header, which is the reason Alacritty's and Vimma's 
     keys already.
 20. **Behind `vimma.feature.configImports`.** The feature lands in several pull requests, so the
     pref keeps `main` releasable (`CONTRIBUTING.md`, "Unfinished features"). While it is off, an
-    `import` key is the unknown key it is today.
+    `import` key is the unknown key it is today. The last pull request removes the pref.
+21. **The line is a top-level key.** `import = [...]` stands at the top level of the file, before
+    the first table (behaviours 1 and 2), because every other top-level name in `config.toml` is
+    a feature's table, and one line is what a reader of someone else's dotfiles recognises. TOML
+    makes a key written lower in the file part of the table above it; behaviour 2 turns that
+    mistake into an error that states the fix, so the line is never skipped unnoticed. Rejected:
+    a table `[import]` with `files = [...]`, because it costs a second line and a table that
+    holds one key, for the freedom to sit anywhere in the file. Rejected: `[general] import`, as
+    Alacritty writes it, because Vimma has no other use for a `[general]` table.
+22. **An imported file may set every table.** `[mcp]`, `[agent]`, `[passwords]`, `[updates]` and
+    the `[bookmarks]` settings are allowed in an imported file as they are in `config.toml`,
+    because a private file for `[agent]` or a work file for `[mcp]` is a stated use of the
+    feature, and the user vouches for each file by naming it. The rules that refuse a file
+    instead of skipping a key apply in every file (behaviour 21), and a required file that is
+    missing refuses the config (decision 10), so a restriction held in an imported file is not
+    lost silently. Rejected: reading those tables only from `config.toml`, as
+    [bookmarks-file](bookmarks-file.md) D12 does for `bookmarks.toml`, because the split could
+    then not move exactly the settings people most want to keep out of a public repository, and
+    a user who imports another person's file can inspect one file as easily as two.
+
+23. **A near miss of `import` is an error.** A top-level key other than `import` whose name,
+    lower-cased, is at most two single-character edits (an insertion, a deletion or a
+    replacement) from `import` is an error at its line in any file, whatever its value, and the
+    paths it names are never followed. Examples: `imports`, `Import`, `IMPORT`, `imprt`,
+    `improt`. A key three or more edits away (`importing`, `include`) stays an unknown key,
+    skipped with a warning as any other (behaviour 14), and the rule does not reach below the top
+    level, where a table such as `[commands]` takes names the user chooses. No table of
+    `config.toml` is within two edits of `import`, and a unit test holds the list of tables to
+    that. The reason is decision 10's: a misspelt line would otherwise leave its files unread
+    with only a warning, and with them any setting that tightens the config (`[updates]
+check = false`, `[mcp]`, `[agent]`). Because a path was never followed, the update opt-out
+    across files reads as unknown (behaviour 22), so update checks are never turned on by it.
+    While the feature is off (decision 20), the key is the unknown key it is today.
+24. **A file named a second time keeps its first place.** Behaviour 8 stays as written: a file
+    reached again outside a cycle takes part once, at its first place in the order, and the later
+    line gets a warning. Moving it to its last place would let a later line silently change which
+    file wins a key, and decision 12's reason against merging a file at every mention applies to
+    choosing between its places too. A user who wants a shared file to win over another names it
+    later and only once. The guide and `docs/security/08-config-toml.md` state the rule, since a
+    reader of a file that imports a shared file a second time may expect the later place to
+    count (Delivery, sub-PR 4).
 
 ## Security and privacy
 
@@ -328,13 +383,13 @@ imported file becomes part of it, with the same trust: the user names it in thei
 `docs/security/08-config-toml.md`:
 
 - **Settings from another file.** An imported file can set anything `config.toml` can, `[mcp]`,
-  `[agent]`, `[passwords]`, `[updates]` and `[bookmarks] bookmarklets` included (open question
-  4). It gets the same validation; nothing in it is executed (F3). A user who imports a file
+  `[agent]`, `[passwords]`, `[updates]` and `[bookmarks] bookmarklets` included (decision 22).
+  It gets the same validation; nothing in it is executed (F3). A user who imports a file
   from someone else's repository trusts that file as they would trust pasting it into
   `config.toml`; the guide must say so.
 - **No silent loss of a restriction.** A required file that is missing, unreadable or wrong
-  refuses the whole config (decisions 10 and 13), and the update opt-out fails closed across
-  files (decision 14).
+  refuses the whole config (decisions 10 and 13), a misspelt `import` line refuses it too
+  (decision 23), and the update opt-out fails closed across files (decision 14).
 - **Older builds.** A build without this feature skips `import` with a warning and applies the
   rest of `config.toml`, so settings held only in an imported file do not apply there. This is
   F2's accepted risk for a key a newer build added; the guide tells users to keep
@@ -367,6 +422,7 @@ map of path to text):
 - `an import line merges the named files, config.toml last` (1, 7, 10)
 - `import inside a table is an error at its line, never skipped` (2)
 - `a value that is not a list of paths, a URL and a 17th entry are errors` (3)
+- `a near miss of import is an error, never a skipped key, and checks stay off` (2, decision 23)
 - `paths: absolute, ~, $HOME, $XDG_CONFIG_HOME and relative to the importing file` (4)
 - `a missing file is an error, and a ? file is left out silently` (6)
 - `nested imports are read depth first` (7)
@@ -385,22 +441,38 @@ map of path to text):
 - Fuzz (`test/fuzz/config.fuzz.test.ts`): `merging never throws, on any texts`, and
   `an accepted merge holds only what the schema allows`.
 
+Vitest (`packages/vimma-core/test/config-import-writes.test.ts`), the writers' text edits with
+the imported files as last read (behaviours 23 to 25): the setup's keys, `:route add`, the agent's
+setup and `[sites."<host>"] unbind`, each judged on the merge, and the two lists refused with
+their file and lines.
+
 Mochitests (`tests/browser/browser_vimma_config_imports.js`):
 
 - `an_imported_file_applies_and_its_change_reloads_within_the_poll` (15)
 - `an_optional_file_that_appears_is_applied` (6, 15)
 - `an_imported_file_replaced_by_an_editor_causes_no_error` (16)
+- `config_toml_gone_for_one_poll_while_an_import_changes_keeps_the_config` (16)
+- `an_unreadable_imported_file_is_an_error_and_holds_update_checks` (8, 22)
 - `an_error_in_an_imported_file_keeps_the_whole_config_and_names_the_file` (19, 20)
-- `a_missing_required_file_holds_update_checks_at_a_cold_start` (22)
+- `a_near_miss_of_import_is_an_error_and_its_files_are_not_read` (2, decision 23)
+- `a_missing_required_file_never_turns_update_checks_on` (22; a cold start's hold is
+  `updatesCheckAfterRead`'s, unit-tested with an unreadable value)
 - `source_with_a_file_follows_its_imports` (17)
 - `config_opens_config_toml_and_creates_no_imported_file` (18)
 - `the_setup_writes_config_toml_and_the_value_is_in_force` (23, 24)
 - `a_list_from_an_imported_file_is_refused_with_the_file_and_lines` (25)
 - `route_add_and_the_bookmarks_write_back_never_write_an_imported_file` (23)
+- `a_bookmarks_write_back_that_would_break_the_merged_config_writes_nothing` (24)
 - `a_fifo_named_by_import_is_not_read` (8)
 - `a_symlinked_folder_resolves_relative_imports_beside_the_link` (4, 5)
 - `about_vimma_lists_the_files_in_order` (26)
 - `with_the_feature_off_import_is_an_unknown_key` (decision 20; removed with the pref)
+- `search_errors_from_an_imported_file_name_it_and_its_line` (20)
+- `source_reads_its_file_as_config_toml_is_read` (8, 17)
+
+e2e (`tests/e2e/scenarios/issue-2440-cold-start-imports.json`): a cold start whose `[workspaces]`
+come from an imported file shows the first of them, as with the table in `config.toml`, because
+WorkspaceStore's init waits for the first config read, at most one second (15).
 
 ## Docs and changelog
 
@@ -422,70 +494,15 @@ Mochitests (`tests/browser/browser_vimma_config_imports.js`):
    `parseConfig` over merged files, the update opt-out across files, the keymap's rule for two
    files; unit and fuzz tests. Nothing calls it from the browser yet.
 2. **Reading.** `ConfigHost` reads and polls every file behind `vimma.feature.configImports`,
-   errors with their file in the status bar, `:source`; mochitests.
+   errors with their file in the status bar, `:source`; a near miss of `import` refused in core
+   (decision 23); mochitests.
 3. **Writers.** The setup, the agent's setup, `:siteunbind`, `:route add` and the bookmarks
    write-back under imports (behaviours 23 to 25); mochitests.
 4. **Finish.** about:vimma's list, the template line and generated docs, the guide, the security
-   page after a fresh review, the pref removed.
+   page after a fresh review, the pref removed. The guide and the security page also state
+   decision 24: a file named a second time keeps its first place in the order.
 
 ## Open questions
 
-1. **Where the line goes.**
-   - a. A top-level `import = [...]`, before the first table (behaviours 1 and 2).
-   - b. A table, `[import]` with `files = [...]`.
-   - c. `[general] import = [...]`, as Alacritty writes it.
-
-   Trade-offs: (a) is one line and reads as what it does, but TOML makes it part of the last
-   table when it is written lower in the file; behaviour 2 turns that into an error with the
-   fix. (b) can sit anywhere in the file and leaves room for more keys, at the cost of a second
-   line and a table that holds one key. (c) would add a `[general]` table that Vimma has no
-   other use for. Recommendation: a, because every other top-level name in `config.toml` is a
-   feature's table, the misplacement is caught with a clear message, and one line is what a
-   reader of someone else's dotfiles recognises.
-
-2. **Which file wins.**
-   - a. The importing file wins over its imports (decision 2).
-   - b. Imports win over the file that names them, as in Ghostty.
-
-   Trade-offs: with (a) `config.toml` always has the last word, a value Vimma writes there takes
-   effect, and a shared `config.toml` gives a machine its own keys only for what it leaves
-   unset, or the machine's own small `config.toml` imports the shared file. With (b) a shared
-   `config.toml` can end with one optional local file that overrides anything, but a setup step
-   can write a value that an import silently overrides, so every writer needs a refusal for
-   scalars too. Recommendation: a.
-
-3. **A missing file.**
-   - a. An error, unless the path starts with `?` (behaviour 6, decision 10).
-   - b. Every missing file is skipped with a warning, close to Alacritty, which skips silently.
-   - c. As (a), with optional files written as `{ path = "local.toml", optional = true }`.
-
-   Trade-offs: (b) needs no marker and suits machine-local files, but a mistyped path or a
-   file lost in a move drops its settings with only a warning, restrictions included. (c) is
-   plainer TOML than a prefix but long for a common case. Recommendation: a.
-
-4. **Security-relevant tables in an imported file.**
-   - a. An imported file may set everything, `[mcp]`, `[agent]`, `[passwords]`, `[updates]` and
-     `[bookmarks]` settings included.
-   - b. Those tables are read only from `config.toml`, and are errors elsewhere.
-
-   Trade-offs: (a) keeps one rule and allows a private file for `[agent]` or a work file for
-   `[mcp]`, which is a stated use; the user vouches for each file by naming it. (b) keeps the
-   property that only `config.toml` can loosen those settings, as
-   [bookmarks-file](bookmarks-file.md) D12 does for `bookmarks.toml`, but a user who imports
-   another person's file can inspect one file as easily as two, and the split then cannot move
-   exactly the settings people most want to keep out of a public repository. Recommendation: a.
-
-5. **Arrays.**
-   - a. A later array replaces the earlier one (decision 3).
-   - b. Arrays are appended, as in Alacritty.
-   - c. Replace in general, but `[[agent.providers]]` merges by provider `name`.
-
-   Trade-offs: (b) lets two files each add providers or disabled Firefox keys, and makes
-   removal impossible. (c) fits providers and adds a rule per key. Recommendation: a, with (c)
-   left for a later change if providers split across files turn out to be common.
-
-6. **Opening an imported file from Vimma.**
-   - a. `:config` opens `config.toml` only; about:vimma lists the other files (decision 18).
-   - b. `:config <file>` opens an imported file by name, with completion.
-
-   Recommendation: a for the first version; (b) can follow without changing anything here.
+None. The questions this spec raised are answered in Design, decisions 2, 3, 10, 18, 21, 22, 23
+and 24.

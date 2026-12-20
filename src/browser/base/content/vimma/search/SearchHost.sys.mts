@@ -21,7 +21,7 @@ import {
 } from "../core/search.mjs";
 import { formatPath } from "../core/toml.mjs";
 
-import type { ConfigError } from "../core/config.mjs";
+import type { ConfigError, Place } from "../core/config.mjs";
 import type { InstalledEngine, ResolvedSearch, SearchState, SearchStep } from "../core/search.mjs";
 import type { Path } from "../core/toml.mjs";
 
@@ -46,7 +46,8 @@ let config: ResolvedSearch | null = null;
 /** Whether ConfigHost has handed over a config yet: nothing runs before it. */
 let configured = false;
 /** The config file's line of a key. */
-let lineOf: (path: Path) => number | undefined = () => undefined;
+/** Where a key of the config's files is: its line, and its file when not config.toml's. */
+let placeOf: (path: Path) => Place = () => ({});
 let errors: ConfigError[] = [];
 /** Every `@alias` the URL bar knows. */
 let tokenAliases: { alias: string; engine: string }[] = [];
@@ -176,9 +177,8 @@ async function reconcile(): Promise<void> {
   writeState(state);
   setErrors(
     plan.problems.map(({ path, message, suggestion }) => {
-      const line = lineOf(path);
       return {
-        ...(line === undefined ? {} : { line }),
+        ...placeOf(path),
         path: formatPath(path),
         message,
         ...(suggestion ? { suggestion } : {}),
@@ -241,15 +241,16 @@ function onEngine(_subject: unknown, _topic: string, data: string | null): void 
 export const SearchHost = {
   /**
    * config.toml's `[search]` (core's resolved form; null without the section), applied now.
-   * @param locate  the line of a key in the file
+   * @param locate  where a key is: its line, and its file when an imported one
+   *   (docs/specs/config-imports.md behaviour 20)
    * @returns  settled once applied
    */
   setConfig(
     search: ResolvedSearch | null,
-    locate: (path: Path) => number | undefined = () => undefined,
+    locate: (path: Path) => Place = () => ({}),
   ): Promise<void> {
     config = search;
-    lineOf = locate;
+    placeOf = locate;
     configured = true;
     if (!observing) {
       observing = true;

@@ -1,7 +1,9 @@
 // The shared character classes of text/unsafe-chars.ts against the literals each caller wrote by
 // hand before (#2399): for every code point of the Basic Multilingual Plane, a class matches
 // exactly when the literal it replaced matched, and the URL parser's view of a string is the same
-// as each of the three copies it replaced, in either order of their two replacements.
+// as each of the three copies it replaced, in either order of their two replacements. The one
+// change on purpose (#2399 step 3): UNSAFE_IN_LINES also matches U+2028 and U+2029, which
+// asLines turns into line feeds before it removes the rest.
 import { describe, expect, test } from "vitest";
 import * as unsafe from "../src/text/unsafe-chars.ts";
 
@@ -11,7 +13,7 @@ import * as unsafe from "../src/text/unsafe-chars.ts";
 const OLD: Record<string, RegExp> = {
   UNSAFE_TO_SHOW: /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/,
   UNSAFE_IN_LINES:
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/,
+    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/,
   C0_C1_CONTROLS: /[\u0000-\u001f\u007f-\u009f]/,
 };
 
@@ -90,5 +92,38 @@ describe("asParsedUrl", () => {
     ["", ""],
   ])("%j reads as %j", (text, parsed) => {
     expect(unsafe.asParsedUrl(text)).toBe(parsed);
+  });
+});
+
+describe("asLines", () => {
+  test("UNSAFE_IN_LINES is UNSAFE_TO_SHOW but the tab and the line feed", () => {
+    const shown = new RegExp(unsafe.UNSAFE_TO_SHOW);
+    const inLines = new RegExp(unsafe.UNSAFE_IN_LINES);
+    const differ = codePoints
+      .filter((c) => inLines.test(c) !== (shown.test(c) && c !== "\t" && c !== "\n"))
+      .map(hex);
+    expect(differ).toEqual([]);
+  });
+
+  test.each([
+    // The chat window and the notices draw U+2028 and U+2029 as nothing (measured in the
+    // browser): words on either side would run together, so each becomes the line break it
+    // stands for.
+    ["one\u2028two\u2029three", "one\ntwo\nthree"],
+    ["a\u2028\u2029b", "a\n\nb"],
+    ["tab\tand\nfeed kept", "tab\tand\nfeed kept"],
+    ["a\u202eb\u0007c\u2066d\u0085e\re", "abcdee"],
+    ["", ""],
+  ])("%j as lines is %j", (text, lines) => {
+    expect(unsafe.asLines(text)).toBe(lines);
+  });
+
+  test("leaves no code point of UNSAFE_IN_LINES and no separator, every one alone or doubled", () => {
+    const inLines = new RegExp(unsafe.UNSAFE_IN_LINES);
+    const left = codePoints
+      .flatMap((c) => [c, `x${c}${c}y`])
+      .filter((s) => [...unsafe.asLines(s)].some((c) => inLines.test(c)))
+      .map(hex);
+    expect(left).toEqual([]);
   });
 });

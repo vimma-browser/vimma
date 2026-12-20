@@ -1396,7 +1396,7 @@ export class BookmarksFileImpl {
     };
     const first = mergeOutside({ ...options, text });
     if (!first.ok) {
-      this.failOutside(first.error, input, base);
+      this.failOutside(source, first.error, input, base);
       return null;
     }
     const putBack = how.trigger === "start" && this.freshDatabase;
@@ -1462,7 +1462,7 @@ export class BookmarksFileImpl {
       if ("error" in w) {
         // D11: a file changed while it was edited is edited again once from its new text.
         if ("changed" in w && w.changed && attempt === 0) continue;
-        this.failOutside(w.error, input, base);
+        this.failOutside(source, w.error, input, base);
         return null;
       }
       if (w.text !== null && source === "config.toml") {
@@ -1485,11 +1485,11 @@ export class BookmarksFileImpl {
    * Outside changes that cannot be written (the merge refused, the file could not be written):
    * nothing is put back, so Places keeps them; both ways pause until the file changes.
    */
-  failOutside(error: string, input: string, base: Base) {
+  failOutside(source: BookmarksSource, error: string, input: string, base: Base) {
     console.error(`vimma: Firefox's bookmark change not written: ${error}`);
     if (this.paused?.why !== "failed") {
       this.say(
-        `${BOOKMARKS_FILE}: Firefox's change could not be written (${error}); kept in Firefox, paused until the file changes`,
+        `${source}: Firefox's change could not be written (${error}); kept in Firefox, paused until the file changes`,
       );
     }
     this.paused = { why: "failed", input };

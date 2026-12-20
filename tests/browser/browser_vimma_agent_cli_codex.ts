@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global waitUntil -- from head.js */
+/* global waitUntil, repoPath -- from head.js */
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global installTools -- from head_vimma_agent_cli.js */
@@ -50,8 +50,7 @@ const { OSKeyStoreTestUtils } = ChromeUtils.importESModule(
 );
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 
-/** @type {AgentProviderConfig} */
-const CODEX = {
+const CODEX: AgentProviderConfig = {
   name: "codex",
   kind: "cli",
   cli: "codex",
@@ -62,23 +61,11 @@ const CODEX = {
 };
 
 /**
- * A value the test's own lookup found. It changes nothing at run time: a read through a missing
- * one throws, as it did before.
- * @template T
- * @param {T | null | undefined} value
- */
-function found(value) {
-  return /** @type {T} */ (value);
-}
-
-/**
  * `[agent]` as config.toml resolves it with only `over` set: AGENT_DEFAULTS' budgets, no default
  * provider, local_only off and no keep_days or keep_results (the product reads each of these
  * with `??`, so a config that leaves them out works the same).
- * @param {Partial<AgentConfig>} over
- * @returns {AgentConfig}
  */
-const agentConfig = (over) => ({
+const agentConfig = (over: Partial<AgentConfig>): AgentConfig => ({
   ...AGENT_DEFAULTS,
   default: null,
   localOnly: false,
@@ -88,22 +75,12 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-/** This test's own folder in the repository, through `surfer import`'s symlink. */
-function repoFile(/** @type {string[]} */ ...parts) {
-  const self = getChromeDir(getResolvedURI(gTestPath));
-  self.append(found(gTestPath.split("/").pop()));
-  self.normalize();
-  const repo = self.parent?.parent?.parent;
-  if (!repo) throw new Error("the test file is not inside the repository");
-  return PathUtils.join(repo.path, ...parts);
-}
-
 /** tools/vimma-ctl's binary in this checkout, or null (CI builds it: VIMMA_REQUIRE_CTL). */
 async function vimmaCtl() {
   const fromEnv = Services.env.get("VIMMA_CTL");
   if (fromEnv) return fromEnv;
   for (const profile of ["release", "debug"]) {
-    const bin = repoFile("tools", "vimma-ctl", "target", profile, "vimma-ctl");
+    const bin = repoPath("tools", "vimma-ctl", "target", profile, "vimma-ctl");
     if (await IOUtils.exists(bin)) return bin;
   }
   return null;
@@ -124,11 +101,9 @@ async function needCtl() {
 
 /**
  * The fake CLI that setup installs.
- * @type {{ dir: string, bin: string, path: string, report: string }}
  */
-let fake;
-/** @type {AgentConfig | null} */
-let savedConfig = null;
+let fake: { dir: string; bin: string; path: string; report: string };
+let savedConfig: AgentConfig | null = null;
 
 /** Each run's report, in the order they ran; none before the first `codex exec`. */
 async function runs() {
@@ -142,15 +117,15 @@ function conversation(provider = CODEX) {
   return c;
 }
 
-/** Sends `text` and waits for the task's end. @param {number} id @param {string} text */
-async function run(id, text) {
+/** Sends `text` and waits for the task's end. */
+async function run(id: number, text: string) {
   const sent = await AgentChat.send(id, text);
   Assert.ok("started" in sent, `the task started: ${JSON.stringify(sent)}`);
   return AgentChat.done(id);
 }
 
-const entries = (/** @type {number} */ id) => AgentChat.transcript(id).entries;
-const texts = (/** @type {number} */ id) =>
+const entries = (id: number) => AgentChat.transcript(id).entries;
+const texts = (id: number) =>
   entries(id).map((e) => `${e.kind}: ${e.text}${e.outcome ? ` — ${e.outcome}` : ""}`);
 
 async function tidy() {
@@ -166,16 +141,16 @@ async function tidy() {
   await VimmaControl.settled();
 }
 
-/** @param {() => Promise<void>} task */
-const addTidyTask = (task) => add_task(tidyTask(task, tidy));
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, tidy));
 
 /**
  * Starts the fake once, untimed, with the PATH its setup test gives it, so that its interpreter
  * has started before setup's `--version` gets VERSION_MS: the first python3 start of a fresh
  * macOS runner took 2 to 5 s, and the first fake the suite runs was listed with no version
- * (#917). @param {string} bin @param {string} path  the fake's PATH
+ * (#917).
+ * @param path the fake's PATH
  */
-async function startInterpreter(bin, path) {
+async function startInterpreter(bin: string, path: string) {
   const proc = await Subprocess.call({
     command: bin,
     arguments: ["--version"],
@@ -195,7 +170,7 @@ add_setup(async () => {
   AgentCli._macOS = false;
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-fake-codex", 0o700);
   const bin = PathUtils.join(dir, "codex");
-  await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_codex.py"), bin);
+  await IOUtils.copy(repoPath("tests", "browser", "fake_vimma_agent_codex.py"), bin);
   await IOUtils.setPermissions(bin, 0o700);
   const path = `${dir}:${await installTools(dir)}`;
   await startInterpreter(bin, path);
@@ -321,19 +296,13 @@ addTidyTask(async function test_ticket_by_name_in_codexs_environment_never_an_ar
     ["VIMMA_AGENT_PORT", "VIMMA_AGENT_TICKET"],
     "env_vars forwards the ticket to vimma-ctl",
   );
-  Assert.ok(
-    !report.args.some((/** @type {string} */ a) => /[0-9a-f]{64}/.test(a)),
-    "and no argument holds it",
-  );
+  Assert.ok(!report.args.some((a: string) => /[0-9a-f]{64}/.test(a)), "and no argument holds it");
   Assert.deepEqual(
     report.config.shell_environment_policy.set,
     { VIMMA_AGENT_TICKET: "", VIMMA_AGENT_PORT: "" },
     "codex's own commands get both empty",
   );
-  Assert.ok(
-    !report.env.some((/** @type {string} */ k) => /^MOZ_/.test(k)),
-    "no MOZ_ variable reaches codex",
-  );
+  Assert.ok(!report.env.some((k: string) => /^MOZ_/.test(k)), "no MOZ_ variable reaches codex");
   for (const line of texts(c.id)) Assert.ok(!/[0-9a-f]{64}/.test(line), "not in the transcript");
 });
 

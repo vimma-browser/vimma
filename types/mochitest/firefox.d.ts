@@ -666,21 +666,6 @@ interface nsICategoryManager {
   getCategoryEntry(category: string, entry: string): string;
 }
 
-// engine/toolkit/components/commandlines/nsICommandLine.idl
-interface nsICommandLine extends nsISupports {
-  /** The arguments not handled yet. */
-  readonly length: number;
-  /** A handler set it: the browser's own handler opens nothing for the line. */
-  preventDefault: boolean;
-  /** The flag's index among the arguments, -1 when it is not there. */
-  findFlag(flag: string, caseSensitive: boolean): number;
-}
-// engine/js/xpconnect/idl/xpccomponents.idl: a command line as another process hands one over;
-// `state` is an nsICommandLine STATE_* constant.
-interface XPCComponentsUtils {
-  createCommandLine(args: string[], workingDir: nsIFile | null, state: number): nsISupports;
-}
-
 // engine/dom/webidl/Window.webidl (chrome-only): opens a window, passing `extraArguments` to it
 // as its arguments.
 interface Window {
@@ -882,6 +867,20 @@ interface PdfJsViewer {
   spreadMode: number;
   /** 13636: settles once every page is fetched; null while no document is open. */
   readonly pagesPromise: Promise<void> | null;
+  /** 13654: the view of the page at `index`, from 0. */
+  getPageView(index: number): PdfJsPageView | undefined;
+}
+/** `class PDFPageView` (line 12649): `pdfPage` is the page it draws, null until it has one. */
+interface PdfJsPageView {
+  readonly pdfPage: PdfJsPage | null;
+}
+/**
+ * `class PDFPageProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15592):
+ * `getAnnotations` (15653) asks pdf.js's worker for the page's annotations, its links among them,
+ * which the page view's annotation layer then draws.
+ */
+interface PdfJsPage {
+  getAnnotations(...args: unknown[]): Promise<unknown[]>;
 }
 /**
  * `class PDFDocumentProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15353):

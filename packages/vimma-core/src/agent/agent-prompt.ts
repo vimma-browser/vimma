@@ -277,6 +277,7 @@ function tabParts(what: What): Part[] {
  * warning colour, since these are where a page that imitates another asks for a secret.
  */
 function pageWarnings(w: What): Part[] {
+  // Stryker disable next-line LogicalOperator: secretWords reads nothing from null or a primitive, as from no secrets
   const secrets = secretWords(w.secrets && typeof w.secrets === "object" ? w.secrets : null);
   return [
     ...(w.offTask === true ? [{ text: ` · ${NEW_SITE}`, warn: true }] : []),
@@ -447,6 +448,7 @@ const PLAIN_ID = /^[\w./:-]+$/;
  * every character outside printable ASCII as a \\u escape, and any is cut at ID_COLUMNS.
  */
 function shownId(id: unknown): { text: string; cut: boolean } {
+  // Stryker disable next-line StringLiteral: every id, method, name and value reaching it is a string
   const s = String(id ?? "");
   const whole = PLAIN_ID.test(s) ? s : escaped(s);
   // Ids are a method and a path, so they differ at the end as often as at the start.
@@ -461,6 +463,7 @@ function shownId(id: unknown): { text: string; cut: boolean } {
  * `whole` is it uncut, for `:mcp request`.
  */
 function shownPath(path: unknown) {
+  // Stryker disable next-line StringLiteral: every path reaching it is a string (routesOf)
   const s = String(path ?? "");
   const whole = /^[\w./:{}-]+$/.test(s) ? s : escaped(s);
   // Stryker disable next-line StringLiteral: truncate cuts in the middle for any mode but end
@@ -943,12 +946,14 @@ const ageParts = (w: What): Part[] => {
  * wraps, and `:mcp request` opens with the question with every body whole.
  */
 function batchParts(w: What): Part[] {
+  // Stryker disable next-line ArrayDeclaration: batchParts is called only for a what whose batch is a list
   const items = Array.isArray(w.batch) ? w.batch : [];
   const parts: Part[] = [{ text: clean(w.service), isolate: "auto" }, { text: " → " }];
   const summary = summaryOf(w);
   if (summary) parts.push(...summaryParts(summary));
   else {
     for (const [i, item] of items.entries()) {
+      // Stryker disable next-line LogicalOperator: writeParts reads only named fields, which a primitive or null spread gives none of
       const one = item && typeof item === "object" ? item : {};
       // writeParts starts with the service and its arrow, said once for the batch; a long body
       // is said once for the batch, after its requests.
@@ -1197,6 +1202,7 @@ export function requestView(q: Asked): { title: string; body: string; answer?: s
     // operation is whole, by its method and path and its id in quotes, a read or a write, and a
     // widening marks the ones it adds (behaviour 19); the agent's purpose whole, in quotes.
     const reads = new Set(idsOf(w.reads));
+    // Stryker disable next-line ArrayDeclaration: a recorded id holds no space (RECORDED_ID), so no listed id matches a placeholder with spaces
     const added = new Set(w.widen === true ? idsOf(w.added) : []);
     const routes = routesOf(w);
     /** Each id's kept media types, as `, sends Accept "<type>"`. */
@@ -1245,6 +1251,7 @@ export function requestView(q: Asked): { title: string; body: string; answer?: s
   if (isProposal(q) && Array.isArray(w.only) && w.only.length) {
     // Review of Delivery 11: the question cuts the entries of `only` at 80 columns; here each is
     // whole, in quotes, and a widening marks the ones it adds (behaviour 37).
+    // Stryker disable next-line ArrayDeclaration: added is read only under a widening, which always sends it as a list
     const added = new Set(Array.isArray(w.added) ? w.added : []);
     const lines = w.only.map(
       (e) => `${JSON.stringify(String(e))}${w.widen === true && added.has(e) ? " (added)" : ""}`,
@@ -2394,8 +2401,10 @@ export function askedText(q: Pick<Asked, "tool" | "what">): string {
 export function agentAlertText(q: Asked): string {
   const who = askerParts(q, true)
     .map((p) => p.text)
-    // Stryker disable next-line StringLiteral: askerParts gives a slot one part
-    .join("");
+    .join(
+      // Stryker disable next-line StringLiteral: askerParts gives a slot one part
+      "",
+    );
   return `${who} ${askedText(q)}`;
 }
 

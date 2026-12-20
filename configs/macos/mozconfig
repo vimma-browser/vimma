@@ -18,7 +18,8 @@ ac_add_options --disable-debug-symbols
 mk_add_options MOZ_MAKE_FLAGS="-j4"
 
 # Apple Silicon only (docs/specs/macos-build.md, decision 3). macos.yml cross-compiles this on
-# Linux; --enable-bootstrap fetches the macOS SDK, clang and the DMG tools. On an Apple Silicon
+# Linux; --enable-bootstrap fetches clang and the DMG tools, and the macOS SDK unless MACOS_SDK_DIR
+# names one (CI fetches it first with tools/package/fetch-macos-sdk.sh, #2511). On an Apple Silicon
 # Mac the target is the host, so a native build is unchanged.
 ac_add_options --target=aarch64-apple-darwin
 

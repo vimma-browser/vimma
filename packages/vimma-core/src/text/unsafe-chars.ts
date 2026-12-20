@@ -22,13 +22,24 @@ export const UNSAFE_TO_SHOW =
 
 /**
  * What multi-line text shown to the user must not hold: UNSAFE_TO_SHOW but the tab and the line
- * feed, which the text keeps, and the line and paragraph separators U+2028 and U+2029. Those two
- * break a line rather than reorder it, so they stay with the line feed, as they did before this
- * class was shared; whether they should go or become line feeds is an open question (#2399).
+ * feed, which the text keeps. Removing it alone also removes the line and paragraph separators
+ * U+2028 and U+2029; asLines turns those into line feeds first.
  */
 export const UNSAFE_IN_LINES =
   // eslint-disable-next-line no-control-regex -- the control characters are what it matches
-  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.source;
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/.source;
+
+const UNSAFE_IN_LINES_ALL = new RegExp(UNSAFE_IN_LINES, "g");
+
+/**
+ * `text` as multi-line text shown to the user (the built-in agent's window, the agent CLIs' lines
+ * and notices): tabs and line feeds kept, the line and paragraph separators U+2028 and U+2029
+ * turned into line feeds, and the rest of UNSAFE_IN_LINES removed. The window and the notices
+ * draw a separator as nothing, so the words on either side would run together; a line feed is the
+ * break the text meant, and one a model or a page could already write.
+ */
+export const asLines = (text: string) =>
+  text.replace(/[\u2028\u2029]/g, "\n").replace(UNSAFE_IN_LINES_ALL, "");
 
 /** The C0 controls, DEL and the C1 controls: characters that draw nothing or break the line. */
 // eslint-disable-next-line no-control-regex -- the control characters are what it matches

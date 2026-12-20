@@ -1242,6 +1242,11 @@
               "keys": "ctrl+j",
               "chords": ["ctrl+j"],
               "mode": "insert"
+            },
+            {
+              "keys": "ctrl+n",
+              "chords": ["ctrl+n"],
+              "mode": "command"
             }
           ]
         },
@@ -1258,6 +1263,11 @@
               "keys": "ctrl+k",
               "chords": ["ctrl+k"],
               "mode": "insert"
+            },
+            {
+              "keys": "ctrl+p",
+              "chords": ["ctrl+p"],
+              "mode": "command"
             }
           ]
         },

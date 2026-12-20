@@ -133,9 +133,9 @@ CHANGELOG.md --version X.Y.Z` on the tag's checkout prints the notes to paste.
   edit last, on top of the `firefox-notes` commit (pull the branch first; keep the
   `· Firefox <version>` in the `0.1.1` heading). From then on every entry is generated.
 - **A merged security bump releases itself** (`security-release`, spec firefox-versions,
-  ADR-020), once `AUTO_SECURITY_RELEASE` is `true`. After a push to `main` that is the squash
-  merge of the autopilot's `upstream/firefox-<version>` PR labelled `upstream` and `security`,
-  `tools/release/security-release.ts` sets the open release PR to auto-merge with
+  ADR-020), while `AUTO_SECURITY_RELEASE` is `true`, as it is now. After a push to `main` that
+  is the squash merge of the autopilot's `upstream/firefox-<version>` PR labelled `upstream` and
+  `security`, `tools/release/security-release.ts` sets the open release PR to auto-merge with
   `RELEASE_PLEASE_TOKEN`, pinned to its head commit (`--match-head-commit`), and comments on the
   bump PR. A draft release PR is first marked ready for review through the same token, since
   GitHub never merges a draft; that starts the full checks the draft skipped, and the job sets
@@ -144,7 +144,10 @@ CHANGELOG.md --version X.Y.Z` on the tag's checkout prints the notes to paste.
   until the ready run's Linux suites end; it polls the head's check runs for up to 3 minutes, and fails without setting
   auto-merge if they do not start; a person then merges the ready PR). GitHub merges it
   when the required checks pass; that merge's push starts this workflow again, which tags and
-  creates the draft release and starts `release.yml`. Publishing the draft stays a click. Any other push logs a notice naming the check that did not hold (the run's
+  creates the draft release and starts `release.yml`. Publishing the draft stays a person's
+  step, for security releases too, because a person checks what ships before installs take it
+  (spec m6a-updater, decision 23); everything before it is automatic, so the one to three day
+  cadence holds. Any other push logs a notice naming the check that did not hold (the run's
   summary), and the job never merges the first release PR (it requires an existing release).
   Commits merged after the bump and before the checks finish ship in the same release.
   `RELEASE_PLEASE_TOKEN` is required: with the variable on and no token, the job fails.
@@ -177,7 +180,9 @@ on `main`), never code from the release branch, and keep no token in their check
 the `workflow_dispatch` for `release.yml` on `main` with the new tag; it runs only when a release
 was created and `RELEASE_ENABLED` is `true`.
 
-Turning on security releases (`AUTO_SECURITY_RELEASE`), once, while releases are still drafts:
+Turning on security releases (`AUTO_SECURITY_RELEASE`). The variable is on
+(`gh variable get AUTO_SECURITY_RELEASE` prints `true`); these steps are for turning it on again
+after it was stopped:
 
 1. Check that `RELEASE_PLEASE_TOKEN` is set and unexpired (`gh secret list`), and that
    Settings → General → "Allow auto-merge" is on (`gh api repos/vimma-browser/vimma --jq

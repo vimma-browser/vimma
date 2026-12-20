@@ -335,6 +335,7 @@ describe("macos.yml", () => {
         "configs/branding/vimma/**",
         "configs/macos/**",
         "src/browser/branding/vimma/**",
+        "tools/package/fetch-macos-sdk.sh",
         "tools/package/fetch-rcodesign.sh",
         "tools/package/macos-app-check.sh",
         "tools/package/macos-dmg-check.sh",

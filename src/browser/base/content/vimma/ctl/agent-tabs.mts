@@ -280,7 +280,8 @@ export function tabTitle(tab: Tab) {
 /**
  * The URL a browser is loading, which Tabbrowser keeps for the address bar until the load ends:
  * userTypedValue on Firefox 162, urlbarOverrideValue from Firefox 163, which renames it. The
- * userTypedValue read goes with the bump to 163, here and in AgentDrive's keys result.
+ * userTypedValue read goes with the bump to 163, here, in AgentDrive's keys result and in
+ * whats-new-ops's shows.
  */
 export function loadingUrl(b: MozTabBrowser | null | undefined): string | null | undefined {
   return b?.urlbarOverrideValue ?? b?.userTypedValue;
