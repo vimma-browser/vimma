@@ -7531,7 +7531,9 @@ give the rest.
 | `:popups`                                                              | Opens the [blocked pop-ups picker](#blocked-pop-ups): allow, reset or block the site, open one.                                                                                                                   |
 | `:siteunbind [--save] [key …]`                                         | Gives the keys to this site's page until restart, or for good with `--save`; bare, lists them ([Keys a site keeps](#keys-a-site-keeps)).                                                                          |
 | `:sitebind [--delete] key …`                                           | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
-| `:bug`                                                                 | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
+| `:bug`                                                                 | Opens the bug report form on GitHub in a new tab, the version filled in, and copies a redacted report to paste into it ([Reporting a bug](#reporting-a-bug)).                                                     |
+| `:feature`                                                             | Opens the feature request form on GitHub in a new tab.                                                                                                                                                            |
+| `:version`                                                             | Shows Vimma's version, the Firefox version it is built on and the build ID; `enter` copies them, any other key closes the line.                                                                                   |
 | `:update`                                                              | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
 | `:whatsnew`                                                            | Opens the release notes of the newest releases, those since you last looked first ([Updates](#updates)).                                                                                                          |
 | `:restart`                                                             | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
@@ -7588,6 +7590,16 @@ adds (the smol-toml TOML parser, BSD-3-Clause) is listed there too, under Vimma.
 one file with Rust's standard library in it, and on Linux musl and LLVM's libunwind too; their
 notices are in `vimma-ctl-licenses/` next to it (`/usr/lib/vimma/vimma-ctl-licenses/` from the
 `.deb` or `.rpm`), or in `Vimma.app/Contents/Resources/vimma-ctl-licenses/` on a Mac.
+
+### Reporting a bug
+
+`:bug` opens the [bug report form](https://github.com/vimma-browser/vimma/issues/new?template=bug_report.yml)
+in a new tab with the Vimma and Firefox versions and the build ID filled in, and, where Vimma
+knows them, how it was installed and your Linux distribution. It also copies the redacted report
+above, for you to read and paste into the form if your setup may matter. Those few values are all
+the form's address holds, the report is never in it, and nothing becomes an issue until you submit
+the form, which needs a GitHub account. `:feature` opens the feature request form. Typed in the
+[agent workspace](#agent-workspace), both open the form in the workspace you were in before it.
 
 ## Settings (about:config)
 
@@ -7762,11 +7774,14 @@ Vimma's.
 
 - **Names** are 1 to 32 characters: a lower-case letter, then lower-case letters, digits and `_`.
 - **Vimma's names are taken.** A name that is one of Vimma's commands, their short names
-  (`quit`) or an action's name is an error that says which, so your file never changes what a
-  built-in command typed in full does. If a newer Vimma adds a command or action with your name,
-  the error at the next start says which name to change; as with any mistake in the file, the
-  whole file waits for the fix, and until then the defaults apply, so rename it before you
-  restart if the status bar names it after an update.
+  (`quit`) or an action's name is left out with a warning that says which and asks you to rename
+  it, so your file never changes what a built-in command typed in full does. If a newer Vimma
+  adds a command or action with your name, only that name stops working: the rest of your file
+  applies, and the status bar and `about:vimma` name the one to rename. A key or another name
+  of yours that ran it by its full name, or by a short form that only your name had, stops
+  working too, with its own warning, rather than start Vimma's command; typed, `:<name>` runs
+  Vimma's. A short form that is also Vimma's runs Vimma's command, as on the command line: with
+  your own `version`, a key bound to `:ver` now runs `:version`.
 - **No arguments.** `:browse x` is the error `:browse takes no argument`.
 - **One level.** A line may not run another of your names, so a name can neither loop nor nest;
   the whole line is checked when `config.toml` loads, as a `:` key's line is.
@@ -8422,9 +8437,9 @@ security bug: report it privately as
 private advisory form, or Mozilla's process for a flaw in Firefox itself), not in a public issue.
 
 **What to send.** Open a [bug report](https://github.com/vimma-browser/vimma/issues/new/choose)
-with:
+(`:bug` does, with the version filled in) with:
 
-- the version: the Vimma, Firefox and Build ID lines of `about:vimma` (if Vimma no longer
+- the version: the line `:version` shows and `enter` copies (if Vimma no longer
   starts, the line `vimma --version` prints, `Vimma X.Y.Z · Firefox N`);
 - how you installed Vimma (`.deb`, `.rpm`, AppImage, tarball, Arch package, `.dmg` or
   Homebrew, or built from source);

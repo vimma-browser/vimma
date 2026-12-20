@@ -583,7 +583,9 @@ function say(text: string) {
 async function copyReport() {
   const data = await refresh();
   const helper = Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper);
-  helper.copyString(AboutVimma.report(data));
+  // The page runs in the parent process (`win` above), so its context is the canonical one.
+  const context = (window.browsingContext as CanonicalBrowsingContext).currentWindowContext;
+  helper.copyString(AboutVimma.report(data), context);
   say("Redacted report copied to the clipboard.");
 }
 

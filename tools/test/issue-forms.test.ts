@@ -6,6 +6,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CORE_SCHEMA, load } from "js-yaml";
 import { describe, expect, it } from "vitest";
+import {
+  BUG_FORM_INSTALL,
+  FEATURE_FORM_URL,
+  bugFormUrl,
+} from "../../packages/vimma-core/src/ui/report.ts";
 
 // GitHub rejects an issue form that breaks its schema only when someone opens "New issue", and
 // then drops the form from the chooser without an error anywhere in CI. These checks cover the
@@ -34,6 +39,7 @@ type Item = {
   attributes?: {
     label?: string;
     value?: string;
+    description?: string;
     options?: unknown[];
   };
   validations?: { required?: boolean };
@@ -112,5 +118,32 @@ describe("issue forms", () => {
   it("the spec proposal form also asks for the tests and the platforms", () => {
     const ids = (read("spec_proposal.yml").body ?? []).map((i) => i.id);
     expect(ids).toEqual(expect.arrayContaining(["tests", "platforms"]));
+  });
+
+  // `:bug` and `:feature` (#2533) name a form, its fields and its options in the address.
+  it("the addresses :bug and :feature open match the forms", () => {
+    expect(FORMS).toContain(new URL(FEATURE_FORM_URL).searchParams.get("template"));
+    const url = bugFormUrl({
+      version: "Vimma 1",
+      installType: "deb",
+      distribution: "Debian",
+    });
+    const [template, ...fields] = [...new URL(url).searchParams];
+    const body = read(String(template?.[1])).body ?? [];
+    const ids = body.map((i) => i.id);
+    expect(fields.map(([id]) => id)).toEqual(["version", "install", "system"]);
+    for (const [id] of fields) expect(ids).toContain(id);
+    const options = body.find((i) => i.id === "install")?.attributes?.options;
+    for (const option of Object.values(BUG_FORM_INSTALL)) expect(options).toContain(option);
+  });
+
+  // A reporter on 0.1.35 or older reads the form too: a field `:bug` fills says from which release.
+  it("a field :bug fills says from which release it does", () => {
+    const body = read("bug_report.yml").body ?? [];
+    for (const id of ["version", "system"]) {
+      const description = body.find((i) => i.id === id)?.attributes?.description ?? "";
+      expect(description, id).toContain("`:bug`");
+      expect(description, id).toMatch(/after 0\.1\.35/);
+    }
   });
 });
