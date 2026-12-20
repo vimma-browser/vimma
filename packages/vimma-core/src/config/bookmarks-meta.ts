@@ -43,7 +43,7 @@ const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\u2800]/u;
  * joiner and the variation selectors, which emoji and some names are written with.
  */
 const INVISIBLE_IN_TAG =
-  /(?![\u200d\ufe00-\ufe0f\u{e0100}-\u{e01ef}])\p{Default_Ignorable_Code_Point}|[\u2028\u2029]/u;
+  /(?!\u200d|\p{Variation_Selector})\p{Default_Ignorable_Code_Point}|[\u2028\u2029]/u;
 /** The ideographic full stop, which a host name may hold in place of a dot. */
 const FULL_STOP = /[\u3002\uff61]/u;
 /** Half of a UTF-16 pair alone, which Places may hold and neither UTF-8 nor TOML can write. */
