@@ -107,7 +107,10 @@ Step 2, named commands (decision 17):
     config error at its key that says what it clashes with. (Since changed, issue #2533: such a
     name is a warning at its key that says what it clashes with and to rename it, and only that
     name is left out; the rest of the file, its imports included, applies, because a new
-    built-in command must never cost a user the rest of their config on update.)
+    built-in command must never cost a user the rest of their config on update. A `:` binding or
+    a `[commands]` line with a step that names a skipped name in full is left out too, with a
+    warning at its line, because a key or chain meant for the user's own command must never start
+    a different, possibly destructive, built-in one.)
 16. A built-in command and its abbreviations win over an abbreviation of a user command:
     `:br` runs `:browse` only when no built-in command starts with `br`. A user command's name
     typed in full is that command even where it also abbreviates a built-in one (a name `bo`

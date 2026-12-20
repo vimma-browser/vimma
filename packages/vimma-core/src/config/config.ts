@@ -23,7 +23,7 @@ import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.t
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
-import { USER_COMMAND_NAME, userCommandClash } from "../keys/cmdline.ts";
+import { USER_COMMAND_NAME, splitChain, userCommandClash } from "../keys/cmdline.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
@@ -651,6 +651,49 @@ function isHintCharset(chars: unknown): boolean {
   }
 }
 
+/** The word of each step of a command line, lower-cased as the command line reads it. */
+const stepWords = (line: string) =>
+  splitChain(line).map((step) => /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase());
+
+/**
+ * docs/specs/command-chains.md behaviour 15 (since changed): a `[commands]` line or a `:` binding
+ * that names a skipped name in full is left out with a warning, because a key or chain meant for
+ * the user's own command must never start a different, possibly destructive, built-in one. A
+ * `:` binding that runs a `[commands]` line left out so is left out too.
+ */
+function skipRunsOfClashed(
+  raw: Record<string, unknown>,
+  clashed: Map<string, string>,
+  warnings: Problem[],
+) {
+  const runs = (line: string) => stepWords(line).find((w) => w !== undefined && clashed.has(w));
+  const now = (word: string) =>
+    `runs :${word}, which is now ${clashed.get(word)}; your own was skipped`;
+  const dropped = new Set<string>();
+  if (isTable(raw.commands)) {
+    for (const [name, v] of Object.entries(raw.commands)) {
+      const word = typeof v === "string" ? runs(v) : undefined;
+      if (!word) continue;
+      warnings.push({ path: ["commands", name], message: `${now(word)}: skipped` });
+      dropped.add(name);
+      delete raw.commands[name];
+    }
+  }
+  if (!isTable(raw.modal)) return;
+  for (const [mode, t] of Object.entries(raw.modal)) {
+    if (!isKeymapTable(mode) || !isTable(t)) continue;
+    for (const [text, v] of Object.entries(t)) {
+      if (typeof v !== "string" || !v.startsWith(":")) continue;
+      const word = runs(v);
+      const gone = word ? undefined : stepWords(v).find((w) => w !== undefined && dropped.has(w));
+      if (!word && !gone) continue;
+      const message = word ? now(word) : `runs :${gone}, which was skipped`;
+      warnings.push({ path: ["modal", mode, text], message: `${message}: unbound` });
+      delete t[text];
+    }
+  }
+}
+
 /**
  * Checks every table and value and returns every problem; keymap contents are left to
  * compileKeymap. A `schema` line, which older files carry, is accepted with any value and ignored
@@ -815,6 +858,8 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
 
   // docs/specs/command-chains.md behaviours 14 and 15 (since changed); compileKeymap parses each
   // line.
+  /** Each `[commands]` name skipped for a clash, with what it clashes with. */
+  const clashed = new Map<string, string>();
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const path = ["commands", name];
@@ -828,10 +873,12 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
         // Behaviour 15 (since changed): only this name is dropped, so that a command a newer
         // Vimma adds never costs the user the rest of the file.
         warnings.push({ path, message: `"${name}" is ${clash}; rename it: skipped` });
+        clashed.set(name, clash);
         delete raw.commands[name];
       } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
+  if (clashed.size) skipRunsOfClashed(raw, clashed, warnings);
 
   if (isTable(raw.unbind)) {
     for (const [mode, v] of Object.entries(raw.unbind)) {

@@ -190,13 +190,43 @@ describe("[commands] in config.toml", () => {
     expect(r.config?.modal["normal"]).toEqual({ "<C-p>": ":browse" });
   });
 
-  test("a binding that runs a skipped name runs Vimma's command of that name", () => {
+  // A key or a chain meant for the user's own command must never start a built-in of that name.
+  test("a binding or a chain that runs a skipped name is left out with a warning", () => {
     const r = parseConfig(
-      `[commands]\nversion = "tabline"\n\n[modal.normal]\n"<C-p>" = ":version"\n`,
+      [
+        "[commands]",
+        'version = "tabline"',
+        'outer = "wsnext | version"',
+        'kept = "wsnext"',
+        "",
+        "[modal.normal]",
+        '"<C-p>" = ":version"',
+        '"<C-o>" = ":outer"',
+        '"<C-y>" = ":tabline | version"',
+        '"<C-k>" = ":kept"',
+        "",
+        "[modal.insert]",
+        '"<C-p>" = ":version"',
+      ].join("\n"),
     );
     expect(r.errors).toEqual([]);
-    expect(r.warnings.map((w) => w.path)).toEqual(["commands.version"]);
-    expect(r.keymap?.userCommands()).toEqual({});
+    expect(r.warnings.map((w) => `${w.path} (line ${w.line}): ${w.message}`)).toEqual([
+      'commands.version (line 2): "version" is Vimma\'s command :version; rename it: skipped',
+      "commands.outer (line 3): runs :version, which is now Vimma's command :version; " +
+        "your own was skipped: skipped",
+      'modal.normal."<C-p>" (line 7): runs :version, which is now Vimma\'s command :version; ' +
+        "your own was skipped: unbound",
+      'modal.normal."<C-o>" (line 8): runs :outer, which was skipped: unbound',
+      'modal.normal."<C-y>" (line 9): runs :version, which is now Vimma\'s command :version; ' +
+        "your own was skipped: unbound",
+      'modal.insert."<C-p>" (line 13): runs :version, which is now Vimma\'s command :version; ' +
+        "your own was skipped: unbound",
+    ]);
+    expect(r.keymap?.userCommands()).toEqual({ kept: "wsnext" });
+    expect(r.config?.modal["normal"]).toEqual({ "<C-k>": ":kept" });
+    expect(r.config?.modal["insert"]).toEqual({});
+    // Typed, the name is Vimma's command.
+    expect(parseChain("version", { commands: r.keymap?.userCommands() ?? {} }).kind).toBe("run");
   });
 
   test("a user command that names a user command is a config error", () => {

@@ -791,7 +791,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   each name counted as its steps, so one key starts at most 16 commands. A name takes no
   argument. The names travel with the keymap they were loaded with, so a file that fails keeps
   the names last loaded with the rest of that config, and a clash that a later Vimma brings
-  drops only the clashing name. No page, agent tool or agent-role control command defines
+  drops only the clashing name, and any `:` binding or `[commands]` line with a step that names
+  it in full, so an old key never starts a built-in the user did not bind. No page, agent tool or agent-role control command defines
   or reaches them; the full role's `send-keys` types into the command line as the user does,
   within what `:control on` grants ([01-control-socket](01-control-socket.md)); F1's writers do not write
   `[commands]`, and `vimma_keys` reads Vimma's default keymap, which has none (F14).

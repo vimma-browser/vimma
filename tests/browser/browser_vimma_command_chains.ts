@@ -401,12 +401,24 @@ add_task(async function a_clashing_name_is_skipped_and_a_nested_name_is_a_config
   // The names and keys of the task before stay, so the nested name below keeps them.
   const browse = "wsnext | tabrename Named | tabline";
   await useConfig(
-    `[commands]\ntabnew = "tabline"\nbrowse = "${browse}"\n\n[modal.normal]\n"<C-p>" = ":browse"`,
+    `[commands]\ntabnew = "tabline"\nbrowse = "${browse}"\n\n[modal.normal]\n"<C-p>" = ":browse"\n` +
+      `"<C-u>" = ":tabnew"`,
   );
   Assert.deepEqual(
     ConfigHost.warnings.map((e) => [e.path, e.message]),
-    [["commands.tabnew", warning]],
-    "a warning at its key",
+    [
+      ["commands.tabnew", warning],
+      [
+        'modal.normal."<C-u>"',
+        "runs :tabnew, which is now Vimma's command :tabnew; your own was skipped: unbound",
+      ],
+    ],
+    "a warning at its key, and at the key that ran it",
+  );
+  Assert.equal(
+    ConfigHost.config?.modal["normal"]?.["<C-u>"],
+    undefined,
+    "the key does not start Vimma's :tabnew",
   );
   Assert.deepEqual(state().keymap.userCommands(), { browse }, "the other name applies");
   const segment = () =>

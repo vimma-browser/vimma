@@ -841,4 +841,19 @@ describe("a clashing [commands] name in an imported file", () => {
     ]);
     expect(r.config?.commands).toEqual({ mine: "tabline", ok: "wsnext" });
   });
+
+  test("a binding in another file that runs it is unbound with a warning at its own line", () => {
+    const r = parse({
+      [ROOT]: 'import = ["cmds.toml", "keys.toml"]\n',
+      "cmds.toml": '[commands]\nfeature = "tabline"\n',
+      "keys.toml": '[modal.normal]\n"<C-p>" = ":feature"\n"<C-o>" = ":tabline"\n',
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map(shown)).toEqual([
+      'cmds.toml:2: commands.feature: "feature" is Vimma\'s command :feature; rename it: skipped',
+      'keys.toml:2: modal.normal."<C-p>": runs :feature, which is now Vimma\'s command ' +
+        ":feature; your own was skipped: unbound",
+    ]);
+    expect(r.config?.modal["normal"]).toEqual({ "<C-o>": ":tabline" });
+  });
 });
