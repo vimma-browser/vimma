@@ -1,15 +1,15 @@
 import { describe, test, expect } from "vitest";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
 import {
   bindingTable,
   bindingsJson,
   filterBindings,
   keyLegend,
   renderHelpText,
-} from "../src/ui/help.mjs";
-import { MODES } from "../src/keys/modes.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+} from "../src/ui/help.ts";
+import { MODES } from "../src/keys/modes.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
 const DEFAULT_KEYS = DEFAULT_CONFIG.keys;
 if (!DEFAULT_KEYS) throw new Error("the defaults have no [keys]");
@@ -104,6 +104,14 @@ describe("help table", () => {
     expect(filterBindings(rows, "sidebar").map((r) => r.name)).toContain("toggle_sidebar");
     expect(filterBindings(rows, "")).toHaveLength(rows.length);
     expect(filterBindings(rows, "zzzz")).toEqual([]);
+  });
+
+  test("a filter for record or api finds recording a site's requests (#1716)", () => {
+    const rows = bindingTable(compileKeymap());
+    for (const query of ["record", "api"]) {
+      expect(filterBindings(rows, query).map((r) => r.name)).toContain("api_record");
+    }
+    expect(rows.find((r) => r.name === "api_record")?.description).toContain(":api record");
   });
 
   test("help text for defaults matches the snapshot", () => {

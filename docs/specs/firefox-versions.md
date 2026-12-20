@@ -67,6 +67,9 @@ automatic security release ships whatever else is on `main`.
 9. While releases are drafts (the release gate, spec release-versioning), the automatic path
    produces a draft release and nothing public. The first release, which the runbook has a person
    edit by hand, is never merged automatically.
+   (Since changed: releases stay drafts, and a person publishes each one, security releases
+   included, because a person checks what ships before installs take it; the automatic path of
+   behaviour 7 ends at the draft release. Spec m6a-updater, decision 23; ADR-020.)
 10. An unfinished feature lands behind a `vimma.feature.<name>` pref whose default is `false`; the
     sub-PR that finishes it removes the pref. Every `vimma.feature.*` default in
     `firefox-branding.js` is `false`.
@@ -269,9 +272,11 @@ MOZ_APP_VERSION)` and keeps the copyright suffix. Both macros are already define
     `RELEASE_PLEASE_TOKEN`, then a comment on the bump PR linking the release PR. The merge is made
     as the token's user, so the push to `main` starts `release-please.yml`, which tags and creates
     the release; once drafts are off, the release's `published` event starts `release.yml`
-    (runbook "Release packages"). Required checks still gate the merge. If any check above fails,
-    the job exits green with a notice naming the check, except a missing `RELEASE_PLEASE_TOKEN`
-    while the variable is on, which fails the job.
+    (runbook "Release packages"). (Since changed: `release-please.yml`'s `release-build` job
+    starts `release.yml` by `workflow_dispatch` for the draft, and drafts stay on; a person
+    publishes each release; docs/runbook/ci-releases.md, "Releases".) Required checks still gate
+    the merge. If any check above fails, the job exits green with a notice naming the check,
+    except a missing `RELEASE_PLEASE_TOKEN` while the variable is on, which fails the job.
 14. **The release carries what is on `main`.** Commits merged after the bump and before the checks
     finish are included, because release-please rebuilds the PR and the token's pushes keep
     auto-merge on. This is the intended behaviour (decision 16), not a race to close.

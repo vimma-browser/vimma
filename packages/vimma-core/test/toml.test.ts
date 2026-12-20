@@ -9,7 +9,7 @@ import {
   setTomlKeys,
   tomlLiteral,
   valueEnd,
-} from "../src/config/toml.mjs";
+} from "../src/config/toml.ts";
 import { TomlError, parse } from "../src/vendor/smol-toml/smol-toml.mjs";
 import { budget } from "./budget.ts";
 
@@ -741,6 +741,14 @@ describe("setTomlKeys: a table made by its sub-tables alone (setup-v2 decision 6
     });
   });
 
+  test("a sub-table name with `[1]` in literal quotes still gets the table's header first", () => {
+    // parsePath knows only double quotes: it reads '[1]' as an index between two bare segments.
+    expect(set("[[t.'[1]']]\nx = 1\n", "t", "k", "v")).toEqual({
+      ok: true,
+      text: "[t]\nk = \"v\"\n\n[[t.'[1]']]\nx = 1\n",
+    });
+  });
+
   test("adds [modal] before [modal.normal] when only the sub-table exists", () => {
     const text =
       '[keys]\nprefix = "ctrl+b"\n\n[modal.normal]\n"x" = "close_tab"\n\n[modal.insert]\n';
@@ -959,6 +967,35 @@ describe("setTomlKeys: a dotted line is no sub-table header", () => {
     expect(setTomlKeys("a.a.b = [1]\n", [{ table: "a", key: "k", value: 1 }])).toEqual({
       ok: true,
       text: "a.a.b = [1]\na.k = 1\n",
+    });
+  });
+});
+
+// recorded-apis behaviour 60: `quotedKeys` writes a key that is not bare quoted (a recorded
+// service's `filter[q]`), but an empty key is still no key, and a table made only by dotted
+// lines is matched by the bare key's text, so a quoted one there is refused with its line.
+describe("setTomlKeys: quoted keys", () => {
+  const quoted = (text: string, key: string) =>
+    setTomlKeys(text, [{ table: "defaults", key, value: "x" }], { quotedKeys: true });
+
+  test("an empty key is refused, as without quotedKeys", () => {
+    expect(quoted("[defaults]\na = 1\n", "")).toEqual({
+      ok: false,
+      error: { line: 1, column: 1, message: "not a bare key" },
+    });
+  });
+
+  test("a key that is not bare is written quoted under the table's header", () => {
+    expect(quoted("[defaults]\na = 1\n", "filter[q]")).toEqual({
+      ok: true,
+      text: '[defaults]\na = 1\n"filter[q]" = "x"\n',
+    });
+  });
+
+  test("a key that is not bare in a table made by dotted lines is refused at the table's line", () => {
+    expect(quoted("x = 1\ndefaults.a = 1\n", "filter[q]")).toEqual({
+      ok: false,
+      error: { line: 2, column: 1, message: "defaults is not a plain [defaults] table" },
     });
   });
 });

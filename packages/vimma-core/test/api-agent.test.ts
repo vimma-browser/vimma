@@ -2,8 +2,8 @@
 // and 14): what the question and the log show, the services list, the find results, and the
 // result or the error of a call, by what the network answered.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
-import { questionLine } from "../src/agent/agent-prompt.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
+import { questionLine } from "../src/agent/agent-prompt.ts";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
@@ -29,17 +29,17 @@ import {
   siteServices,
   writeFields,
   writeRecord,
-} from "../src/api/api-agent.mjs";
-import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
-import { recordLine } from "../src/agent/agent-store.mjs";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+} from "../src/api/api-agent.ts";
+import { derivedSourceFields } from "../src/api/recorded-derive.ts";
+import { recordLine } from "../src/agent/agent-store.ts";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 import { readFileSync } from "node:fs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { validateMessage } from "../src/control/control.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
+import { validateMessage } from "../src/control/control.ts";
 
 const DESCRIPTION = {
   openapi: "3.0.3",
@@ -688,6 +688,22 @@ describe("a write's whole request (Delivery 8)", () => {
       recorded: { site: "x", from: "x", derived: [], accept: "application/x.a+json;v=2" },
     });
     expect(requestText(sent)).toBe("Accept: application/x.a+json;v=2\n\n{}");
+  });
+
+  test("a recorded call's kept Content-Type is shown after its Accept, as it is sent", () => {
+    const sent = Object.freeze({
+      ...writer("application/vnd.a+json", "{}"),
+      recorded: {
+        site: "x",
+        from: "x",
+        derived: [],
+        accept: "application/x.a+json;v=2",
+        contentType: "application/vnd.a+json",
+      },
+    });
+    expect(requestText(sent)).toBe(
+      "Accept: application/x.a+json;v=2\nContent-Type: application/vnd.a+json\n\n{}",
+    );
   });
 
   test("a JSON body is indented, nested values whole, invisible characters escaped", () => {
@@ -1428,7 +1444,11 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     const TYPE = "application/x.shop+json;version=2";
     const kept = recordedIndex({
       ...SHOP,
-      operations: SHOP.operations.map((op) => ({ ...op, accept: TYPE })),
+      operations: SHOP.operations.map((op) => ({
+        ...op,
+        accept: TYPE,
+        ...(op.body?.type === "json" ? { contentType: "application/x.shop+json" } : {}),
+      })),
     });
     for (const op of SHOP.operations) {
       const one = JSON.stringify(
@@ -1436,6 +1456,7 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
       );
       expect(one).not.toContain("x.shop");
       expect(one).not.toContain("Accept");
+      expect(one).not.toContain("Content-Type");
     }
     const listed = JSON.stringify(
       recordedFindResult("shop", kept, { query: "products" }, { only: null }),
@@ -1546,12 +1567,39 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     const lines = r.operations.split("\n");
     const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
     expect(line("get-api-products-p1")).not.toMatch(/not approved$/);
+    // An approved operation's line is the seen list's line, with nothing after it.
+    expect(line("get-api-products-p1")).toBe(
+      "get-api-products-p1  GET /api/products/{p1}  read  query: lang",
+    );
     expect(line("post-api-basket-items")).toMatch(/\S {2}not approved$/);
     expect(line("api:query-SearchProducts")).toMatch(/\S {2}not approved$/);
     const sig = find("shop", index, { operation: "post-api-basket-items" }, { only });
     expect(sig.signature.split("\n")[1]).toMatch(/ {2}write {2}not approved$/);
     const own = find("shop", index, { operation: "get-api-products-p1" }, { only });
     expect(own.signature).not.toContain("not approved");
+  });
+
+  // Behaviour 29: a stale operation's line says so with the next step, so that an agent uses the
+  // pages at once instead of a call that is refused.
+  test("a stale operation's line ends in stale and the next step; the others do not", () => {
+    const STALE = "  stale: use the site's pages until the user records shop again";
+    const only = ["get-api-products-p1", "post-api-basket-items"];
+    const stale = ["get-api-products-p1", "api:query-SearchProducts"];
+    const r = find("shop", index, { query: "products basket search" }, { only, stale });
+    const lines = r.operations.split("\n");
+    const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
+    expect(line("get-api-products-p1").endsWith(STALE)).toBe(true);
+    expect(line("get-api-products-p1")).toMatch(/\S {2}stale: /);
+    expect(line("post-api-basket-items")).not.toContain("stale");
+    expect(line("api:query-SearchProducts")).toMatch(/\S {2}not approved {2}stale: /);
+    expect(line("api:query-SearchProducts").endsWith(STALE)).toBe(true);
+    const sig = find("shop", index, { operation: "get-api-products-p1" }, { only, stale });
+    expect((sig.signature.split("\n")[1] ?? "").endsWith(STALE)).toBe(true);
+    const fresh = find("shop", index, { operation: "post-api-basket-items" }, { only, stale });
+    expect(fresh.signature).not.toContain("stale");
+    // None stale, the text is as before.
+    const before = find("shop", index, { query: "products" }, { only });
+    expect(find("shop", index, { query: "products" }, { only, stale: [] })).toEqual(before);
   });
 
   test("an id or words the recording does not hold are the agent's error", () => {

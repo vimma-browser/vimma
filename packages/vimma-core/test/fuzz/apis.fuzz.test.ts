@@ -4,17 +4,17 @@
 // module did not refuse with its own error.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { buildIndex } from "../../src/api/openapi-index.mjs";
-import { ApiRequestError, buildRequest } from "../../src/api/api-request.mjs";
-import { checkBase, isLocalHost, parseServiceFile } from "../../src/config/apis-file.mjs";
+import { buildIndex } from "../../src/api/openapi-index.ts";
+import { ApiRequestError, buildRequest } from "../../src/api/api-request.ts";
+import { checkBase, isLocalHost, parseServiceFile } from "../../src/config/apis-file.ts";
 import {
   ApiProposeError,
   checkProposal,
   proposalFile,
   proposeWhat,
   scopeProblem,
-} from "../../src/api/api-propose.mjs";
-import { findResult, serviceRow } from "../../src/api/api-agent.mjs";
+} from "../../src/api/api-propose.ts";
+import { findResult, serviceRow } from "../../src/api/api-agent.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, throwsOnly, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 

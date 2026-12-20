@@ -386,6 +386,9 @@ Numbered decisions, each with its reason and the alternatives rejected.
      - customize mode (`[customizing]`);
      - popup windows (`[popup-window]`): their read-only URL bar is anti-spoofing and must stay;
      - taskbar tabs (`[taskbartab]`);
+     - (Since changed: Firefox 162's mini windows (`[mini-window]`), a tab popped into a small
+       always-on-top window, are excluded too, because their own bar slides in over the page and
+       holds their restore and close buttons.)
      - F11 fullscreen (`[inFullscreen]`) and DOM fullscreen (`[inDOMFullscreen]`). Firefox's own
        toolbox handling owns those, with its own reveal on hover, `F6` and URL bar focus.
 6. **Hidden means hidden, out of the flow.**
@@ -628,6 +631,10 @@ Numbered decisions, each with its reason and the alternatives rejected.
       to toolbar" checkbox, its access key in Firefox's English strings, because a keyboard user could neither
       pin the add-on nor close the notice; the wait counts on Vimma's clock from when it shows;
       issue #868.)
+      (Since changed: `Esc` presses that notice's OK, once armed, because Firefox runs no `Esc`
+      for the app menu's notices and nothing else closed it from a page Vimma does not reach,
+      such as the welcome page a password manager opens on install, which stays in insert mode;
+      there the keys line reads `Esc ok`; issue #2106.)
     - **`Tab`** (focus in the page, not in a field) moves focus onto the prompt's first button,
       the secondary one, with Vimma's focus ring (`--vimma-focus`, focus.css). From there
       Firefox's own keys work: the arrow keys move between the buttons, `Enter` and `Space` run

@@ -4,11 +4,11 @@
 // shape, only its count.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
-import { EXCLUDE_WORDS, RecordingShapes, excludedBy } from "../src/api/recorded-shape.mjs";
-import type { Observation } from "../src/api/recorded-shape.mjs";
-import { descriptionText } from "../src/api/recorded-description.mjs";
-import { isCheckoutBasket } from "../src/api/recorded-index.mjs";
+import { PAY_PHRASES } from "../src/agent/agent-checkpoint.ts";
+import { EXCLUDE_WORDS, RecordingShapes, excludedBy } from "../src/api/recorded-shape.ts";
+import type { Observation } from "../src/api/recorded-shape.ts";
+import { descriptionText } from "../src/api/recorded-description.ts";
+import { isCheckoutBasket } from "../src/api/recorded-index.ts";
 
 const SITE = "shop.example";
 const DAY = "2026-12-03";
@@ -128,6 +128,11 @@ describe("excludedBy", () => {
         }),
       ),
     ).toBe("operation");
+  });
+
+  test("a hash sent with an empty document and no name, which says nothing of what it runs", () => {
+    const extensions = { persistedQuery: { sha256Hash: "a".repeat(64) } };
+    expect(excludedBy(gql({ query: "", extensions }))).toBe("operation");
   });
 
   test("a word in a write's document, whatever its name", () => {

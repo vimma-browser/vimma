@@ -1,7 +1,7 @@
 # `vimma/setup/`
 
-`about:vimma-setup`, the first-run setup: `SetupHost.sys.mjs` registers the page, decides when
-to offer it and saves each step to `config.toml`; `setup.html` and `flow.mjs`, which draws the
+`about:vimma-setup`, the first-run setup: `SetupHost.sys.mts` registers the page, decides when
+to offer it and saves each step to `config.toml`; `setup.html` and `flow.mts`, which draws the
 chapters and takes the keys, are the page.
 
 **Entry points:** `SetupHost.register()`, called by `vimma.js`.

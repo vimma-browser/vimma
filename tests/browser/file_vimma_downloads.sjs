@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Fixture for browser_vimma_downloads.js. `?hold&name=<file>` answers a 20000-byte attachment,
+// Fixture for browser_vimma_downloads.ts. `?hold&name=<file>` answers a 20000-byte attachment,
 // sends half of it and keeps the rest until `?release` is requested; `?now&name=<file>` sends a
 // small attachment at once; `?short&run=<id>&name=<file>` promises 20000 bytes and sends half,
 // so the download fails, the first time for each run and name, and sends all of it after;

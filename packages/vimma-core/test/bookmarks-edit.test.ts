@@ -10,15 +10,15 @@ import {
   locateInBase,
   notePutBacks,
   serialQueue,
-} from "../src/config/bookmarks-edit.mjs";
+} from "../src/config/bookmarks-edit.ts";
 import {
   parseBookmarksFile,
   planMirror,
   readBookmarks,
   MAX_BOOKMARK_LINES,
-} from "../src/config/bookmarks-file.mjs";
-import { parseConfig } from "../src/config/config.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+} from "../src/config/bookmarks-file.ts";
+import { parseConfig } from "../src/config/config.ts";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import { budget } from "./budget.ts";
 
 type FileItem =

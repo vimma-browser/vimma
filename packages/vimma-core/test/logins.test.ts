@@ -14,7 +14,7 @@ import {
   parseLoginFieldReply,
   parseLoginListReply,
   resolveLoginManager,
-} from "../src/page/logins.mjs";
+} from "../src/page/logins.ts";
 
 // docs/specs/keyboard-logins.md: behaviours 2, 3, 6, 7 and 18; decisions 2, 7, 15, 20 and 24.
 
@@ -294,6 +294,15 @@ describe("parseLoginFieldReply", () => {
     expect(parseLoginFieldReply(new Map([["kind", "username"]]))).toBeNull();
   });
 
+  test("null for a function, even one with no prototype and exactly the two keys", () => {
+    const fn = Object.assign(() => {}, { kind: "username", focused: true });
+    Reflect.deleteProperty(fn, "length");
+    Reflect.deleteProperty(fn, "name");
+    Object.setPrototypeOf(fn, null);
+    expect(Reflect.ownKeys(fn)).toEqual(["kind", "focused"]);
+    expect(parseLoginFieldReply(fn)).toBeNull();
+  });
+
   test("keeps a plain reply from another global, or with no prototype", () => {
     // A JSWindowActor reply is made in the actor's global, which need not be the caller's.
     expect(parseLoginFieldReply(runInNewContext("({ kind: 'username', focused: true })"))).toEqual({
@@ -406,6 +415,26 @@ describe("isLoginList (decision 24)", () => {
     ).toBe(false);
   });
 
+  test("each edge of the overlap and the gap is inclusive", () => {
+    const bottom = field.y + field.height;
+    // Under: starting 4 pixels up into the field still counts, 5 does not.
+    expect(isLoginList(field, { x: 100, y: bottom - 4, width: 250, height: 100 })).toBe(true);
+    expect(isLoginList(field, { x: 100, y: bottom - 5, width: 250, height: 100 })).toBe(false);
+    // Over: ending 4 pixels down into the field still counts, 5 does not.
+    expect(isLoginList(field, { x: 100, y: field.y + 4 - 80, width: 250, height: 80 })).toBe(true);
+    expect(isLoginList(field, { x: 100, y: field.y + 5 - 80, width: 250, height: 80 })).toBe(false);
+    // Over: ending exactly the gap above the field still counts, a pixel more does not.
+    const top = field.y - LOGIN_LIST_GAP;
+    expect(isLoginList(field, { x: 100, y: top - 100, width: 250, height: 100 })).toBe(true);
+    expect(isLoginList(field, { x: 100, y: top - 101, width: 250, height: 100 })).toBe(false);
+  });
+
+  test("a wide field's list may be as wide as the field and the gap on each side", () => {
+    const wide = { x: 100, y: 200, width: 700, height: 40 };
+    const most = 700 + 2 * LOGIN_LIST_GAP;
+    expect(isLoginList(wide, { x: 100, y: 244, width: most, height: 100 })).toBe(true);
+  });
+
   test("a frame beside the field, not under or over it, is not its list", () => {
     expect(isLoginList(field, { x: 400, y: 244, width: 250, height: 100 })).toBe(false);
     expect(isLoginList(field, { x: -200, y: 244, width: 250, height: 100 })).toBe(false);
@@ -453,6 +482,10 @@ describe("parseLoginListReply", () => {
     expect(parseLoginListReply({ field: { ...rect, x: Infinity }, frames: [] })).toBeNull();
     expect(parseLoginListReply({ field: { ...rect, width: 0 }, frames: [] })).toBeNull();
     expect(parseLoginListReply({ field: "rect", frames: [] })).toBeNull();
+    expect(
+      parseLoginListReply({ field: rect, frames: [{ id: 1, rect: { ...rect, height: 0 } }] }),
+    ).toBeNull();
+    expect(parseLoginListReply({ field: rect, frames: [{ id: 1, rect: "rect" }] })).toBeNull();
   });
 
   test("at most LOGIN_LIST_MAX_FRAMES frames", () => {

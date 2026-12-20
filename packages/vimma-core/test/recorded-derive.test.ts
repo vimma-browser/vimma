@@ -3,8 +3,8 @@
 // earlier reply of a read, is described by its source; its value is never kept (behaviour 10).
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.mjs";
-import type { Observation } from "../src/api/recorded-shape.mjs";
+import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.ts";
+import type { Observation } from "../src/api/recorded-shape.ts";
 import {
   DerivedTracker,
   MAX_DERIVED_CHARS,
@@ -17,14 +17,14 @@ import {
   derivedText,
   sentCookies,
   type JarCookie,
-} from "../src/api/recorded-derive.mjs";
+} from "../src/api/recorded-derive.ts";
 import {
   descriptionText,
   readDescription,
   type DerivedParam,
   type DerivedValue,
   type RecordedOperation,
-} from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-description.ts";
 
 const SITE = "shop.example";
 const DAY = "2026-12-03";
@@ -90,6 +90,44 @@ describe("RecordingShapes finds where a derived value comes from", () => {
       add([["X-XSRF-TOKEN", OTHER]], `XSRF-TOKEN=${OTHER}; sid=abc`),
     );
     expect(derivedOf(shapes)).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } }]);
+  });
+
+  test("a header that echoes a cookie without a name, like any other cookie", () => {
+    // Firefox writes a cookie without a name as its value alone (CookieCommons.cpp,
+    // ComposeCookieString); a part `=v` is read as one too, with the value after the `=`.
+    for (const [a, b] of [
+      [TOKEN, OTHER],
+      [`=${TOKEN}`, `=${OTHER}`],
+      [`;; ${TOKEN}`, `${OTHER};`],
+    ]) {
+      const shapes = record(
+        add([["X-XSRF-TOKEN", TOKEN]], `sid=abc; ${a}`),
+        add([["X-XSRF-TOKEN", OTHER]], `${b}; sid=abc`),
+      );
+      expect(derivedOf(shapes), a).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "" } }]);
+    }
+  });
+
+  test("a named cookie of the same value is named before the one without a name", () => {
+    // Firefox drops a cookie without a name once network.cookie.valueless_cookie is on again.
+    const shapes = record(add([["X-XSRF-TOKEN", TOKEN]], `${TOKEN}; XSRF-TOKEN=${TOKEN}`));
+    expect(derivedOf(shapes)).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } }]);
+  });
+
+  test("only the spaces and tabs around a part are trimmed, every one of them", () => {
+    const one = (cookie: string) => derivedOf(record(add([["X-XSRF-TOKEN", TOKEN]], cookie)));
+    expect(one(`sid=abc; \t ${TOKEN} \t; x=1`)).toEqual([
+      { header: "X-XSRF-TOKEN", from: { cookie: "" } },
+    ]);
+    // A space inside a name is kept, so that name is no token.
+    expect(one(`a b=${TOKEN}`)).toEqual([]);
+  });
+
+  test("a name of a no-break space is not the cookie without a name", () => {
+    // Firefox trims only spaces and tabs around a name (CookieParser.cpp), so the jar holds
+    // this cookie under its own name, which is no token.
+    const shapes = record(add([["X-XSRF-TOKEN", TOKEN]], `sid=abc; \u00a0=${TOKEN}`));
+    expect(derivedOf(shapes)).toEqual([]);
   });
 
   test("a header that echoes a string field of an earlier reply of a read", () => {
@@ -350,7 +388,9 @@ describe("RecordingShapes finds where a derived value comes from", () => {
       }),
       { numRuns: 300 },
     );
-  });
+    // 300 recordings, each described and read back: about a second on a quiet machine, which a
+    // loaded one stretched past Vitest's 5 s default.
+  }, 30_000);
 });
 
 describe("DerivedTracker stays bounded whatever a page sends", () => {
@@ -393,6 +433,7 @@ describe("DerivedTracker stays bounded whatever a page sends", () => {
       params: 0,
       candidates: 0,
       values: 0,
+      stored: 0,
     });
   });
 });
@@ -414,6 +455,16 @@ describe("derivedHeaders", () => {
 
   test("none derived: no header", () => {
     expect(derivedHeaders([], { cookies: new Map(), replies: new Map() })).toEqual([]);
+  });
+
+  test("a cookie without a name is read from the jar like any other", () => {
+    const nameless: DerivedValue[] = [{ header: "X-XSRF-TOKEN", from: { cookie: "" } }];
+    expect(derivedHeaders(nameless, { cookies: new Map([["", OTHER]]), replies })).toEqual([
+      ["X-XSRF-TOKEN", OTHER],
+    ]);
+    expect(derivedHeaders(nameless, { cookies, replies })).toEqual({
+      missing: "cookie without a name",
+    });
   });
 
   test("a cookie the jar does not hold is missing", () => {
@@ -461,6 +512,9 @@ describe("derivedText and derivedReads", () => {
     expect(derivedText({ header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } })).toBe(
       "X-XSRF-TOKEN: cookie XSRF-TOKEN",
     );
+    expect(derivedText({ header: "X-XSRF-TOKEN", from: { cookie: "" } })).toBe(
+      "X-XSRF-TOKEN: cookie without a name",
+    );
     expect(
       derivedText({
         header: "X-CSRF-Token",
@@ -501,6 +555,7 @@ describe("sentCookies: the cookies a jar sends to an address (RA12)", () => {
     expect(sentCookies([jar({ path: "/api/basket/items" })], URL_).size).toBe(1);
     const sub = "https://api.shop.example/graphql";
     expect(sentCookies([jar({ domain: true })], sub).get("XSRF-TOKEN")).toBe(TOKEN);
+    expect(sentCookies([jar({ name: "" })], URL_)).toEqual(new Map([["", TOKEN]]));
   });
 
   test("never one of another host or path, nor an HttpOnly one", () => {
@@ -596,6 +651,15 @@ describe("RecordingShapes finds where a derived parameter comes from", () => {
     ]);
     // The headers' list is as it was: a parameter is never named there.
     expect(op(shapes, LINES).derived).toEqual([]);
+  });
+
+  test("page storage entries that are not three strings are passed over", () => {
+    // A content process sends them: none may stop the request's own derivation.
+    const storage = [[5, "", STORE], ["shop.store", 5, STORE], "abc", ["k", "", 7]];
+    const shapes = record(
+      ...three().map((o) => (o.method === "POST" ? ({ ...o, storage } as Observation) : o)),
+    );
+    expect(paramsOf(shapes).map((d) => d.name)).toEqual(["p1", "store", "form_key"]);
   });
 
   test("a form's field is derived as a JSON body's top-level field is", () => {

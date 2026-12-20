@@ -2,8 +2,8 @@
 // default action loses only that key, and a warning names the clash instead of the whole file
 // being refused. Two of the user's own bindings on one key stay an error.
 import { describe, test, expect } from "vitest";
-import { compileKeymap, KeymapError } from "../src/keys/keymap.mjs";
-import { parseConfig } from "../src/config/config.mjs";
+import { compileKeymap, KeymapError } from "../src/keys/keymap.ts";
+import { parseConfig } from "../src/config/config.ts";
 
 const prefixN = (keymap: ReturnType<typeof compileKeymap>) =>
   keymap.trie("normal").children.get("ctrl+b")?.children.get("n")?.action?.name;
@@ -35,6 +35,15 @@ describe("compileKeymap: a user binding on a default's key", () => {
           " bind it under [keys] to get it back",
       },
     ]);
+  });
+
+  // docs/guide.md, "Temporary containers": the tab back on ctrl+b t, with the pane freed.
+  test("temporary_tab on prefix+t with temporary_pane freed warns about nothing", () => {
+    const keymap = compileKeymap({ keys: { temporary_tab: ["prefix+t"], temporary_pane: [] } });
+    const node = keymap.trie("normal").children.get("ctrl+b")?.children.get("t");
+    expect(node?.action?.name).toBe("temporary_tab");
+    expect(keymap.bindingsFor("temporary_pane")).toEqual([]);
+    expect(keymap.warnings).toEqual([]);
   });
 
   test("a key the defaults leave free warns about nothing", () => {

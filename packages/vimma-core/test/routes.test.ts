@@ -1,8 +1,8 @@
 // Workspace routing rules (spec workspace-routing): `[[routes]]` in config.toml, matched by
 // domain, URL prefix or the application that opened the link; the first match wins.
 import { describe, expect, test } from "vitest";
-import { appendRouteText, parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate } from "../src/config/defaults.mjs";
+import { appendRouteText, parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate } from "../src/config/defaults.ts";
 import {
   defaultWorkspaceFor,
   describeRoute,
@@ -13,9 +13,9 @@ import {
   routeDomainFor,
   shadowedBy,
   validateRoutes,
-} from "../src/config/routes.mjs";
+} from "../src/config/routes.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

@@ -1,0 +1,3158 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Chrome-window key capture and dispatch (specs: docs/specs/m0-key-capture.md,
+// docs/specs/m0-help-overlay.md, docs/specs/m1-actor-insert-scroll.md,
+// docs/specs/m2-tab-keys.md, docs/specs/m1-cmdline.md, docs/specs/m2-picker-rename.md,
+// docs/specs/m5-config-load.md). Sees every keydown
+// before the URL bar, about: pages and the PDF viewer, runs it through the vimma-core
+// dispatcher and consumes the keys that are ours.
+
+import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
+import {
+  afterFrameFocus,
+  focusedExtensionFrame,
+  isUserFrame,
+  leaveExtensionFrame,
+  leftExtensionFrame,
+  markUserFrame,
+} from "./extension-frames.mjs";
+import { createDispatcher } from "../core/dispatcher.mjs";
+import { SETUP_SCREENS, TUTOR_TICKS } from "../core/control.mjs";
+import { TUTOR_URL, parseDone } from "../core/tutor.mjs";
+import { resolveEscape } from "../core/escape.mjs";
+import {
+  insertEditCommand,
+  insertModeAfterFocus,
+  isEditable,
+  matchSiteRule,
+} from "../core/editable.mjs";
+import { hintStatus } from "../core/hints.mjs";
+import { chordFromEvent, formatKey, parseKey } from "../core/keys.mjs";
+import { SUGGESTION_ACTIONS, suggestionStep } from "../core/suggestions.mjs";
+import { pressKeyLater, pressingKey } from "../actors/enter-key.mjs";
+import { compileKeymap, withSiteUnbinds } from "../core/keymap.mjs";
+import { KEY_KEEPING_MODES } from "../core/modes.mjs";
+import { notImplementedText } from "../core/actions.mjs";
+import { PENDING_ACTIONS, stepEndsChain } from "../core/cmdline.mjs";
+import { StatusBar } from "../ui/statusbar.mjs";
+import { TabLine } from "../ui/tabline.mjs";
+import { TabStrip } from "../ui/tabstrip.mjs";
+import { Toolbar } from "../ui/toolbar.mjs";
+import { bookmarksRoot, setBookmarkletsSetting, setBookmarksRoot } from "./bookmark-ops.mjs";
+import { getTabLabel } from "../workspaces/tab-labels.mjs";
+import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { closeTabById, openOrSay, selectableTabs } from "./tab-ops.mjs";
+import { workspaceHoldsPage } from "./whats-new-ops.mjs";
+import { lastTabRule } from "./close-last-ops.mjs";
+import { PINNED_TEXT } from "../core/sidepanel.mjs";
+import { selectedTabId, tabById } from "./goto.mjs";
+import { DEFAULT_FIREFOX_KEYS, FirefoxKeys } from "./firefox-keys.mjs";
+import { boundChords, firefoxShortcuts, pageFirst } from "../core/firefox-keys.mjs";
+import { focusedChromeField, runChromeEdit } from "./edit-keys.mjs";
+import { hasPanes, splitStatus } from "./pane-ops.mjs";
+import { PaneViews } from "../split/PaneView.mjs";
+import { focus as focusToward, leaves, paneOfTab } from "../core/panes.mjs";
+import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
+import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
+import { privateStatus, privateTabCount } from "./private-ops.mjs";
+import { restartAsking, restartOrSay, tabsKeptBy } from "./restart.mjs";
+import { AgentUi } from "./agent-ui.mjs";
+import { AgentGate } from "./AgentGate.sys.mjs";
+import { logCells, logMatches } from "../core/agent-prompt.mjs";
+import { PromptKeys } from "./prompt-keys.mjs";
+import { McpLogPicker } from "../ui/picker.mjs";
+import { UrlbarCommands } from "./urlbar-commands.mjs";
+import { UrlbarQueries } from "./urlbar-queries.mjs";
+import { newWindowState } from "./window-state.mjs";
+import { ANNOUNCE_MS, UpdateUi } from "./update-ui.mjs";
+import { KeyLog } from "./key-log.mjs";
+import { addonNames } from "./addon-ops.mjs";
+import { LoginGuard } from "./login-guard.mjs";
+import { forgetSitePermissions } from "./permission-ops.mjs";
+import { popupStatus } from "./popup-ops.mjs";
+import { PdfOps, pdfFindStatus } from "./pdf-ops.mjs";
+import { TemporarySiteUnbinds } from "./site-keys-ops.mjs";
+import { contentRunners, hostRunners } from "./runners.mjs";
+import { HostServices } from "./host-services.mjs";
+import { dropOutlineAsk } from "./outline-ops.mjs";
+import { HoverOps } from "./hover-ops.mjs";
+import { SCROLL_AREA_FLASH_MS, ScrollAreaOps } from "./scroll-area-ops.mjs";
+import { HintOps } from "./hint-ops.mjs";
+
+// Defined with the code that uses them; importers reach them here, as before the runners moved.
+export { CONFIG_EDIT_TOPIC, CONFIG_RELOAD_TOPIC } from "./runners.mjs";
+export { NO_OUTLINE, OUTLINE_ATTACHMENT, PDF_OUTLINE_PREF } from "./outline-ops.mjs";
+
+import type { GotoPicker } from "../ui/picker.mjs";
+import type { PageFirstQueue } from "../core/page-first.mjs";
+import type { OpenMenus } from "./open-menus.mjs";
+import type { CommandLine } from "../ui/cmdline.mjs";
+import type { HelpOverlay } from "../ui/help-overlay.mjs";
+import type { HintOverlay } from "../ui/hint-overlay.mjs";
+import type { DownloadRows, DownloadWatch } from "./download-ops.mjs";
+import type { Find } from "./find.mjs";
+import type { ElementFocus } from "./element-focus.mjs";
+import type { Notice } from "../ui/notice.mjs";
+import type {
+  AddonPicker,
+  ApiListPicker,
+  CommandPicker,
+  DownloadPicker,
+  PermissionPicker,
+  PopupPicker,
+} from "../ui/picker.mjs";
+import type { BookmarkPicker, SplitPicker, WorkspacePicker } from "../ui/picker.mjs";
+import type { RenamePrompt } from "../ui/rename-prompt.mjs";
+import type { ApiTokenField } from "../ui/api-token-field.mjs";
+import type { RequestView } from "../ui/request-view.mjs";
+import type { SidePanel } from "../ui/side-panel.mjs";
+import type { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
+import type { OutlinePanel } from "../ui/pdf-outline.mjs";
+import type { AgentChatWindow } from "../ui/agent-chat.mjs";
+import type { GrepSession } from "./grep.mjs";
+import type { Direction } from "../core/panes.mjs";
+import type { AgentPrompt } from "../ui/agent-prompt.mjs";
+import type { Chord } from "../core/keys.mjs";
+import type { ConfigError } from "../core/config.mjs";
+import type { InsertSiteRule } from "../core/editable.mjs";
+import type { Mode } from "../core/modes.mjs";
+import type { FindStatus } from "../core/find.mjs";
+import type { Action, DispatchResult } from "../core/dispatcher.mjs";
+import type { EditableDescriptor, InsertTrigger } from "../core/editable.mjs";
+import type { Keymap, TrieNode } from "../core/keymap.mjs";
+import type { ChainStep, CommandResult } from "../core/cmdline.mjs";
+import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
+import type { FirefoxKeySetting } from "../core/config.mjs";
+import type { BookmarkletsSetting, BookmarksRoot } from "../core/bookmarks.mjs";
+import type { OutlineHost } from "./outline-ops.mjs";
+import type { HostState } from "./runners.mjs";
+import type { HintEnv, HintSession, HintWheel, StartHintsOptions } from "./hint-ops.mjs";
+import type { SuggestionAction } from "../core/suggestions.mjs";
+import type { TabLineLabels } from "../core/tabline.mjs";
+import type { UpdateNotice } from "../core/updates.mjs";
+import type { ElementStatus, HintStatus, HoverStatus } from "../core/statusbar.mjs";
+import type { PdfState } from "../core/pdf.mjs";
+import type { DownloadSegment } from "../core/downloads.mjs";
+
+const DEBUG_PREF = "vimma.debug.keys";
+const MAX_RECORDED = 50;
+const MODIFIERS = ["ctrl", "alt", "shift", "meta"] as const;
+const MAC = (Services.appinfo as { OS?: string }).OS === "Darwin";
+/** The focus keys' directions, for splitOf's `back`. */
+const DIRECTIONS: readonly Direction[] = ["left", "down", "up", "right"];
+/** After the page, as Firefox's own key handlers (Tabbrowser's, the keysets). */
+const SYSTEM_GROUP = { mozSystemGroup: true } as AddEventListenerOptions;
+/** Before the page and before every chrome handler, as GlobalKeyListener's reply request. */
+const SYSTEM_GROUP_CAPTURE = {
+  mozSystemGroup: true,
+  capture: true,
+} as AddEventListenerOptions;
+
+/**
+ * A keydown with Gecko's chrome-only members for keys that went to a page in another process.
+ * `defaultPreventedByContent` and `defaultPreventedByChrome` are Event.webidl's (ChromeOnly).
+ */
+type ChromeKeyEvent = KeyboardEvent & {
+  isReplyEventFromRemoteContent: boolean;
+  requestReplyFromRemoteContent: () => void;
+  defaultPreventedByContent: boolean;
+  defaultPreventedByChrome: boolean;
+  preventMultipleActions: () => void;
+};
+
+const isSuggestionAction = (id: string): id is SuggestionAction =>
+  (SUGGESTION_ACTIONS as ReadonlySet<string>).has(id);
+
+/**
+ * A key typed in a password field (an <input type=password> in chrome or a parent-process page).
+ */
+const isPasswordField = (target: EventTarget | null) =>
+  (target as { readonly type?: unknown } | null)?.type === "password";
+
+/**
+ * A key whose target is a <browser> showing a page in another process.
+ */
+const isRemoteBrowserTarget = (target: EventTarget | null) =>
+  !!(target as { readonly isRemoteBrowser?: unknown } | null)?.isRemoteBrowser;
+
+export interface WindowState {
+  win: BrowserWindow;
+  keymap: Keymap;
+  onKeyDown: (e: KeyboardEvent) => void;
+  /** after the page: text-field keys */
+  onKeyDownAfter: (e: KeyboardEvent) => void;
+  /**
+   * a page-first binding's keypress, before the page: asks a remote page for its reply, or takes
+   * the reply (firefox-keys decision 6)
+   */
+  onKeyPress: (e: KeyboardEvent) => void;
+  /** the same keypress after a parent-process page or a chrome field had it */
+  onKeyPressAfter: (e: KeyboardEvent) => void;
+  /** bindings waiting for the page to leave their key alone (core page-first.ts) */
+  pageFirst: PageFirstQueue<DispatchResult>;
+  /** the open menus, which take every key while open (#1862) */
+  menus: OpenMenus;
+  /** Firefox's own shortcuts off (key-handling-batch) */
+  firefoxKeys: FirefoxKeys | null;
+  onTabSelect: () => void;
+  /** the element focus last went to in this window */
+  focusNow: Element | null;
+  /** the one before it */
+  focusBefore: Element | null;
+  /** keeps focusNow and focusBefore */
+  onFocusIn: (e: FocusEvent) => void;
+  /**
+   * what had focus when the last dialog opened, or for a window dialog opened as the last one
+   * closed, that one's opener
+   */
+  dialogOpener: Element | null;
+  /** records dialogOpener */
+  onDialogOpen: () => void;
+  /**
+   * focus left on nothing by a closed dialog goes back to the hidden address bar it was opened
+   * from, else to the page
+   */
+  onDialogClose: (e: Event) => void;
+  dispatcher: ReturnType<typeof createDispatcher>;
+  help: HelpOverlay;
+  /** "<action>: not implemented yet" (m2-tab-keys) */
+  notice: Notice;
+  /** the `:` line (m1-cmdline) */
+  cmdline: CommandLine;
+  /** hides Firefox's tab strip (m0-tabstrip-hidden) */
+  tabStrip: TabStrip | null;
+  /** hides Firefox's toolbar (docs/specs/toolbar-toggle.md) */
+  toolbar: Toolbar | null;
+  /** the address bar's queries, for `state.urlbar` */
+  urlbarQueries: UrlbarQueries | null;
+  /** a `:` line in the start page's address bar */
+  urlbarCommands: UrlbarCommands | null;
+  /** y and n for Firefox's permission prompts */
+  promptKeys: PromptKeys | null;
+  /** pending-sequence timeout (dispatcher.flush) */
+  timer: number | null;
+  /** resize, a mouse click in chrome */
+  onCancelHints: () => void;
+  /** a mouse click: hint mode and element focus end, except for a press the tab line takes */
+  onMouseDown: (e: MouseEvent) => void;
+  /** a wheel over the page: the labels follow it */
+  onWheel: (e: WheelEvent) => void;
+  hint: HintSession | null;
+  /**
+   * until when (ChromeUtils.now) plain keys are swallowed after a filter key followed the last
+   * target (docs/specs/hint-text-filter.md decision 10); 0: none
+   */
+  hintGuardUntil: number;
+  /** the focused text block (docs/specs/element-focus.md) */
+  element: ElementFocus;
+  hintOverlay: HintOverlay;
+  /** told after mode or pending keys may have changed */
+  listeners: Set<() => void>;
+  /** m2-statusbar-whichkey (the bar; no which-key strip) */
+  statusBar: StatusBar | null;
+  /** the tab line (docs/specs/tab-line.md) */
+  tabLine: TabLine | null;
+  /** gb's labels while they show: every key is theirs (docs/specs/tab-line.md decision 12) */
+  tabLabels: TabLineLabels | null;
+  /** the prefix+g overlay (m2-picker-rename) */
+  picker: GotoPicker;
+  /** the prefix+w overlay (m3-workspaces 5) */
+  wsPicker: WorkspacePicker;
+  /**
+   * `:mcp log`, the agents' last calls (docs/specs/mcp-drive.md D14), all or a filter's
+   * (docs/specs/agent-apis.md behaviour 62)
+   */
+  mcpLog: McpLogPicker;
+  /** `:messages`, the window's last notices (issue #1686) */
+  messages: GotoPicker;
+  /** the prefix+e overlay (docs/specs/addon-manager.md) */
+  addonPicker: AddonPicker;
+  /** `:addoncommands` (docs/specs/keyboard-logins.md 11) */
+  commandPicker: CommandPicker;
+  /** `:site` (docs/specs/site-permissions.md) */
+  permissionPicker: PermissionPicker;
+  /** the `:popups` overlay (docs/specs/popup-blocked.md) */
+  popups: PopupPicker;
+  /** the workspace's splits (docs/specs/multiple-splits.md) */
+  splitPicker: SplitPicker;
+  /** `:bookmarkopen`'s (docs/specs/bookmark-open.md) */
+  bookmarkPicker: BookmarkPicker;
+  /** the status bar's `↓` segment (docs/specs/downloads.md) */
+  downloads: DownloadWatch;
+  /** the prefix+d overlay (docs/specs/downloads.md) */
+  downloadPicker: DownloadPicker;
+  /** the picker's rows while it is open */
+  downloadRows: DownloadRows;
+  /** prefix+f g, `:grep`, `]q`/`[q` (docs/specs/live-grep.md) */
+  grep: GrepSession;
+  /** the prefix+shift+t prompt (m2-picker-rename) */
+  rename: RenamePrompt;
+  /** `:api token`'s masked field (docs/specs/agent-apis.md) */
+  apiToken: ApiTokenField;
+  /** `:mcp request`, the waiting question's text whole (docs/specs/agent-export.md behaviour 7) */
+  request: RequestView;
+  /** `:api` and `:api list` (docs/specs/agent-apis.md decision 60) */
+  apiList: ApiListPicker;
+  /** the agent question line (docs/specs/vimma-mcp.md) */
+  agentPrompt: AgentPrompt;
+  /** the security update question (docs/specs/update-notices.md) */
+  updatePrompt: AgentPrompt;
+  /** focus moved in the window: a question line may go back to waiting */
+  onFocus: () => void;
+  /** prefix+b, `panel` mode while open (m3-workspaces 6) */
+  panel: SidePanel;
+  /** prefix+shift+b, in the side panel's slot and `panel` mode (docs/specs/bookmarks.md) */
+  bookmarks: BookmarksPanel;
+  /**
+   * the PDF viewer's outline on Tab, in the side panel's slot and `index` mode
+   * (docs/specs/pdf-mode.md decision 10)
+   */
+  outline: OutlinePanel;
+  /**
+   * the outline Tab asked for, until it comes, another key is pressed, the tab changes or
+   * OUTLINE_WAIT_MS pass
+   */
+  outlineFor: { browser: MozBrowser; timer: number } | null;
+  /** ends the PDF outline subscription (pdf-ops.mts) */
+  stopOutline: () => void;
+  /**
+   * `:agent`, the built-in agent's window in the side panel's slot; its keys are its own while
+   * focus is in it (docs/specs/builtin-agent.md)
+   */
+  agentChat: AgentChatWindow;
+  /** the built-in agent's conversations changed: the status bar redraws */
+  onAgentChat: () => void;
+  /** `/`, `?`, `n`, `N` over Firefox's find bar (m1-find) */
+  find: Find;
+  /** ends the PDF state subscription (pdf-ops.mts) */
+  stopPdf: () => void;
+  /** ends the pane watch that ends resize mode (PaneView.mts) */
+  stopPanes: () => void;
+  /** a private window: its keys are not logged (private-workspace) */
+  private: boolean;
+  /** in resize mode (`prefix+r`, m4-split-panes sub-spec 5, ADR-014) */
+  resize: boolean;
+}
+
+/**
+ * Whether one of Vimma's own surfaces holds the keyboard: the help overlay, a picker, live grep,
+ * the command line, a prompt, the side panel, the bookmarks or a search being typed. The agent
+ * question, the update question and the permission prompt keys all stand back for these, from
+ * this one list (through `keysHeld`), so a surface added later reaches all three.
+ */
+function vimmaSurfaceOpen(s: WindowState) {
+  return (
+    s.help.isOpen ||
+    s.picker.isOpen ||
+    s.wsPicker.isOpen ||
+    s.addonPicker.isOpen ||
+    s.commandPicker.isOpen ||
+    s.permissionPicker.isOpen ||
+    s.popups.isOpen ||
+    s.splitPicker.isOpen ||
+    s.bookmarkPicker.isOpen ||
+    s.downloadPicker.isOpen ||
+    s.mcpLog.isOpen ||
+    s.messages.isOpen ||
+    s.grep.isOpen ||
+    s.cmdline.focused ||
+    s.rename.isOpen ||
+    s.apiToken.isOpen ||
+    s.request.isOpen ||
+    s.apiList.isOpen ||
+    s.panel.isOpen ||
+    s.bookmarks.isOpen ||
+    s.outline.isActive ||
+    s.agentChat.focused ||
+    s.find.typing
+  );
+}
+
+/**
+ * Whether the keys are not a question's to take: one of Vimma's own surfaces is open, or the
+ * mode types its own letters (a hint label, copy and element mode's yank; KEY_KEEPING_MODES).
+ * Labels or a focused block still on screen count too when focus has left their page (a prompt
+ * that takes focus, the add-on install prompt): the user may still be typing a label. The next
+ * key ends them (`_onKeyDown`), so the prompt answers after that.
+ * The agent question, the update question and the permission prompt keys share this guard.
+ */
+function keysHeld(s: WindowState) {
+  if (vimmaSurfaceOpen(s) || s.hint || s.tabLabels || s.element.browser) return true;
+  return KEY_KEEPING_MODES.has(VimmaHost._mode(s));
+}
+
+/**
+ * What the PDF outline (outline-ops.mts) needs from the host.
+ */
+const OUTLINE_HOST: OutlineHost = {
+  mode: (s) => VimmaHost._mode(s),
+  selectedBrowser: (s) => VimmaHost._selectedBrowser(s),
+  surfaceOpen: vimmaSurfaceOpen,
+};
+
+/**
+ * Pane actions that do something only with two panes or more: as single keys they are
+ * runnable only then, so the first ctrl+w of `<C-w>h` passes to the page while the window has
+ * one pane (Firefox's ctrl+w close tab is off, key-handling-batch). `prefix+h` is
+ * consumed either way (ctrl+b is ours).
+ */
+const MULTI_PANE = new Set([
+  "pane.focus_left",
+  "pane.focus_down",
+  "pane.focus_up",
+  "pane.focus_right",
+  "pane.next",
+  "pane.previous",
+  "pane.zoom",
+  "pane.swap_left",
+  "pane.swap_down",
+  "pane.swap_up",
+  "pane.swap_right",
+  "pane.resize_narrower",
+  "pane.resize_wider",
+  "pane.resize_taller",
+  "pane.resize_shorter",
+]);
+
+/**
+ * The page mode of each tab's <browser>, from the actor's focus reports; absent = normal.
+ * Written only through setBrowserMode.
+ */
+const browserModes: WeakMap<MozBrowser, PageMode> = new WeakMap();
+
+/** visual: copy mode (m1-copy-mode) */
+export type PageMode = "normal" | "insert" | "visual";
+
+function setBrowserMode(browser: MozBrowser, mode: PageMode) {
+  if (mode !== "insert") explicitInsert.delete(browser);
+  else endHold(browser);
+  pageInsert.delete(browser);
+  if ((browserModes.get(browser) ?? "normal") === mode) return;
+  if (mode === "insert") insertEntries.set(browser, (insertEntries.get(browser) ?? 0) + 1);
+  browserModes.set(browser, mode);
+  VimmaHost.onModeChange(browser, mode);
+}
+
+/**
+ * Tabs in explicit insert (`i`, `gi`; docs/specs/insert-focus.md): the inner window ID of the
+ * top document it was entered on. Focus reports from that document do not end it; Esc does, as
+ * does any other change to normal mode (setBrowserMode). A new top document starts over.
+ */
+const explicitInsert: WeakMap<MozBrowser, number> = new WeakMap();
+
+/**
+ * Tabs whose user pressed Esc (docs/specs/insert-focus.md, behaviour 6): the inner window ID of
+ * the top document it was pressed on. While it is shown, a focus the page's script makes on its
+ * own does not enter insert. Entering insert, a focus report the user's input caused, a key the
+ * page gets and a new top document end the hold.
+ */
+const escapeHold: WeakMap<MozBrowser, number> = new WeakMap();
+
+/**
+ * Tabs whose page focused something while the hold of Esc stood, a focus report the hold set
+ * aside: a key the page gets ends the hold and asks for the focus again (insert-focus
+ * behaviour 13).
+ */
+const heldFocus: WeakSet<MozBrowser> = new WeakSet();
+
+/**
+ * Ends the hold of Esc in `browser`'s tab, with the focus it set aside.
+ */
+function endHold(browser: MozBrowser) {
+  escapeHold.delete(browser);
+  heldFocus.delete(browser);
+}
+
+/**
+ * How many times the user pressed Esc in each tab (countEscape): a key that enters insert
+ * only once the page answers (`gi`) does not enter it after an Esc that came before the answer.
+ */
+const escapes: WeakMap<MozBrowser, number> = new WeakMap();
+
+/**
+ * Counts the user's Esc in `browser`'s tab (explicitInsertLater).
+ */
+function countEscape(browser: MozBrowser) {
+  escapes.set(browser, (escapes.get(browser) ?? 0) + 1);
+  insertKeysAtEscape.set(browser, insertKeys.get(browser) ?? 0);
+}
+
+/**
+ * How many times the user pressed `i`, `gi`, the login key or an add-on's key (onAddonKey) in
+ * each tab, counted at the key: Esc pressed in normal mode leaves alone the insert and focus of
+ * such a key pressed after it (`_blurAfterPage`).
+ */
+const insertKeys: WeakMap<MozBrowser, number> = new WeakMap();
+
+/**
+ * `insertKeys` at the user's last Esc in each tab (countEscape): a key asking for insert pressed
+ * after that Esc keeps its own insert and focus against the login key's late answer.
+ */
+const insertKeysAtEscape: WeakMap<MozBrowser, number> = new WeakMap();
+
+function countInsertKey(browser: MozBrowser) {
+  insertKeys.set(browser, (insertKeys.get(browser) ?? 0) + 1);
+}
+
+/**
+ * Tabs whose user pressed Esc in normal mode, which goes to the page first and blurs once the page
+ * left it alone (`_blurAfterPage`): `insertKeys` at its keydown.
+ */
+const normalEscape: WeakMap<MozBrowser, number> = new WeakMap();
+
+/**
+ * The user's Esc in `browser`'s tab: holds it in normal mode against the page's own focus.
+ */
+function holdAfterEscape(browser: MozBrowser) {
+  escapeHold.set(browser, topWindowId(browser));
+  heldFocus.delete(browser);
+  countEscape(browser);
+}
+
+/**
+ * Tabs in insert mode that the page's script entered on its own (docs/specs/mcp-drive.md D13,
+ * issue #1325): a field it focused with no input of the user's behind it, such as a dialog with
+ * autofocus that an agent's click opened. Such a tab is not in use by the user, so an agent may
+ * still fill it. Any other change of mode ends the mark (setBrowserMode), and so does the user's
+ * own key or click in the tab (noteUserInput), or a focus report their input caused.
+ */
+const pageInsert: WeakSet<MozBrowser> = new WeakSet();
+
+/**
+ * The top document (inner window ID) in which each tab's insert mode was last the user's. Once
+ * the user has made a field of a document theirs, a field that document's script focuses later
+ * is theirs too, also after a pause and a blur and focus of the page's own (a messaging page that
+ * re-renders its field): the page does not hand the tab back to an agent. Leaving insert by the
+ * user's own doing ends it (Esc, a click outside a field, a Vimma key that leaves the mode), and
+ * a new top document does not match. A page that blurs the field on its own does not end it.
+ */
+const userInsertDoc: WeakMap<MozBrowser, number> = new WeakMap();
+
+/**
+ * When the user last gave each tab's page a key or a click, in `ChromeUtils.now()` milliseconds.
+ * Keys are the window's own trusted keydown events that Vimma left to the page, which no page
+ * and no agent can make; clicks are the page's trusted mousedown events (VimmaParent's
+ * `Vimma:Click`), which an agent's untrusted one is not (#1327).
+ */
+const lastUserInput: WeakMap<MozBrowser, number> = new WeakMap();
+
+/**
+ * Explicit insert for a key that enters it once the page answers that a field took focus (`gi`):
+ * the function returned enters it, unless the user pressed Esc in the tab since the key. The
+ * field's own focus report comes before that answer and enters insert already, so an Esc can
+ * fall between the two; the late answer must not undo it (insert-focus behaviour 7, #1873).
+ */
+function explicitInsertLater(browser: MozBrowser): () => void {
+  countInsertKey(browser);
+  const before = escapes.get(browser) ?? 0;
+  return () => {
+    if ((escapes.get(browser) ?? 0) === before) enterExplicitInsert(browser);
+  };
+}
+
+/**
+ * The login key's insert, counted at the key as `gi`'s is (insert-focus decision 38): the key
+ * focuses its field only once the page and the logins answered, so an Esc pressed after the key
+ * comes before that. `escaped` says whether one did. `enter`, once the field has focus, enters
+ * explicit insert, or, after such an Esc, leaves the tab in normal and blurs the page as that Esc
+ * would have, since its blur may have reached the page before the key's focus; a key asking for
+ * insert after the last Esc (`i`, `gi`, another login key) keeps its own insert and focus. Either
+ * way a field took focus after the key, so the login wait no longer ends by its time (a manager
+ * may have drawn its list there on that focus). Returns whether it entered.
+ */
+function loginInsertLater(browser: MozBrowser): { escaped: () => boolean; enter: () => boolean } {
+  const enter = explicitInsertLater(browser);
+  const before = escapes.get(browser) ?? 0;
+  const escaped = () => (escapes.get(browser) ?? 0) !== before;
+  return {
+    escaped,
+    enter: () => {
+      if (!escaped()) {
+        enter();
+        return true;
+      }
+      LoginGuard.fieldFocused(browser);
+      if ((insertKeys.get(browser) ?? 0) === insertKeysAtEscape.get(browser)) {
+        if (browserModes.get(browser) === "insert") setBrowserModeByUser(browser, "normal");
+        blurPage(browser);
+      }
+      return false;
+    },
+  };
+}
+
+/**
+ * How long after the user's key or click a focus the page makes counts as theirs: a page that
+ * opens its dialog once its server answers the click focuses the field outside any input
+ * handler. The same 5 s as Firefox's transient user activation
+ * (dom.user_activation.transient.timeout), the time a page may act on a gesture.
+ */
+const USER_INPUT_RECENT_MS = 5000;
+
+/** Keys with no name Vimma binds that are still the user typing: an IME's, a dead key's. */
+const TEXT_KEYS = new Set(["Process", "Dead", "Unidentified"]);
+
+/**
+ * The user pressed a key or clicked in `browser`'s tab: a page-made insert there is theirs now.
+ */
+function noteUserInput(browser: MozBrowser) {
+  lastUserInput.set(browser, ChromeUtils.now());
+  pageInsert.delete(browser);
+  markUserFrame(browser);
+  if (browserModes.get(browser) === "insert") userInsertDoc.set(browser, topWindowId(browser));
+}
+
+/**
+ * Leaves `browser`'s page mode at `mode` by the user's own doing (a runner, Esc): an insert the
+ * user owned in its document is over.
+ */
+function setBrowserModeByUser(browser: MozBrowser, mode: PageMode) {
+  if (mode !== "insert") userInsertDoc.delete(browser);
+  setBrowserMode(browser, mode);
+}
+
+/**
+ * Whether keys for `browser` go to an extension's frame in its page (keyboard-logins decision 8):
+ * focus is in one, and no Esc holds the tab in normal, so a page that focuses the frame again
+ * from script after Esc does not take the user's keys away from Vimma (K4).
+ */
+function inExtensionFrame(browser: MozBrowser) {
+  if (escapeHold.get(browser) === topWindowId(browser)) return false;
+  return !!focusedExtensionFrame(browser);
+}
+
+/**
+ * A press of the user's on a tab's page, which the chrome window sees before the page: a click
+ * into an extension's frame, whose document has no actor of Vimma's to say so, is the user's own
+ * as Vimma:Click is (K17).
+ */
+function onPagePress(e: MouseEvent) {
+  const target = e.target as Element | null;
+  if (e.isTrusted && target && isBrowser(target)) {
+    leavingAt.set(target, ChromeUtils.now());
+    VimmaHost.onUserClick(target);
+    // Focus may already be in the frame, where the press moves none: the mode shown is read again.
+    VimmaHost.onFrameFocus(target);
+  }
+}
+
+/**
+ * When the parent last saw the user press the mouse on each tab's page, or send it a `Tab`: the
+ * inputs that take focus out of a field and close a manager's list there (login-guard.mts,
+ * `leftByUser`). A page's own script cannot make either, though its focus moves while the user's
+ * keys run count as the user's in the page's own report.
+ */
+const leavingAt: WeakMap<MozBrowser, number> = new WeakMap();
+
+/** How soon after that press or `Tab` a focus report out of the fields counts as theirs. */
+const LEAVING_MS = 500;
+
+function recentUserInput(browser: MozBrowser) {
+  const at = lastUserInput.get(browser);
+  return at !== undefined && ChromeUtils.now() - at < USER_INPUT_RECENT_MS;
+}
+
+/**
+ * Whether Firefox's own list (the form autocomplete popup) is open for `browser`'s window, which
+ * shows the focused page's list.
+ */
+function firefoxListOpen(browser: MozBrowser) {
+  return ["open", "showing"].includes(browser.autoCompletePopup?.state ?? "");
+}
+
+/**
+ * Tabs whose Esc went to the page first (keyboard-logins behaviour 17, `_escapeToPage`).
+ */
+interface EscapeToPage {
+  /** blurs the page if its reply to the key never comes */
+  timer: number;
+  /** LoginGuard.armings() at the Esc: a later login key is not ended */
+  armings: number;
+  /** the top document's inner window ID at the Esc */
+  doc: number;
+  /**
+   * Firefox's own list of the field was open at the last Esc: its form fill controller takes that
+   * Esc and withholds it from the page (toolkit/components/satchel/nsFormFillController.cpp,
+   * KeyDown, DOM_VK_ESCAPE)
+   */
+  firefoxList: boolean;
+  /** the Escs pressed for the page since, after Firefox's list took one */
+  presses: number;
+  /** `insertEntries` at the Esc: the user entered insert again since */
+  inserts: number;
+}
+const escapeToPage: WeakMap<MozBrowser, EscapeToPage> = new WeakMap();
+
+/**
+ * How many times each tab entered insert mode (setBrowserMode): an Esc's late reply leaves alone
+ * an insert the user entered after it.
+ */
+const insertEntries: WeakMap<MozBrowser, number> = new WeakMap();
+
+/** The keydowns `_escapeToPage` sent on to the page: not the user acting on the page. */
+const escapeSent = new WeakSet();
+
+/**
+ * How long Esc's blur waits for the page's reply to the key before it goes anyway: the tab is in
+ * normal mode meanwhile, and a page whose process cannot take the key sends no reply.
+ */
+const ESCAPE_REPLY_MS = 5000;
+
+/**
+ * The document of each tab that Esc's blur last went to, and that blur's generation
+ * (behaviour 7): a report from that document with an older generation was sent before the
+ * blur and is dropped.
+ */
+const lastBlur: WeakMap<MozBrowser, { windowId: number; gen: number }> = new WeakMap();
+
+function topWindowId(browser: MozBrowser) {
+  return browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
+}
+
+/**
+ * Enters explicit insert in `browser`'s tab.
+ */
+function enterExplicitInsert(browser: MozBrowser) {
+  setBrowserMode(browser, "insert");
+  explicitInsert.set(browser, topWindowId(browser));
+  userInsertDoc.set(browser, topWindowId(browser));
+}
+
+/**
+ * `i`: explicit insert at once, counted as a key asking for insert (`insertKeys`).
+ */
+function insertByKey(browser: MozBrowser) {
+  countInsertKey(browser);
+  enterExplicitInsert(browser);
+}
+
+/**
+ * The frame of each tab whose text field last took focus, and its document's inner window ID,
+ * so `i` can go back to that field.
+ * browser → BrowsingContext and ID
+ */
+const lastFieldFrame: WeakMap<MozBrowser, { frame: CanonicalBrowsingContext; windowId: number }> =
+  new WeakMap();
+
+/**
+ * Shows `text` as the notice of the window that owns `browser`.
+ */
+function noticeFor(browser: MozBrowser, text: string) {
+  stateOfBrowser(browser)?.notice.show(text);
+}
+
+/**
+ * The element focus of the window that owns `browser`, while that browser is in ELEMENT mode.
+ */
+function elementOf(browser: MozBrowser): ElementFocus | null {
+  const element = stateOfBrowser(browser)?.element;
+  return element?.browser === browser ? element : null;
+}
+
+/**
+ * Takes focus out of `browser`'s focused frame (Esc), and holds the tab in normal mode against
+ * a focus the page's script makes next (insert-focus behaviour 6).
+ */
+function blurPage(browser: MozBrowser) {
+  userInsertDoc.delete(browser);
+  holdAfterEscape(browser);
+  // Out of an extension's frame, which has no actor of Vimma's: from the page around it.
+  const frame = focusedExtensionFrame(browser);
+  if (frame) leaveExtensionFrame(frame);
+  const blur = frame ? null : VimmaActors.blur(browser);
+  if (blur) lastBlur.set(browser, blur);
+  else lastBlur.delete(browser);
+}
+
+/**
+ * The find state of the window that owns `browser`.
+ */
+function findOf(browser: MozBrowser): Find | undefined {
+  return stateOfBrowser(browser)?.find ?? undefined;
+}
+
+/**
+ * The page and window state the runners (runners.mts) reach.
+ */
+const HOST_STATE: HostState = {
+  stateOf: (win) => states.get(win),
+  browserMode: (browser) => browserModes.get(browser),
+  // The runners run the user's keys: a mode they leave is left by the user.
+  setBrowserMode: setBrowserModeByUser,
+  blurPage,
+  insertByKey,
+  explicitInsertLater,
+  loginInsertLater,
+  lastFieldFrame: (browser) => lastFieldFrame.get(browser),
+  elementOf,
+  findOf,
+  noticeFor,
+  outline: OUTLINE_HOST,
+};
+
+/**
+ * Content actions that Firefox's keys also run where no page of ours has focus (the address bar,
+ * a page without our actor): `alt+left`, `F5`, `ctrl+g` act on the selected tab's page then, as
+ * Firefox's did (docs/specs/firefox-keys.md).
+ */
+const ON_SELECTED = new Set([
+  "history.back",
+  "history.forward",
+  "page.reload",
+  "find.next",
+  "find.previous",
+]);
+
+/**
+ * Keyed by any window, so a <browser>'s `ownerDocument.defaultView` looks its window up as it
+ * is: only browser windows are ever set.
+ */
+const states: WeakMap<Window, WindowState> = new WeakMap();
+/** The windows in `states`, for `configure` (a WeakMap cannot be iterated). */
+const windows: Set<BrowserWindow> = new Set();
+
+/**
+ * The state of the window `browser` is in, if that is one of ours. Read through `defaultView`,
+ * the WindowProxy init() was given: the inner window would be another key.
+ */
+function stateOfBrowser(browser: MozBrowser | null | undefined): WindowState | undefined {
+  const win = browser?.ownerDocument?.defaultView;
+  return win ? states.get(win) : undefined;
+}
+
+/**
+ * What config.toml sets for every window (m5-config-load; ConfigHost calls `configure`). Null
+ * keymap: the built-in one, compiled per window as before M5.
+ * `configFile` names the file `configErrors` are about (config.toml, or `:source <path>`'s).
+ * `firefox`: Firefox's own shortcuts that are off; `insertEditing`: ctrl+w, ctrl+u, ctrl+h in
+ * text fields (docs/specs/key-handling-batch.md).
+ * `baseKeymap` is config.toml's, and `keymap` it with `:siteunbind`'s keys until restart
+ * (docs/specs/site-unbind-command.md decision 4).
+ * `hintFilter`: what typing in a page's hint mode narrows by (docs/specs/hint-text-filter.md).
+ */
+const settings: {
+  keymap: Keymap | null;
+  baseKeymap: Keymap | null;
+  hintChars: string | undefined;
+  hintFilter: "label" | "text";
+  sites: readonly InsertSiteRule[];
+  configErrors: readonly ConfigError[];
+  configFile: string;
+  firefox: FirefoxKeySetting;
+  insertEditing: boolean;
+} = {
+  keymap: null,
+  baseKeymap: null,
+  hintChars: undefined,
+  hintFilter: "label",
+  sites: [],
+  configErrors: [],
+  configFile: "config.toml",
+  firefox: DEFAULT_FIREFOX_KEYS,
+  insertEditing: true,
+};
+
+/** The module state hint mode reads (hint-ops.mts). */
+const HINT_ENV: HintEnv = { states, stateOfBrowser, settings };
+
+/** Keydowns from a parent-process page whose text-field key waits for the page (`_editKey`). */
+const editAfterPage: WeakSet<Event> = new WeakSet();
+
+/**
+ * The `[sites."<host>"] insert` rule for the page in `browser`, "auto" without one.
+ */
+function siteInsert(browser: MozBrowser) {
+  if (!settings.sites.length) return "auto";
+  let host: string;
+  try {
+    host = browser.currentURI?.host ?? "";
+  } catch {
+    return "auto"; // about:, data:, file: have no host
+  }
+  return (host && matchSiteRule(host, settings.sites)?.insert) || "auto";
+}
+
+/**
+ * The `[sites."<host>"]` table whose `unbind` applies to a key pressed in `browser`, the focused
+ * page, or null (docs/specs/site-unbind.md): the keymap's own match on the top document's host,
+ * so a page cannot choose it other than by its address. No browser (focus in chrome) is null.
+ */
+function pageSite(keymap: Keymap, browser: MozBrowser | null): string | null {
+  if (!browser || !keymap.hasSiteUnbinds()) return null;
+  let host: string;
+  try {
+    host = browser.currentURI?.host ?? "";
+  } catch {
+    return null; // about:, data:, file: have no host
+  }
+  return keymap.site(host);
+}
+
+/**
+ * The focused pane's 1-based place in reading order and the pane count, or null with one pane.
+ */
+function paneStatus(win: BrowserWindow) {
+  const panes = PaneViews.get(win)?.panes;
+  if (!panes) return null;
+  const order = leaves(panes);
+  return {
+    index: order.findIndex((l) => l.pane === panes.focus) + 1,
+    count: order.length,
+    // A split kept as a hidden view (docs/specs/side-panel-unsplit.md decision 27).
+    ...(panes.hidden ? { hidden: true } : {}),
+    ...splitStatus(win),
+  };
+}
+
+/** The inventory's chords Firefox handles in chrome code, outside its keysets, on this platform. */
+const CHROME_HANDLED = new Set(
+  firefoxShortcuts({ mac: MAC })
+    .filter((r) => r.source === "chrome")
+    .map((r) => r.chord),
+);
+
+function consume(e: Event) {
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+const XUL_NS = "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
+
+/**
+ * Whether `el` is a XUL <browser>: every one is a MozBrowser (browser-custom-element.mjs defines
+ * the element for the XUL namespace).
+ */
+function isBrowser(el: Element): el is MozBrowser {
+  return el.localName === "browser" && el.namespaceURI === XUL_NS;
+}
+
+/**
+ * Whether the selected tab shows a tab-modal dialog (a page's "leave this page?", alert, confirm
+ * or prompt): the dialog holds the keys, and a tab line press waits too (tab-line-mouse 15).
+ */
+function tabDialogOpen(win: BrowserWindow) {
+  const box = win.gBrowser.getTabDialogBox(win.gBrowser.selectedBrowser);
+  return (
+    box.getTabDialogManager().dialogs.length > 0 || box.getContentDialogManager().dialogs.length > 0
+  );
+}
+
+export const VimmaHost = {
+  /**
+   * Test-only: formatted chords seen by any window, oldest first.
+   */
+  _lastChords: [] as string[],
+
+  /**
+   * Test-only: hint collections finished (with or without targets), across windows.
+   */
+  _hintRuns: 0 as number,
+
+  /** Test-only: how many wheels over labels have been looked at (moved or not). */
+  _hintWheels: 0,
+
+  /**
+   * Test-only: the window's live grep session (docs/specs/live-grep.md).
+   */
+  _grep(win: BrowserWindow): GrepSession | undefined {
+    return states.get(win)?.grep;
+  },
+
+  /**
+   * Test-only: treats `id` as not built until the returned function is called, so the "not
+   * implemented yet" notice and the overlay's dimmed rows stay testable now that every action
+   * is built. Call it before `configure`, which rebuilds the overlay's rows.
+   * @returns restores it
+   */
+  _withhold(id: string): () => void {
+    (RUNNABLE as Set<string>).delete(id);
+    return () => {
+      if (BUILT.includes(id)) (RUNNABLE as Set<string>).add(id);
+    };
+  },
+
+  init(win: BrowserWindow) {
+    if (states.has(win)) return;
+    const keymap = settings.keymap ?? compileKeymap({}, { mac: MAC });
+    // `:mcp log` (docs/specs/mcp-drive.md D14), built here beside the gate's import.
+    // Filtered by `:mcp log <text>`, `:api log <name>` and `l` (agent-apis behaviour 62): the row
+    // keeps its index in the whole log as its id.
+    const mcpLog = new McpLogPicker(win, {
+      items: (filter) =>
+        AgentGate.log.flatMap((e, i) => {
+          if (filter && !logMatches(e, filter)) return [];
+          const { time, text, outcome } = logCells(e);
+          return [
+            {
+              kind: "log" as const,
+              logId: String(i),
+              display: text,
+              time,
+              outcome,
+              active: false,
+            },
+          ];
+        }),
+      activeId: () => null,
+      select: () => {},
+    });
+    const state = newWindowState(this, win, keymap, {
+      runnable: RUNNABLE,
+      setBrowserMode: setBrowserModeByUser,
+      stateOfBrowser,
+      outline: OUTLINE_HOST,
+      mcpLog,
+    });
+    states.set(win, state);
+    windows.add(win);
+    win.addEventListener("keydown", state.onKeyDown, true);
+    win.addEventListener("focus", state.onFocus, true);
+    // The agent question (docs/specs/vimma-mcp.md decisions 13-15): shown here when this is
+    // the most recent normal window and the user is not typing.
+    AgentUi.register(win, {
+      prompt: state.agentPrompt,
+      inField: () => this._mode(state) === "insert",
+      otherOpen: () => keysHeld(state) || UpdateUi.isOpen(win),
+      pending: () => state.dispatcher.pending().length > 0,
+      notice: (text, ms) => state.notice.show(text, ms ? { ms } : undefined),
+      noticeOpen: () => !!state.notice.el?.matches(":popover-open"),
+      ask: (question, yes) => state.rename.ask(question, yes),
+      emit: () => this._emit(state),
+      // docs/specs/builtin-agent.md Behaviour 27: the open conversation's questions, in its window.
+      slot: state.agentChat.slot,
+      slotConn: () => state.agentChat.conn,
+      chatFocused: () => state.agentChat.focused,
+      slotChanged: () => state.agentChat.slotChanged(),
+      focusChat: () => state.agentChat.normal(),
+      showRequest: (view, waits) => state.request.open(view, waits),
+      requestOpen: () => state.request.isOpen,
+    });
+    HostServices.agentChat.addListener(state.onAgentChat);
+    // The update message and the security update question (docs/specs/update-notices.md): the
+    // same guards as the agent question, which goes first.
+    UpdateUi.register(win, {
+      prompt: state.updatePrompt,
+      inField: () => this._mode(state) === "insert",
+      otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || !!state.promptKeys?.current,
+      pending: () => state.dispatcher.pending().length > 0,
+      notice: (text) => state.notice.show(text, { ms: ANNOUNCE_MS }),
+      hideNotice: (text) => {
+        if (state.notice.el?.textContent === text) state.notice.hide();
+      },
+      agentWorkspace: () => workspaceHoldsPage(win),
+      openSteps: () => openOrSay(state, "about:vimma#updates", "tab"),
+      restart: (confirmed) => {
+        if (confirmed) restartOrSay(state);
+        else restartAsking(state).catch((e) => console.error("vimma: restart failed", e));
+      },
+      restartLoses: () => ({
+        privateTabs: privateTabCount() > 0,
+        tabsKept: tabsKeptBy(VimmaUpdates.ownAppImageNow),
+      }),
+    });
+    // After the page and in the system group, as Tabbrowser's own key handling: text-field keys
+    // the page left alone (key-handling-batch § 2).
+    win.addEventListener("keydown", state.onKeyDownAfter, SYSTEM_GROUP);
+    // A page-first binding (firefox-keys decision 6) acts on the keypress, as Firefox's keysets
+    // do: before every chrome handler to ask a remote page for its reply, after a
+    // parent-process page or a chrome field (the system group's bubble) for the others. That
+    // one listens on the root element, which the bubble reaches before the document, where
+    // Tabbrowser's on_keypress runs F7 itself unless the keypress is defaultPrevented
+    // (Tabbrowser.sys.mjs, Firefox 161): on the window, F7 in the address bar asked twice (#1557).
+    win.addEventListener("keypress", state.onKeyPress, SYSTEM_GROUP_CAPTURE);
+    win.document.documentElement?.addEventListener("keypress", state.onKeyPressAfter, SYSTEM_GROUP);
+    win.addEventListener("TabSelect", state.onTabSelect, true);
+    win.addEventListener("TabClose", releaseHoverOnClose, true);
+    // Bubbles from the dialog's overlay (SubDialog.sys.mjs, close).
+    win.addEventListener("focusin", state.onFocusIn, true);
+    win.addEventListener("dialogopen", state.onDialogOpen, true);
+    win.addEventListener("dialogclose", state.onDialogClose, true);
+    // After the keys too: Firefox's shortcuts that overlap ours, off (key-handling-batch § 1).
+    try {
+      const firefoxKeys = new FirefoxKeys(win, settings.firefox, boundChords(keymap));
+      firefoxKeys.init();
+      state.firefoxKeys = firefoxKeys;
+    } catch (e) {
+      console.error("vimma: Firefox's shortcuts left on", e);
+    }
+    // The labels are drawn for one layout of the page: a resize or a click moves on. A focused
+    // block's outline follows a resize; a click ends the focus.
+    win.addEventListener("resize", state.onCancelHints);
+    win.addEventListener("mousedown", state.onMouseDown, true);
+    win.addEventListener("mousedown", onPagePress, true);
+    // Passive: it only reads, so it never holds up the scroll (APZ need not wait for it).
+    win.addEventListener("wheel", state.onWheel, { capture: true, passive: true });
+    // After the keys: an upstream change in tab code must not cost us ctrl+b.
+    try {
+      const tabStrip = new TabStrip(win);
+      tabStrip.init();
+      state.tabStrip = tabStrip;
+    } catch (e) {
+      console.error("vimma: tab strip not hidden", e);
+    }
+    try {
+      const toolbar = new Toolbar(win, {
+        say: (text) => state.notice.show(text),
+        log: (text) => KeyLog.note(text),
+        changed: () => this._emit(state),
+      });
+      toolbar.init();
+      state.toolbar = toolbar;
+    } catch (e) {
+      console.error("vimma: toolbar toggle unavailable", e);
+    }
+    try {
+      state.urlbarQueries = new UrlbarQueries(win);
+    } catch (e) {
+      console.error("vimma: the address bar's queries are not reported", e);
+    }
+    // A `:` line in the start page's address bar (start-page spec; #1271): as if typed after
+    // `:` on the page, so the line opens over the page and gives focus back to it.
+    try {
+      state.urlbarCommands = new UrlbarCommands(win, (line, run) => {
+        win.gBrowser.selectedBrowser.focus();
+        state.cmdline.enter(line, { run });
+      });
+    } catch (e) {
+      console.error("vimma: a : line in the start page's address bar would search", e);
+    }
+    // Firefox's permission prompts from the keyboard (toolbar-toggle decision 11a).
+    try {
+      const promptKeys = new PromptKeys(win, {
+        inField: () => this._mode(state) === "insert",
+        otherOpen: () => keysHeld(state) || state.agentPrompt.isOpen || UpdateUi.isOpen(win),
+        pending: () => state.dispatcher.pending().length > 0,
+        modeKeys: () => KEY_KEEPING_MODES.has(this._mode(state)),
+        unreached: () => {
+          const browser = this._focusedBrowser(win);
+          return (
+            !!browser && !!win.gBrowser?.getTabForBrowser(browser) && !VimmaActors.has(browser)
+          );
+        },
+        changed: () => this._emit(state),
+      });
+      promptKeys.init();
+      state.promptKeys = promptKeys;
+      // Leaving a field (Esc) changes what the keys line says.
+      state.listeners.add(() => promptKeys.refresh());
+    } catch (e) {
+      console.error("vimma: permission prompt keys unavailable", e);
+    }
+    try {
+      const statusBar = new StatusBar(win, {
+        status: () => this.status(win),
+        subscribe: (fn) => this.onStateChange(win, fn),
+        labelFor: getTabLabel,
+      });
+      statusBar.init();
+      state.statusBar = statusBar;
+    } catch (e) {
+      console.error("vimma: no status bar", e);
+    }
+    // docs/specs/tab-line.md: the side panel's rows, drawn at the top of the window.
+    try {
+      const tabLine = new TabLine(win, {
+        rows: () => state.panel.snapshot(),
+        labels: () => state.tabLabels,
+        subscribe: (fn) => this.onStateChange(win, fn),
+        changed: () => this._emit(state),
+        // docs/specs/tab-line-mouse.md decision 15: a prompt typing over a panel holds the keys
+        // as the panel does.
+        // docs/specs/tab-line-mouse.md decision 15: what holds the keys holds the line too. A
+        // prompt typing over a panel, the agent chat in the side panel's slot, link hints in
+        // another pane, and a page's tab-modal question (which a second close would skip).
+        mode: () => {
+          if (state.rename.isOpen || state.apiToken.isOpen || state.agentChat.isOpen) return "help";
+          if (state.hint) return "hint";
+          if (tabDialogOpen(win)) return "help";
+          return this._shownMode(state);
+        },
+        current: () => selectedTabId(win),
+        select: (tabId) => {
+          const tab = tabById(win, tabId);
+          if (tab) this._goToTab(state, () => (win.gBrowser.selectedTab = tab));
+        },
+        // Decision 12: the side panel's x on that tab, so close_last, the pane that takes over,
+        // the page's question and the closed-tab list apply; a pinned tab says why it stays.
+        close: (tabId) => {
+          const tab = tabById(win, tabId);
+          if (!tab) return;
+          if (tab.pinned) state.notice.show(PINNED_TEXT);
+          else closeTabById(win, tab, lastTabRule(state));
+        },
+      });
+      tabLine.init();
+      state.tabLine = tabLine;
+    } catch (e) {
+      console.error("vimma: no tab line", e);
+    }
+    // `:addon` completes from a list kept by an AddonManager listener: start it now, so the
+    // names are in before the first Tab (docs/specs/addon-manager.md).
+    try {
+      addonNames();
+    } catch (e) {
+      console.error("vimma: no add-on names", e);
+    }
+    // After the keys too: a failure costs the workspaces, not ctrl+b (m3-workspaces 2b).
+    try {
+      WindowWorkspaces.init(win, {
+        onChange: () => {
+          state.panel.refresh();
+          // docs/specs/bookmarks.md decision 11: the bookmarks panel follows the workspace.
+          const model = WindowWorkspaces.get(win)?.model;
+          const active = model?.workspaces.find((w) => w.id === model.active);
+          state.bookmarks.setWorkspace(active ? `${active.id}\n${active.name}` : null);
+          this._emit(state);
+        },
+        notify: (text) => state.notice.show(text),
+      });
+    } catch (e) {
+      console.error("vimma: no workspaces", e);
+    }
+  },
+
+  uninit(win: BrowserWindow) {
+    const state = states.get(win);
+    if (!state) return;
+    this._cancelPending(win, state);
+    win.removeEventListener("keydown", state.onKeyDown, true);
+    win.removeEventListener("focus", state.onFocus, true);
+    AgentUi.unregister(win);
+    UpdateUi.unregister(win);
+    win.removeEventListener("keydown", state.onKeyDownAfter, SYSTEM_GROUP);
+    win.removeEventListener("keypress", state.onKeyPress, SYSTEM_GROUP_CAPTURE);
+    win.document.documentElement?.removeEventListener(
+      "keypress",
+      state.onKeyPressAfter,
+      SYSTEM_GROUP,
+    );
+    win.removeEventListener("TabSelect", state.onTabSelect, true);
+    win.removeEventListener("TabClose", releaseHoverOnClose, true);
+    win.removeEventListener("focusin", state.onFocusIn, true);
+    win.removeEventListener("dialogopen", state.onDialogOpen, true);
+    win.removeEventListener("dialogclose", state.onDialogClose, true);
+    state.firefoxKeys?.destroy();
+    state.menus.destroy();
+    win.removeEventListener("resize", state.onCancelHints);
+    win.removeEventListener("mousedown", state.onMouseDown, true);
+    win.removeEventListener("mousedown", onPagePress, true);
+    win.removeEventListener("wheel", state.onWheel, { capture: true });
+    this._cancelHints(state);
+    state.element.leave();
+    state.help.destroy();
+    state.notice.destroy();
+    state.cmdline.destroy();
+    state.picker.destroy();
+    state.wsPicker.destroy();
+    state.addonPicker.destroy();
+    state.commandPicker.destroy();
+    state.permissionPicker.destroy();
+    forgetSitePermissions(win);
+    state.popups.destroy();
+    state.splitPicker.destroy();
+    state.bookmarkPicker.destroy();
+    state.downloads.destroy();
+    state.downloadPicker.destroy();
+    state.downloadRows.close();
+    state.mcpLog.destroy();
+    state.messages.destroy();
+    state.grep.destroy();
+    state.rename.destroy();
+    state.apiToken.destroy();
+    state.request.destroy();
+    state.apiList.destroy();
+    state.panel.destroy();
+    state.bookmarks.destroy();
+    state.outline.destroy();
+    HostServices.agentChat.removeListener(state.onAgentChat);
+    state.agentChat.destroy();
+    state.tabStrip?.uninit();
+    state.toolbar?.uninit();
+    state.urlbarQueries?.destroy();
+    state.urlbarCommands?.destroy();
+    state.promptKeys?.uninit();
+    WindowWorkspaces.uninit(win);
+    state.statusBar?.uninit();
+    state.tabLine?.uninit();
+    state.find.destroy();
+    state.stopPdf();
+    state.stopOutline();
+    state.stopPanes();
+    state.listeners.clear();
+    states.delete(win);
+    windows.delete(win);
+  },
+
+  /**
+   * What the control socket's `state` reports of the status bar: the mode, the keys of a
+   * pending sequence and the workspace's name, as status() has them. Only these, so that the
+   * socket's read runs none of the status bar's own bookkeeping (the update segment's timer):
+   * `state` changes nothing (security.md S9).
+   */
+  socketStatus(win: BrowserWindow): { mode: Mode; pending: string[]; workspace: string | null } {
+    const state = states.get(win);
+    if (!state) return { mode: "insert", pending: [], workspace: null };
+    return {
+      mode: this._shownMode(state),
+      pending: state.dispatcher.pending(),
+      workspace: (privateStatus(win) ?? WindowWorkspaces.get(win)?.status())?.name ?? null,
+    };
+  },
+
+  /**
+   * Whether the key list (`prefix+?`) is open and whether its filter holds more than spaces, for
+   * the tutorial's lesson 5 (docs/specs/tutor.md, decision 24): flags only, never the filter's
+   * text, and nothing is changed by the read.
+   */
+  keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {
+    const help = states.get(win)?.help;
+    return { open: !!help?.isOpen, filtered: !!help?.filtered };
+  },
+
+  /**
+   * Whether the side panel and whether the bookmarks panel is open, for the tutorial's lesson 11
+   * (docs/specs/tutor.md, decision 28): flags only, never their rows, and nothing is changed by
+   * the read.
+   */
+  panels(win: BrowserWindow): { side: boolean; bookmarks: boolean } {
+    const state = states.get(win);
+    return { side: !!state?.panel.isOpen, bookmarks: !!state?.bookmarks.isOpen };
+  },
+
+  /**
+   * The split `browser`'s tab is shown in, for the tutorial's lesson 7 (docs/specs/tutor.md,
+   * decisions 24 and 25): its tabs as their browsers' ids in reading order, the last preset it
+   * was arranged in, whether a pane is zoomed, and the direction of the focus key that leads from
+   * the focused pane to that tab's (null from its own, or when no one key does); none while the
+   * tab is shown in no split. With `[panes] layout`, where `prefix+enter` splits. Ids, flags and
+   * fixed words only, and nothing is changed by the read.
+   */
+  splitOf(
+    win: BrowserWindow,
+    browser: MozBrowser,
+  ): {
+    shown: string[];
+    layout: string;
+    zoomed: boolean;
+    back: Direction | null;
+    newPane: "dwindle" | "manual";
+  } {
+    const view = PaneViews.get(win);
+    const newPane = view?.mode ?? "dwindle";
+    const panes = view?.panes;
+    const tab = win.gBrowser?.getTabForBrowser(browser);
+    const own =
+      panes && !view.hidden && tab?.linkedPanel ? paneOfTab(panes, tab.linkedPanel) : undefined;
+    if (!panes || !own) return { shown: [], layout: "", zoomed: false, back: null, newPane };
+    const shown = leaves(panes).flatMap((l) => {
+      const t = view.tabOf(l.tab);
+      return t?.linkedBrowser ? [String(t.linkedBrowser.browserId)] : [];
+    });
+    const back =
+      panes.focus === own
+        ? null
+        : (DIRECTIONS.find((d) => focusToward(panes, d).focus === own) ?? null);
+    return { shown, layout: panes.layout ?? "", zoomed: panes.zoom !== null, back, newPane };
+  },
+
+  /**
+   * The window's workspaces by id, the one shown with its name, the agent workspace's id and
+   * whether the workspace picker is open, for the tutorial's lesson 8 (docs/specs/tutor.md,
+   * decisions 24 and 25): ids, so a workspace renamed is never taken for a new one, and the
+   * shown one's name, which the page names for deletion only when the lesson made it; null in a
+   * window without workspaces (a private one). Nothing is changed by the read.
+   */
+  workspaceList(win: BrowserWindow): {
+    ids: string[];
+    shown: { id: string; name: string } | null;
+    agent: string | null;
+    picker: boolean;
+  } | null {
+    const model = WindowWorkspaces.get(win)?.model;
+    if (!model) return null;
+    const active = model.workspaces.find((w) => w.id === model.active);
+    return {
+      ids: model.workspaces.map((w) => w.id),
+      shown: active ? { id: active.id, name: active.name } : null,
+      agent: WorkspaceStore.agent?.id ?? null,
+      picker: !!states.get(win)?.wsPicker.isOpen,
+    };
+  },
+
+  /**
+   * The mode the status bar names: `command` while a `/` or `?` search is typed, the chat
+   * window's normal mode while its transcript has focus (docs/specs/builtin-agent.md 14), else
+   * the mode keys are dispatched in.
+   */
+  _shownMode(state: WindowState): Mode {
+    return state.find.typing ? "command" : state.agentChat.inNormal ? "normal" : this._mode(state);
+  },
+
+  /**
+   * What the status bar shows: the mode keys are dispatched in and the keys of a pending
+   * sequence (dispatcher.pending() labels); `command` while a `/` or `?` search is typed (Vim's
+   * command-line mode), and that search or the page's last one (m1-find); the focused pane's
+   * place among two or more (m4-split-panes); the active workspace (m3-workspaces).
+   */
+  status(win: BrowserWindow): {
+    mode: Mode;
+    pending: string[];
+    find?: FindStatus | null;
+    pane?: { index: number; count: number } | null;
+    configErrors?: readonly ConfigError[];
+    configFile?: string;
+    alerts?: readonly string[];
+    workspace?: { name: string; index: number; color?: string; private?: boolean } | null;
+    temporary?: number | null;
+    agent?: { waiting: number; minutes: number | null; ran: boolean } | null;
+    update?: UpdateNotice | null;
+    element?: ElementStatus | null;
+    hint?: HintStatus | null;
+    popups?: string | null;
+    hover?: HoverStatus | null;
+    scrollArea?: boolean;
+    pdf?: PdfState | null;
+    downloads?: DownloadSegment | null;
+    recording?: { name: string; count: number } | null;
+    unkept?: string[];
+  } {
+    const state = states.get(win);
+    if (!state) return { mode: "insert", pending: [] };
+    const browser = win.gBrowser?.selectedBrowser;
+    return {
+      mode: this._shownMode(state),
+      pending: state.dispatcher.pending(),
+      find: browser ? pdfFindStatus(state.find.status(browser), PdfOps.state(browser)) : null,
+      // docs/specs/pdf-mode.md decision 13: `page 3/12` while the selected tab shows a PDF.
+      pdf: browser ? PdfOps.state(browser) : null,
+      pane: paneStatus(win),
+      workspace: privateStatus(win) ?? WindowWorkspaces.get(win)?.status() ?? null,
+      // docs/specs/temporary-containers.md decision 16: `◇ tmp1` on a temporary tab.
+      temporary: win.gBrowser?.selectedTab
+        ? (WindowWorkspaces.get(win)?.temporaryNumber(win.gBrowser.selectedTab) ?? null)
+        : null,
+      configErrors: settings.configErrors,
+      configFile: settings.configFile,
+      // Persistent, unlike a notice: containers off or lost at startup (m3-workspaces).
+      alerts: WorkspaceStore.alerts,
+      // docs/specs/vimma-mcp.md decision 24: `◇ agent`, `◇ agent 2?`, `◇ agent 14m`.
+      agent: AgentUi.status(),
+      // docs/specs/m6a-updater.md §5: `⇡ 0.3.1 available`, or an update problem.
+      update: VimmaUpdates.notice(),
+      // docs/specs/element-focus.md decision 5: `paragraph · 412 chars`.
+      element: state.element.status(),
+      // docs/specs/hover.md decision 8: `hover · Settings`.
+      hover: HoverOps.status(browser),
+      // docs/specs/scroll-area.md behaviour 6: `scroll area` while gs or a click chose one.
+      scrollArea: ScrollAreaOps.status(browser),
+      // docs/specs/follow-link-switch.md decision 8: `sd background · sD go there`.
+      hint: state.hint
+        ? state.hint.hs
+          ? hintStatus(state.hint.hs)
+          : { action: state.hint.action, label: null }
+        : null,
+      // docs/specs/popup-blocked.md: `pop-up blocked · y allow · n block · Esc close`.
+      popups: popupStatus(win, state.promptKeys?.popupHint() ?? null),
+      // docs/specs/downloads.md decision 9: `↓ 42%`, `↓ 3 · 42%`, `↓ paused`.
+      downloads: state.downloads.segment(),
+      // docs/specs/recorded-apis.md behaviour 3: `● rec shop 9 seen` in every window.
+      recording: ApiRecorder.status(),
+      // Behaviour 3: `○ shop not kept` while a stopped recording waits; a kept one has its file.
+      unkept: ApiRecorder.seenNames.filter((name) => ApiHost.hasSeen(name)),
+    };
+  },
+
+  /**
+   * What the control socket's `state` reports of `win`'s transient screen (docs/specs/
+   * m0-control-protocol-and-vimma-ctl.md, "state"): whether a notice is shown and whether the
+   * prompt line is open; the agent chat window's view, how many list rows and transcript entries
+   * it draws, and its question slot; the status bar's agent segment, with whether the agent
+   * question line shows its keys hint (armed); which `↓` segment the bar draws; whether live
+   * grep (its search, preview or jump) and the address bar's suggestion list have more to draw
+   * for what was typed; and whether the selected tab's PDF viewer has drawn the pages in view.
+   * All of it as drawn, so it says what a screenshot would show; counts, flags and fixed words
+   * only, never text, so no page, title, file, query or conversation reaches the socket through
+   * them (security.md S9). The chat window never opens in a private window: `null` there.
+   */
+  screen(win: BrowserWindow): {
+    notice: boolean;
+    prompt: boolean;
+    chat: {
+      view: string;
+      rows: number;
+      entries: number;
+      question: { armed: boolean } | null;
+    } | null;
+    agent: { waiting: number; ran: boolean; armed: boolean } | null;
+    downloads: DownloadSegment["kind"] | null;
+    grep: { busy: boolean } | null;
+    urlbar: { settled: boolean } | null;
+    pdf: { drawn: boolean } | null;
+    setup: { screen: string } | null;
+    tutor: { done: number[]; ticked: string[] } | null;
+  } {
+    const state = states.get(win);
+    if (!state) {
+      return {
+        notice: false,
+        prompt: false,
+        chat: null,
+        agent: null,
+        downloads: null,
+        grep: null,
+        urlbar: null,
+        pdf: null,
+        setup: null,
+        tutor: null,
+      };
+    }
+    // As the bar last drew it, not as AgentUi.status() says it will next: the ran dot is
+    // dropped at the redraw. Its grant minutes and the built-in agent's budget stay out, as
+    // nothing waits on them. `armed` is the line's, as drawn now; the chat window's slot has
+    // its own, in `chat.question`.
+    const drawn = state.statusBar?.drawnAgent ?? null;
+    const agent = drawn ? { ...drawn, armed: state.agentPrompt.hintShown } : null;
+    const downloads = state.statusBar?.drawnDownloads ?? null;
+    const notice = !!state.notice.el?.matches(":popover-open");
+    const prompt = state.rename.isOpen;
+    const ui = state.agentChat;
+    const log = ui.isOpen ? ui.log : null;
+    const count = (cls: string) => log?.querySelectorAll(`:scope > .${cls}`).length ?? 0;
+    const chat = log
+      ? {
+          view: ui.view,
+          rows: count("vimma-agent-chat-row"),
+          entries: count("vimma-agent-chat-entry"),
+          question: ui.slot.isOpen ? { armed: ui.slot.armed } : null,
+        }
+      : null;
+    const grep = state.grep.drawn();
+    const urlbar = state.urlbarQueries?.drawn() ?? null;
+    const browser = win.gBrowser?.selectedBrowser;
+    const pdf = browser ? PdfOps.drawn(browser) : null;
+    // The setup page runs in this process: its screen as draw() last set it (welcome, a step's
+    // id, stop), a fixed word, so an e2e scenario waits for the screen it photographs (#1298).
+    const page =
+      browser?.currentURI?.spec === "about:vimma-setup"
+        ? browser.contentDocument?.documentElement?.dataset
+        : undefined;
+    // A step is named once its view has loaded and its choices are drawn, and every screen once
+    // its last draw has been painted (flow.mts, markPainted); `loading` before.
+    const word = page?.step;
+    const shown = word === "welcome" || word === "stop" || page?.viewReady === "true";
+    const ready = shown && page?.painted === "true";
+    const screen = word && !ready ? "loading" : word;
+    // Checked here too: the server sends only a word from the closed list (security.md S9).
+    const setup = screen && SETUP_SCREENS.includes(screen) ? { screen } : null;
+    // The tutorial runs in this process too: its finished lessons and the steps ticked on it as
+    // it last drew them (tutor.mts), lesson numbers and step ids only, checked against the lesson
+    // table here as well, so an e2e scenario waits for a tick (docs/specs/tutor.md).
+    const lessons =
+      browser?.currentURI?.specIgnoringRef === TUTOR_URL
+        ? browser.contentDocument?.documentElement?.dataset
+        : undefined;
+    const tutor =
+      lessons?.ready === "true"
+        ? {
+            done: parseDone(lessons.done ?? ""),
+            ticked: (lessons.ticked ?? "").split(" ").filter((t) => TUTOR_TICKS.includes(t)),
+          }
+        : null;
+    return { notice, prompt, chat, agent, downloads, grep, urlbar, pdf, setup, tutor };
+  },
+
+  /**
+   * Whether the user is using `browser`'s page (docs/specs/mcp-drive.md D13): it is shown in the
+   * focused window, and that page is in insert or copy mode, in hint mode or in a `/` search,
+   * or a key sequence is under way in the window. An agent's keys wait for none of these: they
+   * are denied, so an agent never moves a page under the user's cursor while they type in it.
+   * @param browser XULBrowserElement
+   */
+  inUse(browser: MozBrowser) {
+    const state = stateOfBrowser(browser);
+    if (!state || Services.focus.activeWindow !== state.win) return false;
+    if (!browser.docShellIsActive) return false;
+    // The tab's own find bar open (the user's ctrl+f or `/` there): its finder is the agent's.
+    const tab = state.win.gBrowser?.getTabForBrowser(browser);
+    const findbar = tab && state.win.gBrowser.getCachedFindBar(tab);
+    // A page without our actor takes every key itself: in use while shown.
+    const mode = this._browserMode(browser);
+    // An extension's frame the page focused with no input of the user's is the page's too.
+    const byPage =
+      pageInsert.has(browser) ||
+      (inExtensionFrame(browser) && !recentUserInput(browser) && !isUserFrame(browser));
+    return (
+      (!!findbar && !findbar.hidden) ||
+      (mode !== "normal" && !(mode === "insert" && byPage)) ||
+      state.hint?.browser === browser ||
+      state.find.session?.browser === browser ||
+      state.dispatcher.pending().length > 0
+    );
+  },
+
+  /**
+   * Whether `browser` is the page with the user's focus, in the focused window: a find there
+   * would focus a text field its match is in (docs/specs/mcp-drive.md D11, security.md M16).
+   * @param browser XULBrowserElement
+   */
+  isFocusedPage(browser: MozBrowser) {
+    const state = stateOfBrowser(browser);
+    if (!state || Services.focus.activeWindow !== state.win) return false;
+    return this._focusedBrowser(state.win) === browser;
+  },
+
+  /**
+   * Firefox's own shortcuts that are off in `win`, and the chords of `[firefox] disable` that
+   * match none (about:vimma; docs/specs/key-handling-batch.md § 1).
+   */
+  firefoxKeys(win: BrowserWindow) {
+    return states.get(win)?.firefoxKeys?.status() ?? { on: [], off: [], unmatched: [] };
+  },
+
+  /**
+   * Shows `text` as the window's notice (ConfigHost's `:config` when it cannot create the file).
+   * @param options  as Notice.show's
+   * @returns whether it is shown
+   */
+  say(win: BrowserWindow, text: string, options?: { untilKey?: boolean; ms?: number }): boolean {
+    return states.get(win)?.notice.show(text, options) ?? false;
+  },
+
+  /**
+   * A y/N question in the window's prompt line, for a module with no key context
+   * (docs/specs/bookmarks-file.md Behaviour 7). Returns a function that closes it while it is
+   * still this question, which then counts as no; null when it could not open.
+   * @param question  ends with "y/N"
+   * @param options  keys within `settleMs` of it showing are not an
+   *   answer (a `y` typed on the page as a background question appears)
+   */
+  ask(
+    win: BrowserWindow,
+    question: string,
+    yes: () => void,
+    no: () => void,
+    { settleMs = 0 }: { settleMs?: number } = {},
+  ): (() => void) | null {
+    const prompt = states.get(win)?.rename;
+    if (!prompt) return null;
+    const ours = () => yes();
+    if (!prompt.ask(question, ours, no, { settleMs })) return null;
+    return () => {
+      if (prompt.yes === ours) prompt.close();
+    };
+  },
+
+  /**
+   * A question with answers of its own in the window's prompt line, for a module with no key
+   * context (docs/specs/recorded-apis.md behaviour 30), as RenamePrompt.choose takes it.
+   * @returns whether it opened
+   */
+  choose(
+    win: BrowserWindow,
+    question: string,
+    choices: Record<string, () => void>,
+    options?: { settleMs?: number; exact?: boolean },
+  ): boolean {
+    return states.get(win)?.rename.choose(question, choices, options) ?? false;
+  },
+
+  /**
+   * Whether the window's prompt line or command line is open, or a page field has the keys
+   * (insert mode): a question asked from outside a key waits until none is
+   * (docs/specs/bookmarks-file.md Behaviour 7).
+   */
+  promptBusy(win: BrowserWindow) {
+    const state = states.get(win);
+    return (
+      !!state &&
+      (state.rename.isOpen ||
+        state.apiToken.isOpen ||
+        state.cmdline.isOpen ||
+        this._mode(state) === "insert")
+    );
+  },
+
+  /** config.toml's keymap, without `:siteunbind`'s keys until restart; the built-in one before. */
+  baseKeymap() {
+    settings.baseKeymap ??= settings.keymap ?? compileKeymap({}, { mac: MAC });
+    return settings.baseKeymap;
+  },
+
+  /** `:siteunbind` or `:sitebind` changed the keys until restart: every window's keymap follows. */
+  siteUnbindsChanged() {
+    this.configure({ siteUnbinds: true });
+  },
+
+  /**
+   * What config.toml sets (m5-config-load), for every window now and every later one. Each
+   * field is optional: absent keeps the current value. A new keymap drops a pending sequence
+   * and closes the bindings overlay, which is rebuilt from it.
+   * @param next  `siteUnbinds`: `:siteunbind`'s keys changed
+   */
+  configure(next: {
+    keymap?: Keymap;
+    hintChars?: string;
+    hintFilter?: "label" | "text";
+    sites?: readonly InsertSiteRule[];
+    configErrors?: readonly ConfigError[];
+    configFile?: string;
+    firefox?: FirefoxKeySetting;
+    insertEditing?: boolean;
+    bookmarksRoot?: BookmarksRoot;
+    bookmarklets?: BookmarkletsSetting;
+    siteUnbinds?: boolean;
+  }) {
+    // docs/specs/bookmarklets.md B3: config.toml is the only source of this level.
+    if (next.bookmarklets) setBookmarkletsSetting(next.bookmarklets);
+    // `[bookmarks] root` (docs/specs/bookmarks.md): an open panel re-reads at the new root.
+    const rootChanged = !!next.bookmarksRoot && next.bookmarksRoot !== bookmarksRoot();
+    if (next.bookmarksRoot) setBookmarksRoot(next.bookmarksRoot);
+    if (next.hintChars !== undefined) settings.hintChars = next.hintChars;
+    if (next.hintFilter !== undefined) settings.hintFilter = next.hintFilter;
+    if (next.insertEditing !== undefined) settings.insertEditing = next.insertEditing;
+    if (next.firefox) settings.firefox = next.firefox;
+    if (next.sites) settings.sites = next.sites;
+    if (next.configErrors) settings.configErrors = next.configErrors;
+    if (next.configFile) settings.configFile = next.configFile;
+    const base = next.keymap && next.keymap !== settings.baseKeymap ? next.keymap : null;
+    if (base) settings.baseKeymap = base;
+    // The keys `:siteunbind` gave until restart stay through a reload of config.toml, but for
+    // a key the new file made the prefix (withSiteUnbinds leaves it out) or now saves for the
+    // same table: those end, so a key is never listed as both.
+    if (base) {
+      for (const [table, keys] of TemporarySiteUnbinds.entries()) {
+        const saved = base.siteKeys(table);
+        const gone = keys.filter((k) => !base.siteKey(k).ok || saved.includes(k));
+        if (gone.length) TemporarySiteUnbinds.remove(table, gone);
+      }
+    }
+    const keymap =
+      base || next.siteUnbinds
+        ? withSiteUnbinds(this.baseKeymap(), TemporarySiteUnbinds.entries())
+        : null;
+    if (keymap) settings.keymap = keymap;
+    for (const win of windows) {
+      const state = states.get(win);
+      if (!state) continue;
+      if (keymap) {
+        this._cancelPending(win, state);
+        state.keymap = keymap;
+        state.dispatcher = createDispatcher(keymap);
+        state.help.setKeymap(keymap);
+      }
+      // Firefox's keys on chords the keymap binds are off (firefox-keys decision 2).
+      if (keymap || next.firefox)
+        state.firefoxKeys?.set(settings.firefox, boundChords(state.keymap));
+      if (rootChanged) state.bookmarks.scheduleReload();
+      // An open agent window names a refused config.toml in place of "no model set up".
+      if (next.configErrors) state.agentChat.render();
+      this._emit(state);
+    }
+  },
+
+  /**
+   * Calls `fn` after anything that may change `status(win)`. Cheap to call often: listeners
+   * debounce. Whatever changes the mode (focus detection, a content actor) calls `_emit`.
+   * @returns unsubscribe
+   */
+  onStateChange(win: BrowserWindow, fn: () => void): () => void {
+    const state = states.get(win);
+    if (!state) return () => {};
+    state.listeners.add(fn);
+    return () => state.listeners.delete(fn);
+  },
+
+  _emit(state: WindowState) {
+    for (const fn of state.listeners) {
+      try {
+        fn();
+      } catch (e) {
+        console.error("vimma: state listener failed", e);
+      }
+    }
+  },
+
+  /**
+   * A focus report from the content actor (VimmaParent) for a tab's <browser>.
+   * @param report
+   *   `frame`: the BrowsingContext that reported; `windowId`: its document's inner window ID;
+   *   `user`: the focus came from the user's input; `gen`: the last blur generation the
+   *   document had
+   */
+  onFocusReport(
+    browser: MozBrowser,
+    {
+      descriptor,
+      trigger,
+      frame,
+      windowId,
+      user: reported = false,
+      gen = 0,
+    }: {
+      descriptor: EditableDescriptor;
+      trigger: InsertTrigger;
+      frame?: CanonicalBrowsingContext;
+      windowId?: number;
+      user?: boolean;
+      gen?: number;
+    },
+  ) {
+    // While an Esc that went to the page first is on its way (keyboard-logins behaviour 17), a
+    // focus the page makes in its handler of that key is the page's own, not the user's: the
+    // hold of Esc stays (K19).
+    const user = reported && !escapeToPage.has(browser);
+    // Focus is in a frame with Vimma's actor, perhaps back from an extension's frame, whose
+    // insert is stored nowhere (keyboard-logins decision 8): the status bar reads the mode again.
+    const shown = leftExtensionFrame(browser) ? stateOfBrowser(browser) : null;
+    if (shown) this._emit(shown);
+    const mode = browserModes.get(browser) ?? "normal";
+    const site = siteInsert(browser);
+    if (frame && trigger === "focusin" && isEditable(descriptor, { site }).editable) {
+      lastFieldFrame.set(browser, {
+        frame,
+        windowId: frame.currentWindowGlobal?.innerWindowId ?? 0,
+      });
+    }
+    // Sent by the document Esc's blur went to before the blur reached it (its focusin for a key
+    // typed just before Esc): the blur's own reports decide.
+    const blur = lastBlur.get(browser);
+    if (blur && windowId === blur.windowId && gen < blur.gen) return;
+    // The user's click or Tab out of the fields closes a manager's list there: the login wait
+    // ends (keyboard-logins behaviour 16).
+    const leaving = ChromeUtils.now() - (leavingAt.get(browser) ?? -Infinity) < LEAVING_MS;
+    if (user && leaving && !isEditable(descriptor, { site }).editable) {
+      LoginGuard.leftByUser(browser);
+    }
+    // After Esc, the page's own script focusing a field (a dialog that pulls focus back on
+    // blur) does not undo it; the user's next focus does.
+    const hold = escapeHold.get(browser);
+    if (hold !== undefined) {
+      if (user || hold !== topWindowId(browser)) endHold(browser);
+      else if (trigger === "focusin") {
+        heldFocus.add(browser);
+        return;
+      }
+    }
+    // A page moving focus about (a file finder focusing its result list) does not end the
+    // explicit insert of `i` or `gi`; a report from a newer top document than its own does.
+    if (mode === "insert" && explicitInsert.get(browser) === topWindowId(browser)) return;
+    // Copy mode lasts until a text field takes focus (m1-copy-mode).
+    const copy = mode === "visual";
+    const next = insertModeAfterFocus({ mode: copy ? "normal" : mode, trigger, descriptor, site });
+    if (copy && next !== "insert") return;
+    // Whose insert this is (D13): the user's when their input caused the focus or came shortly
+    // before it, or when they already made a field of this document theirs; once theirs it
+    // stays theirs while the page moves focus about. Else it is the page's own, which does not
+    // make the tab in use.
+    const doc = topWindowId(browser);
+    const byPage =
+      next === "insert" &&
+      !user &&
+      !recentUserInput(browser) &&
+      userInsertDoc.get(browser) !== doc &&
+      (mode !== "insert" || pageInsert.has(browser));
+    // The user's click out of a field ends their insert; the page's own blur does not.
+    if (user && next !== "insert") userInsertDoc.delete(browser);
+    setBrowserMode(browser, next === "insert" ? "insert" : "normal");
+    if (byPage) pageInsert.add(browser);
+    else if (next === "insert") userInsertDoc.set(browser, doc);
+  },
+
+  /**
+   * The user clicked in the focused frame of `browser` (VimmaParent) where no focus report
+   * says so: it ends the hold of Esc (insert-focus behaviour 6).
+   */
+  onUserClick(browser: MozBrowser) {
+    endHold(browser);
+    noteUserInput(browser);
+  },
+
+  /**
+   * The user pressed a key of `[addons.keys]` on `browser`'s tab (addon-ops.mts, runAddonKey),
+   * counted at the key as `i` is: the late blur of an Esc pressed before it, which a busy page
+   * answers after the add-on ran, leaves alone what the add-on focuses (_blurAfterPage;
+   * insert-focus behaviour 11). An Esc pressed after the key still blurs it.
+   */
+  onAddonKey(browser: MozBrowser) {
+    countInsertKey(browser);
+  },
+
+  /**
+   * The user put text into the focused frame of `browser` without a key the window saw as one
+   * (VimmaParent's Vimma:UserInput: an IME's composition, a drop, typed or pasted text): a field
+   * the page focused is theirs (mcp-drive D13).
+   */
+  onUserInput(browser: MozBrowser) {
+    noteUserInput(browser);
+  },
+
+  /**
+   * `browser`'s page lost focus, perhaps to an extension's frame (VimmaParent's
+   * Vimma:FrameFocus): the status bar shows the mode keys get there (_browserMode).
+   */
+  onFrameFocus(browser: MozBrowser) {
+    const state = stateOfBrowser(browser);
+    if (!state) return;
+    afterFrameFocus(browser, () => {
+      // Focus went into the frame on the user's press or key: the frame is theirs (D13).
+      if (recentUserInput(browser)) markUserFrame(browser);
+      this._emit(state);
+    });
+  },
+
+  /**
+   * Tests only: forgets when the user last gave `browser`'s page input, as a pause of more than
+   * USER_INPUT_RECENT_MS would.
+   */
+  _forgetUserInputTimeForTests(browser: MozBrowser) {
+    // Automation only (Cu.isInAutomation, read as restart.mts does): a release never forgets
+    // the user's input early.
+    const inAutomation =
+      (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
+    if (inAutomation) lastUserInput.delete(browser);
+  },
+
+  /**
+   * The user selected text with the mouse in the focused frame of `browser` (VimmaParent):
+   * normal mode enters copy mode with that selection, so `y` copies it and motions extend it.
+   * Insert mode keeps it (a text field's selection is its own).
+   */
+  onMouseSelection(browser: MozTabBrowser) {
+    if (this._browserMode(browser) === "insert") return;
+    CONTENT_RUNNERS["mode.visual"]?.(browser, { id: "mode.visual" });
+  },
+
+  /**
+   * Called after a tab's page mode changes (normal ↔ insert), whatever caused it (a focus
+   * report, `i`, `Esc`): tells the owning window's state listeners (the status bar).
+   * The listeners read the mode back through `status(win)`; the mode itself only ends element
+   * focus when it is insert.
+   */
+  onModeChange: (browser: MozBrowser, mode: PageMode): void => {
+    // Leaving insert ends the login guard (keyboard-logins behaviour 16).
+    LoginGuard.modeChanged(browser, mode);
+    const state = stateOfBrowser(browser);
+    // A text field took focus (the page's script, a click): its keys are the field's, so a
+    // focused block's ELEMENT mode ends, as copy mode does.
+    if (state && mode === "insert" && state.element.browser === browser) state.element.leave();
+    if (state) VimmaHost._emit(state);
+    // Into a field: the agent question goes back to waiting (vimma-mcp decision 14), and so
+    // does the update question.
+    if (state) AgentUi.onFocusChange(state.win);
+    if (state) UpdateUi.onFocusChange(state.win);
+  },
+
+  /**
+   * The page mode keys get while `browser` has focus. A page without our actor (extension
+   * pages, data:, blob:) stays in insert, as every page was before M1; so does a page while
+   * focus is in an extension's frame in it (keyboard-logins decision 8, extension-frames.mts).
+   */
+  _browserMode(browser: MozBrowser): PageMode {
+    if (!VimmaActors.has(browser)) return "insert";
+    if (inExtensionFrame(browser)) return "insert";
+    return browserModes.get(browser) ?? "normal";
+  },
+
+  /**
+   * The content <browser> that has focus, or null when focus is in chrome (URL bar, find bar).
+   */
+  _focusedBrowser(win: BrowserWindow): MozBrowser | null {
+    const el = win.document.activeElement;
+    return el && isBrowser(el) ? el : null;
+  },
+
+  /**
+   * `help` while the overlay or a picker (modal too) is open; `command` while the `:` line
+   * is; `panel` while the side panel is (modal: m3-workspaces 6); `resize` in resize mode
+   * (ADR-014); the focused page's mode;
+   * `insert` in chrome, so chrome text fields keep their keys and only global chords are ours.
+   */
+  _mode(state: WindowState): Mode {
+    if (state.help.isOpen || state.picker.isOpen || state.wsPicker.isOpen) return "help";
+    if (state.addonPicker.isOpen || state.mcpLog.isOpen || state.grep.isOpen) return "help";
+    if (state.commandPicker.isOpen) return "help";
+    if (state.request.isOpen || state.apiList.isOpen) return "help";
+    if (state.messages.isOpen) return "help";
+    if (state.permissionPicker.isOpen) return "help";
+    if (state.popups.isOpen || state.downloadPicker.isOpen) return "help";
+    if (state.splitPicker.isOpen || state.bookmarkPicker.isOpen) return "help";
+    // Only while its input has focus: a dialog that opens over the line keeps it open behind,
+    // and the dialog's keys (Esc) are its own, not the line's `command.cancel` (#1304).
+    if (state.cmdline.focused) return "command";
+    // A prompt over a panel (the bookmarks' add, rename, a y/N) types: keys are its input's.
+    if (state.rename.isOpen || state.apiToken.isOpen) return "insert";
+    if (state.outline.isActive) return "index";
+    if (state.panel.isOpen || state.bookmarks.isOpen) return "panel";
+    // Only while the window shows two panes: the flag itself is cleared where the panes go
+    // (window-state.mts stopPanes), never here, so reading the mode changes nothing (S9).
+    if (state.resize && hasPanes(state.win)) return "resize";
+    // gb's labels (docs/specs/tab-line.md decision 12): the badge, and the questions stand back.
+    if (state.tabLabels) return "hint";
+    const browser = this._focusedBrowser(state.win);
+    if (state.hint && state.hint.browser === browser) return "hint";
+    if (browser && state.element.browser === browser) return "element";
+    return browser ? this._browserMode(browser) : "insert";
+  },
+
+  _runnable(state: WindowState, id: string) {
+    if (!RUNNABLE.has(id)) return false;
+    if (MULTI_PANE.has(id)) return hasPanes(state.win);
+    if (id in RUNNERS) return true;
+    return !!this._contentBrowser(state) || (ON_SELECTED.has(id) && !!this._selectedBrowser(state));
+  },
+
+  /**
+   * The selected tab's <browser> (the focused pane's), or null.
+   */
+  _selectedBrowser(state: WindowState) {
+    return state.win.gBrowser?.selectedBrowser ?? null;
+  },
+
+  /**
+   * The focused content <browser> when it has our actor, else null. The actor is only in the
+   * `browsers` message manager group (VimmaActors.init), so that is a tab's <browser>.
+   */
+  _contentBrowser(state: WindowState): MozTabBrowser | null {
+    const browser = this._focusedBrowser(state.win);
+    return browser && VimmaActors.has(browser) ? (browser as MozTabBrowser) : null;
+  },
+
+  /**
+   * Whether any action reachable from `node` is runnable now.
+   */
+  _leadsToRunnable(state: WindowState, node: TrieNode): boolean {
+    if (node.action && this._runnable(state, node.action.id)) return true;
+    for (const child of node.children.values()) {
+      if (this._leadsToRunnable(state, child)) return true;
+    }
+    return false;
+  },
+
+  _onKeyDown(win: BrowserWindow, state: WindowState, e: KeyboardEvent) {
+    // A key the page has had, back for chrome's shortcuts (requestReplyFromRemoteContent): it
+    // was dispatched once already, before the page.
+    if ((e as ChromeKeyEvent).isReplyEventFromRemoteContent) return;
+    // An Enter or arrow key Vimma pressed itself (enter-key.mts) is the page's.
+    if (pressingKey()) {
+      // The second Esc of `_escapeReplied`, once Firefox's list closed: its reply ends the wait.
+      const browser = this._focusedBrowser(win);
+      if (e.key === "Escape" && browser && (escapeToPage.get(browser)?.presses ?? 0) > 0) {
+        (e as ChromeKeyEvent).requestReplyFromRemoteContent();
+      }
+      return;
+    }
+    // An open menu takes every key, the prefix too, as Firefox's own keys wait for it (#1862).
+    if (state.menus.takesKeys()) return;
+    if (this._hintGuard(state, e)) return;
+    // A notice shown until the next key goes on any key but a bare modifier, before the key's
+    // own action can show another (docs/specs/multiple-splits.md, decision 4).
+    if (chordFromEvent(e)) state.notice.keyPressed();
+    // The user's key in a tab ends an agent's hover there (docs/specs/hover.md decision 9).
+    if (e.isTrusted) HoverOps.userActs(win.gBrowser?.selectedBrowser);
+    // The agent question takes its keys first, and only while it shows (vimma-mcp 13-14).
+    if (AgentUi.onKey(win, e)) {
+      this._emit(state);
+      return;
+    }
+    // Then the security update question's (docs/specs/update-notices.md).
+    if (UpdateUi.onKey(win, e)) {
+      this._emit(state);
+      return;
+    }
+    // Then an open permission prompt's y, n and Tab (toolbar-toggle decision 11a).
+    if (state.promptKeys?.onKey(e)) return;
+    // The built-in agent's window, while focus is in it and no sequence (ctrl+b …) is under way.
+    if (state.dispatcher.pending().length === 0 && state.agentChat.onKey(e)) {
+      this._emit(state);
+      return;
+    }
+    const chord = chordFromEvent(e);
+    if (!chord) {
+      // A bare modifier, or a key with no name Vimma binds: an IME's ("Process", keyCode 229),
+      // a dead key's, or one the layout leaves unidentified. Those are the user typing into the
+      // page (mcp-drive D13); a bare modifier is not, so ctrl+b shift+a stays watching.
+      const browser = this._focusedBrowser(win);
+      if (browser && (TEXT_KEYS.has(e.key) || e.isComposing)) noteUserInput(browser);
+      return;
+    }
+    // Another key after Tab: an outline still on its way opens nothing.
+    dropOutlineAsk(state);
+    const key = formatKey(chord);
+    state.pageFirst.keydown();
+    // Focus left the page the hints are on (URL bar, another pane): they no longer apply.
+    if (state.hint && state.hint.browser !== this._focusedBrowser(win)) this._cancelHints(state);
+    if (state.element.browser && state.element.browser !== this._focusedBrowser(win)) {
+      state.element.leave();
+    }
+    // The setup page draws its own j/k/space/enter/esc (first-run-setup behaviour 3): the scroll,
+    // hint and mode bindings would take them first. Chords with a modifier stay ours, except
+    // while its prefix step waits for a key (setup-v2 decision 21): then every chord, the prefix
+    // included, is the key being chosen, and none is kept in the recent keys below. The page
+    // runs in this process, and only its own script sets `recording`.
+    const setupPage = this._focusedBrowser(win);
+    if (setupPage?.currentURI?.spec === "about:vimma-setup") {
+      if (!chord.ctrl && !chord.alt && !chord.meta) return;
+      if (setupPage.contentDocument?.documentElement?.dataset.recording === "true") return;
+    }
+    const mode = this._mode(state);
+    // Keys typed in a private window are never kept (private-workspace decision 8b), nor those
+    // typed in a password field, such as the built-in agent's API key (security.md M46).
+    const secret = isPasswordField(e.target);
+    if (!state.private && !secret) {
+      this._lastChords.push(key);
+      if (this._lastChords.length > MAX_RECORDED) this._lastChords.shift();
+    }
+    if (!secret && Services.prefs.getBoolPref(DEBUG_PREF, false)) {
+      const mods = MODIFIERS.filter((m) => chord[m]);
+      console.debug("vimma key", { key, mods, mode });
+    }
+    // gb's labels take every key: a label's next character, else the key only cancels
+    // (docs/specs/tab-line.md decision 12).
+    if (state.tabLabels) {
+      consume(e);
+      this._tabLabelKey(state, chord);
+      this._emit(state);
+      return;
+    }
+    // A picker takes every key, bare ones too, before any binding: nothing reaches the page or
+    // Firefox underneath (ctrl+w would close a tab), and its j / q are not keymap keys.
+    const picker = [
+      state.picker,
+      state.wsPicker,
+      state.addonPicker,
+      state.commandPicker,
+      state.permissionPicker,
+      state.popups,
+      state.splitPicker,
+      state.bookmarkPicker,
+      state.downloadPicker,
+      state.apiList,
+      state.mcpLog,
+      state.messages,
+      state.grep,
+      // `:mcp request` reads only: its keys scroll and close it, and never reach the question.
+      state.request,
+    ].find((p) => p.isOpen);
+    if (picker) {
+      consume(e);
+      picker.key(key);
+      this._emit(state);
+      return;
+    }
+    // Enter and Esc in a `/` search, and keys typed before its input exists (m1-find).
+    if (state.dispatcher.pending().length === 0 && state.find.onKeyDown(e)) {
+      this._emit(state);
+      return;
+    }
+    // Typing into the help filter: plain keys belong to the input; Esc and chords stay ours.
+    const typing = !chord.ctrl && !chord.alt && !chord.meta && chord.key !== "esc";
+    const filtering =
+      state.help.filterFocused || state.bookmarks.filterFocused || state.outline.filterFocused;
+    if (typing && filtering && state.dispatcher.pending().length === 0) return;
+    this._dispatch(win, state, e, mode, chord);
+    // A key the page gets after Esc is the user acting on the page again: what the page
+    // focuses in answer (Tab into a frame, a shortcut that opens its search box) is the user's
+    // focus, though it may reach a frame whose process handles no input (insert-focus 6).
+    // It is also the user using the page (mcp-drive D13): typing in a field the page focused
+    // makes that insert theirs, and a field the page focuses soon after is theirs to type in, not
+    // an agent's to fill. Vimma's own keys are not (a scroll, the keys that open and answer the
+    // agent's question), so the user can watch the agent and answer it.
+    if (!e.defaultPrevented && !escapeSent.has(e)) {
+      const browser = this._focusedBrowser(win);
+      if (browser && e.key === "Tab" && e.isTrusted) leavingAt.set(browser, ChromeUtils.now());
+      // A field the page focused while the hold stood was set aside (onFocusReport): a key the
+      // page gets makes that focus the user's, so the frame reports it again and its field takes
+      // the keys after it (insert-focus behaviour 13). Not Esc, which leaves insert and drops the
+      // set-aside focus; a modifier alone never comes this far (chordFromEvent).
+      if (browser) {
+        const ask = e.key !== "Escape" && heldFocus.has(browser);
+        endHold(browser);
+        if (ask) VimmaActors.reportFocus(browser);
+      }
+      if (browser) noteUserInput(browser);
+    }
+    this._emit(state);
+  },
+
+  _dispatch(win: BrowserWindow, state: WindowState, e: KeyboardEvent, mode: Mode, chord: Chord) {
+    const first = state.dispatcher.pending().length === 0;
+    this._clearTimer(win, state);
+    // The PDF viewer's bindings while its tab is selected (ADR-024): the parent's own view.
+    const context = PdfOps.context(win.gBrowser?.selectedBrowser);
+    const site = pageSite(state.keymap, this._focusedBrowser(win));
+    const result = state.dispatcher.dispatch(mode, chord, context, site);
+    // about:vimma's last keys; never a private window's (private-workspace decision 8b).
+    if (!("replay" in result) && !state.private) {
+      KeyLog.record(mode, chord, result, { filtering: !!state.hint?.text });
+    }
+    // The overlay is modal: in help mode every key is ours, handled or not, so nothing reaches
+    // the browser underneath (ctrl+w would close the tab behind it). Hint mode too: every key
+    // is a label key or ignored, never the page's. Resize mode too (ADR-014), and the side panel.
+    const modal =
+      mode === "help" ||
+      mode === "hint" ||
+      mode === "resize" ||
+      mode === "panel" ||
+      mode === "index";
+    switch (result.kind) {
+      case "pass":
+        // A key the site keeps is not Vimma's text-field key either (site-unbind decision 9).
+        if (!state.keymap.unbinds(site, formatKey(chord)) && this._editKey(state, e, mode, chord)) {
+          return;
+        }
+        if (modal) {
+          consume(e);
+          // The overlay's rows scroll with the keys its own bindings leave free (issue #2517).
+          if (mode === "help") state.help.scrollKey(formatKey(chord));
+        }
+        // Firefox runs these outside its keysets (tabbox.js, browser-ctrlTab.js, Tabbrowser's
+        // on_keydown, Firefox 158), where a disabled <key> cannot stop them; each skips a keydown
+        // that is defaultPrevented. Unbound and not enabled, the chord does nothing, as `all`
+        // says (docs/specs/firefox-keys.md decision 16). Not stopped: the page still sees it.
+        else if (
+          CHROME_HANDLED.has(formatKey(chord)) &&
+          !settings.firefox.enable.includes(formatKey(chord))
+        ) {
+          e.preventDefault();
+        }
+        // Copy mode and element focus keep plain keys from the page (m1-copy-mode,
+        // element-focus decision 7); chords stay Firefox's (ctrl+c).
+        else if (
+          (mode === "visual" || mode === "element") &&
+          !chord.ctrl &&
+          !chord.alt &&
+          !chord.meta
+        ) {
+          consume(e);
+        }
+        if (mode === "hint") this._hintKey(state, chord);
+        return;
+      case "cancel":
+        consume(e);
+        return;
+      case "pending": {
+        // The first key of a sequence that leads to nothing runnable yet passes, so ctrl+w (the
+        // M4 <C-w> pane keys) reaches the page with one pane. A count is not in the trie, so it
+        // is ours.
+        const node =
+          first && !modal && state.keymap.trie(mode, context, site).children.get(formatKey(chord));
+        if (node && !this._leadsToRunnable(state, node)) {
+          state.dispatcher.reset();
+          return;
+        }
+        consume(e);
+        // Only an ambiguous sequence (g vs gg) times out; a bare prefix waits for the next key.
+        if (state.dispatcher.ambiguous()) {
+          state.timer = win.setTimeout(() => {
+            state.timer = null;
+            this._run(state, state.dispatcher.flush());
+            this._emit(state);
+          }, state.dispatcher.timeoutMs);
+        }
+        return;
+      }
+      case "action": {
+        if (result.replay) {
+          // The earlier keys completed an action; this key starts over (core rule 5) and decides
+          // for itself whether it is consumed.
+          this._run(state, result);
+          this._dispatch(win, state, e, this._mode(state), chord);
+          return;
+        }
+        // Esc while the user fills a login, or in an extension's frame, goes to the page first
+        // (keyboard-logins behaviour 17).
+        if (first && this._escapeToPage(state, e, mode, chord, result.action.id)) return;
+        // Esc in the address bar leaves it in one press (m1-actor-insert-scroll, issue #1846).
+        if (first && this._escapeUrlbar(state, e, chord, result.action.id)) {
+          consume(e);
+          return;
+        }
+        if (first && !modal && !this._runnable(state, result.action.id)) return;
+        // A suggestion key with no page focused (docs/specs/page-suggestions.md, issue #1261):
+        // the address bar's results while they show; otherwise the chord is as if unbound
+        // there, so the field keeps its own keys: its [keys] binding, Vim's text-field key
+        // (ctrl+j is Enter) or the field's own (Cocoa's ctrl+k on macOS).
+        let run = result;
+        if (isSuggestionAction(result.action.id) && !this._contentBrowser(state)) {
+          if (
+            this._cmdlineStep(state, result.action.id) ||
+            this._urlbarStep(state, result.action.id)
+          ) {
+            consume(e);
+            return;
+          }
+          const fallback = first ? state.keymap.fallback(mode, formatKey(chord)) : null;
+          if (!fallback) {
+            if (!first) consume(e);
+            else this._editKey(state, e, mode, chord);
+            return;
+          }
+          run = { kind: "action", action: { ...fallback, count: result.action.count } };
+          if (!this._runnable(state, run.action.id)) return;
+        }
+        // Firefox let the page have this chord first: so does Vimma (firefox-keys decision 6).
+        // The keydown goes on; the keypress after the page runs the action (_onKeyPress).
+        if (first && !modal && this._pageFirstAction(state, chord, mode, run.action.id)) {
+          state.pageFirst.defer(formatKey(chord), run, mode);
+          if (mode === "normal" && formatKey(chord) === "esc") this._normalEscape(win);
+          return;
+        }
+        consume(e);
+        // Another binding in hint mode (a ctrl+b sequence) leaves hint mode first.
+        if (mode === "hint" && result.action.id !== "hint.cancel") this._cancelHints(state);
+        // So does one in ELEMENT mode; its Esc (mode.normal) only leaves, so it neither blurs
+        // the page nor stops it loading (element-focus decision 7). gy copies the block's links
+        // (copy-link-url decision 15) and leaves only when it copied.
+        const ownKey = result.action.id.startsWith("element.") || result.action.id === "link.yank";
+        if (mode === "element" && !ownKey) {
+          state.element.leave();
+          if (result.action.id === "mode.normal") return;
+        }
+        // A suggestion key that does not wait for the page: the second key of a sequence.
+        if (isSuggestionAction(run.action.id)) {
+          // A key that picks or moves in the page's suggestions is the user using the page,
+          // though Vimma keeps it (mcp-drive D13).
+          const focused = this._focusedBrowser(win);
+          if (focused) noteUserInput(focused);
+          this._suggest(state, run.action, first ? formatKey(chord) : null, mode);
+          return;
+        }
+        this._run(state, run);
+      }
+    }
+  },
+
+  /**
+   * Whether the page has `chord` before Vimma (docs/specs/firefox-keys.md decision 6): a chord
+   * Firefox let the page override (core pageFirst), unless the site's "Override keyboard
+   * shortcuts" permission is Block. With the fullscreen Keyboard Lock on, Firefox's other keys
+   * go to the page too, all but the one that leaves full screen. A chord `[firefox] enable`
+   * keeps Firefox's is Vimma's first, so Firefox's key and Vimma's binding never both run.
+   */
+  _pageFirst(state: WindowState, chord: Chord, mode: Mode) {
+    const key = formatKey(chord);
+    if (settings.firefox.enable.includes(key)) return false;
+    const win = state.win;
+    let keyboardLock = false;
+    try {
+      keyboardLock = (win.document.fullscreenKeyboardLock ?? "none") !== "none";
+    } catch {
+      // Not in this build: no Keyboard Lock.
+    }
+    if (!pageFirst(key, { fullScreen: !!win.fullScreen, keyboardLock, mode, mac: MAC })) {
+      return false;
+    }
+    if (keyboardLock) return true;
+    return !this._shortcutsBlocked(state);
+  },
+
+  /**
+   * `_pageFirst`, and the suggestion keys in a page: they always wait for it, because a web app
+   * may move its own list on ctrl+n (docs/specs/page-suggestions.md decision 3).
+   * @param id  the action the chord runs
+   */
+  _pageFirstAction(state: WindowState, chord: Chord, mode: Mode, id: string) {
+    if (isSuggestionAction(id) && this._contentBrowser(state)) return true;
+    return this._pageFirst(state, chord, mode);
+  },
+
+  /**
+   * A suggestion key (docs/specs/page-suggestions.md): ArrowDown or ArrowUp in the focused
+   * page's open suggestion list; with none open, or no page focused (a chrome field), the
+   * chord's [keys] binding in `mode`, if any. The page already had the key, so the fallback
+   * runs straight away (decision 6).
+   * @param key  the chord pressed, or null when not run from a key
+   * @param target  where the key went
+   */
+  async _suggest(
+    state: WindowState,
+    action: Action,
+    key: string | null,
+    mode: Mode = "insert",
+    target: EventTarget | null = null,
+  ) {
+    const browser = this._contentBrowser(state);
+    // Esc while the page's reply or the frame's answer is on its way: nothing more happens.
+    const sameMode = () => this._mode(state) === mode;
+    // A late reply (a busy page) must not press a key in, or run the fallback for, the tab or
+    // pane focused since (docs/security/13-page-modes.md K6).
+    if (browser && target && target !== browser) return;
+    // The frame asked: the Enter fallback goes only there, never to a frame the page focused
+    // while it answered (docs/security/13-page-modes.md K5).
+    const asked = Services.focus.focusedContentBrowsingContext;
+    if (browser && (await VimmaActors.suggestion(browser, action.id, sameMode))) return;
+    if (browser && this._contentBrowser(state) !== browser) return;
+    if (!sameMode() || !key || state.win.closed) return;
+    const fallback = state.keymap.fallback(mode, key);
+    if (fallback) {
+      this._run(state, { kind: "action", action: { ...fallback, count: action.count } });
+      this._emit(state);
+      return;
+    }
+    // No binding of its own outside a list: Vim's text-field key on the chord, as when no
+    // suggestion key is bound to it (ctrl+j is Enter, issue #1261). The page has had the key.
+    const chord = parseKey(key);
+    const command = browser && mode === "insert" ? this._editCommand(state, chord) : null;
+    if (!command || state.keymap.unbinds(pageSite(state.keymap, browser), key)) return;
+    VimmaActors.edit(
+      browser as MozTabBrowser,
+      command,
+      () => sameMode() && Services.focus.focusedContentBrowsingContext === asked,
+    );
+  },
+
+  /**
+   * A suggestion key on the focused `:` line (issue #2518): Down or Up there, through its
+   * completion list or its history, as Vim's command line has ctrl+n and ctrl+p. Returns
+   * whether the line took it.
+   * @param id  page.suggestion_next or page.suggestion_prev
+   */
+  _cmdlineStep(state: WindowState, id: string) {
+    if (!state.cmdline.focused) return false;
+    state.cmdline.arrow(id === "page.suggestion_prev" ? -1 : 1);
+    return true;
+  },
+
+  /**
+   * A suggestion key in the address bar while its results show (issue #1261): ArrowDown or
+   * ArrowUp pressed in it, which moves the selected row as the arrow keys do, including the
+   * one-off search buttons. Firefox's own ctrl+n and ctrl+p there are macOS-only
+   * (UrlbarChildController, handleKeyNavigation, Firefox 160); this gives every platform all
+   * four keys. Returns whether it pressed one.
+   * @param id  page.suggestion_next or page.suggestion_prev
+   */
+  _urlbarStep(state: WindowState, id: string) {
+    const win = state.win;
+    const bar = win.document.getElementById("urlbar") as UrlbarInput | null;
+    const field = focusedChromeField(win);
+    if (!bar?.focused || !field || !bar.contains(field) || !bar.view?.isOpen) return false;
+    const step = suggestionStep(id, true);
+    if (step.kind !== "press") return false;
+    pressKeyLater(win, step.key, () => focusedChromeField(win) === field && bar.view.isOpen);
+    return true;
+  },
+
+  /**
+   * Esc (bound to `mode.normal`) with focus in the address bar's field: closes its results,
+   * reverts an unsent edit and focuses the selected tab's page (in a split, the focused pane's)
+   * in normal mode, in one press, as Vim's Esc leaves its `:` line (issue #1846). Firefox's own
+   * Esc does one of these per press (UrlbarChildController, DOM_VK_ESCAPE, Firefox 161). Only
+   * Esc: another chord bound to `mode.normal` stays the field's. Returns whether it left.
+   * @param id  the action the chord runs
+   */
+  _escapeUrlbar(state: WindowState, e: KeyboardEvent, chord: Chord, id: string) {
+    if (id !== "mode.normal" || chord.key !== "esc") return false;
+    if (chord.ctrl || chord.alt || chord.meta || chord.shift) return false;
+    // An IME's Esc cancels its composition first.
+    if (e.isComposing) return false;
+    const win = state.win;
+    const bar = win.document.getElementById("urlbar") as UrlbarInput | null;
+    const field = focusedChromeField(win);
+    if (!bar?.focused || !field || !bar.contains(field) || this._contentBrowser(state)) {
+      return false;
+    }
+    const browser = this._selectedBrowser(state);
+    // A tab-modal dialog keeps its focus: Firefox's Esc stays.
+    if (!browser || browser.hasAttribute("tabDialogShowing")) return false;
+    bar.handleRevert();
+    bar.view.close();
+    browser.focus();
+    // As Esc in a page's field: normal mode, and out of the field focus returns to, held
+    // against the page focusing it again (insert-focus behaviour 6).
+    if (VimmaActors.has(browser)) {
+      if (browserModes.get(browser) === "visual") VimmaActors.caret(browser, "exit");
+      setBrowserModeByUser(browser, "normal");
+      blurPage(browser);
+    }
+    return true;
+  },
+
+  /**
+   * The focused page's site blocks "Override keyboard shortcuts" (Firefox's
+   * nsContentUtils::ShouldBlockReservedKeys): its keys are Vimma's first.
+   */
+  _shortcutsBlocked(state: WindowState) {
+    const principal = this._focusedBrowser(state.win)?.contentPrincipal;
+    if (!principal) return false;
+    try {
+      const perms = Services.perms;
+      return perms.testPermissionFromPrincipal(principal, "shortcuts") === perms.DENY_ACTION;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * A page-first binding's keypress, before the page (system group, capture). A remote page:
+   * ask for its reply, and stop the event here, as GlobalKeyListener does, so no chrome handler
+   * runs before the page had it; the reply comes back here and runs the action unless the page
+   * called preventDefault. A parent-process page or a chrome field: `_onKeyPressAfter`.
+   */
+  _onKeyPress(state: WindowState, e: KeyboardEvent) {
+    if (!state.pageFirst.size || pressingKey()) return;
+    const chord = chordFromEvent(e);
+    const key = chord && formatKey(chord);
+    const ev = e as ChromeKeyEvent;
+    if (ev.isReplyEventFromRemoteContent) {
+      // A chord with a native shortcut in Firefox's root key listener (cmd_redo on ctrl+shift+z,
+      // ShortcutKeyDefinitions.cpp) never reaches `_onKeyPress` before the page:
+      // GlobalKeyListener::HandleEventOnCaptureInSystemEventGroup stops it and waits for this
+      // reply itself, so its entry is still unpressed here.
+      const pending = key && state.pageFirst.reply(key, e.timeStamp);
+      if (!pending || this._pageTookKey(e, pending)) return;
+      consume(e);
+      this._runAfterPage(state, key, pending, e.target);
+      this._emit(state);
+      return;
+    }
+    // A page that cannot take input yet (its process is still starting) is sent no key:
+    // EventStateManager::PostHandleKeyboardEvent dispatches the keypress at the <browser> again
+    // instead, and no reply comes. `press` settles it as a key that stayed in this process:
+    // `_onKeyPressAfter` runs it unless something calls preventDefault.
+    if (!key) return;
+    if (state.pageFirst.press(key, e.timeStamp, isRemoteBrowserTarget(e.target))) {
+      e.stopPropagation();
+      ev.requestReplyFromRemoteContent();
+      if (MAC && this._suggestionKeySent(state, key, e.timeStamp)) ev.preventMultipleActions();
+    }
+  },
+
+  /**
+   * Whether the keypress on its way to a remote page is a suggestion key's. On macOS such a
+   * keypress is marked for the page's process (Event.webidl's preventMultipleActions: the default
+   * is not prevented, but only one handler acts on the event; the flags go to the page's process
+   * with the event, widget/nsGUIEventIPC.h, ParamTraits<BaseEventFlags>), because Cocoa binds
+   * ctrl+n and ctrl+p to moveDown: and moveUp: in a text field
+   * (widget/cocoa/NativeKeyBindings.mm, Firefox 160): the field runs them on the keypress and
+   * prevents its default, so the reply would say the page took the key, with or without a
+   * list. VimmaChild keeps a marked keypress from the field while its suggestion list is open;
+   * with none open the field keeps its key (docs/specs/page-suggestions.md, Behaviour 3).
+   *
+   * The flag is free for this on a keypress: in Firefox 160 its only reader that sees one is a
+   * link's activation on Enter (Element::CheckHandleEventForLinksPrecondition, dom/base/
+   * Element.cpp), its other readers are mouse, touch and menu code, and no Firefox script sets it
+   * on a key. To check again at a Firefox bump.
+   *
+   * Not marked, so the field's as before: a page in the parent process, whose keypress is not
+   * sent anywhere (stopping it before the field would stop `_onKeyPressAfter` too), and a chord
+   * whose keypress Firefox's root key listener holds back before `_onKeyPress` sees it.
+   * @param stamp  the keypress's timeStamp
+   */
+  _suggestionKeySent(state: WindowState, key: string, stamp: number) {
+    const result = state.pageFirst.sent(key, stamp)?.result;
+    return result?.kind === "action" && isSuggestionAction(result.action.id);
+  },
+
+  /**
+   * Whether a remote page took a page-first key, from its reply event. Page script counts
+   * (defaultPreventedByContent). A native handler in the content process counts only when a field
+   * has focus (insert mode): the content's root key listener walks ShortcutKeyDefinitions.cpp's
+   * sBrowserHandlers even with nothing focused, and KeyEventHandler::DispatchXBLCommand calls
+   * PreventDefault before it looks for a controller, so ctrl+shift+z (cmd_redo) comes back
+   * prevented by chrome on every plain page.
+   */
+  _pageTookKey(e: KeyboardEvent, pending: { mode: Mode }) {
+    if (!e.defaultPrevented) return false;
+    if ((e as ChromeKeyEvent).defaultPreventedByContent) return true;
+    return pending.mode === "insert";
+  },
+
+  /**
+   * A page-first binding's keypress after a parent-process page (about:preferences) or a chrome
+   * field (the address bar) had it, in the system group's bubble phase as Firefox's keysets, on
+   * the root element so that it comes before Tabbrowser's handler on the document: runs the
+   * action unless something called preventDefault (a field's own edit command, such as redo on
+   * ctrl+shift+z).
+   */
+  _onKeyPressAfter(state: WindowState, e: KeyboardEvent) {
+    if ((e as ChromeKeyEvent).isReplyEventFromRemoteContent) return;
+    const chord = chordFromEvent(e);
+    const key = chord && formatKey(chord);
+    // The one `_onKeyPress` just marked: a local keypress settles in its own dispatch.
+    const pending = key && state.pageFirst.settle(key);
+    if (e.defaultPrevented || !pending) return;
+    e.preventDefault();
+    this._runAfterPage(state, key, pending);
+    this._emit(state);
+  },
+
+  /**
+   * Runs a page-first binding the page left alone. Esc in normal mode first takes the page's
+   * focus away (escape.ts `blur`), so a link or button that Tab focused loses its focus ring;
+   * a page that takes Esc itself (a menu closing) keeps its focus.
+   * @param target  the keypress's target: for a remote page's reply, the
+   *   <browser> the key went to (BrowserParent::RecvReplyKeyEvent)
+   */
+  _runAfterPage(
+    state: WindowState,
+    key: string,
+    pending: { result: DispatchResult; mode: Mode },
+    target: EventTarget | null = null,
+  ) {
+    const hovering = HoverOps.held(state.win.gBrowser?.selectedBrowser);
+    const escape = key === "esc" ? resolveEscape({ mode: pending.mode, hovering }) : null;
+    if (escape?.kind === "action" && escape.blur) {
+      const browser = this._focusedBrowser(state.win);
+      if (browser) this._blurAfterPage(browser);
+    }
+    // A held hover ends before the page stops: the next Esc stops it (hover.md decision 5).
+    if (
+      escape?.kind === "action" &&
+      escape.action.id === "hover.release" &&
+      pending.result.kind === "action" &&
+      pending.result.action.id === "page.stop"
+    ) {
+      this._run(state, { kind: "action", action: { id: "hover.release" } });
+      return;
+    }
+    const { result } = pending;
+    if (
+      result.kind === "action" &&
+      isSuggestionAction(result.action.id) &&
+      RUNNABLE.has(result.action.id)
+    ) {
+      this._suggest(state, result.action, key, pending.mode, target);
+      return;
+    }
+    this._run(state, pending.result);
+  },
+
+  /**
+   * The keydown of Esc in normal mode, which goes to the page first: counted at once, so that a
+   * `gi` pressed before it does not enter explicit insert on its late answer (explicitInsertLater),
+   * also when the page then takes the Esc, and the keys asking for insert so far noted for its blur
+   * (insert-focus behaviour 11). Its blur counts it again (holdAfterEscape): harmless, since the
+   * count is only compared for a change.
+   */
+  _normalEscape(win: BrowserWindow) {
+    const browser = this._focusedBrowser(win);
+    if (!browser) return;
+    countEscape(browser);
+    normalEscape.set(browser, insertKeys.get(browser) ?? 0);
+  },
+
+  /**
+   * The blur of Esc pressed in normal mode, once the page left the key alone (insert-focus
+   * behaviour 11). The page's reply comes after it handled what it had before the Esc, such as the
+   * field `gi` focused and its focus report, which entered insert: the Esc, pressed last, leaves
+   * that insert with the focus. A key asking for insert pressed after the Esc (`i`, `gi`) is the
+   * last word: its insert and its field's focus, which the page gave after the Esc, stay.
+   */
+  _blurAfterPage(browser: MozBrowser) {
+    const before = normalEscape.get(browser);
+    normalEscape.delete(browser);
+    if (before !== undefined) {
+      if ((insertKeys.get(browser) ?? 0) !== before) return;
+      if (browserModes.get(browser) === "insert") setBrowserModeByUser(browser, "normal");
+    }
+    blurPage(browser);
+  },
+
+  /**
+   * Esc in insert mode while the tab's login guard is on (login-guard.mts) or while focus is in
+   * an extension's frame (keyboard-logins behaviour 17, decision 23): the keydown goes on to the
+   * page, so that a password manager closes the list it draws there on its own trusted Escape
+   * keydown (KeePassXC-Browser 1.10.4.1, content/autocomplete.js, `keyDown`; Bitwarden
+   * 2026.11.0, overlay/menu-list.js, `handleDocumentKeyDownEvent`), and the tab is in normal
+   * mode at once, held against the page's own focus (K4). The blur waits for the page's reply
+   * to the key (`_escapeReplied`): sent now, it could reach the page before the key, which
+   * BrowserParent sends with input priority, and the key would then go to the page's body, not
+   * to the field. Whatever the page does with the key, the tab leaves insert: a page cannot keep
+   * it there by taking Esc. Returns whether it took the key.
+   * @param id  the action the chord runs
+   */
+  _escapeToPage(state: WindowState, e: KeyboardEvent, mode: Mode, chord: Chord, id: string) {
+    if (id !== "mode.normal" || chord.key !== "esc" || mode !== "insert") return false;
+    if (chord.ctrl || chord.alt || chord.meta || chord.shift || e.isComposing) return false;
+    const browser = this._focusedBrowser(state.win);
+    if (!browser?.isRemoteBrowser || !VimmaActors.has(browser)) return false;
+    if (!LoginGuard.isOn(browser) && !inExtensionFrame(browser)) return false;
+    (e as ChromeKeyEvent).requestReplyFromRemoteContent();
+    escapeSent.add(e);
+    const firefoxList = firefoxListOpen(browser);
+    setBrowserModeByUser(browser, "normal");
+    holdAfterEscape(browser);
+    const win = state.win;
+    const before = escapeToPage.get(browser);
+    if (before) win.clearTimeout(before.timer);
+    escapeToPage.set(browser, {
+      timer: win.setTimeout(() => this._escapeReplied(browser, true), ESCAPE_REPLY_MS),
+      armings: LoginGuard.armings(),
+      doc: topWindowId(browser),
+      firefoxList,
+      presses: 0,
+      inserts: insertEntries.get(browser) ?? 0,
+    });
+    this._emit(state);
+    return true;
+  },
+
+  /**
+   * The page had the Esc of `_escapeToPage`, or its reply did not come in time (`timedOut`): the
+   * blur Esc makes in insert, and the end of the login wait once an Esc reached the page. When
+   * Firefox's own list of the field took that Esc, the page never saw it, so a second Esc goes
+   * to the page first, as a keyboard's key (actors/enter-key.mts), now that the list is closed
+   * in the page's process (AutoCompleteChild.closePopup clears its state at once).
+   */
+  _escapeReplied(browser: MozBrowser, timedOut: boolean = false) {
+    const pending = escapeToPage.get(browser);
+    if (!pending) return;
+    const state = stateOfBrowser(browser);
+    const win = state?.win;
+    win?.clearTimeout(pending.timer);
+    const sameDoc = topWindowId(browser) === pending.doc;
+    // The user pressed the login key again meanwhile: that key's insert and wait are its own.
+    const newer = LoginGuard.armings() !== pending.armings;
+    // At most two more: an Esc that only leaves a row's secondary action leaves the list open
+    // (nsFormFillController::KeyDown, MaybeLeaveSecondaryAction).
+    if (!timedOut && pending.firefoxList && pending.presses < 2 && !newer && sameDoc && win) {
+      pending.presses++;
+      // Read again for this press: the list's close reached the parent before the reply.
+      pending.firefoxList = firefoxListOpen(browser);
+      pending.timer = win.setTimeout(() => this._escapeReplied(browser, true), ESCAPE_REPLY_MS);
+      pressKeyLater(win, "Escape", () => this._focusedBrowser(win) === browser);
+      return;
+    }
+    escapeToPage.delete(browser);
+    if (newer) return;
+    // An insert the user entered after the Esc (`i`, a click into a field) is theirs.
+    if ((insertEntries.get(browser) ?? 0) === pending.inserts) {
+      setBrowserModeByUser(browser, "normal");
+      blurPage(browser);
+    }
+    // An Esc that never reached the page closed nothing there, nor one Firefox's list kept from
+    // it: the wait stays.
+    if (!timedOut && !pending.firefoxList) LoginGuard.end(browser);
+    if (state) this._emit(state);
+  },
+
+  /**
+   * The text-field command of a chord no binding took (ctrl+w, ctrl+u, ctrl+h), or null: off
+   * in config, or a Firefox shortcut the config keeps on for that chord wins.
+   */
+  _editCommand(state: WindowState, chord: Chord) {
+    if (!settings.insertEditing) return null;
+    const key = formatKey(chord);
+    const command = insertEditCommand(key, { mac: MAC });
+    if (!command || state.firefoxKeys?.fires(key)) return null;
+    return command;
+  },
+
+  /**
+   * A text-field key (docs/specs/key-handling-batch.md § 2) that the dispatcher passed. In a
+   * chrome text field it runs now and is consumed. In a page in insert mode it waits for the
+   * page, which may take the key itself (a web terminal): a remote page through Firefox's reply
+   * event, a parent-process page in this window's bubble phase; `_onKeyDownAfter` runs it.
+   * @returns whether the key was consumed
+   */
+  _editKey(state: WindowState, e: KeyboardEvent, mode: Mode, chord: Chord): boolean {
+    const command = this._editCommand(state, chord);
+    if (!command) return false;
+    const browser = this._focusedBrowser(state.win);
+    if (!browser) {
+      if (!focusedChromeField(state.win) || !runChromeEdit(state.win, command)) return false;
+      consume(e);
+      return true;
+    }
+    if (mode !== "insert" || !VimmaActors.has(browser)) return false;
+    if (browser.isRemoteBrowser) {
+      (e as ChromeKeyEvent).requestReplyFromRemoteContent();
+    } else {
+      editAfterPage.add(e);
+    }
+    return false;
+  },
+
+  /**
+   * A keydown after the page had it (system group, bubble phase): the text-field key `_editKey`
+   * left to the page, unless the page took it.
+   */
+  _onKeyDownAfter(state: WindowState, e: KeyboardEvent) {
+    // The page's reply to an Esc that went to it first (`_escapeToPage`), on the <browser> the
+    // key went to (BrowserParent::RecvReplyKeyEvent), whether or not the page took the key.
+    const replied = e.target as Element | null;
+    if (
+      (e as ChromeKeyEvent).isReplyEventFromRemoteContent &&
+      e.key === "Escape" &&
+      replied &&
+      isBrowser(replied) &&
+      escapeToPage.has(replied)
+    ) {
+      this._escapeReplied(replied);
+      return;
+    }
+    // Chrome left the key alone: it goes on to the focused remote page (insert-focus
+    // behaviour 8). Not a reply, which the page has had already.
+    const keyBrowser = this._focusedBrowser(state.win);
+    if (
+      keyBrowser?.isRemoteBrowser &&
+      !(e as ChromeKeyEvent).isReplyEventFromRemoteContent &&
+      !(e as ChromeKeyEvent).defaultPreventedByChrome
+    ) {
+      VimmaActors.keySent(keyBrowser);
+    }
+    const ours = (e as ChromeKeyEvent).isReplyEventFromRemoteContent || editAfterPage.has(e);
+    if (!ours || e.defaultPrevented) return;
+    const chord = chordFromEvent(e);
+    const command = chord && this._editCommand(state, chord);
+    const browser = this._contentBrowser(state);
+    if (!command || !browser || this._mode(state) !== "insert") return;
+    // The reply Firefox asks for its own (disabled) key on the chord comes here too: a key the
+    // site keeps is the page's whatever brought it back (site-unbind decision 9).
+    const site = pageSite(state.keymap, browser);
+    if (state.keymap.unbinds(site, formatKey(chord))) return;
+    // A chord bound in insert mode runs its binding, not the text-field key: ctrl+j's Enter
+    // outside a suggestion list comes from `_suggest` (issue #1261), never a second time here.
+    if (state.keymap.trie("insert", "page", site).children.get(formatKey(chord))?.action) return;
+    // A late reply (a busy page) must not edit, or press Enter in, the tab or pane focused since:
+    // Firefox dispatches it on the <browser> the key went to (BrowserParent::RecvReplyKeyEvent).
+    const remote = (e as ChromeKeyEvent).isReplyEventFromRemoteContent;
+    if (remote && e.target !== browser) return;
+    e.preventDefault();
+    VimmaActors.edit(browser, command);
+  },
+
+  /**
+   * Runs a completed action: on the focused page (CONTENT_RUNNERS), else in chrome (RUNNERS),
+   * else says it is not implemented yet. A content action with no page of ours focused does
+   * nothing: it is built, just not applicable here. A single key the host cannot run never gets
+   * here: `_dispatch` leaves it to Firefox, without a notice.
+   * @param state  carries `win` for the runners
+   * @param text  a command's free-text argument (m1-cmdline)
+   * @returns  what a chrome runner returned, which a chain waits for (`:open`'s promise)
+   */
+  _run(state: WindowState, result: DispatchResult | null, text?: string) {
+    if (result?.kind !== "action") return undefined;
+    const { action } = result;
+    if (!RUNNABLE.has(action.id)) {
+      state.notice.show(notImplementedText(action));
+      return undefined;
+    }
+    const contentRunner = CONTENT_RUNNERS[action.id];
+    if (contentRunner) {
+      const browser =
+        this._contentBrowser(state) ??
+        (ON_SELECTED.has(action.id) ? this._selectedBrowser(state) : null);
+      if (browser) contentRunner(browser, action);
+      return undefined;
+    }
+    const runner = RUNNERS[action.id];
+    if (runner) return runner(state, action, text);
+    state.notice.show(notImplementedText(action));
+    return undefined;
+  },
+
+  /**
+   * Runs a parsed `:` line through `_run`, as if its action had been keyed, after the line has
+   * closed. An action core lists as pending (PENDING_ACTIONS) is refused, never run
+   * (m1-core-logic, Missing actions).
+   */
+  _runCommand(
+    state: WindowState,
+    { command, action, text }: Extract<CommandResult, { kind: "run" }>,
+  ) {
+    if (PENDING_ACTIONS.includes(action.id) && !(action.id in RUNNERS)) {
+      state.notice.show(`:${command}${text ? ` ${text}` : ""}: not available yet`);
+      return;
+    }
+    return this._run(state, { kind: "action", action }, text);
+  },
+
+  /**
+   * Runs a parsed line's steps in order, in this window, each done when its command returns
+   * (docs/specs/command-chains.md behaviours 6 to 8). A step that showed an error notice ends
+   * the chain, and so does one that took the keys (the command line, a prompt, a picker, hints,
+   * the find prompt, a dialog) or is marked as one that may ask later: no command ever runs behind
+   * a question, and the chain never answers one.
+   */
+  async _runChain(state: WindowState, steps: readonly ChainStep[]) {
+    for (const [i, step] of steps.entries()) {
+      const errors = state.notice.errors;
+      const done = this._runCommand(state, step);
+      // `:open` and `:tabnew` with text look it up before they open the page: the next step acts
+      // on the page once it is opened (not loaded), never on the tab before it. A tab the user
+      // selects meanwhile, or an error notice from elsewhere, counts as typing would.
+      if (OPENS_PAGE.has(step.action.id) && done instanceof Promise) await done.catch(() => {});
+      // A step that closed the window (`:q` on its last tab) leaves nothing to run in.
+      if (state.win.closed) return;
+      const left = steps.length - 1 - i;
+      if (!left) return;
+      const notRun = `${left} ${left === 1 ? "command" : "commands"} not run`;
+      if (state.notice.errors !== errors) {
+        const why = state.notice.lastError;
+        // A refusal that names its command already (`:firefox: …`) is not prefixed twice.
+        const named = why.startsWith(`:${step.command}`) ? why : `:${step.command}: ${why}`;
+        state.notice.show(`${named}; ${notRun}`, { error: true });
+        return;
+      }
+      if (stepEndsChain(step) || this._keysTaken(state)) {
+        state.notice.show(`:${step.command} asks; ${notRun}`);
+        return;
+      }
+    }
+  },
+
+  /**
+   * Whether something has taken the keys from the window: the command line, a prompt, a picker
+   * or overlay, hints, the find prompt, or a dialog (the check bookmark-open makes).
+   */
+  _keysTaken(state: WindowState): boolean {
+    return (
+      state.cmdline.isOpen ||
+      state.rename.isOpen ||
+      state.apiToken.isOpen ||
+      this._mode(state) === "help" ||
+      !!state.hint ||
+      !!state.tabLabels ||
+      !!state.find.session ||
+      !!state.win.document.querySelector("dialog[open]")
+    );
+  },
+
+  /**
+   * Test-only: a window's state.
+   */
+  _state(win: BrowserWindow) {
+    return states.get(win);
+  },
+
+  /**
+   * Test-only: the window's hint mode, or null.
+   */
+  _hints(win: BrowserWindow) {
+    return HintOps.hints(HINT_ENV, win);
+  },
+
+  /**
+   * Test-only: whether keys typed now would be swallowed after an automatic follow.
+   */
+  _hintGuarded(win: BrowserWindow): boolean {
+    return HintOps.guarded(HINT_ENV, win);
+  },
+
+  /**
+   * Test-only: the window's focused text block, or null.
+   */
+  _element(win: BrowserWindow) {
+    const s = states.get(win)?.element.session;
+    return s ? { kind: s.kind, length: s.length, target: s.target, browser: s.browser } : null;
+  },
+
+  /**
+   * A frame of a focused block reported a scroll or resize, or that its page went away
+   * (VimmaParent, `Vimma:BlockMoved` / `Vimma:BlockGone`). From a content process: the window
+   * whose block it is checks that the frame is one of its block's, with the same document.
+   */
+  onBlockReport(
+    what: "moved" | "gone",
+    bc: CanonicalBrowsingContext,
+    wg: WindowGlobalParent,
+    gen: unknown,
+  ) {
+    for (const win of windows) states.get(win)?.element.onReport(what, bc, wg, gen);
+  },
+
+  /**
+   * `gs` / `gS` (docs/specs/scroll-area.md): the scroll keys move the next or previous scroll
+   * area of the tab, or with a count the Nth, outlined for a moment over the page.
+   */
+  _cycleScrollArea(browser: MozBrowser, direction: 1 | -1, count: number | undefined) {
+    const state = stateOfBrowser(browser);
+    if (!state) return;
+    ScrollAreaOps.cycle(browser, direction, count, (b, box) =>
+      state.hintOverlay.flashArea(b, box, SCROLL_AREA_FLASH_MS),
+    ).catch((e) => console.error("vimma: gs", e));
+  },
+
+  /**
+   * A frame's click chose a scroll area, or its choice ended (Vimma:ScrollAreaChosen,
+   * docs/specs/scroll-area.md).
+   */
+  onScrollAreaChosen(bc: CanonicalBrowsingContext, wg: WindowGlobalParent, chosen: boolean) {
+    ScrollAreaOps.onReport(bc, wg, chosen);
+  },
+
+  /**
+   * The user's hover ended in a frame by itself (Vimma:HoverEnded, docs/specs/hover.md).
+   * @param wg  the frame's document
+   */
+  onHoverEnded(wg: WindowGlobalParent) {
+    HoverOps.onEnded(wg);
+  },
+
+  /**
+   * A frame's document went away (VimmaParent): element focus in it ends.
+   * @param wg  its WindowGlobalParent
+   */
+  onFrameGone(wg: WindowGlobalParent) {
+    HoverOps.onEnded(wg);
+    ScrollAreaOps.onFrameGone(wg);
+    for (const win of windows) states.get(win)?.element.onFrameGone(wg);
+  },
+
+  /** `f` / `gF` / `F`: enters hint mode (hint-ops.mts, HintOps.start). */
+  _startHints(browser: MozBrowser, action: Pick<Action, "id">, options?: StartHintsOptions): void {
+    HintOps.start(this, HINT_ENV, browser, action, options);
+  },
+
+  /** A wheel over the page while hints are up (HintOps.scrolled). */
+  _hintsScrolled(state: WindowState, e: WheelEvent): void {
+    HintOps.scrolled(this, state, e);
+  },
+
+  /** Whether a wheel moved the labels' targets (HintOps.wheelCheck). */
+  _wheelCheck(state: WindowState, session: HintSession, wheel: HintWheel): void {
+    HintOps.wheelCheck(this, state, session, wheel);
+  },
+
+  /** Draws the session's hints (HintOps.draw). */
+  _drawHints(state: WindowState, session: HintSession): void {
+    HintOps.draw(state, session);
+  },
+
+  /**
+   * The keys typed on after a filter key followed the last target (HintOps.guard).
+   * @returns whether the key was swallowed
+   */
+  _hintGuard(state: WindowState, e: KeyboardEvent): boolean {
+    return HintOps.guard(state, e);
+  },
+
+  /** One key in hint mode (HintOps.key). */
+  _hintKey(state: WindowState, chord: Chord): void {
+    HintOps.key(this, state, chord);
+  },
+
+  /** `F` and `c` in the PDF viewer: a link's target shown or copied (HintOps.linkTarget). */
+  _linkTarget(
+    state: WindowState,
+    browser: MozBrowser,
+    target: HintTarget,
+    action: "hint.show_target" | "hint.copy_target",
+  ): Promise<void> {
+    return HintOps.linkTarget(state, browser, target, action);
+  },
+
+  /** `gb`: a tab by count, or labels on the tab line (HintOps.tabLineHint). */
+  _tabLineHint(state: WindowState, action: Action): void {
+    HintOps.tabLineHint(this, HINT_ENV, state, action);
+  },
+
+  /** One key while gb's labels show (HintOps.tabLabelKey). */
+  _tabLabelKey(state: WindowState, chord: Chord): void {
+    HintOps.tabLabelKey(this, state, chord);
+  },
+
+  /**
+   * Selects a tab and has the status bar say its place, the one thing a screen reader hears of
+   * a gb jump (docs/specs/tab-line.md decision 18).
+   */
+  _goToTab(state: WindowState, select: () => void) {
+    const gBrowser = state.win.gBrowser;
+    const before = gBrowser.selectedTab;
+    select();
+    if (gBrowser.selectedTab === before) return;
+    const tabs = selectableTabs(state.win);
+    state.statusBar?.say(`tab ${tabs.indexOf(gBrowser.selectedTab) + 1} of ${tabs.length}`);
+  },
+
+  /**
+   * Removes gb's labels, if any.
+   */
+  _cancelTabLabels(state: WindowState) {
+    if (!state.tabLabels) return;
+    state.tabLabels = null;
+    state.tabLine?.schedule();
+    this._emit(state);
+  },
+
+  /**
+   * Leaves hint mode, if on (HintOps.cancel).
+   * @param options  `emit: false` when hint mode starts again at once
+   */
+  _cancelHints(state: WindowState, options: { emit?: boolean } = {}): void {
+    HintOps.cancel(this, state, options);
+  },
+
+  _cancelPending(win: BrowserWindow, state: WindowState) {
+    this._clearTimer(win, state);
+    state.dispatcher.reset();
+    this._emit(state);
+  },
+
+  _clearTimer(win: BrowserWindow, state: WindowState) {
+    if (state.timer === null) return;
+    win.clearTimeout(state.timer);
+    state.timer = null;
+  },
+};
+
+/** The actions whose runner returns a promise a chain waits for (`_runChain`). */
+const OPENS_PAGE: ReadonlySet<string> = new Set(["tab.new", "page.open"]);
+
+/**
+ * What the host can execute (runners.mts): chrome actions, run with the window's state, and
+ * actions on the focused page, run with its <browser>. Built after VimmaHost, which the runners
+ * call only when they run.
+ */
+export const RUNNERS: Readonly<
+  Record<string, (state: WindowState, action: Action, text?: string) => unknown>
+> = hostRunners(VimmaHost, HOST_STATE);
+export const CONTENT_RUNNERS = contentRunners(VimmaHost, HOST_STATE);
+
+/** Every action id the host implements. */
+const BUILT = Object.freeze([...Object.keys(RUNNERS), ...Object.keys(CONTENT_RUNNERS)]);
+
+/**
+ * The action ids the host runs: the one source for the help overlay's dimmed rows, the
+ * not-implemented notice. Whether one runs right now is
+ * `VimmaHost._runnable(state, id)`, which adds "a page with our actor has focus" for
+ * CONTENT_RUNNERS. Every action is built since the navigation keys (M1), so this is BUILT
+ * unless the test-only `VimmaHost._withhold(id)` takes one out.
+ */
+export const RUNNABLE: ReadonlySet<string> = new Set(BUILT);
+
+/**
+ * A tab closing, or moving to another window, lets its hover go first: the hover's state is this
+ * window's (docs/specs/hover.md decision 5).
+ */
+function releaseHoverOnClose(e: Event) {
+  const tab = e.target as MozTabbrowserTab;
+  if (tab?.linkedBrowser) HoverOps.release(tab.linkedBrowser);
+}
+
+// A tab's scroll area choice redraws its window's status bar (docs/specs/scroll-area.md).
+ScrollAreaOps.onChange((browser) => {
+  const state = stateOfBrowser(browser);
+  if (state) VimmaHost._emit(state);
+});
+
+// A tab's hover changing redraws its window's status bar (docs/specs/hover.md decision 8).
+HoverOps.onChange((browser) => {
+  const state = stateOfBrowser(browser);
+  if (state) VimmaHost._emit(state);
+});
+
+// A finished update check redraws every status bar (docs/specs/m6a-updater.md §5).
+VimmaUpdates.addListener(() => {
+  for (const win of windows) {
+    const state = states.get(win);
+    if (state) VimmaHost._emit(state);
+  }
+});
+
+// A recording's start, stop, new operations and forget redraw every status bar's marks, and so
+// does a read of the services folder, where a keep's file ends `○ not kept`
+// (docs/specs/recorded-apis.md behaviour 3).
+const redrawRecordingMarks = () => {
+  for (const win of windows) {
+    const state = states.get(win);
+    if (state) VimmaHost._emit(state);
+  }
+};
+ApiRecorder.onChanged(redrawRecordingMarks);
+ApiHost.onRead(redrawRecordingMarks);

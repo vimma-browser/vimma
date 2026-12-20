@@ -7,13 +7,14 @@
 import { describe, expect, test } from "vitest";
 import {
   RECORD_LINES,
+  addCoveredWrite,
   addRecordLine,
   modelMessages,
   recordEntries,
   recordLine,
   stoppedAtCheckpoint,
-} from "../src/agent/agent-store.mjs";
-import type { StoredEntry } from "../src/agent/agent-store.mjs";
+} from "../src/agent/agent-store.ts";
+import type { StoredEntry } from "../src/agent/agent-store.ts";
 
 test("two summaries in a row are two notes; a record line joins the one before it", () => {
   const entries: StoredEntry[] = [
@@ -94,6 +95,71 @@ describe("hosts and API writes in a record line", () => {
   test("a no to a write with no target or host to show, and a download with no host", () => {
     expect(answered("vimma_api_call", { write: true }, "deny")).toBe("an API write: no");
     expect(answered("vimma_download", {})).toBe("download: yes");
+  });
+
+  test("an IPv6 host past the longest length is not named, though it ends with digits", () => {
+    expect(answered("vimma_download", { host: `[1:${"1".repeat(250)}]` })).toBe("download: yes");
+  });
+});
+
+test("a record line that reads as the cap's is counted as a line until the record is full", () => {
+  const lines = Array.from({ length: RECORD_LINES - 1 }, (_, i) => `pay on s${i}.example: no`);
+  const record = [
+    { kind: "summary", text: "task done · 1 step" },
+    ...recordEntries([...lines, "and 3 more"]),
+  ] as StoredEntry[];
+  expect(addRecordLine(record, "download: yes").slice(-2)).toEqual([
+    { kind: "record", text: "and 3 more" },
+    { kind: "record", text: "and 1 more" },
+  ]);
+});
+
+// agent-chat-v2 V32: the line of the writes a standing allowance covered.
+describe("a covered write's line", () => {
+  const add = (over: Record<string, unknown>, record: string[] = []) => {
+    const write = { method: "POST", url: "https://a.example/x", path: "/x", status: 200 };
+    addCoveredWrite(record, new Map(), "k", { ...write, ...over } as never);
+    return record;
+  };
+
+  test("a status is one from 0 to 999 as an integer; any other is no reply", () => {
+    const record: string[] = [];
+    const tallies = new Map();
+    for (const status of [0, 999, 1000, -1, 1.5]) {
+      addCoveredWrite(record, tallies, "k", {
+        method: "POST",
+        url: "https://a.example/x",
+        path: "/x",
+        status,
+      });
+    }
+    expect(record).toEqual(["POST a.example/x: 5 writes under m, → 0 ×1, → 999 ×1, no reply ×3"]);
+  });
+
+  test("a write with a URL or a method Vimma does not read makes no line", () => {
+    expect(add({ url: "not a url" })).toEqual([]);
+    expect(add({ method: "P OST" })).toEqual([]);
+  });
+
+  test("a path's control character is its two-digit escape", () => {
+    expect(add({ path: "/a\tb" })).toEqual(["POST a.example/a%09b: 1 write under m, → 200"]);
+  });
+
+  test("a path of the longest length is whole; a longer one is cut to one less, then …", () => {
+    const exact = `/${"a".repeat(79)}`;
+    expect(add({ path: exact })).toEqual([`POST a.example${exact}: 1 write under m, → 200`]);
+    expect(add({ path: `/${"a".repeat(100)}` })).toEqual([
+      `POST a.example/${"a".repeat(78)}…: 1 write under m, → 200`,
+    ]);
+  });
+
+  test("a cut drops a half escape at its end only", () => {
+    expect(add({ path: `/${"a".repeat(76)}%41${"b".repeat(10)}` })).toEqual([
+      `POST a.example/${"a".repeat(76)}…: 1 write under m, → 200`,
+    ]);
+    expect(add({ path: `/%41${"a".repeat(100)}` })).toEqual([
+      `POST a.example/%41${"a".repeat(75)}…: 1 write under m, → 200`,
+    ]);
   });
 });
 

@@ -15,7 +15,7 @@ sequenceDiagram
   participant Host as MCP client
   participant Ctl as vimma-ctl mcp
   participant Srv as ctl/VimmaControl
-  participant Cmd as ctl/agent-commands
+  participant Cmd as ctl/agent-commands, agent-page-commands
   participant Gate as host/AgentGate
   participant User as Question line
   participant Child as actors/VimmaChild
@@ -45,16 +45,16 @@ sequenceDiagram
 The control socket is off by default. Three things start it: MCP for agents (`:mcp on`, or
 `[mcp] enabled` in `config.toml`), the pref `vimma.control.enabled` for `vimma-ctl`'s own commands,
 and a live ticket of an agent CLI the built-in agent runs (see the last section). With MCP on,
-`ctl/VimmaControl.sys.mjs` starts its server (`startServer`) on 127.0.0.1 and a random port, makes a
+`ctl/VimmaControl.sys.mts` starts its server (`startServer`) on 127.0.0.1 and a random port, makes a
 256-bit token, and writes the discovery file `<profile>/vimma-control.json` through
 `writeDiscovery`: created with mode 0600, written, then renamed into place, so no reader ever sees
 it readable by others. `discoveryOf` puts in the protocol (2), the port, the token, the process id,
 the roles served (`agent` here; `full` only with the pref `vimma.control.enabled`) and Vimma's
 version. On stop the file goes before the socket (`stopServer`), so it never names a port with
 nothing behind it. Tests: `test_pref_starts_and_stops_the_server` in
-[browser_vimma_control.js](../../tests/browser/browser_vimma_control.js),
+[browser_vimma_control.ts](../../tests/browser/browser_vimma_control.ts),
 `test_agent_role_has_its_own_switch` in
-[browser_vimma_mcp_agent.js](../../tests/browser/browser_vimma_mcp_agent.js).
+[browser_vimma_mcp_agent.ts](../../tests/browser/browser_vimma_mcp_agent.ts).
 
 ## 1. The MCP client starts `vimma-ctl mcp`
 
@@ -95,10 +95,10 @@ nothing:
 
 1. The client sends `hello` with protocol 2, role `agent` and a fresh 256-bit nonce
    (`protocol::hello_v2`), but no token.
-2. The server (`Connection.handshake` in `VimmaControl.sys.mjs`) validates it with core's
+2. The server (`Connection.handshake` in `VimmaControl.sys.mts`) validates it with core's
    `validateMessage`, refuses a role that is off (`role-off`), and answers with a `challenge`:
    HMAC-SHA256 of the token over `vimma-server` NUL and the nonce (`CHALLENGE_CONTEXT` in
-   `packages/vimma-core/src/control/control.mjs`).
+   `packages/vimma-core/src/control/control.ts`).
 3. The client computes the same value (`protocol::challenge_proof`, with the std-only HMAC in
    `hmac.rs`) and compares in constant time. A mismatch ends the attempt as an impostor, with the
    token unsent.
@@ -110,15 +110,15 @@ nothing:
 process's name as `via` (`parent_name`: `/proc` on Linux, `/bin/ps` on macOS; it stands in for the
 client name only when the client gave none), `vimma-ctl`'s version and a session id unique
 to this process. These are labels for the question, never proof of identity. In the browser,
-`COMMANDS["agent-hello"]` in `ctl/agent-commands.mjs` registers the connection with
+`COMMANDS["agent-hello"]` in `ctl/agent-commands.mts` registers the connection with
 `AgentGate.connect` and answers with the agent workspace's name.
 
-Tests: `test_handshake` in [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js);
+Tests: `test_handshake` in [browser_vimma_control.ts](../../tests/browser/browser_vimma_control.ts);
 `the_token_never_leaves_the_handshake`, `role_off_at_the_hello_says_mcp_is_off` and
 `mcp_off_says_to_run_mcp_on_without_connecting` in
 [tests/mcp.rs](../../tools/vimma-ctl/tests/mcp.rs); `refuses_a_file_others_can_read` in
 `discovery.rs`; `test_agents_cannot_take_every_connection` in
-[browser_vimma_mcp_agent_grants.js](../../tests/browser/browser_vimma_mcp_agent_grants.js). The rules are S1 to
+[browser_vimma_mcp_agent_grants.ts](../../tests/browser/browser_vimma_mcp_agent_grants.ts). The rules are S1 to
 S14 in security.md §1.
 
 ## 4. The request reaches the agent commands
@@ -129,15 +129,16 @@ connection run only its role's commands: an agent connection asking for `send-ke
 (`test_each_role_runs_only_its_commands`). `agentRequest` validates the arguments again, refuses a
 fifth request in flight (an `agent-cancel` is not counted) as `denied` with reason `busy`, and calls
 `runAgentCommand`, which requires `agent-hello` first and raises the named tab to foreground
-priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent-waits.mjs`).
+priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent-waits.mts`).
 
-`COMMANDS["agent-activate"]` then decides everything it can before the user is asked:
+`COMMANDS["agent-activate"]` in `ctl/agent-page-commands.mts`, with the other page commands, then
+decides everything it can before the user is asked:
 
-- `agentWorkspace` (`ctl/agent-tabs.mjs`, with the rest of the tab model and `stillAsAsked`)
+- `agentWorkspace` (`ctl/agent-tabs.mts`, with the rest of the tab model and `stillAsAsked`)
   fails when there is no agent workspace (containers off); `findAgentTab` answers
   `invalid-args` for any tab outside it, in the same words whether the tab is in another
   workspace, another window or another conversation's, so nothing leaks (M2).
-- The click rate is taken first (`actCalls`, a `CallRate` of core `agent.mjs`), before anything
+- The click rate is taken first (`actCalls`, a `CallRate` of core `agent.ts`), before anything
   else is learnt, so a refused call cannot loop; a used-up rate is `denied` with `busy` and a
   retry time (M32).
 - `inUse` refuses a tab the user is working in (`in-use`). `AgentDrive.element` resolves the label
@@ -149,17 +150,17 @@ priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent
   own (`opens`, an `OpenRate`), which a click never takes (vimma-mcp decision 46).
 - `AgentAct.payment` and `AgentAct.sent` read whether the click may pay and what a submission
   would send. Core's `isConsequential`, `mayAllowHere` and `allowanceKey`
-  (`packages/vimma-core/src/agent/agent-checkpoint.mjs`) decide whether a grant covers the form, and
+  (`packages/vimma-core/src/agent/agent-checkpoint.ts`) decide whether a grant covers the form, and
   whether `a` may allow that button on that site.
 
 Every refusal outside the gate is written to `:mcp log` through `AgentGate.note` (M23).
 
 ## 5. The gate and the question
 
-`ask` in `agent-commands.mjs` calls `AgentGate.request` with the tool name, a plain-data
+`ask` in `agent-commands.mts` calls `AgentGate.request` with the tool name, a plain-data
 description of what the call touches, and `always` set for a submission or a payment. The gate
-(`host/AgentGate.sys.mjs`) puts the rules in core's `AgentQueue`
-(`packages/vimma-core/src/agent/agent.mjs`) and adds the clock:
+(`host/AgentGate.sys.mts`) puts the rules in core's `AgentQueue`
+(`packages/vimma-core/src/agent/agent.ts`) and adds the clock:
 
 - `queue.ask` answers `run` when the connection's grant covers the call: it runs at once, with a
   notice and a log row. A harmless form is covered (`covered`); one that sends text, personal
@@ -168,8 +169,8 @@ description of what the call touches, and `always` set for a submission or a pay
 - It answers `deny` for a full queue (`busy`), a connection muted for a minute after three
   denials in a row (`muted`), or one the user muted with `x` until it reconnects (`ignored`).
 - Otherwise the question waits, with a timer of `[mcp] ask_timeout` (50 s by default, 10 to
-  300). Listeners hear an `asked` event: `host/agent-ui.mjs` draws the question line
-  (`ui/agent-prompt.mjs`) or the status bar's `◇ agent 1?`, and passes the user's key to
+  300). Listeners hear an `asked` event: `host/agent-ui.mts` draws the question line
+  (`ui/agent-prompt.mts`) or the status bar's `◇ agent 1?`, and passes the user's key to
   `AgentGate.answer`.
 
 `answer` turns the key into the outcome: on a checkpoint a grant key allows that step once and
@@ -181,11 +182,11 @@ command as an `AgentError` with code `denied` and a reason (`user`, `timeout`, `
 [agent-gate.test.ts](../../packages/vimma-core/test/agent-gate.test.ts),
 [agent-checkpoint.test.ts](../../packages/vimma-core/test/agent-checkpoint.test.ts),
 `test_denials_timeouts_queue_and_mute` and `test_one_grant_covers_every_tool_of_its_connection` in
-[browser_vimma_mcp_agent_grants.js](../../tests/browser/browser_vimma_mcp_agent_grants.js),
+[browser_vimma_mcp_agent_grants.ts](../../tests/browser/browser_vimma_mcp_agent_grants.ts),
 `test_submit_asks_under_a_grant` in
-[browser_vimma_mcp_submit.js](../../tests/browser/browser_vimma_mcp_submit.js), and
+[browser_vimma_mcp_submit.ts](../../tests/browser/browser_vimma_mcp_submit.ts), and
 `test_a_allows_that_button_on_that_site` in
-[browser_vimma_mcp_checkpoint.js](../../tests/browser/browser_vimma_mcp_checkpoint.js).
+[browser_vimma_mcp_checkpoint.ts](../../tests/browser/browser_vimma_mcp_checkpoint.ts).
 
 ## 6. After the yes: the page
 
@@ -196,21 +197,21 @@ workspace was replaced, the tab left it, or the tab's URL differs from the one i
 `AgentAct.activate`, wrapped in `AgentShot.acting`, marks the page so that a form submission the
 page's own script starts after the click is cancelled unless it is the one asked about
 (`AgentActors.agentMark`; the marks and the observer that cancels the submission are in
-`actors/submit-marks.mjs`), then calls `AgentActors.agentActivate`
-(`actors/AgentActors.sys.mjs`). That sends `Vimma:AgentElement` with `op: "activate"` to the
-frame's `VimmaChild`, whose `AgentPage` (`actors/agent-page.mjs`) looks the element up by the
+`actors/submit-marks.mts`), then calls `AgentActors.agentActivate`
+(`actors/AgentActors.sys.mts`). That sends `Vimma:AgentElement` with `op: "activate"` to the
+frame's `VimmaChild`, whose `AgentPage` (`actors/agent-page.mts`) looks the element up by the
 list's generation and id. Its `#agentActivate` answers `gone` for an element no longer on the page or a request past its time,
 `changed` for one that no longer submits to the method and address the question named, and
 otherwise `ok`, then clicks with the element's own `click()`, never synthesised input, so the page
 gets no user activation (M26). Tests:
-[browser_vimma_mcp_activate.js](../../tests/browser/browser_vimma_mcp_activate.js),
+[browser_vimma_mcp_activate.ts](../../tests/browser/browser_vimma_mcp_activate.ts),
 `test_a_submit_sent_elsewhere_than_asked_is_stopped` in
-[browser_vimma_mcp_submit.js](../../tests/browser/browser_vimma_mcp_submit.js).
+[browser_vimma_mcp_submit.ts](../../tests/browser/browser_vimma_mcp_submit.ts).
 
-A read takes a different last step: `COMMANDS["agent-read"]` loads a lazy tab, reads the text
-through Firefox's own `PageExtractor` actor and the selection through `VimmaActors.selection`,
-checks `stillAsAsked` again after everything is collected, and wraps page text in the
-untrusted-content delimiters (`wrapUntrusted` in core `agent.mjs`, M7, M8).
+A read takes a different last step: `COMMANDS["agent-read"]` (`ctl/agent-page-commands.mts`) loads a
+lazy tab, reads the text through Firefox's own `PageExtractor` actor and the selection through
+`VimmaActors.selection`, checks `stillAsAsked` again after everything is collected, and wraps page
+text in the untrusted-content delimiters (`wrapUntrusted` in core `agent.ts`, M7, M8).
 
 ## 7. The way back
 
@@ -244,7 +245,7 @@ Three other ends:
 
 The built-in agent ([builtin-agent](../specs/builtin-agent.md),
 [ADR-023](../adr/023-in-browser-model-client.md)) has no socket: it skips steps 1 to 3 and
-`agentRequest`. Each conversation in `agent/AgentChat.sys.mjs` is one gate connection,
+`agentRequest`. Each conversation in `agent/AgentChat.sys.mts` is one gate connection,
 `builtin:<n>`, opened with `builtinHello`; its model's tool calls go through `runOnce`, which calls
 `runAgentCommand` directly in the browser process. From there the path is the same code: the same
 checks, gate, log and actors. Sending a task with Enter grants that connection through
@@ -253,17 +254,17 @@ payment steps, `vimma_show` and the downloads that always ask still ask under it
 client cannot pass as a conversation: `mcpClientName` adds ` (mcp)` to any client name that
 starts with `built-in`, or as an agent CLI conversation's label does (`claude-code · …`)
 (M38). Test: `test_enter_grants_and_the_transcript_shows_each_step` in
-[browser_vimma_agent_chat.js](../../tests/browser/browser_vimma_agent_chat.js).
+[browser_vimma_agent_chat.ts](../../tests/browser/browser_vimma_agent_chat.ts).
 
 An agent CLI that the built-in agent runs ([builtin-agent-cli](../specs/builtin-agent-cli.md))
 comes back in through steps 1 to 3 with a one-time ticket instead of the token:
 
-1. `agent/AgentCli.sys.mjs` asks `VimmaControl.issueTicket` for a ticket bound to the
+1. `agent/AgentCli.sys.mts` asks `VimmaControl.issueTicket` for a ticket bound to the
    conversation's connection; the server listens for it even with MCP off, and writes no
    discovery file for it.
 2. The ticket and port reach the CLI's `vimma-ctl mcp` only in the environment of the MCP
    configuration Vimma writes (`VIMMA_AGENT_TICKET`, `VIMMA_AGENT_PORT`, in core
-   `agent-cli.mjs`), never on a command line. `Env::from_process` and `AgentTicket::discovery` in
+   `agent-cli.ts`), never on a command line. `Env::from_process` and `AgentTicket::discovery` in
    `discovery.rs` read them; the discovery file is then never read.
 3. The hello names the ticket only by its id, HMAC-SHA256 of the ticket over `vimma-ticket` NUL;
    the server proves it knows the ticket before the client sends it.
@@ -274,5 +275,5 @@ comes back in through steps 1 to 3 with a one-time ticket instead of the token:
 Tests: `mcp_connects_with_a_ticket_from_the_environment` and
 `a_ticket_handshake_proves_the_server_first` in
 [tests/mcp.rs](../../tools/vimma-ctl/tests/mcp.rs), and
-[browser_vimma_agent_cli_run.js](../../tests/browser/browser_vimma_agent_cli_run.js). The rules are
+[browser_vimma_agent_cli_run.ts](../../tests/browser/browser_vimma_agent_cli_run.ts). The rules are
 M35 to M61 in security.md §12.

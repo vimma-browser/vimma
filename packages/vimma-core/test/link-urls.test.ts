@@ -11,8 +11,9 @@ import {
   TOO_LONG,
   isScriptUrl,
   linkYank,
-} from "../src/page/link-urls.mjs";
-import { HINT_REPLY_MAX_HREF, parseBlockReply } from "../src/page/hints.mjs";
+  parseLinkUrlsReply,
+} from "../src/page/link-urls.ts";
+import { HINT_REPLY_MAX_HREF, parseBlockReply } from "../src/page/hints.ts";
 
 const reply = (urls: unknown, scripts = 0, long = 0) => ({ urls, scripts, long });
 
@@ -179,5 +180,13 @@ describe("the length cap at its edges", () => {
       text: null,
       notice: TOO_LONG,
     });
+  });
+});
+
+describe("parseLinkUrlsReply", () => {
+  test("refuses a function that carries the fields: no structured-cloned reply is one", () => {
+    const fields = reply(["https://a.example/"]);
+    expect(parseLinkUrlsReply(fields)).not.toBeNull();
+    expect(parseLinkUrlsReply(Object.assign(() => {}, fields))).toBeNull();
   });
 });

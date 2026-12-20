@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { checkAll, checkFile, docFiles, markdownLinks, testNames } from "../check-doc-links.ts";
+import type { NamesCache } from "../check-doc-links.ts";
 
 describe("testNames", () => {
   test("mochitest tasks, sync and async", () => {
@@ -33,6 +34,20 @@ describe("testNames", () => {
   test("Rust #[test] functions, also with attributes between", () => {
     const src = `#[test]\nfn a_b() {}\n#[test]\n#[cfg(unix)]\nfn c() {}\nfn not_a_test() {}`;
     expect([...testNames(src, "x.rs")]).toEqual(["a_b", "c"]);
+  });
+
+  // ADR-029: a mochitest written as .ts names its tasks as a .js one does, with types around them.
+  test("mochitest tasks of a test written as .ts", () => {
+    const src = [
+      "add_task(async function test_typed(): Promise<void> {",
+      "  const n: number = await count();",
+      "});",
+      "addTidyTask(async function tidy_typed() {});",
+    ].join("\n");
+    expect([...testNames(src, "tests/browser/browser_vimma_x.ts")]).toEqual([
+      "test_typed",
+      "tidy_typed",
+    ]);
   });
 
   test("a helper call is not a test", () => {
@@ -89,6 +104,19 @@ describe("checkFile", () => {
     expect(r).toEqual({ problems: [], tests: 2 });
   });
 
+  // ADR-029: a converted mochitest is linked by its .ts name; the old .js link fails, so a batch
+  // that renames a test rewrites its links.
+  test("a link to a mochitest written as .ts passes, and its old .js name fails", () => {
+    writeFileSync(
+      join(dir, "tests", "c.ts"),
+      "add_task(async function typed_task(): Promise<void> {});\n",
+    );
+    expect(check("[`typed_task`](../tests/c.ts)\n")).toEqual({ problems: [], tests: 1 });
+    expect(check("[`typed_task`](../tests/c.js)\n").problems).toEqual([
+      expect.stringMatching(/s\.md:1: \.\.\/tests\/c\.js does not exist$/),
+    ]);
+  });
+
   test("a renamed task fails, naming the line", () => {
     const { problems } = check("one\n[`gone_task`](../tests/a.js)\n");
     expect(problems).toHaveLength(1);
@@ -103,6 +131,18 @@ describe("checkFile", () => {
 
   test("web links and anchors are not checked", () => {
     expect(check("[x](https://example.com/a) [y](#rules)\n")).toEqual({ problems: [], tests: 0 });
+  });
+
+  test("a test file is read once for every link to it, in this file and the next", () => {
+    const names: NamesCache = new Map();
+    const md = "[`real_task`](../tests/a.js) [`real_task`](../tests/a.js)\n";
+    writeFileSync(join(dir, "docs", "s.md"), md);
+    expect(checkFile(join(dir, "docs", "s.md"), names)).toEqual({ problems: [], tests: 2 });
+    expect([...names.keys()]).toEqual([join(dir, "tests", "a.js")]);
+    // Changed after its first read, it still has the names that read found.
+    writeFileSync(join(dir, "tests", "a.js"), "");
+    writeFileSync(join(dir, "docs", "t.md"), "[`real_task`](../tests/a.js)\n");
+    expect(checkFile(join(dir, "docs", "t.md"), names)).toEqual({ problems: [], tests: 1 });
   });
 });
 
@@ -180,8 +220,9 @@ test("docs/security/: every test link of every section file resolves", () => {
   expect(files).toContain(index);
   expect(files.length).toBeGreaterThan(20);
   let total = 0;
+  const names: NamesCache = new Map();
   for (const file of files) {
-    const { problems, tests } = checkFile(file);
+    const { problems, tests } = checkFile(file, names);
     expect(problems).toEqual([]);
     total += tests;
   }

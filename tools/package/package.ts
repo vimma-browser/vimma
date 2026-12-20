@@ -36,8 +36,9 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { REPO } from "../repo.ts";
-import { PKGBUILD_INSTALL_COMMAND } from "../../packages/vimma-core/src/updates/updates.mjs";
+import { PKGBUILD_INSTALL_COMMAND } from "../../packages/vimma-core/src/updates/updates.ts";
 import { addCtlComponent } from "./sbom.ts";
+import { NIX_OUT_PLACEHOLDER, nixPackage } from "./nix.ts";
 
 /** SemVer with an optional pre-release, as version-files.mjs accepts (plan §7). */
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
@@ -259,6 +260,8 @@ export function artifactNames(version: string) {
     // (docs.github.com, REST "Upload a release asset"), so SHA256SUMS would name a missing file.
     pkgbuild: "PKGBUILD",
     srcinfo: "SRCINFO",
+    // The Nix package (spec nix-package); nix.yml pushes it to vimma-browser/nix as package.nix.
+    nix: "vimma.nix",
     checksums: "SHA256SUMS",
   };
 }
@@ -598,7 +601,7 @@ export const PACKAGED_APP_FILE = "is-packaged-app";
 /**
  * The marker's content for a package type, the line the PKGBUILD's package() also writes.
  */
-export function packageMarker(type: "deb" | "rpm" | "appimage" | InstallSource) {
+export function packageMarker(type: "deb" | "rpm" | "appimage" | "nix" | InstallSource) {
   return `vimma-package=${type}\n`;
 }
 
@@ -893,6 +896,12 @@ export type PackageOptions = {
   buildDeb?: boolean;
   buildRpm?: boolean;
   workDir?: string;
+  /**
+   * The commit the release was built from: with it, the release gains the Nix package `vimma.nix`
+   * (spec nix-package, decision 3), which release.yml asks for only while NIX_RELEASE_ENABLED is
+   * `true`.
+   */
+  nixCommit?: string;
 };
 
 export type PackageResult = {
@@ -1120,6 +1129,28 @@ function packageIn(work: string, options: PackageOptions): PackageResult {
     writeFile(join(pacmanDir, "PKGBUILD"), pkgbuild({ ...aur, installSource: "pacman" }));
   }
 
+  // The Nix package pins the tarball by its SHA-256, so it is rendered once the tarball is final.
+  if (options.nixCommit !== undefined) {
+    const nix = join(out, names.nix);
+    writeFile(
+      nix,
+      nixPackage({
+        version,
+        tarballSha256: sha256File(tarball),
+        commit: options.nixCommit,
+        firefoxVersion: String(options.config.version?.version),
+        repo: options.repo,
+        desktopId,
+        desktop: desktopEntry({
+          wmClass: ini.remotingName,
+          launcher: `${NIX_OUT_PLACEHOLDER}/lib/${APP}/${LAUNCHER_NAME}`,
+        }),
+        launcher: readFileSync(LAUNCHER, "utf8"),
+      }),
+    );
+    files.push(nix);
+  }
+
   // Not assets either: release.yml puts them at the top and the end of the release notes.
   writeFile(join(out, "notes/updating.md"), updatingNotes(version, options.repo));
   writeFile(join(out, "notes/third-party.md"), thirdPartyNotes());
@@ -1151,6 +1182,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       runtime: { type: "string" },
       "no-deb": { type: "boolean", default: false },
       "no-rpm": { type: "boolean", default: false },
+      "nix-commit": { type: "string" },
     },
   });
   if (
@@ -1181,6 +1213,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     runtime: values.runtime,
     buildDeb: !values["no-deb"],
     buildRpm: !values["no-rpm"],
+    nixCommit: values["nix-commit"],
     config: JSON.parse(readFileSync(new URL("surfer.json", root), "utf8")),
     brandDir: fileURLToPath(new URL("configs/branding/vimma/", root)),
   });

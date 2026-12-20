@@ -46,7 +46,7 @@ const PAGE_CSPS = new Set([
 ]);
 /** The stylesheets the pages link today. */
 const PAGE_STYLESHEETS = new Set(
-  ["logo", "about", "setup", "start"].map((n) => `chrome://browser/skin/vimma/${n}.css`),
+  ["logo", "about", "setup", "start", "tutor"].map((n) => `chrome://browser/skin/vimma/${n}.css`),
 );
 /** Attributes that make an element load a URL. */
 const URL_ATTRIBUTES = new Set([

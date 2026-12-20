@@ -121,7 +121,7 @@ interface XPCOMClasses {
   "@mozilla.org/network/protocol;1?name=resource": nsIJSCID;
   "@mozilla.org/libjar/zip-reader;1": nsIJSCID;
 }
-// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.js):
+// Where a resource: URL's file is, without loading it (browser_vimma_mozilla_services.ts):
 // engine/netwerk/protocol/res/nsIResProtocolHandler.idl (via nsISubstitutingProtocolHandler),
 // engine/netwerk/base/nsIFileURL.idl, engine/modules/libjar/nsIJARURI.idl and nsIZipReader.idl.
 interface XPCOMInterfaces {
@@ -131,6 +131,8 @@ interface XPCOMInterfaces {
   nsIZipReader: nsIJSIID<nsIZipReader>;
 }
 interface nsIResProtocolHandler extends nsISupports {
+  /** Whether `root` (a resource:// host) is registered. */
+  hasSubstitution(root: string): boolean;
   resolveURI(uri: nsIURI): string;
 }
 interface nsIFileURL extends nsIURI {
@@ -261,6 +263,10 @@ interface Tabbrowser {
     tabs: MozTabbrowserTab[],
     options?: { id?: number | null; insertBefore?: MozTabbrowserTab | null; trigger?: string },
   ): MozTabSplitViewWrapper;
+  addTabGroup(
+    tabs: MozTabbrowserTab[],
+    options?: { insertBefore?: MozTabbrowserTab | null },
+  ): MozTabbrowserTabGroup & { ungroupTabs(): void };
   duplicateTab(
     tab: MozTabbrowserTab,
     restoreTabImmediately?: boolean,
@@ -660,21 +666,6 @@ interface nsICategoryManager {
   getCategoryEntry(category: string, entry: string): string;
 }
 
-// engine/toolkit/components/commandlines/nsICommandLine.idl
-interface nsICommandLine extends nsISupports {
-  /** The arguments not handled yet. */
-  readonly length: number;
-  /** A handler set it: the browser's own handler opens nothing for the line. */
-  preventDefault: boolean;
-  /** The flag's index among the arguments, -1 when it is not there. */
-  findFlag(flag: string, caseSensitive: boolean): number;
-}
-// engine/js/xpconnect/idl/xpccomponents.idl: a command line as another process hands one over;
-// `state` is an nsICommandLine STATE_* constant.
-interface XPCComponentsUtils {
-  createCommandLine(args: string[], workingDir: nsIFile | null, state: number): nsISupports;
-}
-
 // engine/dom/webidl/Window.webidl (chrome-only): opens a window, passing `extraArguments` to it
 // as its arguments.
 interface Window {
@@ -876,6 +867,20 @@ interface PdfJsViewer {
   spreadMode: number;
   /** 13636: settles once every page is fetched; null while no document is open. */
   readonly pagesPromise: Promise<void> | null;
+  /** 13654: the view of the page at `index`, from 0. */
+  getPageView(index: number): PdfJsPageView | undefined;
+}
+/** `class PDFPageView` (line 12649): `pdfPage` is the page it draws, null until it has one. */
+interface PdfJsPageView {
+  readonly pdfPage: PdfJsPage | null;
+}
+/**
+ * `class PDFPageProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15592):
+ * `getAnnotations` (15653) asks pdf.js's worker for the page's annotations, its links among them,
+ * which the page view's annotation layer then draws.
+ */
+interface PdfJsPage {
+  getAnnotations(...args: unknown[]): Promise<unknown[]>;
 }
 /**
  * `class PDFDocumentProxy` (engine/toolkit/components/pdfjs/content/build/pdf.mjs, line 15353):
@@ -1054,11 +1059,6 @@ interface nsIStringBundle {
 interface nsIStringBundleService {
   createBundle(urlSpec: string): nsIStringBundle;
 }
-
-// engine/browser/components/tabbrowser/NewTabPagePreloading.sys.mjs, a browser window global
-// (engine/browser/base/content/browser.js): removes the window's preloaded new-tab browser, if
-// it has one.
-declare var NewTabPagePreloading: { removePreloadedBrowser(window: Window): void };
 
 // engine/browser/components/sidebar/sidebar-history.mjs (SidebarHistory): the History sidebar's
 // <sidebar-history>. Its constructor makes `controller`, so it is undefined until the element is

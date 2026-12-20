@@ -9,6 +9,8 @@
 # package-repositories: the OpenPGP signer and the repository tool are tested with every verifier
 # and tool installed, and the apt, dnf, zypper and pacman repositories they build with a
 # throwaway key are installed from, upgraded and tampered with in containers (repos-smoke.sh).
+# Spec nix-package: on pull requests only, the Nix package of a stub tarball is built with Nix
+# and checked by nix-smoke.sh (the nix job).
 name: pkgbuild
 
 on:
@@ -16,6 +18,7 @@ on:
     paths:
       - tools/package/**
       - tools/release/version-line.ts
+      - packages/vimma-core/src/updates/updates.ts
       - tools/version-files/version-files.ts
       - tools/repo.ts
       - surfer.json
@@ -25,6 +28,7 @@ on:
     paths:
       - tools/package/**
       - tools/release/version-line.ts
+      - packages/vimma-core/src/updates/updates.ts
       - tools/version-files/version-files.ts
       - tools/repo.ts
       - surfer.json
@@ -67,7 +71,7 @@ jobs:
 
       # .nvmrc's Node: the runner image's own may be older than the 22.18 a .ts tool needs
       # (ADR-025). No cache: nothing is installed.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         env:
           YARN_IGNORE_PATH: "1" # its `yarn --version` ignores a .yarnrc yarn-path in the checkout
         with:
@@ -85,7 +89,7 @@ jobs:
   arch:
     name: PKGBUILD on Arch Linux (makepkg -si)
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -94,7 +98,7 @@ jobs:
           persist-credentials: false
 
       # package.ts and version-line.ts use Node's built-in modules only: no npm install.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -104,7 +108,7 @@ jobs:
   rpm:
     name: .rpm on Fedora and openSUSE (dnf and zypper install)
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -113,7 +117,7 @@ jobs:
           persist-credentials: false
 
       # package.ts and version-line.ts use Node's built-in modules only: no npm install.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -129,7 +133,7 @@ jobs:
   repos:
     name: package repositories (apt, dnf, zypper, pacman) with a throwaway key
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -137,7 +141,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -171,7 +175,7 @@ jobs:
   cask:
     name: Homebrew cask on macOS (brew install --cask)
     needs: covered
-    if: ${{ !cancelled() && needs.covered.outputs.skip != 'true' }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true' }}
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -180,9 +184,37 @@ jobs:
           persist-credentials: false
 
       # cask.ts uses Node's built-in modules only: no npm install.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
       - name: Check the cask and install a stub dmg through it
         run: tools/package/cask-check.sh --stub
+
+  # Spec nix-package, decision 13: the Nix package of a stub tarball, built with Nix from its
+  # official tarball pinned by SHA-256 against the nixpkgs pinned in tools/package/nixpkgs.json,
+  # then checked by the smoke script that nix.yml and the Nix repository run on the release
+  # tarball. On pull requests only: a run on main's ref would run Nix in the cache scope that
+  # other workflows restore. No repository variable gates it, so a change to nix.ts is tested
+  # before NIX_RELEASE_ENABLED is set, and it restores and saves no cache.
+  nix:
+    name: Nix package from a stub tarball (nix-build)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # nix.ts and version-line.ts use Node's built-in modules only: no npm install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Nix (pinned by version and SHA-256)
+        run: tools/package/install-nix.sh
+
+      - name: Build the Nix package of a stub tarball and check it
+        run: tools/package/nix-smoke.sh --stub

@@ -1,9 +1,9 @@
 import { describe, test, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
-import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.mjs";
-import { createWorkspaces, openTab } from "../src/workspaces/workspaces.mjs";
-import { setTabLabel } from "../src/workspaces/tablabels.mjs";
+import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.ts";
+import { createWorkspaces, openTab } from "../src/workspaces/workspaces.ts";
+import { setTabLabel } from "../src/workspaces/tablabels.ts";
 
 /** The workspace state a snapshot restores to, without its tab renames. */
 const stateOf = (input: unknown, options?: Parameters<typeof readSnapshot>[1]) =>

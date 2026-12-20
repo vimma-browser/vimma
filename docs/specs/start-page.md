@@ -7,7 +7,9 @@ Status: implemented · Area: UI (`src/browser/base/content/vimma/start/`,
 
 As a Vimma user, a new window and a new tab show a Vimma start page: the mint brushstroke logo
 centred, and one line under it with the keys to start from (`ctrl+b ?` keys · `:` commands ·
-`f` hints). The URL bar is empty and focused, so I can type an address at once; and from the page
+`f` hints). (Since changed: the hint shows each key as `config.toml` binds it, with the user's
+prefix, and leaves out a key that is unbound, because a remapped prefix made `ctrl+b ?` wrong.)
+The URL bar is empty and focused, so I can type an address at once; and from the page
 itself `:` and `ctrl+b ?` work as on any page. It renders at once and has nothing to scroll.
 
 As a Vimma user, the start page also tells me which Vimma I run, and on which Firefox: a quiet line

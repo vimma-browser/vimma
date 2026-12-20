@@ -19,7 +19,7 @@ import {
   saveWhat,
   tsvText,
   xmlProblem,
-} from "../src/agent/agent-save.mjs";
+} from "../src/agent/agent-save.ts";
 
 const MAX: number = SAVE_MAX_CHARS.default;
 const prep = (name: string, content: unknown, maxChars = MAX) =>

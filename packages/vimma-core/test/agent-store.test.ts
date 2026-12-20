@@ -20,8 +20,8 @@ import {
   stoppedAtCheckpoint,
   storedRecord,
   taskSummary,
-} from "../src/agent/agent-store.mjs";
-import type { StoredEntry } from "../src/agent/agent-store.mjs";
+} from "../src/agent/agent-store.ts";
+import type { StoredEntry } from "../src/agent/agent-store.ts";
 
 const provider = {
   name: "ollama",

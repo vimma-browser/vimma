@@ -1,7 +1,7 @@
 // agent-chat-v2 Behaviour 34: a running conversation's row in the conversation list shows its
 // steps against the limit, its cost when one is known, and `asks` while a question waits.
 import { describe, expect, test } from "vitest";
-import { listRow } from "../src/agent/agent-list.mjs";
+import { listRow } from "../src/agent/agent-list.ts";
 
 const now = Date.UTC(2026, 10, 29, 12, 0);
 const provider = { name: "claude", model: "opus" };

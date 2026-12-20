@@ -1,7 +1,12 @@
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
-import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+// Imported here, not inside a test: a module first loaded inside a test gives Stryker per-test
+// coverage of its module-level code, and those mutants then run (and survive) instead of being
+// ignored as static.
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
 import { budget } from "./budget.ts";
 
 describe("actions", () => {
@@ -126,21 +131,37 @@ describe("actions", () => {
     }
   });
 
-  test("temporary_tab: prefix+t, in every mode (temporary-containers decision 14)", () => {
+  test("temporary_pane: prefix+t, in every mode (temporary-containers decision 14, since changed)", () => {
+    const km = compileKeymap();
+    expect(getAction("temporary_pane")).toMatchObject({
+      id: "workspace.temporary_pane",
+      group: "Workspaces",
+    });
+    expect(km.bindingsFor("temporary_pane")).toEqual(["prefix+t"]);
+    for (const mode of ["normal", "insert", "visual", "panel", "help"] as const) {
+      const node = km.trie(mode).children.get("ctrl+b")?.children.get("t");
+      expect(node?.action?.id, mode).toBe("workspace.temporary_pane");
+    }
+  });
+
+  test("temporary_tab: still an action, with no default key (:tmp runs it)", () => {
     const km = compileKeymap();
     expect(getAction("temporary_tab")).toMatchObject({
       id: "workspace.temporary_tab",
       group: "Workspaces",
     });
-    expect(km.bindingsFor("temporary_tab")).toEqual(["prefix+t"]);
-    for (const mode of ["normal", "insert", "visual", "panel", "help"] as const) {
-      const node = km.trie(mode).children.get("ctrl+b")?.children.get("t");
-      expect(node?.action?.id, mode).toBe("workspace.temporary_tab");
-    }
+    expect(km.bindingsFor("temporary_tab")).toEqual([]);
+  });
+
+  // docs/specs/tutor.md behaviour 2 and decision 3: an action a user can bind, with no default key.
+  test("tutor: app.tutor in Browser, with no default key on either platform", () => {
+    expect(getAction("tutor")).toMatchObject({ id: "app.tutor", group: "Browser" });
+    expect(compileKeymap().bindingsFor("tutor")).toEqual([]);
+    expect(compileKeymap({}, { mac: true }).bindingsFor("tutor")).toEqual([]);
   });
 });
 
-// The "did you mean" suggestion for config keys and values (config.mjs, routes.mjs, cmdline.mjs).
+// The "did you mean" suggestion for config keys and values (config.ts, routes.ts, cmdline.ts).
 describe("closest", () => {
   /** Plain Levenshtein distance, the reference closest() must agree with. */
   function distance(a: string, b: string) {
@@ -198,9 +219,7 @@ describe("closest", () => {
 
 // docs/specs/toolbar-toggle.md, decision 1.
 describe("toolbar toggle", () => {
-  test("ctrl+b u runs toggle_toolbar (toolbar.toggle) through the dispatcher", async () => {
-    const { createDispatcher } = await import("../src/keys/dispatcher.mjs");
-    const { parseKey } = await import("../src/keys/keys.mjs");
+  test("ctrl+b u runs toggle_toolbar (toolbar.toggle) through the dispatcher", () => {
     expect(getAction("toggle_toolbar")).toMatchObject({
       id: "toolbar.toggle",
       group: "Navigation",

@@ -50,7 +50,8 @@ no command, no place for the file, and no rule for the operations that OpenAPI c
 
 Terms are those of recorded-apis. A recorded description holds **REST operations** and
 **GraphQL operations** (`kind` in `packages/vimma-core/src/api/recorded-description.mjs`).
-Everything here is behind `vimma.feature.api_record` for as long as that pref exists.
+Everything here is behind `vimma.feature.api_record` for as long as that pref exists. (Since
+changed: recorded-apis' last pull request removed the pref, so the export is in every build.)
 
 ### The command
 
@@ -108,7 +109,9 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
    - `info.description` says in fixed words that Vimma recorded the document from requests
      the site's own pages made, that the site does not publish it and may change these
      requests without notice, that the site may not allow automated use, and that the
-     requests were made with the site's session cookie, which the document does not describe;
+     requests were made with the site's session cookie, which the document does not describe
+     (Since changed: `when it set one`, since a site recorded without a cookie is called
+     without one; recorded-apis decision 57);
    - `servers` holds one address, `https://` and the host that most exported operations are
      on, the first by name among equals.
 9. Every REST operation of the description is exported, in `only` or not (decision 2). It
@@ -162,7 +165,9 @@ Everything here is behind `vimma.feature.api_record` for as long as that pref ex
     ```
 
     A value that comes from a cookie reads `The value of the cookie XSRF-TOKEN.` and carries
-    `{ "cookie": "XSRF-TOKEN" }`. The source operation may be one the document leaves out (a
+    `{ "cookie": "XSRF-TOKEN" }`. (Since changed: a cookie without a name reads
+    `The value of the cookie without a name.` and carries `{ "cookie": "" }`; recorded-apis
+    decision 76.) The source operation may be one the document leaves out (a
     GraphQL read, behaviour 14); its id still names it. A description names one source for a
     header: its reader refuses a header derived twice, in any case, since the source a call
     and an export take would otherwise follow the order of the list. A derived
@@ -333,7 +338,8 @@ conversation export uses.
    and the counts and host names because they describe one recording, not the site's API.
 9. **No new pref and no new store.** The export is behind `vimma.feature.api_record` while
    that pref exists, because it reads only what that feature writes, and it keeps nothing of
-   its own: the file is the user's once written.
+   its own: the file is the user's once written. (Since changed: the pref is gone with
+   recorded-apis' last pull request, and the export got no pref of its own.)
 10. **The file is `<name>.openapi.json` in Firefox's download folder.** It is written there
     with mode 0600 and never replaces a file (behaviour 3, decision 1), because the main uses
     of the document are outside Vimma, and the download folder is where the user's own exports

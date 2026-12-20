@@ -1,0 +1,222 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// The site permissions picker (`:site`, docs/specs/site-permissions.md;
+// docs/security/19-site-permissions.md §19).
+// It reads and changes the selected tab's site permissions through Firefox's SitePermissions,
+// the module behind Page Info's Permissions tab and the identity panel, with Page Info's list and
+// Page Info's rules for what is locked; only a pop-up block, which SitePermissions cannot store,
+// goes to the permission manager (writePermission). It is the only Vimma code that changes a
+// site permission (tools/security chrome-source test): the pop-up blocked bar and `:popups`
+// (host/popup-ops.mts) change the pop-up permission through setSitePopups here, so a block from
+// either is the block `:site` shows. Both refuse in the agent workspace.
+
+import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
+import { permissionItems, permissionPlan, permissionTitle } from "../core/sitepermissions.mjs";
+
+import type { PermissionItem, PermissionOp, PermissionRecord } from "../core/sitepermissions.mjs";
+
+const lazy = {} as Lazy<"SitePermissions">;
+// types/firefox.d.ts declares only part of Services.
+const services = Services;
+ChromeUtils.defineESModuleGetters(lazy, {
+  SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
+});
+
+export const AGENT_REFUSAL = "site permissions are not changed in the agent workspace";
+export const UNSUPPORTED = "this page has no site permissions";
+export const PAGE_CHANGED = "the page changed: run :site again";
+
+/**
+ * The page a window's picker was opened for: its browser and that page's principal. Every key
+ * checks the tab still shows it (SP2).
+ */
+const opened: WeakMap<BrowserWindow, { browser: MozBrowser; principal: nsIPrincipal }> =
+  new WeakMap();
+
+const gBrowserOf = (win: BrowserWindow) => win.gBrowser;
+
+/** Whether the selected tab, or the page in it, belongs to the agent workspace (SP1). */
+function inAgentWorkspace(win: BrowserWindow) {
+  const g = gBrowserOf(win);
+  const tab = g.selectedTab;
+  const principal = g.selectedBrowser?.contentPrincipal;
+  return WorkspaceStore.isAgentContainer(tab?.userContextId) || agentPrincipal(principal);
+}
+
+/** Whether a principal is in the agent workspace's container. */
+const agentPrincipal = (principal: nsIPrincipal | null | undefined) =>
+  WorkspaceStore.isAgentContainer(principal?.originAttributes?.userContextId);
+
+/** The pref whose lock makes a permission read only, as Page Info (pageinfo/permissions.js). */
+function lockedByPref(id: string) {
+  switch (id) {
+    case "install":
+      return !services.policies.isAllowed("xpinstall");
+    case "popup":
+      return services.prefs.prefIsLocked("dom.disable_open_during_load");
+    case "autoplay-media":
+      return services.prefs.prefIsLocked("media.autoplay.default");
+    case "cookie":
+      return services.prefs.prefIsLocked("network.cookie.cookieBehavior");
+    case "geo":
+    case "desktop-notification":
+    case "camera":
+    case "microphone":
+    case "xr":
+    case "screen":
+      return services.prefs.prefIsLocked(`permissions.default.${id}`);
+  }
+  return false;
+}
+
+function stateLabel(id: string, state: number) {
+  try {
+    return lazy.SitePermissions.getMultichoiceStateLabel(id, state) ?? String(state);
+  } catch {
+    // Firefox throws for a state it has no label for (autoplay's unknown, for one).
+    return String(state);
+  }
+}
+
+/** The real state of every permission Page Info lists, for one page. */
+function readRecords(browser: MozBrowser, principal: nsIPrincipal): PermissionRecord[] {
+  const SP = lazy.SitePermissions;
+  const scopes: Record<string, PermissionRecord["scope"]> = {
+    [SP.SCOPE_PERSISTENT]: "persistent",
+    [SP.SCOPE_SESSION]: "session",
+    [SP.SCOPE_TEMPORARY]: "temporary",
+    [SP.SCOPE_POLICY]: "policy",
+    [SP.SCOPE_GLOBAL]: "global",
+  };
+  // Globally blocked permissions (and temporary ones) are only in the browser's list.
+  // SitePermissions.getAllForBrowser: each permission set for the tab, with its state and scope.
+  const forBrowser = new Map(SP.getAllForBrowser(browser).map((p) => [p.id, p]));
+  return SP.listPermissions().flatMap((id) => {
+    const permLabel = SP.getPermissionLabel(id);
+    if (!permLabel || id === "open-protocol-handler") return [];
+    const def = SP.getDefault(id);
+    let { state, scope } = SP.getForPrincipal(principal, id, browser);
+    const global = forBrowser.get(id);
+    if (global && global.scope === SP.SCOPE_GLOBAL) ({ state, scope } = global);
+    let set = state !== def || scope !== SP.SCOPE_PERSISTENT;
+    let label = stateLabel(id, state);
+    if (id === "cookie") {
+      // Page Info: with no permission for the site, cookies follow Firefox's cookie settings,
+      // which no single state describes.
+      const own = services.perms.testPermissionFromPrincipal(principal, "cookie");
+      set = own !== SP.UNKNOWN;
+      if (!set) label = "Firefox's cookie settings";
+      else state = own;
+    }
+    if (id === "popup" && !set) {
+      // A stored block reads as the default, Block; only the site's own entry tells them apart.
+      set = services.perms.testExactPermissionFromPrincipal(principal, "popup") !== SP.UNKNOWN;
+    }
+    const s = scopes[scope] ?? "persistent";
+    return {
+      id,
+      label: permLabel,
+      state,
+      stateLabel: label,
+      states: SP.getAvailableStates(id),
+      set,
+      scope: s,
+      locked: s === "policy" || s === "global" || lockedByPref(id),
+    };
+  });
+}
+
+/** The picker's rows for the page it was opened for. */
+export function sitePermissionItems(win: BrowserWindow): PermissionItem[] {
+  const page = opened.get(win);
+  return page ? permissionItems(readRecords(page.browser, page.principal)) : [];
+}
+
+/** `:site`: records the selected page and returns the picker's heading, or a refusal. */
+export function openSitePermissions(win: BrowserWindow): { title: string } | { refused: string } {
+  if (inAgentWorkspace(win)) return { refused: AGENT_REFUSAL };
+  const browser = gBrowserOf(win).selectedBrowser;
+  const principal = browser?.contentPrincipal;
+  if (!principal || !lazy.SitePermissions.isSupportedPrincipal(principal)) {
+    return { refused: UNSUPPORTED };
+  }
+  opened.set(win, { browser, principal });
+  const site = principal.host || principal.exposablePrePath;
+  return { title: permissionTitle({ site, isPrivate: principal.privateBrowsingId > 0 }) };
+}
+
+/**
+ * A key on a row: applied through SitePermissions when the tab still shows the page the picker
+ * was opened for and Firefox allows it. Returns the notice to show, and whether to close.
+ */
+export function sitePermissionKey(
+  win: BrowserWindow,
+  op: PermissionOp,
+  id: string,
+): { notice: string | null; close: boolean } {
+  const page = opened.get(win);
+  if (inAgentWorkspace(win)) return { notice: AGENT_REFUSAL, close: true };
+  const browser = gBrowserOf(win).selectedBrowser;
+  if (!page || browser !== page.browser || !browser.contentPrincipal?.equals(page.principal)) {
+    return { notice: PAGE_CHANGED, close: true };
+  }
+  const record = readRecords(page.browser, page.principal).find((r) => r.id === id);
+  if (!record) return { notice: null, close: false };
+  const plan = permissionPlan(record, op);
+  if (plan.type === "refuse") return { notice: plan.text, close: false };
+  writePermission(page.principal, page.browser, id, plan.type === "set" ? plan.state : null);
+  return { notice: null, close: false };
+}
+
+/**
+ * Sets (`state`) or resets (null) one permission for a page, as Page Info does: Firefox stores it
+ * for the site (for the session in a private window) and removes the entry when the state is the
+ * default; with the browser, a temporary setting for the tab goes too.
+ */
+function writePermission(
+  principal: nsIPrincipal,
+  browser: MozBrowser,
+  id: string,
+  state: number | null,
+) {
+  const SP = lazy.SitePermissions;
+  // Firefox's pop-up default is Block (SitePermissions.getDefault) and SitePermissions drops a
+  // state equal to the default instead of storing it, so a pop-up block would leave the site
+  // nothing to show or for `r` to take back. It is stored in the permission manager instead, as
+  // Firefox's own pop-up bar stores its choice (toggleAllowPopupsForSite), which keeps a private
+  // principal's for the session only (PermissionManager forces EXPIRE_SESSION).
+  const popupBlock = id === "popup" && state === SP.BLOCK;
+  if (state !== null && !popupBlock) {
+    lazy.SitePermissions.setForPrincipal(principal, id, state, SP.SCOPE_PERSISTENT, browser);
+    return;
+  }
+  lazy.SitePermissions.removeFromPrincipal(principal, id, browser);
+  if (popupBlock) services.perms.addFromPrincipal(principal, "popup", services.perms.DENY_ACTION);
+}
+
+/**
+ * The pop-up blocked bar's and `:popups`' change to a page's pop-up permission
+ * (docs/specs/popup-blocked.md), written as `:site` writes it. Nothing changes for a page
+ * without site permissions, an agent workspace page, or while a locked
+ * `dom.disable_open_during_load` makes the permission read only, as in Page Info.
+ * @returns whether it changed the permission
+ */
+export function setSitePopups(browser: MozBrowser, kind: "allow" | "block" | "reset"): boolean {
+  const principal = browser?.contentPrincipal;
+  if (!principal || !lazy.SitePermissions.isSupportedPrincipal(principal)) return false;
+  if (agentPrincipal(principal) || lockedByPref("popup")) return false;
+  const SP = lazy.SitePermissions;
+  writePermission(
+    principal,
+    browser,
+    "popup",
+    { allow: SP.ALLOW, block: SP.BLOCK, reset: null }[kind],
+  );
+  return true;
+}
+
+export function forgetSitePermissions(win: BrowserWindow) {
+  opened.delete(win);
+}

@@ -1,0 +1,194 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The dispatcher: one keydown in, one answer out. Stateful only in its pending buffer.
+ * See docs/specs/m0-core-dispatcher.md § Dispatcher contract.
+ */
+import { formatKey } from "./keys.ts";
+import { COUNT_MODES, isContext, isMode } from "./modes.ts";
+
+import type { Chord } from "./keys.ts";
+import type { Context, Mode } from "./modes.ts";
+import type { Keymap } from "./keymap.ts";
+import type { TrieNode } from "./keymap.ts";
+import type { ActionDef } from "./actions.ts";
+
+/**
+ * `line`: the command line a `:` binding runs (docs/specs/firefox-keys.md decision 5). `addon`: the
+ * add-on and command an `[addons.keys]` binding runs (docs/specs/keyboard-logins.md behaviour 12).
+ */
+export interface Action {
+  id: string;
+  count?: number;
+  arg?: number;
+  char?: string;
+  line?: string;
+  addon?: { id: string; command: string | null };
+}
+export type DispatchResult =
+  | { kind: "action"; action: Action; replay?: true }
+  | { kind: "pending" }
+  | { kind: "cancel" }
+  | { kind: "pass" };
+
+const PENDING = Object.freeze<{ kind: "pending" }>({ kind: "pending" });
+const CANCEL = Object.freeze<{ kind: "cancel" }>({ kind: "cancel" });
+const PASS = Object.freeze<{ kind: "pass" }>({ kind: "pass" });
+
+const isBareDigit = (c: Chord) => /^[0-9]$/.test(c.key) && !c.ctrl && !c.alt && !c.meta;
+
+/**
+ * The character a chord types, for an action that takes one (`f x`), or null for a named key
+ * or a chord with ctrl, alt or meta.
+ */
+function typedChar(c: Chord): string | null {
+  if (c.ctrl || c.alt || c.meta) return null;
+  if (c.key === "space") return " ";
+  if ([...c.key].length !== 1) return null;
+  return c.shift ? c.key.toUpperCase() : c.key;
+}
+
+export function createDispatcher(keymap: Keymap) {
+  let mode: Mode | null = null;
+  // Stryker disable next-line StringLiteral: root starts null, so the first key sets context before any read
+  let context: Context = "page";
+  /** the `[sites]` table whose unbinds apply (keymap `site`) */
+  let site: string | null = null;
+  /** the trie of `mode` in `context`, null until the first key */
+  let root: TrieNode | null = null;
+  let node: TrieNode | null = null; // non-null while a sequence is pending
+  let labels: string[] = [];
+  let count = "";
+  /** an action waiting for its character (`f`, then `x`) */
+  let wantsChar: ActionDef | null = null;
+
+  function reset() {
+    node = null;
+    labels = [];
+    count = "";
+    wantsChar = null;
+  }
+
+  function emit(def: ActionDef, char?: string): { kind: "action"; action: Action } {
+    const action: Action = { id: def.id };
+    if (def.arg !== undefined) action.arg = def.arg;
+    if (def.line !== undefined) action.line = def.line;
+    if (def.addon !== undefined) action.addon = def.addon;
+    if (count) action.count = Number(count);
+    if (char !== undefined) action.char = char;
+    reset();
+    return { kind: "action", action };
+  }
+
+  /**
+   * @param c  the document's keymap context (docs/adr/024-keymap-contexts.md)
+   * @param s  the page's site, `keymap.site(host)` (docs/specs/site-unbind.md)
+   */
+  function dispatch(
+    m: Mode,
+    chord: Chord,
+    c: Context = "page",
+    s: string | null = null,
+  ): DispatchResult {
+    // Checked and looked up only when the mode, context or site changes: `mode` and `context` only ever
+    // hold checked values, and this runs on every key, which the bench gates (docs/runbook/).
+    if (root === null || m !== mode || c !== context || s !== site) {
+      if (!isMode(m)) throw new Error(`unknown mode "${m}"`);
+      if (!isContext(c)) throw new Error(`unknown context "${c}"`);
+      // A sequence started under one set of bindings never finishes under another.
+      reset();
+      mode = m;
+      context = c;
+      site = s;
+      root = keymap.trie(m, c, s);
+    }
+    const busy = node !== null || count !== "" || wantsChar !== null;
+    const isEsc = chord.key === "esc" && !chord.ctrl && !chord.alt && !chord.meta && !chord.shift;
+    if (busy && isEsc) {
+      reset();
+      return CANCEL;
+    }
+    if (wantsChar) {
+      // `f` was the last key: this one is its character, whatever it is bound to.
+      const char = typedChar(chord);
+      if (char === null) {
+        reset();
+        return CANCEL;
+      }
+      return emit(wantsChar, char);
+    }
+    const key = formatKey(chord);
+
+    if (
+      node === null &&
+      COUNT_MODES.has(m) &&
+      isBareDigit(chord) &&
+      (chord.key !== "0" || count !== "") &&
+      !root.children.has(key) &&
+      // trie() drops a site's unbound keys, but no binding starts with a digit, so a digit the
+      // site unbinds must be checked here or it stays a count (docs/specs/site-unbind.md).
+      !(m === "normal" && c === "page" && keymap.unbinds(site, key))
+    ) {
+      count += chord.key;
+      return PENDING;
+    }
+
+    const from = node ?? root;
+    const next = from.children.get(key);
+    if (!next) {
+      if (node === null) {
+        if (count === "") return PASS;
+        reset();
+        return CANCEL;
+      }
+      if (node.action?.takesChar) {
+        // A prefix that also takes a character: this key is the character.
+        const char = typedChar(chord);
+        if (char !== null) return emit(node.action, char);
+      } else if (node.action) return { ...emit(node.action), replay: true };
+      reset();
+      return CANCEL;
+    }
+    if (next.children.size > 0) {
+      node = next;
+      labels.push(next.label);
+      return PENDING;
+    }
+    // A leaf always carries an action: compileKeymap only creates nodes along bound sequences.
+    const def = next.action!;
+    if (def.takesChar) {
+      node = null;
+      labels.push(next.label);
+      wantsChar = def;
+      return PENDING;
+    }
+    return emit(def);
+  }
+
+  /**
+   * Resolve a pending sequence after timeout_ms.
+   */
+  function flush(): DispatchResult | null {
+    if (node === null && count === "" && wantsChar === null) return null;
+    if (node?.action && !node.action.takesChar) return emit(node.action);
+    reset();
+    return CANCEL;
+  }
+
+  return {
+    dispatch,
+    flush,
+    reset,
+    /**
+     * True when the pending buffer is itself a complete binding, i.e. flush() would resolve it to
+     * an action. Only then should the host arm the timeout_ms timer; a bare prefix waits for
+     * the next key or Esc.
+     */
+    ambiguous: () => !!node?.action && !node.action.takesChar,
+    /** Pending keys for the status bar, e.g. ["prefix"] or ["2", "g"]. */
+    pending: () => [...count, ...labels],
+    timeoutMs: keymap.timeoutMs,
+  };
+}

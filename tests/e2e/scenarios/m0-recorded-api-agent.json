@@ -2,9 +2,6 @@
   "name": "m0-recorded-api-agent",
   "description": "docs/specs/recorded-apis.md, Tests, End to end (Delivery 6): the fixture shop of m0-recorded-api.json at https://shop.example for this profile alone. The real vimma-ctl mcp signs the agent workspace in on the shop's sign-in page (a, a grant) and opens the shop with its elements. It asks for a recording with vimma_api_record start on that tab; the question is asked under the grant and y, after the 1 s arming, starts it. The agent adds oat drink to the basket with the button the elements named, and the page shows the basket. vimma_api_record stop asks nothing and says that 2 operations were seen; vimma_api_find lists shop with them, recorded and not approved; vimma_api_propose asks for both and k keeps them, writing apis/shop.toml and apis/shop.recorded.json; the agent then reads the basket through the kept service.",
   "timeoutSeconds": 120,
-  "prefs": {
-    "vimma.feature.api_record": true
-  },
   "apis": {
     "shop.example": "apis/recorded-shop.json"
   },

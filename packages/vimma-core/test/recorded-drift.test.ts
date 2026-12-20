@@ -5,14 +5,8 @@
 // signal marks the operation stale at once is the caller's policy, not this module's.
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import {
-  driftOf,
-  driftStep,
-  replyFits,
-  staleError,
-  staleText,
-} from "../src/api/recorded-drift.mjs";
-import { readDescription } from "../src/api/recorded-description.mjs";
+import { driftOf, driftStep, replyFits, staleError, staleText } from "../src/api/recorded-drift.ts";
+import { readDescription } from "../src/api/recorded-description.ts";
 
 const read = readDescription(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
@@ -343,6 +337,97 @@ describe("driftStep (behaviour 29: when a signal marks the operation stale)", ()
   });
 });
 
+// Decision 58: a 4xx reply to a call that carried a value the agent chose (a path argument, a
+// query parameter, a body field or a GraphQL variable) is the site refusing the agent's
+// argument, not a change of the site, so it counts towards no run; a 5xx, a reply without a
+// field or of another kind, a page of the recorded class and an unknown persisted query still
+// count or mark as before, and a 4xx to a call the recording's own values make still counts.
+describe("driftStep with an argument the agent chose (decision 58)", () => {
+  const AGENT = { agentArgs: true };
+  const json = (status: number) => reply(status, JSON.stringify({ error: "Invalid user" }));
+  const step = (run: number, r: ReturnType<typeof reply>, options = AGENT) =>
+    driftStep(run, driftOf(PRODUCT, r), r.status, PRODUCT.status, options);
+  const html = "<!doctype html><title>Not found</title>";
+
+  test("three 400s in a row, and 404s and 422s, leave the count as it is", () => {
+    let run = 0;
+    for (const status of [400, 400, 400, 404, 422, 410]) {
+      const next = step(run, json(status));
+      expect(next, `${status}`).toEqual({ stale: false, run });
+      run = next.run;
+    }
+    expect(step(2, json(400))).toEqual({ stale: false, run: 2 });
+    expect(step(2, reply(404, html, "text/html"))).toEqual({ stale: false, run: 2 });
+  });
+
+  test("a 5xx, a missing field and another kind still count towards the three", () => {
+    expect(step(0, json(500))).toEqual({ stale: false, run: 1 });
+    expect(step(1, reply(502, html, "text/html"))).toEqual({ stale: false, run: 2 });
+    expect(step(2, reply(200, JSON.stringify({ id: 1, name: "x" })))).toEqual({
+      stale: true,
+      run: 3,
+    });
+    expect(step(2, reply(200, "[1]"))).toEqual({ stale: true, run: 3 });
+  });
+
+  test("a page of the recorded class and an unknown persisted query mark at once", () => {
+    expect(step(0, reply(200, html, "text/html"))).toEqual({ stale: true, run: 0 });
+    const pq = reply(
+      400,
+      JSON.stringify({ errors: [{ extensions: { code: "PERSISTED_QUERY_NOT_FOUND" } }] }),
+    );
+    expect(driftStep(0, driftOf(SEARCH, pq), 400, SEARCH.status, AGENT)).toEqual({
+      stale: true,
+      run: 0,
+    });
+  });
+
+  test("an operation recorded with a 4xx keeps the rules of its own class", () => {
+    const failed = { ...PRODUCT, status: 404 };
+    const page = reply(404, html, "text/html");
+    expect(driftStep(0, driftOf(failed, page), 404, 404, AGENT)).toEqual({ stale: true, run: 0 });
+  });
+
+  test("a GraphQL document the server no longer validates counts, whatever the variables", () => {
+    for (const code of ["GRAPHQL_VALIDATION_FAILED", "GRAPHQL_PARSE_FAILED"]) {
+      const r = reply(400, JSON.stringify({ errors: [{ message: "x", extensions: { code } }] }));
+      expect(driftOf(SEARCH, r)?.signal, code).toBe("graphql-document");
+      expect(driftStep(2, driftOf(SEARCH, r), 400, SEARCH.status, AGENT)).toEqual({
+        stale: true,
+        run: 3,
+      });
+    }
+    // A variable's own error is the agent's.
+    const bad = reply(
+      400,
+      JSON.stringify({ errors: [{ extensions: { code: "BAD_USER_INPUT" } }] }),
+    );
+    expect(driftStep(2, driftOf(SEARCH, bad), 400, SEARCH.status, AGENT)).toEqual({
+      stale: false,
+      run: 2,
+    });
+  });
+
+  test("a redirect, a 401, a 403 and a 429 are as before", () => {
+    expect(driftStep(2, { signal: "status" }, 302, PRODUCT.status, AGENT)).toEqual({
+      stale: true,
+      run: 3,
+    });
+    for (const status of [401, 403, 429]) {
+      expect(step(2, json(status)), `${status}`).toEqual({ stale: false, run: 2 });
+    }
+  });
+
+  test("without an argument the agent chose, a 4xx counts as before", () => {
+    const r = json(400);
+    const drift = driftOf(PRODUCT, r);
+    for (const options of [{ agentArgs: false }, {}]) {
+      expect(driftStep(2, drift, 400, PRODUCT.status, options)).toEqual({ stale: true, run: 3 });
+    }
+    expect(driftStep(2, drift, 400, PRODUCT.status)).toEqual({ stale: true, run: 3 });
+  });
+});
+
 // Behaviour 39: a covered write ends its allowance when its reply does not fit the description:
 // a status of 400 or above, any drift signal (one reply of another status class included), and
 // for a GraphQL operation a reply whose top level holds `errors`, whatever its status.
@@ -368,5 +453,56 @@ describe("replyFits (behaviour 39)", () => {
     expect(
       replyFits(PRODUCT, reply(200, JSON.stringify({ ...JSON.parse(GOOD), errors: [] }))),
     ).toBe(true);
+  });
+});
+
+// Decision 58's rejected document, read narrowly: only a GraphQL operation's reply of another
+// status class whose `errors` hold one of the document codes, any one of several errors, and
+// never a reply whose `errors` are missing, not a list, or hold entries without the code.
+describe("a GraphQL document the server rejects, read narrowly", () => {
+  const VALIDATION = { message: "x", extensions: { code: "GRAPHQL_VALIDATION_FAILED" } };
+
+  test("the detail names the recorded operation", () => {
+    const r = reply(400, JSON.stringify({ errors: [VALIDATION] }));
+    expect(driftOf(SEARCH, r)).toEqual({
+      signal: "graphql-document",
+      detail: "the site no longer accepts the document of SearchProducts",
+    });
+  });
+
+  test("one document error among others is enough", () => {
+    const r = reply(400, JSON.stringify({ errors: [{ message: "other" }, VALIDATION] }));
+    expect(driftOf(SEARCH, r)?.signal).toBe("graphql-document");
+  });
+
+  test("a reply of another class without document errors is a status change", () => {
+    for (const text of [
+      "[1]",
+      "null",
+      JSON.stringify({ data: null }),
+      JSON.stringify({ errors: "bad" }),
+      JSON.stringify({ errors: [null, "x", { message: "no code" }] }),
+      JSON.stringify({ errors: [{ extensions: null }, { extensions: { code: "OTHER" } }] }),
+    ]) {
+      expect(driftOf(SEARCH, reply(400, text))?.signal, text).toBe("status");
+    }
+  });
+
+  test("a REST operation's errors with a document code are only a status change", () => {
+    const r = reply(400, JSON.stringify({ errors: [VALIDATION] }));
+    expect(driftOf(PRODUCT, r)).toEqual({ signal: "status", detail: "status 400, recorded 200" });
+  });
+
+  test("a document code in a reply of the recorded class is no document drift", () => {
+    const r = reply(200, JSON.stringify({ data: null, errors: [VALIDATION] }));
+    expect(driftOf(SEARCH, r)).toBeNull();
+  });
+});
+
+describe("replyFits of an operation recorded with a 4xx", () => {
+  test("a reply of status 400 never fits, even one that matches the recording", () => {
+    const failed = { ...PRODUCT, status: 400 };
+    expect(driftOf(failed, reply(400, GOOD))).toBeNull();
+    expect(replyFits(failed, reply(400, GOOD))).toBe(false);
   });
 });

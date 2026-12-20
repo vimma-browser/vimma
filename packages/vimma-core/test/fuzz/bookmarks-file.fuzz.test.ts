@@ -9,9 +9,9 @@ import {
   parseBookmarksFile,
   planMirror,
   readBookmarks,
-} from "../../src/config/bookmarks-file.mjs";
-import { editBookmarkLines } from "../../src/config/bookmarks-edit.mjs";
-import { exportBookmarks } from "../../src/config/bookmarks-export.mjs";
+} from "../../src/config/bookmarks-file.ts";
+import { editBookmarkLines } from "../../src/config/bookmarks-edit.ts";
+import { exportBookmarks } from "../../src/config/bookmarks-export.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 

@@ -101,6 +101,7 @@ import {
   updateEnv,
   updatePrefs,
 } from "./update-host.ts";
+import { syncsSources } from "../built-chrome.ts";
 import type { Build } from "./launcher.ts";
 import type { UpdateRun } from "./update-host.ts";
 import type { Scenario, UpdateServe } from "./scenario.ts";
@@ -211,6 +212,16 @@ async function main() {
         build = findBuild({ build: values.build, artifact: values.artifact, env: process.env });
       }
     }
+    // A build that links its chrome files to the checkout (an objdir, a lane's artifact build)
+    // runs the checkout's browser modules and vimma-core through these copies, so they are made
+    // and the build is checked against jar.mn. A packaged one (a tarball, a dmg's Vimma.app) runs
+    // its own from omni.ja: sync-browser.ts, which needs amaro from npm, is not loaded for it, as
+    // the macOS smoke jobs run this script with no npm ci.
+    const binary = values.tarball ? undefined : build?.binary;
+    if (runnable.length && syncsSources(binary)) {
+      const { syncSources } = await import("../sync-browser.ts");
+      syncSources(REPO, binary);
+    }
     if (runnable.length) {
       ctlBin = findVimmaCtl({ flag: values["vimma-ctl"], env: process.env });
       // In-process: it dies with the CLI, so a signal needs no cleanup for it.
@@ -305,9 +316,13 @@ async function main() {
         keep: values.keep,
         prefs,
         programs,
+        ...(scenario.start ? { startUrl: fixtureUrl(scenario.start, pages?.base ?? null) } : {}),
         fontconfig: scenarioFontconfig(),
         // The D-Bus remote vimma-open forwards over needs a session bus (Linux only).
         sessionBus: scenario.steps.some((s) => s.external !== undefined),
+        // A Secret Service of the run's own on Linux, so the agent's transcripts are the same
+        // whether or not the machine has libsecret (it carries the D-Bus remote's bus too).
+        keyring: process.platform === "linux",
         discoveryTimeoutMs,
         signal,
         // registered before the browser starts, so SIGINT during the launch cleans it up

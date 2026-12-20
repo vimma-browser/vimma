@@ -1,11 +1,13 @@
 # Spec: hint-text-filter
 
-Status: draft · Area: core (`packages/vimma-core/src/page/hints.mjs`,
+Status: implemented · Area: core
+(`packages/vimma-core/src/page/hints.mjs`,
 `packages/vimma-core/src/config/config.mjs`, `packages/vimma-core/src/config/defaults.mjs`,
-`packages/vimma-core/src/ui/statusbar.mjs`), actors (`actors/hint-collect.mjs`,
-`actors/VimmaChild.sys.mjs`, `actors/VimmaActors.sys.mjs`), chrome (`host/VimmaHost.sys.mjs`,
-`ui/hint-overlay.mjs`, `config/ConfigHost.sys.mjs`) · Upstream patches: none · ADR: none. Builds
-on [m1-hints](m1-hints.md), [m1-core-logic](m1-core-logic.md) § Hints and
+`packages/vimma-core/src/keys/keymap.mjs`, `packages/vimma-core/src/ui/statusbar.mjs`), actors
+(`actors/hint-collect.mjs`, `actors/VimmaChild.sys.mjs`, `actors/VimmaActors.sys.mjs`), chrome
+(`host/VimmaHost.sys.mjs`, `host/key-log.mjs`, `ui/hint-overlay.mjs`,
+`config/ConfigHost.sys.mjs`) · Upstream patches: none · ADR: none. Builds on
+[m1-hints](m1-hints.md), [m1-core-logic](m1-core-logic.md) § Hints and
 [follow-link-switch](follow-link-switch.md).
 
 Issue: [#1652](https://github.com/vimma-browser/vimma/issues/1652)
@@ -41,9 +43,12 @@ block for `F` (element focus), a hover target for `gh`. Decision 6 defines a tar
 Requirements in bold are tested (Tests).
 
 1. **The setting.** `[modal] hint_filter` takes `"label"` (the default) or `"text"`. Any other
-   value **must** be a config error that names the two values, and the default stays in force.
-   With `"label"`, or without the key, hints **must** behave exactly as before this spec. A
-   change to the key applies to the next hint session, as `hint_chars` does.
+   string **must** be the config error `modal.hint_filter: must be "label" or "text"`, with a
+   suggestion for a near miss such as `"txt"`, and a value that is not a string **must** be a
+   type error. As with every config error, the file is then not applied and the config in force
+   stays (decision 16). With `"label"`, or without the key, hints **must** behave exactly as
+   before this spec. A change to the key applies to the next hint session, as `hint_chars`
+   does.
 
    ```toml
    [modal]
@@ -59,8 +64,8 @@ Requirements in bold are tested (Tests).
    reading order, as the letter labels are placed today. Up to ten targets get one digit each
    (`1` to `9`, then `0`). With more, the first ones keep one digit and the rest get two or
    more, so that no number is the start of another (`1` … `8`, then `91` … `90`, `01` … for 25
-   targets): a number is complete at its last digit, with no `Enter` and no wait (open
-   question 1).
+   targets): a number is complete at its last digit, with no `Enter` and no wait
+   (decision 5).
 4. **Letters filter.** A key that types one character other than a digit, and `space`, is added
    to the filter. A target stays when its text contains the filter, compared without regard to
    case, accents or runs of white space (decision 7). The targets that do not match lose their
@@ -89,7 +94,7 @@ Requirements in bold are tested (Tests).
     `hint.follow_new_tab_fg` switches to the new tab (decision 9).
 12. **Keys typed past an automatic follow.** After behaviour 5 picks a target, the keys that
     continue the word **must not** act in normal mode on the page, or be typed into the field
-    the pick focused (decision 10, open question 2).
+    the pick focused (decision 10).
 13. **The status bar** shows the filter and how many targets it leaves while a filter is typed
     (decision 11).
 
@@ -119,8 +124,11 @@ text contains `filter`, numbered again each time `filter` changes.
 
 The hints are the labels of today with digits in them: the same box, font, size and place (the
 top left of each target), drawn in chrome over the page with the theme's `--vimma-hint-bg` and
-`--vimma-hint-fg` (`themes/shared/vimma/hints.css`). The page's own text is not marked, because
-Vimma draws nothing inside a page (m1-hints, "Rendering in chrome").
+`--vimma-hint-fg` (`themes/shared/vimma/hints.css`). No colour token and no style rule is added,
+so the numbers follow the Omarchy theme and the stock themes as the letters do; the rules that
+set the letters' case (`text-transform`, `data-case`) have no effect on digits. The page's own
+text is not marked, because Vimma draws nothing inside a page (m1-hints, "Rendering in
+chrome").
 
 A documentation page after `f`, with `hint_filter = "text"`:
 
@@ -186,6 +194,31 @@ two, and the digit typed is underlined as a typed label letter is today:
   status bar has a `hint` segment for `gF` only (`packages/vimma-core/src/ui/statusbar.mjs`,
   `hintSegmentText`). The agent's `f<label>` reads labels over the default characters whatever
   `hint_chars` is (follow-link-switch decision 7).
+- **Vimma today, around a hint session.**
+  - A key in hint mode is first looked up in the dispatcher's `hint` table (`[modal.hint]`,
+    which binds only `<Esc>` to `hint.cancel` by default), and a key bound nowhere goes to
+    `hintKey` (`host/VimmaHost.sys.mjs`, `_dispatch`). Digits are not a count in hint mode
+    (`packages/vimma-core/src/keys/modes.mjs`, `COUNT_MODES`).
+  - A status bar segment can be cut at its end, in its middle or as a URL (`statusbar.mjs`,
+    `Segment.cut`), not at its start.
+  - The keys of `[modal]` that are settings, not modes, are named in `config/config.mjs`
+    (`MODAL_KEYS`, `validate`), in `keys/keymap.mjs` (`compileKeymap` reports any other key as
+    `unknown mode`) and in `config/defaults.mjs` (the annotated lines that become
+    `defaults.toml` and `docs/config.md`). A config file with an error is not applied: the last
+    good config stays (`config/ConfigHost.sys.mjs`).
+  - The targets of an extension's frame embedded in a page come from the `VimmaFrameHints`
+    actor, whose reply holds rectangles and kinds and no text (keyboard-logins decision 9;
+    `parseFrameHintsReply`).
+  - After a wheel that moved the targets, the hints are collected again and the keys typed while
+    they were hidden are dropped, except `Esc`; after a wheel that moved nothing, the same hints
+    come back and those keys are replayed (`host/VimmaHost.sys.mjs`, `_wheelCheck`).
+  - about:vimma's last keys, which a `:bug` report includes, record each dispatched key by
+    name, hint mode's too; a plain key typed in insert mode or on the command line is recorded
+    as `·` (`host/key-log.mjs`).
+  - The control socket's `state` names its fields one by one: the mode, the dispatcher's
+    pending keys, tabs and panes; no status bar segment and nothing of a hint session
+    (`ctl/VimmaControl.sys.mjs`, `COMMANDS.state`). Its `send-keys` presses keys through the
+    window's own key events (`pressChords`), the path typed keys take.
 - **Tridactyl** (`src/lib/config.ts` on its `master` branch, read from the repository).
   `hintfiltermode` is `simple` by default; `vimperator` filters links by their names when the
   user types characters that are not hint characters, and `vimperator-reflow` also updates the
@@ -219,7 +252,12 @@ two, and the digit typed is underlined as a typed label letter is today:
    labels mistypes both. `tabline.hint` keeps the letters of `hint_chars`, because tabs already
    have a number (`gb` with a count goes to that tab) and a filter by title (tab search), so
    text filtering there adds a third way to do the same. Rejected: separate actions such as
-   `hint.follow_text`, and a per-site value under `[sites]`; see open question 3.
+   `hint.follow_text`, which a user would bind to a second key to have both ways on one page,
+   because each of the seven hint actions would need a twin, and the keymap, the bindings docs
+   and the agent's keymap would grow with them. Not built now: a per-site value
+   (`[sites."example.com"] hint_filter`) for sites whose links have little text, because one
+   setting is the smallest thing that answers the request and does not close a per-site value
+   off; it is added if use shows sites where text filtering gets in the way.
 3. **An agent's hints keep letter labels.** The agent's `f<label>` and `vimma_elements` use
    labels over the default characters whatever the user's `hint_chars` is, so that the agent's
    tools mean the same in every profile; `hint_filter` is a preference about the user's typing
@@ -233,19 +271,42 @@ two, and the digit typed is underlined as a typed label letter is today:
 5. **Numbers are prefix-free, built by `hintLabels`.** The numbers are
    `hintLabels(n, "1234567890")` over the targets shown, so that a number is complete at its
    last digit: no timeout decides between `1` and `12`, and the code and tests of today's
-   labels carry over. Open question 1 weighs this against counting numbers.
+   labels carry over. The cost accepted is that the numbers are not a count, and that the
+   first hints past the single digits start with `9` or `0`. Rejected: counting numbers (`1`,
+   `2`, … `25`), because `1` is then also the start of `12`, so a pick of `1` needs `Enter` or
+   a wait of `[modal] timeout_ms` whenever a longer number starts with it; the wait makes
+   following a link slower exactly when the right key was typed, and after one or two filter
+   letters the numbers are one digit in both schemes.
 6. **A target's text is read in the page's process, bounded, and only when the setting is
-   `"text"`.** The child sends for each target: its rendered text (`innerText`); else its
-   `aria-label`; else its `title`; else the `alt` of an image inside it; for a field, its
-   placeholder, else the text of its `<label>`; for a button made of an `<input>`, its `value`.
-   This extends `linkText`, which the agent's link list already uses, to the other kinds,
-   because one function then defines "what a target says" for both. The value of a text field,
-   text area, list box or editable region is never sent, because what the user wrote stays in
-   the page's process (the rule of `docs/security/` for agents' element lists applies to this
-   list too). The text is cut to 128 code units after white space is collapsed, because a
-   filter matches the first words of a link or paragraph and 5,000 targets (the reply's cap)
-   then stay under 1 MiB; the parent checks the bound again in `parseHintReply`. With `"label"`
-   no text is collected, so the default costs nothing new.
+   `"text"`.** The parent asks for it with a flag of its own in `Vimma:CollectHints`
+   (`filterTexts`), apart from the agent's `texts`, because that flag means links only, with up
+   to 512 code units each, and changes what the child stores. With the flag, the child sends
+   for each target the first of these that is not empty, what is drawn before what is only
+   announced, because the user types what they read:
+   - its rendered text (`innerText`), unless the element is a field (an `<input>`, a
+     `<textarea>`, a `<select>` or an editable region);
+   - for a button made of an `<input>` (`button`, `submit`, `reset`), its `value`;
+   - for a field, its `placeholder`;
+   - for a field, a check box or a radio button, the rendered text of its `<label>` elements
+     (`labels`);
+   - its `aria-label`, then its `title`, then the `alt` of an image inside it.
+
+   This extends `linkText`, which the agent's link list already uses and which reads a link in
+   this order, to the other kinds, because one function then defines "what a target says" for
+   both. A hover target (`gh`) is read by the same rule, so `parseHintReply` takes `text` on a
+   `hover` target when the flag is set and keeps refusing it otherwise. A text block (`F`), and
+   a hover target that is a text block or was found by its listeners, is read with a walk over
+   its text nodes that stops once 128 code units are collected, as `hasText` stops at the first
+   character (`actors/hint-collect.mjs`), because such an element can hold a whole article or a
+   long `<pre>` and only its first words can match. The value of a text field, text area, list box or editable
+   region is never sent, because what the user wrote stays in the page's process (the rule of
+   `docs/security/` for agents' element lists applies to this list too). The text is cut to 128
+   code units (`HINT_FILTER_MAX_TEXT`) after white space is collapsed, because a filter matches
+   the first words of a link or paragraph, and 5,000 targets (the reply's cap) then carry at
+   most 640,000 code units; the parent checks the bound again in `parseHintReply`. With
+   `"label"` no text is collected, so the default costs nothing new. A target in an extension's
+   frame carries no text in either setting (decision 17).
+
 7. **The filter is a folded substring.** Both the target's text and the filter are lower-cased,
    decomposed (NFKD) and stripped of combining marks, and runs of white space become one space;
    a target matches when its folded text contains the folded filter. Accents are folded because
@@ -278,7 +339,15 @@ two, and the digit typed is underlined as a typed label letter is today:
     and a mouse click end the guard at once and act as usual, so the user is never locked out.
     A pick by a digit or `Enter` starts no guard, because that key is the deliberate last one.
     The time is a pref, like `vimma.hints.frameTimeoutMs`, so that tests set it and nobody has
-    to learn a config key for it. Open question 2 weighs this against the alternatives.
+    to learn a config key for it. Keys sent with the control socket's `send-keys` are swallowed
+    like typed ones, because they arrive as key events on the same path; an agent's keys take
+    another path and are not (decision 3). A swallowed key is dropped before the dispatcher, so
+    it is in no key record (decision 18). The cost accepted is that a command typed within
+    300 ms of an automatic follow is lost. Rejected: never following from the filter, so that a
+    unique match waits for `Enter` or its digit (qutebrowser's `hints.auto_follow = never`),
+    because every pick by text then costs one more key, and the one-word follow is what the
+    setting is for. Rejected: following with no guard (qutebrowser's default), because the extra
+    letters then run as commands on the new page (`x` closes the tab, `d` scrolls).
 11. **The status bar's `hint` segment shows the filter.** While the filter is not empty the
     segment reads `"<filter>" · <shown> of <all>`, followed for `gF` by ` · <number> background`
     (today's text for a label without upper case) and for `hint.follow_new_tab_fg` by
@@ -286,34 +355,77 @@ two, and the digit typed is underlined as a typed label letter is today:
     The status bar is where a hint session already reports (`hintSegmentText`), and it is always
     visible; the command line is not used, because it is an input with a mode of its own and
     hint mode must not look like a place where `Enter` runs a command. The quotes make a
-    trailing space visible. A filter too long for the bar is cut at its start, because the end
-    is where the user is typing. The filter is set as text, never as markup.
+    trailing space visible. The segment shows at most the last 24 columns of the filter, with
+    `…` in place of what comes before, because the end is where the user is typing;
+    `hintSegmentText` makes that cut, since a segment itself cannot be cut at its start
+    (Research). The segment keeps its cut at the end, so on a narrow bar the outcome of `gF`
+    gives way first, then the count. The filter is set as text, never as markup.
 12. **Accessibility.** The hints stay `aria-hidden`, as the labels are (m7-a11y). When a
     session with text filtering starts, the live region says `hint mode: type text to filter, a
 number to pick` once, because a screen-reader user cannot see the numbers appear. The
     segment is text in the bar's `role=status` element and is read on demand; the count is not
     announced on every key, because that would speak over the user's typing.
 13. **A wheel scroll keeps the filter and drops the digits.** When a wheel moves the targets and
-    the hints are collected again (m1-hints, Limits), the filter typed is applied to the new
-    targets, because it describes text that is likely still wanted, and the digits are dropped,
-    because they named numbers that are gone. If the filter matches one target after that,
-    nothing is followed until a key (behaviour 5); if it matches none, the filter is cleared so
-    that hints show. Keys typed while targets are being collected are replayed in order, as
-    today.
+    the hints are collected again (m1-hints, Limits), the filter typed before the wheel is
+    applied to the new targets, because it describes text that is likely still wanted, and the
+    digits are dropped, because they named numbers that are gone. The keys typed while the
+    hints were hidden are dropped except `Esc`, as in label typing, because they were typed at
+    hints that could not be seen. If the filter matches one target after that, nothing is
+    followed until a key (behaviour 5); if it matches none, the filter is cleared so that hints
+    show. A wheel that moves nothing brings the same hints back with the filter and the digits
+    and replays the keys typed meanwhile, and the keys typed while a session's first targets
+    are being collected are replayed in order, both as in label typing.
 14. **The setup page does not offer it.** The setup page's "Hint letters" step keeps choosing
     `hint_chars`, because a first-run page should ask only what most people must decide, and
     this is a preference of people who already know it from another tool; the guide documents
     the key.
-15. **Behind `vimma.feature.hint_text` while it lands.** The config key is accepted from the
-    first pull request that reads it, but the host treats `"text"` as `"label"` until the pref
-    is on, because the guard of decision 10 lands after the filter and `main` must not release
-    an automatic follow without it.
+15. **No feature pref.** The setting is off by default (`"label"`), and the pull request that
+    makes config accept `hint_filter` also reads it in the host and carries the guard of
+    decision 10, so `main` never holds half of the feature: before that pull request the key is
+    unknown, and after it `"text"` works whole. The core logic lands first and is unused until
+    then (Delivery). Rejected: a `vimma.feature.hint_text` pref with the guard in a third pull
+    request, because a pref that only hides an opt-in setting between two merges is one more
+    thing to remove.
+16. **Config names the key in three places, and an error is the file's.** `hint_filter` is added
+    to `MODAL_KEYS` and checked in `validate` (`config/config.mjs`), to the keys of `[modal]`
+    that `compileKeymap` skips as settings (`keys/keymap.mjs`), and to the annotated `[modal]`
+    lines of `config/defaults.mjs`, from which `npm run gen-docs` writes `defaults.toml` and
+    `docs/config.md`. The parsed config carries it as `hintFilter`, beside `hintChars`, and
+    `ConfigHost` hands it to `VimmaHost.configure`. A wrong value fails the file like any other
+    error, and no special case keeps the rest of the file, because a file applied in part is
+    harder to reason about than one that names its error.
+17. **A target in an extension's frame has no text.** A password manager's list embedded in a
+    page is labelled through the `VimmaFrameHints` actor, whose reply holds rectangles and
+    kinds only, because the list shows the user's account names (keyboard-logins decision 9).
+    With `"text"` these targets get numbers, match only the empty filter and are picked by
+    number; in the login key's list (keyboard-logins decision 24), where every target is one of
+    them, a letter matches nothing and is ignored (behaviour 6). The actor is not changed,
+    because a filter is not worth sending account names to the parent for.
+18. **Filter keys are not kept in the last keys.** In a session with text filtering, a key that
+    types one character other than a digit, and `space`, is recorded in about:vimma's last keys
+    as `·`, as text typed in insert mode is (`host/key-log.mjs`), because the filter is words of
+    the page the user is reading and the last keys go into a `:bug` report. Digits, `Enter`,
+    `Backspace` and `Esc` are recorded by name, because they say what hint mode did without
+    saying what was read. Label typing is recorded as before.
+19. **A key bound in `[modal.hint]` runs its binding.** The dispatcher's `hint` table is asked
+    before `hintKey`, as in label typing, so a key the user bound there never reaches the
+    filter. This stays, because it is how `Esc` leaves hint mode and how a user gives hint mode
+    a key of their own; the default table binds `Esc` only, so no letter is taken unless the
+    user takes it.
 
 ### Limits
 
-- A target with no text of any kind in decision 6 (an icon link with no `aria-label`, `title` or
-  `alt`; a link in the PDF viewer, which is a rectangle over the page's text) matches only the
-  empty filter: it is picked by its number before any letter is typed.
+- A target with no text of any kind in decision 6 (an icon or image link with no `aria-label`,
+  `title` or `alt`; a link in the PDF viewer, which is a rectangle over the page's text; a
+  target in an extension's frame, decision 17) matches only the empty filter: it is picked by
+  its number before any letter is typed. The first filter key hides its hint, and `Backspace`
+  to an empty filter shows it again.
+- A name given only by `aria-labelledby` is not read, because resolving it costs a lookup per
+  target for a name the user often cannot see; such a target is picked by number.
+- A text block, and a hover target found by its listeners, is matched by its first 128 code
+  units in document order, text the page hides included. A paragraph is not found by words
+  further in, and a block whose start is scrolled off screen is found by its start, not by the
+  line its hint sits on.
 - Digits in a link's text cannot be filtered on, because digits pick. A row of page numbers
   (`1 2 3 … 9`) is picked by hint number; "2026 report" is found by typing `report`.
 - Text that needs an input method (Chinese, Japanese, Korean) cannot be typed in hint mode,
@@ -338,15 +450,16 @@ number to pick` once, because a screen-reader user cannot see the numbers appear
   go to no content process, and the page cannot observe the filter, as it cannot observe label
   keys today.
 - **The filter in the status bar** is the user's own typing in hint mode, kept for the session
-  only. Whether the status bar's segments are part of what the control socket's state reports
-  was not checked; the implementing pull request checks it and, if they are, leaves the filter
-  out of that report.
+  only. The control socket's `state` reports no status bar segment and nothing of a hint
+  session (Research), so the filter does not reach the socket, and no field is added for it.
+- **The last keys** keep no filter key (decision 18), so a `:bug` report does not carry the
+  words the user picked a link by.
 - **A page cannot trigger a follow.** Only a key press picks a target (behaviour 5, decision
   13), so a page that removes all but one target while hints show gains nothing.
 - **Agents** are not affected (decision 3): no new text reaches an agent, and the guard of
   decision 10 applies to the user's keys only.
 - The collection change is in a content actor, so the pull request that makes it updates
-  `docs/security/` and gets the separate review that area requires.
+  `docs/security/13-page-modes.md` and gets the separate review that area requires.
 
 ## Tests
 
@@ -368,12 +481,15 @@ characters`.
 - `follow_new_tab never switches in text filtering`.
 - `label typing is unchanged by the new state fields` (the existing cases run with
   `hint_filter = "label"`).
-- `parseHintReply` takes `text` on every kind when asked, refuses text over 128 code units, and
-  refuses any text when not asked.
+- `parseHintReply` with `filterTexts` takes `text` on every kind, hover targets included, and
+  refuses text over 128 code units; without it a hover target with text stays refused and
+  other text is dropped, as before.
 - `config.test.ts`: `hint_filter` accepts `"label"` and `"text"`, defaults to `"label"`, and
-  reports any other value with both names; `config-reference.test.ts` lists the key.
+  reports any other string as `must be "label" or "text"` with a suggestion for a near miss,
+  and a number as a type error; `config-reference.test.ts` lists the key; `keymap.test.ts`:
+  `compileKeymap` takes a `[modal]` table with `hint_filter` and reports no unknown mode.
 - `statusbar.test.ts`: the segment for a filter (`"set" · 2 of 9`), with `gF`'s outcome, with
-  an empty filter (unchanged), and cut from the start on a narrow bar.
+  an empty filter (unchanged), and a filter of 30 columns shown as `…` and its last 23.
 - A property test: for any targets and any key sequence, the numbers shown are unique and
   prefix-free, and a select names a target whose text contains the filter.
 
@@ -395,6 +511,12 @@ with a placeholder and a value, seven links with the same text, a cross-origin f
 - An agent's `f` in the same profile still gets letter labels.
 - A wheel scroll while a filter is typed keeps the filter and draws new numbers.
 - `gb` draws letters with `hint_filter = "text"`.
+- about:vimma's last keys show `·` for a filter key and name a digit; in label typing they name
+  the label keys as before.
+- `ctrl+b` and a key bound in `[modal.hint]` run their bindings with a filter typed.
+- In `browser_vimma_extension_frames.js` and `browser_vimma_login_list.js`, with text
+  filtering on: the targets of an extension's frame get numbers, no text of the frame reaches
+  the parent, a digit presses an entry, and in the login key's list a letter is ignored.
 - 2,000 links with text collection on stay within the collection budget that
   `browser_vimma_hints.js` asserts.
 
@@ -407,7 +529,8 @@ bar's segment, and of the page reached by typing a unique filter.
 - `docs/guide.md`: a subsection under "Link hints" ("Typing link text instead of labels") with
   the setting, the keys, the automatic follow and the limits; a line in "Features at a glance";
   the `hint_filter` line in the config reference (generated by `npm run gen-docs`).
-- `docs/security/`: the text in the user's hint collection (Security and privacy).
+- `docs/security/13-page-modes.md`: the text in the user's hint collection (Security and
+  privacy).
 - Changelog, from the commit subject: `feat(hints): type link text to filter hints, numbers to
 pick (hint_filter = "text")`.
 
@@ -417,45 +540,17 @@ No default key changes, so the keymap, `docs/bindings.md` and the help snapshot 
 are.
 
 1. **Core.** `hints.mjs`: the text-filter state (`filter`, `digits`), the folding, the numbering,
-   `hintKey`'s branch and `hintStatus`; `parseHintReply`'s text on every kind; the status bar
-   segment. Pure and unused by the host. Vitest.
-2. **Config, actors and host, behind `vimma.feature.hint_text`.** The `hint_filter` key; text
-   collection in `hint-collect.mjs`; the host passes the setting and redraws numbers; the
-   overlay's relabelling. Mochitests except the guard's. Security review.
-3. **The guard, the docs, and the flag removed.** `vimma.hints.textFollowGuardMs` and its
-   swallowing in the host; the remaining mochitests; the e2e scenario and baselines;
-   `docs/guide.md`; the pref and its reads removed. The status becomes `implemented`.
+   `hintKey`'s branch and `hintStatus`; `parseHintReply`'s `filterTexts`; the status bar
+   segment and the announcement. Pure and unused by the host, with no config key yet, so
+   nothing changes for a user. Vitest.
+2. **The setting, whole.** The `hint_filter` key (decision 16); text collection in
+   `hint-collect.mjs`, and the flag through `VimmaChild` and `VimmaActors`; the host passes
+   the setting, draws the numbers again after a filter key, runs the guard
+   (`vimma.hints.textFollowGuardMs`) and masks the last keys; the overlay's relabelling; the
+   mochitests, the e2e scenario and its baselines; `docs/guide.md`, `docs/config.md` and
+   `docs/security/13-page-modes.md`. Security review. The status becomes `implemented`.
 
 ## Open questions
 
-1. **How numbers past ten are formed.**
-   - (a) Prefix-free numbers (decision 5): `1` … `8`, `91`, `92`, … A number is complete at its
-     last digit, so every pick is immediate. The numbers are not a count, and the first hints
-     past the single digits start with `9` or `0`.
-   - (b) Counting numbers `1`, `2`, … `25`, as Vimperator showed them. `1` is then also the
-     start of `12`, so a pick of `1` needs `Enter` or a wait (`[modal] timeout_ms`) whenever a
-     longer number starts with it.
-   - Recommendation: (a), because a wait makes following a link slower exactly when the user
-     typed the right key, and after one or two filter letters the numbers are one digit in both
-     schemes.
-2. **What protects the next page from the keys typed after an automatic follow.**
-   - (a) Follow on a unique match and swallow keys until typing pauses for 300 ms (decision
-     10), as Tridactyl's `hintdelay` does.
-   - (b) Never follow from the filter: a unique match waits for `Enter` or its digit, as
-     qutebrowser's `hints.auto_follow = never`. Nothing is ever swallowed, but every pick by
-     text costs one more key, and the issue asks for the automatic follow.
-   - (c) Follow on a unique match with no guard, as qutebrowser's default. The extra letters
-     run as commands on the new page (`x` closes the tab, `d` scrolls).
-   - Recommendation: (a), because it keeps the one-word follow that the setting is for and
-     makes its known failure harmless; the cost is that a command typed within 300 ms of an
-     automatic follow is lost.
-3. **One setting for every hint key, or a choice per key.**
-   - (a) One setting (decision 2): `f`, `gF`, `F` and `gh` all take text or all take labels.
-   - (b) The setting, plus actions such as `hint.follow_text` that a user binds to a second key
-     to have both on one page. Seven hint actions would each need a twin, and the keymap,
-     bindings docs and agent keymap grow with them.
-   - (c) The setting, plus a per-site value (`[sites."example.com"] hint_filter`), for sites
-     whose links have little text.
-   - Recommendation: (a) now, because it is the smallest thing that answers the request and
-     neither (b) nor (c) is closed off by it; add (c) if use shows sites where text filtering
-     gets in the way.
+None. How numbers past ten are formed is decision 5, what protects the next page after an
+automatic follow is decision 10, and one setting for every hint key is decision 2.

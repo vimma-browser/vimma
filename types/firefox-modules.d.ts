@@ -22,6 +22,10 @@ interface VimmaModules {
       readonly REMOTE_SETTINGS_SERVER_URLS: string;
     };
   };
+  // engine/toolkit/components/ctypes/ctypes.sys.mjs at its Firefox 162 URL and at its Firefox 163
+  // one (ctl/AgentDownloads.sys.mts); the types are in types/firefox-downloads.d.ts.
+  "resource://gre/modules/ctypes.sys.mjs": { ctypes: CtypesModule };
+  "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs": { ctypes: CtypesModule };
   // engine/toolkit/components/places/PlacesUtils.sys.mjs
   "resource://gre/modules/PlacesUtils.sys.mjs": { PlacesUtils: PlacesUtilsApi };
   // engine/browser/components/places/PlacesBrowserStartup.sys.mjs: set once Places' browser
@@ -51,7 +55,7 @@ interface VimmaModules {
     };
   };
   // engine/devtools/shared/network-observer/NetworkObserver.sys.mjs: the recorder of recorded
-  // site APIs (services/ApiRecorder.sys.mjs) and the browser tests' probes.
+  // site APIs (services/ApiRecorder.sys.mts) and the browser tests' probes.
   "resource://devtools/shared/network-observer/NetworkObserver.sys.mjs": {
     NetworkObserver: LazyModules["NetworkObserver"];
   };
@@ -120,8 +124,8 @@ interface VimmaModules {
     };
   };
   // engine/browser/components/urlbar/UrlbarUtils.sys.mjs: the base class of the address bar's
-  // result providers, which host/urlbar-commands.mjs extends (it overrides the members it uses),
-  // and UrlbarUtils, which tab-ops.mjs reads lazily and the browser tests replace a method of.
+  // result providers, which host/urlbar-commands.mts extends (it overrides the members it uses),
+  // and UrlbarUtils, which tab-ops.mts reads lazily and the browser tests replace a method of.
   "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs": {
     UrlbarProvider: new () => object;
     UrlbarUtils: LazyModules["UrlbarUtils"];

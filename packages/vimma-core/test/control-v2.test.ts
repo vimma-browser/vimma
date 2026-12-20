@@ -15,8 +15,8 @@ import {
   TICKET_CONTEXT,
   parseAgentRequest,
   validateMessage,
-} from "../src/control/control.mjs";
-import type { ValidateOptions } from "../src/control/control.mjs";
+} from "../src/control/control.ts";
+import type { ValidateOptions } from "../src/control/control.ts";
 import { createHmac } from "node:crypto";
 
 const FIXTURES = fileURLToPath(new URL("../../../tests/contract/control/v2/", import.meta.url));

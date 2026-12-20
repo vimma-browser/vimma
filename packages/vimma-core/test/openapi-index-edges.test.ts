@@ -12,11 +12,15 @@ import {
   buildIndex,
   findOperations,
   indexDescription,
+  isRead,
   operationLine,
   operationSignature,
   outsideWithin,
+  pathTemplate,
   selectOperations,
-} from "../src/api/openapi-index.mjs";
+  splitPathKey,
+} from "../src/api/openapi-index.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 
 type Index = ReturnType<typeof buildIndex>;
 type Operation = Index["operations"][number];
@@ -196,6 +200,9 @@ describe("references", () => {
     expect(typeOf({ $ref: "#/components/schemas/U/oneOf/01" }, schemas)).toBe(
       "(unresolved reference 01)",
     );
+    // An index of several digits is a number too.
+    const wide = { W: { oneOf: [...Array.from({ length: 11 }, () => ({})), { type: "boolean" }] } };
+    expect(typeOf({ $ref: "#/components/schemas/W/oneOf/11" }, wide)).toBe("boolean");
   });
 
   test("an unresolved reference is named by its last part when printable and short", () => {
@@ -463,6 +470,20 @@ describe("parameters", () => {
     expect(params([{ name: "session", in: "cookie", required: true }])?.params).toEqual([]);
   });
 
+  test("a required cookie parameter whose name is not printable and short drops the operation", () => {
+    // The rule of a path or query parameter's name (1 to 64 of letters, digits and `_.-[]$@:~`),
+    // although Vimma never sends a cookie parameter itself: an operation that needs a value under
+    // a name no line can show is not offered, whatever the value's place.
+    for (const name of ["bad name", "a".repeat(65), "", "ä", 5, undefined]) {
+      expect(params([{ name, in: "cookie", required: true }]), String(name)).toBeNull();
+      // Optional, it is only left out.
+      expect(params([{ name, in: "cookie" }])?.params, String(name)).toEqual([]);
+    }
+    for (const name of ["a".repeat(64), "sid", "a.b-c[0]$@:~"]) {
+      expect(params([{ name, in: "cookie", required: true }])?.params, name).toEqual([]);
+    }
+  });
+
   test("a query parameter named Idempotency-Key is not the header", () => {
     expect(params([{ name: "Idempotency-Key", in: "query" }])).not.toHaveProperty("idempotencyKey");
     expect(params([{ name: 5, in: "header" }, "x"])).not.toHaveProperty("idempotencyKey");
@@ -495,6 +516,8 @@ describe("parameters", () => {
     expect(value({ default: [1] })).toBeNull();
     expect(value({ default: "line\nbreak" })).toBeNull();
     expect(value({ default: "" })).toBeNull();
+    // JSON.parse reads 1e999 as Infinity, a number no header line can carry.
+    expect(value({ default: Infinity })).toBeNull();
     expect(value({})).toBeNull();
   });
 });
@@ -723,6 +746,19 @@ describe("bodies of alternatives", () => {
       { ...schemas, D: { properties: { kind: { const: "own" }, x: {} } } },
     );
     expect(s2.body?.variants?.map((v) => v.label)).toEqual(["kind: a, b", "B"]);
+  });
+
+  test("a reference that is not text is picked by no mapping value, even an equal one", () => {
+    // `$ref: 5` resolves to nothing, so the alternative is read as one without properties; the
+    // mapping's value 5 is the same JSON value, but only a reference written as text is matched.
+    const o = bodyOf(
+      {
+        discriminator: { propertyName: "kind", mapping: { five: 5 } },
+        oneOf: [{ $ref: 5 }, { $ref: "#/components/schemas/B" }],
+      },
+      { B: withField("y") },
+    );
+    expect(o.body?.variants?.map((v) => v.label)).toEqual(["", "B"]);
   });
 
   test("an alternative that requires a field of the body's own marks it required", () => {
@@ -1441,5 +1477,114 @@ describe("finding", () => {
     const i = index({ "/a": { get: { operationId: "pets" } } });
     expect(found(i, `${"x".repeat(199)} pets`)).toEqual([]);
     expect(found(i, `${"x".repeat(194)} pets`)).toEqual(["pets"]);
+  });
+});
+
+describe("a path key and a path template at their edges (behaviours 11 and 78)", () => {
+  test("a key longer than a path is refused, also when its path is short", () => {
+    const pair = (i: number) => `${String(i).padEnd(64, "n")}=${"v".repeat(64)}`;
+    const key = `/r?${[0, 1, 2, 3].map(pair).join("&")}`;
+    expect(key.length).toBeGreaterThan(512);
+    expect(splitPathKey(key)).toBeNull();
+    expect(splitPathKey(key.slice(0, key.lastIndexOf("&")))).toMatchObject({ path: "/r" });
+  });
+
+  test("a fragment or a query at the key's start is read as one", () => {
+    expect(splitPathKey("#!")).toBeNull();
+    expect(splitPathKey("#x")).toEqual({ path: "", query: [] });
+    expect(splitPathKey("?a=1")).toEqual({ path: "", query: [{ name: "a", value: "1" }] });
+  });
+
+  test("a path longer than 512 characters, or with a space, has no template", () => {
+    expect(pathTemplate(`/${"a".repeat(511)}`)).toEqual([]);
+    expect(pathTemplate(`/${"a".repeat(512)}`)).toBeNull();
+    expect(pathTemplate("/a b")).toBeNull();
+  });
+});
+
+test("operations found alike are listed in the description's order", () => {
+  const i = buildIndex(
+    doc({ "/a": { get: { operationId: "pets" } }, "/b": { get: { operationId: "pets2" } } }),
+  );
+  const cmp = comparatorOf<Record<string, number>>(
+    () => findOperations(i, "pets"),
+    hasKey("order"),
+  );
+  const rows = [0, 1, 2].map((order) => ({ matched: 1, score: 4, depth: 2, order }));
+  expectOrderSigns(cmp, rows, rows[1]!);
+});
+
+describe("edges of the second pass", () => {
+  test("an OpenAPI version given as a list is refused", () => {
+    const message = refusal(() =>
+      buildIndex({ ...doc({ "/a": { get: {} } }), openapi: ["3.0.3"] }),
+    );
+    expect(message).toBe(
+      "The description is not OpenAPI 3. " +
+        "Vimma reads Swagger 2.0 and OpenAPI 3.0 and 3.1 descriptions only.",
+    );
+  });
+
+  test("a discriminator without a mapping labels each alternative by its own value", () => {
+    const o = only(
+      {
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                oneOf: [{ $ref: "#/components/schemas/A" }, { $ref: "#/components/schemas/B" }],
+                discriminator: { propertyName: "kind" },
+              },
+            },
+          },
+        },
+      },
+      {
+        components: {
+          schemas: {
+            A: { properties: { kind: { enum: ["a"] }, x: {} } },
+            B: { properties: { kind: { enum: ["b"] }, y: {} } },
+          },
+        },
+      },
+    );
+    expect(o.body?.variants?.map((v) => v.label)).toEqual(["kind: a", "kind: b"]);
+  });
+
+  /** atBase's count of the operation at POST /a with this one server left out. */
+  const outsideWith = (url: string, base: string) =>
+    atBase(buildIndex(doc({ "/a": { post: { operationId: "a", servers: [{ url }] } } })), base, "")
+      .outside;
+
+  test("a port is read only at the end of a template's authority", () => {
+    // `:1` inside a label is no port: the template has two labels, the base one.
+    expect(outsideWith("https://{v}:1.x", "https://foo:1/")).toBe(1);
+    expect(outsideWith("https://{v}.x:1", "https://foo.x:1/")).toBe(0);
+  });
+
+  test("a label's variable stands for at least one character, and never beside a brace", () => {
+    expect(outsideWith("https://api{v}.example.com", "https://api.example.com/")).toBe(1);
+    expect(outsideWith("https://api{v}.example.com", "https://apix.example.com/")).toBe(0);
+    // WHATWG URL lets a host hold a brace; a template's stray brace is never one it fits.
+    expect(outsideWith("https://{v}}.example.com", "https://foo}.example.com/")).toBe(1);
+  });
+
+  test("without read_ops, only a GET or HEAD is a read, whatever an id says", () => {
+    const fake: Operation = {
+      id: "Stryker was here",
+      declared: true,
+      method: "POST",
+      path: "/s",
+      summary: "",
+      tags: [],
+      params: [],
+      body: null,
+      signature: "",
+    };
+    const index = { ...buildIndex(doc({ "/a": { get: {} } })), operations: [fake] };
+    expect(isRead(fake)).toBe(false);
+    expect(operationLine(fake)).toBe("Stryker was here  POST /s  write");
+    expect(findOperations(index, "stryker")).toEqual(["Stryker was here  POST /s  write"]);
+    expect(operationSignature(index, "Stryker was here")).toBe("Stryker was here  POST /s  write");
   });
 });

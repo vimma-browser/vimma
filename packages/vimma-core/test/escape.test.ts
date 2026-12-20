@@ -1,12 +1,12 @@
 import { describe, test, expect } from "vitest";
-import { resolveEscape } from "../src/keys/escape.mjs";
-import { MODES } from "../src/keys/modes.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+import { resolveEscape } from "../src/keys/escape.ts";
+import { MODES } from "../src/keys/modes.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { parseKey } from "../src/keys/keys.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
-import type { EscapeResult } from "../src/keys/escape.mjs";
+import type { Mode } from "../src/keys/modes.ts";
+import type { EscapeResult } from "../src/keys/escape.ts";
 
 const action = (id: string, mode: Mode, extra = {}) => ({
   kind: "action",

@@ -8,7 +8,7 @@
  * .github/workflows/update-publish.yml. Its `prepare` job builds the unsigned body here, its
  * `sign` job signs it with Cloud KMS (no repository code runs there), and its `publish` job
  * checks the signed file here, with the verifier the browser runs
- * (packages/vimma-core/src/updates/updates.mjs) and the keys the browser pins, before it is pushed.
+ * (packages/vimma-core/src/updates/updates.ts) and the keys the browser pins, before it is pushed.
  *
  *   manifest.ts commits --tag vX.Y.Z --repo owner/name  > commits.json
  *       the subjects and pull-request labels since the previous published release (git, gh)
@@ -48,9 +48,9 @@ import {
   signedBytes,
   splitManifest,
   verifyManifest,
-} from "../../packages/vimma-core/src/updates/updates.mjs";
-import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.mjs";
-import type { Assets, PinnedKey } from "../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../packages/vimma-core/src/updates/updates.ts";
+import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.ts";
+import type { Assets, PinnedKey } from "../../packages/vimma-core/src/updates/updates.ts";
 
 /** The release channel (`app.update.channel` in channel-prefs.js). */
 export const CHANNEL = "vimma";
@@ -372,7 +372,7 @@ export function digestInfo(body: string) {
 /** The pinned primary key as a PEM SubjectPublicKeyInfo, for `openssl dgst -verify`. */
 export function pinnedPem() {
   const primary = UPDATE_KEYS.find((k) => k.slot === "primary");
-  if (!primary) throw new Error("no primary key is pinned in update-keys.mjs");
+  if (!primary) throw new Error("no primary key is pinned in update-keys.ts");
   const lines = primary.spki.match(/.{1,64}/g) ?? [];
   return `-----BEGIN PUBLIC KEY-----\n${lines.join("\n")}\n-----END PUBLIC KEY-----\n`;
 }

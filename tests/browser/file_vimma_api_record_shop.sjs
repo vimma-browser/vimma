@@ -15,7 +15,7 @@
 //   script, SameSite=Strict), both for every host of example.com; and, readable by the page's
 //   script, the store the page shows, `shop_store` (`<u>-store-k204`), and the form key its
 //   basket's form sends, `shop_form` (`<u>-form-key-7Q`), as Magento's pages copy theirs;
-// - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.js);
+// - `log`: the API requests so far, oldest first (ShopLogEntry in head_vimma_api_record.ts);
 // - `drift&drift=status|field|fewer|html|html-error|pq|off[&code=<n>][&retry=<s>][&path=<prefix>]`:
 //   how the API answers from now on, as a site that changed does (spec behaviour 29), or as one
 //   that sends fewer fields than its pages got (`fewer`);
@@ -29,8 +29,15 @@
 //                                    (401 signed out)
 //   GET    /api/products/{1..20}     a product (public; 404 past 9); `lang` is accepted
 //   GET    /api/search?q=&first=     products whose name holds q
+//   GET    /api/visitor/search?q=&sessionId=   the search with a visitor's session id that the
+//                                    page keeps in its own storage (`sessions.grs`, a JSON entry
+//                                    whose `id` is `vs-` and 16 hex digits): 400 "Invalid user"
+//                                    without one, as Verkkokauppa's search answers
 //   GET    /api/v2/search?filter[q]=&page[size]=   the same search as JSON:API names it, with an
 //                                    ETag and `no-cache`, so that the browser revalidates it
+//   GET    /api/v2/autocomplete?filter[q]=   and  GET /api/v2/popular-search-terms   its
+//                                    siblings, whose JSON:API replies have the same top-level
+//                                    names, as Verkkokauppa's do
 //   GET    /api/catalog/search?q=    the search in the shop's own media type, as a site that
 //                                    answers only its own type: 401 naming the type unless
 //                                    Accept is application/x.shop.search+json;version=2
@@ -43,6 +50,15 @@
 //                                    version is too old" unless `X-Shop-Build` is 25104, 400
 //                                    unless storeId is one of STORES, and for `q=moved` a 302 to
 //                                    example.org, another site; the reply never holds the store
+//   GET    /api/store/products?q=&storeId=   a store's products, as S-kaupat's reads: 400
+//                                    unless storeId is SHOP_STORE_ID, and a reply whose store
+//                                    names that id back
+//   GET    /api/edition/search?q=&assortment=&locale=&version=&offset=   a search as Lidl's
+//                                    page sends it once, on a filter's click: 400 "Assortment
+//                                    'null' is not supported" unless assortment is FI, and 400
+//                                    unless locale is fi_FI and version is 2.1.0
+//   GET    /api/disclaimer?locale=   a text the page loads with its own spelling, fi-FI
+//   GET    /api/store/catalog        a list of stores longer than the recorder reads of a reply
 //   GET    /api/store/token?storeId=  { storeToken }, the store's token for its favourites, with
 //                                    the same checks as the store's search
 //   POST   /api/store/favourites     { product }, needs `X-Shop-Build` and `X-Store-Token` equal
@@ -71,10 +87,12 @@
 //                                    { product }, which it marks on the list
 //   POST   /api/trpc/list.add        a tRPC batch, { "0": { "json": { product, quantity } } };
 //                                    a list of results
+//   POST   /api/list/pin             { product } in the shop's own JSON type, LIST_TYPE, which it
+//                                    pins on the list
 //   PATCH  /api/list/lines           a JSON list of { product, quantity }, each line set to its
 //                                    quantity (added when new), as K-Ruoka's basket is sent;
 //                                    422 when an element is not such a line
-//                                    These four answer 415 to a body of another type, as a
+//                                    These five answer 415 to a body of another type, as a
 //                                    strict server does, and need a session.
 //   GET    /api/orders, POST /api/checkout { paymentMethod }   orders, which a recording omits
 //   GET    /api/products/card?products=&products=   product tiles, a list, as some shops name
@@ -85,6 +103,10 @@
 //                                    software puts its basket under `checkout`; 422 on a bad body
 //   POST   /api/metrics, POST /EGO9X1Mg0/t4k1/ZrW8nB   a metrics batch and an anti-bot sensor's
 //                                    post, as trackers send them (public)
+//   POST   /api/otlp/trace           an OpenTelemetry export, answered as a collector answers
+//                                    one: { partialSuccess: {} } (public)
+//   POST   /bulk                     a tracker's events, JSON sent as text/plain, answered with
+//                                    its results (public)
 //   GET    /api/notice               text/plain
 //   GET    /api/suggest?q=           product names holding q, JSON sent as text/plain
 //   GET    /api/stores               the shop's stores, JSON sent as application/javascript
@@ -103,6 +125,9 @@ const SHOP_REF = "kqwnxzpltrab";
 
 /** The build number `/api/store/search` wants in `X-Shop-Build`, as a shop's script sends it. */
 const SHOP_BUILD = "25104";
+/** The one store `/api/store/products` knows, a long number as S-kaupat's are. */
+const SHOP_STORE_ID = "513971200";
+
 /** The stores `/api/store/search` knows. */
 const STORES = ["K204", "N106"];
 /** A store's token for its favourites, as `/api/store/token` hands it out. @param {string} store */
@@ -110,6 +135,8 @@ const storeToken = (store) => `stk-${store.toLowerCase()}-7q3mwx`;
 
 /** The only type `/api/catalog/search` answers, as a site's own search API does. */
 const SEARCH_TYPE = "application/x.shop.search+json;version=2";
+/** The only body type `/api/list/pin` takes (spaces aside), as a JSON:API-style server does. */
+const LIST_TYPE = "application/vnd.shop.list+json;version=1";
 
 /** The shop's products by id. */
 const PRODUCTS = [
@@ -491,6 +518,10 @@ function api(request, state, body) {
 
   if (path === "/api/metrics" && method === "POST") return reply(200, {});
   if (path === "/EGO9X1Mg0/t4k1/ZrW8nB" && method === "POST") return reply(201, { success: true });
+  if (path === "/api/otlp/trace" && method === "POST") return reply(200, { partialSuccess: {} });
+  if (path === "/bulk" && method === "POST") {
+    return reply(200, { success: true, results: [{ status: "ok", data: {} }] });
+  }
   if (path === "/api/products/card" && method === "GET") {
     const ids = params.getAll("products").map(Number);
     return reply(
@@ -518,6 +549,15 @@ function api(request, state, body) {
       items: hits.slice(0, first),
     });
   }
+  if (path === "/api/visitor/search" && method === "GET") {
+    // A visitor's session id from the page's own storage, as Verkkokauppa's search wants it.
+    if (!/^vs-[0-9a-f]{16}$/.test(params.get("sessionId") ?? "")) {
+      return reply(400, { error: "Invalid user" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, { total: hits.length, items: hits.slice(0, 10) });
+  }
   if (path === "/api/v2/search" && method === "GET") {
     const q = (params.get("filter[q]") ?? "").toLowerCase();
     const size = Number(params.get("page[size]")) || 10;
@@ -526,6 +566,17 @@ function api(request, state, body) {
       data: hits.slice(0, size).map((p) => ({ type: "product", id: String(p.id), name: p.name })),
       meta: { total: hits.length },
     });
+  }
+  if (path === "/api/v2/autocomplete" && method === "GET") {
+    const q = (params.get("filter[q]") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().startsWith(q));
+    return reply(200, {
+      data: hits.slice(0, 3).map((p) => ({ type: "suggestion", id: String(p.id), name: p.name })),
+      meta: { total: hits.length },
+    });
+  }
+  if (path === "/api/v2/popular-search-terms" && method === "GET") {
+    return reply(200, { data: [{ type: "term", id: "1", name: "oat" }], meta: { total: 1 } });
   }
   const searched = /^\/api\/product-search\/([^/]+)$/.exec(path);
   if (searched && method === "POST") {
@@ -553,6 +604,35 @@ function api(request, state, body) {
     }
     const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
     return reply(200, { total: hits.length, items: hits.map((p) => ({ id: p.id, name: p.name })) });
+  }
+  if (path === "/api/store/products" && method === "GET") {
+    if (params.get("storeId") !== SHOP_STORE_ID) {
+      return reply(400, { error: "a store is required" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      store: { id: SHOP_STORE_ID, products: hits.map((p) => ({ id: p.id, name: p.name })) },
+    });
+  }
+  if (path === "/api/edition/search" && method === "GET") {
+    if (params.get("assortment") !== "FI") {
+      return reply(400, {
+        error: `Assortment '${params.get("assortment") ?? "null"}' is not supported`,
+      });
+    }
+    if (params.get("locale") !== "fi_FI" || params.get("version") !== "2.1.0") {
+      return reply(400, { error: "Locale or version is not supported" });
+    }
+    const q = (params.get("q") ?? "").toLowerCase();
+    const hits = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q));
+    return reply(200, {
+      numFound: hits.length,
+      items: hits.map((p) => ({ code: String(p.id), title: p.name, price: p.price.amount })),
+    });
+  }
+  if (path === "/api/disclaimer" && method === "GET") {
+    return reply(200, { locale: params.get("locale") ?? "", text: "Prices include VAT" });
   }
   if (path === "/api/store/token" && method === "GET") {
     if (header(request, "X-Shop-Build") !== SHOP_BUILD) {
@@ -599,6 +679,10 @@ function api(request, state, body) {
     const q = (params.get("q") ?? "").toLowerCase();
     const names = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q)).map((p) => p.name);
     return { status: 200, type: "text/plain; charset=utf-8", text: JSON.stringify(names) };
+  }
+  if (path === "/api/store/catalog" && method === "GET") {
+    const stores = Array.from({ length: 40_000 }, (_, i) => ({ id: i, name: `Store ${i}` }));
+    return reply(200, { stores });
   }
   if (path === "/api/stores" && method === "GET") {
     const stores = [{ id: 1, city: "Helsinki" }];
@@ -755,6 +839,15 @@ function shapedList(request, state, user, body) {
     if (!known(product)) return reply(422, { error: "invalid" });
     return reply(200, { product, noted: true });
   }
+  if (key === "POST /api/list/pin") {
+    // The whole type, parameters and all: no other JSON type will do.
+    if (header(request, "Content-Type").replace(/ /g, "") !== LIST_TYPE || !parsed(body)) {
+      return reply(415, { error: "unsupported media type", expected: LIST_TYPE });
+    }
+    const product = /** @type {{ product?: unknown }} */ (sent).product;
+    if (!known(product)) return reply(422, { error: "invalid" });
+    return reply(200, { pinned: product, at: list.view().count });
+  }
   if (key === "PATCH /api/list/lines") {
     if (type !== "application/json" || !Array.isArray(sent)) return reply(415, { error: "a list" });
     const lines = /** @type {{ product?: unknown, quantity?: unknown }[]} */ (sent);
@@ -896,8 +989,15 @@ function apiPaths() {
     "/api/session",
     "/api/search",
     "/api/v2/search",
+    "/api/v2/autocomplete",
+    "/api/v2/popular-search-terms",
+    "/api/visitor/search",
     "/api/catalog/search",
     "/api/store/search",
+    "/api/store/products",
+    "/api/store/catalog",
+    "/api/edition/search",
+    "/api/disclaimer",
     "/api/store/token",
     "/api/store/favourites",
     "/api/ref",
@@ -909,6 +1009,7 @@ function apiPaths() {
     "/api/list/items",
     "/api/list/form",
     "/api/list/note",
+    "/api/list/pin",
     "/api/list/lines",
     "/api/trpc/list.add",
     "/api/orders",
@@ -918,6 +1019,8 @@ function apiPaths() {
     "/checkout/cart/add",
     "/api/metrics",
     "/EGO9X1Mg0/t4k1/ZrW8nB",
+    "/api/otlp/trace",
+    "/bulk",
     "/api/notice",
     "/api/suggest",
     "/api/stores",

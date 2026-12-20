@@ -2,14 +2,14 @@
 // appears as `key = default` (or a commented example when it has no default) with a short note,
 // so the :config template, docs/guide.md and vimma.dev read like the file itself.
 import { describe, expect, test } from "vitest";
-import { configTables, formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { configTables, formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
 import {
   AGENT_DEFAULTS,
   CONTAINER_COLORS,
   CONTAINER_ICONS,
   MCP_BOUNDS,
   parseConfig,
-} from "../src/config/config.mjs";
+} from "../src/config/config.ts";
 
 /** `table.key` for every key line, commented or not, outside the keymap's own tables. */
 function settingNames(toml: string): string[] {
@@ -24,9 +24,13 @@ function settingNames(toml: string): string[] {
       else table = h;
       continue;
     }
-    if (table === "keys" || table.startsWith("modal.") || table === "search.aliases") continue;
+    // Tables whose keys are names the user chooses: their example names are no settings.
+    if (["keys", "search.aliases", "commands"].includes(table) || table.startsWith("modal.")) {
+      continue;
+    }
     const key = /^(?:# )?([a-z_]+) = /.exec(line);
-    if (key?.[1]) names.push(`${table}.${key[1]}`);
+    // A key above the first table is a top-level key (import, docs/specs/config-imports.md).
+    if (key?.[1]) names.push(table ? `${table}.${key[1]}` : key[1]);
   }
   return names;
 }
@@ -44,9 +48,11 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
     expect(keys).toMatch(/^prefix = "ctrl\+b"/m);
     expect(new Set(settingNames(toml))).toEqual(
       new Set([
+        "import",
         "modal.leader",
         "modal.timeout_ms",
         "modal.hint_chars",
+        "modal.hint_filter",
         "modal.insert_editing",
         "unbind.normal",
         "firefox.disable",
@@ -83,11 +89,13 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "tabs.sleep_after",
         "tabs.sleep_on_low_memory",
         "tabs.close_last",
+        "tabs.search_closed",
         "passwords.save",
         "passwords.fill_on_load",
         "passwords.manager",
         "passwords.fill_command",
         "updates.check",
+        "updates.release_notes",
         "mcp.enabled",
         "mcp.workspace",
         "mcp.ask_timeout",
@@ -103,6 +111,10 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "mcp.api_per_minute",
         "mcp.api_propose",
         "mcp.save_max_chars",
+        "mcp.record_max_minutes",
+        "mcp.record_max_requests",
+        "mcp.recorded_reads_per_day",
+        "mcp.recorded_writes_per_day",
         "agent.default",
         "agent.local_only",
         "agent.max_running",

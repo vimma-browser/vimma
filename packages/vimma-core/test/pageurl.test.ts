@@ -8,7 +8,7 @@ import {
   refusedScheme,
   urlRoot,
   urlUp,
-} from "../src/page/pageurl.mjs";
+} from "../src/page/pageurl.ts";
 
 // Spec: docs/specs/m1-actor-insert-scroll.md, "Follow-up: normal-mode extras" (gu, gU, p, P, gi).
 

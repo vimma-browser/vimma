@@ -1,5 +1,5 @@
 // docs/specs/m6a-updater.md "Delivery" (sub-PR 2) and decision 39: the manifest check's pinned
-// keys (packages/vimma-core/src/updates/update-keys.mjs) are generated from the certificates
+// keys (packages/vimma-core/src/updates/update-keys.ts) are generated from the certificates
 // Firefox's updater embeds (configs/updater/*.der), so the two verifiers trust
 // the same keys from one source. The certificates are made in the test over test-keys.ts's keys.
 import { describe, expect, it } from "vitest";
@@ -15,7 +15,7 @@ import {
   readCertificates,
   renderUpdateKeys,
 } from "../gen-update-keys.ts";
-import { spkiKeyId } from "../../../packages/vimma-core/src/updates/updates.mjs";
+import { spkiKeyId } from "../../../packages/vimma-core/src/updates/updates.ts";
 
 const SCRIPT = new URL("../gen-update-keys.ts", import.meta.url).pathname;
 const ROOT = new URL("../../../", import.meta.url).pathname;
@@ -51,7 +51,7 @@ function certificate(dir: string, file: string, cn: string) {
 /** Imports a generated module from a file and returns its UPDATE_KEYS. */
 async function load(text: string) {
   const dir = tempDir("vimma-update-keys-mod-");
-  const file = join(dir, "update-keys.mjs");
+  const file = join(dir, "update-keys.ts");
   writeFileSync(file, text);
   return (await import(file)).UPDATE_KEYS;
 }
@@ -63,7 +63,7 @@ const spkiB64 = (cert: Uint8Array) =>
     .toString()
     .replace(/-----[A-Z ]+-----|\s/g, "");
 
-describe("gen-update-keys: update-keys.mjs from the updater's certificates", () => {
+describe("gen-update-keys: update-keys.ts from the updater's certificates", () => {
   it("pins the primary once when the secondary slot holds the primary again (decision 39)", async () => {
     const dir = tempDir("vimma-update-keys-");
     const primary = certificate(dir, "primary.der", "Vimma update signing primary");
@@ -129,11 +129,11 @@ describe("gen-update-keys: update-keys.mjs from the updater's certificates", () 
   });
 
   // Node starts three times and openssl once: on a busy machine that alone can take most of 5 s.
-  it("--check fails when update-keys.mjs differs from what the certificates give", async () => {
+  it("--check fails when update-keys.ts differs from what the certificates give", async () => {
     const dir = tempDir("vimma-update-keys-");
     const primary = certificate(dir, "primary.der", "Vimma update signing primary");
     writeFileSync(join(dir, "secondary.der"), primary);
-    const out = join(dir, "update-keys.mjs");
+    const out = join(dir, "update-keys.ts");
     const run = (args: string[]) =>
       execFileSync(process.execPath, [SCRIPT, "--certs", dir, "--out", out, ...args], {
         encoding: "utf8",
@@ -155,7 +155,7 @@ describe("gen-update-keys: update-keys.mjs from the updater's certificates", () 
     }
   });
 
-  it("the repository: update-keys.mjs is what the committed certificates give", async () => {
+  it("the repository: update-keys.ts is what the committed certificates give", async () => {
     const certs = join(ROOT, CERT_DIR);
     // The KMS-signed certificate is committed (docs/runbook/ci-update-keys-and-update-host.md step
     // 5b): a missing one is a move that forgot this check, not a tree from before the ceremony.

@@ -1,15 +1,15 @@
 // docs/specs/agent-chat-v2.md Behaviours 30-32, V18: find in the transcript, the input's
 // history and the final reply of a task, as the chat window's pure side.
 import { describe, expect, test } from "vitest";
-import { Transcript, chatKey } from "../src/agent/agent-chat.mjs";
-import type { Entry } from "../src/agent/agent-chat.mjs";
+import { Transcript, chatKey } from "../src/agent/agent-chat.ts";
+import type { Entry } from "../src/agent/agent-chat.ts";
 import {
   entrySearchText,
   findEntry,
   finalReply,
   historyStep,
   sentMessages,
-} from "../src/agent/agent-chat-nav.mjs";
+} from "../src/agent/agent-chat-nav.ts";
 
 const user = (text: string): Entry => ({ kind: "user", text });
 const agent = (text: string): Entry => ({ kind: "agent", text });

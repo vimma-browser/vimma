@@ -12,10 +12,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
- * What release.yml's build job runs from node_modules: Surfer (npm run import, surfer build) and
- * ajv (validate-sbom.ts). release-path.test.ts checks this against the job's imports.
+ * What release.yml's build job runs from node_modules: Surfer (npm run import, surfer build), ajv
+ * (validate-sbom.ts) and amaro (sync-core.ts erases vimma-core's TypeScript modules with it, in
+ * npm run import). release-path.test.ts checks this against the job's imports.
  */
-export const ROOTS = ["@zen-browser/surfer", "ajv"];
+export const ROOTS = ["@zen-browser/surfer", "ajv", "amaro"];
 
 export type Entry = {
   version?: string;

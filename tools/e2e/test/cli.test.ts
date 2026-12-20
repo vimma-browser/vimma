@@ -1,5 +1,5 @@
 // The CLI's guard: baselines change only in a reviewed commit, never from a CI run.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -16,6 +16,11 @@ const CLI = fileURLToPath(new URL("../e2e.ts", import.meta.url));
 const ANY_PORT = ["--port", "0"];
 // macOS has no /bin/false or /bin/true, only /usr/bin's.
 const BIN = process.platform === "darwin" ? "/usr/bin" : "/bin";
+// Each test spawns the CLI, a Node process that loads the harness's TypeScript first (0.2 s on a
+// quiet machine), and most run it through a launch: up to a second or two a test, which a loaded
+// machine stretched past Vitest's 5 s default. Each spawn's own 30 s limit is what reports a
+// hang, with the child's output; the tests that run a fake browser keep their 70 s.
+vi.setConfig({ testTimeout: 40_000 });
 
 describe("npm run e2e", () => {
   it("refuses --update-baselines when CI is set (exit 2, before launching anything)", () => {

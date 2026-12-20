@@ -39,6 +39,13 @@ const CHECKS = [
     "gh workflow run homebrew.yml --repo vimma-browser/vimma --ref main -f tag=v0.1.11",
   ],
   [
+    "nix.yml",
+    "start",
+    "Start the Nix push on main",
+    "vimma.nix",
+    `gh workflow run nix.yml --repo vimma-browser/vimma --ref main -f tag=v0.1.11 -f sha256=${"a".repeat(64)}`,
+  ],
+  [
     "release.yml",
     "macos-tap",
     "Start homebrew.yml for a published release",
@@ -110,6 +117,9 @@ cat "${join(dir, "body.json")}" > "$out"
       RELEASE_ENABLED: "true",
       MACOS_RELEASE_ENABLED: "true",
       UPDATES_ENABLED: "true",
+      NIX_RELEASE_ENABLED: "true",
+      // nix.yml's start: the SHA-256 of the vimma.nix its check job checked
+      CHECK_SHA256: "a".repeat(64),
     },
   });
   const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);

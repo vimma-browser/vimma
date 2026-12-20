@@ -52,11 +52,11 @@ import {
   userLine,
   versionText,
   VERSION_MS,
-} from "../src/agent/agent-cli.mjs";
-import { toolResult } from "../src/agent/agent-results.mjs";
-import { STORE_VERSION, modelMessages, readRecord } from "../src/agent/agent-store.mjs";
-import { AGENT_TOOL_LIST } from "../src/agent/agent-tools-data.mjs";
-import { parseToml } from "../src/config/toml.mjs";
+} from "../src/agent/agent-cli.ts";
+import { toolResult } from "../src/agent/agent-results.ts";
+import { STORE_VERSION, modelMessages, readRecord } from "../src/agent/agent-store.ts";
+import { AGENT_TOOL_LIST } from "../src/agent/agent-tools-data.ts";
+import { parseToml } from "../src/config/toml.ts";
 
 /**
  * The CLIS entry `id`; throws when there is none, so a test never reads one that is missing.
@@ -152,8 +152,16 @@ describe("claude-code's command line (C2)", () => {
     );
   });
 
-  test("every control character in a model is refused, tab, line feed and DEL included", () => {
-    for (const bad of ["son\tnet", "sonnet\n--bare", "sonnet\r", "son\u007fnet", "\u0000"]) {
+  test("every control character in a model is refused, tab, line feed, DEL and U+2028 included", () => {
+    for (const bad of [
+      "son\tnet",
+      "sonnet\n--bare",
+      "sonnet\r",
+      "son\u007fnet",
+      "\u0000",
+      "sonnet\u2028--bare",
+      "sonnet\u2029",
+    ]) {
       expect(modelProblem(bad)).toMatch(/it has control characters$/);
     }
   });
@@ -269,6 +277,10 @@ describe("claude-code's command line (C2)", () => {
     ).toBe("claude 2.1.303 · /home/u/.local/bin/claude");
     expect(versionText(cliOf("claude-code"), "\u001b[31mweird\n", "/usr/bin/claude")).toBe(
       "claude [31mweird · /usr/bin/claude",
+    );
+    // A line separator is a line break (#2399): the version stays one line.
+    expect(versionText(cliOf("claude-code"), "2.1.3\u2028build 7\n", "/usr/bin/claude")).toBe(
+      "claude 2.1.3 build 7 · /usr/bin/claude",
     );
   });
 
@@ -813,6 +825,8 @@ describe("the window's words (Behaviour 4, 9, 13)", () => {
     expect(ownToolDetail({ toJSON: () => undefined })).toBe("");
     // JSON writes a C0 control as an escape, which is text; a bidi control it keeps is removed.
     expect(ownToolDetail({ a: "x\u202ey\u0007" })).toBe('{\n  "a": "xy\\u0007"\n}');
+    // JSON keeps U+2028 and U+2029 as they are: each is the line break it stands for (#2399).
+    expect(ownToolDetail({ a: "x\u2028y\u2029z" })).toBe('{\n  "a": "x\ny\nz"\n}');
     const huge = ownToolDetail({ a: "z".repeat(10_000) });
     expect([...huge].length).toBe(DETAIL_CHARS);
     expect(huge.endsWith("…")).toBe(true);
@@ -836,6 +850,13 @@ describe("the window's words (Behaviour 4, 9, 13)", () => {
     // Claude Code reports a refused key in its result, not on stderr.
     expect(exitText(cliOf("claude-code"), 1, "", "Invalid API key · Fix external API key")).toBe(
       "claude-code exited (1): Invalid API key · Fix external API key",
+    );
+    // A line separator, or a line feed in the result's error, keeps the exit one line (#2399).
+    expect(exitText(cliOf("claude-code"), 1, "bad\u2028key\n")).toBe(
+      "claude-code exited (1): bad key",
+    );
+    expect(exitText(cliOf("claude-code"), 1, "", "bad\nkey")).toBe(
+      "claude-code exited (1): bad key",
     );
   });
 

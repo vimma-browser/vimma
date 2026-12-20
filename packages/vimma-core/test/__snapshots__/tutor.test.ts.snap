@@ -1,0 +1,956 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
+[
+  {
+    "goal": "Move through a page from the keyboard.",
+    "n": 1,
+    "notes": [
+      "A count before a key repeats it: <kbd>3</kbd> and then <kbd>j</kbd> scroll three lines.",
+      "For a Vim user: <kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
+    ],
+    "steps": [
+      {
+        "id": "bottom",
+        "text": "Press <kbd>j</kbd> to scroll down a line and <kbd>k</kbd> to scroll up; <kbd>d</kbd> and <kbd>u</kbd> move half a page. Then press <kbd>G</kbd> to go to the bottom of this page.",
+      },
+      {
+        "id": "top",
+        "text": "Press <kbd>gg</kbd> to come back to the top.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Follow a link without the mouse, and come back.",
+    "n": 2,
+    "notes": [
+      "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
+      "Hint labels are hidden from screen readers; a screen reader's own list of links reaches the same links.",
+    ],
+    "steps": [
+      {
+        "id": "follow",
+        "text": "Press <kbd>f</kbd>: a label appears on every link. Type the label of a practice link below to follow it; <kbd>esc</kbd> takes the labels away.",
+      },
+      {
+        "id": "back",
+        "text": "Press <kbd>H</kbd> to go back; <kbd>L</kbd> goes forward again.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Type into a field, and give the keys back to the page.",
+    "n": 3,
+    "notes": [
+      "When keys do nothing, press <kbd>esc</kbd> and read the mode in the status bar.",
+    ],
+    "steps": [
+      {
+        "id": "type",
+        "text": "Press <kbd>gi</kbd> to put the cursor in the practice field, or <kbd>f</kbd> and the field's label, and type a word. The status bar shows insert mode: keys now type.",
+      },
+      {
+        "id": "normal",
+        "text": "Press <kbd>esc</kbd> to leave the field. The status bar shows normal mode again and the keys act on the page; <kbd>i</kbd> gives them to the page once more.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Open an address or a search, and run a command.",
+    "n": 4,
+    "notes": [
+      "No key is bound to <kbd>o</kbd>: <code>:open</code> with an address or words to search loads them in this tab, and <code>:tabnew</code> in a new one.",
+    ],
+    "steps": [
+      {
+        "id": "urlbar",
+        "text": "Press <kbd>I</kbd> or <kbd>ctrl+l</kbd> to put the focus in the address bar.",
+      },
+      {
+        "id": "page",
+        "text": "Press <kbd>esc</kbd> once to give the focus back to the page.",
+      },
+      {
+        "id": "command",
+        "text": "Press <kbd>:</kbd>, type <code>tut</code>, press <kbd>tab</kbd> to complete it, add <code> 5</code> and press <kbd>enter</kbd>: <code>:tutor 5</code> opens lesson 5, the second half.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Find any key in the key list.",
+    "n": 5,
+    "notes": [
+      "<kbd>ctrl+b</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
+      "<kbd>?</kbd> alone searches backwards in the page, as in Vim.",
+    ],
+    "steps": [
+      {
+        "id": "open",
+        "text": "Press <kbd>ctrl+b ?</kbd>: the list of every key opens.",
+      },
+      {
+        "id": "filter",
+        "text": "Press <kbd>/</kbd> and type <code>tab</code> to filter it.",
+      },
+      {
+        "id": "close",
+        "text": "Press <kbd>q</kbd> or <kbd>esc</kbd> to close it.",
+      },
+    ],
+    "tmux": [
+      "From tmux: the same prefix, with no timeout, and <kbd>ctrl+b ?</kbd> for the keys. The key list filters with <kbd>/</kbd>, and bare keys act too: that is the Vim layer.",
+      "The keys after the prefix follow tmux, a program that splits a terminal into windows and panes.",
+    ],
+  },
+  {
+    "goal": "Open a tab, move between tabs and close one.",
+    "n": 6,
+    "notes": [
+      "The Vim-style keys do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
+    ],
+    "steps": [
+      {
+        "id": "open",
+        "text": "While this page is out of view, remember <kbd>ctrl+b p</kbd>: it goes to the tab before, which is this one while it is the last tab, and <code>:tutor 6</code> comes back to this lesson from anywhere. Now press <kbd>ctrl+b c</kbd> to open a tab: it opens at the end of the tab line, its address bar has the focus, and the prefix works there.",
+      },
+      {
+        "id": "leave",
+        "text": "Press <kbd>ctrl+b p</kbd> to leave it, and come back to this tab, with <code>:tutor 6</code> if another tab shows.",
+      },
+      {
+        "id": "visit",
+        "text": "Go to the new tab again: <kbd>ctrl+b n</kbd> goes to the next tab. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+b 1</kbd> to <kbd>ctrl+b 9</kbd> jump to one.",
+      },
+      {
+        "id": "close",
+        "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
+      },
+    ],
+    "tmux": [
+      "From tmux: <kbd>ctrl+b c</kbd> new, <kbd>ctrl+b n</kbd> and <kbd>ctrl+b p</kbd> next and previous, a digit to jump. Tabs count from 1 and tmux's windows from 0; close is <kbd>ctrl+b shift+x</kbd>, not <code>&</code>, and rename is <kbd>ctrl+b shift+t</kbd>, not <code>,</code>.",
+      "A tab is what tmux calls a window, and the prefix keys for tabs are tmux's.",
+    ],
+  },
+  {
+    "goal": "Show tabs side by side, move between them and close them again.",
+    "n": 7,
+    "notes": [
+      "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
+      "<kbd>ctrl+b x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
+    ],
+    "steps": [
+      {
+        "id": "three",
+        "text": "Press <kbd>ctrl+b enter</kbd>: a pane opens beside this one, on the start page and with the focus, and this page names the focus key that leads back here. Come back with it, go to the new pane again with its opposite, and there press <kbd>ctrl+b v</kbd> or <kbd>ctrl+b -</kbd> to make a third pane, to the right or below.",
+      },
+      {
+        "id": "zoom",
+        "text": "Come back to this pane and press <kbd>ctrl+b z</kbd>: it fills the window.",
+      },
+      {
+        "id": "unzoom",
+        "text": "Press <kbd>ctrl+b z</kbd> again to bring the panes back.",
+      },
+      {
+        "id": "layout",
+        "text": "Press <kbd>ctrl+b space</kbd> to move the panes into the next layout. This text may now be narrower or lower; the key goes on through the layouts.",
+      },
+      {
+        "id": "close",
+        "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+b shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
+      },
+    ],
+    "tmux": [
+      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
+      "A pane is a tab shown beside another, as tmux shows panes side by side.",
+    ],
+  },
+  {
+    "goal": "Make a workspace, move between workspaces and close it again.",
+    "n": 8,
+    "notes": [
+      "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
+      "A private window has no workspaces to practise with: try this lesson in another window.",
+    ],
+    "steps": [
+      {
+        "id": "make",
+        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+b shift+n</kbd>, give the new workspace a name on the command line, <code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start page.",
+      },
+      {
+        "id": "leave",
+        "text": "Press <kbd>ctrl+^</kbd> to come back to this page.",
+      },
+      {
+        "id": "enter",
+        "text": "Press <kbd>ctrl+b )</kbd> to go to the next workspace, again until the one you made shows, and <kbd>ctrl+b (</kbd> as often to come back here.",
+      },
+      {
+        "id": "picker",
+        "text": "Press <kbd>ctrl+b w</kbd> to list every workspace, and <kbd>esc</kbd> to close the list.",
+      },
+      {
+        "id": "delete",
+        "text": "Type <code>:wsdelete</code> and the name of the workspace you made, press <kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its container, here an empty one.",
+      },
+    ],
+    "tmux": [
+      "From tmux: <kbd>ctrl+b )</kbd> and <kbd>ctrl+b (</kbd> next and previous, <kbd>ctrl+b w</kbd> to pick one. A workspace has its own cookies and logins; <kbd>ctrl+^</kbd> returns to the last one; new is <kbd>ctrl+b shift+n</kbd>; and there is nothing to detach from: <kbd>ctrl+b d</kbd> lists downloads.",
+      "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a set of windows.",
+    ],
+  },
+  {
+    "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "n": 9,
+    "notes": [
+      "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "<kbd>ctrl+b f g</kbd> searches the text of every tab in the workspace at once.",
+    ],
+    "steps": [
+      {
+        "id": "find",
+        "text": "Press <kbd>/</kbd>, type <code>marmot</code> and press <kbd>enter</kbd>: the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        "id": "next",
+        "text": "Press <kbd>n</kbd> to go to the next match and <kbd>N</kbd> to come back to the one before; past the last match, they go round to the first.",
+      },
+      {
+        "id": "clear",
+        "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "n": 10,
+    "notes": [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
+    ],
+    "steps": [
+      {
+        "id": "url",
+        "text": "Press <kbd>yy</kbd> to copy this page's address. Press <kbd>f</kbd> and the label of the practice field below to put the cursor in it, paste the address there, and press <kbd>esc</kbd> to give the keys back to the page.",
+      },
+      {
+        "id": "block",
+        "text": "Press <kbd>F</kbd>: a label appears on every block of text. Type the label of the practice paragraph below, and press <kbd>y</kbd> to copy it. Paste it into the field as before.",
+      },
+      {
+        "id": "word",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "n": 11,
+    "notes": [
+      "<kbd>ctrl+b a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, <kbd>l</kbd> opens a folder, or a bookmark in this tab, and <kbd>h</kbd> closes the folder.",
+      "One of the two panels shows at a time. While one is open, <kbd>ctrl+b</kbd> keys and <code>:</code> commands still work, and a click into the page closes it, so what you type goes where you clicked.",
+    ],
+    "steps": [
+      {
+        "id": "side",
+        "text": "Press <kbd>ctrl+b b</kbd>: the side panel opens on the left with this workspace's tabs, this one highlighted, and the status bar shows panel mode: the plain keys are the panel's while it is open.",
+      },
+      {
+        "id": "side-close",
+        "text": "Move the highlight with <kbd>j</kbd> and <kbd>k</kbd>. Bring it back to this tab and press <kbd>enter</kbd>, which goes to the highlighted tab and closes the panel, or press <kbd>esc</kbd> to close it where you are.",
+      },
+      {
+        "id": "bookmarks",
+        "text": "Press <kbd>ctrl+b shift+b</kbd>: the bookmarks panel opens in the same place, with the bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        "id": "bookmarks-close",
+        "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "n": 12,
+    "notes": [
+      "Every key on this page is yours to change, the prefix <kbd>ctrl+b</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, <kbd>ctrl+b ?</kbd>, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and <code>:source</code> reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "n": 13,
+    "notes": [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever the system says, and <code>:theme system</code> follows the system again, as it does by default; <code>:theme</code> alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does the same, and the file then wins over <code>:theme</code>. The font and its size are there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within 2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "n": 14,
+    "notes": [
+      "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
+      "<code>:whatsnew</code> shows what changed since the version you last ran, and <code>:update</code> checks for a newer Vimma and says how to update it.",
+      "<kbd>gl</kbd> fills a page's login form from your password manager.",
+      "<kbd>ctrl+b d</kbd> lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own cookies and logins; <code>:mcp</code> shows whether agents may ask to use it.",
+      "<kbd>ctrl+b i</kbd> opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+]
+`;
+
+exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
+[
+  {
+    "goal": "Move through a page from the keyboard.",
+    "n": 1,
+    "notes": [
+      "A count before a key repeats it: <kbd>3</kbd> and then <kbd>j</kbd> scroll three lines.",
+      "For a Vim user: <kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
+    ],
+    "steps": [
+      {
+        "id": "bottom",
+        "text": "Press <kbd>j</kbd> to scroll down a line and <kbd>k</kbd> to scroll up; <kbd>d</kbd> and <kbd>u</kbd> move half a page. Then press <kbd>G</kbd> to go to the bottom of this page.",
+      },
+      {
+        "id": "top",
+        "text": "Press <kbd>gg</kbd> to come back to the top.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Follow a link without the mouse, and come back.",
+    "n": 2,
+    "notes": [
+      "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
+      "Hint labels are hidden from screen readers; a screen reader's own list of links reaches the same links.",
+    ],
+    "steps": [
+      {
+        "id": "follow",
+        "text": "Press <kbd>f</kbd>: a label appears on every link. Type the label of a practice link below to follow it; <kbd>esc</kbd> takes the labels away.",
+      },
+      {
+        "id": "back",
+        "text": "Press <kbd>H</kbd> to go back; <kbd>L</kbd> goes forward again.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Type into a field, and give the keys back to the page.",
+    "n": 3,
+    "notes": [
+      "When keys do nothing, press <kbd>esc</kbd> and read the mode in the status bar.",
+    ],
+    "steps": [
+      {
+        "id": "type",
+        "text": "Press <kbd>gi</kbd> to put the cursor in the practice field, or <kbd>f</kbd> and the field's label, and type a word. The status bar shows insert mode: keys now type.",
+      },
+      {
+        "id": "normal",
+        "text": "Press <kbd>esc</kbd> to leave the field. The status bar shows normal mode again and the keys act on the page; <kbd>i</kbd> gives them to the page once more.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Open an address or a search, and run a command.",
+    "n": 4,
+    "notes": [
+      "No key is bound to <kbd>o</kbd>: <code>:open</code> with an address or words to search loads them in this tab, and <code>:tabnew</code> in a new one.",
+    ],
+    "steps": [
+      {
+        "id": "urlbar",
+        "text": "Press <kbd>I</kbd> or <kbd>ctrl+l</kbd> to put the focus in the address bar.",
+      },
+      {
+        "id": "page",
+        "text": "Press <kbd>esc</kbd> once to give the focus back to the page.",
+      },
+      {
+        "id": "command",
+        "text": "Press <kbd>:</kbd>, type <code>tut</code>, press <kbd>tab</kbd> to complete it, add <code> 5</code> and press <kbd>enter</kbd>: <code>:tutor 5</code> opens lesson 5, the second half.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Find any key in the key list.",
+    "n": 5,
+    "notes": [
+      "<kbd>ctrl+b</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
+      "<kbd>?</kbd> alone searches backwards in the page, as in Vim.",
+    ],
+    "steps": [
+      {
+        "id": "open",
+        "text": "Press <kbd>ctrl+b ?</kbd>: the list of every key opens.",
+      },
+      {
+        "id": "filter",
+        "text": "Press <kbd>/</kbd> and type <code>tab</code> to filter it.",
+      },
+      {
+        "id": "close",
+        "text": "Press <kbd>q</kbd> or <kbd>esc</kbd> to close it.",
+      },
+    ],
+    "tmux": [
+      "From tmux: the same prefix, with no timeout, and <kbd>ctrl+b ?</kbd> for the keys. The key list filters with <kbd>/</kbd>, and bare keys act too: that is the Vim layer.",
+      "The keys after the prefix follow tmux, a program that splits a terminal into windows and panes.",
+    ],
+  },
+  {
+    "goal": "Open a tab, move between tabs and close one.",
+    "n": 6,
+    "notes": [
+      "The Vim-style keys do the same: <kbd>t</kbd> opens a tab, <kbd>gt</kbd> and <kbd>gT</kbd> go to the next and the previous, and <kbd>x</kbd> closes one.",
+    ],
+    "steps": [
+      {
+        "id": "open",
+        "text": "While this page is out of view, remember <kbd>ctrl+b p</kbd>: it goes to the tab before, which is this one while it is the last tab, and <code>:tutor 6</code> comes back to this lesson from anywhere. Now press <kbd>ctrl+b c</kbd> to open a tab: it opens at the end of the tab line, its address bar has the focus, and the prefix works there.",
+      },
+      {
+        "id": "leave",
+        "text": "Press <kbd>ctrl+b p</kbd> to leave it, and come back to this tab, with <code>:tutor 6</code> if another tab shows.",
+      },
+      {
+        "id": "visit",
+        "text": "Go to the new tab again: <kbd>ctrl+b n</kbd> goes to the next tab. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+b 1</kbd> to <kbd>ctrl+b 9</kbd> jump to one.",
+      },
+      {
+        "id": "close",
+        "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
+      },
+    ],
+    "tmux": [
+      "From tmux: <kbd>ctrl+b c</kbd> new, <kbd>ctrl+b n</kbd> and <kbd>ctrl+b p</kbd> next and previous, a digit to jump. Tabs count from 1 and tmux's windows from 0; close is <kbd>ctrl+b shift+x</kbd>, not <code>&</code>, and rename is <kbd>ctrl+b shift+t</kbd>, not <code>,</code>.",
+      "A tab is what tmux calls a window, and the prefix keys for tabs are tmux's.",
+    ],
+  },
+  {
+    "goal": "Show tabs side by side, move between them and close them again.",
+    "n": 7,
+    "notes": [
+      "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
+      "<kbd>ctrl+b x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
+    ],
+    "steps": [
+      {
+        "id": "three",
+        "text": "Press <kbd>ctrl+b enter</kbd>: a pane opens beside this one, on the start page and with the focus, and this page names the focus key that leads back here. Come back with it, go to the new pane again with its opposite, and there press <kbd>ctrl+b v</kbd> or <kbd>ctrl+b -</kbd> to make a third pane, to the right or below.",
+      },
+      {
+        "id": "zoom",
+        "text": "Come back to this pane and press <kbd>ctrl+b z</kbd>: it fills the window.",
+      },
+      {
+        "id": "unzoom",
+        "text": "Press <kbd>ctrl+b z</kbd> again to bring the panes back.",
+      },
+      {
+        "id": "layout",
+        "text": "Press <kbd>ctrl+b space</kbd> to move the panes into the next layout. This text may now be narrower or lower; the key goes on through the layouts.",
+      },
+      {
+        "id": "close",
+        "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+b shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
+      },
+    ],
+    "tmux": [
+      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
+      "A pane is a tab shown beside another, as tmux shows panes side by side.",
+    ],
+  },
+  {
+    "goal": "Make a workspace, move between workspaces and close it again.",
+    "n": 8,
+    "notes": [
+      "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
+      "A private window has no workspaces to practise with: try this lesson in another window.",
+    ],
+    "steps": [
+      {
+        "id": "make",
+        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+b shift+n</kbd>, give the new workspace a name on the command line, <code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start page.",
+      },
+      {
+        "id": "leave",
+        "text": "Press <kbd>ctrl+^</kbd> to come back to this page.",
+      },
+      {
+        "id": "enter",
+        "text": "Press <kbd>ctrl+b )</kbd> to go to the next workspace, again until the one you made shows, and <kbd>ctrl+b (</kbd> as often to come back here.",
+      },
+      {
+        "id": "picker",
+        "text": "Press <kbd>ctrl+b w</kbd> to list every workspace, and <kbd>esc</kbd> to close the list.",
+      },
+      {
+        "id": "delete",
+        "text": "Type <code>:wsdelete</code> and the name of the workspace you made, press <kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its container, here an empty one.",
+      },
+    ],
+    "tmux": [
+      "From tmux: <kbd>ctrl+b )</kbd> and <kbd>ctrl+b (</kbd> next and previous, <kbd>ctrl+b w</kbd> to pick one. A workspace has its own cookies and logins; <kbd>ctrl+^</kbd> returns to the last one; new is <kbd>ctrl+b shift+n</kbd>; and there is nothing to detach from: <kbd>ctrl+b d</kbd> lists downloads.",
+      "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a set of windows.",
+    ],
+  },
+  {
+    "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "n": 9,
+    "notes": [
+      "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "<kbd>ctrl+b f g</kbd> searches the text of every tab in the workspace at once.",
+    ],
+    "steps": [
+      {
+        "id": "find",
+        "text": "Press <kbd>/</kbd>, type <code>marmot</code> and press <kbd>enter</kbd>: the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        "id": "next",
+        "text": "Press <kbd>n</kbd> to go to the next match and <kbd>N</kbd> to come back to the one before; past the last match, they go round to the first.",
+      },
+      {
+        "id": "clear",
+        "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "n": 10,
+    "notes": [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
+    ],
+    "steps": [
+      {
+        "id": "url",
+        "text": "Press <kbd>yy</kbd> to copy this page's address. Press <kbd>f</kbd> and the label of the practice field below to put the cursor in it, paste the address there, and press <kbd>esc</kbd> to give the keys back to the page.",
+      },
+      {
+        "id": "block",
+        "text": "Press <kbd>F</kbd>: a label appears on every block of text. Type the label of the practice paragraph below, and press <kbd>y</kbd> to copy it. Paste it into the field as before.",
+      },
+      {
+        "id": "word",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "n": 11,
+    "notes": [
+      "<kbd>ctrl+b a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, <kbd>l</kbd> opens a folder, or a bookmark in this tab, and <kbd>h</kbd> closes the folder.",
+      "One of the two panels shows at a time. While one is open, <kbd>ctrl+b</kbd> keys and <code>:</code> commands still work, and a click into the page closes it, so what you type goes where you clicked.",
+    ],
+    "steps": [
+      {
+        "id": "side",
+        "text": "Press <kbd>ctrl+b b</kbd>: the side panel opens on the left with this workspace's tabs, this one highlighted, and the status bar shows panel mode: the plain keys are the panel's while it is open.",
+      },
+      {
+        "id": "side-close",
+        "text": "Move the highlight with <kbd>j</kbd> and <kbd>k</kbd>. Bring it back to this tab and press <kbd>enter</kbd>, which goes to the highlighted tab and closes the panel, or press <kbd>esc</kbd> to close it where you are.",
+      },
+      {
+        "id": "bookmarks",
+        "text": "Press <kbd>ctrl+b shift+b</kbd>: the bookmarks panel opens in the same place, with the bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        "id": "bookmarks-close",
+        "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "n": 12,
+    "notes": [
+      "Every key on this page is yours to change, the prefix <kbd>ctrl+b</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, <kbd>ctrl+b ?</kbd>, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and <code>:source</code> reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "n": 13,
+    "notes": [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever the system says, and <code>:theme system</code> follows the system again, as it does by default; <code>:theme</code> alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does the same, and the file then wins over <code>:theme</code>. The font and its size are there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within 2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "n": 14,
+    "notes": [
+      "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
+      "<code>:whatsnew</code> shows what changed since the version you last ran, and <code>:update</code> checks for a newer Vimma and says how to update it.",
+      "<kbd>gl</kbd> fills a page's login form from your password manager.",
+      "<kbd>ctrl+b d</kbd> lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own cookies and logins; <code>:mcp</code> shows whether agents may ask to use it.",
+      "<kbd>ctrl+b i</kbd> opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+]
+`;
+
+exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] = `
+[
+  {
+    "goal": "Move through a page from the keyboard.",
+    "n": 1,
+    "notes": [
+      "A count before a key repeats it: <kbd>3</kbd> and then <kbd>e</kbd> or <kbd>ctrl+e</kbd> scroll three lines.",
+      "For a Vim user: <kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
+    ],
+    "steps": [
+      {
+        "id": "bottom",
+        "text": "Press <kbd>e</kbd> or <kbd>ctrl+e</kbd> to scroll down a line and <kbd>k</kbd> to scroll up; <kbd>d</kbd> and <kbd>u</kbd> move half a page. Then press <kbd>G</kbd> to go to the bottom of this page.",
+      },
+      {
+        "id": "top",
+        "text": "Press <kbd>gg</kbd> to come back to the top.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Follow a link without the mouse, and come back.",
+    "n": 2,
+    "notes": [
+      "<kbd>gF</kbd> opens a link to another web page in a new tab, so the practice links here are for <kbd>f</kbd>; <kbd>F</kbd> focuses a block of text, not a link.",
+      "Hint labels are hidden from screen readers; a screen reader's own list of links reaches the same links.",
+    ],
+    "steps": [
+      {
+        "id": "follow",
+        "text": "Press <kbd>f</kbd>: a label appears on every link. Type the label of a practice link below to follow it; <kbd>esc</kbd> takes the labels away.",
+      },
+      {
+        "id": "back",
+        "text": "Press <kbd>H</kbd> to go back; <kbd>L</kbd> goes forward again.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Type into a field, and give the keys back to the page.",
+    "n": 3,
+    "notes": [
+      "When keys do nothing, press <kbd>esc</kbd> and read the mode in the status bar.",
+    ],
+    "steps": [
+      {
+        "id": "type",
+        "text": "Press <kbd>gi</kbd> to put the cursor in the practice field, or <kbd>f</kbd> and the field's label, and type a word. The status bar shows insert mode: keys now type.",
+      },
+      {
+        "id": "normal",
+        "text": "Press <kbd>esc</kbd> to leave the field. The status bar shows normal mode again and the keys act on the page; <kbd>i</kbd> gives them to the page once more.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Open an address or a search, and run a command.",
+    "n": 4,
+    "notes": [
+      "No key is bound to <kbd>o</kbd>: <code>:open</code> with an address or words to search loads them in this tab, and <code>:tabnew</code> in a new one.",
+    ],
+    "steps": [
+      {
+        "id": "urlbar",
+        "text": "Press <kbd>I</kbd> or <kbd>ctrl+l</kbd> to put the focus in the address bar.",
+      },
+      {
+        "id": "page",
+        "text": "Press <kbd>esc</kbd> once to give the focus back to the page.",
+      },
+      {
+        "id": "command",
+        "text": "Press <kbd>:</kbd>, type <code>tut</code>, press <kbd>tab</kbd> to complete it, add <code> 5</code> and press <kbd>enter</kbd>: <code>:tutor 5</code> opens lesson 5, the second half.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Find any key in the key list.",
+    "n": 5,
+    "notes": [
+      "<kbd>ctrl+a</kbd> works in every mode, in a text field and in the address bar too, and waits for the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
+      "<kbd>?</kbd> alone searches backwards in the page, as in Vim.",
+    ],
+    "steps": [
+      {
+        "id": "open",
+        "text": "Press <kbd>ctrl+a ?</kbd>: the list of every key opens.",
+      },
+      {
+        "id": "filter",
+        "text": "Press <kbd>/</kbd> and type <code>tab</code> to filter it.",
+      },
+      {
+        "id": "close",
+        "text": "Press <kbd>q</kbd> or <kbd>esc</kbd> to close it.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Open a tab, move between tabs and close one.",
+    "n": 6,
+    "notes": [],
+    "steps": [
+      {
+        "id": "open",
+        "text": "While this page is out of view, remember <kbd>ctrl+a p</kbd>: it goes to the tab before, which is this one while it is the last tab, and <code>:tutor 6</code> comes back to this lesson from anywhere. Now press <kbd>ctrl+a c</kbd> to open a tab: it opens at the end of the tab line, its address bar has the focus, and the prefix works there.",
+      },
+      {
+        "id": "leave",
+        "text": "Press <kbd>ctrl+a p</kbd> to leave it, and come back to this tab, with <code>:tutor 6</code> if another tab shows.",
+      },
+      {
+        "id": "visit",
+        "text": "Go to the new tab again: <kbd>ctrl+a n</kbd> goes to the next tab. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+a 1</kbd> to <kbd>ctrl+a 9</kbd> jump to one.",
+      },
+      {
+        "id": "close",
+        "text": "There, press <kbd>ctrl+a shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Show tabs side by side, move between them and close them again.",
+    "n": 7,
+    "notes": [
+      "<kbd>ctrl+a enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
+      "<kbd>ctrl+a x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
+    ],
+    "steps": [
+      {
+        "id": "three",
+        "text": "Press <kbd>ctrl+a enter</kbd>: a pane opens beside this one, on the start page and with the focus, and this page names the focus key that leads back here. Come back with it, go to the new pane again with its opposite, and there press <kbd>ctrl+a v</kbd> or <kbd>ctrl+a -</kbd> to make a third pane, to the right or below.",
+      },
+      {
+        "id": "zoom",
+        "text": "Come back to this pane and press <kbd>ctrl+a z</kbd>: it fills the window.",
+      },
+      {
+        "id": "unzoom",
+        "text": "Press <kbd>ctrl+a z</kbd> again to bring the panes back.",
+      },
+      {
+        "id": "layout",
+        "text": "Press <kbd>ctrl+a space</kbd> to move the panes into the next layout. This text may now be narrower or lower; the key goes on through the layouts.",
+      },
+      {
+        "id": "close",
+        "text": "Last, close the practice panes with their tabs. Go to one with a focus key and press <kbd>ctrl+a shift+x</kbd> there: the tab closes, its pane with it, and the focus moves to a pane beside it. Do the same in the other, but not here, which would close this page.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Make a workspace, move between workspaces and close it again.",
+    "n": 8,
+    "notes": [
+      "The picker's <code>agent</code> row is the agent workspace, where AI agents work.",
+      "A private window has no workspaces to practise with: try this lesson in another window.",
+    ],
+    "steps": [
+      {
+        "id": "make",
+        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+a shift+n</kbd>, give the new workspace a name on the command line, <code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start page.",
+      },
+      {
+        "id": "leave",
+        "text": "Press <kbd>ctrl+^</kbd> to come back to this page.",
+      },
+      {
+        "id": "enter",
+        "text": "Press <kbd>ctrl+a )</kbd> to go to the next workspace, again until the one you made shows, and <kbd>ctrl+a (</kbd> as often to come back here.",
+      },
+      {
+        "id": "picker",
+        "text": "Press <code>:workspace</code> to list every workspace, and <kbd>esc</kbd> to close the list.",
+      },
+      {
+        "id": "delete",
+        "text": "Type <code>:wsdelete</code> and the name of the workspace you made, press <kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its container, here an empty one.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Find a word on the page, go from match to match, and cancel a search.",
+    "n": 9,
+    "notes": [
+      "<kbd>?</kbd> searches backwards, and after it <kbd>n</kbd> goes on backwards too.",
+      "A search in lower case ignores case; one capital letter makes it match case.",
+      "<kbd>ctrl+a f g</kbd> searches the text of every tab in the workspace at once.",
+    ],
+    "steps": [
+      {
+        "id": "find",
+        "text": "Press <kbd>/</kbd>, type <code>marmot</code> and press <kbd>enter</kbd>: the first match from the top of the view is selected, and stays selected.",
+      },
+      {
+        "id": "next",
+        "text": "Press <kbd>n</kbd> to go to the next match and <kbd>N</kbd> to come back to the one before; past the last match, they go round to the first.",
+      },
+      {
+        "id": "clear",
+        "text": "Press <kbd>/</kbd> again, type a few letters and press <kbd>esc</kbd>: the search is cancelled, nothing stays selected and the page goes back to where it was.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Copy the page's address, a paragraph or a single word, without the mouse.",
+    "n": 10,
+    "notes": [
+      "This page never reads the clipboard: a step is done when the field holds what you copied.",
+      "For a Vim user: <kbd>yy</kbd> copies the page's address, not a line.",
+      "After a find, <kbd>v</kbd> starts copy mode on the match, so <kbd>y</kbd> copies it.",
+    ],
+    "steps": [
+      {
+        "id": "url",
+        "text": "Press <kbd>yy</kbd> to copy this page's address. Press <kbd>f</kbd> and the label of the practice field below to put the cursor in it, paste the address there, and press <kbd>esc</kbd> to give the keys back to the page.",
+      },
+      {
+        "id": "block",
+        "text": "Press <kbd>F</kbd>: a label appears on every block of text. Type the label of the practice paragraph below, and press <kbd>y</kbd> to copy it. Paste it into the field as before.",
+      },
+      {
+        "id": "word",
+        "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "n": 11,
+    "notes": [
+      "<kbd>ctrl+a a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, <kbd>l</kbd> opens a folder, or a bookmark in this tab, and <kbd>h</kbd> closes the folder.",
+      "One of the two panels shows at a time. While one is open, <kbd>ctrl+a</kbd> keys and <code>:</code> commands still work, and a click into the page closes it, so what you type goes where you clicked.",
+    ],
+    "steps": [
+      {
+        "id": "side",
+        "text": "Press <kbd>ctrl+a b</kbd>: the side panel opens on the left with this workspace's tabs, this one highlighted, and the status bar shows panel mode: the plain keys are the panel's while it is open.",
+      },
+      {
+        "id": "side-close",
+        "text": "Move the highlight with <kbd>j</kbd> and <kbd>k</kbd>. Bring it back to this tab and press <kbd>enter</kbd>, which goes to the highlighted tab and closes the panel, or press <kbd>esc</kbd> to close it where you are.",
+      },
+      {
+        "id": "bookmarks",
+        "text": "Press <kbd>ctrl+a shift+b</kbd>: the bookmarks panel opens in the same place, with the bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        "id": "bookmarks-close",
+        "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "Bind any key, the prefix and the leader to your liking, in one plain file.",
+    "n": 12,
+    "notes": [
+      "Every key on this page is yours to change, the prefix <kbd>ctrl+a</kbd> and the leader too, in <code>~/.config/vimma/config.toml</code>. <code>:config</code> opens it in a tab, and writes it first with every setting commented out when it is not there yet.",
+      "Under <code>[keys]</code>, an action's name takes the list of its keys. The key list, <kbd>ctrl+a ?</kbd>, shows each action's name beside its keys.",
+      "The example below moves the prefix to <kbd>ctrl+a</kbd> and gives the side panel a second key, <kbd>space n</kbd>, after the leader.",
+      "Saving the file applies it within 2 seconds, with no restart, and <code>:source</code> reads it at once. This page then names your keys in place of the defaults.",
+      "A mistake in the file shows in the status bar with its line, and the keys you had keep working. This page never changes the file: what is in it is what you wrote.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Choose dark or light, or take your colours from Omarchy.",
+    "n": 13,
+    "notes": [
+      "The status bar, the command line, the pickers, link hints, this page and Firefox's toolbar share one theme: Vimma's own palette, dark or light as your system is, or on Omarchy your Omarchy theme.",
+      "<code>:theme dark</code> or <code>:theme light</code> keeps it dark or light whatever the system says, and <code>:theme system</code> follows the system again, as it does by default; <code>:theme</code> alone switches to the other one of the two.",
+      "In <code>config.toml</code>, <code>appearance</code> under <code>[theme]</code> does the same, and the file then wins over <code>:theme</code>. The font and its size are there too.",
+      "On Omarchy, Vimma takes its colours from your Omarchy theme and changes with it within 2 seconds; the Omarchy theme decides dark or light.",
+      "This page changes no colour: a theme you set stays until you set another.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+  {
+    "goal": "Know where to find the rest: the setup, what is new, logins, downloads, agents and the guide.",
+    "n": 14,
+    "notes": [
+      "<code>:setup</code> runs the first-run setup again: add-ons and the search engine.",
+      "<code>:whatsnew</code> shows what changed since the version you last ran, and <code>:update</code> checks for a newer Vimma and says how to update it.",
+      "<kbd>gl</kbd> fills a page's login form from your password manager.",
+      "<kbd>ctrl+a d</kbd> lists your downloads, to open, show in their folder or retry.",
+      "AI agents work only in a workspace of their own, <code>agent</code>, with its own cookies and logins; <code>:mcp</code> shows whether agents may ask to use it.",
+      "<kbd>ctrl+a i</kbd> opens Vimma's own agent beside the page, with a model you choose.",
+      "<code>:tutor</code> and a lesson's number come back to any lesson here.",
+    ],
+    "steps": [],
+    "tmux": [],
+  },
+]
+`;

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The tab line (ui/tabline.mjs, docs/specs/tab-line.md): the top row of #navigator-toolbox,
+/* The tab line (ui/tabline.mts, docs/specs/tab-line.md): the top row of #navigator-toolbox,
    before #nav-bar. Colours and the font come only from the --vimma-* theme tokens, and its
    height and font are the status bar's, so the two rows read as one style. Widths are counted
    in columns of the monospace font, so padding is in ch. */

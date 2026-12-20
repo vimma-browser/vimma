@@ -115,6 +115,9 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
      `no saved login for <host>` when Firefox has none for the field's origin, and
      `saved logins are off ([passwords] save)` when `signon.rememberSignons` is `false`; in each
      case focus and mode stay as they were.
+   - (Since changed: an `Esc` pressed right after the key, before the field has focus, is the
+     last word: the field is not focused, or loses its focus again, and the tab stays in normal
+     mode; [insert-focus](insert-focus.md), decision 38.)
 4. **A manager with a fill command.** The key runs the extension's command, exactly as that
    command's own shortcut would: the extension fills the form, and what it does with several
    matches or a locked vault is its own behaviour.
@@ -180,6 +183,11 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
     - The add-on's name, descriptions and shortcuts are shown without control or bidi
       characters, and a long add-on name is cut to 24 columns so that it never hides the taken
       mark.
+      (Since changed: the add-on column shows the add-on's id when the name shows as nothing,
+      and `Unnamed add-on` when the id does too (`addonLabel` in
+      `packages/vimma-core/src/ui/addon-run.ts`, #2224); the notices of `c` name such an add-on
+      by its id, else `This add-on` (#2221). A blank or bidi-reversed name gave a blank column
+      and notices without a subject.)
 12. **Keys for an add-on.** `[addons.keys]` in `config.toml` binds a Vimma key, in Vimma's key
     notation, to an add-on's popup or to one of its commands (decision 18):
 

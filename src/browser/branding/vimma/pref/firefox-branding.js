@@ -72,7 +72,7 @@ pref("datareporting.policy.dataSubmissionEnabled", false);
 pref("browser.tabs.crashReporting.sendReport", false);
 
 // Sponsored content on the new tab, and the stories feed the sponsored stories ride in.
-// Sponsored address-bar suggestions: vimma/services/MozillaServices.sys.mjs.
+// Sponsored address-bar suggestions: vimma/services/MozillaServices.sys.mts.
 pref("browser.newtabpage.activity-stream.showSponsored", false);
 pref("browser.newtabpage.activity-stream.system.showSponsored", false);
 pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
@@ -162,7 +162,7 @@ pref("browser.backup.template.fallback-download.esr", "https://github.com/vimma-
 // goog-badbinurl-proto and goog-downloadwhite-proto, and the remote download check, only to
 // Mozilla's key: ours gets 404/403, and one refused list fails the whole update, so no list would
 // arrive. The provider lists are upstream's (all.js) without those two; carry upstream changes
-// on rebase. Phishing and malware stay on; keyless builds turn them off (MozillaServices.sys.mjs).
+// on rebase. Phishing and malware stay on; keyless builds turn them off (MozillaServices.sys.mts).
 // One line each: wrapped, prettier adds a trailing comma that libpref's parser rejects.
 // prettier-ignore
 pref("browser.safebrowsing.provider.google4.lists", "goog-phish-proto,googpub-phish-proto,goog-malware-proto,goog-unwanted-proto,goog-harmful-proto");
@@ -193,7 +193,7 @@ pref("vimma.ui.pdf_outline.hidden", false);
 // ends, whatever the download asked for (DownloadsCommon.sys.mjs, _notifyDownloadEvent), so a PDF
 // a site serves as a download lost its tab's focus to the panel. Marked as shown, the first
 // download behaves as every later one: the start of a burst still opens the panel, unless the
-// download opens in a tab of its own (vimma/services/ViewedDownloads.sys.mjs).
+// download opens in a tab of its own (vimma/services/ViewedDownloads.sys.mts).
 pref("browser.download.panel.shown", true);
 // Downloads (docs/specs/downloads.md decision 10): the start of a burst no longer opens the panel,
 // which brought the hidden toolbar over the page; the status bar's `↓` segment says a download
@@ -209,6 +209,11 @@ pref("vimma.update.enabled", true);
 // One line: Prettier would split it with a trailing comma, which libpref's parser rejects.
 // prettier-ignore
 pref("vimma.update.url", "https://updates.vimma.dev/updates/browser/%BUILD_TARGET%/%CHANNEL%/update.xml");
+
+// The tutorial (docs/specs/tutor.md, decision 20): `:tutor`, its action's key list row and
+// about:vimma-tutor exist only while this is true, until the pull request that finishes the
+// lessons removes this pref.
+pref("vimma.feature.tutor", false);
 
 // Agent CLIs as the built-in agent's providers (spec builtin-agent-cli): on; false turns every
 // agent CLI off (none is set up, listed or started).
@@ -251,11 +256,6 @@ pref("permissions.isolateBy.userContext", true);
 // Workspaces (spec m3-workspaces, decision 9): closing the last visible tab must not close a
 // window whose other workspaces' tabs are hidden; Firefox opens a new tab in the workspace instead.
 pref("browser.tabs.closeWindowWithLastTab", false);
-
-// Recorded site APIs (docs/specs/recorded-apis.md, Delivery): `:api record` and every recorded
-// service stay off, and nothing is observed, until the pull request that finishes the feature
-// removes this pref.
-pref("vimma.feature.api_record", false);
 
 // Split panes (spec m4-split-panes, ADR-013): Vimma's keys are the only way into a split. This
 // hides Firefox's tab and link context-menu items and alt-click; the split-view API keeps

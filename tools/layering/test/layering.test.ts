@@ -19,6 +19,7 @@ import {
   coreErrors,
   encodingErrors,
   fileTypeErrors,
+  generatedFolderErrors,
   missingReadmes,
   mozBuildErrors,
   patchErrors,
@@ -27,9 +28,21 @@ import {
   treeErrors,
 } from "../layering.ts";
 import { EXCEPTIONS, RESTRICTED } from "../layers.ts";
+import { stripTypes } from "../../sync-core.ts";
 
 const V = "chrome://browser/content/vimma/";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/**
+ * The agent gate's program as `npm run layering` reads it (treeErrors): its TypeScript source,
+ * `host/AgentGate.sys.mts`, with the types erased.
+ */
+function gateProgram(gate: string): string {
+  const file = gate.replace(/\.mjs$/, ".mts");
+  const text = readFileSync(join(ROOT, "src/browser/base/content/vimma", file), "utf8");
+  return stripTypes(text, file, undefined, "layering");
+}
+
 const WIDEN =
   "widening this allow-list is a change to tools/layering/ that needs a fresh security review (ADR-026)";
 const REVIEW =
@@ -371,8 +384,129 @@ describe("jarErrors", () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "jar.mn:6: content/browser/vimma/ui/moved.mjs is packaged from host/moved.mjs; a module's URL must be its source path",
+      "jar.mn:6: content/browser/vimma/ui/moved.mjs is packaged from host/moved.mjs; a module's URL must be its source path, or erased/ and that path where git tracks its .mts source and no .mjs beside it",
     ]);
+  });
+});
+
+describe("jarErrors: a module is packaged from its own path or from erased/ with a .mts source and no .mjs twin", () => {
+  const MOVED = (n: number, url: string, from: string) =>
+    `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; a module's URL must be its source path, or erased/ and that path where git tracks its .mts source and no .mjs beside it`;
+  const ERASED = (n: number) =>
+    `jar.mn:${n}: erased/ is packaged only as a module's erased copy, under the module's own URL; ${WIDEN}`;
+  const SOURCE = (n: number) =>
+    `jar.mn:${n}: a .mts source is never packaged; jar.mn names its erased copy, erased/<path>.mjs; ${WIDEN}`;
+  const files = new Set([
+    "host/tab-ops.mts",
+    "host/Gate.sys.mts",
+    "host/twin.mts",
+    "host/twin.mjs",
+    "ui/plain.mjs",
+  ]);
+  const jar = (...lines: string[]) => ["browser.jar:", ...lines].join("\n");
+
+  test("a converted module is packaged from erased/ under the URL it had", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/host/tab-ops.mjs      (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/Gate.sys.mjs     (erased/host/Gate.sys.mjs)",
+          "        content/browser/vimma/ui/plain.mjs          (ui/plain.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([]);
+  });
+
+  // A converted module's URL names its own path, which git no longer tracks: a stray untracked
+  // <path>.mjs there would be packaged and served in place of the reviewed source.
+  test("a converted module packaged from its old .mjs path fails", () => {
+    expect(
+      jarErrors(
+        jar("        content/browser/vimma/host/tab-ops.mjs      (host/tab-ops.mjs)"),
+        files,
+      ),
+    ).toEqual([MOVED(2, "host/tab-ops.mjs", "host/tab-ops.mjs")]);
+  });
+
+  // sync-browser erases no declaration file, so erased/<path>.d.mjs is never its output.
+  test("a declaration file's name is not a module's erased copy", () => {
+    expect(
+      jarErrors(
+        jar("        content/browser/vimma/host/types.d.mjs      (erased/host/types.d.mjs)"),
+        new Set(["host/types.d.mts"]),
+      ),
+    ).toEqual([MOVED(2, "host/types.d.mjs", "erased/host/types.d.mjs")]);
+  });
+
+  test("erased/ without its .mts source, with a .mjs twin, or under another URL fails", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/ui/plain.mjs          (erased/ui/plain.mjs)",
+          "        content/browser/vimma/host/twin.mjs         (erased/host/twin.mjs)",
+          "        content/browser/vimma/ui/tab-ops.mjs        (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/missing.mjs      (erased/host/missing.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([
+      MOVED(2, "ui/plain.mjs", "erased/ui/plain.mjs"),
+      MOVED(3, "host/twin.mjs", "erased/host/twin.mjs"),
+      MOVED(4, "ui/tab-ops.mjs", "erased/host/tab-ops.mjs"),
+      MOVED(5, "host/missing.mjs", "erased/host/missing.mjs"),
+    ]);
+  });
+
+  test("without the tracked files, no line may name erased/", () => {
+    expect(
+      jarErrors(jar("        content/browser/vimma/host/tab-ops.mjs (erased/host/tab-ops.mjs)")),
+    ).toEqual([MOVED(2, "host/tab-ops.mjs", "erased/host/tab-ops.mjs")]);
+  });
+
+  test("a pattern packages only core/**/*.mjs, so no wildcard reaches erased/, a .mts file or the tree", () => {
+    const PATTERN = (n: number) =>
+      `jar.mn:${n}: the one pattern jar.mn may have is content/browser/vimma/core (core/**/*.mjs); ${WIDEN}`;
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/ (/browser/base/content/vimma/erased/**)",
+          "        content/browser/vimma/ (/**)",
+          "        content/browser/vimma/ui (ui/**)",
+          "        content/browser/vimma/core (core/**)",
+          "        content/browser/vimma/core (/browser/base/content/vimma/core/**/*.mjs)",
+          "        content/browser/vimma/core (core/**/*.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([PATTERN(2), PATTERN(3), PATTERN(4), PATTERN(5), PATTERN(6)]);
+  });
+
+  test("erased/ as a later segment of an absolute source fails too", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/host/tab-ops.mjs (/browser/base/content/vimma/erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/tab-ops.png (/browser/base/content/vimma/erased/host/tab-ops.png)",
+        ),
+        files,
+      ),
+    ).toEqual([ERASED(2), ERASED(3)]);
+  });
+
+  test("erased/ is never a URL, a pattern or the source of a page or another file", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/erased/host/tab-ops.mjs (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/erased/x.mjs          (erased/x.mjs)",
+          "        content/browser/vimma/host/tab-ops.html     (erased/host/tab-ops.html)",
+          "        content/browser/vimma/host/tab-ops.mts      (host/tab-ops.mts)",
+          "        content/browser/vimma/host/tab-ops.mjs      (erased/host/tab-ops.mts)",
+        ),
+        files,
+      ),
+    ).toEqual([ERASED(2), ERASED(3), ERASED(4), SOURCE(5), SOURCE(6)]);
   });
 });
 
@@ -645,6 +779,8 @@ describe("restrictedErrors", () => {
     expect(Object.keys(RESTRICTED)).toEqual([
       "host/AgentGate.sys.mjs",
       "ctl/agent-tabs.mjs",
+      "ctl/agent-api-commands.mjs",
+      "ctl/agent-page-commands.mjs",
       "actors/agent-page.mjs",
       "actors/user-gesture.mjs",
       "actors/page-events.mjs",
@@ -653,6 +789,7 @@ describe("restrictedErrors", () => {
       "ui/agent-chat-models.mjs",
       "services/api-net.mjs",
       "services/ApiKeys.sys.mjs",
+      "host/hint-ops.mjs",
     ]);
     expect(RESTRICTED["services/api-net.mjs"]?.importers).toEqual(["services/ApiHost.sys.mjs"]);
     // The API tokens (agent-apis decision 6, M71): only ApiHost reads one.
@@ -661,19 +798,30 @@ describe("restrictedErrors", () => {
       "agent/AgentChat.sys.mjs",
       "ctl/AgentDownloads.sys.mjs",
       "ctl/VimmaControl.sys.mjs",
+      "ctl/agent-api-commands.mjs",
       "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
       "host/VimmaHost.sys.mjs",
       "host/agent-ui.mjs",
       "host/mcp-ops.mjs",
     ]);
   });
-  test("the agent tab model has one importer, agent-commands.mjs, and a new one fails", () => {
-    // ctl/agent-tabs.mjs decides which tabs an agent reaches and re-checks a tab after the yes
+  test("the agent tab model has the agent commands as importers, and a new one fails", () => {
+    // ctl/agent-tabs.mts decides which tabs an agent reaches and re-checks a tab after the yes
     // (M2, M8): another caller could give a conversation a tab or skip the re-check.
     const tabs = "ctl/agent-tabs.mjs";
-    expect(RESTRICTED[tabs]?.importers).toEqual(["ctl/agent-commands.mjs"]);
+    expect(RESTRICTED[tabs]?.importers).toEqual([
+      "ctl/agent-api-commands.mjs",
+      "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
+    ]);
     const errors = restrictedErrors(
-      [edge("ctl/agent-commands.mjs", tabs), edge("ctl/AgentAct.sys.mjs", tabs, "eager", 9)],
+      [
+        edge("ctl/agent-api-commands.mjs", tabs),
+        edge("ctl/agent-commands.mjs", tabs),
+        edge("ctl/agent-page-commands.mjs", tabs),
+        edge("ctl/AgentAct.sys.mjs", tabs, "eager", 9),
+      ],
       Object.fromEntries(Object.entries(RESTRICTED).filter(([module]) => module === tabs)),
     );
     expect(errors).toHaveLength(1);
@@ -693,6 +841,20 @@ describe("restrictedErrors", () => {
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^actors\/caret\.mjs:7: imports actors\/agent-page\.mjs, which only/);
+  });
+
+  test("hint mode has one importer, VimmaHost, and a new one fails", () => {
+    // host/hint-ops.mjs follows a label as the user's own pick: it sends the user's activation
+    // (M26) and ends Esc's hold on an extension's frame (K18). Only VimmaHost, which calls it for
+    // the user's keys, may import it; another caller could press a target as the user.
+    const hints = "host/hint-ops.mjs";
+    expect(RESTRICTED[hints]?.importers).toEqual(["host/VimmaHost.sys.mjs"]);
+    const errors = restrictedErrors(
+      [edge("host/VimmaHost.sys.mjs", hints), edge("host/mcp-ops.mjs", hints, "eager", 4)],
+      Object.fromEntries(Object.entries(RESTRICTED).filter(([module]) => module === hints)),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^host\/mcp-ops\.mjs:4: imports host\/hint-ops\.mjs, which only/);
   });
 
   test("the user's activation has the two hint children as importers, and a new one fails", () => {
@@ -779,10 +941,7 @@ describe("restrictedErrors: a listed importer may not hand the module on", () =>
   };
   /** The gate's getters, read from the module itself: a holder may read one. */
   const data = () => ({
-    [gate]: getterNames(
-      readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8"),
-      gate,
-    ),
+    [gate]: getterNames(gateProgram(gate), gate),
   });
   /** The errors for host/VimmaHost.sys.mjs with this source, its own import included. */
   function handedOn(source: string): string[] {
@@ -942,7 +1101,7 @@ describe("getterNames: the getters a restricted module's exported objects offer"
 
   test("the agent gate's four getters", () => {
     const gate = "host/AgentGate.sys.mjs";
-    const source = readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8");
+    const source = gateProgram(gate);
     expect([...getterNames(source, gate)].sort()).toEqual([
       "connections",
       "log",
@@ -1239,6 +1398,23 @@ describe("jarErrors: manifest lines", () => {
     ).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(MANIFEST));
   });
 
+  test("WorkspaceRouter's startup entry passes, exactly as written, and nothing like it", () => {
+    const entry =
+      "% category browser-before-ui-startup chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs WorkspaceRouter.beforeUIStartup";
+    expect(jarErrors(["browser.jar:", entry].join("\n"))).toEqual([]);
+    expect(
+      jarErrors(
+        [
+          "browser.jar:",
+          entry.replace("WorkspaceRouter.beforeUIStartup", "WorkspaceRouter.init"),
+          entry.replace("WorkspaceRouter.sys.mjs", "WorkspaceStore.sys.mjs"),
+          entry.replace("browser-before-ui-startup", "browser-idle-startup"),
+          `${entry} application=x`,
+        ].join("\n"),
+      ),
+    ).toEqual([2, 3, 4, 5].map(MANIFEST));
+  });
+
   test("an override of a page, or of a file with no extension, fails too", () => {
     expect(
       jarErrors(
@@ -1403,14 +1579,113 @@ describe("treeErrors: what npm run layering runs", () => {
   });
 });
 
+/** A git repository with these files under vimma/, all tracked; returns its root. */
+function vimmaTree(files: Record<string, string>): string {
+  const root = tempDir("vimma-layering-");
+  const vimma = "src/browser/base/content/vimma";
+  for (const [f, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, vimma, f)), { recursive: true });
+    writeFileSync(join(root, vimma, f), text);
+  }
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["add", "."], { cwd: root });
+  return root;
+}
+
+// docs/specs/browser-typescript.md, decision 10: the check reads a module written as .mts, by the
+// URL it is served at (`<path>.mjs`, decision 2), before any module converts.
+describe("treeErrors: a browser module written in TypeScript", () => {
+  const page = [
+    "<!doctype html>",
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'" />`,
+    `<script type="module" src="${V}start/start.mjs"></script>`,
+    "",
+  ].join("\n");
+  const jar = (...lines: string[]) =>
+    ["browser.jar:", ...lines.map((l) => `        ${l}`)].join("\n");
+
+  test("a .mts module and a page that names it by its .mjs URL pass", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/start.html": page,
+      "start/start.mts": [
+        `import { b } from ${q("./b.mjs")};`,
+        "type T = { n: number };",
+        "export const s: T = { n: b };",
+        "",
+      ].join("\n"),
+      "start/b.mjs": "export const b = 1;\n",
+      "jar.mn": jar(
+        "content/browser/vimma/start/start.html (start/start.html)",
+        "content/browser/vimma/start/start.mjs (erased/start/start.mjs)",
+        "content/browser/vimma/start/b.mjs (start/b.mjs)",
+      ),
+    });
+    // The fixture has none of the restricted modules the real tree has: only their importers'
+    // stale lines are left.
+    const errors = treeErrors(root).errors.filter((e) => !e.startsWith("stale importer: "));
+    expect(errors).toEqual([]);
+    expect(treeErrors(root).edges).toContainEqual({
+      from: "start/start.mjs",
+      to: "start/b.mjs",
+      kind: "eager",
+      line: 1,
+    });
+  });
+
+  test("a declaration file fails the check with a line, not a parse crash", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/types.d.mts": "export type T = { n: number };\n",
+      "jar.mn": jar(),
+    });
+    expect(treeErrors(root).errors).toContain(
+      `vimma/start/types.d.mts: a file type the check does not read; ${WIDEN}`,
+    );
+  });
+
+  test("a .mts module is held to the gate's list under its URL", () => {
+    const root = vimmaTree({
+      "host/README.md": "",
+      "host/AgentGate.sys.mts": "export const AgentGate: object = {};\n",
+      "host/VimmaParent.sys.mts": `import { AgentGate } from ${q("./AgentGate.sys.mjs")};\nexport const p: object = AgentGate;\n`,
+      "jar.mn": jar(
+        "content/browser/vimma/host/AgentGate.sys.mjs (erased/host/AgentGate.sys.mjs)",
+        "content/browser/vimma/host/VimmaParent.sys.mjs (erased/host/VimmaParent.sys.mjs)",
+      ),
+    });
+    expect(treeErrors(root).errors).toContain(
+      "host/VimmaParent.sys.mjs:1: imports host/AgentGate.sys.mjs, which only the modules RESTRICTED lists in tools/layering/layers.ts may import: a new caller of the agent gate needs a security review (docs/security/12-agents-mcp.md section 12), then a line there",
+    );
+  });
+
+  test("a module with both a .mjs and a .mts source fails", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/b.mjs": "export const b = 1;\n",
+      "start/b.mts": "export const b: number = 1;\n",
+      "jar.mn": jar("content/browser/vimma/start/b.mjs (start/b.mjs)"),
+    });
+    expect(treeErrors(root).errors).toContain(
+      "vimma/start/b.mts: start/b.mjs has two sources, b.mjs and b.mts; remove one",
+    );
+  });
+
+  test("syntax that cannot be erased fails the check at its line", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/b.mts": "export const b = 1;\nexport enum E {\n  A,\n}\n",
+      "jar.mn": jar("content/browser/vimma/start/b.mjs (erased/start/b.mjs)"),
+    });
+    expect(treeErrors(root).errors.join("\n")).toMatch(/^layering: start\/b\.mts:2:8: .*enum/m);
+  });
+});
+
 /** Every error the check gives one module, against the real list and the gate's real getters. */
 function allErrors(source: string, file: string): string[] {
   const gate = "host/AgentGate.sys.mjs";
   const data = {
-    [gate]: getterNames(
-      readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8"),
-      gate,
-    ),
+    [gate]: getterNames(gateProgram(gate), gate),
   };
   const s = scanModule(source, file);
   return [
@@ -1637,11 +1912,44 @@ describe("patchErrors: escapes and markup that hide the gate's file name", () =>
   });
 });
 
+describe("generatedFolderErrors: git tracks nothing at vimma/core or vimma/erased", () => {
+  test("a tracked file or link there fails, since sync-core and sync-browser own those paths", () => {
+    expect(
+      generatedFolderErrors([
+        "core",
+        "erased",
+        "erased/host/a.mjs",
+        "core/x.mjs",
+        "host/core.mjs",
+        "ui/erased/b.mjs",
+        "Erased/x.mjs",
+        "CORE",
+      ]),
+    ).toEqual(
+      // Case too: on macOS's case-insensitive file system, Erased/ is the folder sync-browser writes.
+      ["core", "erased", "erased/host/a.mjs", "core/x.mjs", "Erased/x.mjs", "CORE"].map(
+        (f) =>
+          `vimma/${f}: git tracks a path in a folder that npm run sync-core or sync-browser writes; remove it from git`,
+      ),
+    );
+  });
+});
+
 describe("fileTypeErrors: every file under vimma/ is of a type the check reads or packages", () => {
   test("a page type it does not read fails", () => {
-    expect(fileTypeErrors(["about/a.xhtml", "host/b.mjs", "start/c.png", "ui/d.svg"])).toEqual([
+    expect(
+      fileTypeErrors(["about/a.xhtml", "host/b.mjs", "host/e.mts", "start/c.png", "ui/d.svg"]),
+    ).toEqual([
       `vimma/about/a.xhtml: a file type the check does not read; ${WIDEN}`,
       `vimma/ui/d.svg: a file type the check does not read; ${WIDEN}`,
+    ]);
+  });
+
+  // A declaration file holds only types, which the scan cannot parse and sync-browser never
+  // erases: under vimma/ it would be neither checked nor packaged.
+  test("a TypeScript declaration file fails", () => {
+    expect(fileTypeErrors(["host/e.mts", "host/types.d.mts"])).toEqual([
+      `vimma/host/types.d.mts: a file type the check does not read; ${WIDEN}`,
     ]);
   });
 });
@@ -1693,6 +2001,34 @@ describe("coreErrors: vimma-core reaches no loader the layering check cannot rea
   });
 });
 
+// #1246: a core module written in TypeScript is read as the program Firefox gets, its types erased
+// as sync-core erases them, so the check neither chokes on a type nor misses what follows one.
+describe("coreErrors on a TypeScript module", () => {
+  const MESSAGE =
+    "vimma-core may not use import(), globalThis, eval or Function, nor name a restricted module's file: the layering check does not read core/";
+  test("reads past its types and finds what the .mjs check finds, at the source's lines", () => {
+    expect(
+      coreErrors(
+        [
+          'import type { Mode } from "../keys/modes.mjs";',
+          "export function f(m: Mode, n: number): Record<string, unknown> {",
+          "  return { m, n } as Record<string, unknown>;",
+          "}",
+          "export const g: object = globalThis;",
+          'const name: string = "AgentGate.sys.mjs";',
+        ].join("\n"),
+        "packages/vimma-core/src/panes/a.ts",
+      ),
+    ).toEqual([5, 6].map((n) => `packages/vimma-core/src/panes/a.ts:${n}: ${MESSAGE}`));
+  });
+
+  test("reports syntax that cannot be erased instead of throwing", () => {
+    const errors = coreErrors("export enum E { A }\n", "packages/vimma-core/src/panes/b.ts");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^packages\/vimma-core\/src\/panes\/b\.ts:1:/);
+  });
+});
+
 describe("treeErrors: file types, vimma/moz.build and vimma-core are read too", () => {
   test("each fails the whole check", () => {
     const root = tempDir("vimma-layering-");
@@ -1702,6 +2038,9 @@ describe("treeErrors: file types, vimma/moz.build and vimma-core are read too", 
       "src/browser/base/content/vimma/ui/a.xhtml": "",
       "src/browser/base/content/vimma/moz.build": 'EXTRA_JS_MODULES += ["x.sys.mjs"]\n',
       "packages/vimma-core/src/a.mjs": "export const g = globalThis;\n",
+      "packages/vimma-core/src/panes/b.ts":
+        "export const n: number = 1;\nexport const g: object = globalThis;\n",
+      "packages/vimma-core/src/panes/b.d.ts": "export declare const g: typeof globalThis;\n",
     };
     for (const [f, text] of Object.entries(files)) {
       mkdirSync(dirname(join(root, f)), { recursive: true });
@@ -1717,6 +2056,10 @@ describe("treeErrors: file types, vimma/moz.build and vimma-core are read too", 
     expect(errors).toContain(
       "packages/vimma-core/src/a.mjs:1: vimma-core may not use import(), globalThis, eval or Function, nor name a restricted module's file: the layering check does not read core/",
     );
+    expect(errors).toContain(
+      "packages/vimma-core/src/panes/b.ts:2: vimma-core may not use import(), globalThis, eval or Function, nor name a restricted module's file: the layering check does not read core/",
+    );
+    expect(errors.filter((e) => e.includes("b.d.ts"))).toEqual([]);
   });
 });
 

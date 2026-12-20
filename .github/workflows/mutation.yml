@@ -33,6 +33,7 @@ concurrency:
 jobs:
   stryker:
     name: Stryker on vimma-core (shard ${{ matrix.shard }} of 10)
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
@@ -52,7 +53,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc # exact Node pin (docs/runbook/ci-bench-baseline.md, "Bench baseline")
           cache: npm
@@ -127,7 +128,7 @@ jobs:
 
       # .nvmrc's Node: the runner image's own may be older than the 22.18 a .ts tool needs
       # (ADR-025). No cache: nothing is installed.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         env:
           YARN_IGNORE_PATH: "1" # its `yarn --version` ignores a .yarnrc yarn-path in the checkout
         with:
@@ -139,7 +140,8 @@ jobs:
           pattern: mutation-report-*
           path: reports/shards
 
-      # tools/mutation/merge.ts and the shard.ts it imports are in the sparse checkout above.
+      # tools/mutation/merge.ts, the shard.ts it imports and tools/core-modules.ts are in the sparse
+      # checkout above, and import only node: modules (tools/mutation/test/report-job.test.ts).
       - name: Merge the shards
         run: |
           node tools/mutation/merge.ts --out reports/mutation.json reports/shards/*/mutation.json

@@ -4,7 +4,7 @@
 
 //! Protocol messages, versions 1 and 2: encoding what the client sends (`hello`, requests) and
 //! decoding what it receives (`welcome`, responses, results) and the discovery file. The rules
-//! mirror `packages/vimma-core/src/control/control.mjs`; both are tested against
+//! mirror `packages/vimma-core/src/control/control.ts`; both are tested against
 //! `tests/contract/control/v1/` and `v2/`. Protocol 2 adds the hello's role
 //! (docs/specs/vimma-mcp.md, decision 2): vimma-ctl's own commands use `full`.
 
@@ -19,7 +19,7 @@ pub const PROTOCOL: u64 = 2;
 pub const MAX_LINE: usize = 1024 * 1024;
 /// Largest request id (2^53 - 1, exact in a JSON number).
 pub const MAX_ID: u64 = (1 << 53) - 1;
-/// vimma-core's `MODES` (packages/vimma-core/src/keys/modes.mjs; a test keeps them in step).
+/// vimma-core's `MODES` (packages/vimma-core/src/keys/modes.ts; a test keeps them in step).
 pub const MODES: [&str; 10] = [
     "normal", "insert", "visual", "command", "hint", "element", "help", "panel", "resize", "index",
 ];
@@ -961,13 +961,14 @@ mod tests {
 
     #[test]
     fn modes_and_error_codes_match_vimma_core() {
-        let src = |file: &str| {
-            fs::read_to_string(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../packages/vimma-core/src")
-                    .join(file),
-            )
-            .unwrap()
+        // A core module is `name.mjs`, or `name.ts` once converted to TypeScript (#1246): read
+        // whichever exists, and name both when neither does, so a rename cannot pass unseen.
+        let src = |stem: &str| {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/vimma-core/src");
+            ["ts", "mjs"]
+                .iter()
+                .find_map(|ext| fs::read_to_string(dir.join(format!("{stem}.{ext}"))).ok())
+                .unwrap_or_else(|| panic!("no {stem}.ts or {stem}.mjs in packages/vimma-core/src"))
         };
         let quoted_after = |text: &str, marker: &str| -> Vec<String> {
             let start = text.find(marker).expect(marker);
@@ -981,18 +982,18 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            quoted_after(&src("keys/modes.mjs"), "MODES = Object.freeze(["),
+            quoted_after(
+                &src("keys/modes"),
+                "MODES: readonly Mode[] = Object.freeze(["
+            ),
             MODES
         );
         assert_eq!(
-            quoted_after(&src("control/control.mjs"), "ERROR_CODES = Object.freeze(["),
+            quoted_after(&src("control/control"), "ERROR_CODES = Object.freeze(["),
             ERROR_CODES
         );
         assert_eq!(
-            quoted_after(
-                &src("control/control.mjs"),
-                "DENY_REASONS = Object.freeze(["
-            ),
+            quoted_after(&src("control/control"), "DENY_REASONS = Object.freeze(["),
             DENY_REASONS
         );
     }

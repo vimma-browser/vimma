@@ -346,7 +346,10 @@ detect ──► source-check ──► test (e2e.yml) ──► render ──�
     classes from their modules, on 157 and 158 alike). A patch whose hunk no longer applies cannot
     be fixed on `main` ahead of time, because a patch applies to one tree; for those the issue
     gives the hunk and its new upstream context, so the re-export on release day is a known,
-    prepared change.
+    prepared change. (Since changed: a hunk whose context alone drifted is fixed on `main` with
+    the context both trees share, so it applies to both; docs/rebase.md, "Fixing a patch on
+    `main` for both versions", #2171. A patch whose file or own lines the Beta changed still
+    waits for release day.)
 11. **The autopilot's bump PR links the canary's issue.** `autopilot-body.mjs` adds a line naming
     the `upstream-beta` issues for the release's major, if any exist, so the release-day
     reviewer sees what was already known. The lookup runs in `upstream.yml`'s `detect` job, which

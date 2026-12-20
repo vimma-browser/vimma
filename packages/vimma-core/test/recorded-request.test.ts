@@ -6,13 +6,14 @@
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { addressForAgent, ApiRequestError } from "../src/api/api-request.mjs";
-import type { ApiIndex, Operation } from "../src/api/openapi-index.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest, pendingRefusal } from "../src/api/recorded-request.mjs";
-import { EXCLUDE_WORDS } from "../src/api/recorded-shape.mjs";
-import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
+import { addressForAgent, ApiRequestError } from "../src/api/api-request.ts";
+import type { ApiIndex, Operation } from "../src/api/openapi-index.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { callResult } from "../src/api/api-agent.ts";
+import { buildRecordedRequest, pendingRefusal } from "../src/api/recorded-request.ts";
+import { EXCLUDE_WORDS, readsAsPaying } from "../src/api/recorded-shape.ts";
+import { PAY_PHRASES } from "../src/agent/agent-checkpoint.ts";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),
@@ -31,7 +32,7 @@ const SERVICE = {
 
 const build = (
   operation: unknown,
-  input: { args?: unknown; body?: unknown } = {},
+  input: { args?: unknown; body?: unknown; fetched?: ReadonlyMap<string, string> } = {},
   service: Partial<typeof SERVICE> = {},
   index: ApiIndex = INDEX,
 ) =>
@@ -88,7 +89,7 @@ describe("buildRecordedRequest: REST", () => {
       read: true,
       contentType: null,
       body: null,
-      recorded: { site: "shop.example", from: "shop.example", derived: [] },
+      recorded: { site: "shop.example", from: "shop.example", derived: [], agentArgs: true },
     });
     expect(Object.isFrozen(req)).toBe(true);
     expect(Object.isFrozen(req.recorded)).toBe(true);
@@ -195,6 +196,111 @@ describe("buildRecordedRequest: a kept Accept (behaviour 56)", () => {
   });
 });
 
+describe("buildRecordedRequest: a kept Content-Type (behaviour 56)", () => {
+  const BASKET = byId("post-api-basket-items");
+  const op = (over: Partial<RecordedOperation>): RecordedOperation => ({
+    ...BASKET,
+    id: "op",
+    derived: [],
+    headers: [],
+    ...over,
+  });
+  const fields = { product: "number" as const };
+
+  test("a body is sent under the type its page sent it with", () => {
+    const vendor = "application/vnd.shop.list+json;version=1";
+    const json = build(
+      "op",
+      { body: { product: 3 } },
+      {},
+      indexOf(op({ contentType: vendor, body: { type: "json", fields } })),
+    );
+    expect([json.contentType, json.body, json.recorded?.contentType]).toEqual([
+      vendor,
+      '{"product":3}',
+      vendor,
+    ]);
+    const text = build(
+      "op",
+      { body: { product: 3 } },
+      {},
+      indexOf(
+        op({
+          contentType: "text/plain",
+          body: { type: "json", contentType: "text/plain", fields },
+        }),
+      ),
+    );
+    expect(text.contentType).toBe("text/plain");
+    const formType = "application/x-www-form-urlencoded;charset=UTF-8";
+    const form = build(
+      "op",
+      { body: { product: "3" } },
+      {},
+      indexOf(op({ contentType: formType, body: { type: "form", fields: { product: "string" } } })),
+    );
+    expect([form.contentType, form.body]).toEqual([formType, "product=3"]);
+    const graphql = build(
+      SEARCH.id,
+      { body: { term: "oat" } },
+      {},
+      indexOf({ ...SEARCH, contentType: "application/json;charset=utf-8" }),
+    );
+    expect(graphql.contentType).toBe("application/json;charset=utf-8");
+  });
+
+  test("without one, Vimma's own type, and the request names none", () => {
+    const req = build(
+      "op",
+      { body: { product: 3 } },
+      {},
+      indexOf(op({ body: { type: "json", fields } })),
+    );
+    expect(req.contentType).toBe("application/json");
+    expect(req.recorded).not.toHaveProperty("contentType");
+  });
+
+  test("an index entry whose Content-Type breaks the rule or names another format is not used", () => {
+    const index = indexOf(op({ body: { type: "json", fields } }));
+    for (const contentType of [
+      'application/json;a="b"',
+      "application/json;token=x",
+      "application/json,text/plain",
+      "multipart/form-data;boundary=x",
+      "multipart/form-data+json",
+      "application/json;charset=utf-7",
+      "application/json;v=1;v=2",
+      "application/json;charset*=utf-7",
+      "application/x-www-form-urlencoded",
+      "text/plain",
+      7,
+    ]) {
+      const changed: ApiIndex = {
+        ...index,
+        operations: index.operations.map((o) => ({
+          ...o,
+          recorded: { ...(o.recorded as object), contentType } as Operation["recorded"],
+        })),
+      };
+      expect(
+        refusal(() => build("op", { body: { product: 3 } }, {}, changed)),
+        String(contentType),
+      ).toContain("is not usable; nothing was sent");
+    }
+    // A read without a body has no type to send it with.
+    const read = tampered(PRODUCT.id, (o) => ({
+      ...o,
+      recorded: {
+        ...(o.recorded as object),
+        contentType: "application/json",
+      } as Operation["recorded"],
+    }));
+    expect(refusal(() => build(PRODUCT.id, { args: { p1: "17" } }, {}, read))).toContain(
+      "is not usable; nothing was sent",
+    );
+  });
+});
+
 // Behaviour 23: a body is sent in the shape the page's script sent it, no other.
 describe("buildRecordedRequest: body shapes as recorded", () => {
   const BASKET = byId("post-api-basket-items");
@@ -244,6 +350,28 @@ describe("buildRecordedRequest: body shapes as recorded", () => {
     expect(build("op", { body: many.slice(1) }, {}, index).body).toBe(
       JSON.stringify(many.slice(1)),
     );
+    // A list's elements are the agent's values (decision 58), and it leaves nothing pending.
+    expect(req.recorded?.agentArgs).toBe(true);
+    expect(req.recorded).not.toHaveProperty("pending");
+  });
+
+  test("an unknown field names the first 20 recorded ones and counts the rest", () => {
+    const names = (n: number) => Array.from({ length: n }, (_, i) => `f${i}`);
+    const unknown = (n: number) =>
+      refusal(() =>
+        build(
+          "op",
+          { body: { other: 1 } },
+          {},
+          withBody({
+            type: "json",
+            fields: Object.fromEntries(names(n).map((f) => [f, "string"])),
+          }),
+        ),
+      );
+    expect(unknown(22)).toContain(`${names(20).join(", ")}, +2 more`);
+    expect(unknown(20)).toContain(names(20).join(", "));
+    expect(unknown(20)).not.toContain("more");
   });
 
   test("a list body is refused where the page sent an object, and in a form", () => {
@@ -542,6 +670,27 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
         method,
       ).toMatch(/p1 holds an order or payment word/);
     }
+    // Unlabelled, it sends the agent to the site's pages, not to its search.
+    expect(refusal(() => build(CART.id, { args: { p1: "pay" } }, {}, indexOf(CART)))).toMatch(
+      /nothing was sent\. Use the site's pages$/,
+    );
+  });
+
+  test("a number or a boolean that names another operation's segment is refused", () => {
+    for (const [literal, p1] of [
+      ["123", 123],
+      ["true", true],
+    ] as const) {
+      const other: RecordedOperation = {
+        ...CART,
+        id: `post-cart-${literal}`,
+        path: `/cart/${literal}`,
+      };
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART, other))),
+        literal,
+      ).toMatch(/^p1 is a segment of another operation of shop at that place/);
+    }
   });
 
   // Behaviour 68: a search sent by POST that `r` labelled a read is still checked by its method,
@@ -569,18 +718,67 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
           "was sent. Search on the site's pages",
       );
     }
+    // The decoded form names a change too.
+    expect(refusal(() => build(search.id, { args: { p1: "%64elete" } }, {}, labelled))).toMatch(
+      /^p1 names a change/,
+    );
     // A POST that asks, unlabelled, may still carry such a word: its question shows it.
     expect(build(search.id, { args: { p1: "delete" } }, {}, indexOf(search)).method).toBe("POST");
   });
 
-  test("a GET's path argument may hold one", () => {
-    for (const p1 of ["checkout", "order-771", "payment"]) {
-      expect(build("get-api-products-p1", { args: { p1 } }).url).toBe(
-        `https://shop.example/api/products/${p1}`,
+  // Decision 59: a read's path arguments are read for behaviour 8's words as the address they
+  // make, as a recording reads an address (behaviour 65's narrowing of `card` included).
+  test("a GET's path argument is refused when the path it makes holds an order or payment word", () => {
+    for (const p1 of [
+      "checkout",
+      "order-771",
+      "payment",
+      "orders",
+      "buy-now",
+      "%6Frders",
+      "maksa",
+    ]) {
+      expect(
+        refusal(() => build("get-api-products-p1", { args: { p1 } })),
+        p1,
+      ).toBe(
+        "the path arguments make the path one of orders or payment, which a read never sends; " +
+          "nothing was sent. Use the site's pages",
       );
     }
     const head = { ...PRODUCT, id: "head-api-products-p1", method: "HEAD" };
-    expect(build(head.id, { args: { p1: "order" } }, {}, indexOf(head)).method).toBe("HEAD");
+    expect(refusal(() => build(head.id, { args: { p1: "order" } }, {}, indexOf(head)))).toMatch(
+      /orders or payment.*nothing was sent/,
+    );
+    const me = { ...PRODUCT, id: "get-api-me-p1", path: "/api/me/{p1}" };
+    expect(refusal(() => build(me.id, { args: { p1: "orders" } }, {}, indexOf(me)))).toMatch(
+      /orders or payment/,
+    );
+    const any = { ...PRODUCT, id: "get-api-p1", path: "/api/{p1}" };
+    expect(refusal(() => build(any.id, { args: { p1: "saved-cards" } }, {}, indexOf(any)))).toMatch(
+      /saved payment cards.*nothing was sent/,
+    );
+    // Every form a server may read is checked, the once-decoded one a recording reads among
+    // them, and as a server that folds case and drops invisible characters routes it.
+    for (const p1 of [
+      "%6Frders%2562",
+      "OrDers",
+      "oRders",
+      "PaYment",
+      "or\u200bders",
+      "or\u00adders",
+    ]) {
+      expect(
+        refusal(() => build(me.id, { args: { p1 } }, {}, indexOf(me))),
+        p1,
+      ).toMatch(/orders or payment.*nothing was sent/);
+    }
+    // A product's name without such a word reads; `card` alone in a read's path is a tile.
+    for (const p1 of ["oat-drink", "771", "gift-card", "cardigan"]) {
+      expect(build("get-api-products-p1", { args: { p1 } }).url, p1).toBe(
+        `https://shop.example/api/products/${p1}`,
+      );
+    }
   });
 
   test("a basket under checkout checks its path argument as a write's, also by GET", () => {
@@ -635,6 +833,53 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     // A word that only holds one of the list inside it is not one of them.
     expect(build(CART.id, { args: { p1: "cardigan" } }, {}, indexOf(CART)).url).toBe(
       "https://shop.example/cart/cardigan",
+    );
+  });
+
+  // A server may fold a path argument to either case, and a letter's two folds can differ.
+  test("a path argument is checked in both case folds", () => {
+    const any = { ...PRODUCT, id: "get-api-p1", path: "/api/{p1}" };
+    for (const p1 of [
+      "bıllıng",
+      "BİLLİNG",
+      "b%C4%B1ll%C4%B1ng",
+      "myOrders",
+      "myB\u0131ll\u0131ng",
+      // A path segment holds no white space, so a server may route `bill\ting` as `billing`.
+      "bill\ting",
+      "myOr\u200Bders",
+    ]) {
+      expect(
+        refusal(() => build(any.id, { args: { p1 } }, {}, indexOf(any))),
+        p1,
+      ).toMatch(/orders or payment.*nothing was sent/);
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART))),
+        p1,
+      ).toMatch(/p1 holds an order or payment word/);
+    }
+    const search: RecordedOperation = {
+      ...CART,
+      id: "post-api-product-search-p1",
+      path: "/api/product-search/{p1}",
+    };
+    const labelled = recordedIndex({ ...SHOP, operations: [search] }, { readOps: [search.id] });
+    for (const p1 of ["submıt", "SUBMİT", "mySubm\u0131t"]) {
+      expect(
+        refusal(() => build(search.id, { args: { p1 } }, {}, labelled)),
+        p1,
+      ).toMatch(/^p1 names a change/);
+    }
+    const list: RecordedOperation = { ...CART, id: "post-cart-list", path: "/cart/list" };
+    for (const p1 of ["lıst", "LİST"]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART, list))),
+        p1,
+      ).toMatch(/^p1 is a segment of another operation/);
+    }
+    // A word with such a letter that holds none of the words still reads.
+    expect(build(any.id, { args: { p1: "kız" } }, {}, indexOf(any)).url).toBe(
+      "https://shop.example/api/k%C4%B1z",
     );
   });
 
@@ -710,7 +955,7 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     );
   });
 
-  test("property: a write's path argument holding a word of behaviour 8 is refused, a read's is not", () => {
+  test("property: a path argument holding a word of behaviour 8 is refused, a write's and a read's", () => {
     const words = [...EXCLUDE_WORDS, ...PAY_PHRASES.filter((p) => /^[a-z ]+$/.test(p))];
     fc.assert(
       fc.property(
@@ -724,7 +969,14 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
           expect(refusal(() => build(op.id, { args: { p1 } }, {}, indexOf(op)))).toMatch(
             /holds an order or payment word/,
           );
-          expect(build(PRODUCT.id, { args: { p1 } }).method).toBe("GET");
+          // Decision 59: a read's too, as the address it makes; `card` alone in a read's path
+          // is a product's tile (behaviour 65), whose cases the tests above hold.
+          if (word !== "card") {
+            expect(
+              refusal(() => build(PRODUCT.id, { args: { p1 } })),
+              p1,
+            ).toMatch(/orders or payment|saved payment cards/);
+          }
         },
       ),
     );
@@ -782,6 +1034,17 @@ describe("buildRecordedRequest: the review's findings", () => {
     expect(
       refusal(() => build("post-api-basket-items", { body: {} }, {}, withDerived([value]))),
     ).toContain("not usable");
+  });
+
+  test("a derived value from a cookie without a name is kept", () => {
+    const from = { cookie: "" };
+    const req = build(
+      "post-api-basket-items",
+      { body: {} },
+      {},
+      withDerived([{ header: "X-T", from }]),
+    );
+    expect(req.recorded?.derived).toEqual([{ header: "X-T", from }]);
   });
 
   test("a derived value from a read's field is kept, with nothing else", () => {
@@ -947,6 +1210,109 @@ describe("a derived parameter (behaviour 63)", () => {
     expect(addressForAgent(r)).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
   });
 
+  /** A value as checkPathArgs reads it: as given and decoded, each in both cases. */
+  const payingForms = (v: string) => {
+    const forms = [v];
+    try {
+      forms.push(decodeURIComponent(v));
+    } catch {
+      // Not an escape sequence; read as given.
+    }
+    return forms.flatMap((f) => [f, f.toLowerCase(), f.toUpperCase()]);
+  };
+  const rawValue = fc
+    .tuple(
+      fc.stringMatching(/^[A-Za-z0-9+/=_.~-]{6,24}$/),
+      fc.constantFrom("", "%", " ", "é", "&", "?", "#"),
+    )
+    .map(([s, extra]) => `v7${s}${extra}q`)
+    // Letters may spell an order or payment word (`buY`), which a write's path argument refuses
+    // first (behaviour 23); such a value says nothing of the dots, so it is not drawn.
+    .filter((v) => !payingForms(v).some(readsAsPaying));
+  // A path argument with a piece of only dots between slashes (`.`, `..`, `...`, also once
+  // decoded or NFKC-folded, cut at `;`) is refused before any address is made. The rule is
+  // api-request's `stepsOut`, which is not exported; the property below keeps this copy equal
+  // to what `buildRequest` refuses.
+  const stepsOut = (text: string) => {
+    const forms = [text];
+    try {
+      forms.push(decodeURIComponent(text));
+    } catch {
+      // Not an escape sequence, as `stepsOut` skips it.
+    }
+    for (const form of [...forms]) forms.push(form.normalize("NFKC"));
+    return forms.some((form) =>
+      form.split(/[/\\]/).some((piece) => /^\.[.\s]*$/.test(piece.split(";")[0] ?? "")),
+    );
+  };
+
+  test("the generated path values left out are exactly those a path argument refuses", () => {
+    const refused = (p1: string) => {
+      try {
+        add({ args: { p1 }, body: { product: 1 } });
+        return false;
+      } catch (e) {
+        expect((e as Error).message).toContain("cannot be . or ..");
+        return true;
+      }
+    };
+    expect(stepsOut("v7/.../.=~a0aq")).toBe(true);
+    // Drawn once with an order word, which is refused before the dots are read.
+    expect(payingForms("v7/.+buY&q").some(readsAsPaying)).toBe(true);
+    fc.assert(
+      fc.property(
+        rawValue,
+        fc.constantFrom("", "/.", "/..", "/...", "/%2e%2e", "/. ;x"),
+        (v, dots) => {
+          const path = `${v}${dots}/q`;
+          expect(stepsOut(path)).toBe(refused(path));
+          expect(stepsOut(v)).toBe(refused(v));
+        },
+      ),
+    );
+  });
+
+  // The header of each result callResult gives names the request by addressForAgent, unscrubbed
+  // where its body is withheld: so the address itself must hold no value Vimma fetched or kept,
+  // in any spelling, whatever the value.
+  test("no result's header names a fetched or kept value, in any spelling", () => {
+    const value = rawValue.filter((s) => !stepsOut(s));
+    // A kept value is printable ASCII, as the file's reader holds it.
+    const keptValue = value.filter((s) => /^[\x20-\x7e]+$/.test(s));
+    const spellings = (s: string) => [s, encodeURIComponent(s), encodeURI(s)];
+    const reply = (status: number, text: string, contentType = "application/json") => ({
+      kind: "reply",
+      status,
+      contentType,
+      bytes: new TextEncoder().encode(text),
+    });
+    fc.assert(
+      fc.property(value, value, keptValue, (path, query, kept) => {
+        const fetched = new Map([
+          ["path p1", path],
+          ["query store", query],
+          ["body form_key", "Fk7Qz2mXv9LpA1bC"],
+        ]);
+        const filled = build(CART.id, {}, { defaults: [["store", kept]] } as never, index);
+        const requests = [add({ body: { product: 1 }, fetched }), filled];
+        for (const request of requests) {
+          const headers = [
+            addressForAgent(request),
+            callResult(request, reply(401, "<p>sign in</p>", "text/html"), { recorded: true })
+              .header,
+            callResult(request, reply(403, '{"message":"no"}'), { recorded: true }).header,
+            callResult(request, { kind: "redirect", status: 302, location: "/" }, {}).header,
+          ];
+          for (const header of headers) {
+            for (const secret of [path, query, kept]) {
+              for (const spelled of spellings(secret)) expect(header).not.toContain(spelled);
+            }
+          }
+        }
+      }),
+    );
+  });
+
   test("an argument the agent passes is sent as it is, and nothing is fetched for it", () => {
     const r = add({
       args: { p1: "a1b2c3d4e5", store: "mine-store" },
@@ -1064,5 +1430,80 @@ describe("pendingRefusal", () => {
         build(LINES.id, { args: { store: "own-store" }, body: { product: 1 } }, {}, index),
       ),
     ).toMatch(/needs p1, .* pass it, or use/);
+    const three = {
+      operation: "op",
+      recorded: { pending: [{ name: "a" }, { name: "b" }, { name: "c" }] },
+    };
+    expect(pendingRefusal(three as never)).toMatch(/^op needs a, b and c, which /);
+  });
+});
+
+// Decision 58: the request says whether a value of it is one the agent chose, so that a 4xx to it
+// is read as the site refusing that value and not as drift (driftStep). Values Vimma supplies (a
+// kept default, a fetched derived value, the persisted query's hash) are the recording's own.
+describe("a value the agent chose (decision 58)", () => {
+  const CART: RecordedOperation = {
+    ...PRODUCT,
+    id: "get-api-cart",
+    path: "/api/cart",
+    query: ["store"],
+    reply: { cartId: "string" },
+  };
+  const LINES: RecordedOperation = {
+    ...PRODUCT,
+    id: "get-api-carts-p1",
+    path: "/api/carts/{p1}",
+    query: [],
+    derivedParams: [
+      { in: "path", name: "p1", from: { operation: "get-api-cart", field: "cartId" } },
+    ],
+  };
+  const index = recordedIndex({ ...SHOP, operations: [CART, LINES] });
+
+  test("a path argument, a query parameter, a body field or a variable is the agent's", () => {
+    expect(build(PRODUCT.id, { args: { p1: "17" } }).recorded?.agentArgs).toBe(true);
+    expect(build(CART.id, { args: { store: "k204" } }, {}, index).recorded?.agentArgs).toBe(true);
+    expect(
+      build("post-api-basket-items", { body: { productId: 1, quantity: 2 } }).recorded?.agentArgs,
+    ).toBe(true);
+    expect(build(SEARCH.id, { body: { term: "oat" } }).recorded?.agentArgs).toBe(true);
+    expect(build(CART.id, { args: { store: ["k204"] } }, {}, index).recorded?.agentArgs).toBe(true);
+  });
+
+  test("a call made of the recording's own values carries none of the agent's", () => {
+    expect(build(CART.id, {}, {}, index).recorded?.agentArgs).toBeUndefined();
+    expect(build(CART.id, { args: {}, body: null }, {}, index).recorded?.agentArgs).toBeUndefined();
+    // An empty list sends no query parameter, so it is no value of the agent's.
+    expect(build(CART.id, { args: { store: [] } }, {}, index).recorded?.agentArgs).toBeUndefined();
+    const kept = build(CART.id, {}, { defaults: [["store", "k204"]] } as never, index);
+    expect(kept.url).toBe("https://shop.example/api/cart?store=k204");
+    expect(kept.recorded?.agentArgs).toBeUndefined();
+    const fetched = build(LINES.id, { fetched: new Map([["path p1", "3f2a9c1e7b4d"]]) }, {}, index);
+    expect(fetched.url).toBe("https://shop.example/api/carts/3f2a9c1e7b4d");
+    expect(fetched.recorded?.agentArgs).toBeUndefined();
+  });
+});
+
+// Decision 74: a paging name every recorded request sent is required, so a call without it is
+// refused before anything is sent, naming it, and one with it goes out as given.
+describe("a required paging name", () => {
+  const SEARCHES = {
+    ...PRODUCT,
+    id: "get-api-search",
+    path: "/api/search",
+    query: ["offset", "q"],
+    paging: ["offset"],
+  };
+  const index = indexOf(SEARCHES);
+
+  test("is refused when left out, before anything is sent", () => {
+    expect(refusal(() => build("get-api-search", { args: { q: "oat" } }, {}, index))).toMatch(
+      /needs parameters the description names:[\s\S]*offset/,
+    );
+  });
+
+  test("goes out as the agent gave it", () => {
+    const request = build("get-api-search", { args: { q: "oat", offset: 0 } }, {}, index);
+    expect(new URL(request.url).searchParams.get("offset")).toBe("0");
   });
 });

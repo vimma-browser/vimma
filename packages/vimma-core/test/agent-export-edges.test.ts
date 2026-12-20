@@ -13,7 +13,7 @@ import {
   exportTasks,
   taskOfEntry,
   uniqueNames,
-} from "../src/agent/agent-export.mjs";
+} from "../src/agent/agent-export.ts";
 
 // 2026-01-05 12:00 local time: a month and a day of one digit.
 const DAY = new Date(2026, 0, 5, 12).getTime();

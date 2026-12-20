@@ -15,7 +15,7 @@ import {
   saveResultLine,
   tsvText,
   xmlProblem,
-} from "../src/agent/agent-save.mjs";
+} from "../src/agent/agent-save.ts";
 
 /** The SaveError `fn` throws: its class and its whole message. */
 function refusal(fn: () => unknown): string {

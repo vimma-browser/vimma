@@ -69,7 +69,7 @@ describe("Firefox's Bookmarks Toolbar", () => {
 });
 
 // docs/specs/firefox-surfaces-trim.md, delivery step 2: the design table's prefs rows, written as
-// defaults (decision 5: never locked, never a policy). browser_vimma_firefox_surfaces_trim.js
+// defaults (decision 5: never locked, never a policy). browser_vimma_firefox_surfaces_trim.ts
 // checks what they do in a running build.
 describe("Firefox and Mozilla surfaces (firefox-surfaces-trim, step 2)", () => {
   const RELEASES = '"https://github.com/vimma-browser/vimma/releases/latest"';

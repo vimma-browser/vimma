@@ -1,10 +1,10 @@
 // Naming a value as TOML names it (spec m5-core-config-and-theme): the config files' errors say
 // "expected a string, got an array", in TOML's words for the value the file has.
 import { describe, expect, test } from "vitest";
-import { parseToml, tomlTypeName } from "../src/config/toml.mjs";
-import { validateSearch } from "../src/config/search.mjs";
-import { mergeWithDefaults } from "../src/config/config.mjs";
-import { resolveTheme } from "../src/config/theme.mjs";
+import { parseToml, tomlTypeName } from "../src/config/toml.ts";
+import { validateSearch } from "../src/config/search.ts";
+import { mergeWithDefaults } from "../src/config/config.ts";
+import { resolveTheme } from "../src/config/theme.ts";
 
 const parsed = (text: string) => {
   const r = parseToml(text, { integersAsBigInt: true });

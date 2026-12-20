@@ -9,9 +9,14 @@ import {
   migrateSnapshot,
   canWrite,
   SnapshotError,
-} from "../src/workspaces/snapshot.mjs";
-import { activeWorkspace, splitsOf } from "../src/workspaces/workspaces.mjs";
-import { createRow, MIN_RATIO } from "../src/panes/panes.mjs";
+} from "../src/workspaces/snapshot.ts";
+import {
+  activeWorkspace,
+  selectTab,
+  splitsOf,
+  switchWorkspace,
+} from "../src/workspaces/workspaces.ts";
+import { createRow, MIN_RATIO } from "../src/panes/panes.ts";
 
 /** A written snapshot's first workspace; throws when it has none, so no assertion reads past it. */
 function firstOf(snapshot: ReturnType<typeof toSnapshot>) {
@@ -321,6 +326,29 @@ describe("panes.hidden and alone: optional, no schema bump", () => {
     const w = w1(hidden(change));
     expect("hidden" in w.panes).toBe(false);
     expect(w.activeTab).toBe("tab-c");
+  });
+
+  test("selecting the alone tab keeps the hidden view as it was (decisions 21 and 24)", () => {
+    const s = switchWorkspace(stateOf(hidden()), { id: "w1" });
+    expect(selectTab(s, "tab-z")).toBe(s);
+  });
+
+  test("selecting the alone tab from another workspace switches without touching the view", () => {
+    const s = stateOf(hidden());
+    expect(s.active).toBe("w2");
+    const before = (s as any).workspaces[0];
+    const after = selectTab(s, "tab-z");
+    expect(after.active).toBe("w1");
+    expect(activeWorkspace(after).panes).toBe(before.panes);
+    expect(activeWorkspace(after).activeTab).toBe("tab-z");
+  });
+
+  test("selecting another tab outside the hidden view shows it alone; the view stays as it was", () => {
+    const s = stateOf(hidden((w) => w.tabs.push("tab-y")));
+    const before = (s as any).workspaces[0];
+    const after = activeWorkspace(selectTab(s, "tab-y"));
+    expect(after.panes).toBe(before.panes);
+    expect(after.activeTab).toBe("tab-y");
   });
 
   test("a one-pane tree is never hidden", () => {

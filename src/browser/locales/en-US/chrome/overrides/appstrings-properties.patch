@@ -2,7 +2,7 @@ diff --git a/browser/locales/en-US/chrome/overrides/appstrings.properties b/brow
 index a0dca5e08731c047d52c52f73a9647140ce3d30c..02d2bd5f02bec95039aefb473858810a7ac7d2dc 100644
 --- a/browser/locales/en-US/chrome/overrides/appstrings.properties
 +++ b/browser/locales/en-US/chrome/overrides/appstrings.properties
-@@ -3,29 +3,29 @@
+@@ -3,7 +3,7 @@
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
  malformedURI2=Please check that the URL is correct and try again.
@@ -11,9 +11,7 @@ index a0dca5e08731c047d52c52f73a9647140ce3d30c..02d2bd5f02bec95039aefb473858810a
  fileAccessDenied=The file at %S is not readable.
  # %S is replaced by the uri host
  httpErrorPage=%S sent back an error.
- serverError=%S might have a temporary problem or it could have moved.
- dnsNotFound2=We can’t connect to the server at %S.
- basicHttpAuthDisabled=Someone pretending to be the site could try to steal things like your username, password, or email.
+@@ -13,19 +13,19 @@
 -unknownProtocolFound=Firefox doesn’t know how to open this address, because one of the following protocols (%S) isn’t associated with any program or is not allowed in this context.
 -connectionFailure=Firefox can’t establish a connection to the server at %S.
 +unknownProtocolFound=Vimma doesn’t know how to open this address, because one of the following protocols (%S) isn’t associated with any program or is not allowed in this context.

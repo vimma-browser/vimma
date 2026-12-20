@@ -1,5 +1,5 @@
-// The Firefox modules the agent's downloads (ctl/AgentDownloads.sys.mjs) and the agent pages'
-// hooks (ctl/AgentPages.sys.mjs) read lazily, with the members Vimma uses: LazyModules in
+// The Firefox modules the agent's downloads (ctl/AgentDownloads.sys.mts) and the agent pages'
+// hooks (ctl/AgentPages.sys.mts) read lazily, with the members Vimma uses: LazyModules in
 // types/firefox.d.ts points at them. Their downloads are FirefoxDownload (types/firefox.d.ts).
 
 // engine/toolkit/components/downloads/DownloadPaths.sys.mjs
@@ -73,7 +73,7 @@ interface ChildProcess {
   kill(timeout?: number): Promise<{ exitCode: number }>;
 }
 // What BaseProcess keeps of its worker (subprocess_common.sys.mjs), which endProcess
-// (services/end-process.mjs) signals itself to catch the worker's answer. The "kill" request
+// (services/end-process.mts) signals itself to catch the worker's answer. The "kill" request
 // takes the process's id and whether to send SIGKILL rather than SIGTERM.
 interface ChildProcessInternals {
   readonly id: number;
@@ -85,8 +85,8 @@ interface SubprocessInputPipe {
   close(force?: boolean): Promise<unknown>;
 }
 
-// engine/js/src/ctypes (js-ctypes, through resource://gre/modules/ctypes.sys.mjs): the types
-// Vimma declares statx(2), lstat(2) and readlink(2) with (ctl/AgentDownloads.sys.mjs). A
+// engine/js/src/ctypes (js-ctypes, through ctypes.sys.mjs): the types
+// Vimma declares statx(2), lstat(2) and readlink(2) with (ctl/AgentDownloads.sys.mts). A
 // CType<T, I> converts its C value to T in JS (integers of 32 bits or fewer to a number, the
 // 64-bit and size types to a CInt64 object), and takes an I as a function's argument.
 interface CType<T, I = T> {

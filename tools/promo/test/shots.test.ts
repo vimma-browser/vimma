@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hintLabels } from "../../../packages/vimma-core/src/page/hints.mjs";
+import { hintLabels } from "../../../packages/vimma-core/src/page/hints.ts";
 import type { Director } from "../record.ts";
 import { SHOTS } from "../shots.ts";
 

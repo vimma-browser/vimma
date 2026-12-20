@@ -375,6 +375,17 @@ false` in place of `hidden`. `panes` keeps its meaning: the shown split, else th
   line a step writes or what was saved. It is `null` in a private window. Added without a
   version bump; vimma-core's validator checks the word against the list (`SETUP_SCREENS`),
   refuses any other field in `setup`, and refuses the object in a private window.
+  (Since changed: a screen is named only once the page's last draw has been painted, `loading`
+  until then, so a screenshot taken as soon as the state names a screen shows that screen,
+  #2246.)
+- `tutor` (since the tutorial's Delivery 2, for its e2e scenarios): `null` unless the window's
+  selected tab shows about:vimma-tutor ([tutor](tutor.md)), else
+  `{ "done": [n…], "ticked": ["<lesson>.<step>"…] }`: the finished lessons' numbers, ascending,
+  and the steps ticked on that page, as `1.bottom`, from the lesson table. Never the practice
+  field's text or anything typed. It is `null` in a private window, whose page keeps no
+  progress. Added without a version bump; vimma-core's validator checks the numbers and the step
+  ids against the lesson table (`TUTOR_TICKS`), refuses any other field in `tutor`, and refuses
+  the object in a private window.
 
 **`open`.** `url` is an absolute URL whose scheme is `http`, `https`, `file` or `about`; anything
 else (notably `javascript:` and `data:`) is `invalid-args`. At most 65536 characters. `where`

@@ -2,7 +2,7 @@
 // checks, the order and lines of routes.toml's errors, where config.toml's ignored routes are
 // reported, and the cached rules a cold start reads.
 import { describe, expect, test } from "vitest";
-import { resolveRoutes, validateRouting, validateRoutes } from "../src/config/routes.mjs";
+import { resolveRoutes, validateRouting, validateRoutes } from "../src/config/routes.ts";
 import {
   appendRouteFileText,
   formatRoutesCache,
@@ -11,10 +11,10 @@ import {
   parseRoutesCache,
   parseRoutesFile,
   routesInForce,
-} from "../src/config/routes-file.mjs";
-import { parseConfig } from "../src/config/config.mjs";
+} from "../src/config/routes-file.ts";
+import { parseConfig } from "../src/config/config.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 const NAME_LENGTH = "workspace name must be 1 to 32 characters";
 

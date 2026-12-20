@@ -84,6 +84,8 @@ case "$3" in
     (cd "$6" && find . -path '*vimma-ctl*' -type f | sort) > "${log}.ctl"
     (cd "$6" && find . -name vimma-open -type f -perm -u+x) > "${log}.open"
     [ ! -f "$6/Vimma.app/Contents/Resources/vimma-open" ] || cp "$6/Vimma.app/Contents/Resources/vimma-open" "${log}.open-copy"
+    (cd "$6" && find . -path '*/Resources/bin/*' -type f -perm -u+x) > "${log}.cli"
+    [ ! -f "$6/Vimma.app/Contents/Resources/bin/vimma" ] || cp "$6/Vimma.app/Contents/Resources/bin/vimma" "${log}.cli-copy"
     for last; do :; done; echo dmg > "$last" ;;
 esac
 `,
@@ -225,6 +227,23 @@ describe("macos-dmg.sh", () => {
     );
   });
 
+  // #2461: Homebrew links `vimma` to a script in the bundle, since the binary itself, started
+  // through a link from outside the bundle, finds no XPCOM. The app's seal covers the script.
+  it("puts the vimma wrapper into Contents/Resources/bin, executable, before signing the app", () => {
+    const dir = tempDir("vimma-macos-dmg-");
+    const tools = stubs(dir);
+    mkdirSync(join(dir, "out"));
+    const { status, stderr } = sign(dir, tools);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(readFileSync(`${tools.log}.cli`, "utf8")).toBe(
+      "./Vimma.app/Contents/Resources/bin/vimma\n",
+    );
+    expect(readFileSync(`${tools.log}.cli-copy`, "utf8")).toBe(
+      read("tools/package/macos-vimma.sh"),
+    );
+  });
+
   it("refuses vimma-ctl without its notices", () => {
     for (const licenses of [undefined, "/nonexistent/vimma-ctl-licenses"]) {
       const dir = tempDir("vimma-macos-dmg-");
@@ -261,6 +280,9 @@ describe("macos-dmg.sh", () => {
     );
     expect(lines.find((l) => l.endsWith(" Contents/Resources/vimma-open"))).toMatch(
       /^f x [0-9a-f]{64} Contents\/Resources\/vimma-open$/,
+    );
+    expect(lines.find((l) => l.endsWith(" Contents/Resources/bin/vimma"))).toMatch(
+      /^f x [0-9a-f]{64} Contents\/Resources\/bin\/vimma$/,
     );
     // the same three calls as without it: the ad hoc dmg does not change
     expect(
@@ -313,6 +335,7 @@ describe("macos.yml", () => {
         "configs/branding/vimma/**",
         "configs/macos/**",
         "src/browser/branding/vimma/**",
+        "tools/package/fetch-macos-sdk.sh",
         "tools/package/fetch-rcodesign.sh",
         "tools/package/macos-app-check.sh",
         "tools/package/macos-dmg-check.sh",
@@ -320,11 +343,25 @@ describe("macos.yml", () => {
         "tools/package/macos-icons.ts",
         "tools/package/render-icon.swift",
         "src/toolkit/xre/MacApplicationDelegate-mm.patch",
+        "tools/e2e/e2e.ts",
         "tools/e2e/macos-app-routes.ts",
         "tools/package/test/link-opener.swift",
         "tools/package/vimma-open.sh",
+        "tools/package/macos-vimma.sh",
         "tools/package/test/process-stub.c",
       ].sort(),
+    );
+  });
+
+  // #2461: the cask's `vimma` is a link to the bundle's wrapper; the smoke runs the real app
+  // through such a link and compares the version line with the binary's own.
+  it("the smoke runs vimma --version through a link to the bundle's wrapper", () => {
+    const run = String(step(smoke, "The version line through a link on the PATH").run ?? "");
+    expect(run).toContain('ln -s "$APP/Contents/Resources/bin/vimma" "$bin/vimma"');
+    expect(run).toContain('linked=$("$bin/vimma" --version)');
+    expect(run).toContain('[ "$linked" = "$direct" ]');
+    expect(index(smoke, "The version line through a link")).toBeGreaterThan(
+      index(smoke, "--version"),
     );
   });
 

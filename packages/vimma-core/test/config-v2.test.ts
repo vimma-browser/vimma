@@ -2,13 +2,13 @@
 // and the rest. Every key is valid in every file (#1379).
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { DEFAULT_HINT_CHARS } from "../src/page/hints.mjs";
-import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../src/panes/panes.mjs";
-import { MAX_SPLITS_DEFAULT } from "../src/panes/splits.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
+import { DEFAULT_HINT_CHARS } from "../src/page/hints.ts";
+import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../src/panes/panes.ts";
+import { MAX_SPLITS_DEFAULT } from "../src/panes/splits.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
@@ -219,6 +219,45 @@ describe("[panes] layout and main_size", () => {
         suggestion: "main_size",
       },
     ]);
+  });
+});
+
+// docs/specs/hint-text-filter.md, behaviour 1 and decision 16
+describe("[modal] hint_filter", () => {
+  test('defaults to "label"', () => {
+    expect(ok(cfg("")).hintFilter).toBe("label");
+  });
+
+  test.each([["label"], ["text"]])(
+    'hint_filter = "%s" is accepted; the keymap ignores the key',
+    (v) => {
+      const r = parseConfig(cfg("[modal]", `hint_filter = "${v}"`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.hintFilter).toBe(v);
+      expect(r.keymap).not.toBeNull();
+    },
+  );
+
+  test("any other string is an error with the nearest value", () => {
+    expect(errors(cfg("[modal]", 'hint_filter = "txt"'))).toEqual([
+      {
+        line: 3,
+        path: "modal.hint_filter",
+        message: 'must be "label" or "text"',
+        suggestion: "text",
+      },
+    ]);
+  });
+
+  test("a value that is not a string is a type error", () => {
+    expect(errors(cfg("[modal]", "hint_filter = 1"))[0]).toMatchObject({
+      path: "modal.hint_filter",
+      message: "expected a string, got an integer",
+    });
+  });
+
+  test("defaults.toml shows the key with its default", () => {
+    expect(formatDefaultsToml()).toMatch(/^hint_filter = "label"(?: +#.*)?$/m);
   });
 });
 
@@ -826,6 +865,11 @@ describe("[mcp]", () => {
       api_per_minute: 120,
       api_propose: "ask",
       save_max_chars: 500000,
+      // docs/specs/recorded-apis.md behaviour 34.
+      record_max_minutes: 30,
+      record_max_requests: 1000,
+      recorded_reads_per_day: 1000,
+      recorded_writes_per_day: 200,
     });
     const text = formatDefaultsToml();
     expect(text).toMatch(

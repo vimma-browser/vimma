@@ -22,6 +22,21 @@ interface VimmaModules {
       };
     };
   };
+  // engine/browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs: head.ts's
+  // VIMMA_SLOW_TAB_SWITCH hands the events its prototype's handleEvent hears to it late.
+  "moz-src:///browser/components/tabbrowser/AsyncTabSwitcher.sys.mjs": {
+    AsyncTabSwitcher: { prototype: { handleEvent(e: Event, delayed?: boolean): void } };
+  };
+  // engine/browser/components/miniwindow/MiniWindowManager.sys.mjs: pops a tab into a mini
+  // window, as the tab context menu does.
+  "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs": {
+    MiniWindowManager: {
+      popTab(
+        tab: MozTabbrowserTab,
+        entryPoint: string,
+      ): Promise<{ close(method?: string): void } | null>;
+    };
+  };
   // engine/browser/components/sessionstore/SessionFile.sys.mjs: the session file's paths.
   "moz-src:///browser/components/sessionstore/SessionFile.sys.mjs": {
     SessionFile: { readonly Paths: { readonly recovery: string } };
@@ -106,6 +121,22 @@ interface VimmaModules {
       getInstallForFile(file: nsIFile): Promise<AddonInstall & { install(): Promise<TestAddon> }>;
     };
     AddonManagerPrivate: { backgroundUpdateCheck(): Promise<void> };
+  };
+  // engine/toolkit/mozapps/update/AppUpdater.sys.mjs: the About dialog's and Settings' update
+  // status; the tests give an instance a stand-in update service (#2232).
+  "resource://gre/modules/AppUpdater.sys.mjs": {
+    AppUpdater: {
+      new (): {
+        aus: nsIApplicationUpdateService;
+        addListener(listener: (status: number) => void): void;
+        check(): Promise<void>;
+        stop(): void;
+      };
+      readonly STATUS: {
+        readonly MANUAL_UPDATE: number;
+        readonly OTHER_INSTANCE_HANDLING_UPDATES: number;
+      };
+    };
   };
   // engine/toolkit/components/downloads/DownloadIntegration.sys.mjs: the spam protection is
   // made on first use.
@@ -196,6 +227,11 @@ interface VimmaModules {
       _setHomeRegion(region: string | null, notify?: boolean): void;
     };
   };
+  // engine/browser/components/tabbrowser/NewTabPagePreloading.sys.mjs: removes the window's
+  // preloaded new-tab browser, if it has one.
+  "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs": {
+    NewTabPagePreloading: { removePreloadedBrowser(window: Window): void };
+  };
   // engine/toolkit/components/url-classifier/SafeBrowsing.sys.mjs: checkGoogleSafeBrowsingKey
   // gives "" (falsy) for a Google provider without a key; a provider has no entry until read.
   "resource://gre/modules/SafeBrowsing.sys.mjs": {
@@ -206,6 +242,8 @@ interface VimmaModules {
       checkGoogleSafeBrowsingKey(provider: string): boolean | "";
     };
   };
+  // The same module where Firefox 163 ships it.
+  "moz-src:///toolkit/components/url-classifier/SafeBrowsing.sys.mjs": VimmaModules["resource://gre/modules/SafeBrowsing.sys.mjs"];
   // engine/toolkit/modules/ShortcutUtils.sys.mjs: the system action a key event triggers, or
   // undefined.
   "resource://gre/modules/ShortcutUtils.sys.mjs": {

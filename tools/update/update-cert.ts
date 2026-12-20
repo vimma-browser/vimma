@@ -21,7 +21,7 @@
  *   update-cert.ts assemble --dir DIR --slot primary --signature sig.bin --out primary.der
  *       [--any-key]
  *       the certificate; refuses a signature that does not verify, and (without --any-key, for
- *       throwaway test keys) a key other than the primary pinned in update-keys.mjs
+ *       throwaway test keys) a key other than the primary pinned in update-keys.ts
  *
  * Every field is fixed (serial from the key, validity to 9999-12-31), so the request is the same
  * each time it is made from the same key, and a reviewer can rebuild it from the public key.
@@ -34,7 +34,7 @@ import type { KeyObject } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.mjs";
+import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.ts";
 
 /** DER of the SHA-384 DigestInfo up to the 48-byte hash (RFC 8017, section 9.2, note 1). */
 export const SHA384_DIGESTINFO_PREFIX = Uint8Array.from(
@@ -201,7 +201,7 @@ function main(argv: string[]) {
       const pinned = UPDATE_KEYS.find((k) => k.slot === "primary");
       if (!pinned || Buffer.from(pinned.spki, "base64").compare(Buffer.from(spki)) !== 0) {
         throw new Error(
-          "the key is not the pinned primary (packages/vimma-core/src/updates/update-keys.mjs); " +
+          "the key is not the pinned primary (packages/vimma-core/src/updates/update-keys.ts); " +
             "pass --any-key only for a throwaway test key",
         );
       }

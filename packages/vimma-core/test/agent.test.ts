@@ -9,12 +9,12 @@ import {
   parseMcpCommand,
   planMcpSwitch,
   mcpState,
-} from "../src/agent/agent.mjs";
-import { logMatches, logPlace } from "../src/agent/agent-prompt.mjs";
-import { workspaceItems } from "../src/ui/picker.mjs";
-import { parseCommandLine as parseCommand } from "../src/keys/cmdline.mjs";
-import { ACTIONS, getAction } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+} from "../src/agent/agent.ts";
+import { logMatches, logPlace } from "../src/agent/agent-prompt.ts";
+import { workspaceItems } from "../src/ui/picker.ts";
+import { parseCommandLine as parseCommand } from "../src/keys/cmdline.ts";
+import { ACTIONS, getAction } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 
 describe(":mcp words", () => {
   test("nothing is the status; on, off and forget in any case; anything else is refused", () => {
@@ -266,15 +266,18 @@ describe(":mcp and its action (group Agents, no default key)", () => {
   test("mcp_command is in the Agents group and unbound", () => {
     expect(getAction("mcp_command")).toMatchObject({ id: "mcp.command", group: "Agents" });
     // agent_chat (prefix+i), agent_prompt (prefix+shift+a), control_command (:control) and
-    // api_command (:api, docs/specs/agent-apis.md) share the group.
+    // api_command (:api, docs/specs/agent-apis.md) and api_record (:api record,
+    // docs/specs/recorded-apis.md) share the group.
     expect(ACTIONS.filter((a) => a.group === "Agents").map((a) => a.name)).toEqual([
       "agent_chat",
       "mcp_command",
       "agent_prompt",
       "control_command",
       "api_command",
+      "api_record",
     ]);
     expect(compileKeymap().bindingsFor("api_command")).toEqual([]);
+    expect(compileKeymap().bindingsFor("api_record")).toEqual([]);
     expect(compileKeymap().bindingsFor("mcp_command")).toEqual([]);
   });
 });

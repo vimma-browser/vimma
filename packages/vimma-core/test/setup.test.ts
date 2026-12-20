@@ -15,8 +15,8 @@ import {
   flowRecord,
   formatUsers,
   initialFlow,
-} from "../src/system/setup.mjs";
-import type { FlowContext, FlowState } from "../src/system/setup.mjs";
+} from "../src/system/setup.ts";
+import type { FlowContext, FlowState } from "../src/system/setup.ts";
 
 /** An AMO search result as the v5 API returns it. */
 const amo = (over = {}) => ({

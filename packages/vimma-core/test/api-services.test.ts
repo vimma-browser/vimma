@@ -24,6 +24,8 @@ import {
   exportPlan,
   exportedNotice,
   recordQuestion,
+  recordName,
+  recordStartNotice,
   recordStopText,
   readCacheEntry,
   operationChanges,
@@ -35,9 +37,10 @@ import {
   tabAddSpec,
   specLocation,
   isStale,
-} from "../src/api/api-services.mjs";
-import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+} from "../src/api/api-services.ts";
+import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.ts";
+import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "../src/api/api-reply.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 
 const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
 
@@ -60,13 +63,10 @@ describe("parseApiCommand", () => {
     expect(parseApiCommand("record shop")).toEqual({ kind: "record", name: "shop" });
     expect(parseApiCommand("  record   my-shop2 ")).toEqual({ kind: "record", name: "my-shop2" });
     expect(parseApiCommand("record stop")).toEqual({ kind: "record-stop" });
-    for (const text of [
-      "record",
-      "record Shop",
-      "record shop now",
-      "record stop now",
-      "record 1x",
-    ]) {
+    // Decision 73: no name takes one from the tab's site.
+    expect(parseApiCommand("record")).toEqual({ kind: "record", name: null });
+    expect(parseApiCommand("  record ")).toEqual({ kind: "record", name: null });
+    for (const text of ["record Shop", "record shop now", "record stop now", "record 1x"]) {
       const r = parseApiCommand(text);
       expect(r.kind, text).toBe("refuse");
       expect(r.kind === "refuse" && r.text, text).toMatch(/^:api record takes a name/);
@@ -824,6 +824,15 @@ describe("the cached index", () => {
     ).toBe(null);
   });
 
+  test("an entry whose time of checking is not a finite number is not used", () => {
+    const key = cacheKeySource(url);
+    const text = cacheEntryText({ key, etag: null, checked: 1, index });
+    expect(readCacheEntry(text, key)).not.toBe(null);
+    for (const checked of ['"1"', "1e999"]) {
+      expect(readCacheEntry(text.replace('"checked":1', `"checked":${checked}`), key)).toBe(null);
+    }
+  });
+
   test("an entry of another converter version, or not an index, is not used", () => {
     const key = cacheKeySource(url);
     const old = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
@@ -1121,36 +1130,83 @@ describe("the operations seen under only", () => {
 // recorded-apis behaviour 2: the notice before a recording starts, and behaviour 4: what a stop
 // says, with its reason for every stop but the command's.
 describe("the recording's question and stop notices", () => {
-  test("the question names the site and the name and says what is kept and the risk", () => {
+  test("the question names the site and the name, the risk first, then what is kept", () => {
+    // Decision 73: the risk first, and what is kept in a person's words.
     expect(recordQuestion("shop.example", "shop")).toBe(
-      // Behaviour 62: what is kept, in place of "not their values".
-      'Record shop.example as "shop"? Vimma keeps the shapes of the site\'s JSON requests and, of their values, only ones ' +
-        "the site sends every time, which you see before they are kept. The site may not allow " +
-        "automated use and may restrict your account.   y record · n no",
+      'Record shop.example as "shop"? The site may not allow automated use and may restrict ' +
+        "your account. Vimma keeps how its requests are built, and of their values only fixed " +
+        "ones such as a store's id, which you see first.   y record · n no",
     );
+  });
+
+  test("a site kept under another name says so in the question", () => {
+    expect(recordQuestion("shop.example", "shop2", "shop")).toBe(
+      'Record shop.example as "shop2"? shop.example is already kept as shop (:api record shop ' +
+        "records it again). The site may not allow automated use and may restrict your " +
+        "account. Vimma keeps how its requests are built, and of their values only fixed ones " +
+        "such as a store's id, which you see first.   y record · n no",
+    );
+  });
+
+  test("the start's notice says what to do on the site and how to end", () => {
+    expect(recordStartNotice("shop", "shop.example")).toBe(
+      "recording shop on shop.example: reload the page, then do what agents will do there " +
+        "(search, open a product, add one to the basket) · :api record stop when done",
+    );
+  });
+
+  // Decision 73: a name from the registrable domain, so that `:api record` alone is enough.
+  test("a recording's name from its site", () => {
+    expect(recordName("k-ruoka.fi")).toBe("k-ruoka");
+    expect(recordName("shop.example")).toBe("shop");
+    expect(recordName("example.co.uk")).toBe("example");
+    expect(recordName("Verkkokauppa.COM")).toBe("verkkokauppa");
+    expect(recordName("xn--bcher-kva.de")).toBe("xn--bcher-kva");
+    // A name starts with a letter, and `stop` is the command.
+    expect(recordName("1password.com")).toBe("site-1password");
+    expect(recordName("stop.com")).toBe("stop-site");
+    expect(recordName("stop-.com")).toBe("stop-site");
+    // At most 32 characters, and none ends with a hyphen.
+    const long = recordName(`${"a".repeat(31)}-bcdef.com`);
+    expect(long).toBe("a".repeat(31));
+    for (const site of [
+      "k-ruoka.fi",
+      "1password.com",
+      `${"a".repeat(40)}.com`,
+      "stop.com",
+      "stop-.com",
+    ]) {
+      expect(recordName(site)).toMatch(/^[a-z][a-z0-9-]{0,31}$/);
+    }
   });
 
   test("each stop names its reason, the operations seen and those left out", () => {
     const base = { name: "shop", operations: 9, excluded: 0, minutes: 30, requests: 1000 };
+    // Walk-through item 2: a recording waits in memory only, so its stop says so and names
+    // the way to keep it.
+    const keep =
+      " · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
+      "7 days";
     expect(recordStopText({ ...base, reason: "command" })).toBe(
-      "recording shop stopped: 9 operations seen (:api lists them)",
+      `recording shop stopped: 9 operations seen${keep}`,
     );
     expect(recordStopText({ ...base, operations: 1, excluded: 3, reason: "command" })).toBe(
-      "recording shop stopped: 1 operation seen, 3 requests not recorded (order or payment) " +
-        "(:api lists them)",
+      `recording shop stopped: 1 operation seen, 3 requests not recorded (order or payment)${keep}`,
     );
     expect(recordStopText({ ...base, excluded: 1, reason: "command" })).toContain(
       "1 request not recorded (order or payment)",
     );
     expect(recordStopText({ ...base, excluded: 2, telemetry: 4, reason: "command" })).toBe(
       "recording shop stopped: 9 operations seen, 2 requests not recorded (order or payment), " +
-        "4 requests not recorded (telemetry) (:api lists them)",
+        `4 requests not recorded (telemetry)${keep}`,
     );
+    // Nothing to keep (decision 72): no seen list waits, so the stop says so and sends the
+    // user nowhere.
     expect(recordStopText({ ...base, operations: 0, telemetry: 1, reason: "command" })).toBe(
-      "recording shop stopped: no operation seen, 1 request not recorded (telemetry) " +
-        "(:api lists them)",
+      "recording shop stopped: no operation seen, 1 request not recorded (telemetry) · " +
+        "nothing to keep",
     );
-    // Behaviour 69: what the recording did not cover, after the counts.
+    // Behaviour 69: what the recording did not cover, after the counts; the way to keep it last.
     expect(
       recordStopText({
         ...base,
@@ -1159,8 +1215,8 @@ describe("the recording's question and stop notices", () => {
         notCovered: { pageData: 7, hosts: { "a81f-dsn.search.example": 9 }, elsewhere: 0 },
       }),
     ).toBe(
-      "recording shop stopped: 1 operation seen (:api lists them) · 7 replies were page data, " +
-        "not JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover",
+      "recording shop stopped: 1 operation seen · 7 replies were page data, not JSON · " +
+        `9 requests went to a81f-dsn.search.example, which a recording does not cover${keep}`,
     );
     expect(
       recordStopText({
@@ -1175,26 +1231,31 @@ describe("the recording's question and stop notices", () => {
       }),
     ).toBe(
       "recording shop stopped, it ran 30 minutes ([mcp] record_max_minutes): no operation seen " +
-        "(:api lists them) · 4 requests went to a.example, 3 to b.example, 2 to c.example and " +
-        "1 elsewhere, which a recording does not cover",
+        "· 4 requests went to a.example, 3 to b.example, 2 to c.example and " +
+        "1 elsewhere, which a recording does not cover · nothing to keep",
     );
     const why = {
       "tab-closed": "the tab it started on closed",
       "workspace-closed": "the agent workspace was closed",
-      quit: "Vimma quit",
       "mcp-off": "MCP was turned off",
-      "feature-off": "recorded APIs were turned off",
       time: "it ran 30 minutes ([mcp] record_max_minutes)",
       requests: "it observed 1000 requests ([mcp] record_max_requests)",
     } as const;
     for (const [reason, text] of Object.entries(why)) {
       expect(recordStopText({ ...base, reason: reason as keyof typeof why })).toBe(
-        `recording shop stopped, ${text}: 9 operations seen (:api lists them)`,
+        `recording shop stopped, ${text}: 9 operations seen${keep}`,
       );
     }
+    // At quit the operations are already gone, so nothing offers to keep them.
+    expect(recordStopText({ ...base, reason: "quit" })).toBe(
+      "recording shop stopped, Vimma quit: 9 operations seen",
+    );
     expect(recordStopText({ ...base, minutes: 1, reason: "time" })).toContain("it ran 1 minute ");
     expect(recordStopText({ ...base, operations: 0, reason: "command" })).toBe(
-      "recording shop stopped: no operation seen",
+      "recording shop stopped: no operation seen · nothing to keep",
+    );
+    expect(recordStopText({ ...base, operations: 0, reason: "quit" })).toBe(
+      "recording shop stopped, Vimma quit: no operation seen",
     );
   });
 });
@@ -1273,5 +1334,366 @@ describe("the export's plan and notice (recorded-api-export behaviours 2 to 4)",
     expect(exportPlan("shop", none)).toEqual({
       refused: "nothing to export from shop: it holds no operation",
     });
+  });
+});
+
+// The edges of `:api`'s words and of what the profile keeps (docs/specs/agent-apis.md behaviours
+// 1, 5, 53, 56 and 76; docs/specs/recorded-apis.md decision 73): each refusal's whole text, the
+// bounds each value takes, and a cached index or record that is damaged.
+describe("the edges of :api's words", () => {
+  const refused = (text: string | undefined) => {
+    const r = parseApiCommand(text);
+    if (r.kind !== "refuse") throw new Error(`not refused: ${JSON.stringify(r)}`);
+    return r.text;
+  };
+
+  test("no words at all is the list", () => {
+    expect(parseApiCommand(undefined)).toEqual({ kind: "list" });
+  });
+
+  test("a base after a name is an address of http or https, from its first character", () => {
+    expect(parseApiCommand("add pets http://pets.example/api")).toEqual({
+      kind: "add",
+      spec: null,
+      name: "pets",
+      base: "http://pets.example/api",
+    });
+    expect(refused("add pets xhttps://pets.example/api")).toMatch(/^:api add takes the address/);
+  });
+
+  test("each refusal says the whole of what the command takes", () => {
+    expect(refused("add pets one two")).toBe(
+      ":api add takes the address of an OpenAPI description (or none, in a tab that shows " +
+        "one), then a name of a-z, 0-9 and - if you like, then a base, the address requests " +
+        "go to, when the description names several",
+    );
+    expect(refused("record Bad")).toBe(
+      ":api record takes a name of a-z, 0-9 and -, starting with a letter, for the site of " +
+        "the current tab (none takes one from the site), or stop",
+    );
+    expect(refused("token")).toBe(":api token takes one service name (:api lists them)");
+    expect(refused("token pets abc --forget")).toBe(
+      ":api token <name> --forget takes nothing more",
+    );
+  });
+
+  test("a near miss of each verb is named", () => {
+    for (const [typed, verb] of [
+      ["lst", "list"],
+      ["ad", "add"],
+      ["drp", "drop"],
+      ["sett", "set"],
+      ["tokn", "token"],
+      ["restor", "restore"],
+      ["lgo", "log"],
+    ]) {
+      expect(refused(typed), typed).toMatch(new RegExp(`did you mean "${verb}"\\?$`));
+    }
+  });
+
+  test("set takes its words with any spaces before or between them", () => {
+    expect(parseApiCommand("  set  pets  purpose  Find pets")).toEqual({
+      kind: "set",
+      name: "pets",
+      key: "purpose",
+      value: "Find pets",
+    });
+  });
+
+  test("max_chars takes each end of its range", () => {
+    for (const n of [MIN_MAX_CHARS, MAX_MAX_CHARS]) {
+      expect(parseApiCommand(`set pets max_chars ${n}`)).toEqual({
+        kind: "set",
+        name: "pets",
+        key: "max_chars",
+        value: n,
+      });
+    }
+  });
+
+  test("only's sign comes first", () => {
+    expect(refused("set pets only x+pet")).toBe(":api set pets only takes +<entry> or -<entry>");
+  });
+});
+
+describe("the edges of a tab's description, a token and its expiry", () => {
+  test("a tab's content type is read without the spaces around it", () => {
+    expect(
+      tabAddSpec({
+        contentType: "application/json ; charset=utf-8",
+        address: "https://a.example/o",
+      }),
+    ).toEqual({ spec: "https://a.example/o" });
+  });
+
+  test("a token's refusal says why, never what was typed", () => {
+    expect(checkToken("x".repeat(4097))).toEqual({
+      error: "the token is longer than 4096 characters",
+    });
+    expect(checkToken("a b")).toEqual({
+      error: "a token is printable ASCII without spaces; this one has other characters",
+    });
+  });
+
+  test("a pair's refusal says why, then how to type it", () => {
+    const how = "type the user name and the password as user name:password";
+    expect(checkBasic("   ")).toEqual({ error: how });
+    expect(checkBasic("user name:secret12")).toEqual({
+      error: `it is printable ASCII without spaces; this one has other characters: ${how}`,
+    });
+  });
+
+  test("a year below 100 is no calendar date", () => {
+    expect(dayBefore("0050-01-01")).toBe("0050-01-01");
+    expect(dayBefore("2027-02-30")).toBe("2027-02-30");
+    expect(dayBefore("2027-03-01")).toBe("2027-02-28");
+  });
+
+  test("without a today to compare with, any calendar date is taken", () => {
+    expect(checkExpiry("1969-12-31", "not a day")).toEqual({ expires: "1969-12-31" });
+  });
+
+  test("a date that is not one has no stage", () => {
+    expect(expiryStage("2027-02-30", "2027-01-01")).toEqual({ stage: "none", days: 0 });
+    expect(expiryStage("2027-01-01", "someday")).toEqual({ stage: "none", days: 0 });
+  });
+
+  test("a tab's address that is only a fragment keeps nothing of it", () => {
+    expect(tabAddSpec({ contentType: "application/json", address: "#top" })).toEqual({ spec: "" });
+  });
+
+  test("a far expiry's notice names its date", () => {
+    expect(expiryNotice("pets", "2027-06-01", "2027-01-01")).toBe(
+      "pets: token expires 2027-06-01, run :api token pets",
+    );
+  });
+});
+
+describe("the edges of where a description is read from", () => {
+  test("a folder given with a slash at its end gets no second one", () => {
+    expect(
+      specLocation(
+        { spec: "pets.json", specIsUrl: false },
+        { folder: "/home/u/apis/", home: "/h" },
+      ),
+    ).toEqual({ kind: "file", path: "/home/u/apis/pets.json" });
+  });
+
+  test("an address that does not parse, or is not https, is refused", () => {
+    for (const spec of ["https://", "http://pets.example/openapi.json"]) {
+      expect(specLocation({ spec, specIsUrl: true }, WHERE), spec).toEqual({
+        kind: "error",
+        message: "spec is not an https:// address",
+      });
+    }
+  });
+
+  test("a local host's refusal names it", () => {
+    expect(specLocation({ spec: "https://localhost/o.json", specIsUrl: true }, WHERE)).toEqual({
+      kind: "error",
+      message:
+        "spec's host is a local address or name (localhost): Vimma does not download from the " +
+        "local network",
+    });
+  });
+});
+
+describe("the edges of a cached index", () => {
+  const index = indexDescription(PETSTORE);
+  const key = cacheKeySource({ kind: "url", url: "https://example.com/openapi.json" });
+  type Json = Record<string, unknown>;
+  const base = () => JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));
+  /** The entry with its index changed by `change`, read back. */
+  const read = (change: (index: Json) => void) => {
+    const entry = base();
+    change(entry.index);
+    return readCacheEntry(JSON.stringify(entry), key);
+  };
+  const withParams = index.operations.find((o) => o.params.length > 0);
+  if (!withParams) throw new Error("no operation with parameters in the fixture");
+  const param = withParams.params[0];
+  /** The entry with one operation, `withParams` changed by `over`, read back. */
+  const op = (over: Json) =>
+    read((i) => {
+      i.operations = [{ ...withParams, ...over }];
+    });
+  const template = { url: "https://{region}.pets.example", variables: { region: ["eu", "us"] } };
+  const body = { media: "json", contentType: "application/json", required: false, fields: [] };
+  const variant = { label: "cat", type: "object", fields: [], moreFields: 0 };
+
+  test("the fixture has the shapes these checks need", () => {
+    expect(param).toBeDefined();
+    expect(op({})).not.toBe(null);
+  });
+
+  test("each field of an operation is checked for its type", () => {
+    for (const over of [
+      { id: 1 },
+      { declared: "yes" },
+      { method: 1 },
+      { path: 1 },
+      { summary: null },
+      { signature: 1 },
+      { tags: [1] },
+      { tags: ["pet", 1] },
+      { fixedQuery: [{ name: 5, value: "true" }] },
+      { params: [null] },
+      { params: [{ ...param, name: 1 }] },
+      { params: [{ ...param, in: "header" }] },
+      { params: [{ ...param, required: "yes" }] },
+      { params: [{ ...param, type: 1 }] },
+      { servers: [template, { url: 5, variables: {} }] },
+      { fixedQuery: [{ name: "beta", value: "true" }, null] },
+    ]) {
+      expect(op(over), JSON.stringify(over)).toBe(null);
+    }
+    expect(read((i) => (i.operations = [null]))).toBe(null);
+    expect(read((i) => (i.operations = [[withParams]]))).toBe(null);
+  });
+
+  test("each value an operation may take is taken", () => {
+    for (const over of [
+      { params: [{ ...param, in: "path" }] },
+      { params: [{ ...param, in: "query" }] },
+      { servers: [template] },
+      { servers: [{ url: "https://pets.example", variables: { a: null } }] },
+      { body: { ...body, media: "form", moreFields: 0 } },
+      { body: { ...body, moreFields: 0, variants: [variant], moreVariants: 0 } },
+    ]) {
+      expect(op(over), JSON.stringify(over)).not.toBe(null);
+    }
+  });
+
+  test("a body's alternatives come with their count, and each is checked", () => {
+    for (const b of [
+      { ...body, moreFields: 0, moreVariants: 0 },
+      { ...body, moreFields: 0, variants: [variant] },
+      { ...body, moreFields: 0, variants: [variant, { ...variant, label: 1 }], moreVariants: 0 },
+    ]) {
+      expect(op({ body: b }), JSON.stringify(b)).toBe(null);
+    }
+  });
+
+  test("a server template is held to the converter's bounds, each end included", () => {
+    const url = (n: number) => `https://${"x".repeat(n - 16)}.example`;
+    expect(url(300)).toHaveLength(300);
+    const eight = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`v${i}`, null]));
+    const twenty = Array.from({ length: 20 }, (_, i) => `v${i}`);
+    for (const t of [
+      { url: url(300), variables: {} },
+      { url: "https://{a}.example", variables: eight },
+      { url: "https://{a}.example", variables: { a: twenty } },
+    ]) {
+      expect(
+        read((i) => (i.templates = [t])),
+        t.url.slice(0, 20),
+      ).not.toBe(null);
+    }
+    for (const t of [
+      null,
+      { url: ["https://pets.example"], variables: {} },
+      { url: "https://{a}.example", variables: { a: null, b: 5 } },
+    ]) {
+      expect(
+        read((i) => (i.templates = [t])),
+        JSON.stringify(t),
+      ).toBe(null);
+    }
+  });
+
+  test("a template's variables that are no object, even an empty text or 0, are refused", () => {
+    const t = (variables: unknown) => ({ url: "https://pets.example", variables });
+    expect(read((i) => (i.templates = [t({})]))).not.toBe(null);
+    for (const variables of ["", 0, false]) {
+      expect(
+        read((i) => (i.templates = [t(variables)])),
+        JSON.stringify(variables),
+      ).toBe(null);
+    }
+  });
+
+  test("a cache file that is not a text is none, even one that reads as the entry's text", () => {
+    const text = JSON.stringify(base());
+    expect(readCacheEntry(text, key)).not.toBe(null);
+    expect(readCacheEntry([text] as unknown as string, key)).toBe(null);
+  });
+
+  test("the index's own fields are checked for their types", () => {
+    for (const [k, v] of [
+      ["openapi", 3],
+      ["title", null],
+      ["dropped", "0"],
+      ["truncated", 0],
+    ] as const) {
+      expect(
+        read((i) => (i[k] = v)),
+        k,
+      ).toBe(null);
+    }
+    expect(
+      read(
+        (i) =>
+          (i.schemes = [
+            { kind: "bearer", name: "" },
+            { kind: "x", name: "" },
+          ]),
+      ),
+    ).toBe(null);
+    expect(read((i) => (i.schemes = [{ kind: "bearer", name: 5 }]))).toBe(null);
+    const sixteen = Array.from({ length: 16 }, () => ({ kind: "bearer", name: "" }));
+    expect(read((i) => (i.schemes = sixteen))).not.toBe(null);
+  });
+
+  test("a cache file is read up to its bound, the bound included", () => {
+    const text = cacheEntryText({ key, etag: null, checked: 1, index });
+    const bound = 8 * 1024 * 1024 + 64 * 1024;
+    expect(readCacheEntry(text.padEnd(bound, " "), key)).not.toBe(null);
+    expect(readCacheEntry(text.padEnd(bound + 1, " "), key)).toBe(null);
+  });
+
+  test("an entry checked at this moment, or a moment ago, is fresh", () => {
+    expect(isStale(5, 5)).toBe(false);
+    expect(isStale(REVALIDATE_MS, REVALIDATE_MS + 1)).toBe(false);
+  });
+});
+
+describe("the edges of the operations seen", () => {
+  test("as many operations as known, but another one among them, is a change", () => {
+    const record = { scope: "s", seen: ["a", "b"], known: ["a", "b"] };
+    expect(operationsSeen(record, "s", ["a", "c"]).changed).toBe(true);
+  });
+
+  test("a file that is not a record of services, or a damaged record, is none", () => {
+    expect(readOperationsSeen("null").size).toBe(0);
+    const all = readOperationsSeen(
+      JSON.stringify({
+        services: {
+          pets: null,
+          shop: { scope: "s", seen: ["a", 1], known: ["a"] },
+          ok: { scope: "s", seen: ["a"], known: ["a"] },
+        },
+      }),
+    );
+    expect([...all.keys()]).toEqual(["ok"]);
+  });
+
+  test("a file whose services are null is none", () => {
+    expect(readOperationsSeen(JSON.stringify({ services: null })).size).toBe(0);
+  });
+
+  test("the file lists the services in name order", () => {
+    const r = { scope: "s", seen: [], known: [] };
+    const text = operationsSeenText(
+      new Map([
+        ["shop", r],
+        ["pets", r],
+      ]),
+    );
+    expect(Object.keys(JSON.parse(text).services)).toEqual(["pets", "shop"]);
+  });
+
+  test("a recording's name keeps only a-z, 0-9 and -, without the dashes at its end", () => {
+    expect(recordName("k_ruoka.fi")).toBe("kruoka");
+    expect(recordName("ab--.fi")).toBe("ab");
   });
 });

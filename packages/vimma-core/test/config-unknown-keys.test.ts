@@ -9,10 +9,10 @@ import {
   parseConfig,
   rawUpdatesCheck,
   setConfigKeysText,
-} from "../src/config/config.mjs";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
-import { withSiteUnbinds } from "../src/keys/keymap.mjs";
-import { resolveActionName } from "../src/keys/actions.mjs";
+} from "../src/config/config.ts";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
+import { withSiteUnbinds } from "../src/keys/keymap.ts";
+import { resolveActionName } from "../src/keys/actions.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 
@@ -177,7 +177,7 @@ describe("a skipped binding, further", () => {
   });
 
   test("on a default [modal] sequence leaves the default action there (F2's accepted risk)", () => {
-    // `d` is scroll.half_down in normal mode by default (defaults.mjs).
+    // `d` is scroll.half_down in normal mode by default (defaults.ts).
     const name = resolveActionName("scroll.half_down")!.name;
     const r = parseConfig(toml("[modal.normal]", '"d" = "summon_hologram"'));
     expect(r.warnings).toHaveLength(1);

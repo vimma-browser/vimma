@@ -6,8 +6,8 @@ import {
   DEFAULT_LIMITS,
   budgetLimitText,
   cliClockPaused,
-} from "../src/agent/agent-budget.mjs";
-import type { Limits } from "../src/agent/agent-budget.mjs";
+} from "../src/agent/agent-budget.ts";
+import type { Limits } from "../src/agent/agent-budget.ts";
 
 describe("Budget", () => {
   test("the defaults are those of [agent]", () => {

@@ -1,13 +1,13 @@
 // Keys a site keeps: [sites."<host>"] unbind (docs/specs/site-unbind.md).
 import { beforeAll, describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { formatKey, parseKey } from "../src/keys/keys.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { formatKey, parseKey } from "../src/keys/keys.ts";
 
-import type { TrieNode } from "../src/keys/keymap.mjs";
-import type { Mode, Context } from "../src/keys/modes.mjs";
+import type { TrieNode } from "../src/keys/keymap.ts";
+import type { Mode, Context } from "../src/keys/modes.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

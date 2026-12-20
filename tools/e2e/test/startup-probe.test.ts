@@ -1,5 +1,5 @@
 // Issue #901: what a launch that never reached its control socket reports about the browser.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +17,11 @@ import {
 } from "../startup-probe.ts";
 
 const FAKE_BROWSER = fileURLToPath(new URL("./fixtures/fake-browser.ts", import.meta.url));
+// The fake-browser tests run Node processes on real timers: a launch waits out a discovery
+// timeout of up to 1.5 s, a cold start of 1.5 s or a teardown's grace, and each process loads
+// TypeScript before it starts. Up to two seconds a test on a quiet machine, which a loaded one
+// stretched past Vitest's 5 s default; the launches' own limits end a start that hangs.
+vi.setConfig({ testTimeout: 30_000 });
 const linux = process.platform === "linux";
 /** The lock conclusions are drawn on Linux only; these tests check them on any machine. */
 const LINUX = { platform: "linux" };

@@ -19,8 +19,9 @@
  *   On macOS the link is made before `mach build` too: browser/app/moz.build copies it into the
  *   .app and make stops without it;
  * - the launcher's built-in app data is Mozilla's (Name=Firefox, Vendor=Mozilla). Tests run with
- *   XUL_APP_FILE=dist/bin/browser/application.ini, our application.ini plus `UAName=` from
- *   MOZ_APP_UA_NAME, which a full build compiles into libxul instead.
+ *   XUL_APP_FILE=dist/bin/browser/application.ini (on macOS the .app's copy, artifactAppIni), our
+ *   application.ini plus `UAName=` from MOZ_APP_UA_NAME, which a full build compiles into libxul
+ *   instead.
  * On macOS it also gives dist/Vimma.app its own bundle id and no http/https handlers
  * (testBundlePlist): this build is never released, and must not take links from other apps.
  */
@@ -35,6 +36,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { machPythonOrExit } from "../mach-python.ts";
 
 /** Next to, never instead of, the full build's obj-x86_64-pc-linux-gnu. */
 export const ARTIFACT_OBJDIR = "obj-artifact";
@@ -285,23 +287,55 @@ export function markTestBundle(engine: string, unregister = lsUnregister): boole
 }
 
 /**
- * Writes dist/bin/browser/application.ini (the file tests load via XUL_APP_FILE) from the
- * build's current application.ini, and marks the .app (markTestBundle), so a later bare
+ * The application.ini tests load through XUL_APP_FILE; its folder becomes the app directory.
+ * On macOS it is the .app's copy: ExtensionProtocolHandler gives an add-on process a built-in
+ * add-on's linked files (dist/bin links them into the source tree) only when the add-on lies under
+ * the GRE directory, Contents/Resources, and Firefox 162 loads experiment API scripts that way
+ * (Mozilla bug 1976115); from dist/bin/browser the webcompat add-on's APIs failed to load.
+ * @param engine path of engine/
+ * @param platform process.platform of the host
+ */
+export function artifactAppIni(engine: string, platform: string = process.platform): string {
+  const dist = join(engine, ARTIFACT_OBJDIR, "dist");
+  return platform === "darwin"
+    ? join(dist, "Vimma.app", "Contents", "Resources", "browser", "application.ini")
+    : join(dist, "bin", "browser", "application.ini");
+}
+
+/**
+ * Writes dist/bin/browser/application.ini (on macOS also the .app's copy, artifactAppIni) from
+ * the build's current application.ini, and marks the .app (markTestBundle), so a later bare
  * `./mach build` never leaves either stale.
  * @param engine path of engine/
  * @param unregister see markTestBundle
- * @returns the written path
+ * @param platform process.platform of the host
+ * @returns the path tests pass as XUL_APP_FILE
  */
-export function refreshAppIni(engine: string, unregister = lsUnregister): string {
+export function refreshAppIni(
+  engine: string,
+  unregister = lsUnregister,
+  platform: string = process.platform,
+): string {
   const bin = join(engine, ARTIFACT_OBJDIR, "dist", "bin");
-  const out = join(bin, "browser", "application.ini");
   const ini = appIniForArtifact(
     readFileSync(join(bin, "application.ini"), "utf8"),
     uaName(readFileSync(join(engine, "browser", "moz.configure"), "utf8")),
   );
+  writeFileSync(join(bin, "browser", "application.ini"), ini);
+  const out = artifactAppIni(engine, platform);
   writeFileSync(out, ini);
   markTestBundle(engine, unregister);
   return out;
+}
+
+/**
+ * `mach build` under `python` (machPythonOrExit's pick), or `./mach` itself when engine/mach
+ * declares no range. `./mach` runs under the first python3 on PATH and re-runs itself only when
+ * that one is too old: a newer one (3.15) fails while it makes mach's virtualenv.
+ */
+export function machBuildCommand(python: string | null): [string, string[]] {
+  const args = ["--no-interactive", "build"];
+  return python ? [python, ["./mach", ...args]] : ["./mach", args];
 }
 
 /**
@@ -346,7 +380,8 @@ async function main(root: string) {
   }
   const env: NodeJS.ProcessEnv = { ...process.env, MOZCONFIG: mozconfig, ...artifactEnv };
   if (!("MOZ_ARTIFACT_REVISION" in artifactEnv)) delete env.MOZ_ARTIFACT_REVISION;
-  const res = spawnSync("./mach", ["--no-interactive", "build"], {
+  const [command, args] = machBuildCommand(machPythonOrExit(engine, "artifact-build"));
+  const res = spawnSync(command, args, {
     cwd: engine,
     stdio: "inherit",
     env,

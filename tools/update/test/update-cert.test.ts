@@ -140,7 +140,7 @@ describe("update-cert: the updater's self-signed certificate", () => {
       "--out",
       join(dir, "primary.der"),
     ];
-    // A test key is not the primary update-keys.mjs pins, so the real path refuses it...
+    // A test key is not the primary update-keys.ts pins, so the real path refuses it...
     expect(() => run(assemble)).toThrow(/pinned primary/);
     // ...and --any-key (tests and rehearsals with a throwaway key) accepts it.
     run([...assemble, "--any-key"]);

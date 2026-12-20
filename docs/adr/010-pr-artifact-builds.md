@@ -73,6 +73,11 @@ What an artifact build cannot carry, and how the tool adapts (each in `artifact-
 | App data (`Name`, `Vendor`)                     | the launcher's compiled-in data is Mozilla's (`Firefox`, `Mozilla`)                      | tests run with `XUL_APP_FILE=dist/bin/browser/application.ini` (ours)                         |
 | `MOZ_APP_UA_NAME=Firefox` (moz-configure.patch) | Mozilla's libxul has `""`, so the UA would end `Vimma/157.0.1`                           | that `application.ini` gets `UAName=Firefox`, the runtime field `nsHttpHandler` falls back to |
 
+(Since changed: on macOS the tests load the `.app`'s copy,
+`dist/Vimma.app/Contents/Resources/browser/application.ini`, because Firefox serves a built-in
+add-on's linked files to the add-on process only when the add-on lies under the GRE directory,
+`Contents/Resources`, and Firefox 162 loads experiment API scripts that way.)
+
 **Known gaps** (not adapted; Mozilla's values are compiled into libxul, so PRs cannot see a
 regression here, only a local full build or the nightly can):
 

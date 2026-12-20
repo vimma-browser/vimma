@@ -11,7 +11,7 @@ import {
   zipEntryList,
   zipLocate,
   zipVerdict,
-} from "../../src/agent/agent-downloads.mjs";
+} from "../../src/agent/agent-downloads.ts";
 import { makeZip } from "../agent-downloads.test.ts";
 import { FUZZ_TIMEOUT, fuzz, nastyString, within } from "./harness.ts";
 

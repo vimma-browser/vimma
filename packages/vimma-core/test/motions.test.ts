@@ -6,10 +6,9 @@ import {
   repeatFind,
   wordObject,
   firstNonBlank,
-  isFindKind,
-} from "../src/page/motions.mjs";
+} from "../src/page/motions.ts";
 
-import type { FindKind } from "../src/page/motions.mjs";
+import type { FindKind } from "../src/page/motions.ts";
 
 // Caret positions are between characters: 0 is before the first, text.length after the last.
 // Spec: docs/specs/m1-copy-mode.md § Settled (motions).
@@ -126,11 +125,6 @@ describe("f / F / t / T: find a character on the line", () => {
 
   test("a character outside the BMP", () => {
     expect(findChar("a😀b", 0, { kind: "f", char: "😀" })).toBe(3);
-  });
-
-  test("kinds", () => {
-    expect(["f", "F", "t", "T"].every(isFindKind)).toBe(true);
-    expect(isFindKind("x")).toBe(false);
   });
 });
 

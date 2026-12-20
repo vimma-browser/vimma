@@ -1,16 +1,24 @@
-## 14. Build and release supply chain (`release.yml`, `aur.yml`, `homebrew.yml`, `nightly.yml`, `macos.yml`, `flatpak.yml`, `site-dispatch.yml`)
+## 14. Build and release supply chain (`release.yml`, `aur.yml`, `homebrew.yml`, `nix.yml`, `nightly.yml`, `macos.yml`, `flatpak.yml`, `site-dispatch.yml`)
 
 Vimma's binaries are built from Mozilla's Firefox source, this repository, and the npm packages
 that drive the build, chiefly Surfer. These rules keep what reaches a build pinned and reviewed.
 Spec: [build-supply-chain](../specs/build-supply-chain.md), [ADR-001](../adr/001-engine-firefox-surfer.md).
 
-**Reach:** Mozilla's archive and Taskcluster, the npm registry, this repository, and GitHub's
-hosted runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package
-mirrors and Flathub (`dl.flathub.org`). Dependabot pull requests run and auto-merge today, whether or not a build runs.
+**Reach:** Mozilla's archive and Taskcluster, the npm registry, this repository, and GitHub's hosted
+runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package mirrors and
+Flathub (`dl.flathub.org`); for the Nix package's checks only, `pkgbuild.yml`'s on pull requests
+(B9) and `nix.yml`'s `check` job on a release's tag (B27), Nix's release tarball on
+`releases.nixos.org`, nixpkgs' source from github.com's archive downloads (`codeload.github.com`)
+and `cache.nixos.org`; for `nix.yml`'s push only (B27), the `vimma-browser/nix` repository over SSH;
+for the macOS builds only (B28), Apple's `swcdn.apple.com`, and for `macos.yml`'s `build` only, the
+Actions cache entry that holds Apple's SDK package. Dependabot pull requests run and
+auto-merge today, whether or not a build runs.
 
 The macOS build, `macos.yml` ([ADR-018](../adr/018-macos-cross-build.md)), also runs on pull
 requests that touch it. It holds no secret and only a read-only token, builds on hosted runners
-under B1, B2 and B5 like the release build, and adds one download, rcodesign, pinned by SHA-256.
+under B1, B2 and B5 like the release build, and adds two downloads: rcodesign, pinned by SHA-256,
+and the macOS SDK, pinned by SHA-512 (B28). The SDK package is the one thing it restores from
+the Actions cache, and only after the same SHA-512 check as a download (B28).
 Its ad hoc signature proves nothing about who built the app. Its `smoke` job builds `vimma-ctl`
 with the toolchain of `rust-toolchain.toml` and the crates of `Cargo.lock` (`--locked`), as
 `ci.yml` does, to drive the app through the e2e smoke scenarios; that binary is never packaged.
@@ -21,7 +29,7 @@ files (B6, B9, B10). Apple's Developer ID signing and notarisation add the `maco
 environment and its secrets (B14). No Linux job needs them, so a macOS failure holds back no Linux release.
 [`no Linux job needs a macOS job`](../../tools/package/test/release-workflow.test.ts),
 [`macos-build checks the tag like build, then cross-builds with the key`](../../tools/package/test/release-workflow.test.ts),
-[`the build jobs check out clean and restore nothing from the Actions cache`](../../tools/test/full-build-workflows.test.ts),
+[`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts),
 [`reads no secret, deploys to no environment and only reads the repository`](../../tools/package/test/macos.test.ts),
 [`pins one rcodesign release and its SHA-256, checked before the file is used`](../../tools/package/test/macos.test.ts)
 
@@ -112,14 +120,16 @@ of the same commit read it too, so a tree without it could not be released anywa
 - B2. A nightly or release build **never** builds from an `engine/` it did not extract in the
   same job from the tarball it verified, and **never** restores a tree, an objdir or a compiler
   cache from the Actions cache; a release **must** build in a fresh objdir with an empty
-  compiler cache.
+  compiler cache. `macos.yml`'s `build` restores one input from the Actions cache, Apple's SDK
+  package, which it uses only with the SHA-512 that the verified source pins (B28); no release
+  job restores it.
   [`a tarball already on disk is verified again and engine/ is extracted from it afresh`](../../tools/upstream/test/firefox-source.test.ts),
   [`no workflow reads or writes engine/.vimma-firefox-version`](../../tools/test/full-build-workflows.test.ts),
-  [`the build jobs check out clean and restore nothing from the Actions cache`](../../tools/test/full-build-workflows.test.ts),
+  [`the build jobs check out clean and restore nothing from the Actions cache but the checked SDK`](../../tools/test/full-build-workflows.test.ts),
   [`a release builds in a fresh objdir with an empty compiler cache`](../../tools/test/full-build-workflows.test.ts)
 - B3. Surfer **must** be pinned to one exact version, locked by its integrity hash, and a
-  Dependabot change to any package on the release path (Surfer, `ajv` and every package they
-  depend on, computed from `package-lock.json` by `tools/deps/release-path.ts`) **never** merges
+  Dependabot change to any package on the release path (Surfer, `ajv`, `amaro` and every package
+  they depend on, computed from `package-lock.json` by `tools/deps/release-path.ts`) **never** merges
   without a person, security updates and grouped updates included. The `classify` job decides
   from the lockfile diff, running the base commit's code on the head commit's lockfile read as
   data, with a read-only token and no secrets. It checks out only the base commit, sets up
@@ -137,7 +147,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`classify sets up Node on the base commit alone, before any of the head commit`](../../tools/test/build-supply-chain.test.ts),
   [`classify's order check catches %s`](../../tools/test/build-supply-chain.test.ts),
   [`a release-path change is never auto-merged, security updates included`](../../tools/test/build-supply-chain.test.ts),
-  [`the release path is Surfer, ajv and everything they depend on`](../../tools/deps/test/release-path.test.ts),
+  [`the release path is Surfer, ajv, amaro and everything they depend on`](../../tools/deps/test/release-path.test.ts),
   [`the roots cover every package the release build job imports`](../../tools/deps/test/release-path.test.ts),
   [`a changed release-path package needs review, security updates included`](../../tools/deps/test/release-path.test.ts),
   [`a change only outside the release path may auto-merge`](../../tools/deps/test/release-path.test.ts),
@@ -283,7 +293,25 @@ of the same commit read it too, so a tree without it could not be released anywa
   checked the same way as the binaries. The `PKGBUILD` pins the SHA-256 of the tarball it
   installs, and its generator accepts only `owner/name` for the repository and
   `[A-Za-z0-9._-]` for the desktop file ID, the two values it places in shell words. It is built
-  and installed with `makepkg -si` on Arch Linux before anything is signed. The `.rpm` for
+  and installed with `makepkg -si` on Arch Linux before anything is signed. While the repository
+  variable `NIX_RELEASE_ENABLED` is `true` (spec [nix-package](../specs/nix-package.md),
+  decisions 3, 5 and 9), `package` also writes the Nix package `vimma.nix`, which `SHA256SUMS`
+  lists and `sign` gives a cosign bundle, as it does every `dist/vimma*` file. It pins the tarball
+  by the SHA-256 that `SHA256SUMS` lists, and its generator, `tools/package/nix.ts`, accepts only
+  an `X.Y.Z` version, a SHA-256 of 64 lower-case hex digits, a commit of 40, a Firefox version of
+  digits and dots, `owner/name` for the repository and `[A-Za-z0-9._-]` for the desktop file ID,
+  the values it places in Nix strings. The `vimma-open` script and the desktop entry it embeds
+  are protected by the escape, not by validation: every `''` and `${` in them is quoted, and a
+  `'` before `${` or at the end escaped, so no text can close the string or start an
+  interpolation, the two ways to add code to the expression; two whitespace rules keep Nix's
+  indentation stripping from changing the text; and a NUL byte is refused. No job of
+  `release.yml` runs Nix. `pkgbuild.yml`'s `nix` job runs it on pull requests only, so Nix never
+  runs in `main`'s cache scope, with a read-only token, no secret, no repository variable, and
+  it restores and saves no Actions cache: it installs Nix from its release tarball pinned by SHA-256
+  (`tools/package/install-nix.sh`), builds a stub tarball's package against the nixpkgs revision
+  that `tools/package/nixpkgs.json` pins by hash, and checks it with `tools/package/nix-smoke.sh`.
+  The release tarball's own package is built and checked once the release is published, before
+  it reaches the Nix repository (the spec's decision 13). The `.rpm` for
   Fedora and openSUSE built while `PACKAGE_REPOS_ENABLED` is not `true` (every release before
   0.1.24) carries no OpenPGP signature of its own: `SHA256SUMS` and its cosign bundle cover it
   as they cover the `.deb`, which is why the zypper command for such a file passes
@@ -369,6 +397,25 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`needs nothing but itself: the tarball is its only source`](../../tools/package/test/package.test.ts),
   [`refuses repo %j`](../../tools/package/test/package.test.ts),
   [`refuses desktop id %j`](../../tools/package/test/package.test.ts),
+  [`package writes vimma.nix and lists it in SHA256SUMS before the sign job runs`](../../tools/package/test/release-workflow.test.ts),
+  [`package writes vimma.nix only while NIX_RELEASE_ENABLED is true`](../../tools/package/test/release-workflow.test.ts),
+  [`writes vimma.nix for the release tarball and lists it in SHA256SUMS`](../../tools/package/test/package.test.ts),
+  [`refuses a version that is not X.Y.Z, a pre-release included`](../../tools/package/test/nix.test.ts),
+  [`refuses a hash that is not 64 lower-case hex digits`](../../tools/package/test/nix.test.ts),
+  [`refuses a commit that is not 40 lower-case hex digits`](../../tools/package/test/nix.test.ts),
+  [`refuses a Firefox version that is not digits and dots`](../../tools/package/test/nix.test.ts),
+  [`refuses repo %j`](../../tools/package/test/nix.test.ts),
+  [`refuses a desktop file ID outside [A-Za-z0-9._-]`](../../tools/package/test/nix.test.ts),
+  [`applies the quoting rules in one pass, left to right`](../../tools/package/test/nix.test.ts),
+  [`round-trips every text of up to five characters over space, newline, ' and $`](../../tools/package/test/nix.test.ts),
+  [`embeds vimma-open.sh so that unescaping the Nix string gives it back byte for byte`](../../tools/package/test/nix.test.ts),
+  [`refuses text with a NUL byte`](../../tools/package/test/nix.test.ts),
+  [`no job of release.yml installs or runs Nix`](../../tools/package/test/release-workflow.test.ts),
+  [`the pull-request check of the Nix package reads no repository variable`](../../tools/package/test/release-workflow.test.ts),
+  [`the pull-request check of the Nix package runs on pull requests only, not on a push`](../../tools/package/test/release-workflow.test.ts),
+  [`restores and saves no Actions cache, and holds a read-only token`](../../tools/package/test/release-workflow.test.ts),
+  [`installs Nix from its official tarball, pinned by version and SHA-256`](../../tools/package/test/nix-smoke.test.ts),
+  [`names a revision of a NixOS stable branch by its commit and its hash`](../../tools/package/test/nix-smoke.test.ts),
   [`release.yml calls update-publish.yml's package-sign`](../../tools/package/test/release-workflow.test.ts),
   [`signs the .rpm and the pacman package before mar and sign`](../../tools/package/test/release-workflow.test.ts),
   [`the pacman package is in SHA256SUMS and gets a cosign bundle`](../../tools/package/test/release-workflow.test.ts),
@@ -402,7 +449,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   to a published release that has none, since that changes no file a user or the AUR already
   has; it re-checks the tag's commit and replaces existing macOS files only with
   `replace_published`. **⚠ setting:** a tag ruleset on `refs/tags/v*` that restricts
-  updates and deletions (docs/runbook/ci-release-packages.md, "Release packages", step 9) keeps a release tag from
+  updates and deletions (docs/runbook/ci-release-packages.md, "Release packages", step 10) keeps a release tag from
   being moved at all. The AUR, public the moment a push lands, **never** gets a package for
   a draft: `aur.yml` runs when a release is published (or by hand), holds no GitHub token,
   takes the `PKGBUILD` and `SRCINFO` only from the release's public download URLs, which answer
@@ -434,8 +481,18 @@ of the same commit read it too, so a tree without it could not be released anywa
   lowercase SHA-256 and an `owner/name` repository, the values it places in Ruby strings. The
   cask has no `preflight`, `postflight`, `installer` or `script` stanza, runs nothing at install,
   pins the `.dmg`'s SHA-256, and zaps only Vimma's own paths under `~/Library`, never
-  `~/.config/vimma`. `macos-smoke` runs `brew style`, an offline `brew audit --cask --strict`, and
-  installs the `.dmg` through the cask before anything is signed; `pkgbuild.yml` does the same with
+  `~/.config/vimma`. The `vimma` it links onto `PATH` is `Contents/Resources/bin/vimma`
+  (`tools/package/macos-vimma.sh`), not the binary, because Firefox's launcher started through a
+  link from outside the bundle finds no XPCOM (#2461). The wrapper is part of the app that
+  `macos-dmg.sh` signs, so the signature (and notarisation, B14) seals it as a resource, and for
+  a Developer ID release `macos-notarise` compares it through the app's manifest. It **must**
+  only resolve its own real path (with `/usr/bin/readlink`, by its path), refuse to run anywhere
+  but a bundle's `Contents/Resources/bin/vimma`, and `exec` that bundle's `Contents/MacOS/vimma`
+  with its arguments unchanged, reading no environment variable, so it gives a caller nothing
+  that running the binary beside it directly does not.
+  `macos-smoke` runs `brew style`, an offline `brew audit --cask --strict`, and
+  installs the `.dmg` through the cask before anything is signed, running `vimma --version`
+  through the installed link; `pkgbuild.yml` does the same with
   a stub `.dmg` on every pull request that changes `tools/package/`. Both load the cask from a
   throwaway local tap and trust only that one cask (`brew trust --cask`) for the check, so
   Homebrew's tap trust stays on for every other tap on the runner. `homebrew.yml`'s `homebrew`
@@ -499,6 +556,10 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`caveats point to Open Anyway, never to xattr or --no-quarantine`](../../tools/package/test/cask.test.ts),
   [`checks the cask with brew style and an offline brew audit --cask --strict`](../../tools/package/test/cask.test.ts),
   [`refuses to install outside GitHub Actions`](../../tools/package/test/cask.test.ts),
+  [`runs vimma --version through the installed link and compares it with the app's binary`](../../tools/package/test/cask.test.ts),
+  [`runs the bundle's binary through an absolute link, with every argument unchanged`](../../tools/package/test/macos-vimma.test.ts),
+  [`refuses to run from outside an app bundle`](../../tools/package/test/macos-vimma.test.ts),
+  [`puts the vimma wrapper into Contents/Resources/bin, executable, before signing the app`](../../tools/package/test/macos.test.ts),
   [`macos-smoke checks the cask with brew and installs the dmg through it`](../../tools/package/test/release-workflow.test.ts),
   [`macos-tap starts homebrew.yml on main once the cask is on a published release`](../../tools/package/test/release-workflow.test.ts),
   [`every step that asks api.github.com sends the job's token`](../../tools/test/github-api-auth-workflow.test.ts),
@@ -521,6 +582,107 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`starts nothing, green, when %s`](../../tools/test/release-asset-checks.test.ts),
   [`fails when the release API answers %i`](../../tools/test/release-asset-checks.test.ts),
   [`no workflow requests a release file only to see that it exists`](../../tools/test/release-asset-checks.test.ts)
+
+- B27. The Nix repository, `vimma-browser/nix`, decides what Nix users install: Nix evaluates its
+  `package.nix` and builds it on the user's machine, and its `flake.lock` names the nixpkgs that
+  supplies the run-time libraries of every flake user who does not bring their own (spec
+  [nix-package](../specs/nix-package.md), decisions 8, 9, 12 and 13). So its `package.nix`
+  **must** only ever be the `vimma.nix` that `release.yml` built for a published release, as the
+  tap gets only the release's cask (B11). `nix.yml`'s `push` job, which pushes, runs only by
+  `workflow_dispatch` from `main`, and only while `RELEASE_ENABLED` and `NIX_RELEASE_ENABLED` are
+  `true`. It holds no GitHub token, runs no repository code and no Nix, restores no Actions cache,
+  and takes `vimma.nix` only from the release's public download URLs, which answer 404 for a
+  draft. It checks the file against `SHA256SUMS`, its one `version` line against the tag, and,
+  with signing on, `SHA256SUMS` against `IDENTITY_REGEXP` with cosign. When `start` passed on the
+  SHA-256 that the `check` job built and tested, it refuses a `vimma.nix` with any other, so a
+  `replace_published` run between the check and the push cannot get an unchecked package pushed.
+  It pushes only `package.nix`, as a commit that changes that file alone, over SSH to github.com,
+  whose host key is pinned, never with `--force`, and never replaces a newer package with an
+  older one. When the Nix repository's `main` moved since its clone (the weekly lock refresh
+  changes `flake.lock`), it commits again on the new tip and pushes once more, then fails. A
+  published release (`released`, never a pre-release), and a dispatch on the release's tag, which
+  is the runbook's retry, run the tag's copy of `nix.yml`, which anyone with write access can edit
+  on a tag of their own, so the jobs on the tag's ref hold no secret and no environment. `check`
+  holds `contents: read` alone: it reads the release's metadata with that token, downloads
+  `vimma.nix`, `SHA256SUMS` and the tarball, checks both files against `SHA256SUMS`, checks that
+  `vimma.nix` names the tag's version and the tag's commit, and only then installs Nix from its
+  release tarball, pinned by version and SHA-256 (`tools/package/install-nix.sh`), builds the
+  package against the nixpkgs that `tools/package/nixpkgs.json` pins by revision and hash, and
+  runs `tools/package/nix-smoke.sh` on the release tarball. No token reaches Nix, which fetches
+  nixpkgs by revision from github.com's archive downloads, not through the API. It runs only when
+  the ref is a tag, refuses a dispatch whose `tag` input is not its ref, and is the one release-path
+  job that may run Nix on a tag (B26): its cache entries are scoped to the tag, and no job of the
+  release path restores a cache. `start` `needs: check`, holds only `actions: write` and
+  `contents: read`, runs no repository code, and starts `main`'s copy for the tag only once the
+  release's metadata lists `vimma.nix`, read as B11's `start` reads it; it passes on `check`'s
+  SHA-256 once it is 64 lower-case hex digits, takes its tag from the event, never from `check`,
+  and fails when the release lists `vimma.nix` but `check` gave no SHA-256. Every event value,
+  the tag and that SHA-256 included, reaches a `run:` script only through `env`, and each script
+  checks its form before any other use. A failed `check`, `start` or push opens or comments on the
+  `release-failure` issue from the `failure` job, which holds only `issues: write`, on the tag's
+  runs and on `main`'s, and whose re-run line dispatches `nix.yml` on the tag, so that the check
+  runs again first. The release key, `NIX_SSH_KEY`, is a write deploy key of the Nix repository
+  alone, a secret of the `nix` environment, which only `main` may use, so no tag and no other
+  branch can read it (as in B6 and B11). The lock refresh, `update-lock.yml` in the Nix
+  repository, holds a second write deploy key there, in that repository's `lock-refresh`
+  environment, limited to `main`; its push job runs no Nix and pushes only a commit that changes
+  `flake.lock` alone, with the nixpkgs input's owner, repository and `nixos-unstable` unchanged and
+  a newer revision on that branch, and the job that runs Nix holds no key. **⚠ limit:** the Nix
+  repository's ruleset lets deploy keys bypass its pull-request rule as one class of actor, so it
+  cannot hold either key to its own file: a holder of either key can push any file, a workflow
+  file included, and can force-push or delete `main`, and so reach what the other key reaches. What bounds each key is which job can
+  read it and what that job does. **⚠ limit:** a dispatch of `main`'s copy without the `sha256`
+  input, which the runbook keeps for an earlier tag whose own `check` cannot run, pushes the
+  release's `vimma.nix` without the build check, with a warning; every other check above still
+  applies. The SHA-256 comes from the tag's copy of `nix.yml`, so it shows that the build check
+  ran only when that copy is the release's own; what users get is bounded by `SHA256SUMS`, its
+  signature and the version check, whoever dispatches the push. Neither `check` nor `start` acts on
+  a pre-release. **⚠ limit:** a fix to `check` on `main` applies only from the next release's tag,
+  since a tag's run uses the tag's copy. **⚠ setting:** the `nix` environment's only deployment
+  policy is the branch `main`, and so is the Nix repository's `lock-refresh` environment's.
+  **⚠ setting:** the Nix repository's ruleset on `main` forbids deletion and force pushes and
+  requires a pull request; deploy keys bypass it, and admins bypass it only through a pull request.
+  Its Actions settings set `sha_pinning_required`, fork pull request approval
+  `all_external_contributors` and a read-only default token, as the tap's (docs/runbook/ci-release-packages.md,
+  "Release packages", step 8, for all three). The Nix repository's own `check.yml` builds the
+  pushed package through the flake and `default.nix` against the lock, the stable branch and
+  `nixos-unstable`, with a read-only token and no secret, after the push; it is not required, so
+  it never holds a push.
+  [`has the start job, the push job and its failure report`](../../tools/package/test/release-workflow.test.ts),
+  [`runs when a release is published, or by dispatch with a tag; never on a push or a PR`](../../tools/package/test/release-workflow.test.ts),
+  [`reads the release event nowhere but the start condition, TAG and the concurrency group`](../../tools/package/test/release-workflow.test.ts),
+  [`the push job runs only by dispatch, when the Nix release is enabled, here, from main`](../../tools/package/test/release-workflow.test.ts),
+  [`passes the tag, the check's SHA-256 and every event value to run: through env only`](../../tools/package/test/release-workflow.test.ts),
+  [`has a check job that runs only on the tag's ref, before start`](../../tools/package/test/release-workflow.test.ts),
+  [`the check job holds contents: read only, with no environment and no secret`](../../tools/package/test/release-workflow.test.ts),
+  [`the check job refuses a dispatch whose tag input is not its ref (%s)`](../../tools/package/test/release-workflow.test.ts),
+  [`the check job checks vimma.nix and the tarball against SHA256SUMS before it installs Nix`](../../tools/package/test/release-workflow.test.ts),
+  [`the check job refuses %s`](../../tools/package/test/release-workflow.test.ts),
+  [`the check job builds vimma.nix against the pinned nixpkgs and runs nix-smoke.sh`](../../tools/package/test/release-workflow.test.ts),
+  [`the check job gives the SHA-256 of the vimma.nix it checked as an output`](../../tools/package/test/release-workflow.test.ts),
+  [`start needs the check job, so the push starts only once the check has passed`](../../tools/package/test/release-workflow.test.ts),
+  [`start holds actions: write and contents: read, no environment and no secret`](../../tools/package/test/release-workflow.test.ts),
+  [`start passes the check's SHA-256 of vimma.nix to main's copy once its form is checked`](../../tools/package/test/release-workflow.test.ts),
+  [`start fails when the release lists vimma.nix but the check gave no SHA-256`](../../tools/package/test/release-workflow.test.ts),
+  [`start takes its tag from the release event or the tag input, never from the check job`](../../tools/package/test/release-workflow.test.ts),
+  [`takes the key from the nix environment`](../../tools/package/test/release-workflow.test.ts),
+  [`the key reaches only the push step`](../../tools/package/test/release-workflow.test.ts),
+  [`takes vimma.nix from the published release only, with no GitHub token`](../../tools/package/test/release-workflow.test.ts),
+  [`runs no repository code and no Nix, and restores no Actions cache`](../../tools/package/test/release-workflow.test.ts),
+  [`the download step refuses %s`](../../tools/package/test/release-workflow.test.ts),
+  [`the push refuses a vimma.nix whose SHA-256 is not the one the check gave`](../../tools/package/test/release-workflow.test.ts),
+  [`without the check's SHA-256, the push takes the release's vimma.nix unchecked`](../../tools/package/test/release-workflow.test.ts),
+  [`checks SHA256SUMS's signature against the documented identity when signing is on`](../../tools/package/test/release-workflow.test.ts),
+  [`pushes package.nix over SSH with github.com's pinned host key, never with --force`](../../tools/package/test/release-workflow.test.ts),
+  [`never replaces a newer package with an older one`](../../tools/package/test/release-workflow.test.ts),
+  [`rebases once onto a moved main, then fails`](../../tools/package/test/release-workflow.test.ts),
+  [`the failure report also covers check and start, on the release event and on the tag`](../../tools/package/test/release-workflow.test.ts),
+  [`the failure issue's re-run line runs nix.yml on the tag's ref, so that the check runs`](../../tools/package/test/release-workflow.test.ts),
+  [`on a main that moved to a newer package, the retry pushes nothing`](../../tools/package/test/release-workflow.test.ts),
+  [`no job restores or saves an Actions cache`](../../tools/package/test/release-workflow.test.ts),
+  [`only nix.yml's check job runs Nix on a tag's ref, with a read-only token and no secret`](../../tools/test/workflow-tag-refs.test.ts),
+  [`every step that asks api.github.com sends the job's token`](../../tools/test/github-api-auth-workflow.test.ts),
+  [`reads the release's metadata and never requests a release file`](../../tools/test/release-asset-checks.test.ts)
 
 - B12. The Flatpak build, `flatpak.yml` (spec [flatpak](../specs/flatpak.md)), publishes nothing,
   holds no secret and no environment, and each job's token only reads the repository. It
@@ -620,7 +782,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   setting:** the `macos-sign` environment's only deployment policy is the branch `main`, so no
   branch or tag can run an edited workflow that reads the secrets (as in B6), and no repository
   secret of these names exists. It has no required reviewer, since a Firefox security release
-  ships without a person. **⚠ limit:** whoever can merge to `main` can change `release.yml` to
+  is built and signed into its draft without a person. **⚠ limit:** whoever can merge to `main` can change `release.yml` to
   misuse the secrets, as for every other environment. **⚠ limit:** the manifest hash comes from
   the same release run as the build, so it guards against `macos-unpack`, not against a
   compromised build, which signs what it builds anyway. Nor does it catch a disk-image tool that
@@ -908,8 +1070,10 @@ of the same commit read it too, so a tree without it could not be released anywa
   and `repomd.xml.key` on the host and the key inline in `apt/vimma.sources`, must equal the
   committed certificate byte for byte before anything is pushed, and `publish` checks the copy
   `updates.vimma.dev` serves after it deploys, with a 302 to the release for the newest `.deb`,
-  `.rpm`, pacman package and its `.sig`. The host serves metadata only: `_redirects` sends
-  each package that the metadata lists to
+  `.rpm`, pacman package and its `.sig`; it retries the whole set for up to 10 minutes and passes
+  only on a round where every check holds, because a Workers deploy still rolling out can answer
+  one request from the new version and the next from the old; the log shows each round's failed
+  check. The host serves metadata only: `_redirects` sends each package that the metadata lists to
   `https://github.com/vimma-browser/vimma/releases/download/<tag>/<file>` with one static rule
   per file, built from names in `[A-Za-z0-9._~+-]`, and no placeholder. `publish` replaces the
   host's `_redirects` and `_headers` only when each is absent, one `repos.ts` writes, or (for
@@ -937,6 +1101,10 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`the repositories' jobs, and publish's steps for them, run with pipefail`](../../tools/update/test/update-workflow.test.ts),
   [`publish waits for repo-sign while the repositories are on, and runs without it otherwise`](../../tools/update/test/update-workflow.test.ts),
   [`the host's key equals the committed key`](../../tools/update/test/update-workflow.test.ts),
+  [`publish waits through a deploy that still answers some paths from the old version`](../../tools/update/test/update-workflow.test.ts),
+  [`publish fails with the last answer when a path never redirects`](../../tools/update/test/update-workflow.test.ts),
+  [`publish fails when the host serves another key`](../../tools/update/test/update-workflow.test.ts),
+  [`publish fails when the host never serves the pushed InRelease`](../../tools/update/test/update-workflow.test.ts),
   [`publish pushes the metadata in the manifest's commit`](../../tools/update/test/update-workflow.test.ts),
   [`publish refuses to replace a _headers or _redirects it did not write`](../../tools/update/test/update-workflow.test.ts),
   [`replaces only host files it wrote, or the manifest's rule alone`](../../tools/package/test/repos.test.ts),
@@ -1032,3 +1200,181 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`exports the patch with the system git and checks it for a credential before the upload`](../../tools/test/claude-workflow.test.ts),
   [`the header asks the maintainer to read the issue's comments before claude:go`](../../tools/test/claude-workflow.test.ts),
   [`a setup-node before a guard or a token-holding tool never caches by itself`](../../tools/test/runner-node.test.ts)
+- B24. `tools/sync-core.ts` erases the types of a vimma-core module written in TypeScript
+  (#1246, [ADR-027](../adr/027-core-typescript-erased.md)) before the copy that the release
+  build packs, so what Firefox loads is not the reviewed file byte for byte. The erasure **must**
+  only blank text: on every run, sync-core checks that the output is the source with some
+  characters replaced by U+0020, the same length in UTF-16 code units and the same line breaks,
+  with every other character in its place and no surrogate pair split, and stops the build
+  otherwise. A fault in the stripper, or a compromised one, can then only remove text and
+  **never** adds code that is not in the reviewed file. **⚠ limit:** a removal can still change
+  what runs: a blanked `!` inverts a condition, and blanked comment or string delimiters turn
+  reviewed comment text into code. Such a change has to pass the parser and the tests that run
+  the erased copy (the mochitests and the e2e scenarios load it), which is the backstop, as
+  ADR-027 decision 4 says. The stripper is `amaro` in strip-only mode (the engine Node itself
+  uses), locked in `package-lock.json` and a release-path root (B3), so its updates wait for a
+  person. Syntax that has no erasure (an enum, a namespace with code, a parameter property) is
+  refused by tsc (`erasableSyntaxOnly`) and by amaro; sync-core refuses a default export, which
+  the generated `core/<name>.d.mts` would hide from tsc, and a `.ts` file under `vendor/`, which
+  it would copy without erasing. The `.d.mts` files that let the browser code's tsc read the
+  source's types are not packed: jar.mn packs `core/**/*.mjs`. The browser code itself never
+  imports a `.ts` file. Firefox loads amaro's erasure while the unit tests (Vite) and the tools
+  (Node) erase the same source themselves; a test compares amaro's syntax tree with Node's.
+  [`flatCore writes keys/keys.ts as keys.mjs, the source with its types blanked`](../../tools/test/sync-core.test.ts),
+  [`refuses an erasure that does more than blank characters`](../../tools/test/sync-core.test.ts),
+  [`stripTypes refuses syntax that is not erasable, naming the file and line`](../../tools/test/sync-core.test.ts),
+  [`refuses a default export in a .ts module, which the shim cannot pass on`](../../tools/test/sync-core.test.ts),
+  [`refuses a TypeScript file under vendor/, which would be copied without erasure`](../../tools/test/sync-core.test.ts),
+  [`syncCore writes a .d.mts beside each .ts module that re-exports its source, none for .mjs`](../../tools/test/sync-core.test.ts),
+  [`gives the program Node runs: amaro and node:module erase a module alike`](../../tools/test/sync-core.test.ts),
+  [`emits a flat copy that Node imports, module by module`](../../tools/test/sync-core.test.ts),
+  [`checks vimma-core's sources as sync-core erases them`](../../tools/test/typecheck.test.ts),
+  [`lints a vimma-core .ts module under the purity rule, and fails on an enum`](../../tools/test/typescript-tools.test.ts),
+  [`keeps .ts specifiers out of the code Firefox loads`](../../tools/test/typescript-tools.test.ts),
+  [`the roots cover every package the release build job imports`](../../tools/deps/test/release-path.test.ts)
+- B25. `tools/sync-browser.ts` erases the types of a browser module written in TypeScript,
+  `vimma/<path>.mts` outside `core/` (#2174, `docs/specs/browser-typescript.md`), into
+  `vimma/erased/<path>.mjs`, a git-ignored folder that `jar.mn` packages under the module's own
+  URL (the packaging rule, `12-agents-mcp.md`). It calls sync-core's `stripTypes`, so the erasure
+  **must** pass the same blanks-only check as B24, with the same ⚠ limit: what Firefox loads is
+  the reviewed `.mts` file with spaces over its types, and nothing is rewritten afterwards. A
+  module whose erasure fails loses its erased copy, so the text of an earlier run **never** stays
+  loadable, and the step stops with the file, line and column. The step **must** remove every
+  file under `erased/` that has no `.mts` source and every dangling link under
+  `engine/browser/base/content/vimma/`, so that a deleted or renamed module **never** stays
+  loadable in a local build; it writes a file only when its text changed, through a temporary
+  file and a rename, and it never follows a link at `erased/` or inside it (a link is removed
+  and a folder made in its place; sync-core treats `core/` the same way). The sweep of dangling
+  links runs only when `engine/browser/base/content/vimma/` is a real folder, never through a
+  link there. The layering check refuses any path git tracks at `vimma/erased` or `vimma/core`,
+  in any case, since macOS's file system does not tell `Erased/` from `erased/`. With no `.mts`
+  file the step only removes leftovers of earlier runs, so a build packs the same tree as before
+  it existed. `npm run import` runs it before `surfer import`, and `npm start`,
+  `npm run mochitest`, `npm run e2e` and `npm run typecheck` run it first (`npm run e2e` only
+  for a build that links its chrome files to the checkout: a packaged build reads its own from
+  `omni.ja`, and the macOS smoke jobs run the harness with no npm package); the release build
+  runs `npm run import`, so it packs the erased copies of the commit it builds. `npm start`,
+  `npm run mochitest` and `npm run e2e` also refuse a local build in which a file `jar.mn` names
+  one by one (not the `core/` pattern) is missing or is a link to another file than `jar.mn`
+  names, with the commands that rebuild it; a build whose chrome files are copies, or packed in
+  `omni.ja`, is not judged. ⚠ The check compares the end of a link's target with the path
+  `jar.mn` names, not the checkout it leads into, so a build linked into another checkout's
+  `engine/` passes; this concerns local runs only, since the release build runs
+  `npm run import` in its own checkout. The stripper is the same locked `amaro` (B3, B24).
+  [`sync-browser writes erased/<path>/<name>.mjs for each .mts, .sys.mts included`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser refuses erased text that is not the source with blanks`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser fails on an enum, a parameter property and a namespace with code`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser removes an erased file whose source is gone`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser removes a dangling link under engine/`](../../tools/test/sync-browser.test.ts),
+  [`a link at engine/'s vimma folder is not swept, so nothing behind it is touched`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser leaves an unchanged erased file untouched`](../../tools/test/sync-browser.test.ts),
+  [`a link at erased/ or core/ is replaced by a folder, and nothing behind it is touched`](../../tools/test/sync-browser.test.ts),
+  [`replaces the link with a folder and leaves what it pointed at alone`](../../tools/test/sync-core.test.ts),
+  [`a tracked file or link there fails, since sync-core and sync-browser own those paths`](../../tools/layering/test/layering.test.ts),
+  [`with no .mts file, the packaged tree is unchanged`](../../tools/test/sync-browser.test.ts),
+  [`import, start, mochitest, e2e and typecheck run sync-browser first`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser fails with the import instruction when a built link does not lead to the file jar.mn names`](../../tools/test/sync-browser.test.ts)
+- B26. Only the release path's jobs **may** run on a release tag's ref, and only with actions
+  that touch no Actions cache. Every run on the same tag shares that tag's cache scope: a published
+  release's runs of `aur.yml` (whose `aur` job holds `AUR_SSH_KEY`), `flatpak.yml`,
+  `homebrew.yml`, `nix.yml`, `site-dispatch.yml` and `update-publish.yml`, their re-runs, and any workflow
+  that someone with write access dispatches on the tag (spec
+  [nix-package](../specs/nix-package.md), decision 13). Those release-path jobs restore no cache;
+  a dispatch on a tag could otherwise start jobs that do, such as the `cache: npm` of `ci.yml`,
+  `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` and `sites.yml`, or CodeQL's TRAP cache in
+  `codeql.yml`. So every other job that a tag's run can start carries the guard
+  `!startsWith(github.ref, 'refs/tags/')` as an operand of its condition's outermost `&&`, or a
+  condition such as `github.ref == 'refs/heads/main'` that a tag's ref fails on any tag name, or
+  depends on such jobs under a condition that a skipped need skips (`failure()` only when every
+  job it depends on, directly or through other jobs, is kept off). The guard reads `github.ref`, the ref the cache
+  scope is keyed by: a tag's ref always starts with `refs/tags/`, and a branch's with
+  `refs/heads/`, whatever the branch is named, so no branch is mistaken for a tag. On a pull
+  request (`refs/pull/N/merge`), a push to `main` and a scheduled run the guard is true, so no
+  required check is skipped by it. `nix.yml`'s `check` job is the one release-path job that
+  installs and runs Nix, with a read-only token and no environment or secret (B27); a test fails
+  on any other job that a tag's run can start and that installs or runs Nix. The release path's
+  jobs use only `actions/checkout`,
+  `sigstore/cosign-installer`, and `actions/setup-node` with `package-manager-cache: false` and no
+  `cache:`, because a run on a tag can also restore what runs on `main` saved, a scope the guard
+  does not close; restoring nothing keeps those jobs out of both. A test reads every job of every workflow, a called workflow's jobs with their caller's
+  events included, and counts as able to run on a tag any job whose condition it cannot judge, so
+  a new workflow that a tag can start, or a new action on the release path, fails it until it is
+  guarded or allowed. **⚠ limit:** a run on a tag uses the workflows of the tag's commit, so the
+  guard holds only on tags made after it: an earlier release's tag runs unguarded workflows in its
+  own scope, which no release-path job of a later release shares. A tag on another commit can
+  only be pushed by someone with write access, who can change the workflows anyway.
+  [`a job that a release event or a dispatch on a tag can start is on the release path`](../../tools/test/workflow-tag-refs.test.ts),
+  [`a release-path job uses only actions that touch no cache, with their cache inputs off`](../../tools/test/workflow-tag-refs.test.ts),
+  [`every release-path job runs on a published release's tag`](../../tools/test/workflow-tag-refs.test.ts),
+  [`only nix.yml's check job runs Nix on a tag's ref, with a read-only token and no secret`](../../tools/test/workflow-tag-refs.test.ts),
+  [`finds a step that installs or runs Nix`](../../tools/test/workflow-tag-refs.test.ts),
+  [`a guard that a tag passes, or that sits under ||, keeps nothing off`](../../tools/test/workflow-tag-refs.test.ts),
+  [`a dependent job is kept off only when a skipped need skips it`](../../tools/test/workflow-tag-refs.test.ts),
+  [`counts a release, a tag push and a called workflow's caller, not a branch push or a PR`](../../tools/test/workflow-tag-refs.test.ts)
+- B28. The macOS builds (`macos.yml`'s `build` and `release.yml`'s `macos-build`) **must** take
+  the macOS SDK only from `tools/package/fetch-macos-sdk.sh`, run after `firefox-source.sh` and
+  before the build, which reads it through `MACOS_SDK_DIR` (configure's `--with-macos-sdk`) and
+  so never bootstraps the SDK itself. The script takes the package's URL, its SHA-512 and the
+  SDK's path inside it from the verified Firefox source (Firefox's `macos-sdk.yml` toolchain
+  list, the entry named for the `MacOSX<version>.sdk` that `toolchain.configure` requires), so
+  the pin is Mozilla's, covered by B1, and moves with each Firefox update. It **must** refuse a
+  URL outside `https://swcdn.apple.com/` and a value that is not a SHA-512, fetch over HTTPS
+  only and without following a redirect, accept the file only when its SHA-512 is the pinned
+  one, and unpack it with Firefox's own `taskcluster/scripts/misc/unpack-sdk.py`, which checks
+  the SHA-512 again as it reads the file. It fetches the file in pieces of 4 MiB, each tried again
+  until it arrives whole, because Apple's CDN answers hosted runners with 403s and cut-off
+  transfers for days at a time, and refuses or cuts off a whole request far more often than a
+  piece (#2511). A wrong joined file starts over. Each try is limited to 300 seconds, no try
+  starts after 25 minutes, and the step's timeout is 30 minutes. No artifact or release asset
+  holds the SDK, since redistributing it is not known to be permitted (spec macos-build): a public
+  repository's artifacts can be downloaded by any signed-in GitHub user.
+  `macos.yml`'s `build` keeps the package in the Actions cache, since Apple's CDN refused or cut
+  off hosted runners for long stretches (one fetch took 277 tries over 22 minutes, others failed
+  at the deadline; #2511). The cache is readable only by this repository's runs, so it stores
+  the package for the repository's builds rather than distributing it; a fork's pull request run,
+  once approved, restores the entry too and could copy it out, but the same package is public on
+  `swcdn.apple.com`. The cache is a transport,
+  never a source of trust. The key is `macos-sdk-<version>-<sha512>`, printed by
+  `fetch-macos-sdk.sh --cache-key` from the same verified pins, so another SDK or another hash is
+  another entry. The restore names no `restore-keys`; with no exact entry GitHub still restores an
+  entry whose key starts with that key, and an exact entry, once saved, wins. The script uses
+  a restored file only when it is a regular file whose SHA-512 is the pinned one, the check a
+  download passes, and `unpack-sdk.py` checks it again; any other file is deleted, the step warns
+  with the `gh cache delete` command for the entry (an entry is never replaced under its key),
+  and the package is fetched from Apple. Restore and save are `actions/cache`'s separate
+  `restore` and `save` actions, pinned by commit. The save runs only when `github.ref` is
+  `refs/heads/main` and the event is not a pull request (a scheduled or dispatched run on
+  `main`), after a miss, and only on a file the script put in the cache folder once its SHA-512
+  matched. A pull request's run restores `main`'s entry but never writes one, and the job never
+  runs on a tag. `release.yml`'s `macos-build` keeps fetching from Apple and touches no cache
+  (B26): a SHA-512 check covers the package's bytes, not the restore. `actions/cache` unpacks an
+  entry with `tar -P`, so a forged entry could write files anywhere the runner's user can before
+  any check runs, and any job in `main`'s scope that is made to run hostile code can write an
+  entry under a key no run has saved yet; a job that holds the Safe Browsing key and builds a
+  release restores nothing.
+  ⚠ limit: the restore in `macos.yml`'s `build` trusts `main`'s cache scope as the pull request
+  jobs already do (`cache: npm`). An entry forged while no exact entry exists for the key (before
+  the first save, after each eviction, one forced by filling the repository's 10 GB of cache
+  included, and after each change of the SDK pin) would run code in that job, which holds no
+  secret and a read-only token. Its ad hoc signed `.dmg` is not a release, and a scheduled run's
+  `.dmg` is only as trustworthy as `main`'s cache scope: do not install it as if it were one. ⚠ limit: GitHub evicts an entry no run has used for 7 days, and the build runs weekly;
+  after an eviction the next run on `main` fetches from Apple and saves it again. ⚠ limit: when
+  there is no entry and Apple's CDN refuses a piece for 25 minutes, the macOS build fails; the
+  Linux builds do not depend on it.
+  [`fetches Firefox's pinned SDK piece by piece past 403s and cut-off pieces, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`throws away pieces whose whole has the wrong SHA-512 and fetches them again`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`stops at its deadline, unpacking nothing, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`%s gives the macOS SDK step its own timeout`](../../tools/test/full-build-workflows.test.ts),
+  [`no workflow uploads the macOS SDK, and only macos.yml's build caches it`](../../tools/test/full-build-workflows.test.ts),
+  [`macos.yml restores the SDK package by its pinned key, and only a run on main saves it`](../../tools/test/full-build-workflows.test.ts),
+  [`release.yml's macos-build fetches the SDK from Apple and touches no Actions cache`](../../tools/test/full-build-workflows.test.ts),
+  [`prints the cache key: the SDK version and the pinned SHA-512, fetching nothing`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`uses a cached package with the pinned SHA-512 and does not ask Apple`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`ignores a cached package with another SHA-512, warns, and fetches from Apple`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`keeps a fetched package for the cache only once its SHA-512 is the pinned one`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`keeps nothing for the cache when the fetch fails`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`replaces a restored link instead of writing through it`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
+  [`only the macOS builds fetch the macOS SDK`](../../tools/test/full-build-workflows.test.ts)

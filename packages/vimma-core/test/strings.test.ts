@@ -1,4 +1,4 @@
-// The linear-time string edits of text/strings.mjs, case by case. test/fuzz/strings.fuzz.test.ts
+// The linear-time string edits of text/strings.ts, case by case. test/fuzz/strings.fuzz.test.ts
 // checks them against the regular expressions they replaced, but Stryker's suite leaves the fuzz
 // properties out (vitest.config.mjs), so these examples are what kills their mutants (#1119).
 import { describe, expect, test } from "vitest";
@@ -6,9 +6,10 @@ import {
   deleteWordBackward,
   hasControl,
   nfkc,
+  quoteLikes,
   trimBlanks,
   trimTrailing,
-} from "../src/text/strings.mjs";
+} from "../src/text/strings.ts";
 import { budget } from "./budget.ts";
 
 describe("trimBlanks", () => {
@@ -169,4 +170,16 @@ describe("nfkc", () => {
     },
     120_000,
   );
+});
+
+describe("quoteLikes", () => {
+  test('writes each quote mark other than " as a four-digit \\u escape', () => {
+    expect(quoteLikes("«a» “b” ＂c＂ 「d」")).toBe(
+      "\\u00aba\\u00bb \\u201cb\\u201d \\uff02c\\uff02 \\u300cd\\u300d",
+    );
+  });
+
+  test("leaves the ASCII quote and letters outside ASCII as they are", () => {
+    expect(quoteLikes('"é漢"')).toBe('"é漢"');
+  });
 });

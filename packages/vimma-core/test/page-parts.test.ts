@@ -12,7 +12,7 @@ import {
   pageText,
   parseOutlineReply,
   readPart,
-} from "../src/agent/page-parts.mjs";
+} from "../src/agent/page-parts.ts";
 
 const PAGE = "https://en.wikipedia.org/wiki/Web_browser";
 

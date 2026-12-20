@@ -2,7 +2,7 @@
 // URL in full and opens only an http or https address, as a tab of the conversation in the agent
 // workspace; any other scheme and a relative link open nowhere.
 import { describe, expect, test } from "vitest";
-import type { Entry } from "../src/agent/agent-chat.mjs";
+import type { Entry } from "../src/agent/agent-chat.ts";
 import {
   MAX_LINK_CHARS,
   entryLinks,
@@ -10,7 +10,7 @@ import {
   linkHints,
   linkQuestion,
   linkTarget,
-} from "../src/agent/agent-chat-links.mjs";
+} from "../src/agent/agent-chat-links.ts";
 
 const agent = (text: string): Entry => ({ kind: "agent", text });
 

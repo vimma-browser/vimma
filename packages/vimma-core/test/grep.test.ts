@@ -3,6 +3,8 @@ import {
   GREP_CAPS,
   GREP_SCOPE_NAMES,
   closedPreview,
+  closedRows,
+  closedSearchText,
   fitAround,
   grepClosed,
   grepCountText,
@@ -21,8 +23,8 @@ import {
   pruneGrepList,
   setGrepRows,
   stepGrepList,
-} from "../src/ui/grep.mjs";
-import { BLOCK } from "../src/page/motions.mjs";
+} from "../src/ui/grep.ts";
+import { BLOCK } from "../src/page/motions.ts";
 
 import type {
   GrepClosedEntry,
@@ -30,7 +32,7 @@ import type {
   GrepPickerState,
   GrepRow,
   GrepTab,
-} from "../src/ui/grep.mjs";
+} from "../src/ui/grep.ts";
 
 /**
  * The characters `run`'s regular expressions read: for each exec, from where it starts (lastIndex
@@ -312,6 +314,12 @@ describe("fitAround: a row or preview line fitted to its width, the match in vie
     expect(text.slice(a, b)).toBe("needle");
     expect(text).not.toMatch(/^…?[\udc00-\udfff]/u);
     expect(/[\ud800-\udbff]…?$/u.test(text)).toBe(false);
+  });
+});
+
+describe("fitAround: a line exactly as wide as the box", () => {
+  test("is left whole, with no ellipsis", () => {
+    expect(fitAround("abcdefg", [2, 4], 7, 8)).toEqual({ text: "abcdefg", at: [2, 4] });
   });
 });
 
@@ -769,6 +777,19 @@ const closedTab = (
   ...extra,
 });
 
+describe("closedSearchText: the text the host greps for closed tabs", () => {
+  test("has one field for each title and URL, and nothing else", () => {
+    expect(closedSearchText([closedTab(1, "Ab", "https://c.test/")])).toEqual({
+      text: "Ab\nhttps://c.test/\n",
+      entries: [closedTab(1, "Ab", "https://c.test/")],
+      fields: [
+        { start: 0, entry: 0, tab: 0, field: "title" },
+        { start: 3, entry: 0, tab: 0, field: "url" },
+      ],
+    });
+  });
+});
+
 describe("grepClosed: recently closed tabs and windows match on title and URL", () => {
   test("a title or URL match is a closed row with the match marked", () => {
     const rows = grepClosed(
@@ -1160,6 +1181,15 @@ describe("previewLines: edges", () => {
     expect(previewLines("", 5, 6)).toEqual({ first: 1, line: 0, at: [0, 0], lines: [] });
   });
 
+  // Never asked either: the grep actor checks that a start is an index.
+  test("a start before the text is in no line either, so it shows the last lines too", () => {
+    expect(previewLines("a\nb\nc", -1, 0, 1)).toMatchObject({
+      first: 2,
+      line: 1,
+      lines: ["b", "c"],
+    });
+  });
+
   test("the match is clipped to its line", () => {
     expect(previewLines("abc\ndef", 1, 6).at).toEqual([1, 3]);
   });
@@ -1542,5 +1572,67 @@ describe("live grep: more edges", () => {
     let r = grepPickerKey(s, "ctrl+space").state;
     for (const k of "undefined") r = grepPickerKey(r, k).state;
     expect(r.rows).toEqual([]);
+  });
+});
+
+describe("grep: edges of the replies, the preview and the closed rows", () => {
+  test("null, as a reply, a match or a preview, is dropped", () => {
+    expect(parseGrepReply(null)).toBeNull();
+    expect(parseGrepReply({ count: 1, matches: [null] })).toBeNull();
+    expect(parsePreviewReply(null)).toBeNull();
+  });
+
+  test("blank lines before the match stay out of the preview", () => {
+    const text = "a\n\n\nb\nc";
+    expect(previewLines(text, 6, 7)).toEqual({
+      first: 1,
+      line: 2,
+      at: [0, 1],
+      lines: ["a", "b", "c"],
+    });
+  });
+
+  test("among replies of one rank the earlier keeps its matches", () => {
+    const entries = [0, 1, 2].map(() => ({ rank: 0, reply: reply(2) }));
+    const held = holdReplies(entries, { rows: 3 });
+    expect(held.map((e) => e.reply.matches.length)).toEqual([2, 1, 0]);
+  });
+
+  // V8 calls a sort's comparator as (later, earlier); SpiderMonkey, which runs this module in
+  // Vimma, calls it as (earlier, later) (js/src/builtin/Sorting-inl.h, its insertion sort).
+  test("among replies of one rank the earlier wins whichever way the sort compares", () => {
+    const sort = vi.spyOn(Array.prototype, "sort").mockImplementation(function <T>(
+      this: T[],
+      cmp?: (a: T, b: T) => number,
+    ) {
+      for (let i = 1; i < this.length; i++) {
+        const item = this[i]!;
+        let j = i - 1;
+        for (; j >= 0 && cmp!(this[j]!, item) > 0; j--) this[j + 1] = this[j]!;
+        this[j + 1] = item;
+      }
+      return this;
+    });
+    try {
+      const entries = [0, 1].map(() => ({ rank: 0, reply: reply(1) }));
+      const held = holdReplies(entries, { rows: 1 });
+      expect(held.map((e) => e.reply.matches.length)).toEqual([1, 0]);
+    } finally {
+      sort.mockRestore();
+    }
+  });
+
+  test("a match outside every field, or in a closed window's missing tab, is no harm", () => {
+    const entries = [closedTab(1, "Ab", "https://c.test/", { closedWindow: true })];
+    expect(closedRows({ text: "Ab", entries, fields: [] }, [{ start: 0, end: 1 }])).toEqual([]);
+    const fields = [{ start: 0, entry: 0, tab: 0, field: "title" as const }];
+    const [row] = closedRows({ text: "Ab", entries, fields }, [{ start: 0, end: 1 }]);
+    expect(row).toMatchObject({ title: "", url: "", host: "", tabCount: 0 });
+  });
+
+  test("tab and shift+tab with no rows leave the picker as it is", () => {
+    const s = openGrepPicker("x");
+    expect(grepPickerKey(s, "tab").state).toBe(s);
+    expect(grepPickerKey(s, "shift+tab").state).toBe(s);
   });
 });

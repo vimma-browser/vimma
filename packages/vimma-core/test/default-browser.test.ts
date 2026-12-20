@@ -12,7 +12,7 @@ import {
   isDefaultThroughRouter,
   mimeappsLists,
   routedBrowser,
-} from "../src/system/default-browser.mjs";
+} from "../src/system/default-browser.ts";
 import { budget } from "./budget.ts";
 
 const OWN = "/opt/vimma/vimma-open";

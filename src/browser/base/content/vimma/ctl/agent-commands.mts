@@ -1,0 +1,697 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// The agent role's commands (docs/specs/vimma-mcp.md, decision 4), and nothing else: the page
+// commands (agent-page-commands.mts) list, read, open and close tabs of the agent workspace, run
+// Vimma's own page keys in one, show one to the user, and list, click, hover and fill its
+// elements; the API commands (agent-api-commands.mts) find, call, propose and record a service's
+// operations and save a reply. This module runs every command (runAgentCommand): it checks the
+// hello and the arguments, holds the login wait, clears a connection's state when it ends, and
+// keeps what both halves share, above all `ask`, which they borrow (lendApiCommands,
+// lendPageCommands). What an agent can reach is decided in the browser, when each command runs
+// (decision 7): a tab of the agent workspace **and** of its container, in a normal window
+// (private windows have no workspaces and are never enumerated); agent-tabs.mts holds that test.
+// Every command but hello and ping asks through AgentGate first, through `ask` here (decision
+// 12), and after the yes the tab and URL must still be the ones asked about, or nothing happens
+// (decision 19, agent-tabs.mts's stillAsAsked, called by each page command).
+
+import { AGENT_TOOLS, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
+import { siteServices } from "../core/api-agent.mjs";
+import { ApiHost } from "../services/ApiHost.sys.mjs";
+import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
+import { ctlIsCurrent, ctlVersionNotice } from "../core/ctl-version.mjs";
+import { AGENT_COMMANDS, API_HINT_COMMANDS, parseAgentRequest } from "../core/control.mjs";
+import { HoverOps } from "../host/hover-ops.mjs";
+import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
+import { AgentDrive } from "./AgentDrive.sys.mjs";
+import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
+import { LoginGuard } from "../host/login-guard.mjs";
+import {
+  agentTabs,
+  agentWorkspace,
+  describeTab,
+  findAgentTab,
+  forgetOwners,
+  isAgentTab,
+  lastTabOf,
+  markedTabs,
+  // Renamed: AgentTabOwners' give and release call them, beside its own `release`.
+  own as ownTab,
+  ownerOf,
+  release as releaseTab,
+  setStoredId,
+  tabId,
+  unmark,
+} from "./agent-tabs.mjs";
+import { wf } from "./agent-steps.mjs";
+import { raisePriority } from "./agent-waits.mjs";
+import { forgetUserSites, siteOfUrl, startsWith } from "./agent-sites.mjs";
+import { siteKey } from "../core/task-sites.mjs";
+import type { CallRate, ConnId } from "../core/agent.mjs";
+import type { GateWhat } from "../host/AgentGate.sys.mjs";
+import type { AgentArgs, AgentCommand } from "../core/control.mjs";
+import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
+import {
+  apiCommands,
+  endRecordingOf as endApiRecording,
+  apiRates,
+  idempotency,
+  lendApiCommands,
+  proposalCounts,
+  proposals,
+  proposedHere,
+  recordAsks,
+  recordStarts,
+  recordToolsOf as apiRecordTools,
+  saveCounts,
+  saves,
+  signInTasks,
+} from "./agent-api-commands.mjs";
+import {
+  actCalls,
+  consoleCalls,
+  elementCalls,
+  keyCalls,
+  lendPageCommands,
+  listedSites,
+  loads,
+  opens,
+  pageCommands,
+  shotCalls,
+  showCalls,
+} from "./agent-page-commands.mjs";
+
+export { AgentError };
+
+/** Ends the recording `conn` started (agent-api-commands.mts): AgentChat's way to it. */
+export function endRecordingOf(conn: ConnId, reason: "task-ended" | "agent-gone") {
+  return endApiRecording(conn, reason);
+}
+/** The recording tools `conn` may use (agent-api-commands.mts): AgentChat's way to them. */
+export function recordToolsOf(conn: ConnId) {
+  return apiRecordTools(conn);
+}
+
+type LazyName = "AppConstants" | "clearTimeout" | "setTimeout";
+const lazy = {} as Lazy<LazyName>;
+ChromeUtils.defineESModuleGetters(lazy, {
+  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+});
+
+/**
+ * The services each connection's page tools have named (agent-apis behaviour 21): a page on a
+ * host a service's `sites` holds names it once per connection. Forgotten with the connection.
+ */
+const apiHinted: Map<ConnId, Set<string>> = new Map();
+// docs/specs/agent-apis.md decision 59: a service the user removed leaves no record behind, so
+// one added again under its name is asked about as a new one.
+ApiHost.onRemoved((name) => {
+  for (const mine of proposedHere.values()) {
+    for (const key of [...mine]) if (key.startsWith(`${name} `)) mine.delete(key);
+  }
+  for (const told of apiHinted.values()) told.delete(name);
+  AgentGate.endApiAllowances(name);
+});
+// docs/specs/agent-apis.md behaviour 41: a standing write allowance ends when its service's file
+// or token changes, since `m` was pressed for the service as it stood.
+ApiHost.onChanged((name) => AgentGate.endWriteAllowances(name));
+
+/**
+ * The connections whose vimma-ctl is at least as new as Vimma (agent-hello's `ctl`): only they
+ * get a rate refusal's `retryAfter`, which an older client's strict parser would reject.
+ */
+const currentCtl: Set<ConnId> = new Set();
+
+/**
+ * The `busy` denial of a used-up rate (issue #592): it names the limit and, to a current
+ * vimma-ctl or a built-in conversation, says when the next call is allowed, so an agent does not wait for a question that
+ * is not there.
+ * @param calls  e.g. "vimma_keys calls"
+ */
+function rateDenied(rate: CallRate, conn: ConnId, calls: string) {
+  const { message, retryAfter } = rate.refusal(conn, Date.now(), calls);
+  // A built-in conversation reads the result in this process, so it is always current.
+  const wait = currentCtl.has(conn) || isBuiltinConn(conn) ? retryAfter : undefined;
+  return new AgentError("denied", message, "busy", wait);
+}
+
+/**
+ * The connection's state: its hello; the way to withdraw each request's waiting question
+ * (`cancels`); the requests in flight (`running`); and those of them withdrawn while no question
+ * waited (`withdrawn`), which ask none after (lean-page-reading Design 13: a step's read).
+ */
+export type AgentConn = {
+  agent?: { client: string; via?: string };
+  cancels?: Map<number, () => void>;
+  running?: Set<number>;
+  withdrawn?: Set<number>;
+};
+
+/**
+ * The ways `ask` puts its question, named at each call because they decide whether the user is
+ * asked at all; no index signature, so a misspelt key in an object literal fails the type check.
+ */
+type AskOptions = {
+  until?: number | undefined;
+  always?: boolean;
+  covered?: true | string | undefined;
+  grants?: boolean;
+};
+
+/**
+ * Ask, and wait: resolves when allowed, throws `denied` otherwise. While the question waits,
+ * `agent-cancel` with the request's id `rid` can withdraw it (decision 17: MCP's
+ * notifications/cancelled); the connection's `state.cancels` keeps the way to, until answered.
+ * Its options: with `until`, the question is withdrawn then (a step of a call that must end by
+ * then); `always`: asked even under a grant, and never granted (mcp-drive D4); `covered`: a form
+ * the grant runs all the same (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always`
+ * and a `covered` key, `a` makes the grant when there is none and covers that key (a token
+ * service's read, docs/specs/agent-apis.md behaviour 16).
+ */
+async function ask(
+  conn: ConnId,
+  command: string,
+  what: GateWhat,
+  state: AgentConn,
+  rid: number | undefined,
+  { until, always = false, covered, grants = false }: AskOptions = {},
+) {
+  const tool = (AGENT_TOOLS as Record<string, string>)[command];
+  let timer: number | null = null;
+  const onCancel = (cancel: () => void) => {
+    if (rid !== undefined) (state.cancels ??= new Map()).set(rid, cancel);
+    if (until !== undefined) timer = lazy.setTimeout(cancel, Math.max(0, until - Date.now()));
+  };
+  try {
+    const outcome = await AgentGate.request(conn, tool as string, what, {
+      always,
+      ...(covered === undefined ? {} : { covered }),
+      ...(grants ? { grants } : {}),
+      onCancel,
+    });
+    if (!outcome.allow) {
+      // A vimma-ctl older than Vimma rejects a reason it does not know (issue #1786): it is told
+      // `muted`, as before `ignored` was told apart.
+      const older = outcome.reason === "ignored" && !currentCtl.has(conn) && !isBuiltinConn(conn);
+      throw denied(older ? "muted" : outcome.reason);
+    }
+    // The user pressed the login key on the tab while the question waited (M93): the yes runs
+    // nothing there.
+    const asked = agentTab(conn, (what as { tab?: unknown })?.tab);
+    if (asked && LoginGuard.isOn(asked.linkedBrowser)) {
+      AgentGate.note(conn, tool as string, what, "in-use");
+      throw loginWaits();
+    }
+    if (outcome.answered) answeredSites(conn, command, what);
+    return outcome;
+  } finally {
+    if (rid !== undefined) state.cancels?.delete(rid);
+    if (timer !== null) lazy.clearTimeout(timer);
+  }
+}
+
+/** Whether `conn` has a grant in force. */
+const granted = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn);
+
+/**
+ * Whether `site` is one of the sites of `conn`'s task (docs/specs/agent-task-sites.md T2-T4): one
+ * every task of it starts with, or one its grant in force holds.
+ */
+const isTaskSite = (conn: ConnId, site: string) =>
+  startsWith(conn, site) || !!yesSites.get(conn)?.has(site) || AgentGate.hasTaskSite(conn, site);
+
+/**
+ * The sites of the addresses the user answered yes on each connection, with or without a grant
+ * (agent-task-sites T3), for as long as it lasts: the user saw each of them.
+ */
+const yesSites: Map<ConnId, Set<string>> = new Map();
+
+/**
+ * The user answered a question of `conn` yes (agent-task-sites T3): the site of the address the
+ * question showed joins the task's for as long as the connection lasts. Not for a
+ * show or a checkpoint, whose yes is to look at a page or to send one step, nor for a site
+ * question, whose `y` the gate adds by its own key; the sites of other tabs are never added, since
+ * a link the page offered may have taken them anywhere.
+ */
+function answeredSites(conn: ConnId, command: string, what: GateWhat) {
+  const w = what as { url?: unknown; pay?: unknown; submit?: unknown; newSite?: unknown };
+  if (command === "agent-show" || w.pay || w.submit || w.newSite) return;
+  const site = typeof w.url === "string" ? siteOfUrl(w.url) : "";
+  if (!site) return;
+  const sites = yesSites.get(conn) ?? new Set();
+  sites.add(site);
+  yesSites.set(conn, sites);
+}
+
+/**
+ * Asks for a call that sends what the agent wrote to `site` (agent-task-sites T5): under a
+ * grant, a site outside the task's asks once, and its `y` adds the site for the rest of the
+ * grant; any other call asks as `ask` does. A call that a grant let run without its question
+ * (one made while it waited, or another answer's) asks for its site then, as it would have.
+ * @param site  its registrable domain, "" for none
+ */
+async function askAddress(
+  conn: ConnId,
+  command: string,
+  what: GateWhat,
+  state: AgentConn,
+  rid: number | undefined,
+  site: string,
+) {
+  const key = siteKey(site);
+  const newSite = { newSite: { site: wf(site), key } };
+  const off = !!site && granted(conn) && !isTaskSite(conn, site);
+  const outcome = await ask(conn, command, off ? { ...what, ...newSite } : what, state, rid, {
+    always: off,
+    covered: off ? key : undefined,
+  });
+  if (!off && site && outcome.grant && !outcome.answered && !isTaskSite(conn, site)) {
+    return ask(conn, command, { ...what, ...newSite }, state, rid, { always: true, covered: key });
+  }
+  return outcome;
+}
+
+/**
+ * The release of a raise of the agent tab an agent names by `id`, or null when it names none
+ * that `conn` may see: a command that refuses it then runs as it would.
+ */
+function raiseNamedTab(conn: ConnId, id: unknown) {
+  if (typeof id !== "string") return null;
+  let found;
+  try {
+    found = agentTabs(agentWorkspace(conn), conn).find(({ tab }) => tabId(tab) === id);
+  } catch {
+    return null;
+  }
+  return found ? raisePriority(found.tab.linkedBrowser) : null;
+}
+
+/** The clients (name and vimma-ctl version) told about once this session. */
+const ctlNoticed = new Set();
+
+const COMMANDS = {
+  ...apiCommands(),
+
+  /** The connection's first command (decision 4): labels for the question. Neither is proof. */
+  "agent-hello"(
+    conn: ConnId,
+    state: AgentConn,
+    { client, via, ctl, session }: AgentArgs["agent-hello"],
+  ) {
+    state.agent = {
+      // No MCP client may pass as a conversation (docs/specs/builtin-agent.md Behaviour 31).
+      client: mcpClientName(client.name),
+      ...(client.version ? { version: client.version } : {}),
+      ...(via ? { via } : {}),
+    };
+    AgentGate.connect(conn, state.agent, session);
+    // An older vimma-ctl keeps its own tools, since every command is checked here all the same;
+    // the user learns why an agent lacks newer ones (spec ship-vimma-ctl, decision 6).
+    // Once per client name and version a session, so a client that reconnects, or opens
+    // connection after connection, cannot keep the notice line for itself.
+    const vimma = lazy.AppConstants.MOZ_APP_VERSION_DISPLAY;
+    if (ctlIsCurrent(ctl, vimma)) currentCtl.add(conn);
+    const notice = ctlVersionNotice(ctl, vimma);
+    const key = `${client.name}\0${ctl ?? ""}`;
+    if (notice && !ctlNoticed.has(key)) {
+      ctlNoticed.add(key);
+      AgentGate.notify(notice, { hold: true });
+    }
+    const agent = WorkspaceStore.agent;
+    return { workspace: agent?.name ?? WorkspaceStore.agentName ?? "agent", exists: !!agent };
+  },
+
+  "agent-ping"() {
+    return {};
+  },
+
+  /**
+   * Withdraw the question of this connection's request `id`, if it still waits (decision 17).
+   * Another connection's requests are not in `state`, so out of reach.
+   */
+  "agent-cancel"(_conn: ConnId, state: AgentConn, { id }: AgentArgs["agent-cancel"]) {
+    const cancel = state.cancels?.get(id);
+    if (!cancel) {
+      // A request between questions (a step whose read would ask next) asks no more.
+      if (state.running?.has(id)) (state.withdrawn ??= new Set()).add(id);
+      return { cancelled: false };
+    }
+    state.cancels?.delete(id);
+    cancel();
+    return { cancelled: true };
+  },
+  ...pageCommands(),
+};
+
+/**
+ * A built-in conversation's context was cleared (builtin-agent B22), or its loop left out a block
+ * of older results (agent-speed S5): its next element list of any site comes in full, since the
+ * model may no longer have the lines a compact list would leave out (agent-speed S4).
+ */
+export function forgetListedSites(conn: ConnId) {
+  listedSites.forget(conn);
+}
+
+/** The connection closed: forget its opens and loads. */
+export function forgetAgentConnection(conn: ConnId) {
+  signInTasks.delete(conn);
+  forgetUserSites(conn);
+  yesSites.delete(conn);
+  opens.forget(conn);
+  loads.forget(conn);
+  keyCalls.forget(conn);
+  showCalls.forget(conn);
+  elementCalls.forget(conn);
+  listedSites.forget(conn);
+  actCalls.forget(conn);
+  shotCalls.forget(conn);
+  consoleCalls.forget(conn);
+  apiRates.forget(conn);
+  idempotency.forget(conn);
+  proposals.forget(conn);
+  proposalCounts.delete(conn);
+  // recorded-apis behaviour 51: an agent's recording ends with its connection.
+  ApiRecorder.endFor(conn, "agent-gone");
+  ApiRecorder.forgetAgent(conn);
+  recordStarts.forget(conn);
+  recordAsks.forget(conn);
+  proposedHere.delete(conn);
+  // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
+  ApiHost.endTriesOf(conn);
+  apiHinted.delete(conn);
+  saves.forget(conn);
+  saveCounts.delete(conn);
+  currentCtl.delete(conn);
+  AgentDrive.forget(conn);
+  // docs/specs/hover.md decision 9: a connection's hovers end with it.
+  HoverOps.forgetConn(conn);
+}
+
+// docs/specs/hover.md decision 9: an agent's hover ends when its tab leaves the agent workspace
+// (the workspace renamed away, deleted, or the agent workspace changed), or its connection's
+// reach (a tab released, agent-chat-v2 Behaviour 18).
+function recheckHovers() {
+  HoverOps.recheckAgents((browser, conn) => {
+    let agent: AgentWorkspace | null = null;
+    try {
+      agent = agentWorkspace(conn);
+    } catch {
+      // no agent workspace any more: every agent's hover ends
+    }
+    const win = browser.ownerDocument?.defaultView as unknown as Win | null;
+    const tab = win?.gBrowser?.getTabForBrowser(browser);
+    return !!agent && !!win && !!tab && !win.closed && isAgentTab(win, tab, agent, conn);
+  });
+}
+Services.obs.addObserver(recheckHovers, CHANGED_TOPIC);
+
+/**
+ * A built-in conversation's own hello (docs/specs/builtin-agent.md B4): the connection is
+ * registered with the gate under the conversation's label, never renamed as an MCP client's is.
+ * Only AgentChat calls it, with a `builtin:` id that no socket connection has.
+ */
+export function builtinHello(
+  conn: ConnId,
+  state: AgentConn,
+  label: { client: string; via?: string },
+) {
+  if (!isBuiltinConn(conn)) throw new AgentError("bad-request", "not a built-in connection");
+  if (state.agent) throw new AgentError("bad-request", "agent-hello was already sent");
+  state.agent = { ...label };
+  AgentGate.connect(conn, state.agent);
+}
+
+/**
+ * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
+ * releasing it and finding the one its agent used last (agent-chat-v2 Behaviours 17-18), a
+ * deleted conversation's tabs going back to no one, and the tabs a restart left marked with a
+ * conversation's stored id (Behaviour 20, V11). It stays here, not in agent-tabs.mts, so that
+ * the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in agent
+ * reaches ownership through these calls only.
+ */
+export const AgentTabOwners = {
+  give(tab: Tab, conn: ConnId) {
+    ownTab(tab, conn);
+    // An MCP agent's hover on a tab it no longer sees ends, as on a tab leaving its reach.
+    recheckHovers();
+  },
+  ownerOf(tab: Tab): ConnId | null {
+    return ownerOf(tab);
+  },
+  /** @param uid  a deleted conversation's stored id: its tabs lose their mark */
+  forget(conn: ConnId, uid?: string) {
+    forgetOwners(conn, uid);
+  },
+  /** The stored id the tabs of conversation `conn` carry. */
+  storedId(conn: ConnId, uid: string) {
+    setStoredId(conn, uid);
+  },
+  /** The restored tabs owned by none that carry `uid`. */
+  marked(uid: string): Tab[] {
+    return markedTabs(uid);
+  },
+  unmark(uid: string) {
+    unmark(uid);
+  },
+  /** Conversation `conn`'s tab goes to no one, so MCP connections see it; whether it was its. */
+  release(tab: Tab, conn: ConnId) {
+    if (!releaseTab(tab, conn)) return false;
+    // The conversation's hover on that tab ends, as it does when a tab leaves its reach.
+    recheckHovers();
+    return true;
+  },
+  /**
+   * Conversation `conn`'s container (agent-chat-v2 V22), made now if it has none: where a tab
+   * given to it is reopened (V25). Throws when there is no agent workspace.
+   */
+  container(conn: ConnId): number {
+    return agentWorkspace(conn, { create: true }).userContextId;
+  },
+  /**
+   * Deletes the container of the conversation with stored id `uid`, with its tabs, cookies and
+   * site data (agent-chat-v2 Behaviour 40); whether there was one.
+   */
+  deleteContainer(uid: string): Promise<boolean> {
+    return WorkspaceStore.deleteConversationContainer(uid);
+  },
+  /**
+   * Deletes the conversations' containers whose stored id is in neither `stored` nor `keep`
+   * (agent-chat-v2 V26), once the workspaces are read.
+   */
+  async cleanContainers(ids: {
+    stored: Iterable<string>;
+    keep: () => Iterable<string>;
+  }): Promise<number[]> {
+    await WorkspaceStore.init();
+    return WorkspaceStore.cleanConversationContainers(ids);
+  },
+  /** The conversation's agent tab it used last, or null. */
+  lastTab(conn: ConnId): Tab | null {
+    let agent;
+    try {
+      agent = agentWorkspace(conn);
+    } catch {
+      return null;
+    }
+    return lastTabOf(agent, conn);
+  },
+  /**
+   * The conversation's open agent tab with id `id`, or null: closed, moved out of the agent
+   * workspace, or no longer its own.
+   */
+  find(conn: ConnId, id: string): Tab | null {
+    try {
+      return findAgentTab(agentWorkspace(conn), id, conn).tab;
+    } catch {
+      return null;
+    }
+  },
+};
+
+/** Each command's result, as its handler gives it. */
+export type AgentResults = { [C in AgentCommand]: Awaited<ReturnType<(typeof COMMANDS)[C]>> };
+
+/** The handlers by command, each with its own arguments (core AgentArgs) and result. */
+type Handlers = {
+  [C in AgentCommand]: (
+    conn: ConnId,
+    state: AgentConn,
+    args: AgentArgs[C],
+    rid: number | undefined,
+  ) => AgentResults[C] | Promise<AgentResults[C]>;
+};
+
+/** Starts a parsed command's handler: the arguments are the ones its command takes. */
+function start<C extends AgentCommand>(
+  request: { command: C; args: AgentArgs[C] },
+  conn: ConnId,
+  state: AgentConn,
+  rid: number | undefined,
+) {
+  const handlers: Handlers = COMMANDS;
+  return handlers[request.command](conn, state, request.args, rid);
+}
+
+/**
+ * The agent tab `id` that `conn` may name, or null: a tab of another workspace or window is no
+ * business of the login wait, and gets the handler's own refusal.
+ */
+function agentTab(conn: ConnId, id: unknown): Tab | null {
+  if (typeof id !== "string") return null;
+  try {
+    return agentTabs(agentWorkspace(conn), conn).find(({ tab }) => tabId(tab) === id)?.tab ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The login wait (docs/specs/keyboard-logins.md behaviour 16, security M93) for a command of
+ * `conn`'s that names agent tab `id`: refused, and logged as `in-use`, before anything is asked
+ * while the user fills a login there. The returned check withholds the command's outcome, its
+ * result or its error, when the user's login key came while it ran, on that tab or on the tab
+ * its result names. MCP agents and Vimma's own agent both run here.
+ * @returns throws the refusal in place of the outcome
+ */
+function loginHold(conn: ConnId, command: string, id: unknown): (result: unknown) => void {
+  const tool = (AGENT_TOOLS as Record<string, string>)[command] ?? command;
+  const named = agentTab(conn, id);
+  if (named && LoginGuard.isOn(named.linkedBrowser)) {
+    AgentGate.note(conn, tool, describeTab(named), "in-use");
+    throw loginWaits();
+  }
+  const since = LoginGuard.armings();
+  // The tab is found again at the end: it may have moved to another window meanwhile.
+  return (result) => {
+    const shown = (result as { tab?: unknown } | null)?.tab;
+    for (const tab of [agentTab(conn, id), agentTab(conn, shown)]) {
+      const browser = tab?.linkedBrowser;
+      if (browser && (LoginGuard.isOn(browser) || LoginGuard.armedSince(browser, since))) {
+        AgentGate.note(conn, tool, describeTab(tab as Tab), "stopped", "in-use");
+        throw loginWaits();
+      }
+    }
+  };
+}
+
+/**
+ * Run an agent command, validated already. Its arguments are parsed again (core
+ * parseAgentRequest), so whatever reaches a handler has the shape it reads, and the result is
+ * that command's handler's. `state` is the connection's: `agent` once its hello is in. Rejects
+ * with AgentError for every refusal.
+ */
+export async function runAgentCommand<C extends AgentCommand>(
+  conn: ConnId,
+  state: AgentConn,
+  command: C,
+  args: unknown,
+  rid?: number,
+): Promise<AgentResults[C]>;
+export async function runAgentCommand(
+  conn: ConnId,
+  state: AgentConn,
+  command: string,
+  args: unknown,
+  rid?: number,
+): Promise<AgentResults[AgentCommand]>;
+/** @param rid  the request's id, which `agent-cancel` names */
+export async function runAgentCommand(
+  conn: ConnId,
+  state: AgentConn,
+  command: string,
+  args: unknown,
+  rid?: number,
+): Promise<AgentResults[AgentCommand]> {
+  if (command === "agent-hello") {
+    if (state.agent) throw new AgentError("bad-request", "agent-hello was already sent");
+  } else if (!state.agent) {
+    throw new AgentError("bad-request", "agent-hello must be the connection's first command");
+  }
+  // agent-export decision 13: `agent-save` is Vimma's own agent's; an MCP client has no such
+  // command, so a socket connection learns no more than of any unknown one.
+  if (!AGENT_COMMANDS.includes(command) || (command === "agent-save" && !isBuiltinConn(conn))) {
+    throw new AgentError("unknown-command", `unknown command ${command}`);
+  }
+  const request = parseAgentRequest(command, args);
+  if (!request) throw new AgentError("invalid-args", `${command}: invalid arguments`);
+  // The tab the command names runs at foreground priority from the request until its reply,
+  // the wait for the user's answer included (issue #605). The handler starts before this
+  // function first awaits, as any other command: questions keep the order their requests came
+  // in.
+  const tab = "tab" in request.args ? request.args.tab : undefined;
+  const hold = request.command === "agent-hello" ? null : loginHold(conn, request.command, tab);
+  const release = request.command === "agent-hello" ? null : raiseNamedTab(conn, tab);
+  if (rid !== undefined) (state.running ??= new Set()).add(rid);
+  try {
+    let result;
+    try {
+      result = await start(request, conn, state, rid);
+    } catch (e) {
+      // An error is withheld as a result is, since its text may come from the page; one that is
+      // already `in-use` (the check after the yes) was logged as such.
+      if ((e as { reason?: unknown })?.reason !== "in-use") hold?.(null);
+      throw e;
+    }
+    try {
+      hold?.(result);
+    } catch (e) {
+      // A start whose result the login wait withholds records nothing (M93, RA14): its agent is
+      // told it failed, so the recording must not run on unknown to it.
+      if (request.command === "agent-api-record" && ApiRecorder.running?.by === conn) {
+        ApiRecorder.stop("agent");
+      }
+      throw e;
+    }
+    return withApiHint(conn, request, result);
+  } finally {
+    release?.();
+    if (rid !== undefined) {
+      state.running?.delete(rid);
+      state.withdrawn?.delete(rid);
+    }
+  }
+}
+
+/**
+ * docs/specs/agent-apis.md behaviour 21, decision 23: a page tool's result for a page whose
+ * host a service's `sites` holds names that service, once per service and connection, so an
+ * agent working on a service's pages learns its API is set up. Only names from apis/ go in.
+ * An open that waits for no page returns only its tab, so its own address stands for the page.
+ */
+function withApiHint<T>(conn: ConnId, request: { command: string; args: object }, result: T): T {
+  if (!API_HINT_COMMANDS.includes(request.command)) return result;
+  const shown = (result as { url?: unknown } | null)?.url;
+  const opened = (request.args as { url?: unknown }).url;
+  const url = typeof shown === "string" ? shown : request.command === "agent-open" ? opened : null;
+  // Behaviour 58: no hint for a service the user turned off.
+  const on = ApiHost.services.filter((s) => s.enabled);
+  if (typeof url !== "string" || !on.length) return result;
+  let told = apiHinted.get(conn);
+  if (!told) apiHinted.set(conn, (told = new Set()));
+  const api = siteServices(on, url, told);
+  return api.length ? { ...result, api } : result;
+}
+
+/** What this module lends the API commands (agent-api-commands.mts lendApiCommands). */
+export type ApiLent = {
+  ask: typeof ask;
+  askAddress: typeof askAddress;
+  currentCtl: typeof currentCtl;
+  granted: typeof granted;
+  rateDenied: typeof rateDenied;
+};
+/** What this module lends the page commands (agent-page-commands.mts lendPageCommands). */
+export type PageLent = {
+  ask: typeof ask;
+  askAddress: typeof askAddress;
+  granted: typeof granted;
+  isTaskSite: typeof isTaskSite;
+  rateDenied: typeof rateDenied;
+  AgentTabOwners: typeof AgentTabOwners;
+};
+lendApiCommands({ ask, askAddress, currentCtl, granted, rateDenied });
+lendPageCommands({ ask, askAddress, granted, isTaskSite, rateDenied, AgentTabOwners });

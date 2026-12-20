@@ -3,22 +3,22 @@
 // `.json` file from the reply after the token scrub, asked about once the reply has arrived; the
 // model gets the header line and one line with nothing of the reply's values.
 import { describe, expect, test } from "vitest";
-import { parseAgentRequest, validateMessage } from "../src/control/control.mjs";
-import { ApiReplyError, SAVE_AS_MAX_CHARS, TOKEN_MARK, shapeSave } from "../src/api/api-reply.mjs";
-import { callSave, savedLine } from "../src/api/api-agent.mjs";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
-import { builtinLabel } from "../src/agent/agent.mjs";
+import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
+import { ApiReplyError, SAVE_AS_MAX_CHARS, TOKEN_MARK, shapeSave } from "../src/api/api-reply.ts";
+import { callSave, savedLine } from "../src/api/api-agent.ts";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
+import { builtinLabel } from "../src/agent/agent.ts";
 import {
   checkpointText,
   isCheckpoint,
   noGrant,
   questionLine,
   requestView,
-} from "../src/agent/agent-prompt.mjs";
-import { toolCommand, toolResult } from "../src/agent/agent-results.mjs";
-import { saveAsProblem, saveWhat } from "../src/agent/agent-save.mjs";
+} from "../src/agent/agent-prompt.ts";
+import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
+import { saveAsProblem, saveWhat } from "../src/agent/agent-save.ts";
 import { budget } from "./budget.ts";
 
 const URL_ = "https://petstore.example/api/pets?status=available";
@@ -200,13 +200,15 @@ describe("the file (behaviours 15 and 16)", () => {
 
   test("a file over the limit of a saved reply is refused before it is built", () => {
     expect(SAVE_AS_MAX_CHARS).toBe(4 * 5 * 1024 * 1024);
-    // Deep nesting grows the indented text with the square of the depth: under 5 MiB of reply,
-    // over 20 MiB of file.
+    // Deep nesting grows the indented text with the square of the depth: under 1 MiB of reply,
+    // over 20 MiB of file. 6,000 lists of 60 already count 22.7 million characters of indent
+    // before the file is built; 40,000 took over a second, and timed the test out on a
+    // loaded machine.
     const one = `${"[".repeat(60)}1${"]".repeat(60)}`;
-    const text = `[${Array(40_000).fill(one).join(",")}]`;
-    expect(text.length).toBeLessThan(5 * 1024 * 1024);
+    const text = `[${Array(6_000).fill(one).join(",")}]`;
+    expect(text.length).toBeLessThan(1024 * 1024);
     expect(() => save({ name: "deep.json", text })).toThrow(
-      /more than a saved reply may hold \(20,971,520\)/,
+      /would hold at least [\d,]+ characters, more than a saved reply may hold \(20,971,520\)/,
     );
   });
 });

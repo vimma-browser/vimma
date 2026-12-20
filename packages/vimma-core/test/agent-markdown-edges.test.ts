@@ -11,7 +11,7 @@ import {
   parseMarkdown,
   type Block,
   type Inline,
-} from "../src/agent/agent-markdown.mjs";
+} from "../src/agent/agent-markdown.ts";
 
 const text = (t: string): Inline => ({ type: "text", text: t });
 const p = (...children: Inline[]): Block => ({ type: "p", children });
@@ -182,4 +182,20 @@ describe("the reply's Markdown, edges", () => {
       "image (https://a.example/i.png)",
     );
   });
+});
+
+test("a list item with no text is an empty item", () => {
+  expect(items("- a\n-")).toEqual([
+    { depth: 0, marker: "•", children: [text("a")], text: "a" },
+    { depth: 0, marker: "•", children: [], text: "" },
+  ]);
+});
+
+test("a backtick run past the longest a code span takes leaves later marks alone", () => {
+  // 512 backticks: a key built from the run's length would be the key of `~~`.
+  const ticks = "`".repeat(512);
+  expect(inline(`a ${ticks} ~~gone~~`)).toEqual([
+    text(`a ${ticks} `),
+    { type: "del", children: [text("gone")] },
+  ]);
 });

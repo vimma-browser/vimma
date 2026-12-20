@@ -81,6 +81,19 @@ written against.
 - Since #1114, `packages/vimma-core/test/<name>.test.mjs` in a spec is now `<name>.test.ts`, and
   the helpers there (`budget.mjs`, `fuzz/harness.mjs`, `fuzz/toml-arb.mjs`) are `.ts` too
   ([ADR-025](../adr/025-typescript-for-tools.md) decision 6).
+- (Since changed: vimma-core's folders converted to TypeScript one by one, #1246, the last of
+  them `index.ts`. `packages/vimma-core/src/<name>.mjs` in a spec names `<name>.ts`; the browser still
+  loads it as `core/<name>.mjs`, with its types erased by sync-core
+  ([ADR-027](../adr/027-core-typescript-erased.md)).)
+- (Since changed: the browser modules converted to TypeScript slice by slice, #2174.
+  `<name>.mjs` under `src/browser/base/content/vimma/` in a spec names `<name>.mts`; its
+  `chrome://` URL keeps the `.mjs` name, and Firefox loads the copy that sync-browser writes with
+  the types erased
+  ([ADR-028](../adr/028-browser-typescript-erased.md)).)
+- (Since changed: the mochitests convert to TypeScript batch by batch, #2443.
+  `tests/browser/<name>.js` in a spec names `<name>.ts` once its batch has converted; the harness
+  and `browser.toml` keep the `.js` name, and load the copy that `tools/sync-tests.ts` writes with
+  the types erased ([ADR-029](../adr/029-mochitests-typescript-erased.md)).)
 
 ### Keeping statuses current
 
@@ -94,7 +107,12 @@ Two checks keep a status from drifting away from the work.
   checked for reasons. The decisions that predate the check are listed by title in
   `tools/spec-lint/decisions-baseline.json`; giving one a reason, or the spec becoming
   implemented, makes its entry fail as no longer needed, so the list only shrinks. No new
-  entry is added to it.
+  entry is added to it. spec-lint also fails when a spec of any status numbers two decisions,
+  or two behaviours, the same within one list, and when two rules in `docs/security/` share an
+  identifier such as `M62`, because citations find them by number alone and parallel pull
+  requests can each take the same next number. A Behaviour section is one list across its
+  sub-sections. A new `## ` section, a heading that names decisions, or a Behaviour heading
+  starts a new list only when its first item is numbered 1.
 - **`spec-status.yml`** runs `npm run spec-status` (`tools/spec-lint/spec-status.ts`) every day,
   whenever an issue is closed or reopened, and when `docs/specs/` changes on `main`. It reports a
   draft or accepted spec whose issues are all closed, an implemented spec with an open issue, an

@@ -3,16 +3,16 @@
 // from a module under src/, so they follow the product's own JSDoc; the Firefox members at the
 // end are the engine's, each with the file that defines it.
 
-/** What AgentGate's listeners hear (AgentGate.addListener; host/AgentGate.sys.mjs GateEvent). */
+/** What AgentGate's listeners hear (AgentGate.addListener; host/AgentGate.sys.mts GateEvent). */
 type GateEvent = NonNullable<Parameters<Parameters<AgentGateApi["addListener"]>[0]>[0]>;
 /** A gate event about one question: asked, answered or timed out. */
 type GateQuestionEvent = Extract<GateEvent, { question: unknown }>;
 /** A call that ran under a grant. */
 type GateRanEvent = Extract<GateEvent, { kind: "ran" }>;
 
-/** Each agent command's result, as its handler gives it (ctl/agent-commands.mjs AgentResults). */
+/** Each agent command's result, as its handler gives it (ctl/agent-commands.mts AgentResults). */
 type AgentHandlerResults =
-  import("../../src/browser/base/content/vimma/ctl/agent-commands.mjs").AgentResults;
+  import("../../src/browser/base/content/vimma/ctl/agent-commands.mts").AgentResults;
 /** Every key of any member of a union. */
 type KeysOfUnion<U> = U extends unknown ? keyof U : never;
 /**
@@ -32,7 +32,7 @@ type ReadPartInfo = import("../../src/browser/base/content/vimma/core/page-parts
 /** A tab of `agent-tabs`'s list. */
 type AgentListedTab = AgentCommandResults["agent-tabs"]["tabs"][number];
 
-/** A refusal in a response (ctl/VimmaControl.sys.mjs ProtocolError). */
+/** A refusal in a response (ctl/VimmaControl.sys.mts ProtocolError). */
 type ControlError =
   import("../../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").ProtocolError;
 /** A response as VimmaControl writes it (Connection.respond): its result, or the refusal. */
@@ -77,7 +77,7 @@ type ListedReply<C extends string> = Omit<ControlReply<C>, "result"> & {
   result: Extract<ControlResult<C>, { elements: string }>;
 };
 /**
- * A line the control server writes, parsed (ctl/VimmaControl.sys.mjs): a challenge, a welcome,
+ * A line the control server writes, parsed (ctl/VimmaControl.sys.mts): a challenge, a welcome,
  * or a response (which carries a refusal as its `error`). Which fields it has depends on `type`.
  */
 type ControlMessage = {
@@ -106,16 +106,16 @@ interface Uint8ArrayConstructor {
 }
 
 /**
- * What a window's chat reaches of the app (ui/agent-chat.mjs AgentChatServices). A test hands
+ * What a window's chat reaches of the app (ui/agent-chat.mts AgentChatServices). A test hands
  * the chat a fake of only the parts it reaches, cast through unknown.
  */
 type AgentChatServices = ConstructorParameters<
   (typeof import("../../src/browser/base/content/vimma/ui/agent-chat.mjs"))["AgentChatWindow"]
 >[2];
 
-/** What a frame says of a field a fill would set (actors/agent-fields.mjs FillTargetRaw). */
+/** What a frame says of a field a fill would set (actors/agent-fields.mts FillTargetRaw). */
 type FillTargetRaw =
-  import("../../src/browser/base/content/vimma/actors/agent-fields.mjs").FillTargetRaw;
+  import("../../src/browser/base/content/vimma/actors/agent-fields.mts").FillTargetRaw;
 
 // engine/dom/chrome-webidl/WindowGlobalActors.webidl: the window global's inner window id.
 interface WindowGlobalChild {

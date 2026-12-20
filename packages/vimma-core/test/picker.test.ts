@@ -17,15 +17,15 @@ import {
   matchWork,
   unitsBuilt,
   workspaceItems,
-} from "../src/ui/picker.mjs";
-import { downloadSections } from "../src/ui/downloads.mjs";
-import { commandItems } from "../src/ui/addon-commands.mjs";
-import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.mjs";
+} from "../src/ui/picker.ts";
+import { downloadSections } from "../src/ui/downloads.ts";
+import { commandItems } from "../src/ui/addon-commands.ts";
+import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.ts";
 import { budget } from "./budget.ts";
 
-import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
-import type { DownloadRecord } from "../src/ui/downloads.mjs";
+import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
+import type { DownloadRecord } from "../src/ui/downloads.ts";
 
 /**
  * A workspaces model from what the pickers read of each workspace: its id, name, tabs and active
@@ -264,9 +264,10 @@ describe("picker state machine", () => {
     expect(pickerKey(none, "enter")).toEqual({ state: none, effect: null });
     expect(pickerKey(none, "down").state).toBe(none);
     expect(pickerKey(s, "x").state).toBe(s);
-    expect(pickerKey(s, "ctrl+x").state).toBe(s);
+    // ctrl+x closes a tab (issue #2332); ctrl+e is a chord no picker reads.
+    expect(pickerKey(s, "ctrl+e").state).toBe(s);
     const searching = press(s, ["/"]).state;
-    expect(pickerKey(searching, "ctrl+x").state).toBe(searching);
+    expect(pickerKey(searching, "ctrl+e").state).toBe(searching);
     expect(pickerKey(searching, "backspace").state).toBe(searching);
     expect(pickerKey(searching, "f5").state).toBe(searching);
   });
@@ -558,6 +559,56 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     }
   });
 
+  test("ctrl+x closes the selected open tab and selects the next row (issue #2332)", () => {
+    const s = openPicker(list, { activeId: "t1", typeFirst: true });
+    const { state, effect } = pickerKey(s, "ctrl+x");
+    expect(effect).toEqual({ type: "closeTab", id: "t1" });
+    // The list stays as it is until the host lists the rows again; the selection has moved on,
+    // so the refresh keeps it on the row after the closed one, as `x x x` in the side panel.
+    expect(state.query).toBe("");
+    expect(state.matches).toBe(s.matches);
+    expect(selectedTab(state)).toBe("t2");
+    const after = setPickerItems(
+      state,
+      list.filter((i) => tabIdOf(i) !== "t1"),
+    );
+    expect(selectedTab(after)).toBe("t2");
+    // The last row: the one before it is selected.
+    const last = openPicker(tabs, { activeId: "a1", typeFirst: true });
+    expect(pickerKey(last, "ctrl+x").effect).toEqual({ type: "closeTab", id: "a1" });
+    expect(selectedTab(pickerKey(last, "ctrl+x").state)).toBe("t2");
+    // A query stays typed; the chord types nothing.
+    const typed = press(s, ["d", "o", "c"]).state;
+    const closing = pickerKey(typed, "ctrl+x");
+    expect(closing.effect).toEqual({ type: "closeTab", id: selectedTab(typed) });
+    expect(closing.state.query).toBe("doc");
+  });
+
+  test("ctrl+x skips recently closed rows when it moves the selection (issue #2332)", () => {
+    // "docs": t2 and a1 open, then the closed "Old docs" (closed last by default).
+    const s = press(openPicker(list, { typeFirst: true, closedLast: true }), ["d", "o", "c", "s"]);
+    expect(s.state.matches.map((m) => tabIdOf(m.item))).toEqual(["t2", "a1", "closed:7"]);
+    const onAgent = press(s.state, ["ctrl+n"]).state;
+    const closing = pickerKey(onAgent, "ctrl+x");
+    expect(closing.effect).toEqual({ type: "closeTab", id: "a1" });
+    expect(selectedTab(closing.state)).toBe("t2");
+  });
+
+  test("ctrl+x refuses a pinned tab and does nothing on a closed row (issue #2332)", () => {
+    const pinned = openPicker(list, { activeId: "t4", typeFirst: true });
+    expect(pickerKey(pinned, "ctrl+x")).toEqual({
+      state: pinned,
+      effect: { type: "refuse", text: "pinned tab: unpin it to close it" },
+    });
+    const gone = openPicker(list, { activeId: "closed:7", typeFirst: true });
+    expect(pickerKey(gone, "ctrl+x")).toEqual({ state: gone, effect: null });
+    const empty = openPicker([], { typeFirst: true });
+    expect(pickerKey(empty, "ctrl+x")).toEqual({ state: empty, effect: null });
+    // Other pickers' rows are not tabs: the chord does nothing there.
+    const ws = openPicker(workspaceItems(model));
+    expect(pickerKey(ws, "ctrl+x")).toEqual({ state: ws, effect: null });
+  });
+
   test("type-first: every letter types, Esc closes, ctrl+n/p and arrows move", () => {
     const s = openPicker(list, { activeId: "t3", typeFirst: true });
     expect(s.mode).toBe("search");
@@ -604,6 +655,40 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     // The add-on and workspace pickers have one section: nothing to jump to.
     const one = openPicker(tabs.slice(0, 2), {});
     expect(pickerKey(one, "tab").state).toBe(one);
+  });
+
+  // `[tabs] search_closed` (docs/specs/tab-search.md, decision 3's later change): with a query,
+  // "last" lists every matching open tab before any matching closed one, by score within each.
+  test("closedLast lists matching open tabs before closed ones; without it they rank by score", () => {
+    const exact = { ...(closed as object), tabId: "closed:8", title: "Radio", display: "Radio" };
+    const mixed = [...tabs, exact as PickerItem, closed];
+    const r = filterItems(mixed, "o").map((m) => tabIdOf(m.item));
+    const last = filterItems(mixed, "o", { closedLast: true }).map((m) => tabIdOf(m.item));
+    // The ranked order puts a closed row above an open one; closedLast never does.
+    expect(r.indexOf("closed:7")).toBeLessThan(r.indexOf("t1"));
+    const firstClosed = last.findIndex((id) => id?.startsWith("closed:"));
+    expect(last.slice(firstClosed).every((id) => id?.startsWith("closed:"))).toBe(true);
+    expect(last.slice(0, firstClosed)).toEqual(r.filter((id) => !id?.startsWith("closed:")));
+    expect(last.slice(firstClosed)).toEqual(r.filter((id) => id?.startsWith("closed:")));
+    // A blank query keeps the sections' order either way.
+    const blank = filterItems(mixed, "", { closedLast: true }).map((m) => tabIdOf(m.item));
+    expect(blank).toEqual(mixed.map((i) => i.tabId));
+  });
+
+  test("the picker keeps closedLast through typing and new items", () => {
+    const old = { ...(closed as object), tabId: "closed:9", title: "Docs", display: "Docs" };
+    const withOld = [old as PickerItem, ...tabs];
+    const s = openPicker(withOld, { typeFirst: true, closedLast: true });
+    expect(s.closedLast).toBe(true);
+    const typed = press(s, ["d", "o", "c", "s"]).state;
+    expect(typed.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
+    const again = setPickerItems(typed, [...withOld]);
+    expect(again.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
+    const plain = openPicker(withOld, { typeFirst: true, query: "docs" });
+    expect("closedLast" in plain).toBe(false);
+    expect(plain.matches.map((m) => tabIdOf(m.item))[0]).toBe("closed:9");
+    const opened = openPicker(withOld, { typeFirst: true, query: "docs", closedLast: true });
+    expect(opened.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
   });
 
   test("openPicker can start type-first with a query already typed (:tabsearch text)", () => {
@@ -1373,5 +1458,20 @@ describe("command rows and c in the add-on picker (keyboard-logins behaviour 11)
       expect(pickerKey(s, key).effect, key).toBeNull();
     }
     expect(pickerKey(s, "esc").effect).toEqual({ type: "close" });
+  });
+});
+
+describe("pickers: the order of equal workspaces, and an empty list", () => {
+  test("workspaces after the current one keep their order", () => {
+    const tabs = (id: string) => ({ id, name: id, tabs: [`${id}t`], activeTab: null });
+    const state = fixture({ active: "c", workspaces: ["a", "b", "c", "d", "e"].map(tabs) });
+    const items = pickerItems(state, () => undefined, {});
+    expect(items.map((i) => i.workspaceId)).toEqual(["c", "a", "b", "d", "e"]);
+  });
+
+  test("right and left with nothing listed leave the picker as it is", () => {
+    const s = openPicker([]);
+    expect(pickerKey(s, "right").state).toBe(s);
+    expect(pickerKey(s, "left").state).toBe(s);
   });
 });

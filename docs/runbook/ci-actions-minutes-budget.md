@@ -14,7 +14,7 @@ The release pull request is rebuilt by release-please after every merge to `main
 (`"always-update"`, so that it carries `main`'s hand-written `[Unreleased]` lines, "Releases"
 below). It is opened as a draft, so a rebuild runs only CI and the key guard (about 4
 min) and skips the mochitests, Semgrep and CodeQL ("Draft pull requests" above). Marking it
-ready for review runs them once on the final state, `browser_vimma_app_version.js` included,
+ready for review runs them once on the final state, `browser_vimma_app_version.ts` included,
 which checks the display version the build carries; the docs-only path never applies, because
 the version in `surfer.json` changes. With `RELEASE_PLEASE_TOKEN` set, a rebuild pushes twice
 (release-please, then the `firefox-notes` commit), and the second push cancels the first run;

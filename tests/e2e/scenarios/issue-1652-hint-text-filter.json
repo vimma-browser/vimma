@@ -1,0 +1,92 @@
+{
+  "name": "issue-1652-hint-text-filter",
+  "issue": 1652,
+  "description": "Spec hint-text-filter, e2e: with [modal] hint_filter = \"text\" (tests/e2e/fixtures/hint-filter-text.toml) f draws numbers on fixture:hint-text.html's twenty targets, the later ones with two digits (hint-text-numbers); s e t leaves Settings and Settings reference, numbered 1 and 2, and the status bar reads '\"set\" · 2 of 20' (hint-text-filtered); after Esc, f then r e l leaves Release notes alone and follows it at once (hint-text-followed).",
+  "timeoutSeconds": 60,
+  "prefs": {
+    "vimma.config.path": "checkout:tests/e2e/fixtures/hint-filter-text.toml"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:hint-text.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "title": "hint text",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "screenshot": "hint-text-numbers"
+    },
+    {
+      "keys": "s e t"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "screenshot": "hint-text-filtered"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal"
+      }
+    },
+    {
+      "keys": "f"
+    },
+    {
+      "wait-for-state": {
+        "mode": "hint"
+      }
+    },
+    {
+      "keys": "r e l"
+    },
+    {
+      "wait-for-state": {
+        "mode": "normal",
+        "tabs": [
+          {},
+          {
+            "title": "hint text: release",
+            "selected": true
+          }
+        ]
+      }
+    },
+    {
+      "screenshot": "hint-text-followed"
+    }
+  ]
+}

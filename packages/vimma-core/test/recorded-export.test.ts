@@ -7,16 +7,16 @@ import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import { readDescription } from "../src/api/recorded-description.mjs";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { readDescription } from "../src/api/recorded-description.ts";
 import {
   INFO_DESCRIPTION,
-  LEFT_OUT_REASONS,
   REPLY_DESCRIPTION,
   OPENAPI_VERSION,
   exportOpenApi,
   exportText,
-} from "../src/api/recorded-export.mjs";
+} from "../src/api/recorded-export.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 import { recordedDescription } from "./recorded-arb.ts";
 import { FUZZ_TIMEOUT, fuzz, throwsOnly } from "./fuzz/harness.ts";
 
@@ -129,6 +129,18 @@ describe("the document", () => {
       { name: "lang", in: "query", schema: { type: "string" } },
       { name: "X-Api-Version", in: "header", schema: { type: "string" } },
       { name: "X-Client", in: "header", schema: { type: "string" } },
+    ]);
+  });
+
+  // Recorded-apis decision 74: a paging name every request sent is required, as a call holds it.
+  test("a paging name every request sent is a required query parameter", () => {
+    const doc = exported((d) => {
+      op(d, GET).query = ["lang", "offset"];
+      op(d, GET).paging = ["offset"];
+    });
+    expect(doc.paths["/api/products/{p1}"].get.parameters.slice(1)).toEqual([
+      { name: "lang", in: "query", schema: { type: "string" } },
+      { name: "offset", in: "query", required: true, schema: { type: "string" } },
     ]);
   });
 
@@ -343,6 +355,22 @@ describe("the document", () => {
     ]);
   });
 
+  test("a cookie without a name is named as one", () => {
+    const doc = exported((d) => {
+      op(d, POST).derived = [{ header: "X-CSRF-Token", from: { cookie: "" } }];
+    });
+    expect(doc.paths["/api/basket/items"].post.parameters).toEqual([
+      {
+        name: "X-CSRF-Token",
+        in: "header",
+        required: true,
+        schema: { type: "string" },
+        description: "The value of the cookie without a name.",
+        "x-vimma-derived": { cookie: "" },
+      },
+    ]);
+  });
+
   test("a derived header the script-set names lack is still a parameter, once", () => {
     const doc = exported((d) => {
       op(d, POST).headers = ["x-csrf-token", "X-Other"];
@@ -470,12 +498,6 @@ describe("the document", () => {
       { id: "propfind-dav", reason: "method" },
     ]);
     expect((document as any)["x-vimma-left-out"]).toEqual(leftOut);
-    expect(LEFT_OUT_REASONS).toEqual([
-      "graphql",
-      "method",
-      "same path on another host",
-      "same path",
-    ]);
     expect(JSON.stringify(document)).not.toContain('"SearchProducts"');
     expect(JSON.stringify(document)).not.toContain("0f4c2d1e");
   });
@@ -680,7 +702,7 @@ describe("properties of every description", () => {
       ]
         .join(" ")
         .split(" "),
-      ...LEFT_OUT_REASONS,
+      ...["graphql", "method", "same path on another host", "same path"],
     ]);
     fc.assert(
       fc.property(recordedDescription(), (raw) => {
@@ -775,4 +797,42 @@ describe("properties of every description", () => {
     },
     FUZZ_TIMEOUT,
   );
+});
+
+describe("an operation as the description hands it, unchecked", () => {
+  const one = (o: any): any =>
+    exportOpenApi({ site: "shop.example", recorded: "2026-12-03", operations: [o] } as any)
+      .document;
+  const item = (doc: any) => Object.values(doc.paths)[0] as any;
+
+  test("only a whole segment {p<digits>} is a path parameter", () => {
+    const get = item(one(rest("a", { path: "/a/{p1}x/x{p2}/{p12}" }))).get;
+    expect(get.parameters.map((p: any) => p.name)).toEqual(["p12"]);
+  });
+
+  test("an empty body has no properties; a reply's required names are sorted", () => {
+    const post = item(
+      one(
+        rest("a", { method: "POST", body: { type: "json", fields: {} }, replyAlways: ["b", "a"] }),
+      ),
+    ).post;
+    expect(post.requestBody.content["application/json"].schema).toEqual({ type: "object" });
+    expect(post.responses["200"].content["application/json"].schema.required).toEqual(["a", "b"]);
+  });
+
+  test("a media type in any case and spacing is written in lower case", () => {
+    const body = { type: "other", contentType: " Text/CSV ; charset=utf-8" };
+    expect(item(one(rest("a", { method: "POST", body }))).post.requestBody).toEqual({
+      content: { "text/csv": {} },
+    });
+  });
+
+  test("a path item holds only the methods its operations have", () => {
+    expect(Object.keys(item(one(rest("a"))))).toEqual(["get"]);
+  });
+
+  test("operations are taken in code-unit order of their ids", () => {
+    const cmp = comparatorOf<any>(() => exportOpenApi(shop()), hasKey("kind"));
+    expectOrderSigns(cmp, [rest("B"), rest("a"), rest("b")], rest("a"));
+  });
 });

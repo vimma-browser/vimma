@@ -1,14 +1,14 @@
 // :siteunbind and :sitebind (docs/specs/site-unbind-command.md): the arguments, the site's
 // table, the keys until restart, the messages and the config.toml edit.
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate } from "../src/config/defaults.mjs";
-import { parseToml } from "../src/config/toml.mjs";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
-import { compileKeymap, withSiteUnbinds } from "../src/keys/keymap.mjs";
-import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.mjs";
-import { formatKey, parseKey } from "../src/keys/keys.mjs";
-import { AGENT_KEY_ACTIONS, parseAgentKeys, refusalReason } from "../src/agent/agent-keys.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate } from "../src/config/defaults.ts";
+import { parseToml } from "../src/config/toml.ts";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
+import { compileKeymap, withSiteUnbinds } from "../src/keys/keymap.ts";
+import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
+import { formatKey, parseKey } from "../src/keys/keys.ts";
+import { AGENT_KEY_ACTIONS, parseAgentKeys, refusalReason } from "../src/agent/agent-keys.ts";
 import {
   bindMessage,
   createTemporarySiteUnbinds,
@@ -17,9 +17,9 @@ import {
   siteOfUrl,
   siteTableFor,
   unbindMessage,
-} from "../src/keys/site-keys.mjs";
+} from "../src/keys/site-keys.ts";
 
-import type { TrieNode } from "../src/keys/keymap.mjs";
+import type { TrieNode } from "../src/keys/keymap.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

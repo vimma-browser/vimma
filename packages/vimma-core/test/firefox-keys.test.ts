@@ -2,11 +2,10 @@
 // #mainKeyset Vimma turns off.
 import { readFileSync } from "node:fs";
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
+import { parseConfig } from "../src/config/config.ts";
 import {
   FIREFOX_SHORTCUTS,
   FIREFOX_SHORTCUTS_MACOS,
-  OVERLAP_CHORDS,
   boundChords,
   canonicalChord,
   firefoxShortcuts,
@@ -15,17 +14,17 @@ import {
   planFirefoxKeys,
   planMenuKeys,
   xulKeyChord,
-} from "../src/keys/firefox-keys.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { insertEditCommand } from "../src/keys/editable.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { SUGGESTION_ACTIONS } from "../src/keys/suggestions.mjs";
+} from "../src/keys/firefox-keys.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { insertEditCommand } from "../src/keys/editable.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { SUGGESTION_ACTIONS } from "../src/keys/suggestions.ts";
 
-/** The modes whose keys type into a text field (keymap.mjs TEXT_FIELD_MODES). */
+/** The modes whose keys type into a text field (keymap.ts TEXT_FIELD_MODES). */
 const TEXT_FIELD = new Set(["insert", "command", "help"]);
-import { getAction } from "../src/keys/actions.mjs";
+import { getAction } from "../src/keys/actions.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 
 /** SUGGESTION_ACTIONS, asked about any action id. */
 const SUGGESTION_IDS: ReadonlySet<string | undefined> = SUGGESTION_ACTIONS;
@@ -93,24 +92,22 @@ const KEYS = [
   { id: "", chord: "ctrl+minus" },
 ];
 const ids = (plan: { off: readonly { id: string }[] }) => plan.off.map((k) => k.id);
+/** The chords Vimma's keymap or Vim's text-field keys use: `disable`'s default before "all". */
+const OVERLAP_CHORDS = [
+  "ctrl+b",
+  "ctrl+d",
+  "ctrl+e",
+  "ctrl+h",
+  "ctrl+i",
+  "ctrl+k",
+  "ctrl+o",
+  "ctrl+u",
+  "ctrl+w",
+  "ctrl+y",
+];
 
 describe("planFirefoxKeys", () => {
-  test("the default list is exactly the chords Vimma or Vim use", () => {
-    expect([...OVERLAP_CHORDS]).toEqual([
-      "ctrl+b",
-      "ctrl+d",
-      "ctrl+e",
-      "ctrl+h",
-      "ctrl+i",
-      "ctrl+k",
-      "ctrl+o",
-      "ctrl+u",
-      "ctrl+w",
-      "ctrl+y",
-    ]);
-  });
-
-  test("the default turns off the overlapping keys and says which chords match nothing", () => {
+  test("a list turns off the keys on its chords and says which chords match nothing", () => {
     const plan = planFirefoxKeys(KEYS, { disable: OVERLAP_CHORDS, enable: [] });
     expect(ids(plan)).toEqual([
       "key_search",

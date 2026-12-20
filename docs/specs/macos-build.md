@@ -130,6 +130,13 @@ nothing until the release gate opens. Windows is not a target platform.
   `taskcluster/kinds/toolchain/macos-sdk.yml`, task `macosx64-sdk-26.5`). The SDK minimum can
   rise with any Firefox release; bootstrap then fetches the new one. Whether redistributing the
   SDK is permitted is **unverified**; Vimma only fetches it, as every Firefox contributor does.
+  (Since changed: bootstrap fetches the package in one try, and Apple's CDN answers GitHub's
+  hosted runners with 403s and cut-off transfers, so `macos.yml` and `release.yml` fetch it first
+  with `tools/package/fetch-macos-sdk.sh`, by the URL and SHA-512 in this same file, and pass it
+  as `MACOS_SDK_DIR`; #2511, `docs/security/14-build-and-release-supply-chain.md`, B28.)
+  (Since changed: `macos.yml` keeps the package in the Actions cache, saved only by runs on
+  `main` and used only with the pinned SHA-512, because Apple's CDN refused hosted runners for
+  long stretches; `release.yml` still fetches it from Apple; #2511, B28.)
 - **Deployment target** defaults to 11.0 for aarch64 and 10.15 for x86_64
   (`toolchain.configure:197-208`).
 - **Mozilla builds macOS on Linux.** Its macOS build tasks run on `b-linux-docker-amd` workers

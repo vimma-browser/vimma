@@ -17,7 +17,7 @@ import {
   signatureComment,
   spkiKeyId,
   staleDays,
-} from "../../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../../packages/vimma-core/src/updates/updates.ts";
 import {
   CHANNEL,
   NIGHTLY_CHANNEL,

@@ -3,7 +3,7 @@
 // connection, a no that holds for the site), the start's question in the words of
 // `:api record`'s notice with who asks in front, `y` and `n` only, and the words of its stop.
 import { describe, expect, test } from "vitest";
-import { wrapUntrusted } from "../src/agent/agent.mjs";
+import { wrapUntrusted } from "../src/agent/agent.ts";
 import {
   RECORD_RATE,
   RECORD_STARTS,
@@ -11,13 +11,13 @@ import {
   recordEndWords,
   recordStartText,
   recordStopResultText,
-} from "../src/api/record-ask.mjs";
+} from "../src/api/record-ask.ts";
 import {
   RECORD_SENTENCES,
   recordQuestion,
   recordStartedNotice,
   recordStopText,
-} from "../src/api/api-services.mjs";
+} from "../src/api/api-services.ts";
 import {
   agentAlertText,
   checkpointNotice,
@@ -30,8 +30,8 @@ import {
   questionLine,
   requestView,
   stepText,
-} from "../src/agent/agent-prompt.mjs";
-import { AGENT_TOOLS, ALWAYS_ASK } from "../src/agent/agent.mjs";
+} from "../src/agent/agent-prompt.ts";
+import { AGENT_TOOLS, ALWAYS_ASK } from "../src/agent/agent.ts";
 
 const text = (line: { parts: { text: string }[] }) => line.parts.map((p) => p.text).join("");
 
@@ -109,9 +109,9 @@ describe("the start's question (behaviour 48, decision 30)", () => {
     expect(noGrant(q)).toBe(true);
     const line = questionLine(q, { grantMinutes: 0 });
     expect(text(line)).toBe(
-      '▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the ' +
-        "site's JSON requests and, of their values, only ones the site sends every time, which you " +
-        "see before they are kept. The site may not allow automated use and may restrict your account.",
+      '▲ claude-code wants to record shop.example as "shop". The site may not allow automated ' +
+        "use and may restrict your account. Vimma keeps how its requests are built, and of their " +
+        "values only fixed ones such as a store's id, which you see first.",
     );
     expect(text(line)).toContain(RECORD_SENTENCES);
     expect(line.hint).toBe("y record · n no");
@@ -178,13 +178,15 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
   test("a stop's notice says that its agent stopped it, its task ended or it disconnected", () => {
     const base = { name: "shop", operations: 9, excluded: 0, minutes: 30, requests: 1000 };
     expect(recordStopText({ ...base, reason: "agent" })).toBe(
-      "recording shop stopped, its agent stopped it: 9 operations seen (:api lists them)",
+      "recording shop stopped, its agent stopped it: 9 operations seen · not kept yet: " +
+        "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
     );
     expect(recordStopText({ ...base, reason: "task-ended" })).toBe(
-      "recording shop stopped, its agent's task ended: 9 operations seen (:api lists them)",
+      "recording shop stopped, its agent's task ended: 9 operations seen · not kept yet: " +
+        "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
     );
     expect(recordStopText({ ...base, operations: 0, reason: "agent-gone" })).toBe(
-      "recording shop stopped, its agent disconnected: no operation seen",
+      "recording shop stopped, its agent disconnected: no operation seen · nothing to keep",
     );
   });
 
@@ -202,6 +204,16 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
         "Use the site's pages for the task, then call vimma_api_record with action stop; " +
         "vimma_api_find with service shop then lists what was seen.",
     );
+  });
+
+  test("the start's request cap is grouped by thousands", () => {
+    const text = recordStartText({
+      recording: "shop",
+      site: "shop.example",
+      state: "recording",
+      requests: 1234567,
+    });
+    expect(text).toContain(" or 1,234,567 requests.");
   });
 
   test("the stop's result gives the counts, a reason when it had ended, and the diff", () => {
@@ -274,7 +286,6 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
       "task-ended",
       "workspace-closed",
       "mcp-off",
-      "feature-off",
       "time",
       "requests",
       "tab-closed",

@@ -7,18 +7,18 @@
 // that answers every later question, which under that grant only a checkpoint asks.
 
 import { parseArgs as parseNodeArgs } from "node:util";
-import { Budget } from "../../packages/vimma-core/src/agent/agent-budget.mjs";
-import { startTask } from "../../packages/vimma-core/src/agent/agent-loop.mjs";
+import { Budget } from "../../packages/vimma-core/src/agent/agent-budget.ts";
+import { startTask } from "../../packages/vimma-core/src/agent/agent-loop.ts";
 import { taskText } from "./lists.ts";
 import { isUserDenial, scoreRun } from "./score.ts";
 import { timedFetch } from "./breakdown.ts";
-import type { Limits } from "../../packages/vimma-core/src/agent/agent-budget.mjs";
-import type { RunTool } from "../../packages/vimma-core/src/agent/agent-loop.mjs";
+import type { Limits } from "../../packages/vimma-core/src/agent/agent-budget.ts";
+import type { RunTool } from "../../packages/vimma-core/src/agent/agent-loop.ts";
 import type {
   Fetch,
   Provider,
   ToolDef,
-} from "../../packages/vimma-core/src/agent/agent-providers.mjs";
+} from "../../packages/vimma-core/src/agent/agent-providers.ts";
 import type { Turn } from "./breakdown.ts";
 import type { RunScore, ShopRecord, ShoppingList, TaskRecord } from "./score.ts";
 
@@ -193,7 +193,7 @@ const RATE_LIMITED =
 
 /**
  * The runner a rate refusal is waited out by once, the call then run again, as the built-in
- * agent's runner does (agent-speed S7, AgentChat.sys.mjs): the bench measures that agent, whose
+ * agent's runner does (agent-speed S7, AgentChat.sys.mts): the bench measures that agent, whose
  * model cannot wait, and a model told to wait ends its task. A second refusal goes to the model.
  */
 export function waitOutRate(

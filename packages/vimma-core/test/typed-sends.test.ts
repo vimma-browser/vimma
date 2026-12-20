@@ -7,9 +7,9 @@ import {
   noGrant,
   promptKey,
   questionLine,
-} from "../src/agent/agent-prompt.mjs";
-import { isConsequential, mayAllowHere } from "../src/agent/agent-checkpoint.mjs";
-import type { SentFields } from "../src/agent/agent-checkpoint.mjs";
+} from "../src/agent/agent-prompt.ts";
+import { isConsequential, mayAllowHere } from "../src/agent/agent-checkpoint.ts";
+import type { SentFields } from "../src/agent/agent-checkpoint.ts";
 
 const label = { client: "claude-code" };
 type Line = { parts: { text: string; strong?: boolean; warn?: boolean }[]; hint: string };

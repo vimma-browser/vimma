@@ -1,12 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { mergeWithDefaults } from "../src/config/config.mjs";
-import { MODES } from "../src/keys/modes.mjs";
-import {
-  WORKSPACE_COLOR_TOKENS,
-  statusAnnouncement,
-  statusSegments,
-} from "../src/ui/statusbar.mjs";
+import { mergeWithDefaults } from "../src/config/config.ts";
+import { MODES } from "../src/keys/modes.ts";
+import { WORKSPACE_COLOR_TOKENS, statusAnnouncement, statusSegments } from "../src/ui/statusbar.ts";
 import {
   BADGES,
   FOCUS_SURFACE_TOKENS,
@@ -16,15 +12,15 @@ import {
   TEXT_TOKENS,
   contrastRatio,
   resolveTheme,
-} from "../src/config/theme.mjs";
+} from "../src/config/theme.ts";
 
 // Spec docs/specs/m7-a11y.md: what the status bar speaks, and WCAG AA contrast of every text
 // token Vimma's chrome draws, on every surface it draws it on, in both variants of the built-in
 // vimma palette, a dark Omarchy theme and a light one; and WCAG non-text contrast (3:1) of
 // the focus colour (focus rings, the focused pane's outline) on every surface it touches.
 
-import type { Announced } from "../src/ui/statusbar.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Announced } from "../src/ui/statusbar.ts";
+import type { Mode } from "../src/keys/modes.ts";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../../../tests/contract/theme/${name}`, import.meta.url), "utf8");

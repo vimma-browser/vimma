@@ -395,7 +395,7 @@ describe("build supply chain: Dependabot", () => {
       text.indexOf("- package-ecosystem: cargo"),
     );
     const group = /^ {6}release-path:\n {8}patterns:\n((?: {10}- .+\n)+)/m.exec(npm);
-    expect(group?.[1]?.trim().split(/\n\s*/)).toEqual([`- "${SURFER}"`, `- "ajv"`]);
+    expect(group?.[1]?.trim().split(/\n\s*/)).toEqual([`- "${SURFER}"`, `- "ajv"`, `- "amaro"`]);
     expect(npm.indexOf("release-path:")).toBeLessThan(npm.indexOf("npm-minor-patch:"));
   });
 

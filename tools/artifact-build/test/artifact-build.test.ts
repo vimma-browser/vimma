@@ -11,6 +11,7 @@ import {
   indexTask,
   linkLauncher,
   machArtifactEnv,
+  machBuildCommand,
   markTestBundle,
   refreshAppIni,
   TEST_BUNDLE_ID,
@@ -318,7 +319,7 @@ describe("indexTask (Taskcluster index findTask response)", () => {
   });
 });
 
-describe("refreshAppIni", () => {
+describe("refreshAppIni on Linux", () => {
   /** A minimal engine/ with an artifact objdir after `mach build`. */
   const engine = () => {
     const dir = tempDir("vimma-artifact-");
@@ -341,10 +342,10 @@ describe("refreshAppIni", () => {
   it("writes the test app file from the current build every time", () => {
     const dir = engine();
     build(dir, "1");
-    refreshAppIni(dir);
+    refreshAppIni(dir, () => {}, "linux");
     expect(copy(dir)).toBe("[App]\nUAName=Firefox\nName=Vimma\nBuildID=1\n");
     build(dir, "2"); // a later bare `./mach build`
-    refreshAppIni(dir);
+    refreshAppIni(dir, () => {}, "linux");
     expect(copy(dir)).toContain("BuildID=2");
   });
 
@@ -354,16 +355,35 @@ describe("refreshAppIni", () => {
     const contents = join(dir, ARTIFACT_OBJDIR, "dist", "Vimma.app", "Contents");
     mkdirSync(contents, { recursive: true });
     writeFileSync(join(contents, "Info.plist"), PLIST);
-    refreshAppIni(dir, () => {});
+    refreshAppIni(dir, () => {}, "linux");
     expect(readFileSync(join(contents, "Info.plist"), "utf8")).toContain(TEST_BUNDLE_ID);
   });
 
   it("returns the path tests pass as XUL_APP_FILE", () => {
     const dir = engine();
     build(dir, "1");
-    expect(refreshAppIni(dir)).toBe(
+    expect(refreshAppIni(dir, () => {}, "linux")).toBe(
       join(dir, ARTIFACT_OBJDIR, "dist", "bin", "browser", "application.ini"),
     );
+  });
+});
+
+describe("refreshAppIni on macOS", () => {
+  it("writes the test app file inside the .app too, and returns that copy", () => {
+    // The built-in add-ons must lie under the GRE directory (Contents/Resources), or the parent
+    // refuses their linked files to the add-on process (ExtensionProtocolHandler).
+    const dir = tempDir("vimma-artifact-");
+    const bin = join(dir, ARTIFACT_OBJDIR, "dist", "bin");
+    const resources = join(dir, ARTIFACT_OBJDIR, "dist", "Vimma.app", "Contents", "Resources");
+    mkdirSync(join(bin, "browser"), { recursive: true });
+    mkdirSync(join(resources, "browser"), { recursive: true });
+    mkdirSync(join(dir, "browser"));
+    writeFileSync(join(dir, "browser", "moz.configure"), "");
+    writeFileSync(join(bin, "application.ini"), "[App]\nName=Vimma\nBuildID=1\n");
+    const out = refreshAppIni(dir, () => {}, "darwin");
+    expect(out).toBe(join(resources, "browser", "application.ini"));
+    expect(readFileSync(out, "utf8")).toBe("[App]\nName=Vimma\nBuildID=1\n");
+    expect(readFileSync(join(bin, "browser", "application.ini"), "utf8")).toContain("BuildID=1");
   });
 });
 
@@ -464,5 +484,19 @@ describe("markTestBundle", () => {
     const unregistered: string[] = [];
     expect(markTestBundle(engine, (p) => unregistered.push(p))).toBe(false);
     expect(unregistered).toEqual([]);
+  });
+});
+
+describe("machBuildCommand", () => {
+  it("runs mach under the chosen Python, not the first python3 on PATH", () => {
+    // mise's python3 3.15 fails while it makes mach's virtualenv (pyyaml pins unsatisfiable).
+    expect(machBuildCommand("/usr/bin/python3.14")).toEqual([
+      "/usr/bin/python3.14",
+      ["./mach", "--no-interactive", "build"],
+    ]);
+  });
+
+  it("runs ./mach itself when engine/mach declares no range", () => {
+    expect(machBuildCommand(null)).toEqual(["./mach", ["--no-interactive", "build"]]);
   });
 });

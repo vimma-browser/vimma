@@ -9,7 +9,7 @@ import {
   loginPathArgs,
   loginPathFrom,
   searchFolders,
-} from "../src/agent/agent-cli.mjs";
+} from "../src/agent/agent-cli.ts";
 
 const MARK = "5f0c1e9a7b3d2468ace0";
 

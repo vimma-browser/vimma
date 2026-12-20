@@ -4,14 +4,14 @@
 // the hint keys at the first label and for a named key. docs/specs/agent-chat-v2.md Behaviour 33,
 // V19; the main suite is agent-chat-links.test.ts.
 import { describe, expect, test } from "vitest";
-import type { Entry } from "../src/agent/agent-chat.mjs";
+import type { Entry } from "../src/agent/agent-chat.ts";
 import {
   MAX_LINK_CHARS,
   entryLinks,
   linkHintKey,
   linkHints,
   linkTarget,
-} from "../src/agent/agent-chat-links.mjs";
+} from "../src/agent/agent-chat-links.ts";
 
 const agent = (text: string): Entry => ({ kind: "agent", text });
 

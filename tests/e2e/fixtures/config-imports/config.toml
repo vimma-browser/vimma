@@ -1,0 +1,2 @@
+# tests/e2e/scenarios/issue-2440-cold-start-imports.json: the workspaces come from an imported file.
+import = ["workspaces.toml"]

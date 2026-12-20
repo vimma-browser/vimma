@@ -3,8 +3,8 @@
 // service over the 24 hours before a call, across connections and across restarts (only times are
 // kept); a call over a cap is busy until the time it frees; 0 writes a day refuses every write.
 import { describe, expect, test } from "vitest";
-import { DAY_MS, RecordedCounts, ageWarning } from "../src/api/recorded-caps.mjs";
-import { clockTime } from "../src/api/api-rate.mjs";
+import { DAY_MS, RecordedCounts, ageWarning } from "../src/api/recorded-caps.ts";
+import { clockTime } from "../src/api/api-rate.ts";
 
 const HOUR = 3_600_000;
 /** 2026-12-03 12:00 UTC: a day far from 1970, so that `now - DAY_MS` is never negative. */
@@ -290,6 +290,14 @@ describe("the counts across restarts (behaviour 33: only times are kept)", () =>
     const kept = JSON.parse(c.text(NOON)).shop.reads;
     expect(kept).toHaveLength(5000);
     expect(kept[0]).toBe(NOON - 5000);
+  });
+
+  test("read keeps the latest 5,000 times of a file that holds them out of order", () => {
+    const reads = Array.from({ length: 6000 }, (_, i) => NOON - 1 - i);
+    const c = RecordedCounts.read(JSON.stringify({ shop: { reads } }), NOON);
+    const kept = JSON.parse(c.text(NOON)).shop.reads;
+    expect(kept).toHaveLength(5000);
+    expect([kept[0], kept.at(-1)]).toEqual([NOON - 5000, NOON - 1]);
   });
 });
 

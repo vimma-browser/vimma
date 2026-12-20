@@ -4,7 +4,7 @@
 // each limit and each refusal the mutation run (issue #1693) found unpinned. Accepted values sit
 // exactly on a limit; refused ones are one step past it, or of a type a loose check would let in.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.ts";
 import {
   AGENT_COMMANDS,
   CONTROL_COMMANDS,
@@ -12,7 +12,7 @@ import {
   RESERVED_COMMANDS,
   parseAgentRequest,
   validateMessage,
-} from "../src/control/control.mjs";
+} from "../src/control/control.ts";
 
 const req = (command: string, args: Record<string, unknown>) => ({
   type: "request",
@@ -97,6 +97,12 @@ describe("agent-api-propose's arguments", () => {
     const long = `https://a.example/${"x".repeat(2048 - 18)}`;
     expect(long).toHaveLength(2048);
     expect(propose({ spec: long, base: long })).toEqual([]);
+  });
+
+  test("an address in a list is refused, though the list reads as the same text", () => {
+    const SPEC = "spec must be an address of 1 to 2048 printable ASCII characters without spaces";
+    expect(propose({ spec: [base.spec] })).toEqual([SPEC]);
+    expect(propose({ base: [base.base] })).toEqual([SPEC.replace("spec", "base")]);
   });
 
   test("only: 16 entries of 200 characters pass", () => {
@@ -184,6 +190,15 @@ describe("agent-api-find's result: the services", () => {
     expect(services([{ ...service, left_out: 0 }])).toEqual([
       "result.services[0].left_out must be a positive integer when present",
     ]);
+  });
+
+  test("proposals, when there, is false alone, and a true is refused by name (behaviour 22)", () => {
+    expect(result("agent-api-find", { services: [service], proposals: false })).toEqual([]);
+    for (const proposals of [true, "off", null]) {
+      expect(result("agent-api-find", { services: [service], proposals })).toEqual([
+        "result.proposals must be false when present",
+      ]);
+    }
   });
 });
 
@@ -473,6 +488,11 @@ describe("only agent-api-record names a recording (recorded-apis behaviours 46 a
     expect(result("agent-api-record", { ...stopped, operations: -1 })).toEqual([
       "result.operations must be a non-negative integer",
     ]);
+    for (const key of ["minutes", "requests", "excluded"]) {
+      expect(result("agent-api-record", { ...stopped, [key]: -1 }), key).toEqual([
+        `result.${key} must be a non-negative integer`,
+      ]);
+    }
     // Behaviour 66: the writes left out as telemetry, a count like the others.
     expect(result("agent-api-record", { ...stopped, telemetry: 4 })).toEqual([]);
     expect(result("agent-api-record", { ...stopped, telemetry: "4" })).toEqual([

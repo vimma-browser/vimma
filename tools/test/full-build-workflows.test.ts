@@ -44,6 +44,109 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(block).not.toMatch(/surfer download/);
   });
 
+  // Firefox's --enable-bootstrap fetches the SDK in one try and stops the build on Apple's
+  // CDN's first 403 or cut-off transfer (#2511). fetch-macos-sdk.sh fetches the same package,
+  // pinned by the SHA-512 in the verified source, so the build must find it before configure.
+  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+    "%s fetches the macOS SDK itself before building",
+    (_name, block) => {
+      const sdk = at(block, 'tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+      expect(sdk).toBeGreaterThan(at(block, "run: tools/upstream/firefox-source.sh"));
+      const env = at(block, 'echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"');
+      expect(env).toBeGreaterThan(sdk);
+      expect(at(block, "npx --no -- surfer build")).toBeGreaterThan(env);
+    },
+  );
+
+  // B28: no artifact or release asset holds the SDK, since redistributing it is not known to be
+  // permitted, and only macos.yml's build keeps it in the Actions cache, which only this
+  // repository's runs can read.
+  it("no workflow uploads the macOS SDK, and only macos.yml's build caches it", () => {
+    for (const { name, text } of ALL) {
+      for (const m of text.matchAll(/uses: actions\/upload-artifact[^\n]*\n((?: {8,}.*\n)*)/g)) {
+        expect(m[1], name).not.toMatch(/macos-sdk|RUNNER_TEMP\s*$|runner\.temp\s*}}\s*$/m);
+      }
+      const caches = [...text.matchAll(/uses: actions\/cache\b/g)].length;
+      expect(caches, name).toBe(name === "macos.yml" ? 2 : 0);
+    }
+    expect(job(workflow("macos.yml"), "build").match(/uses: actions\/cache\b/g)).toHaveLength(2);
+  });
+
+  // The Actions cache is a transport, never a source of trust: macos.yml's build restores the
+  // package by a key made of the SDK version and the SHA-512 that the verified Firefox source
+  // pins, fetch-macos-sdk.sh uses it only when its SHA-512 is that one, and only a run on main
+  // writes the entry, with the save half of the action, after the check (B28). release.yml's
+  // macos-build keeps fetching from Apple (B26: the release path touches no cache).
+  it("macos.yml restores the SDK package by its pinned key, and only a run on main saves it", () => {
+    const block = job(workflow("macos.yml"), "build");
+    const steps = block.split(/\n(?= {6}- )/);
+    const step = (needle: string) => {
+      const found = steps.filter((s) => s.includes(needle));
+      expect(found, needle).toHaveLength(1);
+      return found[0] ?? "";
+    };
+    const pin = "@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0";
+    const key = step("tools/package/fetch-macos-sdk.sh --cache-key engine");
+    expect(key).toMatch(/^ {8}id: sdk-key$/m);
+    // Its own line, so a failing script fails the step (set -e skips a substitution in an argument).
+    expect(key).toMatch(/^ {10}key=\$\(tools\/package\/fetch-macos-sdk\.sh --cache-key engine\)$/m);
+    expect(key).toContain('echo "key=$key" >> "$GITHUB_OUTPUT"');
+    const restore = step("uses: actions/cache/restore@");
+    const save = step("uses: actions/cache/save@");
+    expect(block).not.toMatch(/uses: actions\/cache@/);
+    for (const s of [restore, save]) {
+      expect(s).toContain(pin);
+      expect(s).toMatch(/^ {10}path: \$\{\{ runner\.temp }}\/macos-sdk-cache\/sdk\.pkg$/m);
+      expect(s).toMatch(/^ {10}key: \$\{\{ steps\.sdk-key\.outputs\.key }}$/m);
+      // No restore-keys: only an entry whose key starts with both pins can be restored, and the
+      // script checks the SHA-512 of whatever is.
+      expect(s).not.toMatch(/restore-keys|lookup-only|enableCrossOsArchive/);
+    }
+    expect(restore).toMatch(/^ {8}id: sdk-cache$/m);
+    expect(restore).not.toMatch(/^ {8}if:/m);
+    expect(save).toMatch(
+      /^ {8}if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request' && steps\.sdk-cache\.outputs\.cache-hit != 'true' }}$/m,
+    );
+    const fetch = step('tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+    expect(fetch).toMatch(/^ {10}FETCH_MACOS_SDK_CACHE: \$\{\{ runner\.temp }}\/macos-sdk-cache$/m);
+    const order = [
+      "run: tools/upstream/firefox-source.sh",
+      "--cache-key engine",
+      "uses: actions/cache/restore@",
+      'fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"',
+      "uses: actions/cache/save@",
+      "npm run import",
+    ].map((n) => at(block, n));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("release.yml's macos-build fetches the SDK from Apple and touches no Actions cache", () => {
+    const block = job(workflow("release.yml"), "macos-build");
+    expect(block).not.toMatch(/actions\/cache|FETCH_MACOS_SDK_CACHE|--cache-key/);
+  });
+
+  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
+    "%s gives the macOS SDK step its own timeout",
+    (_name, block) => {
+      const start = at(block, 'tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+      const step = block.slice(
+        block.lastIndexOf("\n      - ", start),
+        block.indexOf("\n      - ", start + 1),
+      );
+      expect(step).toMatch(/^ {8}timeout-minutes: 30$/m);
+    },
+  );
+
+  it("only the macOS builds fetch the macOS SDK", () => {
+    for (const { name, text } of ALL) {
+      if (name === "macos.yml" || name === "release.yml") continue;
+      expect(text, name).not.toContain("fetch-macos-sdk.sh");
+    }
+    for (const { name, block } of BUILDS.slice(0, 2)) {
+      expect(block, name).not.toContain("fetch-macos-sdk.sh");
+    }
+  });
+
   it("no workflow runs surfer download itself", () => {
     for (const { name, text } of ALL) expect(text, name).not.toMatch(/surfer download/);
     // The PR and site-compat jobs use the same script, so every path verifies the same way.
@@ -56,11 +159,16 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     for (const { name, text } of ALL) expect(text, name).not.toContain(".vimma-firefox-version");
   });
 
-  it("the build jobs check out clean and restore nothing from the Actions cache", () => {
+  it("the build jobs check out clean and restore nothing from the Actions cache but the checked SDK", () => {
     for (const { name, block } of BUILDS) {
       expect(block, name).toContain("uses: actions/checkout@");
       expect(block, name).not.toMatch(/clean: false/);
-      expect(block, name).not.toMatch(/actions\/cache/);
+      // macos.yml's build restores one thing, Apple's SDK package checked by its pinned SHA-512
+      // (B28), in the steps the test above pins; no tree, objdir or compiler cache (B2).
+      const others = block
+        .split(/\n(?= {6}- )/)
+        .filter((s) => !(name === "macos.yml" && /uses: actions\/cache\/(restore|save)@/.test(s)));
+      expect(others.join("\n"), name).not.toMatch(/actions\/cache/);
       expect(block, name).not.toContain("SCCACHE_GHA_ENABLED");
       // setup-node pins the version, but without its `cache` input (no npm cache restored).
       const node = block.slice(at(block, "uses: actions/setup-node@"));

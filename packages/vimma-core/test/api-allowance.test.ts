@@ -4,11 +4,11 @@
 // gate's queue, and the words its question, its log rows, its notices and the status bar use.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { AgentQueue, mcpActivity } from "../src/agent/agent.mjs";
-import type { Admission } from "../src/agent/agent.mjs";
-import { Transcript } from "../src/agent/agent-chat.mjs";
-import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.mjs";
-import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
+import { AgentQueue, mcpActivity } from "../src/agent/agent.ts";
+import type { Admission } from "../src/agent/agent.ts";
+import { Transcript } from "../src/agent/agent-chat.ts";
+import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.ts";
+import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.ts";
 import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,
@@ -23,16 +23,16 @@ import {
   fitsAllowance,
   readsAsLasting,
   writeShape,
-} from "../src/api/api-allowance.mjs";
-import { callWhat } from "../src/api/api-agent.mjs";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import type { ApiIndex } from "../src/api/openapi-index.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+} from "../src/api/api-allowance.ts";
+import { callWhat } from "../src/api/api-agent.ts";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import type { ApiIndex } from "../src/api/openapi-index.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
 
 const pathParams = (...names: string[]) =>
   names.map((name) => ({ name, in: "path", required: true, schema: { type: "string" } }));
@@ -190,6 +190,9 @@ describe("when m is offered (behaviours 39, 40 and 50)", () => {
       op("x", "/orders/{id}/pay"),
       op("x", "/a", "Place order"),
       op("x", "/a", "Complete purchase"),
+      op("placeOr\u200Bder"),
+      op("x", "/orders/{id}/can\u200Dcel"),
+      op("x", "/a", "Re\u00ADmoves a member"),
     ]) {
       expect(readsAsLasting(lasting), JSON.stringify(lasting)).toBe(true);
     }
@@ -607,13 +610,26 @@ describe("what each covered write shows (behaviour 42)", () => {
     );
     expect(
       allowanceStatus([{ left: 7, data: { service: "github", op: "issues/add-labels" } }]),
-    ).toBe("▲ github issues/add-labels 7 left");
+    ).toBe("▲ github 7 more writes");
+    // One left is one write; the operation is not named, since its id is not the user's word
+    // and the question that made the allowance named its address.
+    expect(
+      allowanceStatus([{ left: 1, data: { service: "shop", op: "post-api-basket-items" } }]),
+    ).toBe("▲ shop 1 more write");
     expect(
       allowanceStatus([
         { left: 7, data: { service: "github", op: "issues/add-labels" } },
         { left: 2, data: { service: "github", op: "issues/create" } },
       ]),
-    ).toBe("▲ github issues/create 2 left +1");
+    ).toBe("▲ github 2 more writes +1 allowance");
+    // The others are counted as allowances, so that `+2` is not read as two more writes.
+    expect(
+      allowanceStatus([
+        { left: 7, data: { service: "github", op: "issues/add-labels" } },
+        { left: 2, data: { service: "github", op: "issues/create" } },
+        { left: 9, data: { service: "shop", op: "post-api-basket-items" } },
+      ]),
+    ).toBe("▲ github 2 more writes +2 allowances");
     expect(allowanceStatus([])).toBeNull();
     const row = logCells({
       at: 0,
@@ -647,9 +663,9 @@ describe("what each covered write shows (behaviour 42)", () => {
     // The status bar's agent segment shows it while it is in force.
     const bar = statusSegments({
       mode: "normal",
-      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github issues/add-labels 7 left" },
+      agent: { waiting: 0, minutes: 9, ran: false, allowance: "▲ github 7 more writes" },
     });
-    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github issues/add-labels 7 left");
+    expect(bar.find((s) => s.id === "agent")?.text).toBe("▲ github 7 more writes");
   });
 });
 
@@ -689,7 +705,7 @@ describe("Vimma's chat (behaviour 42)", () => {
 // The review of Delivery 13: each finding with its test.
 describe("the review's findings", () => {
   test("m answers a write's question as the window reads its keys, a checkpoint without a grant count", () => {
-    // host/agent-ui.mjs passes noGrant for every checkpoint, and an API write is one.
+    // host/agent-ui.mts passes noGrant for every checkpoint, and an API write is one.
     expect(promptKey({ count: "" }, "m", { noGrant: true, more: true })).toEqual({
       kind: "answer",
       answer: { kind: "more" },
@@ -1046,7 +1062,6 @@ describe("a recorded service", () => {
       "shop.toml",
       `source = "recorded"\nsite = "shop.example"\nonly = ["post-api-basket-lines"]\n` +
         `write = true\n${extra}`,
-      { recorded: true },
     ).service;
     if (!s) throw new Error("the recorded service file did not parse");
     return { ...s, only: INDEX.operations.map((o) => o.id) };
@@ -1376,7 +1391,7 @@ describe("a recorded service", () => {
         },
       ).hint,
     ).toBe(
-      "y send it · m this and 50 more put-api-basket-lines-p1, any p1 · n stop · " +
+      "y send it · m this and 50 more to this address with any last id, any values · n stop · " +
         ":mcp request shows it whole",
     );
   });
@@ -1598,6 +1613,10 @@ describe("a recorded service", () => {
     const ids = Array.from({ length: 60_000 }, (_, i) => `id${i}`);
     expect(offerLine({ productId: ids })).toBeNull();
     expect(offerLine({ productId: "123", substitution: "CANCEL_LINE" })).toBeNull();
+    // An invisible character inside such a value neither hides it nor parts its words.
+    expect(offerLine({ productId: "123", substitution: "CAN\uFEFFCEL_LINE" })).toBeNull();
+    expect(offerLine({ productId: "123", substitution: " CAN\uFEFFCEL_LINE " })).toBeNull();
+    expect(offerLine({ productId: "123", source: "us\u200Ber.email" })).toBeNull();
   });
 
   test("account names in camelCase, snake_case and with digits withhold m (third review)", () => {
@@ -1611,6 +1630,23 @@ describe("a recorded service", () => {
       "userTotpSecret",
       "enable2faForUser",
       "ENABLE_2FA",
+    ]) {
+      const op = rest({
+        id: "post-api-x",
+        path: "/api/x",
+        body: { type: "json", fields: { [name]: "string" } },
+      });
+      const own = recordedIndex(describing([op]));
+      expect(offer(send(op.id, { body: { [name]: "1" } }, own), {}, SHOP, own), name).toBeNull();
+    }
+  });
+
+  test("account names are read through invisible characters", () => {
+    for (const name of [
+      "userNa\u200Bme",
+      "enable2\u200BfaForUser",
+      "two\u00ADFactor",
+      "e\u2060mail",
     ]) {
       const op = rest({
         id: "post-api-x",
@@ -1859,5 +1895,165 @@ describe("a recorded service", () => {
     expect(offer(send(CUSTOMER.id, { body: { customer: { phoneNumber: "1" } } }))).toBeNull();
     // A checkout in a path argument is refused before anything is asked.
     expect(() => send(CART.id, { args: { p1: "checkout" } })).toThrow(/order or payment word/);
+  });
+});
+
+describe("a published write's body (recorded-apis decision 56)", () => {
+  // buildRequest sends a published operation's body as a JSON object or a form; a request held
+  // by the gate is checked as it is, whatever made it.
+  const sent = (body: string) => ({ ...labels(31), body });
+
+  test("a published write whose JSON body is not an object offers no m and fits nothing", () => {
+    for (const body of ['[{"amount":5}]', "[]", '"triage"', "5", "true", "null"]) {
+      expect(offerFor(sent(body)), body).toBeNull();
+      expect(writeShape(opOf("issues/add-labels"), sent(body), gh).matched, body).toBe(false);
+    }
+  });
+
+  test("an allowance held for a list body covers no later list of other values", () => {
+    const op = opOf("issues/add-labels");
+    // As an allowance kept before the rule would hold it.
+    const held = {
+      ...writeShape(op, sent('[{"amount":5}]'), gh),
+      fixed: [
+        { name: "owner", value: "o" },
+        { name: "repo", value: "r" },
+      ],
+      free: "issue_number",
+      maxChars: ALLOWANCE_MIN_BODY,
+      kinds: [],
+      rev: 1,
+    };
+    const later = sent('[{"amount":99999}]');
+    expect(fitsAllowance(held, writeShape(op, later, gh))).toBe(false);
+    expect(coveredBy(held, gh, op, later, 1)).toBe(false);
+  });
+
+  const form = (body: string) => ({
+    ...labels(31),
+    contentType: "application/x-www-form-urlencoded",
+    body,
+  });
+  const fitsAfter = (asked: ReturnType<typeof sent>, later: ReturnType<typeof sent>) => {
+    const offer = offerFor(asked);
+    if (!offer) throw new Error("no offer for the write asked");
+    return fitsAllowance(offer, writeShape(opOf("issues/add-labels"), later, gh));
+  };
+
+  test("a form's numbered fields are held to a list's bound, as a JSON body's lines are", () => {
+    const lines = (n: number) =>
+      form(Array.from({ length: n }, (_, i) => `items[${i}][price]=p_${i}`).join("&"));
+    expect(fitsAfter(lines(1), lines(10))).toBe(true);
+    expect(fitsAfter(lines(1), lines(11))).toBe(false);
+    expect(fitsAfter(lines(1), lines(67))).toBe(false);
+    // A quantity in each line adds up as a JSON body's does.
+    expect(fitsAfter(form("items[0][qty]=2"), form("items[0][qty]=2&items[1][qty]=2"))).toBe(true);
+    expect(fitsAfter(form("items[0][qty]=2"), form("items[0][qty]=9&items[1][qty]=9"))).toBe(false);
+    // An object's fields in brackets are compared as a JSON object's are.
+    expect(fitsAfter(form("metadata[key]=a"), form("metadata[key]=b"))).toBe(true);
+    expect(fitsAfter(form("metadata[key]=a"), form("metadata[key]=true"))).toBe(false);
+    // Names that are a value in one field and hold fields in another make no object: no m.
+    expect(offerFor(form("a=1&a[b]=2"))).toBeNull();
+    expect(offerFor(form("a[0]=1&a[b]=2"))).toBeNull();
+  });
+
+  test("a form's lines under other keys, and names a server reads otherwise, are not covered", () => {
+    const keyed = (keys: string[]) => form(keys.map((k) => `items[${k}][p]=a`).join("&"));
+    // Keys that some servers read as list elements: a covered form has the names asked.
+    expect(offerFor(keyed(["00"]))).toBeNull();
+    expect(fitsAfter(keyed(["0"]), keyed(["0", "00", "01"]))).toBe(false);
+    expect(fitsAfter(keyed(["a"]), keyed(["a", "b", "c"]))).toBe(false);
+    expect(fitsAfter(keyed(["a"]), keyed(["a"]))).toBe(true);
+    expect(offerFor(keyed(["10000"]))).toBeNull();
+    // A name with a bracket that does not read as fields offers no m.
+    expect(offerFor(form("a[b]=5&a[b]x=abc"))).toBeNull();
+    expect(offerFor(form("a[b=5"))).toBeNull();
+    expect(offerFor(form("[a]=1"))).toBeNull();
+    expect(fitsAfter(form("a[b]=5"), form("a[b]=5&a[b]x=abc"))).toBe(false);
+  });
+
+  test("a form field named __proto__ is compared as any field is", () => {
+    const asked = form("__proto__=5&note=abc");
+    expect(fitsAfter(asked, form("__proto__=6&note=abc"))).toBe(true);
+    expect(fitsAfter(asked, form("__proto__=true&note=abc"))).toBe(false);
+    expect(fitsAfter(asked, form("__proto__=99999&note=abc"))).toBe(false);
+  });
+
+  test("a body is read by the type it is sent with, as JSON exactly as Vimma writes it", () => {
+    // A byte order mark, a name sent twice or spacing reads otherwise on some servers.
+    expect(offerFor(sent('\uFEFF[{"amount":5}]'))).toBeNull();
+    expect(offerFor(sent('{"labels":["a"],"labels":["b"]}'))).toBeNull();
+    expect(offerFor(sent('{ "labels": ["a"] }'))).toBeNull();
+    // A body of another type offers no m.
+    expect(offerFor({ ...sent('{"labels":["a"]}'), contentType: "text/plain" })).toBeNull();
+    expect(offerFor({ ...sent('{"labels":["a"]}'), contentType: null })).toBeNull();
+  });
+
+  test("an object body still offers m, as a form body does (above)", () => {
+    expect(offerFor(labels(31))).not.toBeNull();
+    expect(offerFor(sent('{"labels":["triage"]}'))).not.toBeNull();
+  });
+});
+
+// docs/specs/agent-apis.md behaviour 42: a covered write's notice says what it sends, so that
+// the user sees each write an allowance lets through without opening the site.
+describe("a covered write's notice names its fields", () => {
+  const request = {
+    service: "shop",
+    method: "POST",
+    url: "https://shop.example/api/basket/items",
+  };
+  test("each field shown, the rest counted", () => {
+    expect(
+      allowanceNotice(request, 2, 50, {
+        fields: [
+          { name: "product", value: "3" },
+          { name: "quantity", value: "1" },
+        ],
+        more: 0,
+      }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, quantity 1 (allowed, 2 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 2, 50, { fields: [{ name: "product", value: "3" }], more: 2 }),
+    ).toBe(
+      "shop POST https://shop.example/api/basket/items product 3, + 2 more (allowed, 2 of 50)",
+    );
+    expect(allowanceNotice(request, 1, 50, { fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    // A GraphQL write names its operation, then its variables, as its question does.
+    expect(allowanceNotice(request, 1, 50, { graphql: "AddToList", fields: [], more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items AddToList no variables (allowed, 1 of 50)",
+    );
+    expect(
+      allowanceNotice(request, 1, 50, {
+        graphql: "AddToList",
+        fields: [{ name: "id", value: "7" }],
+        more: 0,
+      }),
+    ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
+  });
+
+  test("a write that is not an object names nothing; a field without a name and value is left out", () => {
+    const bare = "shop POST https://shop.example/api/basket/items (allowed, 1 of 50)";
+    expect(allowanceNotice(request, 1, 50, null)).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, "product 3")).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, { fields: "product 3", more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    const fields = [
+      null,
+      "product 3",
+      { name: "a" },
+      { value: "b" },
+      { name: 1, value: "c" },
+      Object.assign(function named() {}, { value: "d" }),
+      { name: "quantity", value: "1" },
+    ];
+    expect(allowanceNotice(request, 1, 50, { fields, more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items quantity 1 (allowed, 1 of 50)",
+    );
   });
 });

@@ -12,9 +12,9 @@ import {
   planMirror,
   readBookmarks,
   tooManyRemoved,
-} from "../src/config/bookmarks-file.mjs";
-import { parseConfig } from "../src/config/config.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+} from "../src/config/bookmarks-file.ts";
+import { parseConfig } from "../src/config/config.ts";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 // Linear-time checks, not benches: the quadratic code they guard against took minutes or ran out
 // of memory, so a loaded machine has a wide margin.
 import { budget } from "./budget.ts";
@@ -1675,6 +1675,35 @@ describe("bookmarks.toml: the plan at its edges", () => {
     expect(p.ops).toEqual([{ op: "remove", guid: "o1" }]);
   });
 
+  test("a bookmark named in keep still goes when its table is gone from the file", () => {
+    const tree = places({ toolbar: [folder("fo", "old", [bm("o1", "p", UB)])] });
+    const base = baseOf({ name: "old", folder: "fo", entries: [be(["p"], UB, "o1")] });
+    const p = plan({ tables: [], places: tree, base, keep: ["o1"] });
+    expect(p.ops).toEqual([{ op: "remove", guid: "o1" }]);
+  });
+
+  test("keep naming a table's folder shields no folder above it", () => {
+    // b's folder was dragged into an outside folder x inside a's: b takes it back to the
+    // toolbar's top, and x, which the file lacks, goes.
+    const tree = places({
+      toolbar: [folder("fa", "a", [folder("x", "x", [folder("fb", "b")])])],
+    });
+    const base = baseOf(
+      { name: "a", folder: "fa", entries: [] },
+      { name: "b", folder: "fb", entries: [] },
+    );
+    const p = plan({
+      tables: tablesOf("[bookmarks.a]\n[bookmarks.b]\n"),
+      places: tree,
+      base,
+      keep: ["fb"],
+    });
+    expect(p.ops).toEqual([
+      { op: "update", guid: "fb", parentGuid: PLACES_ROOTS.toolbar },
+      { op: "remove", guid: "x" },
+    ]);
+  });
+
   test("a takeover lists what the folder holds as lines, in Places order", () => {
     const p = plan({
       tables: tablesOf("[bookmarks.n]\n"),
@@ -1749,6 +1778,53 @@ describe("bookmarks.toml: the plan at its edges", () => {
     expect(p.ops).toEqual([]);
   });
 
+  test("an approval that is not a number approves nothing", () => {
+    const p = plan({
+      tables: tablesOf(`[bookmarks.w]\nx = "${UB}"`),
+      places: places({ toolbar: [folder("fw", "w", [bm("b1", "x", UB), bm("u1", "u", UA)])] }),
+      approved: undefined as unknown as null,
+    });
+    expect(p.ask).toBe('bookmarks.toml takes over "w": delete its 1 bookmark the file lacks? y/N');
+    expect(p.ops).toEqual([]);
+  });
+
+  test("a base folder is trusted inside another base folder up to 64 folders above it", () => {
+    /** The table's base folder `fg`, `levels` folders below the base folder `ft` at the top. */
+    const nested = (levels: number) => {
+      let inner: Item = folder("fg", "w");
+      for (let i = levels; i >= 1; i--) inner = folder(`f${i}`, `l${i}`, [inner]);
+      return places({ toolbar: [folder("ft", "t", [inner])] });
+    };
+    const base = baseOf(
+      { name: "t", folder: "ft", entries: [] },
+      { name: "w", folder: "fg", entries: [] },
+    );
+    const tables = tablesOf("[bookmarks.w]\n");
+    // ft is the 64th folder above fg: fg is still the table's, moved back to the top.
+    expect(plan({ tables, places: nested(63), base }).ops).toEqual([
+      { op: "update", guid: "fg", parentGuid: PLACES_ROOTS.toolbar },
+    ]);
+    // ft is the 65th: the walk up stops first, and the table gets a new folder.
+    expect(plan({ tables, places: nested(64), base }).ops).toEqual([
+      expect.objectContaining({ op: "insert", kind: "folder", title: "w" }),
+    ]);
+  });
+
+  test("a base naming one table twice sweeps neither folder of a table the file still has", () => {
+    const p = plan({
+      tables: tablesOf(`[bookmarks.w]\nx = "${UB}"`),
+      places: places({
+        toolbar: [folder("f1", "w", [bm("b1", "a", UA)]), folder("f2", "w", [bm("b2", "x", UB)])],
+      }),
+      base: baseOf(
+        { name: "w", folder: "f1", entries: [be(["a"], UA, "b1")] },
+        { name: "w", folder: "f2", entries: [be(["x"], UB, "b2")] },
+      ),
+    });
+    expect(p.ops).toEqual([]);
+    expect(p.removed).toEqual([]);
+  });
+
   describe("a held table (the put-back loop guard)", () => {
     const hBase = { name: "h", folder: "fh", entries: [be(["a"], UA, "h1")] };
     const wBase = { name: "w", folder: "fw", entries: [be(["x"], UB, "b1")] };
@@ -1776,6 +1852,18 @@ describe("bookmarks.toml: the plan at its edges", () => {
         hold: new Set(["h"]),
       });
       expect(three.base.tables.map((t) => t.name)).toEqual(["w", "h", "v"]);
+      // Held second of four: a table missing from the file's order would sort by chance.
+      const four = plan({
+        tables: tablesOf(
+          `[bookmarks.w]\nx = "${UB}"\n[bookmarks.h]\nz = "${UC}"\n[bookmarks.v]\n[bookmarks.u]\n`,
+        ),
+        places: places({
+          toolbar: [folder("fh", "h", [bm("h1", "a", UA)]), folder("fw", "w", [bm("b1", "x", UB)])],
+        }),
+        base: baseOf(hBase, wBase),
+        hold: new Set(["h"]),
+      });
+      expect(four.base.tables.map((t) => t.name)).toEqual(["w", "h", "v", "u"]);
     });
 
     test("keeps its folder from a table linked to it", () => {
@@ -1820,6 +1908,20 @@ describe("bookmarks.toml: the plan at its edges", () => {
         workspaces: [{ name: "w", folder: "fw" }],
       });
       expect(p.ops).toEqual([{ op: "update", guid: "fw", parentGuid: PLACES_ROOTS.toolbar }]);
+    });
+
+    test("gone from the file keeps what its folder holds while it is held", () => {
+      const tree = places({
+        toolbar: [folder("fh", "h", [bm("h1", "a", UA)]), folder("fw", "w", [bm("b1", "x", UB)])],
+      });
+      const input = { tables: tablesOf(`[bookmarks.w]\nx = "${UB}"`), places: tree };
+      const held = plan({ ...input, base: baseOf(hBase, wBase), hold: new Set(["h"]) });
+      expect(held.ops).toEqual([]);
+      expect(held.removed).toEqual([]);
+      // Once no longer held, the bookmark the base knew goes with its line.
+      const free = plan({ ...input, base: baseOf(hBase, wBase) });
+      expect(free.ops).toEqual([{ op: "remove", guid: "h1" }]);
+      expect(free.removed).toEqual([{ table: "h", count: 1, cause: "file" }]);
     });
 
     test("dragged into another table's folder keeps what it holds from that table's lines", () => {

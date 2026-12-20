@@ -23,8 +23,8 @@ import {
   staleDays,
   updateSteps,
   verifyManifest,
-} from "../src/updates/updates.mjs";
-import type { Manifest, Offer } from "../src/updates/updates.mjs";
+} from "../src/updates/updates.ts";
+import type { Manifest, Offer } from "../src/updates/updates.ts";
 
 const HEAD = '<?xml version="1.0"?>\n';
 const ROOT = 'vimmaChannel="vimma" vimmaTarget="Linux_x86_64-gcc3" vimmaSerial="20261028041207"';
@@ -412,6 +412,9 @@ describe("the install marker's one line (UP6)", () => {
   test("an unknown marker with an inherited $APPIMAGE: packaged, not an AppImage", () => {
     expect(inherited("")).toBe("packaged");
     expect(inherited("vimma-package=snap\n")).toBe("packaged");
+  });
+  test("a nix marker with an inherited $APPIMAGE: nix, not an AppImage", () => {
+    expect(inherited("vimma-package=nix\n")).toBe("nix");
   });
   test("the AppDir's own appimage marker is an AppImage", () => {
     expect(at("vimma-package=appimage\n")).toBe("appimage");

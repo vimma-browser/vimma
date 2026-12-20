@@ -990,7 +990,9 @@ estimate`; `a provider error is cut and never contains the key`.
 runner and its result goes back to the model`; `a reply without a tool call ends the turn`;
   `a message added during a task reaches the next turn`; `stop aborts the request and starts no
 further step`; `a denied call is returned to the model as denied`; `a cleared context sends
-messages, replies and summaries only`.
+messages, replies and summaries only`. (Since changed: a cleared context is built by
+  `modelMessages` in `agent-store.ts`, as a reopened one is, so `clearContext` and its test
+  were removed; issue #2402.)
 - `agent-budget.test.mjs`: `a task stops at max_steps, max_tokens and max_cost`; `cost is
 computed only with prices`; `continue grants the same budget again`.
 - `agent-chat.test.mjs`: `transcript entries for a step, a checkpoint and a gate notice`;
@@ -1006,7 +1008,10 @@ file has already is not added again`; `never writes a key, and refuses a file th
 parse`.
 - `agent-owners.test.mjs`: `a tab belongs to the conversation that opened it`; `a tab a page
 opened belongs to its opener's conversation`; `a given tab belongs to the open conversation`;
-  `a moved tab belongs to none`; `ownership ends when the tab closes`.
+  `a moved tab belongs to none`; `ownership ends when the tab closes`. (Since changed: #2418
+  keys `TabOwners` by the tab and gives it the browser's opener walk, release and forget; a
+  moved or closed tab is a new or gone element, so those two tests went; the list is in
+  `packages/vimma-core/test/agent-owners.test.ts`.)
 - `agent-tools.test.mjs`: `the built-in tool list equals the MCP fixture`; `screenshot is left
 out for a provider without vision`.
 - `agent-results.test.mjs`: `every agent tool has its command, and nothing else does`; each

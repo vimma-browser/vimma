@@ -43,7 +43,7 @@ import {
   signatureComment,
   signedBytes as manifestBytes,
   spkiKeyId,
-} from "../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../packages/vimma-core/src/updates/updates.ts";
 import { buildManifest, marName } from "../update/manifest.ts";
 import { buildMarFromDir, insertSignature, signedBytes as marBytes } from "../update/mar.ts";
 import type { KeyObject } from "node:crypto";

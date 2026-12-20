@@ -602,7 +602,9 @@ import` needs the empty repository to apply patches inside `engine/`, and `mach`
     release-path roots, `@zen-browser/surfer` and `ajv` (R5). A test checks the roots against the
     imports of the tools `release.yml`'s build job runs, so adding a package to that job without
     adding it as a root fails CI. Reason: Dependabot's security updates change transitive
-    packages, and a hand-kept list of about 220 names would go stale.
+    packages, and a hand-kept list of about 220 names would go stale. (Since changed: `amaro` is a
+    third root, since `tools/sync-core.ts` erases the types of vimma-core's TypeScript modules
+    with it, #1246.)
 14. **Dependabot never auto-merges a release-path change, security updates included.**
     `dependabot-automerge.yml` gets a `classify` job (`contents: read`, no secrets) that checks
     out the pull request's **base** commit, reads the head commit's `package-lock.json` with
@@ -625,7 +627,8 @@ import` needs the empty repository to apply patches inside `engine/`, and `mach`
     whose contents are certain to be what runs; for Surfer that diff is small.
 16. **Dependabot groups the release path separately.** `.github/dependabot.yml` gets a
     `release-path` group (patterns `@zen-browser/surfer`, `ajv`) before `npm-minor-patch`, so a
-    held Surfer update does not hold every other minor and patch update with it.
+    held Surfer update does not hold every other minor and patch update with it. (Since changed:
+    the group also names `amaro`, the third root.)
 17. **No install scripts anywhere; Surfer only from `node_modules`.** A new `.npmrc` sets
     `ignore-scripts=true`, which covers every workflow, lane and developer machine. `release.yml`
     and `nightly.yml` also run `npm ci --ignore-scripts`, so the build does not depend on a file

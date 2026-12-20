@@ -9,8 +9,8 @@ for the `:module` commands and, in its own keymap PR, `defaults.mjs` for the req
 `help.mjs` for the Modules group); `src/browser/base/content/vimma/` (new
 `modules/ModuleHost.sys.mjs`, `modules/ModuleStore.sys.mjs`, `modules/ModuleNet.sys.mjs`,
 `modules/ModuleSandbox.sys.mjs`, `ui/module-review.mjs`, `ui/module-picker.mjs`;
-`host/VimmaHost.sys.mjs`, `host/addon-ops.mjs`, `ctl/VimmaControl.sys.mjs`,
-`ctl/agent-commands.mjs`, `vimma.js` for the sandbox flag, `ui/statusbar.mjs`);
+`host/VimmaHost.sys.mjs`, `host/addon-ops.mts`, `ctl/VimmaControl.sys.mts`,
+`ctl/agent-commands.mjs`, `vimma.js` for the sandbox flag, `ui/statusbar.mts`);
 `tools/vimma-ctl/` (`vimma-ctl module`, new MCP tools); `tools/security/test/chrome-source.test.ts`;
 `docs/guide.md`, `docs/security/`, `docs/limits.md`, README · Upstream patches: none ·
 ADR: ADR-024, the module format (new, written with delivery PR 1, decision 7); ADR-007 and

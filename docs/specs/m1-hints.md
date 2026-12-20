@@ -264,7 +264,9 @@ href? }], frames: [{ id, rect }], ms }`, and `Vimma:ActivateHint { gen, id }`. (
 - A frame that takes more than 150 ms to answer (a busy page, a slow process) gets no labels
   that time; press `f` again once it is idle.
 - `F` opens `http:`, `https:` and `file:` links only: `blob:` links (downloads made by the page)
-  need `f`.
+  need `f`. (Since changed: `gF` now does this, and on a link it will not open it says so in the
+  status bar, naming its key as `config.toml` binds it, such as `gF opens only web and file links
+in a new tab`, because a key that did nothing read as broken; the schemes are unchanged.)
 - With thousands of targets on screen, labels take a few hundred ms on a starved CPU.
 
 ## Out of scope

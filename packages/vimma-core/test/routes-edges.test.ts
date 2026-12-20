@@ -1,7 +1,7 @@
 // Workspace routing rules at their edges (spec workspace-routing, app-routes): the domain and URL
 // forms a rule refuses or normalises, a domain rule against IP hosts, and what shadows what.
 import { describe, expect, test } from "vitest";
-import { matchRoute, resolveRoutes, shadowedBy, validateRoutes } from "../src/config/routes.mjs";
+import { matchRoute, resolveRoutes, shadowedBy, validateRoutes } from "../src/config/routes.ts";
 
 const BAD_DOMAIN =
   'must be a hostname like "github.com" or "*.corp.example", without scheme, port or path';

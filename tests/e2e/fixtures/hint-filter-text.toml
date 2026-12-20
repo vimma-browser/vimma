@@ -1,0 +1,4 @@
+# docs/specs/hint-text-filter.md: letters filter hints by their text, numbers pick
+# (tests/e2e/scenarios/issue-1652-hint-text-filter.json).
+[modal]
+hint_filter = "text"

@@ -18,9 +18,9 @@ import {
   resolveTheme,
   themeStylesheet,
   tokensToCss,
-} from "../src/config/theme.mjs";
-import { mergeWithDefaults } from "../src/config/config.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+} from "../src/config/theme.ts";
+import { mergeWithDefaults } from "../src/config/config.ts";
+import { MODES } from "../src/keys/modes.ts";
 import { budget } from "./budget.ts";
 
 const fixture = (name: string) =>
@@ -1136,4 +1136,15 @@ describe("[theme] font_size: --vimma-font-scale", () => {
       expect(tokensToCss({ "--vimma-font-scale": v })).toContain(`--vimma-font-scale: ${v};`);
     },
   );
+
+  // The bounds are FONT_SIZE_MIN / 13 rounded down and FONT_SIZE_MAX / 13 rounded up to four
+  // places, and are allowed themselves; the next step past either is not.
+  test("tokensToCss takes the bounds of --vimma-font-scale themselves, and no step past them", () => {
+    for (const v of ["0.6923", "2.4616"]) {
+      expect(tokensToCss({ "--vimma-font-scale": v })).toContain(`--vimma-font-scale: ${v};`);
+    }
+    for (const v of ["0.6922", "2.4617"]) {
+      expect(() => tokensToCss({ "--vimma-font-scale": v }), v).toThrow(TypeError);
+    }
+  });
 });

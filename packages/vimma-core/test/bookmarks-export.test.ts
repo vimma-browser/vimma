@@ -6,15 +6,15 @@ import {
   EXPORT_HEADER,
   describeBookmarksFile,
   exportBookmarks,
-} from "../src/config/bookmarks-export.mjs";
+} from "../src/config/bookmarks-export.ts";
 import {
   MAX_BOOKMARK_DEPTH,
   parseBookmarksFile,
   planMirror,
   resolveTableFolders,
-} from "../src/config/bookmarks-file.mjs";
+} from "../src/config/bookmarks-file.ts";
 import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 
 type Node = {
   guid?: string;

@@ -7,9 +7,9 @@ import {
   addonTargetText,
   parseAddonTarget,
   planAddonRun,
-} from "../src/ui/addon-run.mjs";
+} from "../src/ui/addon-run.ts";
 
-import type { AddonRunState, AddonTarget } from "../src/ui/addon-run.mjs";
+import type { AddonRunState, AddonTarget } from "../src/ui/addon-run.ts";
 
 const ID = "keepassxc-browser@keepassxc.org";
 
