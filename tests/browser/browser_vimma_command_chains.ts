@@ -415,9 +415,9 @@ add_task(async function a_clashing_name_is_skipped_and_a_nested_name_is_a_config
     ],
     "a warning at its key, and at the key that ran it",
   );
-  Assert.equal(
-    ConfigHost.config?.modal["normal"]?.["<C-u>"],
-    undefined,
+  Assert.deepEqual(
+    ConfigHost.config?.modal["normal"],
+    { "<C-p>": ":browse" },
     "the key does not start Vimma's :tabnew",
   );
   Assert.deepEqual(state().keymap.userCommands(), { browse }, "the other name applies");
