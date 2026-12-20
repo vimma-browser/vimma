@@ -128,9 +128,7 @@ add_task(async function the_command_opens_it() {
 add_task(async function it_links_to_the_tutorial_beside_the_setup() {
   const tab = await openAbout();
   const doc = docOf(tab.linkedBrowser);
-  const link = /** @type {HTMLAnchorElement | null} */ (
-    doc.querySelector('a[href="about:vimma-tutor"]')
-  );
+  const link = doc.querySelector<HTMLAnchorElement>('a[href="about:vimma-tutor"]');
   Assert.ok(link, "a link to about:vimma-tutor");
   const setup = doc.querySelector('a[href="about:vimma-setup"]');
   Assert.ok(
