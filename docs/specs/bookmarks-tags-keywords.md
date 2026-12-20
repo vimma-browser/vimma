@@ -96,8 +96,8 @@ While it is `false`, a table value stays the error it is today.
    The line's bookmark and tags apply, the keyword is not set, and the status bar says
    `bookmarks.toml:<line>: keyword g belongs to <url>; not set`. A line whose new keyword would
    replace such a keyword on its own URL while another line names that keyword keeps the URL's
-   keyword too, and says `bookmarks.toml:<line>: keyword z not set: <url> keeps g, set outside
-   the file`, because the replacement would free the keyword for the other line. A URL-string
+   keyword too, because the replacement would free the keyword for the other line, and says
+   `bookmarks.toml:<line>: keyword z not set: <url> keeps g, set outside the file`. A URL-string
    line whose keyword an inline-table line of another URL names stays a URL string, tags
    included: no write turns it into a table without the keyword, because that table would say the
    bookmark has none.
