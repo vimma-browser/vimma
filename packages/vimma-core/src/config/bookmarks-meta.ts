@@ -715,13 +715,11 @@ export function agreeMarks<M extends Mark>(
   }
   for (const [url, of] of groups) {
     const left = fixedByUrl.get(url);
-    // A table line first: it has the file's own edit, which a string line knows nothing of.
-    const tables = of.filter((m) => m.file && m.fileUrl === url);
-    const from =
-      tables.find((m) => m.outside) ??
-      tables[0] ??
-      of.find((m) => m.outside && (m.fileUrl === url || m.fileUrl === null)) ??
-      of.find((m) => m.meta);
+    // A table line first: it has the file's own edit, which a string line knows nothing of. And
+    // of those, one that led here in the file before one that Places brought here.
+    const tables = of.filter((m) => m.file);
+    const here = tables.filter((m) => m.fileUrl === url);
+    const from = here.find((m) => m.outside) ?? here[0] ?? tables[0] ?? of.find((m) => m.meta);
     const meta = left ?? from?.meta ?? null;
     const owned = !!left || of.some((m) => m.file);
     // A URL string beside a table of its URL is valid and stays one.

@@ -65,11 +65,15 @@ While it is `false`, a table value stays the error it is today.
 
 2. A **keyword** is read as Places stores it: trimmed and lower-cased. It **must** be 1 to 64
    characters, hold no white space, no control, bidirectional or invisible character, none of
-   `.`, `/`, `:`, `?` and `#`, and not start with `@` (Design decision 18). `keyword = ""` is an
-   error; a bookmark without a keyword has no `keyword` key.
+   `.`, `/`, `:`, `?` and `#`, and not start with `@` (Design decision 18). Its compatibility form
+   (Unicode NFKC) is held to the same, and neither it nor the keyword holds an ideographic full
+   stop (`。`, `｡`), because the address bar reads `bank．example` and `bank。example` as
+   `bank.example`. Invisible includes the joiner U+200D and the blank U+2800. `keyword = ""` is
+   an error; a bookmark without a keyword has no `keyword` key.
 3. A **tag** is trimmed and **must** be 1 to 100 characters (Places' limit), hold no comma and no
-   control, bidirectional or invisible character. A line holds at most 100 tags, and no two that
-   are equal without regard to case. The order of `tags` carries no meaning: Places returns a
+   control, bidirectional or invisible character, but for U+200D and the variation selectors,
+   which emoji are written with. A line holds at most 100 tags, and no two that are equal without
+   regard to case. The order of `tags` carries no meaning: Places returns a
    URL's tags sorted, and Vimma compares them as a set and writes them sorted the same way.
    `tags = []` is valid and means no tags.
 4. An inline-table line **owns** its bookmark's keyword and tags: after a load, the bookmark's URL
@@ -88,7 +92,10 @@ While it is `false`, a table value stays the error it is today.
 6. A keyword that Places already gives to a URL no inline-table line of the file names (a
    bookmark outside the mirrored folders, or one on a URL-string line) is not taken from it. The
    line's bookmark and tags apply, the keyword is not set, and the status bar says
-   `bookmarks.toml:<line>: keyword g belongs to <url>; not set` (Design decision 5).
+   `bookmarks.toml:<line>: keyword g belongs to <url>; not set` (Design decision 5). A URL-string
+   line whose keyword an inline-table line of another URL names stays a URL string, tags
+   included: no write turns it into a table without the keyword, because that table would say the
+   bookmark has none.
 7. A keyword that is also the alias of an installed search engine is set, and the status bar
    says `bookmarks.toml:<line>: keyword w never matches: Wikipedia (en) has that alias`, because
    Firefox resolves the alias first (Research, Design decision 18).
@@ -127,11 +134,20 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     (bookmarks-file Behaviour 18), removes no keyword and no tag: with `"all"`, the keywords and
     tags Places holds for the bookmarks of URL-string lines are written into the file as one
     edit, and the status bar says how many lines changed; with `"vimma"` or `"none"`, nothing is
-    written and those lines stay URL strings (Design decision 17).
+    written and those lines stay URL strings (Design decision 17). One keyword is replaced even
+    then: an inline-table line that names a keyword replaces the one its URL has without POST
+    data, because Places holds only one per URL.
 16. A change made from a private window is never written, as for titles and URLs
-    (`docs/security/08-config-toml.md`, F7).
+    (`docs/security/08-config-toml.md`, F7). On an inline-table line it is put back. On a
+    URL-string line the keyword and tags it gave stay in Places, and the base records them by URL
+    as withheld, so that no later run, and no other line of the URL, writes them. What the base
+    already knew of the URL is not withheld. A value is withheld until Places has it no more or an
+    inline-table line of its URL names it; a keyword's record follows its bookmark to a new URL.
+    No inline-table line removes a withheld tag or takes a withheld keyword for another URL.
 17. A keyword or tag in Places that the file's rules refuse (Behaviours 2 and 3) is not written
-    and is left in Places as it is, as a URL the file refuses is today.
+    and is left in Places as it is, as a URL the file refuses is today. Of more than 100 tags the
+    file gets the first 100 in its order, and the base records the rest as withheld
+    (Behaviour 16), so that a tag removed from the line does not bring in another.
 
 ### Export
 
@@ -301,8 +317,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
 8. **Keywords and tags are compared as Places stores them.** Keywords are compared trimmed and
    lower-cased and tags as a set without regard to case, so that a difference Places itself makes
    never looks like a change and never rewrites a line (bookmarks-file D5). The writer writes
-   `tags` sorted as `getTagsForURI` sorts them, so that the same tags give the same line on every
-   machine.
+   `tags` sorted as `getTagsForURI` sorts them, but by the rules of English rather than of the
+   machine's language, so that the same tags give the same line on every machine.
 9. **The line writer keeps a line's form and verifies the result.** `editBookmarkLines` gains
    one operation, replacing a line's value with a URL string or an inline table, and writes the
    table as `{ url = "…", keyword = "…", tags = ["…"] }` in that key order, on one line, so that

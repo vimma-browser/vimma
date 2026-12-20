@@ -156,6 +156,44 @@ describe("lines of one URL: the file's edit", () => {
     expect(r.store.at(V)).toEqual({ keyword: "g", tags: ["x"] });
   });
 
+  test("stays when both sides changed the keyword, with a string line first", () => {
+    const one = load(inWork(string, table("g")));
+    one.store.insert("k", U);
+    const r = run(inWork(string, table("h")), one);
+    expect(r.store.at(U).keyword).toBe("h");
+    expect(r.m.conflicts).toEqual([{ table: "work", path: ["t"], what: "change" }]);
+  });
+
+  test("a new table line of the URL does not put Places' change back", () => {
+    const one = load(inWork(table("g")));
+    one.store.tags.set(U, ["x"]);
+    const text = inWork(`"new" = { url = "${U}", keyword = "g" }`, table("g"));
+    expect(run(text, one).store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
+  });
+
+  test("stays when Places brings another line to its URL", () => {
+    const text = inWork(
+      `"a" = { url = "${U}", keyword = "g", tags = ["x"] }`,
+      `"b" = { url = "${V}", keyword = "h", tags = ["t"] }`,
+    );
+    const one = load(text);
+    const tree = edit(one.tree, (_t, find) => {
+      find("work", "a").uri = V;
+    });
+    one.store.reassign(U, V);
+    const r = run(text.replace('["t"]', '["mine", "t"]'), { ...one, tree });
+    expect(r.store.at(V)).toEqual({ keyword: "g", tags: ["mine", "t"] });
+
+    // Also when nothing of that URL changed in Places.
+    const plain = text.replace('keyword = "g", ', "");
+    const two = load(plain);
+    const moved = edit(two.tree, (_t, find) => {
+      find("work", "a").uri = V;
+    });
+    const q = run(plain.replace('"h"', '"mine"'), { ...two, tree: moved });
+    expect(q.store.at(V)).toEqual({ keyword: "mine", tags: ["t"] });
+  });
+
   test("a line both sides changed is one conflict", () => {
     const text = inWork(`"t" = { url = "${U}", keyword = "g" }`);
     const one = load(text);
@@ -269,6 +307,15 @@ describe("a keyword or tag given in a private window", () => {
     });
   });
 
+  test("nor what the first run left beside a table line", () => {
+    const store = new Store({ [U]: { tags: ["old"] } });
+    const text = inWork(`"a" = { url = "${U}", tags = ["mine"] }`);
+    const one = load(text, { places: work(bm("a", "a", U)), store });
+    one.store.tags.set(U, ["mine", "old", "secret"]);
+    const r = run(TEXT, one, { putBackGuids: guids(one) });
+    expect(r.base.withheld?.tags).toEqual([{ url: U, tags: ["secret"] }]);
+  });
+
   test("a bookmark made there brings nothing to a later line of its URL", () => {
     const one = load(TEXT);
     const tree = edit(one.tree, (_t, find) => {
@@ -339,6 +386,22 @@ describe("a keyword or tag given in a private window", () => {
       keyword: null,
       tags: ["normal"],
     });
+    // Also on a table line the run does not put back.
+    const js = "javascript:void(0)";
+    const script = inWork(`"run" = { url = "${js}", tags = ["x"] }`);
+    const two = load(script, { bookmarklets: "user" });
+    two.store.tags.set(js, ["secret", "x"]);
+    const input = {
+      places: two.tree,
+      store: two.store,
+      base: two.base,
+      putBackGuids: guids(two),
+    };
+    const want = { keywords: [], tags: [{ url: js, tags: ["secret"] }] };
+    expect(plan(script, input).base.withheld).toEqual(want);
+    const paused = { ...input, bookmarklets: "user" as const, hold: new Set(["work"]) };
+    expect(plan(script, paused).base.withheld).toEqual(want);
+    expect(plan(script, { ...paused, hold: new Set() }).base.withheld).toBeUndefined();
     // The first run of a table adopts none of it.
     const first = plan(TEXT, { places: one.tree, store: one.store, putBackGuids: guids(one) });
     expect(first.adoptMeta).toEqual([]);
@@ -458,6 +521,39 @@ describe("what the reader and the plan check", () => {
     ].join("\n");
     const r = readBookmarks({ file: null, config, meta: true });
     expect(r.errors).toMatchObject([{ file: "config.toml", line: 4 }]);
+  });
+
+  test("the first run adopts nothing for a string beside a table line of its URL", () => {
+    const text = inWork(`"a" = "${U}"`, `"b" = { url = "${U}" }`);
+    const store = new Store({ [U]: { keyword: "g" } });
+    const one = load(text, { places: work(bm("a", "a", U), bm("b", "b", U)), store });
+    expect(one.p.adoptMeta).toEqual([]);
+    expect(one.store.at(U).keyword).toBe("g");
+    // Nor for a bookmark the run itself adds: what its URL has is another bookmark's.
+    const menu = places();
+    menu.children!.push(bm("elsewhere", "elsewhere", U));
+    expect(load(inWork(`"a" = "${U}"`), { places: menu, store }).p.adoptMeta).toEqual([]);
+  });
+
+  test("a line's URL is matched as Places stores it", () => {
+    const text = inWork(
+      '"a" = "https://A.example"',
+      '"b" = { url = "https://B.example", tags = ["t"] }',
+    );
+    const store = new Store({ [U]: { tags: ["x"] }, [V]: { tags: ["t"] } });
+    const one = load(text, { places: work(bm("a", "a", U), bm("b", "b", V)), store });
+    expect(adopt(text, one.p)).toContain(`"a" = { url = "https://A.example", tags = ["x"] }`);
+    const r = editBookmarks(
+      text,
+      "bookmarks.toml",
+      {
+        op: "append",
+        table: "work",
+        items: [{ names: ["c"], url: V, meta: { keyword: "k", tags: [] } }],
+      },
+      { bookmarklets: "none", meta: true },
+    );
+    expect(r.ok && r.text).toContain(`"c" = "${V}"`);
   });
 
   test("a removed bookmark's keyword is free for a line in the same run", () => {

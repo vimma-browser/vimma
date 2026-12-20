@@ -1198,7 +1198,7 @@ describe("a line's keyword and tags: the line writer", () => {
       items: [
         item("new", "https://new.example/", "n", ["t"]),
         item("taken", "https://taken.example/", "g", ["t"]),
-        item("same url", "https://VIMMA.dev/docs", "other"),
+        item("same url", "https://vimma.dev/docs", "other"),
         item("plain", "https://plain.example/", null),
       ],
     });
