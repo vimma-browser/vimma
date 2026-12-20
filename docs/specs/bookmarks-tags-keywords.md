@@ -89,18 +89,24 @@ While it is `false`, a table value stays the error it is today.
    Two inline-table lines with one URL and the same keyword and tags are valid, and so is an
    inline-table line beside a URL-string line with the same URL: the string line owns nothing.
 
-6. A keyword that Places already gives to a URL no inline-table line of the file names (a
-   bookmark outside the mirrored folders, or one on a URL-string line) is not taken from it. The
-   line's bookmark and tags apply, the keyword is not set, and the status bar says
-   `bookmarks.toml:<line>: keyword g belongs to <url>; not set` (Design decision 5). A URL-string
+6. A keyword that Places already gives to another URL is not taken from it unless the base
+   records that URL's inline-table line as owning the keyword, that is, the file set it there
+   (Design decision 5). A keyword set outside the file stays where it is: at a bookmark outside
+   the mirrored folders, on a URL-string line, and also on a URL an inline-table line names.
+   The line's bookmark and tags apply, the keyword is not set, and the status bar says
+   `bookmarks.toml:<line>: keyword g belongs to <url>; not set`. A line whose new keyword would
+   replace such a keyword on its own URL while another line names that keyword keeps the URL's
+   keyword too, and says `bookmarks.toml:<line>: keyword z not set: <url> keeps g, set outside
+   the file`, because the replacement would free the keyword for the other line. A URL-string
    line whose keyword an inline-table line of another URL names stays a URL string, tags
    included: no write turns it into a table without the keyword, because that table would say the
    bookmark has none.
 7. A keyword that is also the alias of an installed search engine is set, and the status bar
    says `bookmarks.toml:<line>: keyword w never matches: Wikipedia (en) has that alias`, because
    Firefox resolves the alias first (Research, Design decision 18).
-8. A load that sets or changes keywords says so once in the status bar, with the keywords and
-   the host each one leads to: `bookmarks.toml: keywords set in work: g → vimma.dev, mdn →
+8. A run that sets or changes keywords says so once in the status bar, with the keywords and
+   the host each one leads to, except when it only puts back a keyword the base already records
+   as the file's (a Library change undone): `bookmarks.toml: keywords set in work: g → vimma.dev, mdn →
 developer.mozilla.org`; more than five are cut with a count (Design decision 18).
 9. A `javascript:` line follows bookmarks-file Behaviour 5 as a whole: while
    `[bookmarks] bookmarklets` is `"none"`, the mirror adds neither the bookmark nor its keyword
@@ -144,9 +150,10 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
       at the new URL of its bookmark, and at a bookmark that a normal window later gives the same
       word. Places moves a keyword in both cases, and a run cannot tell them apart.
     - **A tag is recorded by its URL and its name.** While a name is withheld on some URL, no run
-      writes that name for another URL unless the base already had it there. The Library copies
-      a URL's tags to the URL a bookmark is changed to, and a run cannot tell that copy from a
-      normal window that gives the same tag.
+      writes that name for another URL unless the base already had it there. The Library moves
+      a URL's tags to the URL a bookmark is changed to (and leaves them on the old URL while
+      another bookmark of it is left), and a run cannot tell that move from a normal window that
+      gives the same tag.
 
     A run learns from the mirror which bookmarks a private window changed since the last run, not
     which values. It therefore withholds, on the URL of each such bookmark, the keyword and the
@@ -260,8 +267,10 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
   bookmark of the URL (`Bookmarks.sys.mjs:334-384`; the event in
   `dom/chrome-webidl/PlacesEvent.webidl:460-468`). The tagging service untags a URL a moment
   after the removal of its last bookmark outside the tags folder, on that `bookmark-removed`
-  event (`toolkit/components/places/TaggingService.sys.mjs:410-441`). A bookmark given another
-  URL leaves the old URL's tags in place, so a URL can keep tags without a bookmark.
+  event (`toolkit/components/places/TaggingService.sys.mjs:410-441`). `bookmarks.update` with a
+  new URL leaves the old URL's tags in place, so a URL can keep tags without a bookmark; the
+  Library's URL field (`PlacesTransactions.EditUrl`) moves them instead, untagging the old URL
+  when the bookmark was its only one (`PlacesTransactions.sys.mjs:1301-1305`).
 
 ### Vimma at `4c124d99`
 
@@ -316,12 +325,17 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    which line changed without reading the tags root. Events with `isTagging` stay skipped,
    because they describe the tag folder's own entries, which are not the user's bookmarks
    (bookmarks-file D16).
-5. **A load never takes a keyword from a URL the file does not own.** Before setting a keyword
-   the mirror fetches it; when it points to a URL that no inline-table line names, the keyword
-   is not set and the line gets a warning (Behaviour 6), because `keywords.insert` would move the
-   keyword without a question (Research) and so change a bookmark outside the mirrored folders,
-   which bookmarks-file Behaviour 21 rules out. The check and the insert run in the one queue
-   (bookmarks-file D11). Rejected: an error that stops the file, because the conflict lies in
+5. **A load never takes a keyword the file did not set.** The plan gives a keyword held at
+   another URL to a line only when the base records that URL's line as owning it and Places got
+   it there; otherwise the keyword is not set and the line gets a warning (Behaviour 6), because
+   `keywords.insert` would move the keyword without a question (Research) and so change a
+   bookmark the user keyword-ed outside the file, which bookmarks-file Behaviour 21 rules out.
+   Naming the holder's URL on a line is not enough: that line then owns the URL's keyword from
+   that run on, but not a keyword set before it. Before each insert the mirror fetches the
+   keyword again and leaves one another URL holds. The check and the insert run in Vimma's one
+   queue (bookmarks-file D11), which orders the mirror's own writes only: Places has no
+   compare-and-set for keywords, so another writer (an add-on, Sync) that sets the keyword
+   between the fetch and the insert has it moved by the insert. Rejected: an error that stops the file, because the conflict lies in
    the profile, not in the file, and the same file is valid on another machine.
 6. **A keyword on a `javascript:` line follows the bookmarklets setting.** The mirror sets a
    keyword only for a bookmark it has itself put into Places or matched there, never for a line
@@ -398,7 +412,7 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
 18. **A form rule, a warning and a notice guard keywords; there is no setting.** Behaviour 2
     limits a keyword's form, so that a shared file cannot bind a host name or a URL look-alike
     such as `bank.example`; Behaviour 7 warns about a keyword that an engine alias shadows; and
-    Behaviour 8 names the keywords each load sets. That is enough because a keyword cannot take
+    Behaviour 8 names the keywords each run sets. That is enough because a keyword cannot take
     over an engine alias (Research) or a Vimma command word, since a keyword is only looked up in
     the text after `:open` or `:tabnew`, and because the address bar shows its target as the
     first result before Enter. Rejected: any keyword Places accepts, because it allows those
@@ -413,8 +427,9 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     rule to keep is that a value a private window put on a URL is never written, whatever normal
     changes follow, until a line names it or Places has it no more. Places takes such a value to
     other URLs on its own: a keyword follows a bookmark's new URL and can be given to another
-    one, and the Library's URL field copies the old URL's tags to the new one
-    (`toolkit/components/places/PlacesTransactions.sys.mjs:1281-1313`). The base therefore
+    one, and the Library's URL field moves the old URL's tags to the new one
+    (`toolkit/components/places/PlacesTransactions.sys.mjs:1281-1313`). Changes that come from
+    Sync carry its source and are never counted as private. The base therefore
     records a keyword by its word, which Places holds once, and a tag by URL and name, with the
     name withheld on every URL that gets it meanwhile (Behaviour 16). This holds for any order of
     changes, pauses and runs, because it reads only what Places holds at the run and the record.
@@ -454,8 +469,10 @@ in two ways, and every pull request of it gets a review by a session that did no
     keyword cannot be captured; Behaviour 7 says when a keyword is dead for that reason.
   - Behaviour 2 refuses a keyword that holds `.`, `/`, `:`, `?` or `#` or starts with `@`, so a
     keyword cannot be a host name, a URL or an alias look-alike (Design decision 18).
-  - Behaviour 6 keeps a file from taking a keyword the user already uses elsewhere.
-  - Behaviour 8 names every keyword a load sets or changes and the host it leads to, and the
+  - Behaviour 6 keeps a file from taking a keyword the user set outside it, also on a URL a
+    line of the file names: only a keyword the base records as set by the file moves between
+    its lines.
+  - Behaviour 8 names every keyword a run sets or changes and the host it leads to, and the
     address bar shows the keyword's target as its first result before Enter. `:open` shows no
     preview.
   - A keyword's URL passes the same checks as every URL in the file: `http`, `https`, `file`,

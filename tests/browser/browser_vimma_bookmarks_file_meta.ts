@@ -411,12 +411,14 @@ for (const writeBack of ["all", "vimma"]) {
       { keywords: ["pcal"], tags: [{ url: GUIDE, tags: ["secret"] }] },
       "the base withholds both",
     );
-    Assert.equal(mirror.privateMeta.size, 0, "the marks went with the run that applied its plan");
     Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "nothing written");
-    // Later loads keep them withheld, and keep them in Places.
+    // Later loads keep them withheld, and keep them in Places. The put-back above ran with the
+    // private window in front, so its own writes were marked too: the next run that applies its
+    // plan takes those marks.
     await load([...TABLE, `"x" = "https://example.com/x"`]);
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "secret", "vimma"] }, "still there");
     Assert.deepEqual((await savedBase()).withheld, base.withheld, "still withheld");
+    Assert.equal(mirror.privateMeta.size, 0, "the marks went with the run that applied its plan");
     await reset();
   });
 }
@@ -594,5 +596,247 @@ add_task(async function with_the_feature_off_a_table_value_is_an_error() {
   Assert.equal(await PlacesUtils.keywords.fetch("g"), null, "no keyword is set");
   Assert.equal(mirror.metaListener, null, "and no keyword or tag event is followed");
   await SpecialPowers.popPrefEnv();
+  await reset();
+});
+
+const MAIL = "https://example.net/mail";
+const OTHER = "https://example.com/other?q=%s";
+
+/** The URL a keyword leads to, or null. */
+async function keywordUrl(keyword: string) {
+  return (await PlacesUtils.keywords.fetch(keyword))?.url.href ?? null;
+}
+
+/** Runs `fn` while the mirror takes every Places change for a private window's. */
+async function asPrivate<T>(fn: () => T | Promise<T>) {
+  const was = mirror.privateNow;
+  mirror.privateNow = () => true;
+  try {
+    return await fn();
+  } finally {
+    mirror.privateNow = was;
+  }
+}
+
+/** Runs `before` once, as the next keyword and tag apply starts, then the apply itself. */
+function beforeNextMetaApply(before: () => Promise<void>) {
+  const applyMeta = mirror.applyMeta;
+  mirror.applyMeta = async function (...args: Parameters<typeof applyMeta>) {
+    mirror.applyMeta = applyMeta;
+    await before();
+    return applyMeta.apply(this, args);
+  };
+}
+
+add_task(async function a_line_naming_the_url_of_a_keyword_set_outside_does_not_take_it() {
+  await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
+  await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+  await load([
+    `"mail" = { url = "${MAIL}", keyword = "z" }`,
+    `"other" = { url = "${OTHER}", keyword = "m" }`,
+  ]);
+  Assert.equal(await keywordUrl("m"), MAIL, "one load: the keyword stays");
+  Assert.equal(await keywordUrl("z"), null, "and the line's own one is not set over it");
+  await waitUntil(
+    () =>
+      errorSegment().includes(
+        `bookmarks.toml:2: keyword z not set: ${MAIL} keeps m, set outside the file`,
+      ),
+    "the line says why",
+  );
+  Assert.deepEqual(
+    mirror.metaWarnings.map((e: { line: number; message: string }) => e.line),
+    [2, 3],
+    "both lines are reported",
+  );
+  await reset();
+
+  // Over two loads: a line that owns the URL, then one that names its keyword.
+  await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
+  await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+  await load([`"mail" = { url = "${MAIL}" }`]);
+  Assert.equal(await keywordUrl("m"), MAIL, "a line without a keyword keeps it");
+  await load([`"mail" = { url = "${MAIL}" }`, `"other" = { url = "${OTHER}", keyword = "m" }`]);
+  Assert.equal(await keywordUrl("m"), MAIL, "two loads: the keyword stays");
+  await waitUntil(
+    () => errorSegment().includes(`bookmarks.toml:3: keyword m belongs to ${MAIL}; not set`),
+    "reported",
+  );
+  await PlacesUtils.keywords.remove("m");
+  await reset();
+});
+
+add_task(async function a_keyword_taken_while_the_run_applies_is_not_moved() {
+  await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: OUT, title: "outside" });
+  // Planned while free; another writer gives it to OUT just before the mirror's insert.
+  beforeNextMetaApply(() => PlacesUtils.keywords.insert({ keyword: "g", url: OUT }));
+  await load(TABLE);
+  Assert.equal(await keywordUrl("g"), OUT, "the other writer's keyword stays");
+  await waitUntil(
+    () => errorSegment().includes(`bookmarks.toml:2: keyword g belongs to ${OUT}; not set`),
+    "reported",
+  );
+  await reset();
+});
+
+add_task(async function a_private_change_during_the_mirrors_own_write_is_marked() {
+  // A private window tags the guide while the mirror is writing that URL's keyword.
+  let guid = "";
+  beforeNextMetaApply(async () => {
+    guid = await guidOf(GUIDE);
+    const insert = PlacesUtils.keywords.insert;
+    PlacesUtils.keywords.insert = async function (...args: Parameters<typeof insert>) {
+      PlacesUtils.keywords.insert = insert;
+      const r = await insert.apply(this, args);
+      await asPrivate(async () => {
+        PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["secret"]);
+        await waitUntil(() => mirror.privateMeta.has(guid), "marked while the mirror writes");
+      });
+      return r;
+    };
+  });
+  await load(TABLE);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "secret", "vimma"] }, "the tag stays");
+  Assert.deepEqual(
+    (await savedBase()).withheld,
+    { keywords: [], tags: [{ url: GUIDE, tags: ["secret"] }] },
+    "withheld",
+  );
+  await reset();
+});
+
+add_task(async function a_private_change_during_a_run_keeps_its_mark() {
+  const outside = await PlacesUtils.bookmarks.insert({
+    parentGuid: menuGuid,
+    url: OUT,
+    title: "outside",
+  });
+  await asPrivate(() => PlacesUtils.tagging.tagURI(Services.io.newURI(OUT), ["one"]));
+  await waitUntil(() => mirror.privateMeta.has(outside.guid), "marked");
+  // Marked again while the run that read the first mark applies: that run leaves the new one.
+  beforeNextMetaApply(async () => {
+    const was = mirror.privateMeta.get(outside.guid);
+    await asPrivate(() => PlacesUtils.tagging.tagURI(Services.io.newURI(OUT), ["two"]));
+    await waitUntil(() => mirror.privateMeta.get(outside.guid) !== was, "marked again");
+  });
+  await load(TABLE);
+  Assert.ok(mirror.privateMeta.has(outside.guid), "the later mark stays for the next run");
+  await reset();
+});
+
+add_task(async function a_keyword_set_by_a_run_that_is_not_a_load_is_named() {
+  await setBookmarksConfig(['write_back = "vimma"']);
+  await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: OUT, title: "outside" });
+  await PlacesUtils.keywords.insert({ keyword: "g", url: OUT });
+  await load(TABLE);
+  await PlacesUtils.keywords.remove("g");
+  // A Library rename of a mirrored bookmark: a run that is no load, which now sets `g`.
+  await PlacesUtils.bookmarks.update({ guid: await guidOf(CAL), title: "Dates" });
+  await waitForNotice(/bookmarks\.toml: keywords set in work: g → example\.com/);
+  Assert.equal(await keywordUrl("g"), GUIDE, "set");
+  // Putting back the file's own keyword names nothing.
+  await PlacesUtils.keywords.insert({ keyword: "h", url: GUIDE });
+  await waitForNotice('bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")');
+  Assert.equal(await keywordUrl("g"), GUIDE, "put back");
+  await reset();
+});
+
+for (const how of ["fail", "ask"]) {
+  add_task(async function a_merge_that_asks_or_fails_keeps_what_is_withheld() {
+    info(how);
+    await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.askMs", 500]] });
+    const many = Array.from({ length: 30 }, (_, i) => `"m${i}" = "https://example.com/m${i}"`);
+    await load([...TABLE, ...many]);
+    await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+    const withheld = { keywords: [], tags: [{ url: GUIDE, tags: ["secret"] }] };
+    // One burst: a private tag, and a Library change the merge cannot write at once.
+    await asPrivate(() => PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["secret"]));
+    if (how === "ask") {
+      for (let i = 0; i < 25; i++) {
+        await PlacesUtils.bookmarks.remove(await guidOf(`https://example.com/m${i}`));
+      }
+      await waitUntil(() => mirror.paused?.why === "declined", "the merge asks");
+      Assert.deepEqual((await savedBase()).withheld, withheld, "kept while it asks");
+      await waitUntil(() => !mirror.cancelAsk, "no answer");
+    } else {
+      // The file can be read but not written: its folder takes no new file (the write's temporary).
+      await IOUtils.setPermissions(dir, 0o555);
+      try {
+        await PlacesUtils.bookmarks.update({ guid: await guidOf(CAL), title: "Dates" });
+        await waitUntil(() => mirror.paused, "paused");
+        Assert.deepEqual((await savedBase()).withheld, withheld, "kept when the write fails");
+      } finally {
+        await IOUtils.setPermissions(dir, 0o755);
+      }
+    }
+    await SpecialPowers.popPrefEnv();
+    await reset();
+  });
+}
+
+add_task(async function a_run_that_asks_keeps_a_private_change_it_read() {
+  await setBookmarksConfig(['write_back = "vimma"']);
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.askMs", 500]] });
+  const many = Array.from({ length: 30 }, (_, i) => `"m${i}" = "https://example.com/m${i}"`);
+  await load([...TABLE, ...many]);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+  // Paused by an error, so the private tag waits for the next run: the one that asks.
+  await load([...TABLE, ...many, `"bad" = 1`]);
+  await asPrivate(() => PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["secret"]));
+  await waitUntil(() => mirror.privateMeta.size > 0, "marked");
+  await IOUtils.writeUTF8(bookmarksFile, ["[bookmarks.work]", TABLE[0], ""].join("\n"));
+  await waitUntil(() => mirror.paused?.why === "declined", "the run asks");
+  Assert.deepEqual(
+    (await savedBase()).withheld,
+    { keywords: [], tags: [{ url: GUIDE, tags: ["secret"] }] },
+    "saved while it asks",
+  );
+  await waitUntil(() => !mirror.cancelAsk, "no answer");
+  await SpecialPowers.popPrefEnv();
+  await reset();
+});
+
+add_task(async function a_base_without_tables_keeps_what_is_withheld_and_is_not_missing() {
+  const outside = await PlacesUtils.bookmarks.insert({
+    parentGuid: menuGuid,
+    url: OUT,
+    title: "outside",
+  });
+  await asPrivate(async () => {
+    PlacesUtils.tagging.tagURI(Services.io.newURI(OUT), ["secret"]);
+    await waitUntil(() => mirror.privateMeta.has(outside.guid), "marked");
+  });
+  await load(TABLE);
+  const withheld = { keywords: [], tags: [{ url: OUT, tags: ["secret"] }] };
+  Assert.deepEqual((await savedBase()).withheld, withheld, "withheld");
+  // bookmarks.toml without a table: the base keeps only what is withheld.
+  await IOUtils.writeUTF8(bookmarksFile, "");
+  await quiet();
+  const empty = await savedBase();
+  Assert.deepEqual([empty.tables, empty.withheld], [[], withheld], "a base of what is withheld");
+  // Then the file goes: nothing of it was mirrored, so this is no missing file.
+  await IOUtils.remove(bookmarksFile);
+  await quiet();
+  Assert.equal(mirror.paused, null, "not paused");
+  // The tables in config.toml, then none anywhere: the base still keeps what is withheld.
+  await IOUtils.writeUTF8(configFile, ["[bookmarks.work]", ...TABLE, ""].join("\n"));
+  await ConfigHost.reload();
+  await quiet();
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "loaded from config.toml");
+  await setBookmarksConfig();
+  await quiet();
+  const none = await savedBase();
+  Assert.deepEqual([none.tables, none.withheld], [[], withheld], "no table anywhere");
+  Assert.deepEqual(await metaOf(OUT), { keyword: null, tags: ["secret"] }, "still in Places");
+  await reset();
+});
+
+add_task(async function marks_are_read_after_a_save_still_writing() {
+  mirror.privateMeta.set("aaaaaaaaaaaa", 1);
+  // A deactivate and activate soon after a mark: the load waits for the save.
+  void mirror.savePrivate();
+  mirror.privateMeta.clear();
+  await mirror.loadPrivate();
+  Assert.deepEqual([...mirror.privateMeta.keys()], ["aaaaaaaaaaaa"], "the saved mark is read");
   await reset();
 });

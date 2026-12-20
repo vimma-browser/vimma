@@ -2395,6 +2395,54 @@ describe("a line's keyword and tags: the diff with Places", () => {
     expect(p.metaWarnings[0]?.message.length).toBeLessThan(150);
   });
 
+  test("diff: naming the holder's URL on a line does not take its keyword", () => {
+    // The keyword was set outside the file: a line that names its URL owns that URL's keyword
+    // from now on, but a keyword the base never recorded as that line's is still not the file's.
+    const tree = emptyPlaces([bm("out", "Outside", V) as never]);
+    const store = new Store({ [V]: { keyword: "m" } });
+    const both = inWork(
+      `"mail" = { url = "${V}", keyword = "z" }`,
+      `"b" = { url = "${U}", keyword = "m" }`,
+    );
+    const one = load(both, { places: tree, store });
+    expect(one.store.at(V).keyword).toBe("m");
+    expect(one.store.at(U).keyword).toBe(null);
+    // `z` would replace `m` and free it for line 3: the URL keeps `m`, and both lines say why.
+    expect(one.p.metaWarnings).toEqual([
+      { line: 2, message: `keyword z not set: ${V} keeps m, set outside the file` },
+      { line: 3, message: `keyword m belongs to ${V}; not set` },
+    ]);
+    // The same over two loads: first a line that owns the URL, then one that names its keyword.
+    const owning = load(inWork(`"mail" = { url = "${V}" }`), {
+      places: tree,
+      store: new Store({ [V]: { keyword: "m" } }),
+    });
+    expect(owning.store.at(V).keyword).toBe("m");
+    const two = load(inWork(`"mail" = { url = "${V}" }`, `"b" = { url = "${U}", keyword = "m" }`), {
+      places: owning.tree,
+      store: owning.store,
+      base: owning.base,
+    });
+    expect(two.store.at(V).keyword).toBe("m");
+    expect(two.store.at(U).keyword).toBe(null);
+    expect(two.p.metaWarnings).toEqual([
+      { line: 3, message: `keyword m belongs to ${V}; not set` },
+    ]);
+    // A keyword the file itself set on one line moves to another line in one edit.
+    const set = load(inWork(`"mail" = { url = "${V}", keyword = "k" }`), {
+      places: tree,
+      store: new Store(),
+    });
+    expect(set.store.at(V).keyword).toBe("k");
+    const moved = load(
+      inWork(`"mail" = { url = "${V}", keyword = "z" }`, `"b" = { url = "${U}", keyword = "k" }`),
+      { places: set.tree, store: set.store, base: set.base },
+    );
+    expect(moved.store.at(U).keyword).toBe("k");
+    expect(moved.store.at(V).keyword).toBe("z");
+    expect(moved.p.metaWarnings).toEqual([]);
+  });
+
   test("diff: a keyword with POST data is never in the operations", () => {
     const store = new Store({ [U]: { keyword: "form", post: "q=%s" } });
     const none = load(inWork(`"a" = { url = "${U}" }`, `"b" = "${V}"`), { store });

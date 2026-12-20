@@ -607,21 +607,42 @@ export function planMeta(
 
     if (meta.keyword !== now.keyword) {
       const holder = meta.keyword === null ? undefined : state.holder(meta.keyword);
+      // Behaviour 6: the file moves a keyword between its own lines only when the base records
+      // the holder's line as owning it and Places got it. Naming the holder's URL on a line
+      // makes the line own that URL's keyword from then on, not a keyword set outside the file.
       const taken =
         !!holder &&
-        (holder.post || !owned.has(holder.url) || state.withholds(meta.keyword as string));
-      const free = meta.keyword !== null && !taken;
-      // A URL has one keyword without POST data: a new one replaces one the file could not hold too.
-      const old = free ? state.plain(url) : keepKeyword ? null : now.keyword;
+        (holder.post ||
+          !setByFile(owned.get(holder.url), holder.url, meta.keyword as string) ||
+          state.withholds(meta.keyword as string));
+      // A URL has one keyword without POST data: a new one replaces one the file could not hold too,
+      // but not one set outside the file that another line names, which would free it for that line.
+      const plain = state.plain(url);
+      const kept =
+        meta.keyword !== null &&
+        !taken &&
+        plain !== null &&
+        plain !== meta.keyword &&
+        inFile.keywords.has(plain) &&
+        !setByFile(of, url, plain);
+      const free = meta.keyword !== null && !taken && !kept;
+      const old = free ? plain : keepKeyword || kept ? null : now.keyword;
       if (old !== null) remove(url, old, table);
-      if (free) {
+      if (kept) {
+        warnings.push({
+          line,
+          message: `keyword ${meta.keyword} not set: ${shownUrl(url)} keeps ${plain}, set outside the file`,
+        });
+      } else if (free) {
         const keyword = meta.keyword as string;
         if (holder) remove(holder.url, keyword, table);
         sets.push({ op: "setKeyword", url, keyword, table, line });
         state.give(keyword, url);
       } else if (holder) {
-        const shown = holder.url.length > ECHO ? `${holder.url.slice(0, ECHO)}…` : holder.url;
-        warnings.push({ line, message: `keyword ${meta.keyword} belongs to ${shown}; not set` });
+        warnings.push({
+          line,
+          message: `keyword ${meta.keyword} belongs to ${shownUrl(holder.url)}; not set`,
+        });
       }
     }
 
@@ -666,6 +687,23 @@ export function planMeta(
     adopt: [...adopt].map(([table, items]) => ({ table, items })),
     outside,
   };
+}
+
+/** A URL as a warning shows it, cut at ECHO characters. */
+const shownUrl = (url: string) => (url.length > ECHO ? `${url.slice(0, ECHO)}…` : url);
+
+/**
+ * Whether the base records one of `lines` (the table lines of `url`) as owning `keyword` and
+ * Places as holding it there: the file set it, so it may give it to another line.
+ */
+function setByFile(lines: readonly PlacedLine[] | undefined, url: string, keyword: string) {
+  return !!lines?.some(
+    ({ was }) =>
+      was?.url === url &&
+      was.meta?.owned === true &&
+      was.meta.keyword === keyword &&
+      (was.meta.places === undefined || was.meta.places.keyword === keyword),
+  );
 }
 
 /** What the base stores for a line once Places holds `now` for its URL (Design decision 1). */

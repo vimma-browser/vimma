@@ -377,7 +377,6 @@ export class BookmarksFileImpl {
   declare privateMeta: Map<string, number>;
   declare privateSaved: Promise<void>;
   declare metaListener: ((events: unknown[]) => void) | null;
-  declare ownMetaUrls: Set<string> | null;
   declare metaWarnings: BookmarksFileError[];
 
   /**
@@ -489,8 +488,6 @@ export class BookmarksFileImpl {
     /** The last write of privatePath, so writes land in order. */
     this.privateSaved = Promise.resolve();
     this.metaListener = null;
-    /** While an apply runs: the URLs whose keyword and tag events are its own. */
-    this.ownMetaUrls = null;
     /** What the last applied run said of keywords (Behaviours 6 and 7), kept in the status bar. */
     this.metaWarnings = [];
   }
@@ -1068,7 +1065,9 @@ export class BookmarksFileImpl {
    * that the runs withhold what its URL got (Behaviour 16) until one has applied its plan; the
    * marks are kept in the profile at once, so a quit before that run keeps them. A change to a
    * mirrored bookmark starts a burst, whose run puts an inline-table line's keyword and tags back
-   * (Delivery step 2: the file to Places only).
+   * (Delivery step 2: the file to Places only). During an apply no burst starts (as onEvents),
+   * but a private change is still marked: marking the mirror's own write is harmless, since what
+   * a line names is never withheld. Changes from Sync come with its source and are never private.
    */
   onMetaEvents(events: BookmarkEvent[]) {
     const S = places().bookmarks.SOURCES;
@@ -1077,7 +1076,6 @@ export class BookmarksFileImpl {
     let any = false;
     for (const e of events) {
       if (e.isTagging || e.source === S.RESTORE_ON_STARTUP) continue;
-      if (this.ownMetaUrls?.has(URL.parse(e.url ?? "")?.href ?? "")) continue;
       if (e.source === S.DEFAULT) {
         isPrivate ??= this.privateNow();
         if (isPrivate) {
@@ -1122,6 +1120,8 @@ export class BookmarksFileImpl {
 
   /** The private marks a quit left in the profile (PRIVATE_FILE); damaged or missing: none. */
   async loadPrivate() {
+    // A save still writing (a deactivate soon after a mark) lands first.
+    await this.privateSaved;
     try {
       const raw = JSON.parse(await IOUtils.readUTF8(this.privatePath)) as unknown;
       const guids = (raw as { version?: unknown; guids?: unknown } | null)?.guids;
@@ -1453,13 +1453,17 @@ export class BookmarksFileImpl {
     }));
     /**
      * @param read  Places as already read; read now when absent
+     * @param later  the closing compare: it also withholds for the marks made during the apply,
+     *   which it would otherwise put back as a divergence
      */
     const plan = async (
       from: Pick<Base, "tables" | "withheld"> | null,
       ok: number | null,
       read?: { tree: PlacesNode; meta: PlacesMeta | null },
+      later = false,
     ) => {
       const now = read ?? (await this.readPlaces(meta));
+      const guids = later ? new Set([...putBackGuids, ...this.privateMeta.keys()]) : putBackGuids;
       return planMirror({
         tables,
         base: from,
@@ -1470,7 +1474,7 @@ export class BookmarksFileImpl {
         hold: this.held,
         keep,
         makeGuid: () => PU.history.makeGuid(),
-        ...(meta && now.meta ? { meta: now.meta, putBackGuids } : {}),
+        ...(meta && now.meta ? { meta: now.meta, putBackGuids: guids } : {}),
       });
     };
     // After a merge, the plan reads Places as the merge did. Reading it again would show a change
@@ -1526,7 +1530,7 @@ export class BookmarksFileImpl {
     );
     // D5: the closing compare, against what this run made (and Sync racing an apply: one more
     // try from the new state). What landed meanwhile is an outside change, asked about like any.
-    const again = await plan(next, null);
+    const again = await plan(next, null, undefined, true);
     // Under "all", what landed during the apply is an outside change to write, never one to put
     // back (which would delete a bookmark just made): the next run merges it. After an apply that
     // failed part way the base stays what the merge saved, so what did land reads as agreement in
@@ -1621,6 +1625,20 @@ export class BookmarksFileImpl {
     for (const link of p.links) this.link(link.name, link.folder);
     const loaded = this.lastInput !== input;
     this.lastInput = input;
+    // Behaviour 8: the keywords set that the base did not already record as the file's.
+    const fileHad = new Set(
+      (base?.tables ?? []).flatMap((t) =>
+        t.entries.flatMap((e) => {
+          const m = e.meta;
+          const set =
+            m?.owned && m.keyword !== null && (!m.places || m.places.keyword === m.keyword);
+          return set && e.url ? [`${e.url}\0${m.keyword}`] : [];
+        }),
+      ),
+    );
+    const named = metaDone.set.filter(
+      (o) => !fileHad.has(`${o.url}\0${o.op === "setKeyword" ? o.keyword : ""}`),
+    );
     this.notices(
       how,
       p,
@@ -1631,7 +1649,7 @@ export class BookmarksFileImpl {
       holdSaid,
       outside,
       privateSeen.length > 0,
-      metaDone,
+      { named, rounds: metaDone.rounds },
       source ?? BOOKMARKS_FILE,
     );
     if (rerun) this.enqueue({ trigger: "places", retried: failed });
@@ -2317,7 +2335,8 @@ export class BookmarksFileImpl {
    * @param outside  what the run wrote
    *   of Places' outside changes (`write_back = "all"`)
    * @param privateTouched  a private window changed a mirrored folder (Behaviour 12)
-   * @param metaDone  the keywords set and the keyword and tag writes the run applied
+   * @param metaDone  the keywords set to name (Behaviour 8) and the keyword and tag writes the run
+   *   applied
    * @param file  the bookmarks file the run read
    */
   notices(
@@ -2330,7 +2349,7 @@ export class BookmarksFileImpl {
     holdSaid: string | null = null,
     outside?: Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>>,
     privateTouched?: boolean,
-    metaDone?: { set: readonly MetaOp[]; rounds: readonly (readonly MetaOp[])[] },
+    metaDone?: { named: readonly MetaOp[]; rounds: readonly (readonly MetaOp[])[] },
     file: string = BOOKMARKS_FILE,
   ) {
     const said: string[] = how.adopted ? [how.adopted] : [];
@@ -2369,8 +2388,9 @@ export class BookmarksFileImpl {
         );
       }
     }
-    // Behaviour 8: a load names each keyword it sets, and where it leads.
-    if (loaded && metaDone?.set.length) said.push(keywordsNotice(metaDone.set, file));
+    // Behaviour 8: each keyword a run sets, and where it leads; putting back one the base records
+    // as the file's (a Library change undone) names nothing.
+    if (metaDone?.named.length) said.push(keywordsNotice(metaDone.named, file));
     if (loaded && p.skipped.length && how.trigger !== "vimma") {
       const [first] = p.skipped;
       const more = p.skipped.length > 1 ? ` (and ${p.skipped.length - 1} more)` : "";
@@ -2507,20 +2527,12 @@ export class BookmarksFileImpl {
     // (Behaviour 14, #1368).
     const before = new Map([...this.burst].map(([t, who]) => [t, new Set(who)]));
     this.applying = true;
-    const own = new Set<string>();
-    this.ownMetaUrls = own;
     try {
       for (const o of ops) {
         if (o.op === "insert") this.expectWrite(o.guid, { added: true });
         else if (o.op === "update") {
           const { title, url, parentGuid } = o;
           this.expectWrite(o.guid, { title, url, parentGuid });
-          // A new URL takes the old one's keywords (Research): those events are this apply's.
-          if (url !== undefined && this.metaListener) {
-            const was = (await B.fetch(o.guid))?.url?.href;
-            own.add(URL.parse(url)?.href ?? url);
-            if (was) own.add(was);
-          }
         } else if (o.op === "reorder") {
           // The plan lists every child, so each lands at its place in the list. A child removed
           // meanwhile closes the gap: its later siblings then read as a change from the window,
@@ -2566,7 +2578,6 @@ export class BookmarksFileImpl {
       }
     } finally {
       this.applying = false;
-      this.ownMetaUrls = null;
       this.applyingWrites.clear();
       this.burst = before;
     }
@@ -2593,7 +2604,6 @@ export class BookmarksFileImpl {
     const before = new Map([...this.burst].map(([t, who]) => [t, new Set(who)]));
     const round: MetaOp[] = [];
     this.applying = true;
-    this.ownMetaUrls = new Set(ops.map((o) => o.url));
     try {
       for (const o of ops) {
         try {
@@ -2626,7 +2636,6 @@ export class BookmarksFileImpl {
       }
     } finally {
       this.applying = false;
-      this.ownMetaUrls = null;
       this.burst = before;
     }
     if (round.length) done.rounds.push(round);
