@@ -17,10 +17,35 @@
  */
 import { formatBookmarkPath, PLACES_ROOTS } from "../ui/bookmarks.ts";
 import { hasControl } from "../text/strings.ts";
+import {
+  ECHO,
+  HIDDEN,
+  MetaState,
+  baseMeta,
+  echo,
+  isEmptyMeta,
+  normUrl,
+  parseBaseMeta,
+  planMeta,
+  readKeyword,
+  readTags,
+  sameMeta,
+} from "./bookmarks-meta.ts";
 import { locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
+import type {
+  BaseMeta,
+  BookmarkMeta,
+  MetaOp,
+  PlacedLine,
+  PlacesKeyword,
+  PlacesMeta,
+} from "./bookmarks-meta.ts";
 import type { Path } from "./toml.ts";
+
+export { HIDDEN, echo };
+export type { BaseMeta, BookmarkMeta, MetaOp, PlacesKeyword, PlacesMeta };
 
 export const BOOKMARKS_FILE = "bookmarks.toml";
 /** A larger file is refused before it is parsed (Behaviour 4). */
@@ -47,25 +72,26 @@ const MAX_TABLE_NAME = 32;
 const MAX_SILENT_REMOVALS = 20;
 /** or more than half of a table that has at least this many. */
 const HALF_FROM = 5;
-/** What an error repeats of the file is cut to, so a 64 KiB URL never fills the status bar. */
-const ECHO = 80;
 /**
  * The schemes a line may hold (docs/security/04: what Vimma opens), and `javascript:`, which
  * reaches Places only behind `[bookmarks] bookmarklets` (D13).
  */
 const SCHEMES = Object.freeze(["http:", "https:", "file:", "about:", "javascript:"]);
-/**
- * C1 controls, bidirectional controls and invisible format characters: a name that shows as
- * something else in the Library and the panel. U+200D (the zero-width joiner of emoji) stays.
- */
-export const HIDDEN =
-  /[\u0080-\u009f\u061c\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
-
 const TYPE_BOOKMARK = 1;
 const TYPE_FOLDER = 2;
 const TYPE_SEPARATOR = 3;
 
-export type FileBookmark = { kind: "bookmark"; title: string; url: string; line: number };
+/**
+ * `meta`: the line is an inline table, which owns its bookmark's keyword and tags; without it the
+ * line is a URL string, which owns neither (docs/specs/bookmarks-tags-keywords.md Behaviour 4).
+ */
+export type FileBookmark = {
+  kind: "bookmark";
+  title: string;
+  url: string;
+  line: number;
+  meta?: BookmarkMeta;
+};
 export type FileFolder = { kind: "folder"; title: string; line: number; children: FileItem[] };
 export type FileItem = FileBookmark | FileFolder;
 export type FileTable = { name: string; line: number; children: FileItem[] };
@@ -77,9 +103,20 @@ export type LineError = {
 export type BookmarksFileError = { file: string; line: number; message: string };
 export type BookmarksSource = "bookmarks.toml" | "config.toml";
 
-/** The base (D4): what the file and Places last agreed on, with each item's Places guid. */
-export type BaseEntry = { path: string[]; kind: "bookmark" | "folder"; url?: string; guid: string };
-export type BaseTable = { name: string; folder: string; entries: BaseEntry[] };
+/**
+ * The base (D4): what the file and Places last agreed on, with each item's Places guid. A table
+ * with `meta` knows its bookmarks' keywords and tags: an entry's own `meta`, or none. Without it
+ * (a base stored before them, or while they were off) they are unknown, and the next run is the
+ * table's first (docs/specs/bookmarks-tags-keywords.md Design decision 2).
+ */
+export type BaseEntry = {
+  path: string[];
+  kind: "bookmark" | "folder";
+  url?: string;
+  guid: string;
+  meta?: BaseMeta;
+};
+export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; meta?: true };
 /**
  * `forgotten`: `:bookmarks forget` turned the mirror off while the bookmarks file's content had
  * this hash; the mirror starts again only when the content differs (Behaviour 19). `local`: items
@@ -116,10 +153,6 @@ export type MirrorOp =
 
 export const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
-
-/** `text` as an error repeats it: JSON-quoted, at most ECHO characters of it. */
-export const echo = (text: string) =>
-  JSON.stringify(text.length > ECHO ? `${text.slice(0, ECHO)}…` : text);
 
 /** Whether `text` is longer than `limit` bytes in UTF-8, stopping once it is. */
 export function utf8Over(text: string, limit: number) {
@@ -228,12 +261,115 @@ export function bookmarkNamesProblem(names: readonly string[]): string | null {
 /** A path key: the kind, then the names, joined by a character no checked name holds. */
 const keyOf = (kind: string, names: readonly string[]) => `${kind}\u0000${names.join("\u0000")}`;
 
+const NOT_INLINE =
+  'a bookmark\'s table is not one of its own; write it on one line: { url = "…", keyword = "…", tags = ["…"] }';
+
+/**
+ * A line's inline table (docs/specs/bookmarks-tags-keywords.md Behaviours 1 to 3): its `url` as
+ * written, for lineUrl to check, and its keyword and tags; or the first thing wrong with it, at
+ * its `key` when one is to blame.
+ */
+export function readLineTable(
+  raw: Record<string, unknown>,
+): { url: string; meta: BookmarkMeta } | { error: string; key?: string } {
+  let url: string | null = null;
+  const meta: BookmarkMeta = { keyword: null, tags: [] };
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "url") {
+      if (typeof value !== "string") {
+        return { key, error: `url: expected a string, got ${tomlTypeName(value)}` };
+      }
+      url = value;
+    } else if (key === "keyword") {
+      if (typeof value !== "string") {
+        return { key, error: `keyword: expected a string, got ${tomlTypeName(value)}` };
+      }
+      const k = readKeyword(value);
+      if ("error" in k) return { key, error: k.error };
+      meta.keyword = k.keyword;
+    } else if (key === "tags") {
+      if (!Array.isArray(value)) {
+        return { key, error: `tags: expected an array of strings, got ${tomlTypeName(value)}` };
+      }
+      const t = readTags(value);
+      if ("error" in t) return { key, error: t.error };
+      meta.tags = t.tags;
+    } else {
+      return {
+        key,
+        error: `unknown key ${echo(key)} in a bookmark: url, keyword and tags only`,
+      };
+    }
+  }
+  return url ? { url, meta } : { error: "a bookmark's table needs a url" };
+}
+
+/** Every bookmark of a table, in file order, without recursion. */
+function bookmarksOf(table: FileTable): FileBookmark[] {
+  const out: FileBookmark[] = [];
+  const stack: FileItem[] = [...table.children].reverse();
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (i.kind === "bookmark") out.push(i);
+    else for (let k = i.children.length - 1; k >= 0; k--) stack.push(i.children[k]!);
+  }
+  return out;
+}
+
+/**
+ * The errors of a file that gives one keyword two URLs, or one URL two keywords or sets of tags
+ * (docs/specs/bookmarks-tags-keywords.md Behaviour 5), which Places cannot hold: each at the later
+ * line, whichever tables they are in.
+ */
+function contradictions(tables: readonly FileTable[], errors: LineError[]) {
+  const byKeyword = new Map<string, { url: string; line: number }>();
+  const byUrl = new Map<string, { meta: BookmarkMeta; line: number }>();
+  const owned = tables.flatMap((t) => bookmarksOf(t)).filter((b) => b.meta);
+  for (const { url, line, meta } of owned.sort((a, b) => a.line - b.line)) {
+    const { keyword } = meta!;
+    const sameUrl = byUrl.get(url);
+    if (!sameUrl) byUrl.set(url, { meta: meta!, line });
+    else if (!sameMeta(sameUrl.meta, meta!)) {
+      errors.push({
+        line,
+        message: `line ${sameUrl.line} has this URL with another keyword or other tags`,
+      });
+      continue;
+    }
+    if (keyword === null) continue;
+    const first = byKeyword.get(keyword);
+    if (!first) byKeyword.set(keyword, { url, line });
+    else if (first.url !== url) {
+      errors.push({
+        line,
+        message: `keyword ${echo(keyword)} is line ${first.line}'s already, for another URL`,
+      });
+    }
+  }
+}
+
+/** The line of each key of `text`, and, with `meta`, which values are inline tables. */
+function locate(text: string, meta: boolean) {
+  const spans = meta ? new Map<string, { start: number; end: number }>() : undefined;
+  const lineOf = locateKeys(text, spans);
+  const inline = spans ? (path: Path) => spans.has(JSON.stringify(path)) : null;
+  return { lineOf, inline };
+}
+
+/**
+ * `meta`: a line may be an inline table with a keyword and tags, which is an error without it
+ * (`vimma.feature.bookmarksMeta`).
+ */
+export type BookmarksOptions = { meta?: boolean };
+
 /**
  * One table's lines as its tree, in file order (D3): each folder at its first line, its contents
  * together under it. Order comes from the lines, never from the object, whose integer-like keys
  * JavaScript lists first.
  * @param budget  bookmarks and folders all tables may still make; below 0,
  *   the file is refused (the folders a path makes count, as the plan writes each)
+ * @param inline  whether a path's value is an inline table; null while a table value is an error
+ *   (`vimma.feature.bookmarksMeta` is off)
  */
 function readTable(
   name: string,
@@ -241,6 +377,7 @@ function readTable(
   lineOf: (path: Path) => number | undefined,
   errors: LineError[],
   budget: { left: number },
+  inline: ((path: Path) => boolean) | null,
 ): FileTable {
   const headerLine = lineOf(["bookmarks", name]) ?? 0;
   const table: FileTable = { name, line: headerLine, children: [] };
@@ -257,8 +394,10 @@ function readTable(
   /** Each folder's subfolders by name, the table's own too: one level at a time. */
   const subfolders = new Map<FileTable | FileFolder, Map<string, FileFolder>>();
   for (const { key, value, line } of lines) {
-    if (typeof value !== "string") {
-      errors.push({ line, message: `expected a URL string, got ${tomlTypeName(value)}` });
+    const asTable = inline && isTable(value) ? value : null;
+    if (typeof value !== "string" && !asTable) {
+      const wanted = inline ? "a URL string or an inline table" : "a URL string";
+      errors.push({ line, message: `expected ${wanted}, got ${tomlTypeName(value)}` });
       continue;
     }
     const path = splitPath(key, MAX_BOOKMARK_DEPTH);
@@ -279,6 +418,7 @@ function readTable(
       continue;
     }
     let url: string | null = null;
+    let meta: BookmarkMeta | undefined;
     if (isFolder) {
       if (value !== "") {
         errors.push({ line, message: `a folder line (${echo(key)}) must have the value ""` });
@@ -292,7 +432,19 @@ function readTable(
         });
         continue;
       }
-      const u = lineUrl(value);
+      let text = value as string;
+      if (asTable) {
+        const at = ["bookmarks", name, key];
+        const t = inline?.(at) ? readLineTable(asTable) : { error: NOT_INLINE };
+        if ("error" in t) {
+          const where = t.key === undefined ? line : (lineOf([...at, t.key]) ?? line);
+          errors.push({ line: where, message: t.error });
+          continue;
+        }
+        text = t.url;
+        meta = t.meta;
+      }
+      const u = lineUrl(text);
       if ("error" in u) {
         errors.push({ line, message: u.error });
         continue;
@@ -329,6 +481,7 @@ function readTable(
         title: leaf as string,
         url: url as string,
         line,
+        ...(meta ? { meta } : {}),
       });
     }
   }
@@ -353,7 +506,10 @@ const newBudget = () => ({ left: MAX_BOOKMARK_LINES });
  * bookmark or an empty folder. Every problem is reported with its line; a file with any is not
  * applied at all (D9).
  */
-export function parseBookmarksFile(text: string): { tables: FileTable[]; errors: LineError[] } {
+export function parseBookmarksFile(
+  text: string,
+  { meta = false }: BookmarksOptions = {},
+): { tables: FileTable[]; errors: LineError[] } {
   if (utf8Over(text, MAX_BOOKMARKS_FILE_BYTES)) {
     return { tables: [], errors: [{ line: 0, message: "larger than 4 MiB; not read" }] };
   }
@@ -365,7 +521,7 @@ export function parseBookmarksFile(text: string): { tables: FileTable[]; errors:
   if (isTable(section) && countLines(section) > MAX_BOOKMARK_LINES) {
     return { tables: [], errors: [{ line: 0, message: TOO_MANY }] };
   }
-  const lineOf = locateKeys(text);
+  const { lineOf, inline } = locate(text, meta);
   const errors: LineError[] = [];
   const tables: FileTable[] = [];
   const budget = newBudget();
@@ -393,10 +549,11 @@ export function parseBookmarksFile(text: string): { tables: FileTable[]; errors:
         });
         continue;
       }
-      tables.push(readTable(name, raw, lineOf, errors, budget));
+      tables.push(readTable(name, raw, lineOf, errors, budget, inline));
       if (budget.left < 0) return { tables: [], errors: [{ line: 0, message: TOO_MANY_ITEMS }] };
     }
   }
+  contradictions(tables, errors);
   tables.sort((a, b) => a.line - b.line);
   errors.sort((a, b) => a.line - b.line);
   return { tables, errors };
@@ -428,7 +585,11 @@ export const inlineSettingNameMessage = (name: string) =>
  * tables. `from` is "config.toml" with an error when config.toml does not parse and there is no
  * bookmarks.toml: whether it has tables cannot be told.
  */
-export function readBookmarks({ file, config }: { file: string | null; config: string | null }): {
+export function readBookmarks({
+  file,
+  config,
+  meta = false,
+}: { file: string | null; config: string | null } & BookmarksOptions): {
   from: BookmarksSource | null;
   tables: FileTable[];
   errors: BookmarksFileError[];
@@ -445,7 +606,7 @@ export function readBookmarks({ file, config }: { file: string | null; config: s
         });
       }
     }
-    const r = parseBookmarksFile(file);
+    const r = parseBookmarksFile(file, { meta });
     return {
       from: "bookmarks.toml",
       tables: r.tables,
@@ -467,7 +628,7 @@ export function readBookmarks({ file, config }: { file: string | null; config: s
   }
   const section = isTable(parsed.value.bookmarks) ? parsed.value.bookmarks : null;
   if (!section) return none;
-  const lineOf = locateKeys(config);
+  const { lineOf, inline } = locate(config, meta);
   const errors: LineError[] = [];
   const tables: FileTable[] = [];
   const budget = newBudget();
@@ -482,7 +643,7 @@ export function readBookmarks({ file, config }: { file: string | null; config: s
         });
         continue;
       }
-      tables.push(readTable(name, raw, lineOf, errors, budget));
+      tables.push(readTable(name, raw, lineOf, errors, budget, inline));
       if (budget.left < 0) {
         tables.length = 0;
         errors.length = 0;
@@ -492,6 +653,7 @@ export function readBookmarks({ file, config }: { file: string | null; config: s
     }
   }
   if (!tables.length && !errors.length) return none;
+  contradictions(tables, errors);
   tables.sort((a, b) => a.line - b.line);
   errors.sort((a, b) => a.line - b.line);
   return {
@@ -543,12 +705,25 @@ export function parseBase(text: string): Base | null {
     const entries: BaseEntry[] = [];
     for (const e of t.entries) {
       if (!isTable(e) || !isPath(e.path) || typeof e.guid !== "string") return null;
+      const meta = e.meta === undefined ? undefined : parseBaseMeta(e.meta);
+      if (meta === null) return null;
       if (e.kind === "folder") entries.push({ path: [...e.path], kind: "folder", guid: e.guid });
       else if (e.kind === "bookmark" && typeof e.url === "string") {
-        entries.push({ path: [...e.path], kind: "bookmark", url: e.url, guid: e.guid });
+        entries.push({
+          path: [...e.path],
+          kind: "bookmark",
+          url: e.url,
+          guid: e.guid,
+          ...(meta ? { meta } : {}),
+        });
       } else return null;
     }
-    tables.push({ name: t.name, folder: t.folder, entries });
+    tables.push({
+      name: t.name,
+      folder: t.folder,
+      entries,
+      ...(t.meta === true ? { meta: true as const } : {}),
+    });
   }
   if (raw.forgotten !== undefined && typeof raw.forgotten !== "string") return null;
   const local = raw.local;
@@ -570,16 +745,6 @@ export function formatBase(base: Base) {
 
 /** A title as Places keeps it, for comparing (D5): trimmed, cut to Places' limit. */
 const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
-
-/** A Places URL as an href, as the file's lines are kept. */
-function normUrl(u: string | undefined) {
-  try {
-    // Stryker disable next-line StringLiteral: any non-URL throws, as ""
-    return new URL(u ?? "").href;
-  } catch {
-    return u ?? "";
-  }
-}
 
 const kindOf = (n: PlacesNode) =>
   n.typeCode === TYPE_FOLDER ? "folder" : n.typeCode === TYPE_BOOKMARK ? "bookmark" : null;
@@ -744,6 +909,7 @@ export type MirrorInput = {
   hold?: ReadonlySet<string>;
   keep?: Iterable<string>;
   makeGuid: () => string;
+  meta?: PlacesMeta | undefined;
 };
 
 /** The plan `planMirror` returns. */
@@ -756,7 +922,19 @@ export type MirrorPlan = {
   removed: { table: string; count: number; cause: "file" | "outside" | "adopt" }[];
   skipped: { table: string; line: number }[];
   links: { name: string; folder: string }[];
-  adopt: { table: string; items: { names: string[]; url: string | null; from?: string }[] }[];
+  adopt: { table: string; items: AdoptItem[] }[];
+  metaOps: MetaOp[];
+  metaWarnings: LineError[];
+  adoptMeta: { table: string; items: { path: string[]; meta: BookmarkMeta }[] }[];
+  outsideMeta: { table: string; line: number }[];
+};
+
+/** A line for what a taken-over folder holds: `from`, its title when the name was made unique. */
+export type AdoptItem = {
+  names: string[];
+  url: string | null;
+  from?: string;
+  meta?: BookmarkMeta;
 };
 
 /**
@@ -782,6 +960,15 @@ export type MirrorPlan = {
  * `keep` lists Places items the file does not hold that stay as they are (Delivery slice 3: an
  * outside addition the file cannot hold, or one made in a private window); the folders above
  * them are never removed.
+ *
+ * `meta`, Places' keywords and tags, plans those too (docs/specs/bookmarks-tags-keywords.md);
+ * without it (`vimma.feature.bookmarksMeta` is off) none is named and the base stores none.
+ * `metaOps` run after `ops`. `metaWarnings` are the keywords not set because another URL has them
+ * (Behaviour 6). `adoptMeta` lists, on a table's first run with keywords and tags, what Places
+ * holds for its URL-string lines, which `write_back = "all"` writes (Behaviour 15);
+ * `adopt`'s items carry theirs. `outsideMeta` lists URL-string lines whose keyword or tags changed
+ * in Places since the base: the base returned takes them as they are, so under `"all"` a run that
+ * finds any after its merge must merge again, with the base from before.
  *
  * @param input
  *   `places`: the whole tree (promiseBookmarksTree("")); `workspaces`: each workspace's name and
@@ -931,13 +1118,18 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     !!g && !claimed.has(g) && !kept.has(g) && mirroredIn.has(g);
 
   const nextTables: BaseTable[] = [];
+  const state = input.meta ? new MetaState(input.meta) : null;
+  /** Each bookmark's line the run places, with its base entry (with `meta` only). */
+  const placed: { line: PlacedLine; entry: BaseEntry }[] = [];
   /** table → each item's path in it */
   const pathsByTable = new Map<string, Map<string, string[]>>();
   for (const { table, known, folder: tableFolder, node: folderNode } of resolved) {
     const baseByPath = new Map<string, BaseEntry>();
     const baseByUrl = new Map<string, BaseEntry[]>();
+    const baseByGuid = new Map<string, BaseEntry>();
     for (const e of known?.entries ?? []) {
       baseByPath.set(keyOf(e.kind, e.path), e);
+      baseByGuid.set(e.guid, e);
       // Stryker disable next-line LogicalOperator: no line's URL is "" or undefined
       if (e.kind === "bookmark" && e.url) {
         const list = baseByUrl.get(e.url) ?? [];
@@ -1015,6 +1207,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
             guid = p.guid;
           }
         }
+        const found = !!guid;
         if (guid) {
           claimed.add(guid);
           const n = node(guid)!;
@@ -1057,14 +1250,36 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           finalOrder.set(guid, place(item.children, guid, path));
           orderTable.set(guid, table.name);
         } else {
-          entries.push({ path, kind: "bookmark", url: item.url, guid });
+          const entry: BaseEntry = { path, kind: "bookmark", url: item.url, guid };
+          entries.push(entry);
+          if (state) {
+            const was = known?.meta && baseByGuid.get(guid);
+            placed.push({
+              entry,
+              line: {
+                table: table.name,
+                line: item.line,
+                path,
+                url: item.url,
+                meta: item.meta,
+                was: was ? { url: was.url, meta: was.meta } : undefined,
+                first: !known?.meta,
+                found,
+              },
+            });
+          }
         }
       }
       return order;
     };
     finalOrder.set(tableFolder, place(table.children, tableFolder, []));
     orderTable.set(tableFolder, table.name);
-    nextTables.push({ name: table.name, folder: tableFolder, entries });
+    nextTables.push({
+      name: table.name,
+      folder: tableFolder,
+      entries,
+      ...(state ? { meta: true as const } : {}),
+    });
   }
   for (const h of held) nextTables.push(structuredClone(h.known));
   if (held.length) {
@@ -1115,7 +1330,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
    */
   const adoptLines = (name: string, tops: readonly PlacesNode[]) => {
     const pathOf = pathsByTable.get(name) ?? new Map<string, string[]>();
-    const items: { names: string[]; url: string | null; from?: string }[] = [];
+    const items: AdoptItem[] = [];
     const stack = [...tops].reverse();
     while (stack.length) {
       const n = stack.pop()!;
@@ -1125,7 +1340,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         const title = normTitle(n.title);
         // A name made unique (Behaviour 15) says what it was, for the notice.
         const from = names.at(-1) === title ? {} : { from: title };
-        items.push({ names, url: normUrl(n.uri), ...from });
+        const url = normUrl(n.uri);
+        const meta = state?.at(url);
+        items.push({ names, url, ...from, ...(meta && !isEmptyMeta(meta) ? { meta } : {}) });
       } else if (n.typeCode === TYPE_FOLDER) {
         // Stryker disable next-line ArrayDeclaration: the filter drops it
         const kids = (n.children ?? []).filter((k) => kindOf(k));
@@ -1209,6 +1426,10 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       skipped,
       links,
       adopt,
+      metaOps: [],
+      metaWarnings: [],
+      adoptMeta: [],
+      outsideMeta: [],
     };
   }
 
@@ -1254,6 +1475,68 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     if (t) touched.add(t);
   }
 
+  const meta = state && planTablesMeta(state);
+  for (const o of meta?.ops ?? []) if (tables.some((t) => t.name === o.table)) touched.add(o.table);
+
+  /** The keywords and tags, against what Places holds once `ops` ran. */
+  function planTablesMeta(after: MetaState) {
+    /** guid → the URL an update gives it */
+    const newUrl = new Map<string, string>();
+    for (const o of updates) {
+      if (o.op !== "update" || o.url === undefined) continue;
+      newUrl.set(o.guid, o.url);
+      after.reassign(normUrl(all.get(o.guid)?.node.uri), o.url);
+    }
+    /** Every bookmark's URL once the run is done, and those of the bookmarks that went. */
+    const left = new Set<string>();
+    const went = new Map<string, string>();
+    for (const o of bookmarkInserts)
+      if (o.op === "insert" && o.kind === "bookmark") left.add(o.url);
+    const stack: [PlacesNode, boolean][] = [[input.places, false]];
+    while (stack.length) {
+      const [n, above] = stack.pop()!;
+      // Tags are bookmarks of their own there, never the user's (D16).
+      if (n.guid === "tags________") continue;
+      const out = above || (!!n.guid && removedGuids.has(n.guid));
+      if (n.typeCode === TYPE_BOOKMARK && n.guid) {
+        const url = normUrl(n.uri);
+        // A claimed item in a removed folder moved out of it first.
+        if (out && !claimed.has(n.guid)) went.set(n.guid, url);
+        else {
+          left.add(newUrl.get(n.guid) ?? url);
+          if (newUrl.has(n.guid)) went.set(n.guid, url);
+        }
+      }
+      for (const c of n.children ?? []) stack.push([c, out]);
+    }
+    for (const url of went.values()) if (!left.has(url)) after.dropAll(url);
+
+    const gone: { table: string; url: string; tags: string[] }[] = [];
+    for (const t of base?.tables ?? []) {
+      for (const e of t.meta ? t.entries : []) {
+        if (!e.meta?.owned || e.url === undefined) continue;
+        if (went.get(e.guid) === e.url && !left.has(e.url)) {
+          gone.push({ table: t.name, url: e.url, tags: e.meta.tags });
+        }
+      }
+    }
+    const owned = tables.flatMap((t) => bookmarksOf(t)).filter((b) => b.meta);
+    const plan = planMeta(
+      after,
+      placed.map((p) => p.line),
+      gone,
+      {
+        urls: new Set(owned.map((b) => b.url)),
+        keywords: new Set(owned.flatMap((b) => b.meta?.keyword ?? [])),
+      },
+    );
+    for (const { line, entry } of placed) {
+      const m = baseMeta(line.meta, after.at(line.url));
+      if (m) entry.meta = m;
+    }
+    return plan;
+  }
+
   return {
     ops: [...ops, ...reorders],
     base: { tables: nextTables },
@@ -1264,5 +1547,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     skipped,
     links,
     adopt,
+    metaOps: meta?.ops ?? [],
+    metaWarnings: meta?.warnings ?? [],
+    adoptMeta: meta?.adopt ?? [],
+    outsideMeta: meta?.outside ?? [],
   };
 }

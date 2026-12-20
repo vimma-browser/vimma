@@ -6,7 +6,7 @@ import { describe, expect, test } from "vitest";
 import fc from "fast-check";
 import { mergeOutside } from "../../src/config/bookmarks-merge.ts";
 import { parseBookmarksFile } from "../../src/config/bookmarks-file.ts";
-import { bm, places } from "../bookmarks-merge-fixtures.ts";
+import { bm, makeGuid, places, topFolder } from "../bookmarks-merge-fixtures.ts";
 import { Store, applyPlan, load, plan } from "../bookmarks-meta-fixtures.ts";
 import { FUZZ_TIMEOUT, fuzz, within } from "./harness.ts";
 
@@ -24,11 +24,14 @@ const value = fc.tuple(
       keyword: fc.option(fc.constantFrom("g", "h", "k", "out", "form")),
       tags: fc.uniqueArray(fc.constantFrom("x", "Y", "z"), { maxLength: 3 }),
     }),
+    { freq: 2 },
   ),
 );
 const file = fc.tuple(fc.array(value, { maxLength: 4 }), fc.array(value, { maxLength: 3 }));
 
-const toText = (tables: readonly (readonly (typeof value extends fc.Arbitrary<infer T> ? T : never)[])[]) =>
+const toText = (
+  tables: readonly (readonly (typeof value extends fc.Arbitrary<infer T> ? T : never)[])[],
+) =>
   tables
     .map((lines, t) =>
       [
@@ -46,6 +49,12 @@ const toText = (tables: readonly (readonly (typeof value extends fc.Arbitrary<in
     .join("\n");
 const valid = (text: string) => !parseBookmarksFile(text, { meta: true }).errors.length;
 
+/** A change of one of Places' bookmarks: renamed, its URL changed, removed, or one added. */
+const moved = fc.array(
+  fc.tuple(fc.constantFrom("rename", "url", "remove", "add"), fc.nat(), url, fc.boolean()),
+  { maxLength: 3 },
+);
+
 /** A change in Places: a keyword given, a keyword taken, or a URL's tags set. */
 const outside = fc.array(
   fc.oneof(
@@ -62,69 +71,90 @@ describe("bookmarks.toml keyword and tag fuzzing", () => {
     () =>
       fuzz(
         "bookmarks-meta-merge",
-        fc.property(file, file, outside, outside, fc.boolean(), (a, b, before, after, all) => {
-          const first = toText(a);
-          const second = toText(b);
-          if (!valid(first) || !valid(second)) return;
-          const store = new Store({
-            [OUTSIDE]: { keyword: "out", tags: ["theirs"] },
-            [URLS[0] as string]: { keyword: "form", post: "q=%s" },
-          });
-          const change = (s: Store, changes: typeof before) => {
-            for (const [what, u, v] of changes) {
-              if (what === "tags") s.tags.set(u, [...v]);
-              else if (what === "keyword") {
-                s.keywords.delete(v);
-                s.insert(v, u);
-              } else s.keywords.delete(v);
-            }
-          };
-          change(store, before);
-          const start = places([bm("outside", "outside", OUTSIDE)]);
-          // `load` checks that the first run settles.
-          const one = load(first, { places: start, store });
-          const s = one.store.clone();
-          change(s, after);
-
-          let text = second;
-          let base = one.base;
-          if (all) {
-            const m = within(500, () =>
-              mergeOutside({
-                text: second,
-                source: "bookmarks.toml",
-                base,
-                places: one.tree,
-                bookmarklets: "none",
-                meta: s.meta(),
-              }),
-            );
-            if (!m.ok) throw new Error(m.error);
-            text = m.text ?? second;
-            base = m.base;
-          }
-          expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([]);
-          const p = within(500, () => plan(text, { places: one.tree, store: s, base }));
-          const done = applyPlan(one.tree, s, p.ops, p.metaOps);
-          expect(done.store.at(OUTSIDE)).toEqual({ keyword: "out", tags: ["theirs"] });
-          const form = done.store.keywords.get("form");
-          if (form) expect(form.postData).toBe("q=%s");
-
-          const again = plan(text, { places: done.tree, store: done.store, base: p.base });
-          expect({ ops: again.ops, metaOps: again.metaOps }).toEqual({ ops: [], metaOps: [] });
-          expect(again.outsideMeta).toEqual([]);
-          if (all) {
-            const m = mergeOutside({
-              text,
-              source: "bookmarks.toml",
-              base: p.base,
-              places: done.tree,
-              bookmarklets: "none",
-              meta: done.store.meta(),
+        fc.property(
+          file,
+          file,
+          outside,
+          outside,
+          moved,
+          fc.boolean(),
+          (a, b, before, after, kids, all) => {
+            const first = toText(a);
+            const second = toText(b);
+            if (!valid(first) || !valid(second)) return;
+            const store = new Store({
+              [OUTSIDE]: { keyword: "out", tags: ["theirs"] },
+              [URLS[0] as string]: { keyword: "form", post: "q=%s" },
             });
-            expect(m.ok && m.text).toBeNull();
-          }
-        }),
+            const change = (s: Store, changes: typeof before) => {
+              for (const [what, u, v] of changes) {
+                if (what === "tags") s.tags.set(u, [...v]);
+                else if (what === "keyword") {
+                  s.keywords.delete(v);
+                  s.insert(v, u);
+                } else s.keywords.delete(v);
+              }
+            };
+            change(store, before);
+            const start = places([bm("outside", "outside", OUTSIDE)]);
+            // `load` checks that the first run settles.
+            const one = load(first, { places: start, store });
+            const s = one.store.clone();
+            change(s, after);
+            const tree = structuredClone(one.tree);
+            for (const [what, n, u, home] of kids) {
+              const dir = topFolder(tree, home ? "home" : "work")!;
+              const list = (dir.children ??= []);
+              const item = list[n % (list.length || 1)];
+              if (what === "add") list.push(bm(makeGuid(), `new${n % 3}`, u));
+              else if (!item) continue;
+              else if (what === "rename") item.title = `named${n % 3}`;
+              else if (what === "remove") list.splice(list.indexOf(item), 1);
+              else {
+                s.reassign(item.uri as string, u);
+                item.uri = u;
+              }
+            }
+
+            let text = second;
+            let base = one.base;
+            if (all) {
+              const m = within(500, () =>
+                mergeOutside({
+                  text: second,
+                  source: "bookmarks.toml",
+                  base,
+                  places: tree,
+                  bookmarklets: "none",
+                  meta: s.meta(),
+                }),
+              );
+              if (!m.ok) throw new Error(m.error);
+              text = m.text ?? second;
+              base = m.base;
+            }
+            expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([]);
+            const p = within(500, () => plan(text, { places: tree, store: s, base }));
+            // applyPlan checks that no operation names a keyword that has POST data.
+            const done = applyPlan(tree, s, p.ops, p.metaOps);
+            expect(done.store.at(OUTSIDE)).toEqual({ keyword: "out", tags: ["theirs"] });
+
+            const again = plan(text, { places: done.tree, store: done.store, base: p.base });
+            expect({ ops: again.ops, metaOps: again.metaOps }).toEqual({ ops: [], metaOps: [] });
+            expect(again.outsideMeta).toEqual([]);
+            if (all) {
+              const m = mergeOutside({
+                text,
+                source: "bookmarks.toml",
+                base: p.base,
+                places: done.tree,
+                bookmarklets: "none",
+                meta: done.store.meta(),
+              });
+              expect(m.ok && m.text).toBeNull();
+            }
+          },
+        ),
       ),
     FUZZ_TIMEOUT,
   );

@@ -1030,7 +1030,12 @@ describe("a line's keyword and tags: the line writer", () => {
 
   test("a rename, a move and a URL change keep a table line's keyword and tags", () => {
     const GUIDE = `"docs/Guide" = ${TABLE}   # the guide`;
-    const move = { op: "move", table: "work", kind: "bookmark", path: ["docs", "Guide"] } as const;
+    const move = {
+      op: "move" as const,
+      table: "work",
+      kind: "bookmark" as const,
+      path: ["docs", "Guide"],
+    };
     const renamed = change(FILE_META, {
       ...move,
       toTable: "work",
@@ -1057,7 +1062,9 @@ describe("a line's keyword and tags: the line writer", () => {
       toFolders: [],
       toTitle: "Guide",
     });
-    expect(away.text).toContain(`"Home" = "https://home.example/"\n"Guide" = ${TABLE}   # the guide`);
+    expect(away.text).toContain(
+      `"Home" = "https://home.example/"\n"Guide" = ${TABLE}   # the guide`,
+    );
     const merged = change(FILE_META, { op: "mergeTable", from: "work", to: "home" });
     expect(merged.text).toContain(`"docs/Guide" = ${TABLE}\n`);
     const url = line(FILE_META, [{ op: "replace", line: 2, value: "https://new.example/" }]);
@@ -1164,10 +1171,7 @@ describe("a line's keyword and tags: the line writer", () => {
     });
     expect(r.written).toBe(1);
     expect(r.text).toBe(
-      FILE_META.replace(
-        MAIL,
-        '"Mail" = { url = "https://mail.example/", keyword = "m" }  # daily',
-      ),
+      FILE_META.replace(MAIL, '"Mail" = { url = "https://mail.example/", keyword = "m" }  # daily'),
     );
     const none = change(FILE_META, { op: "setMeta", table: "work", items: [] });
     expect(none).toMatchObject({ unchanged: true, written: 0, text: FILE_META });

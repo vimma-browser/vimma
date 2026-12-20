@@ -2155,7 +2155,7 @@ describe("a line's keyword and tags: the inline table", () => {
     expect(messages(first, `"b" = "${U}"`)).toEqual([]);
   });
 
-  test("a javascript: line's keyword and tags are skipped below bookmarklets = \"user\"", () => {
+  test('a javascript: line\'s keyword and tags are skipped below bookmarklets = "user"', () => {
     const js = "javascript:void(0)";
     const text = inWork(`"run" = { url = "${js}", keyword = "run", tags = ["x"] }`);
     const none = load(text, { store: new Store({ [js]: { tags: ["mine"] } }) });
@@ -2334,9 +2334,7 @@ describe("a line's keyword and tags: the diff with Places", () => {
     );
     for (const from of [base, null]) {
       const r = load(text, { places: tree, store, base: from });
-      expect(r.p.metaOps).toEqual([
-        { op: "tag", url: V, tags: ["mine"], table: "work" },
-      ]);
+      expect(r.p.metaOps).toEqual([{ op: "tag", url: V, tags: ["mine"], table: "work" }]);
       expect(r.store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
       expect(r.store.at(V)).toEqual({ keyword: "h", tags: ["kept", "mine"] });
       // What write_back = "all" writes into the URL-string lines, as one edit.
@@ -2390,7 +2388,10 @@ describe("a line's keyword and tags: the diff with Places", () => {
     expect(free.store.at(U).keyword).toBe("g");
     // A long URL is cut in the warning.
     const long = `https://long.example/${"x".repeat(500)}`;
-    const p = metaPlan(text, { places: emptyPlaces(), store: new Store({ [long]: { keyword: "g" } }) });
+    const p = metaPlan(text, {
+      places: emptyPlaces(),
+      store: new Store({ [long]: { keyword: "g" } }),
+    });
     expect(p.metaWarnings[0]?.message.length).toBeLessThan(150);
   });
 
@@ -2457,8 +2458,17 @@ describe("a line's keyword and tags: the diff with Places", () => {
     const stored = { version: 1 as const, source: "bookmarks.toml" as const, tables: base.tables };
     expect(base.tables[0]?.entries[0]?.meta).toEqual({ owned: true, keyword: "g", tags: ["x"] });
     expect(parseBase(formatBase(stored))).toEqual(stored);
-    for (const meta of [3, {}, { owned: true, keyword: 3, tags: [] }, { owned: 1, keyword: null, tags: [] }, { owned: true, keyword: null, tags: [3] }, { owned: true, keyword: null, tags: [], places: 3 }]) {
-      const bad = structuredClone(stored) as unknown as { tables: { entries: { meta: unknown }[] }[] };
+    for (const meta of [
+      3,
+      {},
+      { owned: true, keyword: 3, tags: [] },
+      { owned: 1, keyword: null, tags: [] },
+      { owned: true, keyword: null, tags: [3] },
+      { owned: true, keyword: null, tags: [], places: 3 },
+    ]) {
+      const bad = structuredClone(stored) as unknown as {
+        tables: { entries: { meta: unknown }[] }[];
+      };
       bad.tables[0]!.entries[0]!.meta = meta;
       expect(parseBase(JSON.stringify(bad)), JSON.stringify(meta)).toBeNull();
     }

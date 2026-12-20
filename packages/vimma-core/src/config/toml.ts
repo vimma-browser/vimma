@@ -281,9 +281,15 @@ const ESCAPES: Record<string, string> = {
 /**
  * Line of every key, table header, array element and inline-table member in `text`, which must
  * already have parsed (parseToml): the scanner trusts the syntax and only tracks positions.
+ * @param spans  filled, when given, with where each `key = value`'s value starts and ends in
+ *   `text`, by the key's path as JSON: a table made by a header or by dotted keys has none, which
+ *   tells it from an inline one
  * @returns line of `path` or of its nearest located ancestor
  */
-export function locateKeys(text: string): (path: Path) => number | undefined {
+export function locateKeys(
+  text: string,
+  spans?: Map<string, { start: number; end: number }>,
+): (path: Path) => number | undefined {
   const starts: number[] = [0];
   for (let k = 0; k < text.length; k++) if (text[k] === "\n") starts.push(k + 1);
   const lineAt = (pos: number) => {
@@ -401,7 +407,9 @@ export function locateKeys(text: string): (path: Path) => number | undefined {
     for (let n = base.length + 1; n <= full.length; n++) record(full.slice(0, n), at);
     i++; // "="
     ws();
+    const start = i;
     value(full);
+    spans?.set(JSON.stringify(full), { start, end: i });
   };
 
   let table: Path = [];

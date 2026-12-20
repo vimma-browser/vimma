@@ -11,7 +11,14 @@ import {
   parseBookmarksFile,
   planMirror,
 } from "../src/config/bookmarks-file.ts";
-import { type Item, type Op, applyOps, index, makeGuid, places } from "./bookmarks-merge-fixtures.ts";
+import {
+  type Item,
+  type Op,
+  applyOps,
+  index,
+  makeGuid,
+  places,
+} from "./bookmarks-merge-fixtures.ts";
 
 const href = (u: string) => new URL(u).href;
 

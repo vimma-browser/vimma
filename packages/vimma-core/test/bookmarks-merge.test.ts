@@ -60,6 +60,26 @@ describe("bookmarks.toml: outside changes written to the file (three-way merge)"
     );
   });
 
+  test("one batch that adds to two tables is one edit of both", () => {
+    const text = [
+      "[bookmarks.work]",
+      '"a" = "https://a.example/"',
+      "",
+      "[bookmarks.home]",
+      '"b" = "https://b.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(text);
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.push(bm("lib1", "one", "https://one.example/"));
+      find("home").children?.push(bm("lib2", "two", "https://two.example/"));
+    });
+    expect(tables(settle({ text, base, places: changed }).text)).toEqual({
+      work: ["a https://a.example/", "one https://one.example/"],
+      home: ["b https://b.example/", "two https://two.example/"],
+    });
+  });
+
   test("a move within a folder moves only that line; a move between folders follows Places", () => {
     const { base, tree } = agreed(FILE);
     const reordered = edit(tree, (t, find) => {
@@ -605,7 +625,13 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     from: { base: MergeInput["base"]; places: Item; store: Store },
     more: Partial<MergeInput> = {},
   ) => {
-    const m = merge({ ...more, text, base: from.base, places: from.places, meta: from.store.meta() });
+    const m = merge({
+      ...more,
+      text,
+      base: from.base,
+      places: from.places,
+      meta: from.store.meta(),
+    });
     if (!m.ok) throw new Error(m.error);
     const out = m.text ?? text;
     const p = plan(out, { places: from.places, store: from.store, base: m.base });
@@ -647,9 +673,7 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     expect(one.m.conflicts).toEqual([]);
     // A line left with neither is a URL string again.
     const bare = { base: one.p.base, places: one.tree, store: new Store() };
-    expect(run(out, bare).text).toBe(
-      TEXT.replace(/\{.*\}/, JSON.stringify(U)),
-    );
+    expect(run(out, bare).text).toBe(TEXT.replace(/\{.*\}/, JSON.stringify(U)));
 
     // Both sides changed the keyword: the file's stays, and the tags only Places changed are taken.
     const both = TEXT.replace('keyword = "g"', 'keyword = "mine"');
@@ -777,7 +801,9 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     const r = run(text, from);
     expect(r.text).toBe(text);
     expect(r.store.at(V).keyword).toBe("new");
-    expect(r.p.metaWarnings).toEqual([{ line: 5, message: `keyword new belongs to ${V}; not set` }]);
+    expect(r.p.metaWarnings).toEqual([
+      { line: 5, message: `keyword new belongs to ${V}; not set` },
+    ]);
   });
 
   test("a base without keywords and tags leaves them to the plan's first run", () => {

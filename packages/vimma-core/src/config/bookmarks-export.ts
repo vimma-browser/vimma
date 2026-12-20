@@ -28,9 +28,16 @@ import {
   uniqueNamer,
   utf8Over,
 } from "./bookmarks-file.ts";
+import { MetaState, formatTable, isEmptyMeta, metaKey } from "./bookmarks-meta.ts";
 import { tomlLiteral } from "./toml.ts";
 
-import type { BaseTable, FileItem, PlacesNode } from "./bookmarks-file.ts";
+import type {
+  BaseTable,
+  BookmarksOptions,
+  FileItem,
+  PlacesMeta,
+  PlacesNode,
+} from "./bookmarks-file.ts";
 
 const TYPE_BOOKMARK = 1;
 const TYPE_FOLDER = 2;
@@ -50,9 +57,18 @@ export const EXPORT_HEADER = [
 /**
  * What an export leaves out: `outside`, bookmarks outside the exported folders (Behaviour 17);
  * `data`, `data:` bookmarks; `unholdable`, other URLs the file refuses (Behaviour 4); `deep`,
- * bookmarks below the file's 32 folders.
+ * bookmarks below the file's 32 folders. `keywords` and `tags`, counted when they are exported:
+ * those of written bookmarks that the file's rules refuse
+ * (docs/specs/bookmarks-tags-keywords.md Behaviour 18).
  */
-export type LeftOut = { outside: number; data: number; unholdable: number; deep: number };
+export type LeftOut = {
+  outside: number;
+  data: number;
+  unholdable: number;
+  deep: number;
+  keywords?: number;
+  tags?: number;
+};
 
 /** A title as the mirror compares it (D5): trimmed, cut to Places' limit. */
 // Stryker disable next-line StringLiteral: an untitled item's reserved name is never written
@@ -103,16 +119,19 @@ function foldersOf(tree: PlacesNode) {
  *   written after the workspaces' (a table `export!` dropped would be a removed table). Each
  *   table's folder is the one the mirror's first load takes (D6, resolveTableFolders), so the
  *   file holds what that load then mirrors; a name the file refuses, a name given twice and a
- *   table without a folder are skipped
+ *   table without a folder are skipped; `meta`: Places' keywords and tags, written as inline
+ *   tables (docs/specs/bookmarks-tags-keywords.md Behaviour 18), none without it
  */
 export function exportBookmarks({
   places,
   workspaces,
   base = null,
+  meta,
 }: {
   places: PlacesNode;
   workspaces: readonly { name: string; folder?: string | null }[];
   base?: { tables: BaseTable[] } | null;
+  meta?: PlacesMeta | undefined;
 }):
   | {
       ok: true;
@@ -132,6 +151,8 @@ export function exportBookmarks({
     base,
   });
   const leftOut: LeftOut = { outside: 0, data: 0, unholdable: 0, deep: 0 };
+  const state = meta ? new MetaState(meta) : null;
+  const refused = { keywords: 0, tags: 0 };
   const renames: { guid: string; title: string }[] = [];
   const written: { name: string; bookmarks: number }[] = [];
   const expected: { name: string; children: FileItem[] }[] = [];
@@ -207,9 +228,21 @@ export function exportBookmarks({
       w.wrote++;
       const path = [...w.path, name];
       if (url !== null) {
-        lines.push(`${bookmarkKey(path, false)} = ${tomlLiteral(url)}`);
+        const own = state?.at(url);
+        const asTable = own && !isEmptyMeta(own) ? own : undefined;
+        const more = state?.refusedAt(url);
+        refused.keywords += more?.keywords ?? 0;
+        refused.tags += more?.tags ?? 0;
+        const value = asTable ? formatTable(url, asTable) : tomlLiteral(url);
+        lines.push(`${bookmarkKey(path, false)} = ${value}`);
         // Stryker disable next-line StringLiteral: sameItems reads only folder or not
-        w.into.push({ kind: "bookmark", title: name, url, line: 0 });
+        w.into.push({
+          kind: "bookmark",
+          title: name,
+          url,
+          line: 0,
+          ...(asTable ? { meta: asTable } : {}),
+        });
         count++;
       } else {
         const children: FileItem[] = [];
@@ -248,12 +281,13 @@ export function exportBookmarks({
     };
   }
   // The file must read back as exactly what was meant (D10's check, for a whole file).
-  const back = parseBookmarksFile(text);
+  const back = parseBookmarksFile(text, { meta: !!meta });
   // Stryker disable next-line LogicalOperator,BlockStatement: the text always reads back
   if (back.errors.length || !sameItems(back.tables, expected)) {
     // Stryker disable next-line ObjectLiteral,BooleanLiteral,StringLiteral: unreachable (above)
     return { ok: false, error: `${BOOKMARKS_FILE} export did not read back; nothing written` };
   }
+  if (state) Object.assign(leftOut, refused);
   return { ok: true, text, bookmarks: total, tables: written, leftOut, renames };
 }
 
@@ -267,7 +301,9 @@ function sameItems(
     // Stryker disable next-line ArrowFunction: only a failed read-back differs
     items.map((i) =>
       // Stryker disable next-line ArrayDeclaration,StringLiteral: only a failed read-back differs
-      i.kind === "folder" ? ["f", i.title, shape(i.children)] : ["b", i.title, i.url],
+      i.kind === "folder"
+        ? ["f", i.title, shape(i.children)]
+        : ["b", i.title, i.url, metaKey(i.meta)],
     );
   return (
     JSON.stringify(a.map((t) => [t.name, shape(t.children)])) ===
@@ -279,8 +315,8 @@ function sameItems(
  * What an existing bookmarks.toml holds, as the refusal and the question of `:bookmarks export`
  * say it (`12 bookmarks in "work", "home"`), so that the user knows what `!` replaces.
  */
-export function describeBookmarksFile(text: string) {
-  const r = parseBookmarksFile(text);
+export function describeBookmarksFile(text: string, options: BookmarksOptions = {}) {
+  const r = parseBookmarksFile(text, options);
   const [first] = r.errors;
   if (first) {
     const at = first.line ? `line ${first.line}: ` : "";

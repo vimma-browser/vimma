@@ -48,26 +48,26 @@ const line = fc
     fc.array(fc.oneof(nastyString, fc.constantFrom(...PROTO_NAMES, "/", "\\/", " ", "")), {
       maxLength: 4,
     }),
-    fc.oneof(
-      fc.constantFrom(
-        "",
-        "https://example.com/",
-        "https://searchfox.org",
-        "data:text/html,x",
-        " DATA:,x",
-        "javascript:alert(1)",
-        "/relative",
-        "file:///etc/passwd",
-        "place:parent=toolbar_____",
-      ),
-      nastyString,
-    ).map(tomlString),
+    fc
+      .oneof(
+        fc.constantFrom(
+          "",
+          "https://example.com/",
+          "https://searchfox.org",
+          "data:text/html,x",
+          " DATA:,x",
+          "javascript:alert(1)",
+          "/relative",
+          "file:///etc/passwd",
+          "place:parent=toolbar_____",
+        ),
+        nastyString,
+      )
+      .map(tomlString),
     tableValue,
     fc.integer({ min: 0, max: 3 }),
   )
-  .map(
-    ([parts, value, table, n]) => `${tomlString(parts.join("/"))} = ${n === 0 ? table : value}`,
-  );
+  .map(([parts, value, table, n]) => `${tomlString(parts.join("/"))} = ${n === 0 ? table : value}`);
 
 const tableName = fc.oneof(nastyString, fc.constantFrom(...PROTO_NAMES, "work", "my shop"));
 
@@ -95,7 +95,8 @@ function* items(list: readonly Item[]): Generator<Item> {
 /** The URL of the line the edit property adds. */
 const ADDED = "https://added.example/";
 /** Whether a bookmark key (`[table, path, url]` as JSON) is not the added line's: its URL alone. */
-const notAdded = (key: string) => (JSON.parse(key) as [string, string[], string, unknown])[2] !== ADDED;
+const notAdded = (key: string) =>
+  (JSON.parse(key) as [string, string[], string, unknown])[2] !== ADDED;
 
 /** Every bookmark of a parsed file as `table, path, url`, with its line. */
 function bookmarksOf(text: string) {
@@ -283,7 +284,9 @@ describe("bookmarks.toml fuzzing", () => {
             maxLength: 3,
           }),
           fc.boolean(),
-          fc.option(fc.record({ keyword: fc.option(word), tags: fc.array(word, { maxLength: 4 }) })),
+          fc.option(
+            fc.record({ keyword: fc.option(word), tags: fc.array(word, { maxLength: 4 }) }),
+          ),
           (text, pick, at, names, crlf, meta) => {
             const source = crlf ? text.replace(/\n/g, "\r\n") : text;
             const before = bookmarksOf(source);
@@ -397,14 +400,19 @@ describe("bookmarks.toml fuzzing", () => {
     () =>
       fuzz(
         "bookmarks-file-read",
-        fc.property(fc.option(fileText), fc.option(configText), fc.boolean(), (file, config, meta) => {
-          const r = within(500, () => readBookmarks({ file, config, meta }));
-          if (file !== null) expect(r.from).toBe("bookmarks.toml");
-          for (const e of [...r.errors, ...r.warnings]) {
-            expect(typeof e.message).toBe("string");
-            expect(Number.isInteger(e.line)).toBe(true);
-          }
-        }),
+        fc.property(
+          fc.option(fileText),
+          fc.option(configText),
+          fc.boolean(),
+          (file, config, meta) => {
+            const r = within(500, () => readBookmarks({ file, config, meta }));
+            if (file !== null) expect(r.from).toBe("bookmarks.toml");
+            for (const e of [...r.errors, ...r.warnings]) {
+              expect(typeof e.message).toBe("string");
+              expect(Number.isInteger(e.line)).toBe(true);
+            }
+          },
+        ),
       ),
     FUZZ_TIMEOUT,
   );

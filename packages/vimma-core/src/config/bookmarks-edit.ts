@@ -26,9 +26,11 @@ import {
   isTable,
   lineUrl,
   readBookmarks,
+  readLineTable,
   splitPath,
   tableNameProblem,
 } from "./bookmarks-file.ts";
+import { formatTable, isEmptyMeta, metaKey, sameMeta } from "./bookmarks-meta.ts";
 import {
   parseToml,
   locateKeys,
@@ -38,12 +40,21 @@ import {
   valueEnd,
 } from "./toml.ts";
 
-import type { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.ts";
+import type {
+  AdoptItem,
+  Base,
+  BaseEntry,
+  BookmarkMeta,
+  BookmarksOptions,
+  BookmarksSource,
+} from "./bookmarks-file.ts";
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
 /**
  * One line of a table, as the file holds it: `line` its first line, `end` its last (a value in
  * a multi-line string spans several), the path's names, whether it is an empty folder's line.
+ * `value` is the URL as written; a line that is an inline table has its keyword and tags in `meta`
+ * and its whole value as written in `raw`.
  */
 export type ScanLine = {
   line: number;
@@ -51,18 +62,23 @@ export type ScanLine = {
   names: string[];
   folder: boolean;
   value: string;
+  meta?: BookmarkMeta;
+  raw?: string;
 };
 export type ScanTable = { name: string; header: number; lines: ScanLine[] };
 
 /**
  * A line the writer adds or a key it sets: the path's names, and whether it is a folder's line;
  * `keep`, the line (of the text as given) whose trailing comment it carries, for a moved line;
- * `id`, a name later operations give as `after` to place lines after this one.
+ * `id`, a name later operations give as `after` to place lines after this one. With `meta` the
+ * line is an inline table, written as `raw` when it is a moved line's (the bytes it had).
  */
 export type NewLine = {
   names: string[];
   folder: boolean;
   value: string;
+  meta?: BookmarkMeta;
+  raw?: string;
   keep?: number;
   id?: string;
 };
@@ -81,6 +97,8 @@ export type LineOp =
       names?: string[];
       folder?: boolean;
       value?: string;
+      meta?: BookmarkMeta | null;
+      raw?: string;
       keep?: number;
       bare?: boolean;
     }
@@ -110,11 +128,8 @@ export type BookmarkChange =
   | { op: "removeTable"; name: string }
   | { op: "addTree"; table: string; folders: string[]; node: TreeNode }
   | { op: "addTrees"; table: string; folders: string[]; nodes: TreeNode[] }
-  | {
-      op: "append";
-      table: string;
-      items: { names: string[]; url: string | null; from?: string }[];
-    };
+  | { op: "append"; table: string; items: AdoptItem[] }
+  | { op: "setMeta"; table: string; items: { path: string[]; meta: BookmarkMeta }[] };
 
 /** A move of an item (and, for a folder, everything in it) to a new path, maybe in another table. */
 export type PathMove = {
@@ -228,20 +243,32 @@ export function readHeader(row: string): { names: string[]; start: number; end: 
   }
 }
 
+/** Where the value of an inline-table line `row` (all its rows) is, and its `url`'s. */
+function tableSpans(row: string) {
+  const spans = new Map<string, { start: number; end: number }>();
+  locateKeys(row, spans);
+  const [value] = [...spans].filter(([path]) => (JSON.parse(path) as string[]).length === 1);
+  const url = value && spans.get(JSON.stringify([...(JSON.parse(value[0]) as string[]), "url"]));
+  return value && url ? { value: value[1], url } : null;
+}
+
 /**
  * The bookmarks tables of `text` (bookmarks.toml, or config.toml's inline tables) line by line,
  * or why the line writer cannot edit them: the text does not parse, a table is not a header
- * line of its own, or a line is not a plain `"path" = "url"` line.
+ * line of its own, or a line is not a plain `"path" = "url"` line (or, with `meta`, one whose
+ * value is an inline table).
  */
 export function scanBookmarkLines(
   text: string,
+  { meta = false }: BookmarksOptions = {},
 ): { tables: ScanTable[]; value: Record<string, unknown> } | { error: string } {
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok) return { error: `line ${parsed.error.line}: ${parsed.error.message}` };
   const rows = text.split("\n");
   const starts = [0];
   for (const row of rows) starts.push(starts[starts.length - 1]! + row.length + 1);
-  const lineOf = locateKeys(text);
+  const spans = meta ? new Map<string, { start: number; end: number }>() : undefined;
+  const lineOf = locateKeys(text, spans);
   const tables: ScanTable[] = [];
   const section = parsed.value.bookmarks;
   if (isTable(section)) {
@@ -260,10 +287,31 @@ export function scanBookmarkLines(
         const at = lineOf(["bookmarks", name, key]) ?? 0;
         // Stryker disable next-line StringLiteral: a stand-in row is no key line either
         const row = rows[at - 1] ?? "";
-        const vs = typeof value === "string" && at > header ? valueStart(row) : -1;
+        const table = meta && isTable(value) ? value : null;
+        const vs = (typeof value === "string" || table) && at > header ? valueStart(row) : -1;
         const path = splitPath(key, MAX_BOOKMARK_DEPTH);
         if (vs < 0 || !path) return { error: `line ${at}: not a "path" = "URL" line` };
         let end = at;
+        if (table) {
+          const span = spans?.get(JSON.stringify(["bookmarks", name, key]));
+          const read = readLineTable(table);
+          if ("error" in read) return { error: `line ${at}: ${read.error}` };
+          if (!span || path.leaf === null) {
+            return { error: `line ${at}: not a "path" = "URL" line` };
+          }
+          const raw = text.slice(span.start, span.end);
+          end += raw.split("\n").length - 1;
+          lines.push({
+            line: at,
+            end,
+            names: [...path.names, path.leaf],
+            folder: false,
+            value: read.url,
+            meta: read.meta,
+            raw,
+          });
+          continue;
+        }
         if (row.startsWith('"""', vs) || row.startsWith("'''", vs)) {
           // The parser's own scan of the string: `\"""` in a basic string closes nothing.
           const from = starts[at - 1]! + vs;
@@ -299,6 +347,17 @@ function rest(value: Record<string, unknown>) {
   return out;
 }
 
+/** What a line means, whatever its spelling: its path, its URL, and its keyword and tags. */
+const meaningOf = ({ names, folder, value, meta }: NewLine | ScanLine): NewLine => ({
+  names,
+  folder,
+  value,
+  ...(meta ? { meta } : {}),
+});
+
+/** A line as the writer compares what it meant with what reads back. */
+const modelOf = (l: NewLine | ScanLine) => [l.names, l.folder, l.value, metaKey(l.meta)];
+
 /**
  * Edits the bookmarks tables of `text` line by line (D10): every other line, comment and blank
  * line stays byte for byte, line ends are kept (CRLF too), keys are written as quoted basic
@@ -310,8 +369,9 @@ function rest(value: Record<string, unknown>) {
 export function editBookmarkLines(
   text: string,
   ops: readonly LineOp[],
+  { meta = false }: BookmarksOptions = {},
 ): { ok: true; text: string } | { ok: false; error: string } {
-  const before = scanBookmarkLines(text);
+  const before = scanBookmarkLines(text, { meta });
   if ("error" in before) return fail(before.error);
   const cr = text.includes("\r\n") ? "\r" : "";
   const rows = text.split("\n");
@@ -332,9 +392,11 @@ export function editBookmarkLines(
     gone?: boolean;
   };
   const headers = new Map<number, string>(before.tables.map((t) => [t.header, t.name]));
-  const entries = new Map<number, { table: string; end: number }>();
+  const entries = new Map<number, { table: string; end: number; inline: boolean }>();
   for (const t of before.tables) {
-    for (const l of t.lines) entries.set(l.line, { table: t.name, end: l.end });
+    for (const l of t.lines) {
+      entries.set(l.line, { table: t.name, end: l.end, inline: !!l.meta });
+    }
   }
   /** The list's start, never written. */
   // Stryker disable next-line StringLiteral: never written, and its kind is read only past it
@@ -363,7 +425,7 @@ export function editBookmarkLines(
   const headerOf = new Map<string, Rec>();
   for (const t of before.tables) {
     for (const l of t.lines) {
-      lineOf.set(l.line, { names: l.names, folder: l.folder, value: l.value });
+      lineOf.set(l.line, meaningOf(l));
     }
   }
   for (let n = 1; n <= rows.length;) {
@@ -436,6 +498,11 @@ export function editBookmarkLines(
   };
   /** The trailing text (spaces and a comment) after line `n`'s one-line value, without its CR. */
   const tailOf = (n: number) => {
+    const entry = entries.get(n);
+    if (entry?.inline) {
+      const all = rows.slice(n - 1, entry.end).join("\n");
+      return all.slice(tableSpans(all)!.value.end).replace(/\r$/, "");
+    }
     // Stryker disable next-line StringLiteral: a stand-in row is no key line either
     const row = rows[n - 1] ?? "";
     const vs = valueStart(row);
@@ -443,8 +510,10 @@ export function editBookmarkLines(
     // Stryker disable next-line Regex: TOML allows no lone CR, so a CR ends its row
     return stop < 0 ? "" : row.slice(stop).replace(/\r$/, "");
   };
+  const valueText = (l: Pick<NewLine, "value" | "raw"> & { meta?: BookmarkMeta | null }) =>
+    l.meta ? (l.raw ?? formatTable(l.value, l.meta)) : tomlLiteral(l.value);
   const lineText = (l: NewLine) =>
-    `${bookmarkKey(l.names, l.folder)} = ${tomlLiteral(l.value)}${l.keep ? tailOf(l.keep) : ""}${cr}`;
+    `${bookmarkKey(l.names, l.folder)} = ${valueText(l)}${l.keep ? tailOf(l.keep) : ""}${cr}`;
   // Without a line break at its end, the file's last row gets one when a line goes after it.
   const lastRow = text.endsWith("\n") ? null : tail;
 
@@ -465,7 +534,7 @@ export function editBookmarkLines(
         };
         insertAfter(at, rec);
         recOf.set(ref, rec);
-        lineOf.set(ref, { names: l.names, folder: l.folder, value: l.value });
+        lineOf.set(ref, meaningOf(l));
         at = rec;
       }
     } else if (op.op === "remove" || op.op === "move") {
@@ -486,16 +555,28 @@ export function editBookmarkLines(
       const rec = recOf.get(op.line);
       const line = lineOf.get(op.line);
       if (!rec || rec.gone || !line) return fail(`line ${op.line} is not a bookmark's line`);
+      const spans = line.meta ? tableSpans(rec.text) : null;
+      if (line.meta && !spans) return fail(`line ${op.line}: not a "path" = "URL" line`);
+      if (spans && (op.value !== undefined || op.meta !== undefined)) {
+        // An inline table, on however many rows: its `url` alone, or the whole value.
+        const at = op.meta === undefined ? spans.url : spans.value;
+        const value = op.value ?? line.value;
+        const text = op.meta === undefined ? tomlLiteral(value) : valueText({ ...op, value });
+        rec.text = `${rec.text.slice(0, at.start)}${text}${rec.text.slice(at.end)}`;
+        line.value = value;
+      }
       const [first, ...more] = rec.text.split("\n");
       let row = first!;
-      if (op.value !== undefined) {
+      if (!spans && (op.value !== undefined || op.meta)) {
         const vs = valueStart(row);
         // Stryker disable next-line UnaryOperator: an entry's first row is a key line
         const stop = vs < 0 ? -1 : valueEnd(row, vs);
         if (stop < 0) return fail(`line ${op.line}: not a one-line value`);
-        row = `${row.slice(0, vs)}${tomlLiteral(op.value)}${row.slice(stop)}`;
-        line.value = op.value;
+        line.value = op.value ?? line.value;
+        row = `${row.slice(0, vs)}${valueText({ ...op, value: line.value })}${row.slice(stop)}`;
       }
+      if (op.meta) line.meta = op.meta;
+      else if (op.meta === null) delete line.meta;
       if (op.names !== undefined || op.folder !== undefined) {
         const ks = row.length - row.trimStart().length;
         const ke = keyEnd(row, ks);
@@ -505,15 +586,17 @@ export function editBookmarkLines(
         line.folder = op.folder ?? line.folder;
         row = `${row.slice(0, ks)}${bookmarkKey(line.names, line.folder)}${row.slice(ke)}`;
       }
+      let full = [row, ...more].join("\n");
       if (op.keep !== undefined || op.bare) {
         const vs = valueStart(row);
         // Stryker disable next-line UnaryOperator: an entry's first row is a key line
-        const stop = vs < 0 ? -1 : valueEnd(row, vs);
+        const oneLine = vs < 0 ? -1 : valueEnd(row, vs);
+        const stop = line.meta ? (tableSpans(full)?.value.end ?? -1) : oneLine;
         if (stop < 0) return fail(`line ${op.line}: not a one-line value`);
-        const end = row.endsWith("\r") ? "\r" : "";
-        row = `${row.slice(0, stop)}${op.keep !== undefined ? tailOf(op.keep) : ""}${end}`;
+        const end = full.endsWith("\r") ? "\r" : "";
+        full = `${full.slice(0, stop)}${op.keep !== undefined ? tailOf(op.keep) : ""}${end}`;
       }
-      rec.text = [row, ...more].join("\n");
+      rec.text = full;
     } else if (op.op === "addTable") {
       if (headerOf.has(op.name)) return fail(`[bookmarks.${op.name}] is there already`);
       // Before the empty string after the file's last line break, so the file still ends in one.
@@ -567,7 +650,7 @@ export function editBookmarkLines(
   }
   const texts: string[] = [];
   /** The expected model, from the records: each table's lines in order. */
-  const model = new Map<string, [string[], boolean, string][]>();
+  const model = new Map<string, unknown[]>();
   for (let x = head.next; x; x = x.next) {
     texts.push(x.text);
     if (x.kind === "header") model.set(x.table!, model.get(x.table!) ?? []);
@@ -575,18 +658,16 @@ export function editBookmarkLines(
       const l = lineOf.get(x.ref!)!;
       // Stryker disable next-line ArrayDeclaration: the table's header made its list
       const list = model.get(x.table!) ?? [];
-      list.push([l.names, l.folder, l.value]);
+      list.push(modelOf(l));
       // Stryker disable next-line CallExpression: the header's list is this one, set already
       model.set(x.table!, list);
     }
   }
   const out = texts.join("\n");
-  const after = scanBookmarkLines(out);
+  const after = scanBookmarkLines(out, { meta });
   if ("error" in after) return fail(`the edit would not read back: ${after.error}`);
   const want = JSON.stringify([...model]);
-  const got = JSON.stringify(
-    after.tables.map((t) => [t.name, t.lines.map((l) => [l.names, l.folder, l.value])]),
-  );
+  const got = JSON.stringify(after.tables.map((t) => [t.name, t.lines.map(modelOf)]));
   if (want !== got) return fail("the edit would not read back as meant; nothing written");
   if (!sameTomlValue(rest(before.value), rest(after.value))) {
     return fail("the edit would change other keys; nothing written");
@@ -723,6 +804,7 @@ function takeOut(t: ScanTable, lines: ScanLine[], parent: readonly string[]): Li
           folder: true,
           value: "",
           bare: true,
+          ...(first.meta ? { meta: null } : {}),
         },
       ]
     : [{ op: "remove", line: first.line }];
@@ -771,6 +853,15 @@ function treeLines(
   return { lines, entries };
 }
 
+/** A line's URL as Places stores it, or as written when the reader refuses it. */
+const urlOf = (value: string) => {
+  const u = lineUrl(value);
+  return "url" in u ? u.url : value;
+};
+
+/** An inline-table line's value, carried byte for byte to where the line goes. */
+const asTable = (l: ScanLine) => (l.meta && l.raw ? { meta: l.meta, raw: l.raw } : {});
+
 /** An edit `editBookmarks` made, or found nothing to make. */
 export type BookmarksEdit = {
   ok: true;
@@ -792,16 +883,16 @@ export type BookmarksEdit = {
  *
  * `path`: where an added or moved item ended up; `moves`: the paths that changed, for the base;
  * `entries`: the base entries of a subtree written from Places; `removed`: bookmarks removed;
- * `written`: lines an `append` wrote (it skips what the file cannot hold); `unchanged`: there was
- * nothing to write.
+ * `written`: lines an `append` wrote (it skips what the file cannot hold) or a `setMeta` changed;
+ * `unchanged`: there was nothing to write.
  */
 export function editBookmarks(
   text: string,
   source: BookmarksSource,
   change: BookmarkChange,
-  { bookmarklets }: { bookmarklets: BookmarkletsSetting },
+  { bookmarklets, meta = false }: { bookmarklets: BookmarkletsSetting } & BookmarksOptions,
 ): BookmarksEdit | { ok: false; error: string } {
-  const s = scanBookmarkLines(text);
+  const s = scanBookmarkLines(text, { meta });
   if ("error" in s) return fail(`${source}: ${s.error}`);
   const table = (name: string) => s.tables.find((t) => t.name === name);
   const missing = (name: string) => fail(`${source} has no [bookmarks.${name.slice(0, 80)}]`);
@@ -871,6 +962,7 @@ export function editBookmarks(
         names: [...path, ...l.names.slice(depth)],
         folder: l.folder,
         value: l.value,
+        ...asTable(l),
         keep: l.line,
       });
       const parent = change.path.slice(0, -1);
@@ -931,7 +1023,12 @@ export function editBookmarks(
             to: [name],
           });
         }
-        lines.push({ names: [name, ...l.names.slice(1)], folder: l.folder, value: l.value });
+        lines.push({
+          names: [name, ...l.names.slice(1)],
+          folder: l.folder,
+          value: l.value,
+          ...asTable(l),
+        });
       }
       ops = [...place(to, [], lines, new Set()), { op: "removeTable", name: change.from }];
       break;
@@ -975,6 +1072,17 @@ export function editBookmarks(
       const have = new Set<string>(t.lines.map((l) => `${l.folder}\0${l.names.join("\0")}`));
       const lines: NewLine[] = [];
       const gone = new Set<number>();
+      // A keyword another line has, or a URL another line has as a table, would make the file
+      // contradict itself (bookmarks-tags-keywords Behaviour 5): those stay in Places alone.
+      const tablesInFile = s.tables.flatMap((x) => x.lines).filter((l) => l.meta);
+      const ownUrls = new Set(tablesInFile.map((l) => urlOf(l.value)));
+      const ownKeywords = new Set(tablesInFile.map((l) => l.meta?.keyword ?? null));
+      const room = (url: string, m: BookmarkMeta | undefined) => {
+        if (!meta || !m || ownUrls.has(url)) return {};
+        const keyword = ownKeywords.has(m.keyword) ? null : m.keyword;
+        const left = { keyword, tags: m.tags };
+        return isEmptyMeta(left) ? {} : { meta: left };
+      };
       for (const item of change.items) {
         const names = item.names;
         // Only names the file holds as they are: else the plan could not match them again.
@@ -989,7 +1097,12 @@ export function editBookmarks(
         const key = `${item.url === null}\0${names.join("\0")}`;
         if (have.has(key)) continue;
         have.add(key);
-        lines.push({ names, folder: item.url === null, value });
+        lines.push({
+          names,
+          folder: item.url === null,
+          value,
+          ...(item.url === null ? {} : room(value, item.meta)),
+        });
         // An empty folder's line above it is no longer empty.
         for (const l of t.lines) {
           if (l.folder && l.names.length < names.length && startsWith(names, l.names))
@@ -1005,14 +1118,28 @@ export function editBookmarks(
       ];
       break;
     }
+    case "setMeta": {
+      const t = table(change.table);
+      if (!t) return missing(change.table);
+      const byPath = new Map(t.lines.filter((l) => !l.folder).map((l) => [l.names.join("\0"), l]));
+      ops = change.items.flatMap((item): LineOp[] => {
+        const l = byPath.get(item.path.join("\0"));
+        if (!l || (l.meta && sameMeta(l.meta, item.meta))) return [];
+        return [{ op: "replace", line: l.line, meta: isEmptyMeta(item.meta) ? null : item.meta }];
+      });
+      written = ops.length;
+      if (!ops.length)
+        return { ok: true, text, path, moves, entries, removed, written, unchanged: true };
+      break;
+    }
   }
 
-  const r = editBookmarkLines(text, ops);
+  const r = editBookmarkLines(text, ops, { meta });
   if (!r.ok) return fail(`${source}: ${r.error}`);
   const read =
     source === BOOKMARKS_FILE
-      ? readBookmarks({ file: r.text, config: null })
-      : readBookmarks({ file: null, config: r.text });
+      ? readBookmarks({ file: r.text, config: null, meta })
+      : readBookmarks({ file: null, config: r.text, meta });
   const [problem] = read.errors;
   if (problem) return fail(`not written: ${formatBookmarksFileError(problem)}`);
   return {
