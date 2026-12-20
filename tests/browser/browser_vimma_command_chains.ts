@@ -408,10 +408,7 @@ add_task(async function a_clashing_name_is_skipped_and_a_nested_name_is_a_config
     ConfigHost.warnings.map((e) => [e.path, e.message]),
     [
       ["commands.tabnew", warning],
-      [
-        'modal.normal."<C-u>"',
-        "runs :tabnew, which is now Vimma's command :tabnew; your own was skipped: unbound",
-      ],
+      ['modal.normal."<C-u>"', "runs :tabnew, which is now Vimma's command :tabnew; it is unbound"],
     ],
     "a warning at its key, and at the key that ran it",
   );

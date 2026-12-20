@@ -213,20 +213,65 @@ describe("[commands] in config.toml", () => {
     expect(r.warnings.map((w) => `${w.path} (line ${w.line}): ${w.message}`)).toEqual([
       'commands.version (line 2): "version" is Vimma\'s command :version; rename it: skipped',
       "commands.outer (line 3): runs :version, which is now Vimma's command :version; " +
-        "your own was skipped: skipped",
+        "it is left out",
       'modal.normal."<C-p>" (line 7): runs :version, which is now Vimma\'s command :version; ' +
-        "your own was skipped: unbound",
-      'modal.normal."<C-o>" (line 8): runs :outer, which was skipped: unbound',
+        "it is unbound",
+      'modal.normal."<C-o>" (line 8): runs :outer, which was left out; it is unbound',
       'modal.normal."<C-y>" (line 9): runs :version, which is now Vimma\'s command :version; ' +
-        "your own was skipped: unbound",
+        "it is unbound",
       'modal.insert."<C-p>" (line 13): runs :version, which is now Vimma\'s command :version; ' +
-        "your own was skipped: unbound",
+        "it is unbound",
     ]);
     expect(r.keymap?.userCommands()).toEqual({ kept: "wsnext" });
     expect(r.config?.modal["normal"]).toEqual({ "<C-k>": ":kept" });
     expect(r.config?.modal["insert"]).toEqual({});
     // Typed, the name is Vimma's command.
     expect(parseChain("version", { commands: r.keymap?.userCommands() ?? {} }).kind).toBe("run");
+  });
+
+  // A short form of a skipped name, or of a line left out for one, ran the user's own command too.
+  test("a binding that runs a skipped name by a short form is left out with a warning", () => {
+    const cases: [string, string, string][] = [
+      [
+        'feature = "tabline"',
+        ":feat",
+        "runs :feature (as :feat), which is now Vimma's command :feature",
+      ],
+      [
+        'report_bug = "tabline"',
+        ":report_b",
+        "runs :report_bug (as :report_b), which is now the name of Vimma's action report_bug",
+      ],
+      [
+        'version = "tabline"\nouterchain = "wsnext | version"',
+        ":outerch",
+        "runs :outerchain (as :outerch), which was left out",
+      ],
+    ];
+    for (const [commands, line, message] of cases) {
+      const r = parseConfig(`[commands]\n${commands}\n\n[modal.normal]\n"<C-p>" = "${line}"\n`);
+      expect(r.errors, line).toEqual([]);
+      const binding = r.warnings.find((w) => w.path === 'modal.normal."<C-p>"');
+      expect(binding?.message, line).toBe(`${message}; it is unbound`);
+    }
+  });
+
+  // The decision's promise: what parsed with the user's names never refuses the file once one is
+  // skipped, whichever form of the name a key or a chain uses.
+  test("no short form of a skipped name refuses the file", () => {
+    for (const name of ["feature", "version", "report_bug", "request_feature", "tabnew"]) {
+      const commands = { [name]: "tabline", outerchain: `wsnext | ${name}` };
+      const written = `[commands]\n${name} = "tabline"\nouterchain = "wsnext | ${name}"\n`;
+      for (const target of [name, "outerchain"]) {
+        for (let n = 1; n <= target.length; n++) {
+          for (const line of [target.slice(0, n), `tabline | ${target.slice(0, n)}`]) {
+            if (parseChain(line, { commands }).kind === "error") continue;
+            const r = parseConfig(`${written}\n[modal.normal]\n"<C-p>" = ":${line}"\n`);
+            expect(r.errors, `${name}: :${line}`).toEqual([]);
+          }
+        }
+      }
+    }
   });
 
   test("a user command that names a user command is a config error", () => {

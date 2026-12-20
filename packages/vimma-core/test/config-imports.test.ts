@@ -852,7 +852,7 @@ describe("a clashing [commands] name in an imported file", () => {
     expect(r.warnings.map(shown)).toEqual([
       'cmds.toml:2: commands.feature: "feature" is Vimma\'s command :feature; rename it: skipped',
       'keys.toml:2: modal.normal."<C-p>": runs :feature, which is now Vimma\'s command ' +
-        ":feature; your own was skipped: unbound",
+        ":feature; it is unbound",
     ]);
     expect(r.config?.modal["normal"]).toEqual({ "<C-o>": ":tabline" });
   });

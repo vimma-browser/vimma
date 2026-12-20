@@ -7778,8 +7778,10 @@ Vimma's.
   it, so your file never changes what a built-in command typed in full does. If a newer Vimma
   adds a command or action with your name, only that name stops working: the rest of your file
   applies, and the status bar and `about:vimma` name the one to rename. A key or another name
-  of yours that ran it stops working too, with its own warning, rather than start Vimma's
-  command of that name; typed, `:<name>` runs Vimma's.
+  of yours that ran it by its full name, or by a short form that only your name had, stops
+  working too, with its own warning, rather than start Vimma's command; typed, `:<name>` runs
+  Vimma's. A short form that is also Vimma's runs Vimma's command, as on the command line: with
+  your own `version`, a key bound to `:ver` now runs `:version`.
 - **No arguments.** `:browse x` is the error `:browse takes no argument`.
 - **One level.** A line may not run another of your names, so a name can neither loop nor nest;
   the whole line is checked when `config.toml` loads, as a `:` key's line is.

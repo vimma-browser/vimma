@@ -23,7 +23,12 @@ import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.t
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
-import { USER_COMMAND_NAME, splitChain, userCommandClash } from "../keys/cmdline.ts";
+import {
+  USER_COMMAND_NAME,
+  parseCommandLine,
+  splitChain,
+  userCommandClash,
+} from "../keys/cmdline.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
@@ -651,30 +656,41 @@ function isHintCharset(chars: unknown): boolean {
   }
 }
 
-/** The word of each step of a command line, lower-cased as the command line reads it. */
-const stepWords = (line: string) =>
-  splitChain(line).map((step) => /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase());
-
 /**
  * docs/specs/command-chains.md behaviour 15 (since changed): a `[commands]` line or a `:` binding
- * that names a skipped name in full is left out with a warning, because a key or chain meant for
- * the user's own command must never start a different, possibly destructive, built-in one. A
- * `:` binding that runs a `[commands]` line left out so is left out too.
+ * with a step that ran a skipped name, by its full name or a short form, is left out with a
+ * warning, because a key or chain meant for the user's own command must never start a different,
+ * possibly destructive, built-in one. A `:` binding that ran a `[commands]` line left out so is
+ * left out too. Each step is read with the names as written, before any was skipped, so that a
+ * short form that named the user's command is caught rather than refusing the file.
+ * @param written  `[commands]` as written, the skipped names included
  */
 function skipRunsOfClashed(
   raw: Record<string, unknown>,
+  written: Record<string, string>,
   clashed: Map<string, string>,
   warnings: Problem[],
 ) {
-  const runs = (line: string) => stepWords(line).find((w) => w !== undefined && clashed.has(w));
-  const now = (word: string) =>
-    `runs :${word}, which is now ${clashed.get(word)}; your own was skipped`;
   const dropped = new Set<string>();
+  /** Why `line` must not run now, or undefined. */
+  const why = (line: string) => {
+    for (const step of splitChain(line)) {
+      const word = /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase();
+      if (word === undefined) continue;
+      const parsed = parseCommandLine(step, { commands: written });
+      const name = clashed.has(word) ? word : parsed.kind === "user" ? parsed.command : undefined;
+      if (name === undefined || !(clashed.has(name) || dropped.has(name))) continue;
+      const shown = name === word ? `:${name}` : `:${name} (as :${word})`;
+      const clash = clashed.get(name);
+      return clash ? `runs ${shown}, which is now ${clash}` : `runs ${shown}, which was left out`;
+    }
+    return undefined;
+  };
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
-      const word = typeof v === "string" ? runs(v) : undefined;
-      if (!word) continue;
-      warnings.push({ path: ["commands", name], message: `${now(word)}: skipped` });
+      const reason = typeof v === "string" ? why(v) : undefined;
+      if (!reason) continue;
+      warnings.push({ path: ["commands", name], message: `${reason}; it is left out` });
       dropped.add(name);
       delete raw.commands[name];
     }
@@ -684,11 +700,9 @@ function skipRunsOfClashed(
     if (!isKeymapTable(mode) || !isTable(t)) continue;
     for (const [text, v] of Object.entries(t)) {
       if (typeof v !== "string" || !v.startsWith(":")) continue;
-      const word = runs(v);
-      const gone = word ? undefined : stepWords(v).find((w) => w !== undefined && dropped.has(w));
-      if (!word && !gone) continue;
-      const message = word ? now(word) : `runs :${gone}, which was skipped`;
-      warnings.push({ path: ["modal", mode, text], message: `${message}: unbound` });
+      const reason = why(v);
+      if (!reason) continue;
+      warnings.push({ path: ["modal", mode, text], message: `${reason}; it is unbound` });
       delete t[text];
     }
   }
@@ -860,6 +874,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   // line.
   /** Each `[commands]` name skipped for a clash, with what it clashes with. */
   const clashed = new Map<string, string>();
+  const written = isTable(raw.commands)
+    ? Object.fromEntries(
+        Object.entries(raw.commands).filter((e): e is [string, string] => typeof e[1] === "string"),
+      )
+    : {};
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const path = ["commands", name];
@@ -878,7 +897,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
-  if (clashed.size) skipRunsOfClashed(raw, clashed, warnings);
+  if (clashed.size) skipRunsOfClashed(raw, written, clashed, warnings);
 
   if (isTable(raw.unbind)) {
     for (const [mode, v] of Object.entries(raw.unbind)) {
