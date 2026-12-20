@@ -7774,11 +7774,10 @@ Vimma's.
 
 - **Names** are 1 to 32 characters: a lower-case letter, then lower-case letters, digits and `_`.
 - **Vimma's names are taken.** A name that is one of Vimma's commands, their short names
-  (`quit`) or an action's name is an error that says which, so your file never changes what a
-  built-in command typed in full does. If a newer Vimma adds a command or action with your name,
-  the error at the next start says which name to change; as with any mistake in the file, the
-  whole file waits for the fix, and until then the defaults apply, so rename it before you
-  restart if the status bar names it after an update.
+  (`quit`) or an action's name is left out with a warning that says which and asks you to rename
+  it, so your file never changes what a built-in command typed in full does. If a newer Vimma
+  adds a command or action with your name, only that name stops working: the rest of your file
+  applies, and the status bar and `about:vimma` name the one to rename.
 - **No arguments.** `:browse x` is the error `:browse takes no argument`.
 - **One level.** A line may not run another of your names, so a name can neither loop nor nest;
   the whole line is checked when `config.toml` loads, as a `:` key's line is.

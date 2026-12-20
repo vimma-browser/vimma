@@ -173,14 +173,30 @@ describe("[commands] in config.toml", () => {
     expect(errors(`commands = "browse"\n`)).toEqual(["commands: expected a table, got a string"]);
   });
 
-  test("a name equal to a command, an alias or an action name is a config error naming the clash", () => {
-    expect(
-      errors(`[commands]\ntabnew = "tabline"\nquit = "tabline"\nnext_tab = "tabline"\n`),
-    ).toEqual([
-      'commands.tabnew: "tabnew" is Vimma\'s command :tabnew; pick another name',
-      'commands.quit: "quit" is Vimma\'s command :q (as :quit); pick another name',
-      'commands.next_tab: "next_tab" is the name of Vimma\'s action next_tab; pick another name',
+  // Behaviour 15 (since changed): a newer Vimma's command must not cost the rest of the file.
+  test("a name equal to a command, an alias or an action name is skipped with a warning", () => {
+    const r = parseConfig(
+      `[commands]\ntabnew = "tabline"\nquit = "tabline"\nnext_tab = "tabline"\n` +
+        `browse = "wsnext"\n\n[modal.normal]\n"<C-p>" = ":browse"\n`,
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map((w) => `${w.path} (line ${w.line}): ${w.message}`)).toEqual([
+      'commands.tabnew (line 2): "tabnew" is Vimma\'s command :tabnew; rename it: skipped',
+      'commands.quit (line 3): "quit" is Vimma\'s command :q (as :quit); rename it: skipped',
+      'commands.next_tab (line 4): "next_tab" is the name of Vimma\'s action next_tab; rename it: skipped',
     ]);
+    expect(r.config?.commands).toEqual({ browse: "wsnext" });
+    expect(r.keymap?.userCommands()).toEqual({ browse: "wsnext" });
+    expect(r.config?.modal["normal"]).toEqual({ "<C-p>": ":browse" });
+  });
+
+  test("a binding that runs a skipped name runs Vimma's command of that name", () => {
+    const r = parseConfig(
+      `[commands]\nversion = "tabline"\n\n[modal.normal]\n"<C-p>" = ":version"\n`,
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map((w) => w.path)).toEqual(["commands.version"]);
+    expect(r.keymap?.userCommands()).toEqual({});
   });
 
   test("a user command that names a user command is a config error", () => {

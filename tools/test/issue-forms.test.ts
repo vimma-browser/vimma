@@ -39,6 +39,7 @@ type Item = {
   attributes?: {
     label?: string;
     value?: string;
+    description?: string;
     options?: unknown[];
   };
   validations?: { required?: boolean };
@@ -134,5 +135,15 @@ describe("issue forms", () => {
     for (const [id] of fields) expect(ids).toContain(id);
     const options = body.find((i) => i.id === "install")?.attributes?.options;
     for (const option of Object.values(BUG_FORM_INSTALL)) expect(options).toContain(option);
+  });
+
+  // A reporter on 0.1.35 or older reads the form too: a field `:bug` fills says from which release.
+  it("a field :bug fills says from which release it does", () => {
+    const body = read("bug_report.yml").body ?? [];
+    for (const id of ["version", "system"]) {
+      const description = body.find((i) => i.id === id)?.attributes?.description ?? "";
+      expect(description, id).toContain("`:bug`");
+      expect(description, id).toMatch(/after 0\.1\.35/);
+    }
   });
 });

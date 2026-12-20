@@ -32,8 +32,23 @@ function distribution(): string | null {
   }
 }
 
-function copy(text: string) {
-  Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
+/** How long `:bug` waits for the report before it says it was not copied. */
+const REPORT_WAIT_MS = 10_000;
+
+/** Copies `text`, naming the window it comes from, as copy-mode does for Firefox's checks. */
+function copy(win: BrowserWindow, text: string) {
+  Cc["@mozilla.org/widget/clipboardhelper;1"]
+    .getService(Ci.nsIClipboardHelper)
+    .copyString(text, win.browsingContext?.currentWindowContext);
+}
+
+/** The redacted report, or a rejection after REPORT_WAIT_MS, so a hung read still gets an answer. */
+function reportWithin(win: BrowserWindow): Promise<string> {
+  let timer = 0;
+  const late = new Promise<never>((_, reject) => {
+    timer = win.setTimeout(() => reject(new Error("the report took too long")), REPORT_WAIT_MS);
+  });
+  return Promise.race([HostServices.bugReport(win), late]).finally(() => win.clearTimeout(timer));
 }
 
 /**
@@ -60,7 +75,8 @@ export async function reportBug(s: WindowState): Promise<void> {
   });
   if (!openForm(s, ":bug", url)) return;
   try {
-    copy(await HostServices.bugReport(s.win));
+    const report = await reportWithin(s.win);
+    copy(s.win, report);
     if (s.win.closed) return;
     s.notice.show("report copied: read it before you paste it into the form");
   } catch (e) {
@@ -81,7 +97,7 @@ export function showVersion(s: WindowState): void {
   const text = versionLine();
   s.rename.choose(`${text} (enter copies)`, {
     Enter: () => {
-      copy(text);
+      copy(s.win, text);
       s.notice.show(`copied ${text}`);
     },
   });

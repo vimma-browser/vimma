@@ -813,7 +813,8 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     }
   }
 
-  // docs/specs/command-chains.md behaviours 14 and 15; compileKeymap parses each line.
+  // docs/specs/command-chains.md behaviours 14 and 15 (since changed); compileKeymap parses each
+  // line.
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const path = ["commands", name];
@@ -823,8 +824,12 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           path,
           "a command's name is 1 to 32 lower-case letters, digits and _, starting with a letter",
         );
-      } else if (clash) fail(path, `"${name}" is ${clash}; pick another name`);
-      else if (typeof v !== "string") typeError(path, v, "a command line");
+      } else if (clash) {
+        // Behaviour 15 (since changed): only this name is dropped, so that a command a newer
+        // Vimma adds never costs the user the rest of the file.
+        warnings.push({ path, message: `"${name}" is ${clash}; rename it: skipped` });
+        delete raw.commands[name];
+      } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
 

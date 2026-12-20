@@ -20,6 +20,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const { MockRegistrar } = ChromeUtils.importESModule(
+  "resource://testing-common/MockRegistrar.sys.mjs",
+);
 
 const FORM = "https://github.com/vimma-browser/vimma/issues/new";
 const STAND_IN = "https://example.com/";
@@ -108,6 +111,23 @@ add_task(async function bug_still_opens_the_form_when_the_report_is_not_copied()
   }
 });
 
+// A report that never comes (a hung read) must not leave the user without an answer.
+add_task(async function bug_says_the_report_was_not_copied_when_it_takes_too_long() {
+  const about = AboutVimma as { collect: typeof AboutVimma.collect };
+  const collect = about.collect;
+  about.collect = () => new Promise(() => {});
+  SpecialPowers.clipboardCopyString("before");
+  try {
+    const { url } = await opens("bug");
+    Assert.ok(url.startsWith(`${FORM}?template=bug_report.yml&`), "the form opened");
+    await waitForNotice(NOT_COPIED);
+    Assert.equal(clipboard(), "before", "the clipboard is as it was");
+  } finally {
+    about.collect = collect;
+    tidy();
+  }
+});
+
 add_task(async function feature_opens_the_feature_form() {
   SpecialPowers.clipboardCopyString("before");
   const { url } = await opens("feature");
@@ -156,6 +176,51 @@ add_task(async function from_the_agent_workspace_the_forms_open_where_the_user_c
     ww.switchTo({ id: (WorkspaceStore.definitions.workspaces[0] as ContainedWorkspace).id });
     tidy();
     await WorkspaceStore.deleteWorkspace(home.id, { confirmed: true });
+  }
+});
+
+/** The window contexts the clipboard helper was given while `run` ran, with the helper replaced. */
+async function copiedFrom(run: () => Promise<void>) {
+  const contexts: unknown[] = [];
+  const cid = MockRegistrar.register("@mozilla.org/widget/clipboardhelper;1", {
+    QueryInterface: ChromeUtils.generateQI(["nsIClipboardHelper"]),
+    copyString(_text: string, context: unknown) {
+      contexts.push(context);
+    },
+    copyStringToClipboard() {},
+  });
+  try {
+    await run();
+  } finally {
+    MockRegistrar.unregister(cid);
+  }
+  return contexts;
+}
+
+// The copy names the window it came from, as Vimma's other copies do (copy-mode, element-focus):
+// Firefox's clipboard checks, such as Content Analysis, read the window context.
+add_task(async function the_copies_name_their_window() {
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  try {
+    await SimpleTest.promiseFocus(priv);
+    priv.gBrowser.selectedBrowser.focus();
+    const context = priv.browsingContext.currentWindowContext;
+    const fromBug = await copiedFrom(async () => {
+      await opens("bug", priv);
+      await waitForNotice(COPIED, priv);
+    });
+    Assert.equal(fromBug.length, 1, ":bug copied once");
+    Assert.strictEqual(fromBug[0], context, "naming the private window");
+    const fromVersion = await copiedFrom(async () => {
+      await runCommandLine("version", priv);
+      await waitUntil(() => shownPromptText(priv) !== "", "the line shows");
+      EventUtils.synthesizeKey("KEY_Enter", {}, priv);
+      await waitForNotice(`copied ${VERSION}`, priv);
+    });
+    Assert.equal(fromVersion.length, 1, ":version copied once");
+    Assert.strictEqual(fromVersion[0], context, "naming it too");
+  } finally {
+    await BrowserTestUtils.closeWindow(priv);
   }
 });
 

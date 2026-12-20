@@ -779,7 +779,9 @@ A local file you trust and edit, with the files its `import` line names (F16). S
 - F15. `[commands]` names a command line (spec: [command-chains](../specs/command-chains.md),
   behaviours 13 to 19). A name **must** be 1 to 32 characters, a lower-case letter followed by
   lower-case letters, digits and `_`, and **must not** be one of Vimma's commands, their aliases
-  or an action's name, hidden ones included; either is an error at its key (F2). A built-in
+  or an action's name, hidden ones included. A bad name is an error at its key (F2); a name
+  that clashes is a warning at its key, and only that name is left out, so a command a newer
+  Vimma adds never costs the user the rest of the file. A built-in
   command's name or alias resolves before any name of the file's, and its abbreviations before
   any abbreviation of the file's names, so the file **never** changes what a built-in command
   typed in full runs; only a name of the file's typed in full may take a built-in abbreviation's
@@ -789,11 +791,11 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   each name counted as its steps, so one key starts at most 16 commands. A name takes no
   argument. The names travel with the keymap they were loaded with, so a file that fails keeps
   the names last loaded with the rest of that config, and a clash that a later Vimma brings
-  fails the file as any F2 error does. No page, agent tool or agent-role control command defines
+  drops only the clashing name. No page, agent tool or agent-role control command defines
   or reaches them; the full role's `send-keys` types into the command line as the user does,
   within what `:control on` grants ([01-control-socket](01-control-socket.md)); F1's writers do not write
   `[commands]`, and `vimma_keys` reads Vimma's default keymap, which has none (F14).
-  [`a name equal to a command, an alias or an action name is a config error naming the clash`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a name equal to a command, an alias or an action name is skipped with a warning`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a name with an upper-case letter, a leading digit or 33 characters is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a built-in abbreviation wins over a user command's prefix`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a user command that names a user command is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
@@ -801,7 +803,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a line runs at most 16 commands, counting each named command's steps`](../../packages/vimma-core/test/named-commands.test.ts),
   [`without the table the name is not a command, and a reload replaces the names`](../../packages/vimma-core/test/named-commands.test.ts),
   [`vimma_keys refuses a key bound to a named command, and never reads [commands]`](../../packages/vimma-core/test/named-commands.test.ts),
-  [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts).
+  [`is skipped with a warning at its own file and line`](../../packages/vimma-core/test/config-imports.test.ts),
+  [`a_clashing_name_is_skipped_and_a_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts).
 - F16. config.toml's `import` line (spec: [config-imports](../specs/config-imports.md)) names
   other files, which Vimma reads as parts of the same config, with the same trust: the user names
   each one in config.toml or in a file it imports. An imported file **may** set every table

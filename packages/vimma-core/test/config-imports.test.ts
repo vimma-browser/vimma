@@ -826,3 +826,19 @@ describe("config imports: why a file was not read", () => {
     expect(why["config.toml"], "a file read has none").toBeUndefined();
   });
 });
+
+// command-chains behaviour 15 (since changed): a name clash in an imported file skips that name
+// alone, with a warning at its file and line, and both files apply.
+describe("a clashing [commands] name in an imported file", () => {
+  test("is skipped with a warning at its own file and line", () => {
+    const r = parse({
+      [ROOT]: 'import = ["cmds.toml"]\n[commands]\nmine = "tabline"\n',
+      "cmds.toml": '[commands]\nok = "wsnext"\nfeature = "tabline"\n',
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map(shown)).toEqual([
+      'cmds.toml:3: commands.feature: "feature" is Vimma\'s command :feature; rename it: skipped',
+    ]);
+    expect(r.config?.commands).toEqual({ mine: "tabline", ok: "wsnext" });
+  });
+});

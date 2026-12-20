@@ -39,7 +39,8 @@ body:
       label: Operating system and desktop
       description: >-
         On Linux, the distribution and the desktop or window manager, with Wayland or X11 if you
-        know it (`:bug` fills in only the distribution). On a Mac, the macOS version.
+        know it (`:bug` in Vimma after 0.1.35 fills in the Linux distribution). On a Mac, the macOS
+        version.
       placeholder: "Omarchy 4 (Arch), Hyprland, Wayland; or macOS 26.1"
     validations:
       required: true
