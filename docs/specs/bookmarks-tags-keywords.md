@@ -1,6 +1,6 @@
 # Spec: bookmarks-tags-keywords
 
-Status: draft · Area: `packages/vimma-core/src/config/` (`bookmarks-file.ts`: the inline-table
+Status: accepted · Area: `packages/vimma-core/src/config/` (`bookmarks-file.ts`: the inline-table
 value, its checks, the model and the three-way diff; `bookmarks-edit.ts` and
 `bookmarks-merge.ts`: the line writer and the merge of outside changes; `bookmarks-export.ts`);
 `src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and writing Places'
@@ -44,12 +44,11 @@ spec can give it a meaning without changing what a valid file means.
 ## Behaviour
 
 Every behaviour below applies while `vimma.feature.bookmarksMeta` is `true` (Design decision 12).
-While it is `false`, a table value stays the error it is today. Several behaviours state the
-recommended answer to an open question and name it; they change with the answer.
+While it is `false`, a table value stays the error it is today.
 
 ### The file
 
-1. A bookmark's value is either a URL string, as before, or an inline table (Open question 1):
+1. A bookmark's value is either a URL string, as before, or an inline table (Design decision 13):
 
    ```toml
    [bookmarks.work]
@@ -66,7 +65,7 @@ recommended answer to an open question and name it; they change with the answer.
 
 2. A **keyword** is read as Places stores it: trimmed and lower-cased. It **must** be 1 to 64
    characters, hold no white space, no control, bidirectional or invisible character, none of
-   `.`, `/`, `:`, `?` and `#`, and not start with `@` (Open question 6). `keyword = ""` is an
+   `.`, `/`, `:`, `?` and `#`, and not start with `@` (Design decision 18). `keyword = ""` is an
    error; a bookmark without a keyword has no `keyword` key.
 3. A **tag** is trimmed and **must** be 1 to 100 characters (Places' limit), hold no comma and no
    control, bidirectional or invisible character. A line holds at most 100 tags, and no two that
@@ -76,9 +75,9 @@ recommended answer to an open question and name it; they change with the answer.
 4. An inline-table line **owns** its bookmark's keyword and tags: after a load, the bookmark's URL
    has exactly the keyword and the tags the line names, and a line without `keyword` or without
    `tags` removes them. A URL-string line owns neither: a load leaves the keyword and tags that
-   Places holds for it as they are, as today (Open question 3).
+   Places holds for it as they are, as today (Design decision 15).
 5. These are errors, each at the later line, and as every error they stop the whole file from
-   applying (bookmarks-file Behaviour 4, Open question 4):
+   applying (bookmarks-file Behaviour 4; Design decision 16):
    - one keyword on two inline-table lines whose URLs differ, in the same table or in two;
    - two inline-table lines with the same URL (compared by `href`) that differ in `keyword` or in
      their set of `tags`.
@@ -92,10 +91,10 @@ recommended answer to an open question and name it; they change with the answer.
    `bookmarks.toml:<line>: keyword g belongs to <url>; not set` (Design decision 5).
 7. A keyword that is also the alias of an installed search engine is set, and the status bar
    says `bookmarks.toml:<line>: keyword w never matches: Wikipedia (en) has that alias`, because
-   Firefox resolves the alias first (Research, Open question 6).
+   Firefox resolves the alias first (Research, Design decision 18).
 8. A load that sets or changes keywords says so once in the status bar, with the keywords and
    the host each one leads to: `bookmarks.toml: keywords set in work: g → vimma.dev, mdn →
-developer.mozilla.org`; more than five are cut with a count (Open question 6).
+developer.mozilla.org`; more than five are cut with a count (Design decision 18).
 9. A `javascript:` line follows bookmarks-file Behaviour 5 as a whole: while
    `[bookmarks] bookmarklets` is `"none"`, the mirror adds neither the bookmark nor its keyword
    nor its tags, and changes none that Places already has. With `"user"` or `"agent"`, the
@@ -118,7 +117,7 @@ developer.mozilla.org`; more than five are cut with a count (Open question 6).
     dialogs.
 13. With `[bookmarks] write_back = "all"`, an outside change of a mirrored bookmark's keyword or
     tags (the Library, the star panel, an import, a Sync) is written to the file with the burst
-    it belongs to (bookmarks-file Behaviour 13, Open question 5): an inline-table line gets the
+    it belongs to (bookmarks-file Behaviour 13; Design decision 17): an inline-table line gets the
     new `keyword` and `tags`; a URL-string line becomes an inline table; and a line left with
     neither is written as a URL string again.
 14. With `"vimma"` or `"none"`, an outside change to the keyword or tags of an inline-table line
@@ -128,7 +127,7 @@ developer.mozilla.org`; more than five are cut with a count (Open question 6).
     (bookmarks-file Behaviour 18), removes no keyword and no tag: with `"all"`, the keywords and
     tags Places holds for the bookmarks of URL-string lines are written into the file as one
     edit, and the status bar says how many lines changed; with `"vimma"` or `"none"`, nothing is
-    written and those lines stay URL strings (Open question 5).
+    written and those lines stay URL strings (Design decision 17).
 16. A change made from a private window is never written, as for titles and URLs
     (`docs/security/08-config-toml.md`, F7).
 17. A keyword or tag in Places that the file's rules refuse (Behaviours 2 and 3) is not written
@@ -137,7 +136,7 @@ developer.mozilla.org`; more than five are cut with a count (Open question 6).
 ### Export
 
 18. `:bookmarks export` writes an inline table for each bookmark that has a keyword without POST
-    data or at least one tag, and a URL string for every other bookmark (Open question 7). A
+    data or at least one tag, and a URL string for every other bookmark (Design decision 19). A
     keyword or tag the file's rules refuse is left out, and the export's notice counts them.
 
 ### Unchanged
@@ -324,6 +323,54 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     (Delivery), so it sits behind a pref that defaults to `false` until the last one, so that
     `main` stays releasable (`CONTRIBUTING.md`, "Unfinished features"). While it is off, a table
     value is the error it is today and no keyword or tag is read or written.
+13. **An inline table on the bookmark's own line.** A bookmark with a keyword or tags is written
+    `"Guide" = { url = "…", keyword = "g", tags = ["docs"] }`, because bookmarks-file D3 kept a
+    table value free for this, and because one line per bookmark keeps a change a one-line diff.
+    The cost is a long line for a bookmark with many tags. Rejected: separate `[keywords]` and
+    `[tags]` tables keyed by URL, which match Places' per-URL model, because they split one
+    bookmark over up to three places, need each URL written twice and take two top-level names
+    that `bookmarks.toml` refuses today.
+14. **Keywords and tags together.** One spec covers both, because they share the syntax, the
+    base's fields and the diff. They differ only in the browser code, where each has its own
+    Places API and event and tags leave orphans to clean up (Design decision 10), so a sub-PR
+    of the Delivery section may land keywords before tags within its step. Rejected: keywords
+    first and tags in a later spec, because that saves little in vimma-core.
+15. **An inline-table line owns keyword and tags; a URL-string line does not.** A URL-string
+    line leaves what Places holds as it is (Behaviour 4), so that loading a file
+    written before this feature changes no keyword or tag and ownership starts line by line. The cost is that a string line
+    says nothing about its bookmark's keyword and tags. Rejected: every line owns them and a
+    string line means "none", because a load would then remove every keyword and tag whose line
+    was not first rewritten as a table, which Vimma cannot do under `write_back = "none"`.
+16. **A file that contradicts itself is an error.** One keyword on two URLs, and two inline-table
+    lines of one URL that differ in keyword or tags, are errors at the later line (Behaviour 5),
+    because Places holds one URL per keyword and one tag set per URL (Research) and cannot hold
+    both lines. A keyword that a URL outside the file holds is a warning instead (Design
+    decision 5), because that conflict depends on the profile and not on the file. Rejected: the
+    last line wins with a warning, and, for tags, the union of the lines' tags, because either
+    applies a file whose lines do not say what Places ends up with, and write-back would then
+    rewrite the earlier lines to match.
+17. **Outside changes follow `write_back`, and the first run under `"all"` adopts what Places
+    holds.** Keywords and tags are written back or put back as titles and URLs are (Behaviours 13
+    to 15), because that is what each `write_back` value already means for every other field. The
+    adoption makes the file the full record without work by the user; its cost is that the first
+    run rewrites, in one edit, every line whose bookmark has a keyword or a tag. Rejected: never
+    turning a string line into a table, because existing keywords and tags would then reach the
+    file only through `:bookmarks export` or by hand; and file to Places only, because `"all"`
+    would then put back a change to a keyword while it writes one to a title.
+18. **A form rule, a warning and a notice guard keywords; there is no setting.** Behaviour 2
+    limits a keyword's form, so that a shared file cannot bind a host name or a URL look-alike
+    such as `bank.example`; Behaviour 7 warns about a keyword that an engine alias shadows; and
+    Behaviour 8 names the keywords each load sets. That is enough because a keyword cannot take
+    over an engine alias (Research) or a Vimma command word, since a keyword is only looked up in
+    the text after `:open` or `:tabnew`, and because the address bar shows its target as the
+    first result before Enter. Rejected: any keyword Places accepts, because it allows those
+    look-alikes; and a `config.toml` setting, `[bookmarks] keywords`, that is `"none"` by
+    default, because it adds a setting and leaves a file's keywords without effect until it is
+    set.
+19. **The export writes inline tables.** `:bookmarks export` writes a table for each bookmark
+    with a keyword or tags (Behaviour 18), so that an export moves a profile's keywords and tags
+    into a new file and agrees with what write-back writes. Rejected: an export of URL strings
+    only, because it would drop them without a trace in the file.
 
 ## Security and privacy
 
@@ -340,7 +387,7 @@ in two ways, and every pull request of it gets a review by a session that did no
   - A keyword never outranks a search-engine alias (Research), so `@gh` and an engine's own
     keyword cannot be captured; Behaviour 7 says when a keyword is dead for that reason.
   - Behaviour 2 refuses a keyword that holds `.`, `/`, `:`, `?` or `#` or starts with `@`, so a
-    keyword cannot be a host name, a URL or an alias look-alike (Open question 6).
+    keyword cannot be a host name, a URL or an alias look-alike (Design decision 18).
   - Behaviour 6 keeps a file from taking a keyword the user already uses elsewhere.
   - Behaviour 8 names every keyword a load sets or changes and the host it leads to, and the
     address bar shows the keyword's target as its first result before Enter. `:open` shows no
@@ -349,8 +396,8 @@ in two ways, and every pull request of it gets a review by a session that did no
     `about`, and `javascript:` behind the gate (F6).
 
   Accepted risk, stated in the guide: a file from someone else can still bind a plain word that
-  the user would otherwise have searched for. Open question 6 offers a setting in `config.toml`
-  that keeps a file's keywords out altogether.
+  the user would otherwise have searched for. Design decision 18 gives the reasons for having no
+  setting that keeps a file's keywords out.
 
 - **A keyword bookmarklet.** A `javascript:` URL with a keyword runs on the current page when
   its word is typed in Firefox's address bar, with the typed text placed into the script
@@ -463,85 +510,4 @@ Each sub-PR is mergeable alone, with its tests, behind `vimma.feature.bookmarksM
 
 ## Open questions
 
-1. **Syntax.**
-   - (a) The inline table bookmarks-file D3 reserved:
-     `"Guide" = { url = "…", keyword = "g", tags = ["docs"] }`. A bookmark stays on one line and
-     a change stays a one-line diff; the line grows long with many tags.
-   - (b) Separate `[keywords]` and `[tags]` tables keyed by URL. It matches Places' per-URL
-     model and leaves bookmark lines as they are, but splits one bookmark over up to three
-     places, needs each URL written twice, and takes two top-level names that
-     `bookmarks.toml` refuses today.
-
-   Recommendation: (a). It is the form a valid file was kept free for, and one line per
-   bookmark is what makes the file diff well.
-
-2. **Scope.**
-   - (a) Keywords and tags together.
-   - (b) Keywords first, tags in a later spec.
-
-   Both use the same syntax, base fields and diff, so (b) saves little in vimma-core. They
-   differ in the browser code: keywords have one API and one event, tags another, and tags leave
-   orphans that Vimma must clean up (Design decision 10). Recommendation: (a) as one spec, with
-   Delivery's sub-PRs free to land keywords before tags inside each step.
-
-3. **Ownership: what a URL-string line means.**
-   - (a) The file owns keyword and tags for every line; a string line means "none".
-   - (b) An inline-table line owns them; a string line leaves Places as it is.
-
-   Under (a) the file is always the full record, but every bookmark that has a keyword or a tag
-   in Places must be rewritten as a table before the first load, or the load removes them; under
-   `write_back = "none"` that cannot be done by Vimma. Under (b) nothing changes for a file
-   written before this feature, and a user opts in line by line; the cost is that a string line
-   says nothing about the bookmark's keyword and tags. Recommendation: (b), with Open question
-   5 deciding whether Vimma turns string lines into tables itself.
-
-4. **Conflicts in the file.** Places holds one URL per keyword and one tag set per URL
-   (Research), so the file cannot express two.
-   - (a) An error at the later line, for a keyword on two URLs and for two inline-table lines of
-     one URL that differ in keyword or tags.
-   - (b) The last line wins, with a warning.
-   - (c) For tags only, the union of the lines' tags.
-
-   (b) and (c) apply a file whose lines do not say what Places ends up with, and write-back
-   would then rewrite the earlier lines to match. Recommendation: (a) for both, with the
-   conflict against a keyword outside the file handled as a warning instead (Design decision 5),
-   because that one depends on the profile and not on the file.
-
-5. **Write-back of outside changes.**
-   - (a) Follow `[bookmarks] write_back` as titles and URLs do, and adopt the keywords and tags
-     that Places already holds at the first run under `"all"` (Behaviours 13 to 15). The file
-     becomes the full record without any work by the user; the first run rewrites every line
-     whose bookmark has a keyword or a tag, in one edit.
-   - (b) Follow `write_back`, but only for inline-table lines: a string line is never turned
-     into a table by Vimma. Existing keywords and tags reach the file through
-     `:bookmarks export` or by hand.
-   - (c) File to Places only; an outside change to an inline-table line is always put back.
-
-   Recommendation: (a). It is what "all" already means for every other field, and it needs the
-   two events the mirror skips today (Design decision 4).
-
-6. **Keyword safety.** Firefox resolves a search-engine alias before a bookmark keyword, in the
-   address bar and in `:open` (Research), so a keyword cannot take over an alias; it does win
-   over autofill, history and the default search. Vimma's command words cannot be captured
-   either: a keyword is only looked up in the text after `:open` or `:tabnew`.
-   - (a) Any keyword Places accepts.
-   - (b) The form rule of Behaviour 2 (no white space, no `.`, `/`, `:`, `?`, `#`, no leading
-     `@`, at most 64 characters), a warning for a keyword that an engine alias shadows
-     (Behaviour 7), and a notice naming the keywords each load sets (Behaviour 8).
-   - (c) As (b), and a setting read only from `config.toml`, `[bookmarks] keywords = "file"` or
-     `"none"`, default `"none"`, without which the file's keywords are not applied, as
-     `bookmarklets` gates `javascript:` lines. `keywords` then joins the names a workspace's
-     inline table in `config.toml` cannot have (bookmarks-file Behaviour 8).
-
-   (a) lets a shared file bind `bank.example` to another site. (c) is the strictest, at the cost
-   of one more setting and of a file that does nothing until it is set. Recommendation: (b): the
-   form rule removes host and URL look-alikes, and a keyword is visible in the load's notice and
-   in the address bar's first result before Enter.
-
-7. **Export.**
-   - (a) `:bookmarks export` writes an inline table for each bookmark with a keyword or tags
-     (Behaviour 18).
-   - (b) The export stays URL strings only.
-
-   Recommendation: (a), so that an export is the way to move a profile's keywords and tags into
-   a new file, and so that it agrees with what write-back writes.
+None.
