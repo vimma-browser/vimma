@@ -1147,8 +1147,8 @@ describe("a line's keyword and tags: the line writer", () => {
     refused({ keyword: null, tags: [" a"] });
     // A file that would contradict itself is refused whole, as the mirror would refuse it.
     const items = [
-      { path: ["a"], meta: { keyword: "k", tags: [] } },
-      { path: ["b"], meta: { keyword: "k", tags: [] } },
+      { path: ["a"], url: "https://a.example/", meta: { keyword: "k", tags: [] } },
+      { path: ["b"], url: "https://b.example/", meta: { keyword: "k", tags: [] } },
     ];
     const r = editBookmarks(
       base,
@@ -1164,14 +1164,23 @@ describe("a line's keyword and tags: the line writer", () => {
       op: "setMeta",
       table: "work",
       items: [
-        { path: ["Mail"], meta: { keyword: "m", tags: [] } },
-        { path: ["docs", "Guide"], meta: { keyword: "g", tags: ["docs", "vimma"] } },
-        { path: ["gone"], meta: { keyword: "z", tags: [] } },
+        { path: ["Mail"], url: "https://mail.example/", meta: { keyword: "m", tags: [] } },
+        {
+          path: ["docs", "Guide"],
+          url: "https://vimma.dev/docs",
+          meta: { keyword: "g", tags: ["docs", "vimma"] },
+        },
+        { path: ["gone"], url: "https://gone.example/", meta: { keyword: "z", tags: [] } },
       ],
     });
     expect(r.written).toBe(1);
     expect(r.text).toBe(
       FILE_META.replace(MAIL, '"Mail" = { url = "https://mail.example/", keyword = "m" }  # daily'),
+    );
+    // A line whose URL changed since the plan is another bookmark's by now.
+    const moved = { path: ["Mail"], url: "https://old.example/", meta: { keyword: "m", tags: [] } };
+    expect(change(FILE_META, { op: "setMeta", table: "work", items: [moved] }).unchanged).toBe(
+      true,
     );
     const none = change(FILE_META, { op: "setMeta", table: "work", items: [] });
     expect(none).toMatchObject({ unchanged: true, written: 0, text: FILE_META });
@@ -1189,7 +1198,7 @@ describe("a line's keyword and tags: the line writer", () => {
       items: [
         item("new", "https://new.example/", "n", ["t"]),
         item("taken", "https://taken.example/", "g", ["t"]),
-        item("same url", "https://vimma.dev/docs", "other"),
+        item("same url", "https://VIMMA.dev/docs", "other"),
         item("plain", "https://plain.example/", null),
       ],
     });
@@ -1197,7 +1206,8 @@ describe("a line's keyword and tags: the line writer", () => {
     expect(r.text).toContain(
       [
         '"new" = { url = "https://new.example/", keyword = "n", tags = ["t"] }',
-        '"taken" = { url = "https://taken.example/", tags = ["t"] }',
+        // A table without the keyword would say that the bookmark has none, and lose it.
+        '"taken" = "https://taken.example/"',
         '"same url" = "https://vimma.dev/docs"',
         '"plain" = "https://plain.example/"',
       ].join("\n"),

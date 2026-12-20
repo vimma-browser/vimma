@@ -2339,7 +2339,7 @@ describe("a line's keyword and tags: the diff with Places", () => {
       expect(r.store.at(V)).toEqual({ keyword: "h", tags: ["kept", "mine"] });
       // What write_back = "all" writes into the URL-string lines, as one edit.
       expect(r.p.adoptMeta).toEqual([
-        { table: "work", items: [{ path: ["a"], meta: { keyword: "g", tags: ["x"] } }] },
+        { table: "work", items: [{ path: ["a"], url: U, meta: { keyword: "g", tags: ["x"] } }] },
       ]);
       // Not adopted ("vimma", "none"): known from now on, so no later run takes them for new.
       expect(r.base.tables[0]).toMatchObject({ meta: true });

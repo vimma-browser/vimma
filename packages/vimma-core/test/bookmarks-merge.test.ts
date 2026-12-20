@@ -820,7 +820,7 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     const p = plan(TEXT, { places: l.tree, store, base: m.ok ? m.base : null });
     expect(p.metaOps).toEqual([]);
     expect(p.adoptMeta).toEqual([
-      { table: "work", items: [{ path: ["b"], meta: { keyword: null, tags: ["old"] } }] },
+      { table: "work", items: [{ path: ["b"], url: V, meta: { keyword: null, tags: ["old"] } }] },
     ]);
   });
 
