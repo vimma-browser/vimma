@@ -1,10 +1,10 @@
 # Spec: bookmarks-tags-keywords
 
-Status: accepted · Area: `packages/vimma-core/src/config/` (`bookmarks-file.ts`: the inline-table
-value, its checks, the model and the three-way diff; `bookmarks-edit.ts` and
-`bookmarks-merge.ts`: the line writer and the merge of outside changes; `bookmarks-export.ts`);
-`src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and writing Places'
-keywords and tags, their events, the base); `docs/guide.md`,
+Status: accepted (Delivery step 1, core, is built) · Area: `packages/vimma-core/src/config/`
+(`bookmarks-file.ts`: the inline-table value, its checks, the model and the three-way diff;
+`bookmarks-edit.ts` and `bookmarks-merge.ts`: the line writer and the merge of outside changes;
+`bookmarks-export.ts`); `src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and
+writing Places' keywords and tags, their events, the base); `docs/guide.md`,
 `docs/security/08-config-toml.md` · Upstream patches: none · ADR: none
 
 Issue: [#2496](https://github.com/vimma-browser/vimma/issues/2496)
