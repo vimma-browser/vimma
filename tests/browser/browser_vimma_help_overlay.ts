@@ -573,7 +573,7 @@ add_task(async function rows_mark_what_the_host_can_run() {
       "split_vertical",
       "focus_pane_left",
       "zoom",
-      "close_pane",
+      "break_pane",
       "next_workspace",
       "new_workspace",
       "rename_workspace",

@@ -243,9 +243,9 @@ export function zoomPane(win: BrowserWindow, action: Action) {
 }
 
 /**
- * pane.close (`prefix+x`, `:q`): closes the focused pane, whose tab stays open; the last pane
- * closes the tab, with tab.close's rules (a pinned tab selects the first unpinned one, the
- * window's last tab follows `lastTab`).
+ * pane.close (the `break_pane` action: `prefix+!`, `prefix+x`, `:q`): closes the focused pane,
+ * whose tab stays open; the last pane closes the tab, with tab.close's rules (a pinned tab selects
+ * the first unpinned one, the window's last tab follows `lastTab`).
  */
 export function closePane(win: BrowserWindow, action: Action, lastTab: LastTabRule | null = null) {
   const view = shownPanes(win);

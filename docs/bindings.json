@@ -516,9 +516,13 @@
           ]
         },
         {
-          "name": "close_pane",
-          "description": "Close pane; the last pane closes the tab",
+          "name": "break_pane",
+          "description": "Take the pane out of the split (its tab stays open); the last pane closes the tab",
           "keys": [
+            {
+              "keys": "ctrl+b !",
+              "chords": ["ctrl+b", "!"]
+            },
             {
               "keys": "ctrl+b x",
               "chords": ["ctrl+b", "x"]
