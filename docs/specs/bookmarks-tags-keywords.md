@@ -159,9 +159,9 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
 
     A value is withheld until Places has it no more or an inline-table line of its URL names it.
     No inline-table line removes a withheld tag or takes a withheld keyword for another URL. A tag
-    or keyword that a private window removes from an inline-table line is put back. `:bookmarks
-export` is an explicit command, which a private window refuses, and writes what Places holds
-    without regard to the record.
+    or keyword that a private window removes from an inline-table line is put back. The export
+    command (`:bookmarks export`) is an explicit command, which a private window refuses, and
+    writes what Places holds without regard to the record.
 
 17. A keyword or tag in Places that the file's rules refuse (Behaviours 2 and 3) is not written
     and is left in Places as it is, as a URL the file refuses is today. Of more than 100 tags the
@@ -416,8 +416,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     records a keyword by its word, which Places holds once, and a tag by URL and name, with the
     name withheld on every URL that gets it meanwhile (Behaviour 16). This holds for any order of
     changes, pauses and runs, because it reads only what Places holds at the run and the record.
-    The cost is two cases where a normal window's change is kept out of the file until a line
-    names it: a keyword that a private window once gave and a normal window gives again, and a
+    The cost, beside the change of the same interval that Behaviour 16 names, is two cases where
+    a normal window's change is kept out of the file until a line names it: a keyword that a private window once gave and a normal window gives again, and a
     tag whose name is withheld on another URL at that time. Rejected:
     - following the bookmarks of the URL (by the base's entries, or by a list of their guids in
       the record), because a bookmark without a base entry (outside the tables, made in a private

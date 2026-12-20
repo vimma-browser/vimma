@@ -688,6 +688,34 @@ describe("what a private window gave, over later changes", () => {
     expect(metaOf(run(two.text, two).text)["work:a"]).toEqual({ keyword: null, tags: ["normal"] });
   });
 
+  test("nor what a paused table line's bookmark had beside the line", () => {
+    const text = inWork(`"a" = { url = "${U}", tags = ["mine"] }`);
+    const store = new Store({ [U]: { keyword: "g", tags: ["old"] } });
+    const one = load(text, { places: work(bm("a", "a", U)), store });
+    const own = { owned: true, keyword: null, tags: ["mine"] };
+    expect(one.base.tables[0]?.entries[0]?.meta).toEqual({
+      ...own,
+      places: { keyword: "g", tags: ["mine", "old"] },
+    });
+    one.store.tags.set(U, ["mine"]);
+    one.store.keywords.delete("g");
+    const hold = new Set(["work"]);
+    const paused = plan(text, { ...one, places: one.tree, hold });
+    expect(paused.base.tables[0]?.entries[0]?.meta).toEqual(own);
+    one.store.tags.set(U, ["mine", "old"]);
+    one.store.insert("g", U);
+    const two = plan(text, { ...one, places: one.tree, base: paused.base, hold, ...only("a") });
+    expect(two.base.withheld).toEqual({ keywords: ["g"], tags: [{ url: U, tags: ["old"] }] });
+    // Only part of it left: the rest is still what the first run found.
+    const part = load(text, { places: work(bm("a", "a", U)), store: store.clone() });
+    part.store.keywords.delete("g");
+    const less = plan(text, { ...part, places: part.tree, hold });
+    expect(less.base.tables[0]?.entries[0]?.meta).toEqual({
+      ...own,
+      places: { keyword: null, tags: ["mine", "old"] },
+    });
+  });
+
   test("nor does a run that asks keep what Places has no more", () => {
     const many = Array.from({ length: 30 }, (_, i) => `"b${i}" = "https://x${i}.example/"`);
     const full = load(inWork(`"a" = "${U}"`, ...many), {
