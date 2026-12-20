@@ -20,12 +20,13 @@ import { hasControl } from "../text/strings.ts";
 import {
   ECHO,
   HIDDEN,
-  MetaState,
   baseMeta,
   echo,
   isEmptyMeta,
   normUrl,
   parseBaseMeta,
+  parseWithheld,
+  placesState,
   planMeta,
   readKeyword,
   readTags,
@@ -35,17 +36,20 @@ import { locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 import type {
+  AdoptedMeta,
+  MetaState,
   BaseMeta,
   BookmarkMeta,
   MetaOp,
   PlacedLine,
   PlacesKeyword,
   PlacesMeta,
+  Withheld,
 } from "./bookmarks-meta.ts";
 import type { Path } from "./toml.ts";
 
 export { HIDDEN, echo };
-export type { BaseMeta, BookmarkMeta, MetaOp, PlacesKeyword, PlacesMeta };
+export type { BaseMeta, BookmarkMeta, MetaOp, PlacesKeyword, PlacesMeta, Withheld };
 
 export const BOOKMARKS_FILE = "bookmarks.toml";
 /** A larger file is refused before it is parsed (Behaviour 4). */
@@ -121,7 +125,9 @@ export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; me
  * `forgotten`: `:bookmarks forget` turned the mirror off while the bookmarks file's content had
  * this hash; the mirror starts again only when the content differs (Behaviour 19). `local`: items
  * made in a mirrored folder from a private window, which stay in Places and out of the file
- * (Behaviour 12, Delivery slice 3).
+ * (Behaviour 12, Delivery slice 3). `withheld`: keywords and tags that stay in Places and out of
+ * the file (docs/specs/bookmarks-tags-keywords.md Behaviour 16); every plan and merge returns it
+ * beside `tables`, and one that is not stored is written by the next.
  */
 export type Base = {
   version: 1;
@@ -129,6 +135,7 @@ export type Base = {
   tables: BaseTable[];
   forgotten?: string;
   local?: string[];
+  withheld?: Withheld;
 };
 
 /** A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads. */
@@ -730,10 +737,13 @@ export function parseBase(text: string): Base | null {
   if (local !== undefined && !(Array.isArray(local) && local.every((g) => typeof g === "string"))) {
     return null;
   }
+  const withheld = raw.withheld === undefined ? undefined : parseWithheld(raw.withheld);
+  if (withheld === null) return null;
   return {
     version: 1,
     source: raw.source,
     tables,
+    ...(withheld ? { withheld } : {}),
     ...(typeof raw.forgotten === "string" ? { forgotten: raw.forgotten } : {}),
     ...(local?.length ? { local: [...local] } : {}),
   };
@@ -901,7 +911,7 @@ function subtree(root: PlacesNode): PlacesNode[] {
 /** What `planMirror` reads. */
 export type MirrorInput = {
   tables: readonly FileTable[];
-  base: { tables: BaseTable[] } | null;
+  base: { tables: BaseTable[]; withheld?: Withheld } | null;
   places: PlacesNode;
   workspaces: readonly { name: string; folder?: string | null }[];
   bookmarklets: BookmarkletsSetting;
@@ -910,12 +920,13 @@ export type MirrorInput = {
   keep?: Iterable<string>;
   makeGuid: () => string;
   meta?: PlacesMeta | undefined;
+  putBackGuids?: ReadonlySet<string>;
 };
 
 /** The plan `planMirror` returns. */
 export type MirrorPlan = {
   ops: MirrorOp[];
-  base: { tables: BaseTable[] };
+  base: { tables: BaseTable[]; withheld?: Withheld };
   ask: string | null;
   removing: number;
   touched: string[];
@@ -925,7 +936,7 @@ export type MirrorPlan = {
   adopt: { table: string; items: AdoptItem[] }[];
   metaOps: MetaOp[];
   metaWarnings: LineError[];
-  adoptMeta: { table: string; items: { path: string[]; meta: BookmarkMeta }[] }[];
+  adoptMeta: { table: string; items: AdoptedMeta[] }[];
   outsideMeta: { table: string; line: number }[];
 };
 
@@ -968,7 +979,9 @@ export type AdoptItem = {
  * holds for its URL-string lines, which `write_back = "all"` writes (Behaviour 15);
  * `adopt`'s items carry theirs. `outsideMeta` lists URL-string lines whose keyword or tags changed
  * in Places since the base: the base returned takes them as they are, so under `"all"` a run that
- * finds any after its merge must merge again, with the base from before.
+ * finds any after its merge must merge again, with the base from before. `putBackGuids`, as
+ * mergeOutside's, lists the bookmarks changed in a private window: what they gave a URL-string
+ * line is withheld (Behaviour 16).
  *
  * @param input
  *   `places`: the whole tree (promiseBookmarksTree("")); `workspaces`: each workspace's name and
@@ -981,6 +994,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const all = indexPlaces(places);
   const roots = new Set<string>([...Object.values(PLACES_ROOTS), "root________", "tags________"]);
   const baseTables = new Map<string, BaseTable>((base?.tables ?? []).map((t) => [t.name, t]));
+  const tableNames = new Set(tables.map((t) => t.name));
   const isFolderGuid = (g: string | null | undefined) =>
     !!g && !roots.has(g) && all.get(g)?.node.typeCode === TYPE_FOLDER;
   // Stryker disable next-line OptionalChaining: callers pass indexed guids
@@ -1118,7 +1132,29 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     !!g && !claimed.has(g) && !kept.has(g) && mirroredIn.has(g);
 
   const nextTables: BaseTable[] = [];
-  const state = input.meta ? new MetaState(input.meta) : null;
+  const ownedLines = tables.flatMap((table) =>
+    bookmarksOf(table).flatMap(({ url, meta }) => {
+      const putBack = !hold.has(table.name) && (allowScripts || !isBookmarklet(url));
+      return meta ? [{ url, meta, putBack }] : [];
+    }),
+  );
+  const state =
+    input.meta &&
+    placesState(
+      input.meta,
+      base,
+      (g) => {
+        const n = all.get(g)?.node;
+        return n?.typeCode === TYPE_BOOKMARK ? normUrl(n.uri) : undefined;
+      },
+      input.putBackGuids ?? [],
+      ownedLines,
+    );
+  /** What the returned base withholds; with the feature off, what it did. */
+  const withheld = () => {
+    const w = state ? state.withheld() : base?.withheld;
+    return w ? { withheld: w } : {};
+  };
   /** Each bookmark's line the run places, with its base entry (with `meta` only). */
   const placed: { line: PlacedLine; entry: BaseEntry }[] = [];
   /** table → each item's path in it */
@@ -1381,7 +1417,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   // as the workspace's, and a folder another table now holds is left to it.
   // Stryker disable next-line ArrayDeclaration: it names no table or folder
   for (const known of base?.tables ?? []) {
-    if (tables.some((t) => t.name === known.name) || hold.has(known.name)) continue;
+    if (tableNames.has(known.name) || hold.has(known.name)) continue;
     // Stryker disable next-line LogicalOperator: mirroredIn has a used folder's items; a non-folder's sweep finds none
     if (usedFolders.has(known.folder) || !isFolderGuid(known.folder)) continue;
     if (!atTop(known.folder)) continue; // a base folder elsewhere is not trusted (above)
@@ -1418,7 +1454,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   if (ask) {
     return {
       ops: [],
-      base: { tables: base?.tables ?? [] },
+      base: { tables: base?.tables ?? [], ...withheld() },
       ask,
       removing,
       touched: [],
@@ -1476,7 +1512,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   }
 
   const meta = state && planTablesMeta(state);
-  for (const o of meta?.ops ?? []) if (tables.some((t) => t.name === o.table)) touched.add(o.table);
+  for (const o of meta?.ops ?? []) if (tableNames.has(o.table)) touched.add(o.table);
 
   /** The keywords and tags, against what Places holds once `ops` ran. */
   function planTablesMeta(after: MetaState) {
@@ -1520,14 +1556,13 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         }
       }
     }
-    const owned = tables.flatMap((t) => bookmarksOf(t)).filter((b) => b.meta);
     const plan = planMeta(
       after,
       placed.map((p) => p.line),
       gone,
       {
-        urls: new Set(owned.map((b) => b.url)),
-        keywords: new Set(owned.flatMap((b) => b.meta?.keyword ?? [])),
+        urls: new Set(ownedLines.map((b) => b.url)),
+        keywords: new Set(ownedLines.flatMap((b) => b.meta.keyword ?? [])),
       },
     );
     for (const { line, entry } of placed) {
@@ -1539,7 +1574,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
 
   return {
     ops: [...ops, ...reorders],
-    base: { tables: nextTables },
+    base: { tables: nextTables, ...withheld() },
     ask: null,
     removing,
     touched: tables.map((t) => t.name).filter((n) => touched.has(n)),

@@ -40,6 +40,7 @@ import {
   valueEnd,
 } from "./toml.ts";
 
+import type { AdoptedMeta } from "./bookmarks-meta.ts";
 import type {
   AdoptItem,
   Base,
@@ -129,7 +130,7 @@ export type BookmarkChange =
   | { op: "addTree"; table: string; folders: string[]; node: TreeNode }
   | { op: "addTrees"; table: string; folders: string[]; nodes: TreeNode[] }
   | { op: "append"; table: string; items: AdoptItem[] }
-  | { op: "setMeta"; table: string; items: { path: string[]; meta: BookmarkMeta }[] };
+  | { op: "setMeta"; table: string; items: AdoptedMeta[] };
 
 /** A move of an item (and, for a folder, everything in it) to a new path, maybe in another table. */
 export type PathMove = {
@@ -1078,10 +1079,10 @@ export function editBookmarks(
       const ownUrls = new Set(tablesInFile.map((l) => urlOf(l.value)));
       const ownKeywords = new Set(tablesInFile.map((l) => l.meta?.keyword ?? null));
       const room = (url: string, m: BookmarkMeta | undefined) => {
-        if (!meta || !m || ownUrls.has(url)) return {};
-        const keyword = ownKeywords.has(m.keyword) ? null : m.keyword;
-        const left = { keyword, tags: m.tags };
-        return isEmptyMeta(left) ? {} : { meta: left };
+        if (!meta || !m || isEmptyMeta(m) || ownUrls.has(url)) return {};
+        // Not its tags alone: that table would say the bookmark has no keyword, and lose it.
+        if (m.keyword !== null && ownKeywords.has(m.keyword)) return {};
+        return { meta: m };
       };
       for (const item of change.items) {
         const names = item.names;
@@ -1124,7 +1125,9 @@ export function editBookmarks(
       const byPath = new Map(t.lines.filter((l) => !l.folder).map((l) => [l.names.join("\0"), l]));
       ops = change.items.flatMap((item): LineOp[] => {
         const l = byPath.get(item.path.join("\0"));
-        if (!l || (l.meta && sameMeta(l.meta, item.meta))) return [];
+        // A line that leads elsewhere by now is not the one the item was made for.
+        if (!l || urlOf(l.value) !== item.url) return [];
+        if (l.meta && sameMeta(l.meta, item.meta)) return [];
         return [{ op: "replace", line: l.line, meta: isEmptyMeta(item.meta) ? null : item.meta }];
       });
       written = ops.length;

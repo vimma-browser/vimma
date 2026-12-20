@@ -7,7 +7,7 @@ import fc from "fast-check";
 import { mergeOutside } from "../../src/config/bookmarks-merge.ts";
 import { parseBookmarksFile } from "../../src/config/bookmarks-file.ts";
 import { bm, makeGuid, places, topFolder } from "../bookmarks-merge-fixtures.ts";
-import { Store, applyPlan, load, plan } from "../bookmarks-meta-fixtures.ts";
+import { Store, applyPlan, load, metaOf, plan } from "../bookmarks-meta-fixtures.ts";
 import { FUZZ_TIMEOUT, fuzz, within } from "./harness.ts";
 
 const URLS = ["https://a.example/", "https://b.example/", "https://c.example/"];
@@ -152,6 +152,88 @@ describe("bookmarks.toml keyword and tag fuzzing", () => {
                 meta: done.store.meta(),
               });
               expect(m.ok && m.text).toBeNull();
+            }
+          },
+        ),
+      ),
+    FUZZ_TIMEOUT,
+  );
+
+  // Each oracle names one URL and one line, with the feature's rules as the user reads them.
+  test(
+    "no string line loses its keyword, no file edit is lost, and nothing private is written",
+    () =>
+      fuzz(
+        "bookmarks-meta-owner",
+        fc.property(
+          fc.array(value, { minLength: 1, maxLength: 4 }),
+          fc.array(fc.option(value), { minLength: 4, maxLength: 4 }),
+          outside,
+          fc.option(url),
+          fc.boolean(),
+          (lines, edits, changes, privateUrl, all) => {
+            const edited = lines.map(([u, m], i): (typeof lines)[number] => [
+              u,
+              edits[i]?.[1] ?? m,
+            ]);
+            const first = toText([lines, []]);
+            const second = toText([edited, []]);
+            if (!valid(first) || !valid(second)) return;
+            let { store: s, tree, base } = load(first);
+            const guids = base.tables.flatMap((t) =>
+              t.entries.filter((e) => e.url === privateUrl).map((e) => e.guid),
+            );
+            /** One run; under "all" the merge writes the file first. */
+            const step = (text: string, putBackGuids: ReadonlySet<string>) => {
+              let now = text;
+              if (all) {
+                const m = mergeOutside({
+                  text,
+                  source: "bookmarks.toml",
+                  base,
+                  places: tree,
+                  bookmarklets: "none",
+                  putBackGuids,
+                  meta: s.meta(),
+                });
+                if (!m.ok) throw new Error(m.error);
+                now = m.text ?? text;
+                base = m.base;
+              }
+              const p = plan(now, { places: tree, store: s, base, putBackGuids });
+              ({ tree, store: s } = applyPlan(tree, s, p.ops, p.metaOps));
+              base = p.base;
+              return now;
+            };
+
+            if (privateUrl !== null) {
+              s.tags.set(privateUrl, [...(s.tags.get(privateUrl) ?? []), "secret"]);
+              expect(step(first, new Set(guids))).not.toContain("secret");
+            }
+            for (const [what, u, v] of changes) {
+              if (what === "tags") {
+                const secret = (s.tags.get(u) ?? []).filter((t) => t === "secret");
+                s.tags.set(u, [...v, ...secret]);
+              } else {
+                s.keywords.delete(v);
+                if (what === "keyword") s.insert(v, u);
+              }
+            }
+            const before = s.clone();
+            const out = step(second, new Set());
+            expect(out).not.toContain("secret");
+
+            const owned = new Set(edited.flatMap(([u, m]) => (m ? [u] : [])));
+            for (const [u] of edited) {
+              if (owned.has(u)) continue;
+              expect(s.at(u)).toEqual(before.at(u));
+            }
+            const now = metaOf(out) as Record<string, { keyword: string | null } | "url">;
+            for (const [i, [, m]] of edited.entries()) {
+              const was = lines[i]?.[1];
+              if (!m || !was || m.keyword === was.keyword || m.keyword === null) continue;
+              const at = now[`work:b${i}`];
+              expect(at !== "url" && at?.keyword).toBe(m.keyword);
             }
           },
         ),

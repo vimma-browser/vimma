@@ -25,6 +25,7 @@ import {
   places,
   remove,
 } from "./bookmarks-merge-fixtures.ts";
+import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 import { Store, applyPlan, load, metaOf, plan } from "./bookmarks-meta-fixtures.ts";
 
 import type { MirrorPlan } from "../src/config/bookmarks-file.ts";
@@ -476,26 +477,31 @@ describe("what the reader and the plan check", () => {
     expect(p.metaOps).toEqual([{ op: "untag", url: U, tags: ["x"], table: "work" }]);
   });
 
-  test("planning many tables takes time in proportion to them", { tags: ["timing"] }, () => {
-    const empty = Array.from({ length: 60_000 }, (_, i) => `[bookmarks.e${i}]`);
-    const full = Array.from(
-      { length: 9_000 },
-      (_, i) => `[bookmarks.w${i}]\n"a" = { url = "https://x${i}.example/", tags = ["t"] }`,
-    );
-    const { tables, errors } = parseBookmarksFile([...empty, ...full].join("\n"), { meta: true });
-    expect(errors).toEqual([]);
-    const input = {
-      tables,
-      base: null,
-      places: places(),
-      workspaces: [],
-      bookmarklets: "none" as const,
-      approved: 1000,
-      makeGuid,
-    };
-    const start = performance.now();
-    const p = planMirror({ ...input, meta: { keywords: [], tags: new Map() } });
-    expect(p.metaOps).toHaveLength(9_000);
-    expect(performance.now() - start).toBeLessThan(1500);
-  });
+  test(
+    "planning many tables is linear",
+    () => {
+      const g = growth((size) => {
+        const n = Math.ceil(size / 6);
+        const empty = Array.from({ length: 5 * n }, (_, i) => `[bookmarks.e${i}]`);
+        const full = Array.from(
+          { length: n },
+          (_, i) => `[bookmarks.w${i}]\n"a" = { url = "https://x${i}.example/", tags = ["t"] }`,
+        );
+        const { tables } = parseBookmarksFile([...empty, ...full].join("\n"), { meta: true });
+        const input = {
+          tables,
+          base: null,
+          places: places(),
+          workspaces: [],
+          bookmarklets: "none" as const,
+          approved: 1000,
+          makeGuid,
+          meta: { keywords: [], tags: new Map() },
+        };
+        return () => expect(planMirror(input).metaOps).toHaveLength(n);
+      }, 60_000);
+      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+    },
+    budget(60_000),
+  );
 });

@@ -31,7 +31,6 @@ import {
   uniqueNamer,
 } from "./bookmarks-file.ts";
 import {
-  MetaState,
   agreeMarks,
   changedInFile,
   changedInPlaces,
@@ -40,6 +39,7 @@ import {
   mergedBase,
   metaKey,
   normUrl,
+  placesState,
   sameMeta,
 } from "./bookmarks-meta.ts";
 import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.ts";
@@ -54,7 +54,7 @@ import type {
   PlacesMeta,
   PlacesNode,
 } from "./bookmarks-file.ts";
-import type { Mark } from "./bookmarks-meta.ts";
+import type { Mark, MetaState, Withheld } from "./bookmarks-meta.ts";
 import type { LineOp, NewLine, ScanLine, ScanTable } from "./bookmarks-edit.ts";
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
@@ -401,7 +401,7 @@ function orderOfLines(seq: readonly Leaf[]) {
 export type MergeInput = {
   text: string;
   source: BookmarksSource;
-  base: { tables: BaseTable[] };
+  base: { tables: BaseTable[]; withheld?: Withheld };
   places: PlacesNode;
   bookmarklets: BookmarkletsSetting;
   hold?: ReadonlySet<string>;
@@ -415,7 +415,7 @@ export type MergeInput = {
 export type MergeResult = {
   ok: true;
   text: string | null;
-  base: { tables: BaseTable[] };
+  base: { tables: BaseTable[]; withheld?: Withheld };
   removing: { table: string; count: number; had: number }[];
   conflicts: { table: string; path: string[]; what: "change" | "removal" }[];
   putBack: { table: string; id: string }[];
@@ -447,7 +447,10 @@ export type MergeResult = {
  *
  * `meta`, Places' keywords and tags, merges those too (docs/specs/bookmarks-tags-keywords.md
  * Behaviours 13, 16 and 17); without it (`vimma.feature.bookmarksMeta` is off) a line with any is
- * an error. A table whose base does not know them yet is left to the plan's first run.
+ * an error. A table whose base does not know them yet is left to the plan's first run. What an
+ * item of `putBackGuids` or `local` gave a URL is put back where a table line of it says otherwise;
+ * elsewhere it stays in Places, and the base returned names it in `withheld` so that no later run
+ * writes it (Behaviour 16).
  */
 export function mergeOutside(input: MergeInput): MergeResult | { ok: false; error: string } {
   const { text, source, base, places, bookmarklets } = input;
@@ -455,8 +458,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const local = input.local ?? new Set<string>();
   const noWrite = input.putBackGuids ?? new Set<string>();
   const keepRemovals = input.keepRemovals === true;
-  const placesMeta = input.meta ? new MetaState(input.meta) : null;
-  const withMeta = { meta: !!placesMeta };
+  const withMeta = { meta: !!input.meta };
   const s = scanBookmarkLines(text, withMeta);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
   // A path named twice ("a/x" and "a/ x") has no layout of lines that gives the merged order, so
@@ -481,6 +483,15 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     }
   }
   const all = indexPlaces(places);
+  const urlNow = (g: string) => {
+    const n = all.get(g)?.node;
+    return n?.typeCode === TYPE_BOOKMARK ? normUrl(n.uri) : undefined;
+  };
+  /** The URLs whose keyword and tags changed in a private window: one URL's are all its lines'. */
+  const privateUrls = new Set([...noWrite].map(urlNow));
+  const placesMeta = input.meta
+    ? placesState(input.meta, base, urlNow, privately(), tableLines())
+    : null;
   const toolbar = all.get(PLACES_ROOTS.toolbar)?.node;
   const baseFolders = new Set(base.tables.map((t) => t.folder));
   const everyBaseGuid = new Set(base.tables.flatMap((t) => t.entries.map((e) => e.guid)));
@@ -518,6 +529,30 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const merged = new Map<string, MNode>();
   /** the file's table names once the edit is done */
   const names = new Set<string>(fileTables.keys());
+
+  /** Every item changed or made in a private window, and what is in a folder made there. */
+  function privately() {
+    const out = new Set(noWrite);
+    const stack = [...local].flatMap((g) => all.get(g)?.node ?? []);
+    while (stack.length) {
+      const n = stack.pop()!;
+      if (n.guid) out.add(n.guid);
+      stack.push(...(n.children ?? []));
+    }
+    return out;
+  }
+
+  /** The file's table lines; a paused table's and a skipped bookmarklet's are not put back. */
+  function tableLines() {
+    return (s as { tables: ScanTable[] }).tables.flatMap((t) =>
+      t.lines.flatMap(({ value, meta }) => {
+        const u = lineUrl(value);
+        if (!meta || "error" in u) return [];
+        const putBack = !hold.has(t.name) && !("error" in writableUrl(u.url, bookmarklets));
+        return [{ url: u.url, meta, putBack }];
+      }),
+    );
+  }
 
   /**
    * Each base table's folder now (D6): the base's while it is at the toolbar's top, else (a guid
@@ -1342,7 +1377,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
           // New in Places: with its keyword and tags, unless the file has them already.
           if (!node.meta && !isEmptyMeta(now)) Object.assign(mark, { meta: now, outside: true });
         } else if (t.meta) {
-          if (noWrite.has(p.real)) {
+          if (noWrite.has(p.real) || privateUrls.has(url)) {
             if (node.meta && changedInPlaces(was.meta, now)) {
               putBack.push({ table: t.name, id: `guid\0${was.guid}` });
             }
@@ -1363,8 +1398,9 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const n = next.get(t.name);
     if (n) tables.push(n);
   }
+  const withheld = placesMeta ? placesMeta.withheld() : base.withheld;
   const result = {
-    base: { tables },
+    base: { tables, ...(withheld ? { withheld } : {}) },
     removing,
     conflicts,
     putBack,
