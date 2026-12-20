@@ -1,6 +1,6 @@
 # Spec: bookmarks-tags-keywords
 
-Status: accepted (Delivery step 1, core, is built) · Area: `packages/vimma-core/src/config/`
+Status: accepted (Delivery steps 1 and 2, core and mirror, are built) · Area: `packages/vimma-core/src/config/`
 (`bookmarks-file.ts`: the inline-table value, its checks, the model and the three-way diff;
 `bookmarks-edit.ts` and `bookmarks-merge.ts`: the line writer and the merge of outside changes;
 `bookmarks-export.ts`); `src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and
@@ -258,9 +258,10 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
 - **Events.** Tagging inserts a bookmark under the tags root, notified as `bookmark-added` with
   `isTagging: true`, followed by `bookmark-tags-changed` with the full tag list for every
   bookmark of the URL (`Bookmarks.sys.mjs:334-384`; the event in
-  `dom/chrome-webidl/PlacesEvent.webidl:460-468`). Removing a bookmark does not remove its URL's
-  tags; Places' own comment says that it "may leave orphan tags behind"
-  (`Bookmarks.sys.mjs:3263`).
+  `dom/chrome-webidl/PlacesEvent.webidl:460-468`). The tagging service untags a URL a moment
+  after the removal of its last bookmark outside the tags folder, on that `bookmark-removed`
+  event (`toolkit/components/places/TaggingService.sys.mjs:410-441`). A bookmark given another
+  URL leaves the old URL's tags in place, so a URL can keep tags without a bookmark.
 
 ### Vimma at `4c124d99`
 
@@ -348,8 +349,9 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    bookmark over several lines and gives the path a second spelling.
 10. **Tags are removed with the last bookmark of their URL.** When a run removes a bookmark whose
     line owned tags and no other bookmark of that URL is left, the run untags the URL, because
-    Places itself leaves the tags behind (Research) and a later bookmark of the same URL would
-    otherwise get tags no line names.
+    the tagging service does so only a moment after the run, outside it (Research), and a
+    later bookmark of the same URL would otherwise get tags no line names if that cleanup did
+    not run.
 11. **Bounds.** At most 100 tags per line, 100 characters per tag and 64 per keyword, checked in
     vimma-core before anything reaches Places, so that the file's existing bounds (4 MiB, 20,000
     items) keep bounding the work of a load. Names refuse control, bidirectional and invisible
@@ -427,6 +429,14 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     - putting a private window's addition back on an inline-table line, because a run that asks,
       or fails after the merge, would leave the value in Places with nothing recorded, and the
       next run would write it as a normal change.
+21. **The private marks are kept in the profile until a run applies its plan.** The mirror marks
+    each bookmark that a keyword or tag event from a private window names, and writes the marks
+    to `<profile>/vimma-bookmarks-private.json` at once, because the run that records them comes
+    a burst after the last event (bookmarks-file D15), and a quit, a crash or a paused file in
+    between would otherwise leave the private value in Places with nothing marked: a later run
+    would take it for a normal change. The file holds bookmark guids only, no keyword or tag, and
+    goes once no mark is left. Rejected: running the waiting burst before quit, because a run
+    writes the file and Places while Firefox shuts down, and a crash skips it anyway.
 
 ## Security and privacy
 
@@ -568,7 +578,9 @@ Each sub-PR is mergeable alone, with its tests, behind `vimma.feature.bookmarksM
    the mirror stores `withheld` from every base a plan or a merge returns, passes the stored
    base with its `local` list to the merge, and names in `putBackGuids` every bookmark of a URL
    whose keyword or tags a private window changed, in or outside the mirrored folders, until a
-   run has applied its plan.
+   run has applied its plan (Design decision 21). Under `write_back = "all"` the merge is told
+   to put an outside change of keywords and tags back (`putBackMeta`) until step 3 writes it, and
+   new lines it writes are URL strings.
 3. **Write-back and export.** The two new events, writing outside changes, the first-run
    adoption, `:bookmarks export`.
 4. **Docs and the flag.** The guide, the security page, the notes in `bookmarks-file.md`; the

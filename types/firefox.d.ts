@@ -2301,6 +2301,27 @@ interface PlacesUtilsApi {
     addListener(types: string[], listener: (events: unknown[]) => void): void;
     removeListener(types: string[], listener: (events: unknown[]) => void): void;
   };
+  /** A read-only connection to places.sqlite (PlacesUtils.sys.mjs, promiseDBConnection). */
+  promiseDBConnection(): Promise<PlacesReadConnection>;
+  // engine/toolkit/components/places/PlacesUtils.sys.mjs, keywords: one URL per keyword, trimmed
+  // and lower-cased; `source` is forwarded to observers and Sync.
+  readonly keywords: {
+    fetch(keyword: string): Promise<{ keyword: string; url: URL; postData: string | null } | null>;
+    insert(entry: { keyword: string; url: string; source?: number }): Promise<void>;
+    remove(entry: { keyword: string; source?: number }): Promise<void>;
+  };
+  // engine/toolkit/components/places/TaggingService.sys.mjs: a URL's tags, set and removed at once.
+  readonly tagging: {
+    tagURI(uri: nsIURI, tags: string[], source?: number): void;
+    untagURI(uri: nsIURI, tags: string[] | null, source?: number): void;
+  };
+}
+// mozIStorageAsyncConnection as Sqlite.sys.mjs wraps it: rows of a statement, by column name.
+interface PlacesReadConnection {
+  executeCached(
+    sql: string,
+    params?: object,
+  ): Promise<{ getResultByName(name: string): unknown }[]>;
 }
 // promiseBookmarksTree's items; `title` and `uri` are unset where the item has none.
 interface PlacesTreeItem {
@@ -2486,6 +2507,8 @@ interface SearchServiceApi {
   getDefault(): Promise<SearchEngine>;
   readonly defaultEngine: SearchEngine | null;
   getEngineById(id: string): SearchEngine | null;
+  /** The engine one of whose aliases is `alias`, without regard to case; null for none. */
+  getEngineByAlias(alias: string): Promise<SearchEngine | null>;
   addUserEngine(formInfo: { name: string; url: string; alias?: string }): Promise<UserSearchEngine>;
   removeEngine(engine: SearchEngine, changeReason: number): Promise<void>;
   setDefault(engine: SearchEngine, changeReason: number): Promise<void>;

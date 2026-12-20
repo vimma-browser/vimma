@@ -690,6 +690,37 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     expect(same.m.conflicts).toEqual([]);
   });
 
+  test("with putBackMeta, an outside keyword and tag change is put back and never written", () => {
+    // Delivery step 2: the file to Places only. A table line's keyword and tags come back from
+    // the file; a URL-string line and a bookmark new in Places stay URL strings.
+    const from = agreedMeta();
+    from.store.keywords.delete("g");
+    from.store.insert("h", U);
+    from.store.tags.set(U, ["y", "new"]);
+    from.store.insert("bb", V);
+    from.places = edit(from.places, (_t, find) => {
+      find("work").children?.push(bm("dddddddddddd", "d", "https://d.example/"));
+    });
+    from.store.tags.set("https://d.example/", ["t"]);
+    const r = run(TEXT, from, { putBackMeta: true });
+    expect(r.text).toBe(`${TEXT}"d" = "https://d.example/"\n`);
+    expect(r.m.conflicts).toEqual([]);
+    expect(r.m.putBack).toHaveLength(1);
+    expect(r.p.metaOps).toEqual([
+      { op: "removeKeyword", url: U, keyword: "h", table: "work" },
+      { op: "setKeyword", url: U, keyword: "g", table: "work", line: 2 },
+      { op: "untag", url: U, tags: ["new"], table: "work" },
+      { op: "tag", url: U, tags: ["x"], table: "work" },
+    ]);
+    expect(r.store.at(U)).toEqual({ keyword: "g", tags: ["x", "y"] });
+    expect(r.store.at(V)).toEqual({ keyword: "bb", tags: [] });
+    expect(r.store.at("https://d.example/")).toEqual({ keyword: null, tags: ["t"] });
+
+    // A line the file removed goes, though Places changed its keyword.
+    const gone = run(TEXT.replace(/^"a".*\n/m, ""), from, { putBackMeta: true });
+    expect(metaOf(gone.text)).not.toHaveProperty("work:a");
+  });
+
   test("a keyword or tag the file refuses stays in Places and is never written", () => {
     const from = agreedMeta();
     from.store.insert("bank.example", V);

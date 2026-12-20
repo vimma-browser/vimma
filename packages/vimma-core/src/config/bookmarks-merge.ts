@@ -411,6 +411,7 @@ export type MergeInput = {
   putBackGuids?: ReadonlySet<string>;
   keepRemovals?: boolean;
   meta?: PlacesMeta;
+  putBackMeta?: boolean;
 };
 
 /** A merge `mergeOutside` made. */
@@ -453,6 +454,9 @@ export type MergeResult = {
  * URL of an item of `putBackGuids` got, or that of an item of `local` which the base's own `local`
  * does not list yet, stays in Places, and the base returned names it in `withheld` so that no
  * later run writes it (Behaviour 16); what such a URL lost that a table line names is put back.
+ * `putBackMeta` (docs/specs/bookmarks-tags-keywords.md, Delivery step 2, file to Places only):
+ * no keyword or tag from Places is written; a table line's are put back, as `putBackGuids` puts
+ * back a private window's, and every other line, new ones too, stays a URL string.
  */
 export function mergeOutside(input: MergeInput): MergeResult | { ok: false; error: string } {
   const { text, source, base, places, bookmarklets } = input;
@@ -460,6 +464,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const local = input.local ?? new Set<string>();
   const noWrite = input.putBackGuids ?? new Set<string>();
   const keepRemovals = input.keepRemovals === true;
+  const takeMeta = input.putBackMeta !== true;
   const withMeta = { meta: !!input.meta };
   const s = scanBookmarkLines(text, withMeta);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
@@ -983,7 +988,14 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const known = placesMeta && e.kind === "bookmark";
       const newMeta = known && f && changedInFile(t.meta && e.meta, f.meta);
       const fState = !f ? "removed" : f.same && (p || !newMeta) ? "same" : "changed";
-      if (known && t.meta && p && !f && changedInPlaces(e.meta, placesMeta.at(p.url!))) {
+      if (
+        takeMeta &&
+        known &&
+        t.meta &&
+        p &&
+        !f &&
+        changedInPlaces(e.meta, placesMeta.at(p.url!))
+      ) {
         pState = "changed";
       }
       // A removal the user declined: the file's line stays and Places gets it back.
@@ -1378,11 +1390,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         const now = placesMeta.at(url);
         if (node.line === null || !was) {
           // New in Places: with its keyword and tags, unless the file has them already.
-          if (!node.meta && !isEmptyMeta(now)) {
+          if (takeMeta && !node.meta && !isEmptyMeta(now)) {
             Object.assign(mark, { meta: fitMeta(now), outside: true });
           }
         } else if (t.meta) {
-          if (noWrite.has(p.real) || placesMeta.changedPrivately(url)) {
+          if (!takeMeta || noWrite.has(p.real) || placesMeta.changedPrivately(url)) {
             if (node.meta && changedInPlaces(was.meta, now)) {
               putBack.push({ table: t.name, id: `guid\0${was.guid}` });
             }
