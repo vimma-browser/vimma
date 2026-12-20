@@ -60,6 +60,8 @@ interface FirefoxServices {
     ): { readonly preferredURI: { spec: string } | null };
   };
   appinfo: nsIXULRuntime;
+  // engine/xpcom/base/nsSystemInfo.cpp, an nsIPropertyBag: throws for a property it has not set
+  sysinfo: { getProperty(name: string): unknown };
   perms: nsIPermissionManager;
   // engine/toolkit/components/startup/public/nsIAppStartup.idl
   startup: {

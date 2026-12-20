@@ -12,7 +12,9 @@ body:
     id: version
     attributes:
       label: Vimma version
-      description: Open `about:vimma` and copy the Vimma, Firefox and Build ID lines.
+      description: >-
+        Filled in when `:bug` opened this form (from the release after 0.1.35). Otherwise open
+        `about:vimma` and copy the Vimma, Firefox and Build ID lines.
       placeholder: "Vimma 0.1.2, Firefox 158.0, Build ID 20261015000000"
     validations:
       required: true
@@ -37,7 +39,8 @@ body:
       label: Operating system and desktop
       description: >-
         On Linux, the distribution and the desktop or window manager, with Wayland or X11 if you
-        know it. On a Mac, the macOS version.
+        know it (`:bug` in Vimma after 0.1.35 fills in the Linux distribution). On a Mac, the macOS
+        version.
       placeholder: "Omarchy 4 (Arch), Hyprland, Wayland; or macOS 26.1"
     validations:
       required: true
@@ -47,8 +50,8 @@ body:
       label: What happened
       description: >-
         What you saw, including any message in the status bar or the Browser Console. If it may
-        depend on your setup (config, theme, workspaces), add the redacted report that `:bug`
-        copies; read it before you paste it.
+        depend on your setup (config, theme, workspaces), paste the redacted report that `:bug`
+        copies to the clipboard; read it first.
     validations:
       required: true
   - type: textarea

@@ -239,6 +239,10 @@ group("Browser", [
   ["whats_new", "app.whats_new", "What changed in the releases since the one you last ran"],
   // docs/specs/tutor.md behaviour 2: no default key; `:tutor [N]`, behind its feature pref.
   ["tutor", "app.tutor", "The tutorial: learn the keys by pressing them (:tutor)"],
+  // Issue #2533: no default keys; `:bug`, `:feature` and `:version`.
+  ["report_bug", "app.report_bug", "Open the bug report form and copy a redacted report (:bug)"],
+  ["request_feature", "app.request_feature", "Open the feature request form (:feature)"],
+  ["version", "app.version", "Show Vimma's and Firefox's versions; enter copies them (:version)"],
   ["reload_hard", "page.reload_hard", "Reload, bypassing the cache"],
   ["stop_loading", "page.stop", "Stop loading the page"],
   ["firefox_command", "firefox.command", "Run a Firefox command or key by its id (:firefox)"],

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { describeOutcome, formatAge, redactReport, workspaceReport } from "../src/ui/report.ts";
+import {
+  FEATURE_FORM_URL,
+  bugFormUrl,
+  describeOutcome,
+  formatAge,
+  redactReport,
+  versionText,
+  workspaceReport,
+} from "../src/ui/report.ts";
+import type { InstallType } from "../src/updates/updates.ts";
 import { budget } from "./budget.ts";
 
 describe("redactReport", () => {
@@ -338,5 +347,53 @@ describe("formatAge", () => {
     expect(formatAge(3600e3)).toBe("1h");
     expect(formatAge(3 * 3600e3 + 12 * 60e3 + 5e3)).toBe("3h 12m");
     expect(formatAge(26 * 3600e3)).toBe("1d 2h");
+  });
+});
+
+// Issue #2533: `:version`, and the addresses `:bug` and `:feature` open.
+describe("the version line and the issue forms", () => {
+  const version = { vimma: "0.1.35", firefox: "162.0.1", buildId: "20261215101112" };
+  const line = "Vimma 0.1.35, Firefox 162.0.1, Build ID 20261215101112";
+  const NEW = "https://github.com/vimma-browser/vimma/issues/new?template=";
+
+  it("gives the three values the bug form asks for", () => {
+    expect(versionText(version)).toBe(line);
+  });
+
+  it("opens the bug form with the version, the install type and the system", () => {
+    const url = bugFormUrl({
+      version: line,
+      installType: "appimage",
+      distribution: "Ubuntu 26.04 LTS",
+    });
+    expect(url).toBe(
+      `${NEW}bug_report.yml&version=Vimma%200.1.35%2C%20Firefox%20162.0.1%2C%20` +
+        "Build%20ID%2020261215101112&install=AppImage&system=Ubuntu%2026.04%20LTS",
+    );
+  });
+
+  it("leaves out an install type the form does not list, or one not known yet", () => {
+    for (const installType of ["pacman", "flatpak", "nix", "packaged", null] as const) {
+      const url = new URL(bugFormUrl({ version: line, installType, distribution: null }));
+      expect([...url.searchParams]).toEqual([
+        ["template", "bug_report.yml"],
+        ["version", line],
+      ]);
+    }
+  });
+
+  it("leaves out the system of a Flatpak, which sees its runtime's, and an odd one", () => {
+    const system = (installType: InstallType, distribution: string) =>
+      new URL(bugFormUrl({ version: line, installType, distribution })).searchParams.get("system");
+    expect(system("flatpak", "Freedesktop SDK 25.08")).toBeNull();
+    expect(system("deb", "")).toBeNull();
+    expect(system("deb", "a\nb")).toBeNull();
+    expect(system("deb", "x".repeat(81))).toBeNull();
+    expect(system("deb", "x".repeat(80))).toBe("x".repeat(80));
+    expect(system("deb", "Debian & Co #1")).toBe("Debian & Co #1");
+  });
+
+  it("opens the feature form with nothing filled in", () => {
+    expect(FEATURE_FORM_URL).toBe(`${NEW}feature_request.yml`);
   });
 });

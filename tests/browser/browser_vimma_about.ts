@@ -211,12 +211,13 @@ add_task(async function the_control_token_never_appears() {
   await VimmaControl.settled();
 });
 
-add_task(async function bug_copies_a_redacted_report() {
+// `:bug` itself is browser_vimma_issue_forms.ts; the address it opened before #2533 still copies.
+add_task(async function the_bug_fragment_copies_a_redacted_report() {
   const page = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?secret-page`);
   await focusContent(page.linkedBrowser);
   await SimpleTest.promiseClipboardChange(
     (text) => text.startsWith("about:vimma report"),
-    () => runCommandLine("bug"),
+    () => runCommandLine(`tabnew ${ABOUT}#bug`),
   );
   const text = SpecialPowers.getClipboardData("text/plain");
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;

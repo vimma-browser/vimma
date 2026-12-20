@@ -131,6 +131,7 @@
     bookmarksFileForget: ConfigHost.bookmarksForget,
     bookmarksFileExport: ConfigHost.bookmarksExport,
     bookmarksFileWords: ConfigHost.bookmarksWords,
+    bugReport: AboutVimma.reportNow,
   });
   VimmaHost.init(win);
 
