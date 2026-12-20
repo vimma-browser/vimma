@@ -66,15 +66,13 @@ export type BookmarkMeta = { keyword: string | null; tags: string[] };
 export type BaseMeta = BookmarkMeta & { owned: boolean; places?: BookmarkMeta };
 
 /**
- * The keywords and tags Places has that are kept out of the file although its rules allow them
- * (Behaviours 16 and 17): those given in a private window, and the tags beyond MAX_TAGS. The base
- * keeps them by URL, not by bookmark, so that no other bookmark of the URL brings one to the
- * file. Each is dropped once Places has it no more or a table line of its URL names it.
+ * The keywords and tags Places has that are kept out of the file although its rules allow them,
+ * because a private window gave them (Behaviour 16). A keyword is one word in all of Places, so it
+ * is recorded by the word alone and withheld wherever Places takes it. A tag is recorded with its
+ * URL, and its name is withheld on every URL that gets it while the record names it. Each is
+ * dropped once Places has it no more or a table line of its URL names it.
  */
-export type Withheld = {
-  keywords: { keyword: string; url: string }[];
-  tags: { url: string; tags: string[] }[];
-};
+export type Withheld = { keywords: string[]; tags: { url: string; tags: string[] }[] };
 
 /** One of Places' keywords; `postData`, null or "" when it carries none. */
 export type PlacesKeyword = { keyword: string; url: string; postData?: string | null };
@@ -115,8 +113,13 @@ export function readKeyword(text: string): { keyword: string } | { error: string
   if (/\s/u.test(keyword)) {
     return { error: "keyword: no white space, since it is typed as one word" };
   }
-  // As the address bar reads it: a full-width dot or slash makes an address too.
+  // As the address bar reads it: a full-width dot or slash makes an address too, and a letter
+  // may stand for several, or for a space and a mark.
   const plain = keyword.normalize("NFKC");
+  if (plain.length > MAX_KEYWORD) return long;
+  if (/\s/u.test(plain)) {
+    return { error: "keyword: no white space, since it is typed as one word" };
+  }
   if (plain.startsWith("@")) {
     return { error: "keyword: must not start with @, as search engines' do" };
   }
@@ -183,6 +186,10 @@ export const sameMeta = (a: BookmarkMeta, b: BookmarkMeta) =>
 
 export const isEmptyMeta = (m: BookmarkMeta) => m.keyword === null && !m.tags.length;
 
+/** `meta` as a line holds it: the first MAX_TAGS of its tags, in their order (Behaviour 17). */
+export const fitMeta = (m: BookmarkMeta): BookmarkMeta =>
+  m.tags.length > MAX_TAGS ? { keyword: m.keyword, tags: m.tags.slice(0, MAX_TAGS) } : m;
+
 /** A line's value as its inline table, on one line (Design decision 9). */
 export function formatTable(url: string, meta: BookmarkMeta) {
   const keys = [`url = ${tomlLiteral(url)}`];
@@ -226,6 +233,8 @@ export class MetaState {
   private refused = new Map<string, number>();
   private withheldKeywords = new Set<string>();
   private withheldTags = new Map<string, string[]>();
+  /** The URLs a private window changed since the last run. */
+  private touched: ReadonlySet<string> = new Set();
 
   constructor(meta: PlacesMeta) {
     for (const { keyword, url, postData } of meta.keywords) {
@@ -260,9 +269,6 @@ export class MetaState {
 
   at(url: string): BookmarkMeta {
     const k = this.plain(url);
-    const tags = this.tags.get(url) ?? [];
-    // Recorded rather than only cut, or the next one would look new once a line drops one of these.
-    if (tags.length > MAX_TAGS) this.withholdTags(url, tags.slice(MAX_TAGS));
     return {
       keyword: k !== null && !this.withholds(k) && "keyword" in readKeyword(k) ? k : null,
       tags: this.tags.get(url) ?? [],
@@ -273,24 +279,47 @@ export class MetaState {
     return this.withheldKeywords.has(keyword);
   }
 
+  /** Withholds the keyword wherever it is, unless Places has it no more or with POST data. */
   withholdKeyword(keyword: string) {
     if (this.holders.get(keyword)?.post === false) this.withheldKeywords.add(keyword);
   }
 
   /** Withholds those of `tags` that the URL has. */
   withholdTags(url: string, tags: readonly string[]) {
-    const all = this.tags.get(url) ?? [];
+    const all = this.tags.get(url);
+    if (!all || !tags.length) return;
     const left = without(all, tags);
     if (left.length === all.length) return;
     this.tags.set(url, left);
-    this.withheldTags.set(url, [...(this.withheldTags.get(url) ?? []), ...without(all, left)]);
+    const hidden = this.withheldTags.get(url);
+    const more = without(all, left);
+    if (hidden) hidden.push(...more);
+    else this.withheldTags.set(url, more);
   }
 
-  /** Withholds what the URL has that the base does not know. */
-  withholdUnknown(url: string, known: { keywords: ReadonlySet<string>; tags: readonly string[] }) {
-    const { keyword, tags } = this.at(url);
-    if (keyword !== null && !known.keywords.has(keyword)) this.withholdKeyword(keyword);
-    this.withholdTags(url, without(tags, known.tags));
+  /**
+   * Withholds every tag named in `names` on every URL but where `known` has it: Places copies a
+   * URL's tags to the URL a bookmark is given in the Library, so a withheld name that turns up
+   * on another URL may be the withheld tag itself.
+   * @param names  tag names without regard to case, as tagKey gives them
+   * @param known  each URL's names that are the base's, the same way
+   */
+  withholdNames(names: ReadonlySet<string>, known: ReadonlyMap<string, ReadonlySet<string>>) {
+    for (const [url, tags] of this.tags) {
+      const mine = known.get(url);
+      const hit = tags.filter((t) => names.has(tagKey(t)) && !mine?.has(tagKey(t)));
+      if (hit.length) this.withholdTags(url, hit);
+    }
+  }
+
+  /** Marks the URLs a private window changed since the last run. */
+  touch(urls: ReadonlySet<string>) {
+    this.touched = urls;
+  }
+
+  /** Whether a private window changed the URL's bookmarks, keyword or tags since the last run. */
+  changedPrivately(url: string) {
+    return this.touched.has(url);
   }
 
   /** A table line of the URL names its keyword and tags, so they are the file's. */
@@ -299,7 +328,7 @@ export class MetaState {
       this.withheldKeywords.delete(meta.keyword);
     }
     const hidden = this.withheldTags.get(url);
-    if (!hidden) return;
+    if (!hidden || !meta.tags.length) return;
     const left = without(hidden, meta.tags);
     if (left.length === hidden.length) return;
     this.tags.set(url, sortTags([...(this.tags.get(url) ?? []), ...without(hidden, left)]));
@@ -308,9 +337,7 @@ export class MetaState {
 
   /** What is withheld, for the base; undefined for nothing. */
   withheld(): Withheld | undefined {
-    const keywords = [...this.withheldKeywords]
-      .sort()
-      .map((keyword) => ({ keyword, url: (this.holders.get(keyword) as { url: string }).url }));
+    const keywords = [...this.withheldKeywords].sort();
     const tags = [...this.withheldTags]
       .filter(([, of]) => of.length)
       .map(([url, of]) => ({ url, tags: sortTags([...of]) }))
@@ -318,13 +345,13 @@ export class MetaState {
     return keywords.length || tags.length ? { keywords, tags } : undefined;
   }
 
-  /** What `at` leaves out because the file's rules refuse it (Behaviour 18). */
+  /** What an export leaves out of the URL's line: what the rules refuse, and tags over MAX_TAGS. */
   refusedAt(url: string) {
-    this.at(url);
     const k = this.plain(url);
+    const over = (this.tags.get(url)?.length ?? 0) - MAX_TAGS;
     return {
       keywords: k !== null && "error" in readKeyword(k) ? 1 : 0,
-      tags: (this.refused.get(url) ?? 0) + (this.withheldTags.get(url)?.length ?? 0),
+      tags: (this.refused.get(url) ?? 0) + Math.max(0, over),
     };
   }
 
@@ -368,68 +395,135 @@ export class MetaState {
   }
 }
 
+/** The base as placesState reads it: each table's entries, and what the last run withheld. */
+type KnownBase = {
+  tables: readonly {
+    entries: readonly { guid: string; url?: string; meta?: BaseMeta }[];
+  }[];
+  withheld?: Withheld;
+};
+
 /**
- * Places' keywords and tags as one run sees them: without what the base withholds, and without
- * what came from a private window (Behaviour 16) to a URL whose line the run does not put back.
- * @param privately  the bookmarks (and folders, with all in them) changed or made there
- * @param lines  the file's table lines; `putBack`: whether the run brings Places to the line's
+ * Places' keywords and tags as one run sees them: without what a private window gave
+ * (Behaviour 16). The rule, which holds whatever the lines, the tables' pauses and the bookmarks
+ * are:
+ *
+ * - a keyword the base withholds is withheld wherever Places has it now;
+ * - a tag the base withholds on a URL is withheld there, and its name on every URL whose base
+ *   entries do not have it;
+ * - on each URL of a bookmark in `privately`, the keyword and the tags that no base entry of that
+ *   URL has are withheld, and those tags' names as the line above says.
+ *
+ * So what one run withholds, the next does too, wherever Places has taken it since: a keyword
+ * follows a bookmark's new URL and is one word in all of Places, and tags reach another URL only
+ * as a copy of their names. A value comes back only when a table line of its URL names it.
+ * `planMirror` and `mergeOutside` keep the other half: a base entry knows of its URL only what
+ * Places still has (knownNow), so a value that left Places and came back is not the base's.
+ * @param privately  the bookmarks (and folders, with all in them) changed or made there since
+ *   the last run
+ * @param lines  the file's table lines, paused and skipped ones too
  */
 export function placesState(
   meta: PlacesMeta,
-  base: {
-    tables: readonly {
-      meta?: true;
-      entries: readonly { guid: string; url?: string; meta?: BaseMeta }[];
-    }[];
-    withheld?: Withheld;
-  } | null,
+  base: KnownBase | null,
   urlNow: (guid: string) => string | undefined,
   privately: Iterable<string>,
-  lines: readonly { url: string; meta: BookmarkMeta; putBack: boolean }[],
+  lines: readonly { url: string; meta: BookmarkMeta }[],
 ): MetaState {
   const state = new MetaState(meta);
-  const entries = (base?.tables ?? []).flatMap((t) => t.entries);
   const record = base?.withheld;
-  if (record) {
-    /** old URL → those its bookmarks have now, which took its keywords along */
-    const moved = new Map<string, Set<string>>();
-    for (const { guid, url } of entries) {
-      const now = urlNow(guid);
-      if (url === undefined || now === undefined || now === url) continue;
-      const to = moved.get(url);
-      if (to) to.add(now);
-      else moved.set(url, new Set([now]));
-    }
-    for (const { keyword, url } of record.keywords) {
-      const now = state.holder(keyword)?.url;
-      if (now !== undefined && (now === url || moved.get(url)?.has(now))) {
-        state.withholdKeyword(keyword);
-      }
-    }
-    for (const { url, tags } of record.tags) state.withholdTags(url, tags);
+  const names = new Set<string>();
+  for (const k of record?.keywords ?? []) state.withholdKeyword(k);
+  for (const { url, tags } of record?.tags ?? []) {
+    for (const t of tags) names.add(tagKey(t));
+    state.withholdTags(url, tags);
   }
-
-  const putBack = new Set(lines.filter((l) => l.putBack).map((l) => l.url));
-  const urls = new Set<string>();
+  const touched = new Set<string>();
   for (const guid of privately) {
     const url = urlNow(guid);
-    if (url !== undefined && !putBack.has(url)) urls.add(url);
+    if (url !== undefined) touched.add(url);
   }
-  if (urls.size) {
-    const keywords = new Set<string>();
-    const tags = new Map<string, string[]>();
-    for (const { url, meta: was } of entries) {
-      if (url === undefined || !was) continue;
-      for (const m of [was, was.places]) {
-        if (!m) continue;
-        if (m.keyword !== null) keywords.add(m.keyword);
-        if (urls.has(url)) tags.set(url, [...(tags.get(url) ?? []), ...m.tags]);
+  state.touch(touched);
+
+  if (touched.size || names.size) {
+    /** URL → the keywords, and the tag names, of its base entries */
+    const keywords = new Map<string, Set<string>>();
+    const tags = new Map<string, Set<string>>();
+    for (const t of base?.tables ?? []) {
+      for (const { url, meta: was } of t.entries) {
+        if (url === undefined || !was) continue;
+        for (const m of [was, was.places]) {
+          if (!m) continue;
+          if (m.keyword !== null) {
+            const of = keywords.get(url);
+            if (of) of.add(m.keyword);
+            else keywords.set(url, new Set([m.keyword]));
+          }
+          if (!m.tags.length) continue;
+          let of = tags.get(url);
+          if (!of) tags.set(url, (of = new Set()));
+          for (const tag of m.tags) of.add(tagKey(tag));
+        }
       }
     }
-    for (const url of urls) state.withholdUnknown(url, { keywords, tags: tags.get(url) ?? [] });
+    for (const url of touched) {
+      const k = state.plain(url);
+      if (k !== null && !keywords.get(url)?.has(k)) state.withholdKeyword(k);
+      const mine = tags.get(url);
+      for (const tag of state.at(url).tags) if (!mine?.has(tagKey(tag))) names.add(tagKey(tag));
+    }
+    // The tags of the touched URLs are among these: their names were added just above.
+    if (names.size) state.withholdNames(names, tags);
   }
   for (const l of lines) state.name(l.url, l.meta);
   return state;
+}
+
+/**
+ * What a base entry knows of its URL once Places holds `now` for it, or undefined for nothing: a
+ * keyword or tag that Places has no more, and that no line names, is the base's no longer. A
+ * table that is paused, and a run that asks, keep their base entries; without this a value that
+ * left Places meanwhile and that a private window gave again would count as known.
+ */
+export function knownNow(was: BaseMeta, now: BookmarkMeta): BaseMeta | undefined {
+  const have = new Set(now.tags.map(tagKey));
+  if (!was.owned) {
+    const keyword = was.keyword === now.keyword ? was.keyword : null;
+    const tags = was.tags.filter((t) => have.has(tagKey(t)));
+    if (keyword === was.keyword && tags.length === was.tags.length) return was;
+    return keyword === null && !tags.length ? undefined : { owned: false, keyword, tags };
+  }
+  const beside = was.places;
+  if (!beside) return was;
+  // What the line names stays: a tag of the line that Places lost is an outside change to merge.
+  const line = new Set(was.tags.map(tagKey));
+  const tags = beside.tags.filter((t) => have.has(tagKey(t)) || line.has(tagKey(t)));
+  const keyword = beside.keyword === now.keyword ? beside.keyword : was.keyword;
+  if (keyword === beside.keyword && tags.length === beside.tags.length) return was;
+  const places = { keyword, tags };
+  const own = { owned: true as const, keyword: was.keyword, tags: was.tags };
+  return sameMeta(places, own) ? own : { ...own, places };
+}
+
+/** A base's tables with each entry's keyword and tags as knownNow leaves them; copies what changes. */
+export function knownTables<
+  E extends { url?: string; meta?: BaseMeta },
+  T extends { entries: E[] },
+>(tables: readonly T[], state: MetaState): T[] {
+  return tables.map((t) => {
+    let entries: E[] | undefined;
+    for (const [i, e] of t.entries.entries()) {
+      if (!e.meta || e.url === undefined) continue;
+      const m = knownNow(e.meta, state.at(e.url));
+      if (m === e.meta) continue;
+      entries ??= [...t.entries];
+      const next = { ...e };
+      if (m) next.meta = m;
+      else delete next.meta;
+      entries[i] = next;
+    }
+    return entries ? { ...t, entries } : t;
+  });
 }
 
 /**
@@ -493,6 +587,9 @@ export function planMeta(
   };
   for (const [url, of] of owned) {
     const { meta, table, line } = of[0] as PlacedLine & { meta: BookmarkMeta };
+    // Again, now that the bookmark operations ran: a keyword is the line's once it is back at
+    // the line's URL.
+    state.name(url, meta);
     const now = state.at(url);
     // What the first run left beside the line, kept while the line stays as it was.
     let keepKeyword = false;
@@ -556,7 +653,7 @@ export function planMeta(
       if (!l.found || inFile.urls.has(l.url) || isEmptyMeta(now)) continue;
       if (now.keyword !== null && inFile.keywords.has(now.keyword)) continue;
       const items = adopt.get(l.table) ?? [];
-      items.push({ path: l.path, url: l.url, meta: now });
+      items.push({ path: l.path, url: l.url, meta: fitMeta(now) });
       adopt.set(l.table, items);
     } else if (l.was?.url === l.url && !l.was.meta?.owned && !sameMeta(l.was.meta ?? NONE, now)) {
       outside.push({ table: l.table, line: l.line });
@@ -592,8 +689,8 @@ export function parseWithheld(v: unknown): Withheld | null {
   if (!isRecord(v) || !Array.isArray(v.keywords) || !Array.isArray(v.tags)) return null;
   const out: Withheld = { keywords: [], tags: [] };
   for (const k of v.keywords) {
-    if (!isRecord(k) || typeof k.keyword !== "string" || typeof k.url !== "string") return null;
-    out.keywords.push({ keyword: k.keyword, url: k.url });
+    if (typeof k !== "string") return null;
+    out.keywords.push(k);
   }
   for (const t of v.tags) {
     const tags = isRecord(t) && parseMeta({ keyword: null, tags: t.tags })?.tags;
@@ -638,7 +735,7 @@ export function mergeMeta(
 ): { meta: BookmarkMeta | null; conflict: boolean } {
   if (!changedInPlaces(was, now)) return { meta: file, conflict: false };
   if (!!file !== !!was?.owned) return { meta: file, conflict: !!file && !sameMeta(file, now) };
-  if (!file || !was) return { meta: isEmptyMeta(now) ? null : now, conflict: false };
+  if (!file || !was) return { meta: isEmptyMeta(now) ? null : fitMeta(now), conflict: false };
   const before = placesWas(was);
   let { keyword, tags } = file;
   let conflict = false;

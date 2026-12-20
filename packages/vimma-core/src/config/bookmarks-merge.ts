@@ -32,6 +32,8 @@ import {
 } from "./bookmarks-file.ts";
 import {
   agreeMarks,
+  fitMeta,
+  knownTables,
   changedInFile,
   changedInPlaces,
   isEmptyMeta,
@@ -401,7 +403,7 @@ function orderOfLines(seq: readonly Leaf[]) {
 export type MergeInput = {
   text: string;
   source: BookmarksSource;
-  base: { tables: BaseTable[]; withheld?: Withheld };
+  base: { tables: BaseTable[]; withheld?: Withheld; local?: readonly string[] };
   places: PlacesNode;
   bookmarklets: BookmarkletsSetting;
   hold?: ReadonlySet<string>;
@@ -447,10 +449,10 @@ export type MergeResult = {
  *
  * `meta`, Places' keywords and tags, merges those too (docs/specs/bookmarks-tags-keywords.md
  * Behaviours 13, 16 and 17); without it (`vimma.feature.bookmarksMeta` is off) a line with any is
- * an error. A table whose base does not know them yet is left to the plan's first run. What an
- * item of `putBackGuids` or `local` gave a URL is put back where a table line of it says otherwise;
- * elsewhere it stays in Places, and the base returned names it in `withheld` so that no later run
- * writes it (Behaviour 16).
+ * an error. A table whose base does not know them yet is left to the plan's first run. What the
+ * URL of an item of `putBackGuids` got, or that of an item of `local` which the base's own `local`
+ * does not list yet, stays in Places, and the base returned names it in `withheld` so that no
+ * later run writes it (Behaviour 16); what such a URL lost that a table line names is put back.
  */
 export function mergeOutside(input: MergeInput): MergeResult | { ok: false; error: string } {
   const { text, source, base, places, bookmarklets } = input;
@@ -487,8 +489,6 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const n = all.get(g)?.node;
     return n?.typeCode === TYPE_BOOKMARK ? normUrl(n.uri) : undefined;
   };
-  /** The URLs whose keyword and tags changed in a private window: one URL's are all its lines'. */
-  const privateUrls = new Set([...noWrite].map(urlNow));
   const placesMeta = input.meta
     ? placesState(input.meta, base, urlNow, privately(), tableLines())
     : null;
@@ -530,10 +530,15 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   /** the file's table names once the edit is done */
   const names = new Set<string>(fileTables.keys());
 
-  /** Every item changed or made in a private window, and what is in a folder made there. */
+  /**
+   * Every item a private window changed or made since the last run, and what is in a folder made
+   * there. An item the base already lists as made there is not new: a later change of its URL's
+   * keyword or tags is a normal window's unless `putBackGuids` names it.
+   */
   function privately() {
     const out = new Set(noWrite);
-    const stack = [...local].flatMap((g) => all.get(g)?.node ?? []);
+    const listed = new Set(base.local);
+    const stack = [...local].flatMap((g) => (listed.has(g) ? [] : (all.get(g)?.node ?? [])));
     while (stack.length) {
       const n = stack.pop()!;
       if (n.guid) out.add(n.guid);
@@ -542,14 +547,12 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     return out;
   }
 
-  /** The file's table lines; a paused table's and a skipped bookmarklet's are not put back. */
+  /** The file's table lines. */
   function tableLines() {
     return (s as { tables: ScanTable[] }).tables.flatMap((t) =>
       t.lines.flatMap(({ value, meta }) => {
         const u = lineUrl(value);
-        if (!meta || "error" in u) return [];
-        const putBack = !hold.has(t.name) && !("error" in writableUrl(u.url, bookmarklets));
-        return [{ url: u.url, meta, putBack }];
+        return !meta || "error" in u ? [] : [{ url: u.url, meta }];
       }),
     );
   }
@@ -1375,9 +1378,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         const now = placesMeta.at(url);
         if (node.line === null || !was) {
           // New in Places: with its keyword and tags, unless the file has them already.
-          if (!node.meta && !isEmptyMeta(now)) Object.assign(mark, { meta: now, outside: true });
+          if (!node.meta && !isEmptyMeta(now)) {
+            Object.assign(mark, { meta: fitMeta(now), outside: true });
+          }
         } else if (t.meta) {
-          if (noWrite.has(p.real) || privateUrls.has(url)) {
+          if (noWrite.has(p.real) || placesMeta.changedPrivately(url)) {
             if (node.meta && changedInPlaces(was.meta, now)) {
               putBack.push({ table: t.name, id: `guid\0${was.guid}` });
             }
@@ -1400,7 +1405,10 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   }
   const withheld = placesMeta ? placesMeta.withheld() : base.withheld;
   const result = {
-    base: { tables, ...(withheld ? { withheld } : {}) },
+    base: {
+      tables: placesMeta ? knownTables(tables, placesMeta) : tables,
+      ...(withheld ? { withheld } : {}),
+    },
     removing,
     conflicts,
     putBack,

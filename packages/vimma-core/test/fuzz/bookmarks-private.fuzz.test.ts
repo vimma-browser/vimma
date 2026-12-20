@@ -33,6 +33,16 @@ const ROUTES: [string, Profile][] = [
     "a normal tag or keyword beside a bookmark made in a private window",
     { acts: ["add", "tag", "keyword"], privateOnly: ["add"], normalOnly: ["tag", "keyword"] },
   ],
+  [
+    "a value that left Places while its table was paused and came back in a private window",
+    {
+      acts: ["tag", "untag", "keyword", "noKeyword"],
+      modes: ["all", "vimma"],
+      pauses: true,
+      oneUrl: true,
+      steps: 9,
+    },
+  ],
 ];
 
 describe("bookmarks.toml: what a private window gives a bookmark", () => {

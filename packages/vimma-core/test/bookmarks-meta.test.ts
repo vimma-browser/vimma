@@ -258,10 +258,7 @@ describe("a keyword or tag given in a private window", () => {
 
   test("is withheld until Places has it no more or the file names it", () => {
     const one = given(TEXT, "sk", ["secret"]);
-    expect(one.base.withheld).toEqual({
-      keywords: [{ keyword: "sk", url: U }],
-      tags: [{ url: U, tags: ["secret"] }],
-    });
+    expect(one.base.withheld).toEqual({ keywords: ["sk"], tags: [{ url: U, tags: ["secret"] }] });
     one.store.tags.set(U, []);
     one.store.keywords.delete("sk");
     const gone = run(one.text, one);
@@ -281,7 +278,7 @@ describe("a keyword or tag given in a private window", () => {
     expect(metaOf(run(text, named).text)["work:a"]).toEqual({ keyword: "sk", tags: [] });
   });
 
-  test("a withheld keyword follows its bookmark's URL, and is free once it leads elsewhere", () => {
+  test("a withheld keyword follows its bookmark's URL, and stays withheld where it leads", () => {
     const moved = given(TEXT, "sk", []);
     const tree = edit(moved.tree, (_t, find) => {
       find("work", "a").uri = W;
@@ -289,17 +286,17 @@ describe("a keyword or tag given in a private window", () => {
     moved.store.reassign(U, W);
     const r = run(moved.text, { ...moved, tree });
     expect(r.text).toBe(inWork(`"a" = "${W}"`));
-    expect(r.base.withheld?.keywords).toEqual([{ keyword: "sk", url: W }]);
+    expect(r.base.withheld?.keywords).toEqual(["sk"]);
     // The file moves it back.
     const back = run(TEXT, r);
     expect(back.store.at(U).keyword).toBe("sk");
-    expect(back.base.withheld?.keywords).toEqual([{ keyword: "sk", url: U }]);
+    expect(back.base.withheld?.keywords).toEqual(["sk"]);
 
     const text = inWork(`"a" = "${U}"`, `"b" = "${V}"`);
     const other = given(text, "sk", []);
     other.store.keywords.delete("sk");
     other.store.insert("sk", V);
-    expect(metaOf(run(text, other).text)["work:b"]).toEqual({ keyword: "sk", tags: [] });
+    expect(metaOf(run(text, other).text)["work:b"]).toBe("url");
   });
 
   test("what the base knew of the URL is not withheld", () => {
@@ -345,12 +342,12 @@ describe("a keyword or tag given in a private window", () => {
     const [first] = one.base.tables[0]!.entries;
     const r = run(text, one, { putBackGuids: new Set([first!.guid]) });
     expect(r.text).toBe(text);
-    // A table line of the URL is put back, whichever of its bookmarks the change names.
+    // Beside a table line of the URL it stays too, whichever of its bookmarks the change names.
     const owned = inWork(`"a" = "${U}"`, `"b" = { url = "${U}", keyword = "g" }`);
     const two = load(owned);
     two.store.tags.set(U, ["secret"]);
     const q = run(owned, two, { putBackGuids: new Set([two.base.tables[0]!.entries[0]!.guid]) });
-    expect([q.text, q.store.at(U).tags]).toEqual([owned, []]);
+    expect([q.text, q.store.at(U).tags]).toEqual([owned, ["secret"]]);
   });
 
   test("is not written once a paused table or a skipped bookmarklet runs again", () => {
@@ -408,7 +405,7 @@ describe("a keyword or tag given in a private window", () => {
     expect(plan(script, input).base.withheld).toEqual(want);
     const paused = { ...input, bookmarklets: "user" as const, hold: new Set(["work"]) };
     expect(plan(script, paused).base.withheld).toEqual(want);
-    expect(plan(script, { ...paused, hold: new Set() }).base.withheld).toBeUndefined();
+    expect(plan(script, { ...paused, hold: new Set() }).base.withheld).toEqual(want);
     // The first run of a table adopts none of it.
     const first = plan(TEXT, { places: one.tree, store: one.store, putBackGuids: guids(one) });
     expect(first.adoptMeta).toEqual([]);
@@ -430,7 +427,7 @@ describe("a keyword or tag given in a private window", () => {
       ).toBeNull();
     }
     for (const bad of [
-      { keywords: [{ keyword: "k" }], tags: [tag] },
+      { keywords: [{ keyword: "k", url: U }], tags: [tag] },
       { keywords: [], tags: [{ url: U, tags: [3] }] },
     ]) {
       expect(parseBase(JSON.stringify({ ...stored, withheld: bad }))).toBeNull();
@@ -620,13 +617,15 @@ describe("what a private window gave, over later changes", () => {
   });
 
   test("on a table line it stays beside the line; a tag removed there is put back", () => {
-    const text = inWork(`"a" = { url = "${U}", tags = ["mine"] }`);
+    const line = `{ url = "${U}", tags = ["mine"] }`;
+    const text = inWork(`"a" = ${line}`, `"b" = ${line}`);
     const one = load(text);
     one.store.tags.set(U, ["secret"]);
+    // Whichever of the URL's bookmarks the change names.
     const two = run(text, one, only(guidOf(one, "a")));
     expect(two.text).toBe(text);
     expect(two.store.at(U).tags).toEqual(["mine", "secret"]);
-    expect(two.m.putBack).toHaveLength(1);
+    expect(two.m.putBack).toHaveLength(2);
     expect(run(text, two).p.metaOps).toEqual([]);
     // Without a merge too, and on a table's first run.
     const alone = load(text);
@@ -644,6 +643,18 @@ describe("what a private window gave, over later changes", () => {
       keyword: null,
       tags: ["mine"],
     });
+  });
+
+  test("a line's keyword that a private window's URL change took along is the line's again", () => {
+    const text = inWork(`"a" = { url = "${U}", keyword = "g", tags = ["x"] }`);
+    const one = load(text);
+    const moved = retarget(one, "a", W);
+    const r = run(text, moved, only(guidOf(one, "a")));
+    expect([r.text, r.p.metaWarnings, r.base.withheld?.keywords]).toEqual([text, [], []]);
+    expect(r.store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
+    // The tag the Library copied to the other URL stays there, withheld.
+    expect(r.base.withheld?.tags).toEqual([{ url: W, tags: ["x"] }]);
+    expect(run(text, r).p.metaOps).toEqual([]);
   });
 
   test("what a paused table's base knew of a URL counts only while Places has it", () => {
@@ -752,6 +763,23 @@ describe("more tags in Places than a line holds", () => {
     const three = run(two.text, two);
     expect((metaOf(three.text)["work:a"] as { tags: string[] }).tags).toEqual(many.slice(60));
     expect(three.store.at(U).tags).toEqual(many.slice(60));
+  });
+
+  test("a new bookmark's line and a taken-over folder's lines hold 100 as well", () => {
+    const one = load(text);
+    const tree = edit(one.tree, (_t, find) => {
+      find("work").children?.push(bm("new", "new", V));
+    });
+    one.store.tags.set(V, [...many]);
+    const two = run(text, { ...one, tree });
+    expect((metaOf(two.text)["work:new"] as { tags: string[] }).tags).toEqual(many.slice(0, 100));
+
+    const p = plan("[bookmarks.work]\n", {
+      places: work(bm("a", "a", U)),
+      store: new Store({ [U]: { tags: many } }),
+      workspaces: [{ name: "work", folder: "work0000" }],
+    });
+    expect(p.adopt[0]?.items[0]?.meta?.tags).toEqual(many.slice(0, 100));
   });
 
   test("a table line that is put back loses them all", () => {

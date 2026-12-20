@@ -28,7 +28,7 @@ import {
   uniqueNamer,
   utf8Over,
 } from "./bookmarks-file.ts";
-import { MetaState, formatTable, isEmptyMeta, metaKey } from "./bookmarks-meta.ts";
+import { MetaState, fitMeta, formatTable, isEmptyMeta, metaKey } from "./bookmarks-meta.ts";
 import { tomlLiteral } from "./toml.ts";
 
 import type {
@@ -228,7 +228,7 @@ export function exportBookmarks({
       w.wrote++;
       const path = [...w.path, name];
       if (url !== null) {
-        const own = state?.at(url);
+        const own = state && fitMeta(state.at(url));
         const asTable = own && !isEmptyMeta(own) ? own : undefined;
         const more = state?.refusedAt(url);
         refused.keywords += more?.keywords ?? 0;

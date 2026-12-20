@@ -756,16 +756,17 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     expect(r.store.at(V).tags).toEqual(["t"]);
   });
 
-  test("a change made in a private window is not written: put back on a table line only", () => {
+  test("a tag given in a private window is not written: it stays in Places beside either line", () => {
     const from = agreedMeta();
     from.store.tags.set(U, ["x", "y", "private"]);
     from.store.tags.set(V, ["private"]);
     const guids = new Set(from.base.tables[0]!.entries.map((e) => e.guid));
     const r = run(TEXT, from, { putBackGuids: guids });
     expect(r.text).toBe(TEXT);
-    expect(r.store.at(U).tags).toEqual(["x", "y"]);
+    expect(r.store.at(U).tags).toEqual(["private", "x", "y"]);
     expect(r.store.at(V).tags).toEqual(["private"]);
-    expect(r.m.putBack).toHaveLength(1);
+    expect(r.m.putBack).toHaveLength(0);
+    expect(r.p.metaOps).toEqual([]);
     // Nor later, once the window is closed.
     const later = { base: r.p.base, places: r.tree, store: r.store };
     expect(run(TEXT, later).text).toBe(TEXT);

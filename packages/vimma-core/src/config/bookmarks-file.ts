@@ -26,6 +26,8 @@ import {
   normUrl,
   parseBaseMeta,
   parseWithheld,
+  fitMeta,
+  knownTables,
   placesState,
   planMeta,
   readKeyword,
@@ -980,8 +982,9 @@ export type AdoptItem = {
  * `adopt`'s items carry theirs. `outsideMeta` lists URL-string lines whose keyword or tags changed
  * in Places since the base: the base returned takes them as they are, so under `"all"` a run that
  * finds any after its merge must merge again, with the base from before. `putBackGuids`, as
- * mergeOutside's, lists the bookmarks changed in a private window: what they gave a URL-string
- * line is withheld (Behaviour 16).
+ * mergeOutside's, lists the bookmarks a private window changed since the last run: what their
+ * URLs got is withheld (Behaviour 16), and the base returned says so in `withheld`, also when the
+ * plan asks. Every base returned knows of a URL only what Places still has (knownNow).
  *
  * @param input
  *   `places`: the whole tree (promiseBookmarksTree("")); `workspaces`: each workspace's name and
@@ -1133,10 +1136,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
 
   const nextTables: BaseTable[] = [];
   const ownedLines = tables.flatMap((table) =>
-    bookmarksOf(table).flatMap(({ url, meta }) => {
-      const putBack = !hold.has(table.name) && (allowScripts || !isBookmarklet(url));
-      return meta ? [{ url, meta, putBack }] : [];
-    }),
+    bookmarksOf(table).flatMap(({ url, meta }) => (meta ? [{ url, meta }] : [])),
   );
   const state =
     input.meta &&
@@ -1150,10 +1150,13 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       input.putBackGuids ?? [],
       ownedLines,
     );
-  /** What the returned base withholds; with the feature off, what it did. */
-  const withheld = () => {
+  /**
+   * The base returned: what it withholds (with the feature off, what it did), and each entry's
+   * keyword and tags as far as Places still has them.
+   */
+  const baseOf = (of: BaseTable[]) => {
     const w = state ? state.withheld() : base?.withheld;
-    return w ? { withheld: w } : {};
+    return { tables: state ? knownTables(of, state) : of, ...(w ? { withheld: w } : {}) };
   };
   /** Each bookmark's line the run places, with its base entry (with `meta` only). */
   const placed: { line: PlacedLine; entry: BaseEntry }[] = [];
@@ -1377,7 +1380,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         // A name made unique (Behaviour 15) says what it was, for the notice.
         const from = names.at(-1) === title ? {} : { from: title };
         const url = normUrl(n.uri);
-        const meta = state?.at(url);
+        const meta = state && fitMeta(state.at(url));
         items.push({ names, url, ...from, ...(meta && !isEmptyMeta(meta) ? { meta } : {}) });
       } else if (n.typeCode === TYPE_FOLDER) {
         // Stryker disable next-line ArrayDeclaration: the filter drops it
@@ -1454,7 +1457,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   if (ask) {
     return {
       ops: [],
-      base: { tables: base?.tables ?? [], ...withheld() },
+      base: baseOf(base?.tables ?? []),
       ask,
       removing,
       touched: [],
@@ -1574,7 +1577,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
 
   return {
     ops: [...ops, ...reorders],
-    base: { tables: nextTables, ...withheld() },
+    base: baseOf(nextTables),
     ask: null,
     removing,
     touched: tables.map((t) => t.name).filter((n) => touched.has(n)),

@@ -105,6 +105,8 @@ export type Profile = {
   normalOnly?: readonly ActName[];
   /** Only private windows for these. */
   privateOnly?: readonly ActName[];
+  /** Every change and line names the one URL, so that a short run meets it again. */
+  oneUrl?: boolean;
   /** Whether Places holds bookmarks, keywords and tags before the first run. */
   start?: boolean;
   steps?: number;
@@ -169,8 +171,9 @@ class World {
   local = new Set<string>();
   privateWords = new Set<string>();
   privateTags = new Set<string>();
+  /** The tables the user edited since a run last read them: there the file's edit wins. */
+  edited = new Set<string>();
   counter = 0;
-  log: unknown[] = [];
 
   constructor(text: string) {
     this.text = text;
@@ -242,29 +245,44 @@ class World {
     }
   }
 
-  /** Vimma wrote the file: no line may name what is private. */
+  /**
+   * Vimma wrote the file: no line may name what is private. A line that named the value before
+   * the write still may, under its own path or a new one: the user wrote it there, and Places
+   * only changed where the line leads or what it is called.
+   */
   wrote(text: string, by: string) {
     const lines = linesOf(text);
     if (!lines) throw new Error(`${by} wrote a file that does not read:\n${text}`);
+    const key = (l: { table: string; path: string[] }) => `${l.table}\n${l.path.join("\n")}`;
+    const now = new Set(lines.map(key));
+    const before = (linesOf(this.text) ?? []).filter((l) => l.meta);
+    const had = (l: (typeof lines)[number], names: (m: Meta) => boolean) =>
+      before.some((b) => (key(b) === key(l) || !now.has(key(b))) && names(b.meta as Meta));
     for (const l of lines) {
       if (!l.meta) continue;
-      if (l.meta.keyword && this.privateWords.has(l.meta.keyword)) {
-        throw new Leak(`${by} wrote the private keyword ${l.meta.keyword} for ${l.url}:\n${text}`);
+      const word = l.meta.keyword;
+      if (word && this.privateWords.has(word) && !had(l, (m) => m.keyword === word)) {
+        throw new Leak(`${by} wrote the private keyword ${word} for ${l.url}:\n${text}`);
       }
       for (const t of l.meta.tags) {
-        if (this.privateTags.has(this.tagKey(l.url, t))) {
-          throw new Leak(`${by} wrote the private tag ${t} of ${l.url}:\n${text}`);
-        }
+        if (!this.privateTags.has(this.tagKey(l.url, t))) continue;
+        if (had(l, (m) => m.tags.some((x) => x.toLowerCase() === t.toLowerCase()))) continue;
+        throw new Leak(`${by} wrote the private tag ${t} of ${l.url}:\n${text}`);
       }
     }
     this.text = text;
   }
 
   /**
-   * One change. Returns the bookmarks whose events a private window caused (`putBackGuids`), and
-   * `expect`, a normal window's new value that the next run must write.
+   * One change. Returns the bookmarks whose events a private window caused (`putBackGuids`);
+   * `listed`, of those, one the host has just put on its list of bookmarks made in a private
+   * window; and `expect`, a normal window's new value that the next run must write.
    */
-  act(a: Act): { changed: string[]; expect?: { url: string; tag?: string; keyword?: string } } {
+  act(a: Act): {
+    changed: string[];
+    listed?: string;
+    expect?: { url: string; tag?: string; keyword?: string };
+  } {
     const none = { changed: [] };
     const pick = (n: number) => {
       const all = this.bookmarks();
@@ -353,10 +371,12 @@ class World {
         if (a.tag === null) return none;
         const tag = a.tag === null ? this.fresh("t") : ["x", "y"][a.tag]!;
         if (!this.tag(a.url, tag, a.priv)) return none;
-        // The tag's event names every bookmark of the URL; the host may leave out the one it
-        // has just listed as made in a private window.
-        const listed = this.local.has(guid);
-        return { changed: a.priv ? [...others, ...(a.named || !listed ? [guid] : [])] : [] };
+        if (!a.priv) return none;
+        // The tag's event names every bookmark of the URL. A merge also takes a bookmark that is
+        // new on the host's list for changed, so there the host may leave that one out.
+        return this.local.has(guid) && !a.named
+          ? { changed: others, listed: guid }
+          : { changed: [...others, guid] };
       }
       case "remove": {
         const node = pick(a.pick);
@@ -404,6 +424,7 @@ class World {
         if (!linesOf(text)) return none;
         this.text = text;
         this.userWrote();
+        for (const t of TABLES) this.edited.add(t);
         return none;
       }
     }
@@ -412,7 +433,13 @@ class World {
   /** The file's line of each base entry that is where the base has it, in a table that runs. */
   written(u: string, hold: ReadonlySet<string>) {
     const lines = linesOf(this.text) ?? [];
-    if (lines.some((l) => l.url === u && hold.has(l.table))) return false;
+    if (lines.some((l) => l.url === u && (hold.has(l.table) || this.edited.has(l.table)))) {
+      return false;
+    }
+    // A bookmark made in a private window that no merge has seen yet is this run's change.
+    if (this.at(u).some((n) => this.local.has(n.guid) && !this.stored.includes(n.guid))) {
+      return false;
+    }
     const now = index(this.tree);
     return (this.base?.tables ?? []).some(
       (t) =>
@@ -506,6 +533,7 @@ class World {
       this.base = again.base;
     }
     this.forget();
+    for (const t of TABLES) if (!hold.has(t)) this.edited.delete(t);
     return { merge };
   }
 
@@ -530,16 +558,27 @@ class World {
 /** The property of one profile: any sequence of its steps keeps both rules. */
 export function privateValues(profile: Profile) {
   const modes = profile.modes ?? ["all"];
+  const [only] = URLS;
+  const pin = <T extends object>(a: T): T =>
+    profile.oneUrl
+      ? {
+          ...a,
+          ...("url" in a && a.url !== null ? { url: only } : {}),
+          ...("to" in a ? { to: only } : {}),
+        }
+      : a;
   const step = fc.record({
     act: fc.oneof(
       ...profile.acts.map((k) =>
-        (ACTS[k] as fc.Arbitrary<Act>).map((a) =>
-          profile.normalOnly?.includes(k)
-            ? { ...a, priv: false }
-            : profile.privateOnly?.includes(k)
-              ? { ...a, priv: true }
-              : a,
-        ),
+        (ACTS[k] as fc.Arbitrary<Act>)
+          .map(pin)
+          .map((a) =>
+            profile.normalOnly?.includes(k)
+              ? { ...a, priv: false }
+              : profile.privateOnly?.includes(k)
+                ? { ...a, priv: true }
+                : a,
+          ),
       ),
     ),
     mode: fc.constantFrom(...modes),
@@ -559,7 +598,10 @@ export function privateValues(profile: Profile) {
     fileLines,
     start,
     fc.array(step, { minLength: 1, maxLength: profile.steps ?? 7 }),
-    (lines, before, steps) => {
+    (drawn, before, steps) => {
+      const lines = drawn.map((t) =>
+        t.map(([u, m]): [string, Meta | null] => [pin({ url: u }).url, m]),
+      );
       const text = toText(lines);
       if (!linesOf(text)) return;
       const w = new World(text);
@@ -581,10 +623,11 @@ export function privateValues(profile: Profile) {
 
       for (const s of steps) {
         const { act } = s;
-        const hold = new Set(s.hold < 0 ? [] : [TABLES[s.hold] as string]);
+        const hold = new Set<string>(s.hold < 0 ? [] : [s.hold ? "home" : "work"]);
         if (s.restart) w.restart();
         const ready = !!w.base;
-        const { changed, expect } = w.act(act);
+        const { changed, listed, expect } = w.act(act);
+        if (listed && !(ready && s.mode === "all")) changed.push(listed);
         const due =
           expect && ready && s.mode === "all" && w.written(expect.url, hold) ? expect : undefined;
         const before = w.text;
