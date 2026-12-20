@@ -402,7 +402,9 @@ segment, tested by `browser_vimma_pane_keys.js` (7 tasks).
   dialog); the URL bar follows `selectedBrowser`. No neighbour is a no-op that keeps the zoom,
   so zoomed-away panes stay inactive; a move unzooms (core).
 - **Close:** `pane.close` closes the focused pane and keeps its tab (hidden in sub-spec 6); with
-  one pane it is `tab.close` (pinned: select the first unpinned tab). `PaneView` now selects
+  one pane it is `tab.close` (pinned: select the first unpinned tab). (Since changed: the action is
+  named `break_pane`, after tmux's break-pane, and also on its key `prefix+!`, because "Close pane"
+  read as closing the tab; `close_pane` stays as an alias and the behaviour is the same, #2460.) `PaneView` now selects
   the remaining tab when a close leaves one pane (it stayed on the closed pane's tab).
 - **`<C-w>` vs Firefox's `ctrl+w`:** the `<C-w>` actions are runnable only with two panes or
   more, so with one pane the first `ctrl+w` still passes and closes the tab (plan §2,

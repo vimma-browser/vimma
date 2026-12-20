@@ -47,7 +47,7 @@ Panes
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above
   swap_pane_right           ctrl+b shift+l, ctrl+w L                             Swap with pane to the right
   zoom                      ctrl+b z, ctrl+w o                                   Zoom pane
-  close_pane                ctrl+b x                                             Close pane; the last pane closes the tab
+  break_pane                ctrl+b !, ctrl+b x                                   Take the pane out of the split (its tab stays open); the last pane closes the tab
   resize_mode               ctrl+b r                                             Resize mode
   resize_exit               esc [resize], enter [resize], q [resize]             Leave resize mode
   resize_narrower           ctrl+w <, h [resize], left [resize], < [resize]      Make pane narrower
@@ -401,7 +401,7 @@ Panes
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above
   swap_pane_right           ctrl+b shift+l, ctrl+w L                             Swap with pane to the right
   zoom                      ctrl+b z, ctrl+w o                                   Zoom pane
-  close_pane                ctrl+b x                                             Close pane; the last pane closes the tab
+  break_pane                ctrl+b !, ctrl+b x                                   Take the pane out of the split (its tab stays open); the last pane closes the tab
   resize_mode               ctrl+b r                                             Resize mode
   resize_exit               esc [resize], enter [resize], q [resize]             Leave resize mode
   resize_narrower           ctrl+w <, h [resize], left [resize], < [resize]      Make pane narrower

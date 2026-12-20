@@ -574,6 +574,23 @@ describe("config imports: merging", () => {
 });
 
 describe("config imports: keys", () => {
+  // close_pane is break_pane's old name (#2460): an imported file may still use it.
+  test("an action's two names in two files are one list, the later file's", () => {
+    const of = (files: Record<string, string>) => {
+      const r = parse({ [ROOT]: "", ...files });
+      expect(r.errors).toEqual([]);
+      return r.keymap!.keysFor("break_pane");
+    };
+    const old = '[keys]\nclose_pane = ["prefix+q"]\n';
+    const now = '[keys]\nbreak_pane = ["prefix+y"]\n';
+    expect(of({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": old })).toEqual(["ctrl+b q"]);
+    expect(of({ [ROOT]: `import = ["a.toml"]\n${now}`, "a.toml": old })).toEqual(["ctrl+b y"]);
+    expect(of({ [ROOT]: `import = ["a.toml"]\n${old}`, "a.toml": now })).toEqual(["ctrl+b q"]);
+    // The merged table keeps a name at its first file's place, so the file decides, not the order.
+    const root = 'import = ["a.toml", "b.toml"]\n[keys]\nbreak_pane = ["prefix+g"]\n';
+    expect(of({ [ROOT]: root, "a.toml": now, "b.toml": old })).toEqual(["ctrl+b g"]);
+  });
+
   test("a key bound in two files goes to the later file's action", () => {
     const r = parse({
       [ROOT]: 'import = ["a.toml"]\n[keys]\nclose_tab = ["ctrl+alt+c"]\n',

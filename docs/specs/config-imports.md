@@ -110,7 +110,8 @@ and every build reads the `import` line.)
     another type in a later one is an error at the later line.
 12. Keys: when a later file binds a key that an earlier file bound to another action, in `[keys]`
     or a `[modal.<mode>]` table, the later file's action gets the key and the earlier action
-    keeps its other keys, without a warning. Keys are compared as the keymap compares them, by the
+    keeps its other keys, without a warning. (Since changed: an action listed under two of its
+    names, such as `break_pane` and its old name `close_pane`, has the later list, #2460.) Keys are compared as the keymap compares them, by the
     key sequence and not by the text written. Within one file, one key bound to two actions stays
     the error it is today.
 13. `[commands]`: a name in a later file replaces the same name from an earlier file. The checks

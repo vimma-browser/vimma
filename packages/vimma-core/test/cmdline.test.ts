@@ -289,7 +289,12 @@ describe("command table", () => {
   });
 
   test(":q's action says the last pane closes the tab", () => {
-    expect(getAction("close_pane")?.description).toBe("Close pane; the last pane closes the tab");
+    expect(getAction("break_pane")?.description).toBe(
+      "Take the pane out of the split (its tab stays open); the last pane closes the tab",
+    );
+    expect(COMMANDS.find((c) => c.name === "q")?.description).toBe(
+      "Take the pane out of the split (the last pane closes the tab)",
+    );
   });
 
   test("PENDING_ACTIONS are exactly the missing ones, not yet in actions.mjs", () => {
