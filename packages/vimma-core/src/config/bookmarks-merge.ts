@@ -30,23 +30,41 @@ import {
   tableNameProblem,
   uniqueNamer,
 } from "./bookmarks-file.ts";
+import {
+  agreeMarks,
+  fitMeta,
+  knownTables,
+  changedInFile,
+  changedInPlaces,
+  isEmptyMeta,
+  mergeMeta,
+  mergedBase,
+  metaKey,
+  normUrl,
+  placesState,
+  sameMeta,
+} from "./bookmarks-meta.ts";
 import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.ts";
 import { PLACES_ROOTS, formatBookmarkPath } from "../ui/bookmarks.ts";
 
 import type {
   BaseEntry,
   BaseTable,
+  BookmarkMeta,
   BookmarksSource,
   FileItem,
+  PlacesMeta,
   PlacesNode,
 } from "./bookmarks-file.ts";
+import type { Mark, MetaState, Withheld } from "./bookmarks-meta.ts";
 import type { LineOp, NewLine, ScanLine, ScanTable } from "./bookmarks-edit.ts";
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
 /**
  * A node of the merged tree: a bookmark, or a folder with its children in order. `id` is the
  * item's guid in the base (or in Places, for an item only Places had); `line`, the file's line
- * that holds it (a bookmark's, or an empty folder's); `raw`, that line's value as written.
+ * that holds it (a bookmark's, or an empty folder's); `raw`, that line's value as written; `meta`,
+ * the keyword and tags of a line that is an inline table, null for a URL string.
  */
 type MNode = {
   kind: "bookmark" | "folder";
@@ -58,6 +76,7 @@ type MNode = {
   fileKids: MNode[];
   line: number | null;
   raw: string | null;
+  meta: BookmarkMeta | null;
   hadLines: boolean;
   fromPlaces: boolean;
   dropped: boolean;
@@ -78,7 +97,27 @@ type PItem = {
  * A line of the merged table, in order: `ref` the file's line that holds it, or null for a new
  * one, which gets `id`.
  */
-type Leaf = { ref: number | null; id?: string; names: string[]; folder: boolean; value: string };
+type Leaf = {
+  ref: number | null;
+  id?: string;
+  names: string[];
+  folder: boolean;
+  value: string;
+};
+
+/**
+ * A bookmark of the merged file whose keyword and tags are merged: its node, its next base entry
+ * (`known`: the table's base knows keywords and tags), and its new line, if it has no line yet.
+ */
+type BookmarkMark = Mark & {
+  table: string;
+  path: string[];
+  node: MNode;
+  was: BaseEntry | undefined;
+  entry: BaseEntry | undefined;
+  known: boolean;
+  added: NewLine | undefined;
+};
 
 /** A folder whose title is empty is written with this name. */
 export const UNTITLED_FOLDER = "(untitled)";
@@ -97,16 +136,6 @@ function sameUrl(value: string, url: string | null) {
   const u = lineUrl(value);
   // Stryker disable next-line LogicalOperator: a kept value's URL is lineUrl's
   return "url" in u && u.url === url;
-}
-
-/** A Places URL as an href, as the file's lines are kept. */
-function normUrl(u: string | undefined) {
-  try {
-    // Stryker disable next-line StringLiteral: any non-URL throws, as ""
-    return new URL(u ?? "").href;
-  } catch {
-    return u ?? "";
-  }
 }
 
 /** Every node of `tree` with its parent's guid, walked without recursion. */
@@ -196,6 +225,7 @@ function mk(kind: "bookmark" | "folder", name: string, url: string | null): MNod
     fileKids: [],
     line: null,
     raw: null,
+    meta: null,
     hadLines: false,
     fromPlaces: false,
     dropped: false,
@@ -243,6 +273,7 @@ function fileTree(t: ScanTable) {
     const b = mk("bookmark", l.names.at(-1)!, "url" in u ? u.url : l.value);
     b.line = l.line;
     b.raw = l.value;
+    b.meta = l.meta ?? null;
     at.hadLines = true;
     attach(at, b);
   }
@@ -272,20 +303,29 @@ function walk(root: MNode): { node: MNode; path: string[] }[] {
   return out;
 }
 
-/** A tree's shape for comparing: names, kinds, URLs and order. */
+/** A tree's shape for comparing: names, kinds, URLs, keywords, tags and order. */
 function shapeOf(root: MNode) {
   return JSON.stringify(
-    walk(root).map(({ node, path }) => [node.kind, path, node.kind === "bookmark" ? node.url : ""]),
+    walk(root).map(({ node, path }) => [
+      node.kind,
+      path,
+      node.kind === "bookmark" ? node.url : "",
+      metaKey(node.meta ?? undefined),
+    ]),
   );
 }
 
 /** The shape of a parsed table, as shapeOf gives a merged one. */
 function parsedShape(items: readonly FileItem[]) {
-  const out: [string, string[], string][] = [];
+  const out: unknown[] = [];
   const stack: [FileItem, string[]][] = [...items].reverse().map((i) => [i, [i.title]]);
   while (stack.length) {
     const [i, path] = stack.pop()!;
-    out.push([i.kind, path, i.kind === "bookmark" ? i.url : ""]);
+    out.push(
+      i.kind === "bookmark"
+        ? [i.kind, path, i.url, metaKey(i.meta)]
+        : [i.kind, path, "", metaKey(undefined)],
+    );
     if (i.kind === "folder") {
       for (let k = i.children.length - 1; k >= 0; k--) {
         const c = i.children[k]!;
@@ -363,20 +403,21 @@ function orderOfLines(seq: readonly Leaf[]) {
 export type MergeInput = {
   text: string;
   source: BookmarksSource;
-  base: { tables: BaseTable[] };
+  base: { tables: BaseTable[]; withheld?: Withheld; local?: readonly string[] };
   places: PlacesNode;
   bookmarklets: BookmarkletsSetting;
   hold?: ReadonlySet<string>;
   local?: ReadonlySet<string>;
   putBackGuids?: ReadonlySet<string>;
   keepRemovals?: boolean;
+  meta?: PlacesMeta;
 };
 
 /** A merge `mergeOutside` made. */
 export type MergeResult = {
   ok: true;
   text: string | null;
-  base: { tables: BaseTable[] };
+  base: { tables: BaseTable[]; withheld?: Withheld };
   removing: { table: string; count: number; had: number }[];
   conflicts: { table: string; path: string[]; what: "change" | "removal" }[];
   putBack: { table: string; id: string }[];
@@ -405,6 +446,13 @@ export type MergeResult = {
  * removal Places made, a workspace folder's included, is put back from the file, while the rest
  * of the change (additions, renames, moves) is still written, so declining a removal never
  * deletes what the same batch added.
+ *
+ * `meta`, Places' keywords and tags, merges those too (docs/specs/bookmarks-tags-keywords.md
+ * Behaviours 13, 16 and 17); without it (`vimma.feature.bookmarksMeta` is off) a line with any is
+ * an error. A table whose base does not know them yet is left to the plan's first run. What the
+ * URL of an item of `putBackGuids` got, or that of an item of `local` which the base's own `local`
+ * does not list yet, stays in Places, and the base returned names it in `withheld` so that no
+ * later run writes it (Behaviour 16); what such a URL lost that a table line names is put back.
  */
 export function mergeOutside(input: MergeInput): MergeResult | { ok: false; error: string } {
   const { text, source, base, places, bookmarklets } = input;
@@ -412,7 +460,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const local = input.local ?? new Set<string>();
   const noWrite = input.putBackGuids ?? new Set<string>();
   const keepRemovals = input.keepRemovals === true;
-  const s = scanBookmarkLines(text);
+  const withMeta = { meta: !!input.meta };
+  const s = scanBookmarkLines(text, withMeta);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
   // A path named twice ("a/x" and "a/ x") has no layout of lines that gives the merged order, so
   // the file is refused with the reader's own error, at the same line. A name the reader refuses
@@ -436,6 +485,13 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     }
   }
   const all = indexPlaces(places);
+  const urlNow = (g: string) => {
+    const n = all.get(g)?.node;
+    return n?.typeCode === TYPE_BOOKMARK ? normUrl(n.uri) : undefined;
+  };
+  const placesMeta = input.meta
+    ? placesState(input.meta, base, urlNow, privately(), tableLines())
+    : null;
   const toolbar = all.get(PLACES_ROOTS.toolbar)?.node;
   const baseFolders = new Set(base.tables.map((t) => t.folder));
   const everyBaseGuid = new Set(base.tables.flatMap((t) => t.entries.map((e) => e.guid)));
@@ -451,6 +507,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       inBase.set(e.guid, { name: e.path.at(-1)!, parent });
     }
   }
+  const s0 = s;
   const fileTables = new Map(s.tables.map((t) => [t.name, t]));
 
   const removing: MergeResult["removing"] = [];
@@ -460,14 +517,45 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const keep: string[] = [];
   const localNow = new Set<string>();
   const ops: LineOp[] = [];
+  /** new lines so far, for an id each: every table's are in one edit */
+  let made = 0;
   /** renames and removals of tables, after the line edits (they name tables) */
   const tail: LineOp[] = [];
   /** table name → its next base, by the base's order */
   const next = new Map<string, BaseTable>();
+  /** every bookmark the merged file holds, with its keyword and tags as each side has them */
+  const marks: BookmarkMark[] = [];
   /** final table name → its merged tree, to check the edit against */
   const merged = new Map<string, MNode>();
   /** the file's table names once the edit is done */
   const names = new Set<string>(fileTables.keys());
+
+  /**
+   * Every item a private window changed or made since the last run, and what is in a folder made
+   * there. An item the base already lists as made there is not new: a later change of its URL's
+   * keyword or tags is a normal window's unless `putBackGuids` names it.
+   */
+  function privately() {
+    const out = new Set(noWrite);
+    const listed = new Set(base.local);
+    const stack = [...local].flatMap((g) => (listed.has(g) ? [] : (all.get(g)?.node ?? [])));
+    while (stack.length) {
+      const n = stack.pop()!;
+      if (n.guid) out.add(n.guid);
+      stack.push(...(n.children ?? []));
+    }
+    return out;
+  }
+
+  /** The file's table lines. */
+  function tableLines() {
+    return (s as { tables: ScanTable[] }).tables.flatMap((t) =>
+      t.lines.flatMap(({ value, meta }) => {
+        const u = lineUrl(value);
+        return !meta || "error" in u ? [] : [{ url: u.url, meta }];
+      }),
+    );
+  }
 
   /**
    * Each base table's folder now (D6): the base's while it is at the toolbar's top, else (a guid
@@ -521,15 +609,16 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     } else resolved.push({ t, folder: null, status: "gone" });
   }
 
-  /** A table's file lines as (kind, path, url) keys: whether the file changed it since the base. */
+  /** A table's file lines as (kind, path, url, keyword and tags) keys: whether the file changed it since the base. */
   const fileChanged = (t: BaseTable, ft: ScanTable) => {
+    const key = (kind: string, path: string[], url: string | null | undefined, m: unknown) =>
+      `${keyOf(kind, path)}\u0001${kind === "bookmark" ? url : ""}\u0001${JSON.stringify(m)}`;
     const want = new Set(
-      t.entries.map((e) => `${keyOf(e.kind, e.path)}\u0001${e.kind === "bookmark" ? e.url : ""}`),
+      t.entries.map((e) => key(e.kind, e.path, e.url, metaKey(e.meta?.owned ? e.meta : undefined))),
     );
     const got = new Set(
-      walk(fileTree(ft)).map(
-        ({ node, path }) =>
-          `${keyOf(node.kind, path)}\u0001${node.kind === "bookmark" ? node.url : ""}`,
+      walk(fileTree(ft)).map(({ node, path }) =>
+        key(node.kind, path, node.url, metaKey(node.meta ?? undefined)),
       ),
     );
     return want.size !== got.size || [...got].some((k) => !want.has(k));
@@ -591,7 +680,39 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       } else putBack.push({ table: t.name, id: "table" });
     }
     merged.set(name, table.root);
-    next.set(t.name, { name, folder: r.folder!, entries: table.entries });
+    next.set(t.name, {
+      name,
+      folder: r.folder!,
+      entries: table.entries,
+      ...(placesMeta && t.meta ? { meta: true as const } : {}),
+    });
+  }
+  if (placesMeta) writeMeta(placesMeta);
+
+  /** The merged keywords and tags as edits of the lines, and in the base and the trees. */
+  function writeMeta(places: MetaState) {
+    const gone = new Set(tail.flatMap((o) => (o.op === "removeTable" ? [o.name] : [])));
+    const mergedNow = new Set(resolved.flatMap((r) => (r.status === "ok" ? [r.t.name] : [])));
+    const fixed = s0.tables
+      .filter((t) => !gone.has(t.name) && !mergedNow.has(t.name))
+      .flatMap((t) => t.lines)
+      .flatMap((l) => {
+        const u = lineUrl(l.value);
+        return l.meta && "url" in u ? [{ url: u.url, meta: l.meta }] : [];
+      });
+    for (const m of agreeMarks(marks, fixed, places)) {
+      conflicts.push({ table: m.table, path: m.path, what: "change" });
+    }
+    for (const m of marks) {
+      m.node.meta = m.meta;
+      const same = m.file && m.meta ? sameMeta(m.file, m.meta) : m.file === m.meta;
+      if (m.added) {
+        if (m.meta) m.added.meta = m.meta;
+      } else if (!same) ops.push({ op: "replace", line: m.node.line!, meta: m.meta });
+      if (!m.entry || !m.known) continue;
+      const base = mergedBase(m.was?.meta, m.file, m.meta, places.at(m.url));
+      if (base) m.entry.meta = base;
+    }
   }
 
   /**
@@ -834,7 +955,10 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       for (let at: MNode | null = n; at && at !== root; at = at.parent) out.unshift(at.name);
       return out;
     };
+    const conflicted = new Set<MNode>();
     const conflict = (n: MNode, what: "change" | "removal") => {
+      if (conflicted.has(n)) return;
+      conflicted.add(n);
       const path = pathOf(n);
       conflicts.push({ table: t.name, path, what });
       putBack.push({ table: t.name, id: n.id ? `guid\0${n.id}` : keyOf(n.kind, path) });
@@ -855,7 +979,13 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
           ? "changed"
           : // Stryker disable next-line StringLiteral: only changed and removed are read
             "same";
-      const fState = !f ? "removed" : f.same ? "same" : "changed";
+      // Its keyword or tags alone count as a change where the other side removed the item.
+      const known = placesMeta && e.kind === "bookmark";
+      const newMeta = known && f && changedInFile(t.meta && e.meta, f.meta);
+      const fState = !f ? "removed" : f.same && (p || !newMeta) ? "same" : "changed";
+      if (known && t.meta && p && !f && changedInPlaces(e.meta, placesMeta.at(p.url!))) {
+        pState = "changed";
+      }
       // A removal the user declined: the file's line stays and Places gets it back.
       if (pState === "removed" && keepRemovals) pState = "same";
       // Made in a private window, or a change the file cannot hold: put back (Behaviour 12, 4).
@@ -1057,6 +1187,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const entries: BaseEntry[] = [];
     const keys = new Set<string>();
     const placed = new Set<string>();
+    const entryOf = new Map<MNode, BaseEntry>();
     for (const { node, path } of walk(root)) {
       if (node.id === null) continue;
       // Stryker disable next-line EqualityOperator,StringLiteral: every id is a base or Places guid
@@ -1071,6 +1202,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
             }
           : { path, kind: "folder", guid: real(node.id) };
       entries.push(e);
+      entryOf.set(node, e);
       keys.add(keyOf(e.kind, path));
       placed.add(node.id);
     }
@@ -1083,11 +1215,15 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // can, new ones go after the line before them, and a folder whose order the lines do not give
     // is laid out again in the merged order.
     const leaves: Leaf[] = [];
+    const leafOf = new Map<MNode, Leaf>();
+    const addedOf = new Map<Leaf, NewLine>();
     for (const { node, path } of walk(root)) {
       if (node.kind === "bookmark") {
         const value =
           node.raw !== null && sameUrl(node.raw, node.url) ? node.raw : (node.url as string);
-        leaves.push({ ref: node.line, names: path, folder: false, value });
+        const leaf: Leaf = { ref: node.line, names: path, folder: false, value };
+        leaves.push(leaf);
+        leafOf.set(node, leaf);
       } else if (!node.children.length || (node.line !== null && node.hadLines)) {
         leaves.push({ ref: node.line, names: path, folder: true, value: "" });
       }
@@ -1096,7 +1232,6 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     for (const l of leaves) if (l.ref !== null) byRef.set(l.ref, l);
     const runs = new Map<Leaf | null, Leaf[]>();
     let anchor: Leaf | null = null;
-    let made = 0;
     for (const l of leaves) {
       if (l.ref !== null) anchor = l;
       else {
@@ -1172,6 +1307,10 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     }
 
     const scanned = new Map(ft.lines.map((l) => [l.line, l]));
+    const lineHref = (line: number) => {
+      const u = lineUrl(scanned.get(line)!.value);
+      return "url" in u ? u.url : null;
+    };
     for (const l of ft.lines) if (!byRef.has(l.line)) ops.push({ op: "remove", line: l.line });
     for (const l of leaves) {
       if (l.ref === null) continue;
@@ -1192,12 +1331,14 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         const lines: NewLine[] = [];
         while (i < seq.length && seq[i]!.ref === null) {
           const n = seq[i]!;
-          lines.push({
+          const line: NewLine = {
             names: n.names,
             folder: n.folder,
             value: n.value,
             id: n.id as string,
-          });
+          };
+          lines.push(line);
+          addedOf.set(n, line);
           i++;
         }
         ops.push({ op: "add", table: t.name, after: prev, lines });
@@ -1209,6 +1350,51 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       prev = l.ref;
       i++;
     }
+    if (placesMeta) {
+      const baseOf = new Map(t.entries.map((e) => [e.guid, e]));
+      for (const { node, path } of walk(root)) {
+        if (node.kind !== "bookmark") continue;
+        const url = node.url as string;
+        const was = node.id === null ? undefined : baseOf.get(node.id);
+        const p = node.id === null ? undefined : P.get(node.id);
+        const leaf = leafOf.get(node)!;
+        const mark: BookmarkMark = {
+          table: t.name,
+          path,
+          node,
+          was,
+          entry: entryOf.get(node),
+          known: !!t.meta,
+          added: addedOf.get(leaf),
+          url,
+          file: node.meta,
+          fileUrl: node.line === null ? null : lineHref(node.line),
+          meta: node.meta,
+          outside: false,
+        };
+        marks.push(mark);
+        // Not in Places, or the file's URL over Places': what Places has is another URL's.
+        if (!p || p.url !== url) continue;
+        const now = placesMeta.at(url);
+        if (node.line === null || !was) {
+          // New in Places: with its keyword and tags, unless the file has them already.
+          if (!node.meta && !isEmptyMeta(now)) {
+            Object.assign(mark, { meta: fitMeta(now), outside: true });
+          }
+        } else if (t.meta) {
+          if (noWrite.has(p.real) || placesMeta.changedPrivately(url)) {
+            if (node.meta && changedInPlaces(was.meta, now)) {
+              putBack.push({ table: t.name, id: `guid\0${was.guid}` });
+            }
+            continue;
+          }
+          const m = mergeMeta(was.meta, node.meta, now);
+          if (m.conflict) conflict(node, "change");
+          mark.meta = m.meta;
+          mark.outside = m.meta !== node.meta;
+        }
+      }
+    }
     return { root, entries };
   }
 
@@ -1217,8 +1403,12 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const n = next.get(t.name);
     if (n) tables.push(n);
   }
+  const withheld = placesMeta ? placesMeta.withheld() : base.withheld;
   const result = {
-    base: { tables },
+    base: {
+      tables: placesMeta ? knownTables(tables, placesMeta) : tables,
+      ...(withheld ? { withheld } : {}),
+    },
     removing,
     conflicts,
     putBack,
@@ -1228,12 +1418,12 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   };
   const edits = [...ops, ...tail];
   if (!edits.length) return { ok: true, text: null, ...result };
-  const r = editBookmarkLines(text, edits);
+  const r = editBookmarkLines(text, edits, withMeta);
   if (!r.ok) return { ok: false, error: `${source}: ${r.error}` };
   const read =
     source === BOOKMARKS_FILE
-      ? readBookmarks({ file: r.text, config: null })
-      : readBookmarks({ file: null, config: r.text });
+      ? readBookmarks({ file: r.text, config: null, ...withMeta })
+      : readBookmarks({ file: null, config: r.text, ...withMeta });
   const [problem] = read.errors;
   if (problem) return { ok: false, error: `${source}:${problem.line}: ${problem.message}` };
   for (const [name, root] of merged) {

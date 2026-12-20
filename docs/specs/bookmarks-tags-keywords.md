@@ -1,10 +1,10 @@
 # Spec: bookmarks-tags-keywords
 
-Status: accepted · Area: `packages/vimma-core/src/config/` (`bookmarks-file.ts`: the inline-table
-value, its checks, the model and the three-way diff; `bookmarks-edit.ts` and
-`bookmarks-merge.ts`: the line writer and the merge of outside changes; `bookmarks-export.ts`);
-`src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and writing Places'
-keywords and tags, their events, the base); `docs/guide.md`,
+Status: accepted (Delivery step 1, core, is built) · Area: `packages/vimma-core/src/config/`
+(`bookmarks-file.ts`: the inline-table value, its checks, the model and the three-way diff;
+`bookmarks-edit.ts` and `bookmarks-merge.ts`: the line writer and the merge of outside changes;
+`bookmarks-export.ts`); `src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and
+writing Places' keywords and tags, their events, the base); `docs/guide.md`,
 `docs/security/08-config-toml.md` · Upstream patches: none · ADR: none
 
 Issue: [#2496](https://github.com/vimma-browser/vimma/issues/2496)
@@ -65,11 +65,15 @@ While it is `false`, a table value stays the error it is today.
 
 2. A **keyword** is read as Places stores it: trimmed and lower-cased. It **must** be 1 to 64
    characters, hold no white space, no control, bidirectional or invisible character, none of
-   `.`, `/`, `:`, `?` and `#`, and not start with `@` (Design decision 18). `keyword = ""` is an
-   error; a bookmark without a keyword has no `keyword` key.
+   `.`, `/`, `:`, `?` and `#`, and not start with `@` (Design decision 18). Its compatibility form
+   (Unicode NFKC) is held to the same, length and white space included, and neither it nor the
+   keyword holds an ideographic full stop (`。`, `｡`), because the address bar reads
+   `bank．example` and `bank。example` as `bank.example`. Invisible includes the joiner U+200D and the blank U+2800. `keyword = ""` is
+   an error; a bookmark without a keyword has no `keyword` key.
 3. A **tag** is trimmed and **must** be 1 to 100 characters (Places' limit), hold no comma and no
-   control, bidirectional or invisible character. A line holds at most 100 tags, and no two that
-   are equal without regard to case. The order of `tags` carries no meaning: Places returns a
+   control, bidirectional or invisible character, but for U+200D and the variation selectors,
+   which emoji are written with. A line holds at most 100 tags, and no two that are equal without
+   regard to case. The order of `tags` carries no meaning: Places returns a
    URL's tags sorted, and Vimma compares them as a set and writes them sorted the same way.
    `tags = []` is valid and means no tags.
 4. An inline-table line **owns** its bookmark's keyword and tags: after a load, the bookmark's URL
@@ -88,7 +92,10 @@ While it is `false`, a table value stays the error it is today.
 6. A keyword that Places already gives to a URL no inline-table line of the file names (a
    bookmark outside the mirrored folders, or one on a URL-string line) is not taken from it. The
    line's bookmark and tags apply, the keyword is not set, and the status bar says
-   `bookmarks.toml:<line>: keyword g belongs to <url>; not set` (Design decision 5).
+   `bookmarks.toml:<line>: keyword g belongs to <url>; not set` (Design decision 5). A URL-string
+   line whose keyword an inline-table line of another URL names stays a URL string, tags
+   included: no write turns it into a table without the keyword, because that table would say the
+   bookmark has none.
 7. A keyword that is also the alias of an installed search engine is set, and the status bar
    says `bookmarks.toml:<line>: keyword w never matches: Wikipedia (en) has that alias`, because
    Firefox resolves the alias first (Research, Design decision 18).
@@ -127,11 +134,40 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     (bookmarks-file Behaviour 18), removes no keyword and no tag: with `"all"`, the keywords and
     tags Places holds for the bookmarks of URL-string lines are written into the file as one
     edit, and the status bar says how many lines changed; with `"vimma"` or `"none"`, nothing is
-    written and those lines stay URL strings (Design decision 17).
-16. A change made from a private window is never written, as for titles and URLs
-    (`docs/security/08-config-toml.md`, F7).
+    written and those lines stay URL strings (Design decision 17). One keyword is replaced even
+    then: an inline-table line that names a keyword replaces the one its URL has without POST
+    data, because Places holds only one per URL.
+16. A keyword or tag given in a private window is never written, as for titles and URLs
+    (`docs/security/08-config-toml.md`, F7). It stays in Places, beside a URL-string line and
+    beside an inline-table line alike, and the base records it as withheld (Design decision 20):
+    - **A keyword is recorded by its word.** It stays withheld wherever Places has it afterwards:
+      at the new URL of its bookmark, and at a bookmark that a normal window later gives the same
+      word. Places moves a keyword in both cases, and a run cannot tell them apart.
+    - **A tag is recorded by its URL and its name.** While a name is withheld on some URL, no run
+      writes that name for another URL unless the base already had it there. The Library copies
+      a URL's tags to the URL a bookmark is changed to, and a run cannot tell that copy from a
+      normal window that gives the same tag.
+
+    A run learns from the mirror which bookmarks a private window changed since the last run, not
+    which values. It therefore withholds, on the URL of each such bookmark, the keyword and the
+    tags that the base did not have for that URL. A change that a normal window made to the same
+    URL between the same two runs is withheld with it. A bookmark made in a private window counts
+    as changed at the first merge that sees it, and not afterwards, so a normal window's later tag
+    or keyword for the same URL is written. What the base has for a URL is, at every run, cut to
+    what Places still holds, also for a paused table and for a run that asks, so that a value which
+    left Places and came back in a private window is not taken for one the base had.
+
+    A value is withheld until Places has it no more or an inline-table line of its URL names it.
+    No inline-table line removes a withheld tag or takes a withheld keyword for another URL. A tag
+    or keyword that a private window removes from an inline-table line is put back. The export
+    command (`:bookmarks export`) is an explicit command, which a private window refuses, and
+    writes what Places holds without regard to the record.
+
 17. A keyword or tag in Places that the file's rules refuse (Behaviours 2 and 3) is not written
-    and is left in Places as it is, as a URL the file refuses is today.
+    and is left in Places as it is, as a URL the file refuses is today. Of more than 100 tags the
+    file gets the first 100 in its order. The line is then an inline table and owns its
+    bookmark's tags (Behaviour 4), so the next load removes the others from the bookmark; nothing
+    is recorded for them, and a tag later removed from the line brings in no other.
 
 ### Export
 
@@ -301,8 +337,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
 8. **Keywords and tags are compared as Places stores them.** Keywords are compared trimmed and
    lower-cased and tags as a set without regard to case, so that a difference Places itself makes
    never looks like a change and never rewrites a line (bookmarks-file D5). The writer writes
-   `tags` sorted as `getTagsForURI` sorts them, so that the same tags give the same line on every
-   machine.
+   `tags` sorted as `getTagsForURI` sorts them, but by the rules of English rather than of the
+   machine's language, so that the same tags give the same line on every machine.
 9. **The line writer keeps a line's form and verifies the result.** `editBookmarkLines` gains
    one operation, replacing a line's value with a URL string or an inline table, and writes the
    table as `{ url = "…", keyword = "…", tags = ["…"] }` in that key order, on one line, so that
@@ -371,6 +407,26 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     with a keyword or tags (Behaviour 18), so that an export moves a profile's keywords and tags
     into a new file and agrees with what write-back writes. Rejected: an export of URL strings
     only, because it would drop them without a trace in the file.
+20. **What a private window gave is withheld by its value, not by following its bookmark.** The
+    rule to keep is that a value a private window put on a URL is never written, whatever normal
+    changes follow, until a line names it or Places has it no more. Places takes such a value to
+    other URLs on its own: a keyword follows a bookmark's new URL and can be given to another
+    one, and the Library's URL field copies the old URL's tags to the new one
+    (`toolkit/components/places/PlacesTransactions.sys.mjs:1281-1313`). The base therefore
+    records a keyword by its word, which Places holds once, and a tag by URL and name, with the
+    name withheld on every URL that gets it meanwhile (Behaviour 16). This holds for any order of
+    changes, pauses and runs, because it reads only what Places holds at the run and the record.
+    The cost, beside the change of the same interval that Behaviour 16 names, is two cases where
+    a normal window's change is kept out of the file until a line names it: a keyword that a private window once gave and a normal window gives again, and a
+    tag whose name is withheld on another URL at that time. Rejected:
+    - following the bookmarks of the URL (by the base's entries, or by a list of their guids in
+      the record), because a bookmark without a base entry (outside the tables, made in a private
+      window, or in a paused table) or one that reaches the URL and leaves it between two runs
+      carries the value where the record does not look;
+    - a list of URL changes from the mirror, because one missed event then writes the value;
+    - putting a private window's addition back on an inline-table line, because a run that asks,
+      or fails after the merge, would leave the value in Places with nothing recorded, and the
+      next run would write it as a normal change.
 
 ## Security and privacy
 
@@ -456,6 +512,12 @@ Written first and seen to fail.
   - `a keyword or tag the file refuses stays in Places and is never written`
 - `bookmarks-export.test.ts`:
   - `export writes a table for a bookmark with a keyword or tags, a string for the rest`
+- `bookmarks-meta.test.ts`: which side a keyword or tag belongs to over several runs, and what a
+  private window gave (Behaviour 16), with one test for each way Places moves such a value.
+- `test/fuzz/bookmarks-private.fuzz.test.ts`: a model of the file, Places and the mirror over
+  random sequences of private and normal changes, pauses and `write_back` values
+  (`bookmarks-private-model.ts`): no write of the file names a value a private window gave, and
+  a normal window's new value is written.
 - `test/fuzz/bookmarks-file.fuzz.test.ts` extends its two properties to table values:
   `parse never throws and an accepted file holds only valid lines`, and
   `editBookmarkLines on any parsed file either refuses or yields the expected model`.
@@ -502,7 +564,11 @@ Each sub-PR is mergeable alone, with its tests, behind `vimma.feature.bookmarksM
    and fuzz tests. The pref is added, default `false`.
 2. **Mirror.** `BookmarksFile.sys.mts` sets and removes keywords and tags from the file, with
    the keyword conflict check, the `javascript:` rule, the notices and the base's new fields.
-   File to Places only; outside changes to an inline-table line are put back.
+   File to Places only; outside changes to an inline-table line are put back. For Behaviour 16
+   the mirror stores `withheld` from every base a plan or a merge returns, passes the stored
+   base with its `local` list to the merge, and names in `putBackGuids` every bookmark of a URL
+   whose keyword or tags a private window changed, in or outside the mirrored folders, until a
+   run has applied its plan.
 3. **Write-back and export.** The two new events, writing outside changes, the first-run
    adoption, `:bookmarks export`.
 4. **Docs and the flag.** The guide, the security page, the notes in `bookmarks-file.md`; the

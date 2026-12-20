@@ -215,6 +215,11 @@ pref("vimma.update.url", "https://updates.vimma.dev/updates/browser/%BUILD_TARGE
 // lessons removes this pref.
 pref("vimma.feature.tutor", false);
 
+// A bookmark's keyword and tags in bookmarks.toml (docs/specs/bookmarks-tags-keywords.md, decision
+// 12): an inline table as a line's value is an error, and no keyword or tag is read or written,
+// until the pull request that finishes them removes this pref.
+pref("vimma.feature.bookmarksMeta", false);
+
 // Agent CLIs as the built-in agent's providers (spec builtin-agent-cli): on; false turns every
 // agent CLI off (none is set up, listed or started).
 pref("vimma.agent.cli.enabled", true);

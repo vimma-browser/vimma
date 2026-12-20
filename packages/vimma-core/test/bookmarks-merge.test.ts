@@ -10,6 +10,7 @@ import { budget, flat, growth, LINEAR_GROWTH } from "./budget.ts";
 import {
   type FileItem,
   type Item,
+  type MergeInput,
   type Op,
   agreed,
   applyOps,
@@ -30,6 +31,8 @@ import {
   toolbarOf,
   topFolder,
 } from "./bookmarks-merge-fixtures.ts";
+
+import { Store, applyPlan, load, metaOf, plan } from "./bookmarks-meta-fixtures.ts";
 
 describe("bookmarks.toml: outside changes written to the file (three-way merge)", () => {
   test("an outside add, rename, URL change and removal are written, keeping comments", () => {
@@ -55,6 +58,26 @@ describe("bookmarks.toml: outside changes written to the file (three-way merge)"
         "",
       ].join("\n"),
     );
+  });
+
+  test("one batch that adds to two tables is one edit of both", () => {
+    const text = [
+      "[bookmarks.work]",
+      '"a" = "https://a.example/"',
+      "",
+      "[bookmarks.home]",
+      '"b" = "https://b.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(text);
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.push(bm("lib1", "one", "https://one.example/"));
+      find("home").children?.push(bm("lib2", "two", "https://two.example/"));
+    });
+    expect(tables(settle({ text, base, places: changed }).text)).toEqual({
+      work: ["a https://a.example/", "one https://one.example/"],
+      home: ["b https://b.example/", "two https://two.example/"],
+    });
   });
 
   test("a move within a folder moves only that line; a move between folders follows Places", () => {
@@ -581,5 +604,234 @@ describe("config: [bookmarks] write_back", () => {
         suggestion: "all",
       },
     ]);
+  });
+});
+
+// docs/specs/bookmarks-tags-keywords.md, Delivery step 1 (Behaviours 13, 14, 16 and 17).
+describe("bookmarks.toml: outside keyword and tag changes written to the file", () => {
+  const U = "https://a.example/";
+  const V = "https://b.example/";
+  const TEXT = [
+    "[bookmarks.work]",
+    `"a" = { url = "${U}", keyword = "g", tags = ["x", "y"] }  # a`,
+    `"b" = "${V}"`,
+    '"c" = "https://c.example/"',
+    "",
+  ].join("\n");
+
+  /** The merge, its plan applied, and the second run, which must find nothing to do. */
+  const run = (
+    text: string,
+    from: { base: MergeInput["base"]; places: Item; store: Store },
+    more: Partial<MergeInput> = {},
+  ) => {
+    const m = merge({
+      ...more,
+      text,
+      base: from.base,
+      places: from.places,
+      meta: from.store.meta(),
+    });
+    if (!m.ok) throw new Error(m.error);
+    const out = m.text ?? text;
+    const p = plan(out, { places: from.places, store: from.store, base: m.base });
+    const after = applyPlan(from.places, from.store, p.ops, p.metaOps);
+    const again = merge({
+      ...more,
+      text: out,
+      base: p.base,
+      places: after.tree,
+      meta: after.store.meta(),
+    });
+    if (!again.ok) throw new Error(again.error);
+    expect(again.text).toBeNull();
+    const quiet = plan(out, { places: after.tree, store: after.store, base: again.base });
+    expect({ ops: quiet.ops, metaOps: quiet.metaOps }).toEqual({ ops: [], metaOps: [] });
+    return { m, p, text: out, ...after };
+  };
+  const agreedMeta = () => {
+    const l = load(TEXT);
+    return { base: l.base, places: l.tree, store: l.store };
+  };
+
+  test("an outside keyword and tag change is written; the file wins when both changed", () => {
+    const from = agreedMeta();
+    from.store.keywords.delete("g");
+    from.store.insert("h", U);
+    from.store.tags.set(U, ["y", "new"]);
+    from.store.insert("bb", V);
+    const out = [
+      "[bookmarks.work]",
+      `"a" = { url = "${U}", keyword = "h", tags = ["new", "y"] }  # a`,
+      `"b" = { url = "${V}", keyword = "bb" }`,
+      '"c" = "https://c.example/"',
+      "",
+    ].join("\n");
+    const one = run(TEXT, from);
+    expect(one.text).toBe(out);
+    expect(one.p.metaOps).toEqual([]);
+    expect(one.m.conflicts).toEqual([]);
+    // A line left with neither is a URL string again.
+    const bare = { base: one.p.base, places: one.tree, store: new Store() };
+    expect(run(out, bare).text).toBe(TEXT.replace(/\{.*\}/, JSON.stringify(U)));
+
+    // Both sides changed the keyword: the file's stays, and the tags only Places changed are taken.
+    const both = TEXT.replace('keyword = "g"', 'keyword = "mine"');
+    const two = run(both, from);
+    expect(metaOf(two.text)).toMatchObject({
+      "work:a": { keyword: "mine", tags: ["new", "y"] },
+      "work:b": { keyword: "bb", tags: [] },
+    });
+    expect(two.m.conflicts).toEqual([{ table: "work", path: ["a"], what: "change" }]);
+    expect(two.m.putBack).toHaveLength(1);
+    expect(two.store.at(U)).toEqual({ keyword: "mine", tags: ["new", "y"] });
+    // The same change on both sides is no conflict.
+    const same = run(TEXT.replace('keyword = "g"', 'keyword = "h"'), from);
+    expect(same.m.conflicts).toEqual([]);
+  });
+
+  test("a keyword or tag the file refuses stays in Places and is never written", () => {
+    const from = agreedMeta();
+    from.store.insert("bank.example", V);
+    from.store.tags.set(V, ["a\u202eb", "c,d"]);
+    from.store.tags.set(U, ["x", "y", "e\u200bf"]);
+    const r = run(TEXT, from);
+    expect(r.text).toBe(TEXT);
+    expect(r.store.at(V)).toEqual(from.store.at(V));
+    expect(r.store.at(U).tags).toContain("e\u200bf");
+  });
+
+  test("a keyword with POST data is not written", () => {
+    const from = agreedMeta();
+    from.store.keywords.set("form", { url: V, postData: "q=%s" });
+    expect(run(TEXT, from).text).toBe(TEXT);
+  });
+
+  test("a rename and a tag change of one bookmark are one line; a moved one keeps both", () => {
+    const from = agreedMeta();
+    from.store.tags.set(U, ["x"]);
+    from.places = edit(from.places, (_t, find) => {
+      find("work", "a").title = "renamed";
+      find("work").children?.push(folder("docs", "docs"));
+    });
+    expect(run(TEXT, from).text).toContain(
+      `"renamed" = { url = "${U}", keyword = "g", tags = ["x"] }  # a`,
+    );
+    const moved = agreedMeta();
+    moved.places = edit(moved.places, (t, find) => {
+      const docs = folder("docs", "docs");
+      find("work").children?.push(docs);
+      move(t, find("work", "a"), docs);
+    });
+    expect(run(TEXT, moved).text).toContain(
+      `"docs/a" = { url = "${U}", keyword = "g", tags = ["x", "y"] }  # a`,
+    );
+  });
+
+  test("a bookmark added in Places comes with its keyword and tags", () => {
+    const from = agreedMeta();
+    from.places = edit(from.places, (_t, find) => {
+      find("work").children?.push(bm("new", "new", "https://new.example/"));
+    });
+    from.store.insert("n", "https://new.example/");
+    from.store.tags.set("https://new.example/", ["t"]);
+    expect(run(TEXT, from).text).toContain(
+      '"new" = { url = "https://new.example/", keyword = "n", tags = ["t"] }\n',
+    );
+  });
+
+  test("a keyword or tag change on one side keeps a bookmark the other removed", () => {
+    const from = agreedMeta();
+    from.store.insert("bb", V);
+    const dropped = TEXT.replace(`"b" = "${V}"\n`, "");
+    expect(metaOf(run(dropped, from).text)).toMatchObject({
+      "work:b": { keyword: "bb", tags: [] },
+    });
+    const gone = agreedMeta();
+    gone.places = edit(gone.places, (t, find) => remove(t, find("work", "b")));
+    const tagged = TEXT.replace(`"b" = "${V}"`, `"b" = { url = "${V}", tags = ["t"] }`);
+    const r = run(tagged, gone);
+    expect(r.text).toBe(tagged);
+    expect(r.m.conflicts).toEqual([{ table: "work", path: ["b"], what: "removal" }]);
+    expect(r.store.at(V).tags).toEqual(["t"]);
+  });
+
+  test("a tag given in a private window is not written: it stays in Places beside either line", () => {
+    const from = agreedMeta();
+    from.store.tags.set(U, ["x", "y", "private"]);
+    from.store.tags.set(V, ["private"]);
+    const guids = new Set(from.base.tables[0]!.entries.map((e) => e.guid));
+    const r = run(TEXT, from, { putBackGuids: guids });
+    expect(r.text).toBe(TEXT);
+    expect(r.store.at(U).tags).toEqual(["private", "x", "y"]);
+    expect(r.store.at(V).tags).toEqual(["private"]);
+    expect(r.m.putBack).toHaveLength(0);
+    expect(r.p.metaOps).toEqual([]);
+    // Nor later, once the window is closed.
+    const later = { base: r.p.base, places: r.tree, store: r.store };
+    expect(run(TEXT, later).text).toBe(TEXT);
+  });
+
+  test("lines of one URL get the same keyword and tags, and a string beside a table stays", () => {
+    const text = [
+      "[bookmarks.work]",
+      `"a" = { url = "${U}", keyword = "g" }`,
+      `"b" = "${U}"`,
+      "[bookmarks.home]",
+      `"a" = { url = "${U}", keyword = "g" }`,
+      "",
+    ].join("\n");
+    const l = load(text);
+    const store = l.store.clone();
+    store.tags.set(U, ["t"]);
+    const r = run(text, { base: l.base, places: l.tree, store });
+    expect(r.text).toBe(text.replaceAll('keyword = "g" }', 'keyword = "g", tags = ["t"] }'));
+    // A line whose URL Places changed to one the file has with a keyword of its own takes that.
+    const two = load(TEXT);
+    const tree = edit(two.tree, (_t, find) => {
+      find("work", "c").uri = U;
+    });
+    const m = run(TEXT, { base: two.base, places: tree, store: two.store });
+    expect(m.text).toContain(`"c" = "${U}"`);
+  });
+
+  test("a keyword both sides gave to different bookmarks is the file's", () => {
+    const from = agreedMeta();
+    from.store.insert("new", V);
+    const text = `${TEXT}"d" = { url = "https://d.example/", keyword = "new" }\n`;
+    const r = run(text, from);
+    expect(r.text).toBe(text);
+    expect(r.store.at(V).keyword).toBe("new");
+    expect(r.p.metaWarnings).toEqual([
+      { line: 5, message: `keyword new belongs to ${V}; not set` },
+    ]);
+  });
+
+  test("a base without keywords and tags leaves them to the plan's first run", () => {
+    const l = load(TEXT);
+    const base = structuredClone(l.base);
+    for (const t of base.tables) {
+      delete t.meta;
+      for (const e of t.entries) delete e.meta;
+    }
+    const store = l.store.clone();
+    store.tags.set(V, ["old"]);
+    const m = merge({ text: TEXT, base, places: l.tree, meta: store.meta() });
+    expect(m.ok && m.text).toBeNull();
+    const p = plan(TEXT, { places: l.tree, store, base: m.ok ? m.base : null });
+    expect(p.metaOps).toEqual([]);
+    expect(p.adoptMeta).toEqual([
+      { table: "work", items: [{ path: ["b"], url: V, meta: { keyword: null, tags: ["old"] } }] },
+    ]);
+  });
+
+  test("with the feature off, keywords and tags are not read and a table value is an error", () => {
+    const { base, tree } = agreed(FILE);
+    const m = merge({ text: FILE, base, places: tree });
+    expect(m.ok && JSON.stringify(m.base)).toBe(JSON.stringify(base));
+    expect(merge({ text: TEXT, base, places: tree })).toEqual({
+      ok: false,
+      error: 'bookmarks.toml: line 2: not a "path" = "URL" line',
+    });
   });
 });
