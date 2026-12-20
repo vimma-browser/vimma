@@ -51,7 +51,14 @@ function run(text: string, from: State, more: Partial<MergeInput> = {}) {
   });
   if (!m.ok) throw new Error(m.error);
   const out = m.text ?? text;
-  const p = plan(out, { places: from.tree, store: from.store, base: m.base });
+  const p = plan(out, {
+    places: from.tree,
+    store: from.store,
+    base: m.base,
+    keep: m.keep,
+    ...(more.hold ? { hold: more.hold } : {}),
+    ...(more.putBackGuids ? { putBackGuids: more.putBackGuids } : {}),
+  });
   return { text: out, m, p, base: p.base, ...applyPlan(from.tree, from.store, p.ops, p.metaOps) };
 }
 
@@ -455,21 +462,307 @@ describe("a keyword or tag given in a private window", () => {
   });
 });
 
-describe("more tags in Places than a line holds", () => {
-  test("a tag removed from the file does not bring in one that was left out", () => {
-    const many = Array.from({ length: 130 }, (_, i) => `t${String(i).padStart(3, "0")}`);
-    const text = inWork(`"a" = "${U}"`);
-    const one = load(text, {
-      places: work(bm("a", "a", U)),
-      store: new Store({ [U]: { tags: many } }),
+describe("what a private window gave, over later changes", () => {
+  const TEXT = inWork(`"a" = "${U}"`);
+  const only = (...guids: string[]) => ({ putBackGuids: new Set(guids) });
+  const guidOf = (s: State, name: string) =>
+    s.base.tables.flatMap((t) => t.entries).find((e) => e.path.join("/") === name)!.guid;
+
+  /** The Library's URL field (PlacesTransactions.EditUrl): the tags go to the new URL too. */
+  const retarget = (s: State, name: string, to: string): State => {
+    let from = "";
+    const tree = edit(s.tree, (_t, find) => {
+      const n = find("work", name);
+      from = n.uri as string;
+      n.uri = to;
     });
-    const two = reload(adopt(text, one.p), one);
-    const less = adopt(text, one.p).replace('"t000", ', "");
-    const three = run(less, two);
-    expect(three.text).toBe(less);
+    const store = s.store.clone();
+    store.reassign(from, to);
+    const moved = store.tags.get(from) ?? [];
+    store.tags.set(to, [...new Set([...(store.tags.get(to) ?? []), ...moved])]);
+    if (!JSON.stringify(tree).includes(`"uri":"${from}"`)) store.tags.delete(from);
+    return { ...s, tree, store };
+  };
+  /** A bookmark made in a private window, in the folder of `work`. */
+  const madePrivately = (s: State, url: string): State => ({
+    ...s,
+    tree: edit(s.tree, (_t, find) => {
+      find("work").children?.push(bm("private", "private", url));
+    }),
+    store: s.store.clone(),
+  });
+
+  test("a tag that follows its bookmark's new URL in the Library stays out of the file", () => {
+    const text = inWork(`"a" = "${U}"`, `"c" = "${W}"`);
+    const one = load(text);
+    one.store.tags.set(U, ["secret"]);
+    const two = run(text, one, only(guidOf(one, "a")));
+    expect(two.text).toBe(text);
+    const three = run(two.text, retarget(two, "a", W));
+    expect(three.text).toBe(inWork(`"a" = "${W}"`, `"c" = "${W}"`));
+    three.store.tags.set(W, ["normal", "secret"]);
     const four = run(three.text, three);
-    expect(four.text).toBe(less);
-    expect(four.store.at(U).tags).toEqual(many.slice(1));
+    const normal = { keyword: null, tags: ["normal"] };
+    expect(metaOf(four.text)).toEqual({ "work:a": normal, "work:c": normal });
+    expect(four.store.at(W).tags).toEqual(["normal", "secret"]);
+    expect(four.base.withheld).toEqual({ keywords: [], tags: [{ url: W, tags: ["secret"] }] });
+  });
+
+  test("nor does a table line of the new URL get it, while its table is paused or after", () => {
+    const text = `${inWork(`"a" = "${U}"`)}\n[bookmarks.home]\n"c" = { url = "${W}", tags = ["x"] }\n`;
+    const one = load(text);
+    one.store.tags.set(U, ["secret"]);
+    const two = run(text, one, only(guidOf(one, "a")));
+    const paused = run(two.text, retarget(two, "a", W), { hold: new Set(["home"]) });
+    const after = run(paused.text, paused);
+    expect(after.text).toBe(text.replace(U, W));
+    expect(after.store.at(W).tags).toEqual(["secret", "x"]);
+    expect(run(after.text, after).p.metaOps).toEqual([]);
+  });
+
+  test("a keyword taken from another URL there is withheld where it went", () => {
+    const text = inWork(`"a" = "${U}"`, `"b" = "${V}"`);
+    const one = load(text, {
+      places: work(bm("a", "a", U), bm("b", "b", V)),
+      store: new Store({ [U]: { keyword: "g" } }),
+    });
+    one.store.keywords.delete("g");
+    one.store.insert("g", V);
+    const two = run(text, one, only("a", "b"));
+    expect(two.text).toBe(text);
+    expect(two.base.withheld).toEqual({ keywords: ["g"], tags: [] });
+    two.store.tags.set(V, ["normal"]);
+    const three = run(two.text, two);
+    expect(metaOf(three.text)["work:b"]).toEqual({ keyword: null, tags: ["normal"] });
+    // A normal window that gives the same word to another bookmark does not free it: Places
+    // moves a keyword in the same way when a bookmark gets a new URL.
+    three.store.keywords.delete("g");
+    three.store.insert("g", U);
+    const four = run(three.text, three);
+    expect(metaOf(four.text)["work:a"]).toBe("url");
+    // Naming it in the file does.
+    const named = four.text.replace(`"${U}"`, `{ url = "${U}", keyword = "g" }`);
+    const five = run(named, four);
+    expect([five.text, five.base.withheld]).toEqual([named, undefined]);
+  });
+
+  test("a bookmark made there keeps its keyword and tags out of a line it moves to", () => {
+    const text = inWork(`"c" = { url = "${W}", tags = ["x"] }`);
+    const one = madePrivately(load(text), U);
+    one.store.insert("sec2", U);
+    one.store.tags.set(U, ["secret"]);
+    const two = run(text, one, { local: new Set(["private"]) });
+    expect([two.text, two.m.local]).toEqual([text, ["private"]]);
+    // A normal window's edit of its URL takes it off the private list, so it is written.
+    const three = run(two.text, retarget(two, "private", W));
+    expect(metaOf(three.text)).toEqual({
+      "work:c": { keyword: null, tags: ["x"] },
+      "work:private": "url",
+    });
+    expect(three.store.at(W)).toEqual({ keyword: "sec2", tags: ["secret", "x"] });
+    const four = run(three.text, three);
+    expect([four.text, four.p.metaOps]).toEqual([three.text, []]);
+  });
+
+  test("a normal window's tag beside a bookmark made there is written", () => {
+    const one = madePrivately(load(TEXT), U);
+    const local = new Set(["private"]);
+    const two = run(TEXT, one, { local });
+    expect(two.m.local).toEqual(["private"]);
+    two.store.tags.set(U, ["news"]);
+    const stored = { ...two, base: { ...two.base, local: two.m.local } };
+    const three = run(two.text, stored, { local });
+    expect(metaOf(three.text)["work:a"]).toEqual({ keyword: null, tags: ["news"] });
+    // A base that does not say which bookmarks were listed before counts each as new.
+    expect(run(two.text, two, { local }).text).toBe(TEXT);
+  });
+
+  test("a normal change in the same burst is withheld with it", () => {
+    const one = load(TEXT);
+    one.store.tags.set(U, ["normal", "secret"]);
+    const two = run(TEXT, one, only(guidOf(one, "a")));
+    expect(two.text).toBe(TEXT);
+    expect(two.base.withheld?.tags).toEqual([{ url: U, tags: ["normal", "secret"] }]);
+  });
+
+  test("a tag of the same name that another URL gets meanwhile is withheld too", () => {
+    const text = inWork(`"a" = "${U}"`, `"b" = "${V}"`, `"c" = "${W}"`);
+    const one = load(text, {
+      places: work(bm("a", "a", U), bm("b", "b", V), bm("c", "c", W)),
+      store: new Store({ [W]: { tags: ["shared"] } }),
+    });
+    const kept = run(adopt(text, one.p), one);
+    expect(metaOf(kept.text)["work:c"]).toEqual({ keyword: null, tags: ["shared"] });
+    kept.store.tags.set(U, ["shared"]);
+    const two = run(kept.text, kept, only("a"));
+    // Places copies a URL's tags when a bookmark gets a new URL, and a run cannot tell that from
+    // a normal window that gives the same tag: neither is written.
+    two.store.tags.set(V, ["other", "shared"]);
+    const three = run(two.text, two);
+    expect(metaOf(three.text)).toEqual({
+      "work:a": "url",
+      "work:b": { keyword: null, tags: ["other"] },
+      "work:c": { keyword: null, tags: ["shared"] },
+    });
+    expect(three.base.withheld?.tags).toEqual([
+      { url: U, tags: ["shared"] },
+      { url: V, tags: ["shared"] },
+    ]);
+    // Once no URL withholds the name, it is written again.
+    three.store.tags.set(U, []);
+    three.store.tags.set(V, ["other"]);
+    const four = run(three.text, three);
+    four.store.tags.set(V, ["other", "shared"]);
+    expect(metaOf(run(four.text, four).text)["work:b"]).toEqual({
+      keyword: null,
+      tags: ["other", "shared"],
+    });
+  });
+
+  test("on a table line it stays beside the line; a tag removed there is put back", () => {
+    const text = inWork(`"a" = { url = "${U}", tags = ["mine"] }`);
+    const one = load(text);
+    one.store.tags.set(U, ["secret"]);
+    const two = run(text, one, only(guidOf(one, "a")));
+    expect(two.text).toBe(text);
+    expect(two.store.at(U).tags).toEqual(["mine", "secret"]);
+    expect(two.m.putBack).toHaveLength(1);
+    expect(run(text, two).p.metaOps).toEqual([]);
+    // Without a merge too, and on a table's first run.
+    const alone = load(text);
+    alone.store.tags.set(U, ["mine", "secret"]);
+    const p = plan(text, { ...alone, places: alone.tree, ...only(guidOf(alone, "a")) });
+    expect([p.metaOps, p.base.withheld?.tags]).toEqual([[], [{ url: U, tags: ["secret"] }]]);
+    const first = plan(text, {
+      places: alone.tree,
+      store: alone.store,
+      ...only(guidOf(alone, "a")),
+    });
+    expect(first.base.withheld?.tags).toEqual([{ url: U, tags: ["secret"] }]);
+    expect(first.base.tables[0]?.entries[0]?.meta).toEqual({
+      owned: true,
+      keyword: null,
+      tags: ["mine"],
+    });
+  });
+
+  test("what a paused table's base knew of a URL counts only while Places has it", () => {
+    const store = new Store({ [U]: { keyword: "g", tags: ["old"] } });
+    const one = load(TEXT, { places: work(bm("a", "a", U)), store });
+    expect(one.base.tables[0]?.entries[0]?.meta).toEqual({
+      owned: false,
+      keyword: "g",
+      tags: ["old"],
+    });
+    // Removed in a normal window while the table is paused, then given again in a private one.
+    one.store.tags.set(U, []);
+    one.store.keywords.delete("g");
+    const hold = new Set(["work"]);
+    const paused = plan(TEXT, { ...one, places: one.tree, hold });
+    expect(paused.base.tables[0]?.entries[0]?.meta).toBeUndefined();
+    const merged = mergeOutside({
+      text: TEXT,
+      source: "bookmarks.toml",
+      base: one.base,
+      places: one.tree,
+      bookmarklets: "none",
+      hold,
+      meta: one.store.meta(),
+    });
+    expect(merged.ok && merged.base.tables[0]?.entries[0]?.meta).toBeUndefined();
+    one.store.tags.set(U, ["old"]);
+    one.store.insert("g", U);
+    const two = run(TEXT, { ...one, base: paused.base }, only("a"));
+    two.store.tags.set(U, ["normal", "old"]);
+    expect(metaOf(run(two.text, two).text)["work:a"]).toEqual({ keyword: null, tags: ["normal"] });
+  });
+
+  test("nor does a run that asks keep what Places has no more", () => {
+    const many = Array.from({ length: 30 }, (_, i) => `"b${i}" = "https://x${i}.example/"`);
+    const full = load(inWork(`"a" = "${U}"`, ...many), {
+      places: work(bm("a", "a", U)),
+      store: new Store({ [U]: { tags: ["old"] } }),
+    });
+    full.store.tags.set(U, []);
+    const ask = plan(TEXT, { ...full, places: full.tree, approved: null });
+    expect(ask.ask).not.toBeNull();
+    expect(ask.base.tables[0]?.entries.find((e) => e.url === U)?.meta).toBeUndefined();
+  });
+
+  test("a keyword with POST data is not withheld, nor one Places has no more", () => {
+    const one = load(TEXT);
+    one.store.keywords.set("form", { url: U, postData: "q=%s" });
+    const record = { keywords: ["form", "gone"], tags: [{ url: V, tags: ["gone"] }] };
+    const p = plan(TEXT, { ...one, places: one.tree, base: { ...one.base, withheld: record } });
+    expect(p.base.withheld).toBeUndefined();
+    const touched = plan(TEXT, { ...one, places: one.tree, ...only(guidOf(one, "a")) });
+    expect(touched.base.withheld).toBeUndefined();
+  });
+
+  test(
+    "a private change of a URL with many lines and tags plans in linear time",
+    () => {
+      const tags = Array.from({ length: 50 }, (_, i) => `t${i}`);
+      const g = growth((size) => {
+        const n = Math.ceil(size / 4);
+        const text = inWork(...Array.from({ length: n }, (_, i) => `"a${i}" = "${U}"`));
+        const store = new Store({ [U]: { tags } });
+        const first = plan(text, { places: places(), store, approved: 1e6 });
+        const tree = applyPlan(places(), store, first.ops, first.metaOps).tree;
+        const [entry] = first.base.tables[0]!.entries;
+        store.tags.get(U)?.push("secret");
+        const input = { places: tree, store, base: first.base, ...only(entry!.guid) };
+        return () => expect(plan(text, input).base.withheld?.tags[0]?.tags).toEqual(["secret"]);
+      }, 60_000);
+      expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+    },
+    budget(120_000),
+  );
+});
+
+describe("more tags in Places than a line holds", () => {
+  const many = Array.from({ length: 130 }, (_, i) => `t${String(i).padStart(3, "0")}`);
+  const text = inWork(`"a" = "${U}"`);
+  const start = () =>
+    load(text, { places: work(bm("a", "a", U)), store: new Store({ [U]: { tags: many } }) });
+
+  test("the line gets the first 100, and the bookmark is brought to its line", () => {
+    const one = start();
+    const written = adopt(text, one.p);
+    expect((metaOf(written)["work:a"] as { tags: string[] }).tags).toEqual(many.slice(0, 100));
+    // The first run removes none; the line then owns the bookmark's tags.
+    expect(one.store.at(U).tags).toHaveLength(130);
+    const two = reload(written, one);
+    expect(two.store.at(U).tags).toEqual(many.slice(0, 100));
+    expect(two.base.withheld).toBeUndefined();
+    // A tag removed from the file brings in none that was left out.
+    const less = written.replace('"t000", ', "");
+    const three = run(less, two);
+    expect([three.text, three.store.at(U).tags]).toEqual([less, many.slice(1, 100)]);
+  });
+
+  test("tags a normal window adds to a line are cut the same way, and written once there is room", () => {
+    const one = load(text);
+    one.store.tags.set(U, [...many]);
+    const two = run(text, one);
+    expect((metaOf(two.text)["work:a"] as { tags: string[] }).tags).toEqual(many.slice(0, 100));
+    expect(two.store.at(U).tags).toEqual(many.slice(0, 100));
+    expect(run(two.text, two).p.metaOps).toEqual([]);
+    two.store.tags.set(U, many.slice(60));
+    const three = run(two.text, two);
+    expect((metaOf(three.text)["work:a"] as { tags: string[] }).tags).toEqual(many.slice(60));
+    expect(three.store.at(U).tags).toEqual(many.slice(60));
+  });
+
+  test("a table line that is put back loses them all", () => {
+    const owned = inWork(`"a" = { url = "${U}", tags = ["x"] }`);
+    const one = load(owned);
+    one.store.tags.set(U, ["x", ...many]);
+    const p = plan(owned, { ...one, places: one.tree });
+    const after = applyPlan(one.tree, one.store, p.ops, p.metaOps);
+    expect(after.store.at(U).tags).toEqual(["x"]);
+    const again = plan(owned, { places: after.tree, store: after.store, base: p.base });
+    expect([again.metaOps, again.base.withheld]).toEqual([[], undefined]);
   });
 });
 
@@ -486,6 +779,17 @@ describe("the characters of keywords and tags", () => {
     }
     for (const k of ["g\u2800", "\u3164g", "g\u200d"])
       expect(readKeyword(k), k).toHaveProperty("error");
+    // The compatibility form is held to the other rules too: white space and the length.
+    for (const k of ["\u00a8g", "g\u037a", "\ufdfa", "\u3300".repeat(20)]) {
+      expect(readKeyword(k), k).toHaveProperty("error");
+    }
+    expect(readKeyword("\u3300".repeat(16))).toEqual({ keyword: "\u3300".repeat(16) });
+    expect(readKeyword("\u3300".repeat(17))).toEqual({
+      error: "keyword: longer than 64 characters",
+    });
+    expect(readKeyword("g\u037a")).toEqual({
+      error: "keyword: no white space, since it is typed as one word",
+    });
     for (const k of ["g", "\u00e4", "mdn", "g@h", "\u691c\u7d22"]) {
       expect(readKeyword(k)).toEqual({ keyword: k });
     }

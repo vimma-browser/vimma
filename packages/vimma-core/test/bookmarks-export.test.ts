@@ -534,6 +534,16 @@ describe("export: keywords and tags", () => {
     expect(describeBookmarksFile(r.text, { meta: true })).toBe('6 bookmarks in "work"');
   });
 
+  test("export writes the first 100 of a bookmark's tags and counts the rest", () => {
+    const many = Array.from({ length: 130 }, (_, i) => `t${String(i).padStart(3, "0")}`);
+    const s = store();
+    s.tags.set(A, many);
+    const r = ok(exportBookmarks({ places: tree(), workspaces, meta: s.meta() }));
+    expect(r.text).toContain('"t098", "t099"] }');
+    expect(r.text).not.toContain("t100");
+    expect(r.leftOut).toMatchObject({ keywords: 1, tags: 32 });
+  });
+
   test("with the feature off, the export is what it was", () => {
     const r = ok(exportBookmarks({ places: tree(), workspaces }));
     expect(r.text).not.toContain("{");
