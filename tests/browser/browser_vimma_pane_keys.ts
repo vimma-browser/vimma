@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The pane keys (docs/specs/m4-split-panes.md, sub-spec 3): ctrl+b v / - / x / z / h j k l and
+// The pane keys (docs/specs/m4-split-panes.md, sub-spec 3): ctrl+b v / - / x / ! / z / h j k l and
 // the normal-mode <C-w> family drive PaneViews.get(window) (sub-spec 2's host API).
 
 "use strict";
@@ -11,7 +11,8 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, waitUntil -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, waitUntil, runCommandLine
+   -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -271,6 +272,27 @@ add_task(async function x_closes_the_pane_then_the_last_pane_closes_the_tab() {
   await closing;
   Assert.ok(!b.isConnected || b.closing, "ctrl+b x on the last pane closes the tab");
   Assert.deepEqual(await pageKeysThenZ(a), ["z"], "a's page saw none of the keys");
+  await reset();
+});
+
+// Issue #2460: the action is break_pane, on tmux's key as well; close_pane is its old name.
+add_task(async function break_pane_by_its_key_and_by_both_names() {
+  const a = await openPage("a");
+  const ways: [string, () => unknown][] = [
+    ["ctrl+b !, shift+1", () => prefix("!", { code: "Digit1", shiftKey: true })],
+    [":break_pane", () => runCommandLine("break_pane")],
+    [":close_pane", () => runCommandLine("close_pane")],
+  ];
+  for (const [way, leave] of ways) {
+    const b = await split("v");
+    Assert.equal(paneCount(), 2, "two panes");
+    await leave();
+    await waitUntil(() => !view().panes, `${way} takes the pane out of the split`);
+    Assert.ok(b.isConnected && !b.closing, `${way}: its tab stays open`);
+    Assert.equal(gBrowser.selectedTab, a, `${way}: the pane left is shown`);
+    await waitUntil(() => document.activeElement === a.linkedBrowser, `${way}: with the focus`);
+    BrowserTestUtils.removeTab(b);
+  }
   await reset();
 });
 

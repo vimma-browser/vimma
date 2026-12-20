@@ -666,7 +666,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       normal("zoom", "prefix+z"),
       normal("next_layout", "prefix+space"),
       normal("close_tab", "prefix+shift+x"),
-      normal("close_pane", "prefix+x"),
+      normal("break_pane", "prefix+x"),
     ],
     commands: [],
     steps: [
@@ -701,19 +701,19 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
         "in a wide pane, one above the other in a tall one.",
       "{if:manual}{keys:new_pane} splits the focused pane to the right, as " +
         '<code>[panes] layout = "manual"</code> in <code>config.toml</code> sets.',
-      "{keys:close_pane} closes a pane and keeps its tab open; on the last pane it closes the " +
-        "tab.",
+      "{keys:break_pane} takes a pane out of the split and keeps its tab open; on the last pane " +
+        "it closes the tab.",
     ],
     tmux: {
       tmux:
-        "From tmux: {key:zoom:prefix+z} zoom, {key:close_pane:prefix+x} close, " +
+        "From tmux: {key:zoom:prefix+z} zoom, {key:break_pane:prefix+!} break pane, " +
         "{key:next_layout:prefix+space} next layout, {key:copy_mode:prefix+[} copy mode. " +
         "{key:new_pane:prefix+enter} makes a pane with no direction to choose, which tmux has " +
         "no key for; {key:split_vertical:prefix+v} and " +
         '{key:split_horizontal:prefix+minus} stand for <code>%</code> and <code>"</code>; ' +
         "focus is {key:focus_pane_left:prefix+h} {key:focus_pane_down:prefix+j} " +
         "{key:focus_pane_up:prefix+k} {key:focus_pane_right:prefix+l}, not <code>o</code>; " +
-        "and {key:close_pane:prefix+x} keeps the pane's tab.",
+        "and {key:break_pane:prefix+x} keeps the pane's tab.",
       plain: "A pane is a tab shown beside another, as tmux shows panes side by side.",
     },
     check: checkPanes,
@@ -1169,7 +1169,7 @@ export function backLine(keymap: Keymap, back: Direction): string {
 /**
  * Lesson 7, open question 1 (decision 25): a pane of the tutorial's split shows a tab the
  * reader had before the lesson, as when the lesson began in a split; closing that tab would
- * close the reader's own, so the page names `close_pane` for that pane (strayLine).
+ * close the reader's own, so the page names `break_pane` for that pane (strayLine).
  */
 export function strayPane(state: TutorCheck, obs: TutorObservation): boolean {
   if (obs.kind !== "panes" || state.before === null || obs.shown.length < 2) return false;
@@ -1177,11 +1177,11 @@ export function strayPane(state: TutorCheck, obs: TutorObservation): boolean {
   return obs.shown.some((t) => t !== obs.self && before.includes(t));
 }
 
-/** The line strayPane's case shows: `close_pane` for that pane, which keeps the tab. */
+/** The line strayPane's case shows: `break_pane` for that pane, which keeps the tab. */
 export function strayLine(keymap: Keymap): string {
   const text =
-    "A pane shows a tab you had before this lesson. Go to it and press {keys:close_pane}: the " +
-    "pane closes and the tab stays open.";
+    "A pane shows a tab you had before this lesson. Go to it and press {keys:break_pane}: the " +
+    "pane leaves the split and the tab stays open.";
   return fillTutorText(lesson7(), text, keymap) ?? text;
 }
 

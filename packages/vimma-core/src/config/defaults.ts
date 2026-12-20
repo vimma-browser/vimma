@@ -214,7 +214,8 @@ const keys = {
   swap_pane_up: ["prefix+shift+k"],
   swap_pane_right: ["prefix+shift+l"],
   zoom: ["prefix+z"],
-  close_pane: ["prefix+x"],
+  // tmux's break-pane key, and the x of its kill-pane: the tab stays open with both.
+  break_pane: ["prefix+!", "prefix+x"],
   resize_mode: ["prefix+r"],
   // docs/specs/tiling-layouts.md: tmux's split-window on enter, next-layout on space.
   new_pane: ["prefix+enter"],

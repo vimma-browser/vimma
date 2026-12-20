@@ -150,7 +150,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     raw: true,
     endsChain: "title",
   }),
-  cmd("q", "none", "pane.close", "Close pane (the last one closes the tab)", {
+  cmd("q", "none", "pane.close", "Take the pane out of the split (the last pane closes the tab)", {
     aliases: ["quit"],
   }),
   cmd("vsplit", "none", "pane.split_vertical", "Split right", { aliases: ["vs"] }),

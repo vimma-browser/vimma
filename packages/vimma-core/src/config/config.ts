@@ -1806,7 +1806,8 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
   const parts = message.split(/("(?:[^"\\]|\\.)*")/);
   for (const written of Object.keys(user.keys ?? {})) {
     const name = resolveActionName(written)?.name;
-    if (!name || name === written) continue;
+    // With the action's own name in the file too, the problem is at whichever line it names.
+    if (!name || name === written || Object.hasOwn(user.keys!, name)) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
     const word = new RegExp(`\\b${name}\\b`, "g");
     for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);

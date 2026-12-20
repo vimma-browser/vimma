@@ -273,7 +273,9 @@ aliases (`COMMANDS` in `cmdline.mjs`), among them `ws` for `:workspace`, `wsn` f
 - `:q` → `pane.close`. Host semantic (plan §2: `:q` closes the tab, and closes a pane in a
   pane): closing the last pane closes the tab, as `prefix+x` does. `close_pane`'s description
   in `actions.mjs` now says so ("Close pane; the last pane closes the tab"); `docs/bindings.md`
-  and the `prefix+?` snapshot are regenerated.
+  and the `prefix+?` snapshot are regenerated. (Since changed: the action is `break_pane`, "Take
+  the pane out of the split (its tab stays open); the last pane closes the tab", because its tab
+  stays open; `close_pane` is its alias, #2460.)
 
 ## Esc (`escape.mjs`)
 

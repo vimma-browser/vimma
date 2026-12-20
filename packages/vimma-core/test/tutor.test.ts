@@ -263,7 +263,7 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
         "zoom [normal]",
         "next_layout [normal]",
         "close_tab [normal]",
-        "close_pane [normal]",
+        "break_pane [normal]",
       ],
       [
         "new_workspace [normal]",
@@ -679,7 +679,7 @@ describe("lesson 7's text follows the panes (behaviour 24, decision 25)", () => 
     expect(kbds(backLine(remapped, "right"))).toEqual(["ctrl+a l", "ctrl+a h"]);
   });
 
-  test("the practice panes close with their tabs, never with close_pane on one pane", () => {
+  test("the practice panes close with their tabs, never with break_pane on one pane", () => {
     const close = lessonText(lesson(7), linux).steps.find((s) => s.id === "close")?.text ?? "";
     expect(kbds(close)).toEqual(["ctrl+b shift+x"]);
     expect(close).toMatch(/not here/);
@@ -924,7 +924,7 @@ describe("the checks (decision 10, behaviour 11)", () => {
   });
 
   // Open question 1, answered A: a pane left showing a tab the reader had is closed with
-  // close_pane, which keeps the tab, and the lesson ends with no practice tab.
+  // break_pane, which keeps the tab, and the lesson ends with no practice tab.
   test("lesson 7: a pane showing the reader's tab is named, and closing it finishes", () => {
     const own = ["x", "tutor"];
     const all = [...own, "p1", "p2"];
