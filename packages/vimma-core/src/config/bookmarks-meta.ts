@@ -396,37 +396,85 @@ export class MetaState {
 
   /** The file's keywords at `url`. */
   ownAt(url: string) {
-    return [...(this.keywords.get(url) ?? [])].filter((k) => this.own.has(k));
-  }
-
-  /** Whether `url` has a keyword that is not the file's, one with POST data too. */
-  hasOthers(url: string) {
-    return [...(this.keywords.get(url) ?? [])].some((k) => !this.own.has(k));
+    return [...(this.keywords.get(url) ?? [])].filter((k) => this.isOwn(k, url));
   }
 
   /**
-   * A bookmark of the file gets another URL, as the host writes it (Behaviour 6). Places would
-   * move every keyword of the old URL to the new one and delete those the new one had, whoever
-   * set them, so the host lets it only where all of them are the file's:
-   * - the old URL has a keyword that is not the file's: the host makes the bookmark anew at its
-   *   new URL, and no keyword moves, the file's own at the old URL neither;
-   * - else the new URL has one that is not the file's: the host removes the file's keywords
-   *   from the old URL first, so that Places has none to move and deletes none;
-   * - else Places moves the file's keywords along.
+   * The keywords at `url` that are not the file's: the user's, one with POST data, one a private
+   * window gave. No write of the mirror may make Firefox move or drop one (Behaviour 6).
    */
-  moveBookmark(from: string, to: string) {
-    if (from === to || !this.keywords.get(from)?.size || this.hasOthers(from)) return;
-    if (this.hasOthers(to)) this.dropAll(from);
-    else this.reassign(from, to);
+  othersAt(url: string) {
+    return [...(this.keywords.get(url) ?? [])].filter((k) => !this.isOwn(k, url));
+  }
+
+  /** The last bookmark of `url` went, so Firefox drops its keywords. */
+  dropAll(url: string) {
+    for (const k of [...(this.keywords.get(url) ?? [])]) this.drop(k);
+  }
+
+  /** Every URL that has a keyword. */
+  keywordUrls() {
+    return [...this.keywords.keys()];
+  }
+
+  /** A copy to plan on without changing this one. */
+  clone() {
+    const copy = new MetaState({ keywords: [], tags: new Map() });
+    const { holders, keywords, tags, refused, withheldKeywords, withheldTags, own } = this;
+    Object.assign(copy, {
+      holders: new Map(holders),
+      keywords: new Map([...keywords].map(([url, of]) => [url, new Set(of)])),
+      tags: new Map(tags),
+      refused: new Map(refused),
+      withheldKeywords: new Set(withheldKeywords),
+      withheldTags: new Map(withheldTags),
+      touched: this.touched,
+      own: new Map(own),
+    });
+    return copy;
+  }
+
+  /** The keywords Firefox finds at `url` once the mirror has removed `gone`. */
+  foundAt(url: string, gone: ReadonlySet<string> = new Set()) {
+    return [...(this.keywords.get(url) ?? [])].filter((k) => !gone.has(k));
   }
 
   /**
-   * The file's last bookmark of `url` went. Places drops a URL's keywords with its last
-   * bookmark, so the host first gives a URL that has a keyword of the user's a bookmark of its
-   * own, and nothing goes.
+   * The keywords in the way of removing bookmarks: those the removal would make Firefox delete
+   * that the mirror must not, or cannot, let it delete. When a removed bookmark's URL has a
+   * keyword, `Bookmarks.remove` deletes the keywords of every URL that is left without a
+   * bookmark, in all of Places and not only among the removed URLs (PlacesUtils.sys.mjs,
+   * keywords.removeFromURLsIfNotBookmarked), and then throws for a URL it was not given, after
+   * the removal has committed. So in the way are: a keyword that is not the file's at a removed
+   * URL without a bookmark left, and any keyword at another URL without a bookmark.
+   * @param removed  the URLs of the bookmarks to remove
+   * @param bookmarked  whether a URL has a bookmark once they are gone, the tags' aside
+   * @param gone  the keywords of the file's that the mirror removes first: Firefox does not
+   *   find those
    */
-  lastBookmarkGone(url: string) {
-    if (!this.hasOthers(url)) this.dropAll(url);
+  sweptBy(
+    removed: ReadonlySet<string>,
+    bookmarked: (url: string) => boolean,
+    gone: ReadonlySet<string> = new Set(),
+  ) {
+    const out: { keyword: string; url: string }[] = [];
+    if (![...removed].some((url) => this.foundAt(url, gone).length)) return out;
+    for (const url of this.keywords.keys()) {
+      if (bookmarked(url)) continue;
+      for (const keyword of this.foundAt(url, gone)) {
+        if (!removed.has(url) || !this.isOwn(keyword, url)) out.push({ keyword, url });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * How a warning names one of `keywords`: by its word, unless a private window gave it
+   * (Behaviour 16: the status bar shows in every window) or the file's rules refuse it.
+   */
+  shown(keywords: readonly string[]) {
+    const k = keywords.find((w) => !this.withholds(w) && "keyword" in readKeyword(w));
+    return k === undefined ? "a keyword" : `keyword ${k}`;
   }
 
   drop(keyword: string) {
@@ -444,30 +492,6 @@ export class MetaState {
 
   setTags(url: string, tags: readonly string[]) {
     this.tags.set(url, sortTags([...tags]));
-  }
-
-  /**
-   * A bookmark's new URL takes the old one's keywords and deletes its own (keywords.reassign);
-   * tags stay. A keyword of the file's stays the file's where its bookmark went.
-   */
-  reassign(from: string, to: string) {
-    const moved = [...(this.keywords.get(from) ?? [])];
-    if (!moved.length || from === to) return;
-    for (const k of [...(this.keywords.get(to) ?? [])]) this.drop(k);
-    for (const k of moved) {
-      const post = !!this.holders.get(k)?.post;
-      const withheld = this.withholds(k);
-      const own = this.own.has(k);
-      this.drop(k);
-      this.hold(k, { url: to, post });
-      if (withheld) this.withholdKeyword(k);
-      if (own) this.own.set(k, to);
-    }
-  }
-
-  /** The last bookmark of `url` went, so Places drops its keywords. */
-  dropAll(url: string) {
-    for (const k of [...(this.keywords.get(url) ?? [])]) this.drop(k);
   }
 }
 
@@ -771,7 +795,7 @@ const namedBy = (was: BaseMeta | undefined, keyword: string) =>
   was?.owned === true && was.keyword === keyword;
 
 /** A URL as a warning shows it, cut at ECHO characters. */
-const shownUrl = (url: string) => (url.length > ECHO ? `${url.slice(0, ECHO)}…` : url);
+export const shownUrl = (url: string) => (url.length > ECHO ? `${url.slice(0, ECHO)}…` : url);
 
 /** What the base stores for a line once Places holds `now` for its URL (Design decision 1). */
 export function baseMeta(meta: BookmarkMeta | undefined, now: BookmarkMeta): BaseMeta | undefined {

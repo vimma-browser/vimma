@@ -653,19 +653,31 @@ describe("what a private window gave, over later changes", () => {
     const one = load(text);
     const moved = retarget(one, "a", W);
     const r = run(text, moved, only(guidOf(one, "a")));
-    // Places holds it for another URL than the file set it for, so it is the file's no more: the
-    // bookmark's URL is put back without it. The line says that it is taken, not where: a
-    // private window put it there, and the warning shows in every window.
+    // Places holds it for another URL than the file set it for, so it is the file's no more, and
+    // putting the bookmark's URL back would take it along: the line is held. It says that a
+    // keyword is in the way, not which or where: a private window put it there, and the warning
+    // shows in every window.
     expect([r.text, r.base.withheld?.keywords]).toEqual([text, ["g"]]);
+    expect(r.p.ops).toEqual([]);
     expect(r.p.metaWarnings).toEqual([
-      { line: 2, message: "keyword g belongs to another bookmark; not set" },
+      {
+        line: 2,
+        message:
+          "kept at its URL in Firefox: a keyword was set there outside the file; remove or move it in Firefox to apply this line",
+      },
     ]);
     expect(JSON.stringify(r.p.metaWarnings)).not.toContain(W);
-    expect(r.store.at(U)).toEqual({ keyword: null, tags: ["x"] });
     expect(r.store.at(W).keyword).toBe("g");
     // The tag the Library copied to the other URL stays there, withheld.
     expect(r.base.withheld?.tags).toEqual([{ url: W, tags: ["x"] }]);
     expect(run(text, r).p.metaOps).toEqual([]);
+    // Once the keyword is gone from there, the bookmark's URL is put back.
+    const free = { ...r, store: r.store.clone() };
+    free.store.keywords.delete("g");
+    const back = run(text, free, only(guidOf(one, "a")));
+    expect(back.p.metaWarnings).toEqual([]);
+    expect(JSON.stringify(back.tree)).not.toContain(W);
+    expect(back.store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
   });
 
   test("what a paused table's base knew of a URL counts only while Places has it", () => {
@@ -931,7 +943,9 @@ describe("what the reader and the plan check", () => {
     const one = load(inWork(`"a" = { url = "${U}", keyword = "g" }`));
     const two = reload(inWork(`"b" = { url = "${V}", keyword = "g" }`), one);
     expect(two.p.metaWarnings).toEqual([]);
+    // The run removes it itself before the bookmark goes, so that Firefox finds none to drop.
     expect(two.p.metaOps).toEqual([
+      { op: "removeKeyword", url: U, keyword: "g", table: "work" },
       { op: "setKeyword", url: V, keyword: "g", table: "work", line: 2 },
     ]);
   });

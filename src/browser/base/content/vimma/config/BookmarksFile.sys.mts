@@ -33,7 +33,7 @@ import {
   readBookmarks,
   tooManyRemoved,
 } from "../core/bookmarks-file.mjs";
-import { recordKeywords } from "../core/bookmarks-meta.mjs";
+import { MetaState, normUrl, recordKeywords } from "../core/bookmarks-meta.mjs";
 import { mergeOutside } from "../core/bookmarks-merge.mjs";
 import { PLACES_ROOTS } from "../core/bookmarks.mjs";
 import {
@@ -988,6 +988,7 @@ export class BookmarksFileImpl {
   onEvents(events: BookmarkEvent[]) {
     const S = places().bookmarks.SOURCES;
     let any = false;
+    let freed = false;
     const named: Map<string, string> = new Map();
     const mine: BookmarkEvent[] = [];
     for (const e of events) {
@@ -1004,6 +1005,9 @@ export class BookmarksFileImpl {
         }
         continue;
       }
+      // A removal held for the keyword of a page that has no bookmark waits for that page to
+      // get one (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), anywhere in Places.
+      if (!table) freed ||= this.keywordWaits && e.type === "bookmark-added";
       if (!table || this.held.has(table)) continue;
       any = true;
       named.set(e.guid, table);
@@ -1014,6 +1018,7 @@ export class BookmarksFileImpl {
     }
     if (!any || this.paused || !this.ready) {
       if (this.paused) this.burst.clear();
+      else if (freed && this.ready && !this.applying) this.queueBurst();
       return;
     }
     // A change that lands during an apply waits for its closing compare, which reads Places and
@@ -1526,9 +1531,7 @@ export class BookmarksFileImpl {
     // during the apply is refused there, or queued behind this run to go through the file.
     this.keys([...(base?.tables ?? []).map((t) => t.folder), ...p.links.map((l) => l.folder)]);
     let failed = false;
-    const metaDone: MetaDone = { set: [], rounds: [], taken: [], kept: 0, bookmarked: 0 };
-    /** The URLs whose keywords the runs' bookmark writes left in place, and the bookmarks made. */
-    const care: KeywordCare = { own: [], stayed: new Set(), made: [] };
+    const metaDone: MetaDone = { set: [], rounds: [], taken: [] };
     const file = (source ?? BOOKMARKS_FILE) as BookmarksSource;
     /** A plan's writes; returns the base's record of the file's keywords after them. */
     const applyPlan = async (q: MirrorPlan) => {
@@ -1536,22 +1539,24 @@ export class BookmarksFileImpl {
         await this.apply(q.ops);
         return q.base.fileKeywords;
       }
-      care.own = [...q.ownKeywords];
-      let record = q.base.fileKeywords;
+      // The file's keywords that go, before the bookmark writes: Firefox moves a bookmark's
+      // keywords with its URL and drops them with a URL's last bookmark, so none of the
+      // file's is left where a write could take it along (Behaviour 10).
+      const first = q.metaOps.filter((o) => o.op === "removeKeyword");
+      const rounds = metaDone.rounds.length;
       try {
-        await this.apply(q.ops, care);
+        await this.applyMeta(first, file, metaDone, q.ownKeywords);
+        await this.apply(q.ops, q.ownKeywords);
         // Not the plan's own record, which counts on every write going as planned: the
-        // keywords the file had before the writes, where the writes left them.
-        record = await this.keywordsBorneOut(care.own);
-        const did = await this.applyMeta(q.metaOps, file, metaDone, record ?? []);
-        record = recordKeywords(record, did);
+        // keywords the file had before the writes, where Places still holds them.
+        const record = await this.keywordsBorneOut(q.ownKeywords);
+        const rest = q.metaOps.filter((o) => o.op !== "removeKeyword");
+        return recordKeywords(record, await this.applyMeta(rest, file, metaDone, record ?? []));
       } finally {
-        // Also after a write that failed: a bookmark made for a keyword is not left for none.
-        const kept = await this.dropSpareBookmarks(care, record ?? []);
-        metaDone.kept = kept.keywords;
-        metaDone.bookmarked = kept.bookmarks;
+        // One plan's keyword and tag writes are one round for the loop guard.
+        const mine = metaDone.rounds.splice(rounds).flat();
+        if (mine.length) metaDone.rounds.push(mine);
       }
-      return record;
     };
     let fileKeywords = p.base.fileKeywords;
     try {
@@ -1697,12 +1702,7 @@ export class BookmarksFileImpl {
       holdSaid,
       outside,
       privateSeen.length > 0,
-      {
-        named,
-        rounds: metaDone.rounds,
-        kept: metaDone.kept,
-        bookmarked: metaDone.bookmarked,
-      },
+      { named, rounds: metaDone.rounds },
       source ?? BOOKMARKS_FILE,
     );
     if (rerun) this.enqueue({ trigger: "places", retried: failed });
@@ -2397,8 +2397,8 @@ export class BookmarksFileImpl {
    * @param outside  what the run wrote
    *   of Places' outside changes (`write_back = "all"`)
    * @param privateTouched  a private window changed a mirrored folder (Behaviour 12)
-   * @param metaDone  the keywords set to name (Behaviour 8), the keyword and tag writes the run
-   *   applied, and how many keywords it kept at their URLs (Behaviour 6)
+   * @param metaDone  the keywords set to name (Behaviour 8), and the keyword and tag writes the
+   *   run applied
    * @param file  the bookmarks file the run read
    */
   notices(
@@ -2411,12 +2411,7 @@ export class BookmarksFileImpl {
     holdSaid: string | null = null,
     outside?: Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>>,
     privateTouched?: boolean,
-    metaDone?: {
-      named: readonly MetaOp[];
-      rounds: readonly (readonly MetaOp[])[];
-      kept: number;
-      bookmarked: number;
-    },
+    metaDone?: { named: readonly MetaOp[]; rounds: readonly (readonly MetaOp[])[] },
     file: string = BOOKMARKS_FILE,
   ) {
     const said: string[] = how.adopted ? [how.adopted] : [];
@@ -2458,14 +2453,6 @@ export class BookmarksFileImpl {
     // Behaviour 8: each keyword a run sets, and where it leads; putting back one the base records
     // as the file's (a Library change undone) names nothing.
     if (metaDone?.named.length) said.push(keywordsNotice(metaDone.named, file));
-    // Behaviour 6: a bookmark's new URL or removal took no keyword along that the file did not set.
-    if (metaDone?.kept) {
-      said.push(
-        `${file}: ${plural(metaDone.kept, "keyword")} set outside the file ${
-          metaDone.kept === 1 ? "stays" : "stay"
-        } at the old URL${metaDone.bookmarked ? ", bookmarked in Other Bookmarks" : ""}`,
-      );
-    }
     if (loaded && p.skipped.length && how.trigger !== "vimma") {
       const [first] = p.skipped;
       const more = p.skipped.length > 1 ? ` (and ${p.skipped.length - 1} more)` : "";
@@ -2593,10 +2580,12 @@ export class BookmarksFileImpl {
   /**
    * Applies a plan's writes to Places, in order, with the default source so that Sync uploads
    * them (Research). Places' own events of these writes start no burst (D5).
-   * @param care  with keywords and tags on: a removal and a new URL take no keyword along that
-   *   is not the file's (keepKeywordsOf, updateUrl)
+   * @param own  with keywords and tags on, the file's keywords as the plan read them: a removal
+   *   and a new URL that would make Firefox move or drop any other keyword are not issued
+   *   (keywordsInTheWay). The plan holds such lines itself, so this is a keyword that came
+   *   since the plan read Places: the apply stops, and the run plans again from Places as it is.
    */
-  async apply(ops: readonly MirrorOp[], care?: KeywordCare) {
+  async apply(ops: readonly MirrorOp[], own?: readonly FileKeyword[]) {
     if (!ops.length) return;
     const B = places().bookmarks;
     // Events during the apply are forgotten (its own, and any that race it); a change that landed
@@ -2630,9 +2619,10 @@ export class BookmarksFileImpl {
           let j = i;
           while (j < ops.length && ops[j]?.op === "remove") j++;
           const guids = ops.slice(i, j).map((o) => (o as { guid: string }).guid);
-          if (care) await this.keepKeywordsOf(guids, care);
-          // An array takes info objects; a bare guid is only read when it comes alone.
-          await B.remove(guids.map((guid) => ({ guid })));
+          if (own && (await this.keywordsInTheWay(own, { remove: guids }))) {
+            throw new Error("a keyword set since the plan is in the way of a removal");
+          }
+          await this.removeBookmarks(guids);
           i = j;
         } else if (op.op === "update") {
           const info: {
@@ -2648,8 +2638,10 @@ export class BookmarksFileImpl {
             info.parentGuid = op.parentGuid;
             info.index = B.DEFAULT_INDEX;
           }
-          if (care && op.url !== undefined) await this.updateUrl({ ...info, url: op.url }, care);
-          else await B.update(info);
+          if (own && op.url !== undefined && (await this.keywordsInTheWay(own, { move: op }))) {
+            throw new Error("a keyword set since the plan is in the way of a new URL");
+          }
+          await B.update(info);
           i++;
         } else {
           await B.reorder(op.parentGuid, op.guids);
@@ -2664,7 +2656,7 @@ export class BookmarksFileImpl {
   }
 
   /**
-   * Applies a plan's keyword and tag writes (core's MetaOp) after its bookmark writes, with the
+   * Applies keyword and tag writes of a plan (core's MetaOp), with the
    * default source so that Sync uploads them (Design decision 3); their events start no burst. A
    * keyword is fetched again before it is set, in this queue (D11): one that another URL took
    * since Places was read is not moved there, and one that the line's URL got since is not
@@ -2675,7 +2667,8 @@ export class BookmarksFileImpl {
    * logged and the rest go on; the closing compare tries it again.
    * @param done  gets the keywords set, each call's writes (for the loop guard), and the
    *   keywords not set because another URL took them
-   * @param own  the file's keywords once the plan's bookmark writes ran (keywordsBorneOut)
+   * @param own  the file's keywords: as the plan read them for the removals that go before
+   *   the bookmark writes, and once those ran for the rest (keywordsBorneOut)
    * @returns for the base's record of the file's keywords (Design decision 5): `set`, each
    *   keyword this call inserted and then found in Places at its URL, so never one that was
    *   there already; `removed`, the keywords it removed
@@ -2756,161 +2749,85 @@ export class BookmarksFileImpl {
   }
 
   /**
-   * The keywords Places holds right now, by URL: `users`, how many each URL has that are not
-   * the file's (one with POST data is never the file's); `files`, the file's own at each URL. A
+   * Removes bookmarks, in one call. `Bookmarks.remove` can reject after its removal has
+   * committed: when a removed bookmark's URL has a keyword, it deletes the keywords of every
+   * URL that has no bookmark, in all of Places, and then throws a TypeError for the first such
+   * URL that was not among the removed ones (PlacesUtils.sys.mjs,
+   * keywords.removeFromURLsIfNotBookmarked: its query is not limited to the URLs it is given,
+   * and its loop reads a list it only made for those). The bookmarks and those keywords are
+   * gone by then, Places' keyword cache still holds the keywords, and no observer hears of the
+   * removal. With keywords and tags on, the mirror issues no removal that gets there
+   * (keywordsInTheWay); this is for the feature off, and for a keyword that lands between that
+   * check and the removal. A rejection with every bookmark gone is taken as done, and the
+   * cache is read again from the database.
+   */
+  async removeBookmarks(guids: readonly string[]) {
+    const PU = places();
+    try {
+      // An array takes info objects; a bare guid is only read when it comes alone.
+      await PU.bookmarks.remove(guids.map((guid) => ({ guid })));
+    } catch (e) {
+      for (const guid of guids) if (await PU.bookmarks.fetch(guid)) throw e;
+      await PU.keywords.invalidateCachedKeywords();
+      console.warn("vimma: bookmarks.toml: Firefox failed a removal it had made; taken as done", e);
+    }
+  }
+
+  /**
+   * Whether a bookmark write, issued right now, would make Firefox move or drop a keyword that
+   * is not the file's (Behaviour 6), read from Places in this queue right before the write. A
    * keyword is the file's only where the plan read it as such (`own`) and Places still has it
    * there, so one given in Firefox after the plan read Places is the user's (Design decision 5).
+   * - `move`: `Bookmarks.update` moves every keyword of the old URL to the new one, and deletes
+   *   those the new one had (Bookmarks.sys.mjs, keywords.reassign), unless the old URL has
+   *   none. The run has removed the file's own there already, so any keyword is in the way.
+   * - `remove`: core's MetaState.sweptBy, on the bookmarks that go and all below them.
    */
-  async keywordsNow(own: readonly FileKeyword[]) {
-    const mine = new Set(own.map((k) => `${k.keyword}\0${k.url}`));
-    const users = new Map<string, number>();
-    const files = new Map<string, string[]>();
-    for (const { keyword, url, postData } of await this.readKeywords()) {
-      if (!postData && mine.has(`${keyword}\0${url}`)) {
-        files.set(url, [...(files.get(url) ?? []), keyword]);
-      } else users.set(url, (users.get(url) ?? 0) + 1);
-    }
-    return { users, files };
-  }
-
-  /**
-   * Gives `url` a bookmark in Other Bookmarks, which no table mirrors, unless it has one beside
-   * `leaving`: Places drops a URL's keywords with its last bookmark, Firefox shows and edits a
-   * keyword only on a bookmark, and it deletes every keyword of a URL without one the next
-   * time any bookmark that has a keyword is removed (PlacesUtils.sys.mjs,
-   * removeFromURLsIfNotBookmarked, whose query is not limited to the URLs it is given). The
-   * bookmark is made before the write that takes the last one away, so that Places never drops
-   * the keyword: one that is gone afterwards was removed in Firefox, and stays removed.
-   */
-  async spareBookmark(url: string, title: string, leaving: ReadonlySet<string>, care: KeywordCare) {
-    const B = places().bookmarks;
-    care.stayed.add(url);
-    let other = false;
-    await B.fetch({ url }, (b) => {
-      if (!leaving.has(b.guid)) other = true;
-    });
-    if (other) return;
-    care.made.push((await B.insert({ parentGuid: PLACES_ROOTS.unfiled, url, title })).guid);
-  }
-
-  /**
-   * Before `guids` are removed: every URL among them and below them that holds a keyword which
-   * is not the file's keeps a bookmark (spareBookmark), so the removal takes no such keyword
-   * along (Behaviour 6). Places is read here, in this queue, right before the removal.
-   */
-  async keepKeywordsOf(guids: readonly string[], care: KeywordCare) {
-    const { users } = await this.keywordsNow(care.own);
-    if (!users.size) return;
+  async keywordsInTheWay(
+    own: readonly FileKeyword[],
+    write: { move: { guid: string; url?: string } } | { remove: readonly string[] },
+  ) {
     const PU = places();
-    /** URL → its bookmarks that go, and the title of one */
-    const going = new Map<string, { guids: Set<string>; title: string }>();
-    for (const guid of guids) {
+    const B = PU.bookmarks;
+    const state = new MetaState({ keywords: await this.readKeywords(), tags: new Map() });
+    state.ownKeywords(own);
+    if ("move" in write) {
+      const from = (await B.fetch(write.move.guid))?.url?.href;
+      if (from === undefined || from === normUrl(write.move.url)) return false;
+      return state.foundAt(from).length > 0;
+    }
+    const going = new Set<string>();
+    const removed = new Set<string>();
+    for (const guid of write.remove) {
       const stack = [await PU.promiseBookmarksTree(guid).catch(() => null)];
       while (stack.length) {
         const n = stack.pop();
         if (!n) continue;
-        const url = n.uri === undefined ? undefined : hrefOf(n.uri);
-        if (url !== undefined && users.has(url)) {
-          const of = going.get(url) ?? { guids: new Set(), title: n.title ?? "" };
-          of.guids.add(n.guid);
-          going.set(url, of);
-        }
+        going.add(n.guid);
+        if (n.uri !== undefined) removed.add(normUrl(n.uri));
         stack.push(...(n.children ?? []));
       }
     }
-    for (const [url, of] of going) await this.spareBookmark(url, of.title, of.guids, care);
-  }
-
-  /**
-   * Gives a bookmark its line's new URL. `bookmarks.update` moves every keyword of the old URL
-   * to the new one and deletes those the new one had, whoever set them (Bookmarks.sys.mjs,
-   * keywords.reassign), unless the old URL has none. So, by what Places holds right now:
-   * - the old URL has a keyword that is not the file's: the bookmark is removed and inserted
-   *   again with its guid, place, title and date at the new URL, which moves no keyword; the
-   *   old URL keeps a bookmark (spareBookmark);
-   * - else the new URL has one: the file's keywords leave the old URL first, so Places has none
-   *   to move and deletes none;
-   * - else Places moves the file's keywords along, and `care.own` follows them.
-   * Core plans on exactly this (MetaState.moveBookmark).
-   */
-  async updateUrl(
-    info: { guid: string; url: string; title?: string; parentGuid?: string; index?: number },
-    care: KeywordCare,
-  ) {
-    const PU = places();
-    const B = PU.bookmarks;
-    const old = await B.fetch(info.guid);
-    const from = old?.url?.href;
-    const to = hrefOf(info.url);
-    const now = old && from !== undefined && from !== to ? await this.keywordsNow(care.own) : null;
-    if (!old || from === undefined || !now) {
-      await B.update(info);
-      return;
-    }
-    if (now.users.has(from)) {
-      await this.spareBookmark(from, old.title, new Set([info.guid]), care);
-      this.expectWrite(info.guid, { added: true });
-      await B.remove(info.guid);
-      await B.insert({
-        guid: info.guid,
-        parentGuid: info.parentGuid ?? old.parentGuid,
-        index: info.index ?? old.index,
-        title: info.title ?? old.title,
-        url: info.url,
-        dateAdded: old.dateAdded,
+    if (![...removed].some((url) => state.foundAt(url).length)) return false;
+    const left = new Set<string>();
+    for (const url of state.keywordUrls()) {
+      await B.fetch({ url }, (b) => {
+        if (!going.has(b.guid)) left.add(url);
       });
-      return;
     }
-    const mine = now.files.get(from) ?? [];
-    const here = (k: FileKeyword) => k.url === from && mine.includes(k.keyword);
-    if (now.users.has(to)) {
-      const source = B.SOURCES.DEFAULT;
-      for (const keyword of mine) await PU.keywords.remove({ keyword, source });
-      care.own = care.own.filter((k) => !here(k));
-      await B.update(info);
-      return;
-    }
-    await B.update(info);
-    care.own = care.own.map((k) => (here(k) ? { keyword: k.keyword, url: to } : k));
+    return state.sweptBy(removed, (url) => left.has(url)).length > 0;
   }
 
   /**
    * The base's record of the file's keywords after a plan's bookmark writes: those of `own`
-   * that Places holds right now, at that URL and without POST data. A keyword a write was
-   * planned to move or drop but did not, since a change in Firefox came between the plan's
-   * read and the write, stays the file's where it is; one that Firefox took elsewhere is the
-   * file's no more.
+   * that Places holds right now, at that URL and without POST data. One that Firefox took
+   * elsewhere since the plan read Places is the file's no more.
    */
   async keywordsBorneOut(own: readonly FileKeyword[]): Promise<FileKeyword[] | undefined> {
     if (!own.length) return undefined;
-    const { files } = await this.keywordsNow(own);
-    const out = own.filter((k) => files.get(k.url)?.includes(k.keyword));
-    return out.length ? out : undefined;
-  }
-
-  /**
-   * After a run's writes: removes each bookmark the run made in Other Bookmarks whose URL no
-   * longer holds a keyword that is not the file's (the user removed or moved it meanwhile).
-   * @param own  the file's keywords after the run
-   * @returns the keywords that stayed at a URL a line left, and the bookmarks made for them
-   */
-  async dropSpareBookmarks(care: KeywordCare, own: readonly FileKeyword[]) {
-    const kept = { keywords: 0, bookmarks: 0 };
-    if (!care.stayed.size) return kept;
-    try {
-      const B = places().bookmarks;
-      const { users } = await this.keywordsNow(own);
-      for (const url of care.stayed) kept.keywords += users.get(url) ?? 0;
-      for (const guid of care.made) {
-        const url = (await B.fetch(guid))?.url?.href;
-        if (url === undefined) continue;
-        if (users.has(url)) kept.bookmarks++;
-        else await B.remove(guid);
-      }
-    } catch (e) {
-      console.error("vimma: bookmarks.toml: a bookmark made for a keyword was not checked", e);
-    }
-    return kept;
+    const state = new MetaState({ keywords: await this.readKeywords(), tags: new Map() });
+    state.ownKeywords(own);
+    return state.fileKeywords();
   }
 
   /**
@@ -3002,29 +2919,10 @@ export class BookmarksFileImpl {
 }
 
 /**
- * What a run's bookmark writes need to leave every keyword in place that is not the file's
- * (Behaviour 6). `own`: the file's keywords as the plan read them, followed to where the run's
- * own writes take them; any other keyword Places holds when a write is made is the user's. `stayed`: the URLs whose keywords a write left in
- * place. `made`: the bookmarks made in Other Bookmarks for them.
- */
-type KeywordCare = { own: FileKeyword[]; stayed: Set<string>; made: string[] };
-
-/**
  * What a run's applies did to keywords and tags: the keywords set (Behaviour 8), each apply's
- * writes (for the loop guard), the keywords another URL took meanwhile, how many keywords that
- * are not the file's stay at a URL a line left, and how many bookmarks were made for them
- * (Behaviour 6).
+ * writes (for the loop guard), and the keywords another URL took meanwhile.
  */
-type MetaDone = {
-  set: MetaOp[];
-  rounds: MetaOp[][];
-  taken: BookmarksFileError[];
-  kept: number;
-  bookmarked: number;
-};
-
-/** A URL as Places spells it, for comparing two. */
-const hrefOf = (url: string) => URL.parse(url)?.href ?? url;
+type MetaDone = { set: MetaOp[]; rounds: MetaOp[][]; taken: BookmarksFileError[] };
 
 /** A URL in a notice: at most 80 characters, as core's bookmarks-meta.ts shows one (ECHO). */
 function shownUrl(url: string) {

@@ -9,14 +9,12 @@ import {
   parseBookmarksFile,
   planMirror,
 } from "../src/config/bookmarks-file.ts";
-import { recordKeywords } from "../src/config/bookmarks-meta.ts";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
+import { MetaState, recordKeywords } from "../src/config/bookmarks-meta.ts";
 import {
   BM,
   type Item,
   type Op,
   applyOps,
-  bm,
   index,
   makeGuid,
   places,
@@ -81,29 +79,94 @@ export class Store {
 type Pair = { keyword: string; url: string };
 
 /**
- * A change in Firefox in the middle of a run's apply, made on Places as it is then: `read`, after
- * the run read Places and before its first write; `between`, after its first bookmark write;
- * `written`, after its bookmark writes and before its keyword writes.
+ * What happens in the middle of a run's apply. A change in Firefox, made on Places as it is
+ * then: `read`, after the run read Places and before its first write; `between`, after its first
+ * bookmark write; `written`, after its bookmark writes and before its last keyword writes.
+ * `stop`: before the write of that number, Firefox quits (nothing after it is written, and the
+ * base is not stored) or that write fails without changing Places.
  */
-export type Race = Partial<Record<"read" | "between" | "written", (s: Store, tree: Item) => void>>;
+export type Race = Partial<
+  Record<"read" | "between" | "written", (s: Store, tree: Item) => void>
+> & {
+  stop?: { after: number; how: "quit" | "fail" };
+};
+
+/** `Bookmarks.remove` threw after the removal had committed (sweep). */
+export class SweepThrew extends TypeError {}
+/** A keyword had come in the way of a write, which was not made. */
+class Stale extends Error {}
+class Stopped extends Error {
+  how: "quit" | "fail";
+  constructor(how: "quit" | "fail") {
+    super(how);
+    this.how = how;
+  }
+}
+
+/** The URLs of the bookmarks under `node`, itself included. */
+function urlsUnder(node: Item | undefined) {
+  const urls = new Set<string>();
+  for (const { node: n } of node ? index(node).values() : []) {
+    if (n.typeCode === BM && n.uri) urls.add(n.uri);
+  }
+  return urls;
+}
 
 /**
- * Applies a plan as the mirror does (BookmarksFile.sys.mts: apply, keepKeywordsOf, updateUrl,
- * applyMeta, dropSpareBookmarks), with what Places does to keywords on the way: a bookmark's new
- * URL takes the old one's keywords and deletes the new one's; the last bookmark of a URL takes
- * its keywords with it. Before each write the mirror reads Places again: a keyword is the file's
- * only where the plan read it as such (`ownKeywords`) and it still is, and no write takes any
- * other along. Returns the base to store: the plan's, with the keywords the run set recorded as
- * the file's and those it removed dropped from that record.
+ * What `Bookmarks.remove` does to keywords once the removal has committed (PlacesUtils.sys.mjs,
+ * keywords.removeFromURLsIfNotBookmarked): nothing unless a removed URL has a keyword; else it
+ * deletes the keywords of every URL without a bookmark, in all of Places, and then throws a
+ * TypeError when one of those URLs is not among the removed ones.
+ * @param tree  Places once the bookmarks are gone
+ */
+export function sweep(tree: Item, s: Store, removed: ReadonlySet<string>) {
+  if (![...s.keywords.values()].some((e) => removed.has(e.url))) return;
+  const bookmarked = urlsUnder(tree);
+  const swept = new Set<string>();
+  for (const [k, e] of s.keywords) {
+    if (bookmarked.has(e.url)) continue;
+    swept.add(e.url);
+    s.keywords.delete(k);
+  }
+  if ([...swept].some((u) => !removed.has(u))) {
+    throw new SweepThrew("keywords is not iterable");
+  }
+}
+
+/** `Bookmarks.remove` of `guids`: returns Places without them; `sweep` may then throw. */
+export function removeBookmarks(tree: Item, s: Store, guids: readonly string[]) {
+  const at = index(tree);
+  const removed = new Set(guids.flatMap((g) => [...urlsUnder(at.get(g)?.node)]));
+  const after = applyOps(
+    tree,
+    guids.map((guid) => ({ op: "remove", guid })),
+  );
+  return { after, sweep: () => sweep(after, s, removed) };
+}
+
+/**
+ * How an apply ended: all written; a write failed; Firefox quit before one; or a keyword that is
+ * not the file's had come in the way of a planned write, which was left unwritten with the rest
+ * (the host takes that as a write that failed).
+ */
+export type Outcome = "done" | "failed" | "quit" | "stale";
+
+/**
+ * Applies a plan as the mirror does (BookmarksFile.sys.mts: applyPlan, apply, keywordInTheWay,
+ * applyMeta), on Places as Firefox changes it. The file's own keywords that the plan removes go
+ * first; then the bookmark writes, each new URL and each removal checked against Places as it is
+ * right then; then the other keyword and tag writes. A keyword is the file's only where the
+ * plan read it as such (`ownKeywords`) and it still is. Returns the base to store: the plan's,
+ * with the keywords the run set recorded as the file's and those it removed dropped.
  */
 export function applyPlan(
   tree: Item,
   store: Store,
   plan: Pick<MirrorPlan, "ops" | "metaOps" | "base" | "ownKeywords">,
   race: Race = {},
-) {
+): { tree: Item; store: Store; base: MirrorPlan["base"]; outcome: Outcome } {
   const { ops, metaOps } = plan;
-  const raced = !!(race.read || race.between || race.written);
+  const raced = !!(race.read || race.between || race.written || race.stop);
   const s = store.clone();
   let t = structuredClone(tree);
   race.read?.(s, t);
@@ -112,133 +175,152 @@ export function applyPlan(
     const e = s.keywords.get(k);
     return !!e && !e.postData && own.some((o) => o.keyword === k && o.url === e.url);
   };
-  const users = (own: readonly Pair[], url: string) =>
-    [...s.keywords].filter(([k, e]) => e.url === url && !fileHas(own, k)).length;
-  const at = (url: string) =>
-    [...index(t).values()].filter(({ node }) => node.typeCode === BM && node.uri === url);
-  /** Places drops the keywords of a URL without a bookmark. */
-  const dropUnbookmarked = (url: string) => {
-    if (at(url).length) return;
-    for (const [k, e] of s.keywords) if (e.url === url) s.keywords.delete(k);
+  /** Places' keywords read now, with the file's own among them. */
+  const fresh = () => {
+    const state = new MetaState(s.meta());
+    state.ownKeywords(plan.ownKeywords);
+    return state;
   };
-  const made: string[] = [];
-  const spare = (url: string, leaving: ReadonlySet<string>) => {
-    if (at(url).some(({ node }) => !leaving.has(node.guid))) return;
-    const guid = makeGuid();
-    index(t)
-      .get(PLACES_ROOTS.unfiled)
-      ?.node.children?.push(bm(guid, guid, url));
-    made.push(guid);
-  };
+  const count = (url: string) =>
+    [...index(t).values()].filter(({ node }) => node.typeCode === BM && node.uri === url).length;
   /** Writes that read no keyword wait here, so that a long plan copies the tree once. */
   let pending: Op[] = [];
   const flush = () => {
     if (pending.length) t = applyOps(t, pending);
     pending = [];
   };
-
-  /** The file's keywords as the plan read them, followed through the mirror's own writes. */
-  let own: Pair[] = [...plan.ownKeywords];
-  for (let i = 0; i < ops.length;) {
-    const op = ops[i] as MirrorPlan["ops"][number];
-    if (op.op === "remove") {
-      let j = i;
-      while (ops[j]?.op === "remove") j++;
-      flush();
-      const going = new Map<string, Set<string>>();
-      for (const o of ops.slice(i, j)) {
-        const top = index(t).get((o as { guid: string }).guid)?.node;
-        for (const { node } of top ? index(top).values() : []) {
-          if (node.typeCode !== BM || !node.uri) continue;
-          going.set(node.uri, (going.get(node.uri) ?? new Set()).add(node.guid));
-        }
-      }
-      for (const [url, guids] of going) if (users(own, url)) spare(url, guids);
-      t = applyOps(t, ops.slice(i, j) as unknown as Op[]);
-      for (const url of going.keys()) dropUnbookmarked(url);
-      i = j;
-    } else {
-      if (op.op === "update" && op.url !== undefined) {
-        flush();
-        const from = index(t).get(op.guid)?.node.uri;
-        if (from && from !== op.url) {
-          if (users(own, from)) spare(from, new Set([op.guid]));
-          else {
-            const to = op.url;
-            const mine = [...s.keywords].flatMap(([k, e]) => (e.url === from ? [k] : []));
-            const here = (o: Pair) => o.url === from && mine.includes(o.keyword);
-            if (users(own, to)) {
-              for (const k of mine) s.keywords.delete(k);
-              own = own.filter((o) => !here(o));
-            } else {
-              s.reassign(from, to);
-              own = own.map((o) => (here(o) ? { keyword: o.keyword, url: to } : o));
-            }
-          }
-        }
-      }
-      pending.push(op as unknown as Op);
-      i++;
-    }
-    if (race.between) {
-      flush();
-      race.between(s, t);
-      race = { written: race.written };
-    }
-  }
-  flush();
-  race.written?.(s, t);
-  // The record: the file's keywords that Places holds once the bookmark writes are done.
-  const borne = own.filter((o) => fileHas([o], o.keyword));
+  let written = 0;
+  /** Before each write of the mirror's. */
+  const write = () => {
+    if (race.stop && written++ === race.stop.after) throw new Stopped(race.stop.how);
+  };
 
   const set: Pair[] = [];
   const removed: string[] = [];
-  for (const o of metaOps) {
-    if (o.op === "removeKeyword") {
-      const now = s.keywords.get(o.keyword);
-      // The mirror removes a keyword only where it still is, without POST data, and only one
-      // that is the file's once the bookmark writes ran, or that this apply set.
-      const mine = [...borne, ...set].some((b) => b.keyword === o.keyword && b.url === o.url);
-      if (raced && (now?.url !== o.url || now.postData || !mine)) continue;
-      expect(now).toEqual({ url: o.url, postData: null });
-      expect(mine, `${o.keyword} is removed, which is not the file's`).toBe(true);
-      s.keywords.delete(o.keyword);
-      removed.push(o.keyword);
-    } else if (o.op === "setKeyword") {
-      // The mirror leaves a keyword another URL holds, and a URL that has got a keyword: a plan
-      // removes both first, or not at all.
-      const taken =
-        s.keywords.has(o.keyword) ||
-        [...s.keywords.values()].some((e) => e.url === o.url && !e.postData);
-      if (raced && taken) continue;
-      expect(taken, `${o.keyword} is set while Places holds it, or its URL another`).toBe(false);
-      s.insert(o.keyword, o.url);
-      set.push({ keyword: o.keyword, url: o.url });
-    } else if (o.op === "untag") {
-      s.tags.set(
-        o.url,
-        (s.tags.get(o.url) ?? []).filter((t) => !o.tags.includes(t)),
-      );
-    } else s.tags.set(o.url, [...(s.tags.get(o.url) ?? []), ...o.tags]);
-  }
-  const { fileKeywords: planned, ...rest } = plan.base;
-  const fileKeywords = recordKeywords(borne.length ? borne : undefined, { set, removed });
-  // Unless a change in Firefox raced the run, the plan's own record is the one stored.
-  if (!raced) {
-    expect(fileKeywords, "the record the plan made").toEqual(
-      recordKeywords(planned, { set, removed }),
+  /** The mirror's keyword and tag writes (applyMeta); `own`: the file's keywords right now. */
+  const applyMeta = (list: readonly MirrorPlan["metaOps"][number][], own: readonly Pair[]) => {
+    for (const o of list) {
+      if (o.op === "removeKeyword") {
+        const now = s.keywords.get(o.keyword);
+        // The mirror removes a keyword only where it still is, without POST data, and only one
+        // that is the file's, or that this apply set.
+        const mine = [...own, ...set].some((b) => b.keyword === o.keyword && b.url === o.url);
+        if (raced && (now?.url !== o.url || now.postData || !mine)) continue;
+        expect(now).toEqual({ url: o.url, postData: null });
+        expect(mine, `${o.keyword} is removed, which is not the file's`).toBe(true);
+        write();
+        s.keywords.delete(o.keyword);
+        removed.push(o.keyword);
+      } else if (o.op === "setKeyword") {
+        // The mirror leaves a keyword another URL holds, and a URL that has got a keyword: a
+        // plan removes both first, or not at all.
+        const taken =
+          s.keywords.has(o.keyword) ||
+          [...s.keywords.values()].some((e) => e.url === o.url && !e.postData);
+        if (raced && taken) continue;
+        expect(taken, `${o.keyword} is set while Places holds it, or its URL another`).toBe(false);
+        write();
+        s.insert(o.keyword, o.url);
+        set.push({ keyword: o.keyword, url: o.url });
+      } else if (o.op === "untag") {
+        write();
+        s.tags.set(
+          o.url,
+          (s.tags.get(o.url) ?? []).filter((t) => !o.tags.includes(t)),
+        );
+      } else {
+        write();
+        s.tags.set(o.url, [...(s.tags.get(o.url) ?? []), ...o.tags]);
+      }
+    }
+  };
+
+  let outcome: Outcome = "done";
+  let fileKeywords: Pair[] | undefined;
+  try {
+    applyMeta(
+      metaOps.filter((o) => o.op === "removeKeyword"),
+      plan.ownKeywords,
     );
+    for (let i = 0; i < ops.length;) {
+      const op = ops[i] as MirrorPlan["ops"][number];
+      if (op.op === "remove") {
+        let j = i;
+        while (ops[j]?.op === "remove") j++;
+        flush();
+        const guids = ops.slice(i, j).map((o) => (o as { guid: string }).guid);
+        const going = new Map<string, number>();
+        for (const guid of guids) {
+          const top = index(t).get(guid)?.node;
+          for (const { node } of top ? index(top).values() : []) {
+            if (node.typeCode !== BM || !node.uri) continue;
+            going.set(node.uri, (going.get(node.uri) ?? 0) + 1);
+          }
+        }
+        const inWay = fresh().sweptBy(
+          new Set(going.keys()),
+          (url) => count(url) > (going.get(url) ?? 0),
+        );
+        if (inWay.length) throw new Stale();
+        write();
+        const r = removeBookmarks(t, s, guids);
+        t = r.after;
+        // Nothing was in the way, so Firefox has no keyword to delete but the file's own.
+        r.sweep();
+        i = j;
+      } else {
+        if (op.op === "update" && op.url !== undefined) {
+          flush();
+          const from = index(t).get(op.guid)?.node.uri;
+          if (from && from !== op.url) {
+            if (fresh().foundAt(from).length) throw new Stale();
+            s.reassign(from, op.url);
+          }
+        }
+        write();
+        pending.push(op as unknown as Op);
+        i++;
+      }
+      if (race.between) {
+        flush();
+        race.between(s, t);
+        race = { written: race.written, stop: race.stop };
+      }
+    }
+    flush();
+    race.written?.(s, t);
+    // The record: the file's keywords that Places holds once the bookmark writes are done.
+    const borne = plan.ownKeywords.filter((o) => fileHas([o], o.keyword));
+    applyMeta(
+      metaOps.filter((o) => o.op !== "removeKeyword"),
+      borne,
+    );
+    fileKeywords = recordKeywords(borne.length ? borne : undefined, { set, removed });
+    // Unless a change in Firefox raced the run, the plan's own record is the one stored.
+    if (!raced) {
+      expect(fileKeywords, "the record the plan made").toEqual(
+        recordKeywords(plan.base.fileKeywords, { set, removed }),
+      );
+    }
+  } catch (e) {
+    if (e instanceof SweepThrew) {
+      throw new Error("a removal of the mirror's made Firefox delete a keyword elsewhere", {
+        cause: e,
+      });
+    }
+    if (e instanceof Stale) {
+      // Without a change in Firefox since the plan, the plan held every such line itself.
+      if (!raced) throw new Error("a planned write would move or drop a keyword", { cause: e });
+      outcome = "stale";
+    } else if (e instanceof Stopped) outcome = e.how === "quit" ? "quit" : "failed";
+    else throw e;
+    flush();
+    return { tree: t, store: s, base: plan.base, outcome };
   }
-  // A bookmark made for a keyword that is gone by now is not left.
-  for (const guid of made) {
-    const found = index(t).get(guid);
-    const url = found?.node.uri;
-    if (!found?.parent || !url || users(fileKeywords ?? [], url)) continue;
-    found.parent.children = (found.parent.children ?? []).filter((c) => c !== found.node);
-    dropUnbookmarked(url);
-  }
-  const base: MirrorPlan["base"] = fileKeywords ? { ...rest, fileKeywords } : rest;
-  return { tree: t, store: s, base };
+  const base: MirrorPlan["base"] = { ...plan.base };
+  if (fileKeywords) base.fileKeywords = fileKeywords;
+  else delete base.fileKeywords;
+  return { tree: t, store: s, base, outcome };
 }
 
 export type PlanInput = Parameters<typeof planMirror>[0];

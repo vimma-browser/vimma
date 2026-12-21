@@ -2524,10 +2524,10 @@ describe("a line's keyword and tags: the diff with Places", () => {
     const s = one.store.clone();
     s.tags.set(U, ["x", "library"]);
     const two = load(inWork(), { places: one.tree, store: s, base: one.base });
-    // Only the tags the line owned go; a URL another bookmark still has keeps both, and a string
-    // line's tags were never Vimma's.
+    // Only the tags the line owned go; a URL another bookmark still has keeps its tags, and a
+    // string line's tags were never Vimma's. The file's keyword goes with its line (Behaviour 10).
     expect(two.store.at(U)).toEqual({ keyword: null, tags: ["library"] });
-    expect(two.store.at(V)).toEqual({ keyword: "h", tags: ["y"] });
+    expect(two.store.at(V)).toEqual({ keyword: null, tags: ["y"] });
     expect(two.store.at("https://c.example/").tags).toEqual(["theirs"]);
     // So do a removed table's.
     const gone = metaPlan("", { places: one.tree, store: one.store, base: one.base });

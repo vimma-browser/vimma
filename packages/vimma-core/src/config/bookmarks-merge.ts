@@ -715,7 +715,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       if (m.added) {
         if (m.meta) m.added.meta = m.meta;
       } else if (!same) ops.push({ op: "replace", line: m.node.line!, meta: m.meta });
-      if (!m.entry || !m.known) continue;
+      // An entry at another URL than the line's is of a bookmark the run has yet to change.
+      if (!m.entry || !m.known || m.entry.url !== m.url) continue;
       const base = mergedBase(m.was?.meta, m.file, m.meta, places.at(m.url));
       if (base) m.entry.meta = base;
     }
@@ -1201,19 +1202,29 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const keys = new Set<string>();
     const placed = new Set<string>();
     const entryOf = new Map<MNode, BaseEntry>();
+    const baseOf = new Map(t.entries.map((e) => [e.guid, e]));
     for (const { node, path } of walk(root)) {
       if (node.id === null) continue;
       // Stryker disable next-line EqualityOperator,StringLiteral: every id is a base or Places guid
       if (node.kind === "bookmark" && !P.has(node.id) && !baseGuids.has(node.id)) continue;
+      // A bookmark whose URL the file changed keeps the URL Places has in the base, with what
+      // the base knew of that URL's keyword and tags, until the run has written the new one: a
+      // run that stops before that, or holds the line for a keyword
+      // (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), must not leave a base that says
+      // Places changed the URL back, which the next merge would write over the line.
+      const inPlaces = node.kind === "bookmark" ? P.get(node.id)?.url : null;
+      const kept = typeof inPlaces === "string" && inPlaces !== node.url;
       const e: BaseEntry =
         node.kind === "bookmark"
           ? {
               path,
               kind: "bookmark",
-              url: node.url as string,
+              url: kept ? inPlaces : (node.url as string),
               guid: real(node.id),
             }
           : { path, kind: "folder", guid: real(node.id) };
+      const was = kept ? baseOf.get(node.id) : undefined;
+      if (was && was.url === inPlaces && was.meta) e.meta = structuredClone(was.meta);
       entries.push(e);
       entryOf.set(node, e);
       keys.add(keyOf(e.kind, path));
@@ -1364,7 +1375,6 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       i++;
     }
     if (placesMeta) {
-      const baseOf = new Map(t.entries.map((e) => [e.guid, e]));
       for (const { node, path } of walk(root)) {
         if (node.kind !== "bookmark") continue;
         const url = node.url as string;

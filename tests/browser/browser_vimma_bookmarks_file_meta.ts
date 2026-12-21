@@ -1094,57 +1094,255 @@ add_task(async function a_line_naming_another_keyword_does_not_replace_one_set_i
   await reset();
 });
 
-add_task(async function a_lines_new_url_or_removal_leaves_a_keyword_set_in_firefox() {
-  await setBookmarksConfig(['write_back = "vimma"']);
-  /** The bookmarks of MAIL, as `[parent, title]`. */
-  const mailBookmarks = async () => {
-    const found: [string, string][] = [];
-    await PlacesUtils.bookmarks.fetch({ url: MAIL }, (b: { parentGuid: string; title: string }) =>
-      found.push([b.parentGuid, b.title]),
+// A line's new URL, and its removal, would make Firefox move or drop every keyword of the
+// bookmark's URL (Research). Where one of them is not the file's, the line is held: its bookmark
+// stays as it is and nothing is written for it, in Places or in the file (Behaviour 6).
+
+const ORPHAN = "https://example.org/orphan";
+const heldAt = (keyword: string) =>
+  `kept at ${MAIL}: keyword ${keyword} was set there outside the file; remove or move it in Firefox to apply this line`;
+const keptFor = (keyword: string) =>
+  `bookmark "mail" kept: keyword ${keyword} was set at ${MAIL} outside the file; remove or move it in Firefox to remove the bookmark`;
+
+/** Whether the mirror's warnings have `message` at `line` (the status bar shows the first). */
+const warned = (line: number, message: string) =>
+  mirror.metaWarnings.some(
+    (w: { line: number; message: string }) => w.line === line && w.message === message,
+  );
+
+/** The parents of the bookmarks of `url`. */
+async function parentsOf(url: string) {
+  const found: string[] = [];
+  await PlacesUtils.bookmarks.fetch({ url }, (b: { parentGuid: string }) =>
+    found.push(b.parentGuid),
+  );
+  return found;
+}
+
+/** The guid of the folder of `[bookmarks.work]`. */
+async function workFolder() {
+  const toolbar = (await PlacesUtils.promiseBookmarksTree(toolbarGuid)) as Node;
+  return (toolbar.children ?? []).find((c) => c.title === "work")?.guid as string;
+}
+
+/** What Other Bookmarks holds: the mirror makes no bookmark there. */
+async function unfiled() {
+  const tree = (await PlacesUtils.promiseBookmarksTree(unfiledGuid)) as Node;
+  return (tree.children ?? []).map((c) => c.uri);
+}
+
+/** How many keywords the database has by that word: `keywords.fetch` reads Places' cache. */
+async function inDatabase(keyword: string) {
+  const db = await PlacesUtils.promiseDBConnection();
+  const rows = await db.execute(`SELECT count(*) AS n FROM moz_keywords WHERE keyword = :keyword`, {
+    keyword,
+  });
+  return rows[0].getResultByName("n");
+}
+
+for (const writeBack of ["vimma", "all"]) {
+  add_task(async function a_line_whose_new_url_would_move_a_keyword_set_in_firefox_is_held() {
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load([`"mail" = "${MAIL}"`, xLine]);
+    const guid = await guidOf(MAIL);
+    const work = await workFolder();
+    // The keyword's only bookmark is the line's own.
+    await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+    await PlacesUtils.keywords.insert({ keyword: "form", url: MAIL, postData: "q=%s" });
+    await quiet();
+    const edited = [`"mail" = "${EVIL}"`, xLine];
+    await load(edited);
+    const text = ["[bookmarks.work]", ...edited, ""].join("\n");
+    const held = async (when: string) => {
+      Assert.equal(
+        (await PlacesUtils.bookmarks.fetch(guid))?.url?.href,
+        MAIL,
+        `${when}: the bookmark stays at its URL`,
+      );
+      Assert.deepEqual(await parentsOf(MAIL), [work], `${when}: it is the URL's only bookmark`);
+      Assert.deepEqual(await parentsOf(EVIL), [], `${when}: the new URL has none`);
+      Assert.deepEqual(await unfiled(), [], `${when}: none is made in Other Bookmarks`);
+      Assert.equal(await keywordUrl("m"), MAIL, `${when}: the keyword stays where the user set it`);
+      const form = await PlacesUtils.keywords.fetch("form");
+      Assert.deepEqual([form?.url.href, form?.postData], [MAIL, "q=%s"], `${when}: POST data too`);
+      Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, `${when}: the file keeps its line`);
+      Assert.ok(warned(2, heldAt("m")), `${when}: the line says what holds it`);
+      Assert.equal(mirror.paused, null, `${when}: nothing is paused`);
+    };
+    await held("the load");
+    await waitUntil(
+      () => errorSegment().includes(`bookmarks.toml:2: ${heldAt("m")}`),
+      "the status bar names the keyword and the way out",
     );
-    return found;
-  };
-  // The keyword's only bookmark is the line's own: Places moves a bookmark's keywords to its new
-  // URL, and drops them with the URL's last bookmark.
+    // A later run reads the held line as no change of Places: nothing is written back.
+    await mirror.tick(true);
+    await quiet();
+    await held("the next run");
+    // Another edit of the file applies beside it.
+    edited.push(`"y" = "https://example.com/y"`);
+    await load(edited);
+    Assert.ok(await guidOf("https://example.com/y"), "another line is applied");
+    Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.url?.href, MAIL, "and it stays held");
+    // The user removes the keywords in Firefox: the run that follows applies the line.
+    await PlacesUtils.keywords.remove("m");
+    await PlacesUtils.keywords.remove("form");
+    await waitUntil(
+      async () => (await PlacesUtils.bookmarks.fetch(guid))?.url?.href === EVIL,
+      "the bookmark gets the line's URL once no keyword is in the way",
+    );
+    await quiet();
+    Assert.deepEqual(mirror.metaWarnings, [], "and no warning is left");
+    Assert.deepEqual(await parentsOf(MAIL), [], "the old URL has no bookmark");
+    await reset();
+  });
+
+  add_task(async function a_removed_line_whose_bookmark_holds_a_keyword_set_in_firefox_is_held() {
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load([`"mail" = "${MAIL}"`, xLine]);
+    const guid = await guidOf(MAIL);
+    await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+    await quiet();
+    await load([xLine]);
+    const text = ["[bookmarks.work]", xLine, ""].join("\n");
+    const held = async (when: string) => {
+      Assert.equal(await guidOf(MAIL), guid, `${when}: the bookmark stays`);
+      Assert.deepEqual(await unfiled(), [], `${when}: none is made in Other Bookmarks`);
+      Assert.equal(await keywordUrl("m"), MAIL, `${when}: the keyword stays`);
+      Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, `${when}: no line is written back`);
+      Assert.ok(warned(0, keptFor("m")), `${when}: a warning says what keeps it`);
+    };
+    await held("the load");
+    await mirror.tick(true);
+    await quiet();
+    await held("the next run");
+    // No line takes the keyword meanwhile.
+    await load([xLine, `"evil" = { url = "${EVIL}", keyword = "m" }`]);
+    Assert.equal(await keywordUrl("m"), MAIL, "and no line takes it");
+    Assert.equal(await guidOf(MAIL), guid, "the bookmark is still kept");
+    await load([xLine]);
+    await PlacesUtils.keywords.remove("m");
+    await waitUntil(async () => !(await guidOf(MAIL)), "removed once the keyword is gone");
+    await quiet();
+    Assert.deepEqual(mirror.metaWarnings, [], "and no warning is left");
+    // Behaviour 10: a keyword of the file's goes with its line.
+    await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
+    Assert.equal(await keywordUrl("e"), EVIL, "the file's keyword is set");
+    await load([xLine]);
+    Assert.equal(await keywordUrl("e"), null, "and goes with its line");
+    Assert.deepEqual(await parentsOf(EVIL), [], "as its bookmark does");
+    await reset();
+  });
+
+  // Firefox's removal of a bookmark whose URL has a keyword deletes the keywords of every URL
+  // without a bookmark, and then throws (Research). No run makes it do that.
+  add_task(async function a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark() {
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load([`"mail" = "${MAIL}"`, xLine]);
+    const guid = await guidOf(MAIL);
+    await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+    // Places takes a keyword for a URL that has no bookmark (keywords.insert).
+    await PlacesUtils.keywords.insert({ keyword: "orph", url: ORPHAN });
+    await quiet();
+    const edited = [`"mail" = "${EVIL}"`, xLine];
+    await load(edited);
+    Assert.equal(
+      (await PlacesUtils.bookmarks.fetch(guid))?.url?.href,
+      MAIL,
+      "the line's bookmark is still there, at its URL",
+    );
+    Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere is left alone");
+    Assert.equal(await keywordUrl("m"), MAIL, "m stays");
+    Assert.equal(
+      await IOUtils.readUTF8(bookmarksFile),
+      ["[bookmarks.work]", ...edited, ""].join("\n"),
+      "the file keeps its line",
+    );
+    Assert.equal(mirror.paused, null, "nothing is paused");
+    await PlacesUtils.keywords.remove("m");
+    await quiet();
+    Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.url?.href, EVIL, "then it is applied");
+
+    // The file's own keyword is removed by the mirror before its bookmark, so Firefox has no
+    // keyword to look at and deletes none.
+    await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
+    Assert.equal(await keywordUrl("e"), EVIL, "the file's keyword is set");
+    await load([xLine]);
+    Assert.deepEqual(await parentsOf(EVIL), [], "the line's bookmark is removed");
+    Assert.equal(await keywordUrl("e"), null, "with the file's keyword");
+    Assert.equal(await inDatabase("orph"), 1, "and the keyword elsewhere is still there");
+
+    // A keyword of the user's on a URL that keeps another bookmark would not go, but Firefox
+    // would still delete the one elsewhere: the removal is held.
+    await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
+    await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+    await load([`"mail" = "${MAIL}"`, xLine]);
+    await load([xLine]);
+    Assert.equal((await parentsOf(MAIL)).length, 2, "both bookmarks of the URL are there");
+    Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere is left alone");
+    Assert.ok(
+      warned(
+        0,
+        `bookmark "mail" kept: Firefox would delete keyword orph of ${ORPHAN} with it; bookmark that page first`,
+      ),
+      "and a warning says what to do",
+    );
+    // A keyword without a bookmark has no place in Firefox's own windows, so bookmarking its
+    // page is the way out, and doing that lets the removal through.
+    const page = await PlacesUtils.bookmarks.insert({
+      parentGuid: menuGuid,
+      url: ORPHAN,
+      title: "orphan",
+    });
+    await quiet();
+    Assert.deepEqual(await parentsOf(MAIL), [menuGuid], "the line's bookmark is removed then");
+    Assert.equal(await keywordUrl("m"), MAIL, "m stays with the URL's other bookmark");
+    Assert.equal(await inDatabase("orph"), 1, "and the keyword elsewhere is still there");
+    Assert.deepEqual(mirror.metaWarnings, [], "no warning is left");
+    Assert.equal(
+      await IOUtils.readUTF8(bookmarksFile),
+      ["[bookmarks.work]", xLine, ""].join("\n"),
+      "the file is as the user left it",
+    );
+    await PlacesUtils.bookmarks.remove(page.guid);
+    await PlacesUtils.keywords.remove("m");
+    await reset();
+  });
+}
+
+add_task(async function a_url_changed_back_leaves_one_bookmark() {
+  await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
+  const guid = await guidOf(MAIL);
   await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
-  await PlacesUtils.keywords.insert({ keyword: "form", url: MAIL, postData: "q=%s" });
   await quiet();
   await load([`"mail" = "${EVIL}"`, xLine]);
-  Assert.equal(await keywordUrl("m"), MAIL, "the keyword stays at the URL the user gave it");
-  const form = await PlacesUtils.keywords.fetch("form");
-  Assert.deepEqual(
-    [form?.url.href, form?.postData],
-    [MAIL, "q=%s"],
-    "and so does one with POST data, data and all",
-  );
-  Assert.equal((await metaOf(EVIL)).keyword, null, "the new URL got none");
-  // Firefox shows a keyword only on a bookmark, and deletes those of a URL without one.
-  Assert.deepEqual(
-    await mailBookmarks(),
-    [[unfiledGuid, "mail"]],
-    "the URL keeps a bookmark, in Other Bookmarks",
-  );
-  await waitForNotice(
-    /bookmarks\.toml: 2 keywords set outside the file stay at the old URL, bookmarked in Other Bookmarks/,
-  );
-  await dropKeywords("m", "form");
+  await load([`"mail" = "${MAIL}"`, xLine]);
+  Assert.equal(await keywordUrl("m"), MAIL, "m stays");
+  Assert.deepEqual(await parentsOf(MAIL), [await workFolder()], "the URL has its one bookmark");
+  Assert.equal(await guidOf(MAIL), guid, "the same one");
+  Assert.deepEqual(await unfiled(), [], "and Other Bookmarks has none");
+  Assert.deepEqual(mirror.metaWarnings, [], "no warning is left");
+  await PlacesUtils.keywords.remove("m");
   await reset();
+});
 
+// Firefox reports a removal as failed after it has committed it (Research). The mirror, with
+// keywords and tags off as well, goes on from what Places holds, and Places' keyword cache is
+// read again, since the failure leaves it out of step with the database.
+add_task(async function a_removal_that_firefox_fails_after_committing_is_taken_as_done() {
+  await SpecialPowers.pushPrefEnv({ set: [[META, false]] });
+  await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
   await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
-  await quiet();
-  await load([xLine]);
-  Assert.equal(await keywordUrl("m"), MAIL, "the keyword of a removed line stays");
-  Assert.deepEqual(await mailBookmarks(), [[unfiledGuid, "mail"]], "with a bookmark");
-  await load([`"mail" = { url = "${EVIL}", keyword = "m" }`, xLine]);
-  Assert.equal(await keywordUrl("m"), MAIL, "and no line takes it");
-  // Another removal of a bookmark with a keyword goes through: no keyword is left without one.
-  await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
-  await load([xLine]);
-  Assert.equal(await keywordUrl("e"), null, "the file's own keyword goes with its line");
-  Assert.equal(await keywordUrl("m"), MAIL, "the user's is still there");
-  await dropKeywords("m");
+  await PlacesUtils.keywords.insert({ keyword: "orph", url: ORPHAN });
+  await load([`"y" = "https://example.com/y"`, xLine]);
+  Assert.deepEqual(await parentsOf(MAIL), [], "the line's bookmark is removed");
+  Assert.ok(await guidOf("https://example.com/y"), "and the rest of the plan is applied");
+  Assert.equal(mirror.paused, null, "and nothing is paused");
+  // With keywords off the mirror does not hold a removal back, and Firefox deleted both.
+  Assert.equal(await inDatabase("orph"), 0, "Firefox deleted the keyword elsewhere");
+  Assert.equal(await PlacesUtils.keywords.fetch("orph"), null, "and Places' cache says so too");
+  await SpecialPowers.popPrefEnv();
   await reset();
 });
 
@@ -1209,26 +1407,24 @@ function beforeNextApply(before: () => Promise<unknown>) {
   };
 }
 
-/** The parents of the bookmarks of `url`. */
-async function parentsOf(url: string) {
-  const found: string[] = [];
-  await PlacesUtils.bookmarks.fetch({ url }, (b: { parentGuid: string }) =>
-    found.push(b.parentGuid),
-  );
-  return found;
-}
-
 add_task(async function a_keyword_the_user_moves_during_the_apply_is_not_moved_back() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: ELSE, title: "else" });
   await load([`"mail" = "${MAIL}"`, xLine]);
+  const guid = await guidOf(MAIL);
   await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
   await quiet();
-  // While the run writes the line's new URL, the user gives m to another bookmark in Firefox.
+  // While the run applies, the user gives m to another bookmark in Firefox.
   duringNextApply(() => PlacesUtils.keywords.insert({ keyword: "m", url: ELSE }));
   await load([`"mail" = "${EVIL}"`, xLine]);
+  await quiet();
   Assert.equal(await keywordUrl("m"), ELSE, "m leads where the user last put it");
-  Assert.deepEqual(await parentsOf(MAIL), [], "the bookmark made for it at the old URL is gone");
+  Assert.equal(
+    (await PlacesUtils.bookmarks.fetch(guid))?.url?.href,
+    EVIL,
+    "the line is applied once the keyword has left its URL",
+  );
+  Assert.deepEqual(await unfiled(), [], "and no bookmark is made in Other Bookmarks");
   await dropKeywords("m");
   await reset();
 });
@@ -1236,48 +1432,68 @@ add_task(async function a_keyword_the_user_moves_during_the_apply_is_not_moved_b
 add_task(async function a_keyword_the_user_removes_during_the_apply_stays_removed() {
   await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
+  const guid = await guidOf(MAIL);
   await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
   await quiet();
-  // While the run writes the line's new URL, the user removes the keyword in Firefox.
+  // While the run applies, the user removes the keyword in Firefox.
   duringNextApply(() => PlacesUtils.keywords.remove("m"));
   await load([`"mail" = "${EVIL}"`, xLine]);
+  await quiet();
   Assert.equal(await keywordUrl("m"), null, "the keyword the user removed is not set again");
-  Assert.equal(
-    (await PlacesUtils.bookmarks.fetch({ url: MAIL }))?.parentGuid,
-    undefined,
-    "and no bookmark is made for it",
+  Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.url?.href, EVIL, "the line is applied");
+  Assert.deepEqual(await parentsOf(MAIL), [], "and the old URL has no bookmark");
+  await reset();
+});
+
+for (const writeBack of ["vimma", "all"]) {
+  add_task(async function a_keyword_given_after_the_plan_read_places_holds_the_line() {
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load([`"mail" = "${MAIL}"`, xLine]);
+    const guid = await guidOf(MAIL);
+    // The user gives the line's bookmark a keyword after the run read Places, before its writes.
+    beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "m", url: MAIL }));
+    const edited = [`"mail" = "${EVIL}"`, xLine, `"y" = "https://example.com/y"`];
+    await load(edited);
+    Assert.equal(await keywordUrl("m"), MAIL, "m stays at the URL the user gave it");
+    Assert.equal(
+      (await PlacesUtils.bookmarks.fetch(guid))?.url?.href,
+      MAIL,
+      "the line's bookmark stays at its URL",
+    );
+    Assert.deepEqual(await parentsOf(EVIL), [], "the new URL has no bookmark");
+    Assert.ok(await guidOf("https://example.com/y"), "the rest of the file is applied");
+    Assert.deepEqual(await unfiled(), [], "no bookmark is made in Other Bookmarks");
+    Assert.ok(warned(2, heldAt("m")), "the line says what holds it");
+    Assert.equal(
+      await IOUtils.readUTF8(bookmarksFile),
+      ["[bookmarks.work]", ...edited, ""].join("\n"),
+      "the file keeps its line",
+    );
+    await dropKeywords("m");
+    await reset();
+  });
+
+  add_task(
+    async function a_keyword_given_after_the_plan_read_places_keeps_a_removed_lines_bookmark() {
+      await setBookmarksConfig([`write_back = "${writeBack}"`]);
+      await load([`"mail" = "${MAIL}"`, xLine]);
+      const guid = await guidOf(MAIL);
+      beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "m", url: MAIL }));
+      await load([xLine]);
+      Assert.equal(await keywordUrl("m"), MAIL, "m stays, though the plan knew of no keyword");
+      Assert.equal(await guidOf(MAIL), guid, "with its bookmark, where it was");
+      Assert.deepEqual(await unfiled(), [], "no bookmark is made in Other Bookmarks");
+      Assert.ok(warned(0, keptFor("m")), "a warning says what keeps it");
+      Assert.equal(
+        await IOUtils.readUTF8(bookmarksFile),
+        ["[bookmarks.work]", xLine, ""].join("\n"),
+        "no line is written back",
+      );
+      await dropKeywords("m");
+      await reset();
+    },
   );
-  await dropKeywords("m");
-  await reset();
-});
-
-add_task(async function a_keyword_given_after_the_plan_read_places_is_not_moved() {
-  await setBookmarksConfig(['write_back = "all"']);
-  await load([`"mail" = "${MAIL}"`, xLine]);
-  const guid = await guidOf(MAIL);
-  // The user gives the line's bookmark a keyword after the run read Places, before its writes.
-  beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "m", url: MAIL }));
-  await load([`"mail" = "${EVIL}"`, xLine]);
-  Assert.equal(await keywordUrl("m"), MAIL, "m stays at the URL the user gave it");
-  Assert.equal((await metaOf(EVIL)).keyword, null, "the line's new URL got none");
-  Assert.equal(await guidOf(EVIL), guid, "the line's bookmark is the same one, at its new URL");
-  const made = await PlacesUtils.bookmarks.fetch(guid);
-  Assert.deepEqual([made?.title, made?.index], ["mail", 0], "with its title, at its place");
-  Assert.deepEqual(await parentsOf(MAIL), [unfiledGuid], "the old URL keeps a bookmark");
-  await dropKeywords("m");
-  await reset();
-});
-
-add_task(async function a_keyword_given_after_the_plan_read_places_stays_when_its_line_goes() {
-  await setBookmarksConfig(['write_back = "vimma"']);
-  await load([`"mail" = "${MAIL}"`, xLine]);
-  beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "m", url: MAIL }));
-  await load([xLine]);
-  Assert.equal(await keywordUrl("m"), MAIL, "m stays, though the plan knew of no keyword");
-  Assert.deepEqual(await parentsOf(MAIL), [unfiledGuid], "with a bookmark in Other Bookmarks");
-  await dropKeywords("m");
-  await reset();
-});
+}
 
 add_task(async function a_keyword_the_user_gives_the_lines_new_url_meanwhile_is_not_removed() {
   await setBookmarksConfig(['write_back = "vimma"']);

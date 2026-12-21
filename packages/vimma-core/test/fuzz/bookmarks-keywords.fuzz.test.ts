@@ -41,6 +41,29 @@ const ROUTES: [string, Profile][] = [
     },
   ],
   [
+    "keywords of URLs without a bookmark, which a removal makes Firefox delete",
+    {
+      acts: ["file", "keyword"],
+      fileEdits: ["value", "value", "remove", "add", "dropTable", "addTable"],
+      modes: ["all", "all", "vimma"],
+      orphans: true,
+      start: ["home", "menu"],
+      steps: 5,
+    },
+  ],
+  [
+    "Firefox quits, or a write fails, in the middle of a run",
+    {
+      acts: ["file", "keyword", "noKeyword"],
+      fileEdits: ["value", "value", "remove", "add"],
+      modes: ["all", "all", "vimma"],
+      stops: true,
+      orphans: true,
+      start: ["home", "menu"],
+      steps: 5,
+    },
+  ],
+  [
     "forget, a lost base and restarts between edits",
     { acts: ["file", "forget", "lose", "restart", "keyword"], modes: ["all", "vimma"] },
   ],

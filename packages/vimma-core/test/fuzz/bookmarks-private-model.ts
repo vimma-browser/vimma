@@ -441,6 +441,19 @@ class World {
       return false;
     }
     const now = index(this.tree);
+    // A line of this URL whose bookmark is at another one is held, or about to be put back
+    // (Behaviours 6 and 14): until it is there, the keyword and tags the file names for the URL
+    // stand, and Places' own for it are not written.
+    const elsewhere = (this.base?.tables ?? []).some((t) =>
+      t.entries.some(
+        (e) =>
+          now.get(e.guid)?.node.uri !== u &&
+          lines.some(
+            (l) => l.table === t.name && l.url === u && l.path.join("\0") === e.path.join("\0"),
+          ),
+      ),
+    );
+    if (elsewhere) return false;
     return (this.base?.tables ?? []).some(
       (t) =>
         t.meta &&

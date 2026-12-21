@@ -2321,6 +2321,8 @@ interface PlacesUtilsApi {
       source?: number;
     }): Promise<void>;
     remove(entry: { keyword: string; source?: number }): Promise<void>;
+    /** Reads the cache again from the database. */
+    invalidateCachedKeywords(): Promise<unknown>;
   };
   // engine/toolkit/components/places/TaggingService.sys.mjs: a URL's tags, set and removed at once.
   readonly tagging: {
@@ -2348,8 +2350,6 @@ interface PlacesBookmarkInfo {
   readonly guid: string;
   readonly parentGuid: string;
   readonly title: string;
-  readonly index: number;
-  readonly dateAdded: Date;
   /** A bookmark's address; a folder or separator has none (Bookmarks.sys.mjs, fetch). */
   readonly url?: URL;
 }
@@ -2374,7 +2374,6 @@ interface PlacesBookmarksApi {
     parentGuid: string;
     guid?: string;
     index?: number;
-    dateAdded?: Date;
     type?: number;
     url?: string;
     title?: string;
