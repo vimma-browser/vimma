@@ -300,7 +300,7 @@ export class World {
   local: string[] = [];
   /** guid → the titles and URLs a private window gave it, which the file must not hold */
   secrets = new Map<string, Set<string>>();
-  /** every mirrored bookmark a private window changed since the base was made */
+  /** the URLs of every mirrored bookmark a private window changed since the base was made */
   byPrivate = new Set<string>();
   counter = 0;
 
@@ -391,7 +391,8 @@ export class World {
     }
     if (!mirrored) return;
     this.marks.add(guid);
-    this.byPrivate.add(guid);
+    const uri = index(this.tree).get(guid)?.node.uri;
+    if (uri) this.byPrivate.add(uri);
     this.normal.delete(guid);
     if (secret === null) return;
     const of = this.secrets.get(guid) ?? new Set<string>();
@@ -399,16 +400,27 @@ export class World {
     this.secrets.set(guid, of);
   }
 
-  /** What a run that went through drops: the marks it read, but a paused table's. */
+  /**
+   * What a run that went through drops: the marks it read, but those of a paused table, which
+   * the mirror tells by the table the base has the bookmark in, or else the one of its folder.
+   */
   handled(hold: ReadonlySet<string>) {
-    const paused = new Set<string>();
+    const tableOf = new Map<string, string>();
     for (const t of this.base?.tables ?? []) {
-      if (!hold.has(t.name)) continue;
-      const dir = index(this.tree).get(t.folder)?.node;
-      for (const g of dir ? index(dir).keys() : []) paused.add(g);
+      tableOf.set(t.folder, t.name);
+      for (const e of t.entries) tableOf.set(e.guid, t.name);
     }
-    for (const g of [...this.marks]) if (!paused.has(g)) this.marks.delete(g);
-    for (const g of [...this.normal]) if (!paused.has(g)) this.normal.delete(g);
+    const parents = new Map<string, string>();
+    for (const { node } of index(this.tree).values()) {
+      for (const c of node.children ?? []) parents.set(c.guid, node.guid);
+    }
+    const waits = (g: string) => {
+      if (!hold.size) return false;
+      const table = tableOf.get(g) ?? tableOf.get(parents.get(g) ?? "");
+      return table === undefined ? !this.local.includes(g) : hold.has(table);
+    };
+    for (const g of [...this.marks]) if (!waits(g)) this.marks.delete(g);
+    for (const g of [...this.normal]) if (!waits(g)) this.normal.delete(g);
   }
 
   /** The base is gone: what Places holds is taken over as it is, whoever gave it. */
@@ -474,7 +486,13 @@ export class World {
         if (!moved.length) return;
         for (const [k, e] of this.store.keywords) if (e.url === a.to) this.users.delete(k);
         this.store.reassign(from, a.to);
-        for (const [k, e] of moved) this.users.set(k, { url: a.to, postData: e.postData });
+        for (const [k, e] of moved) {
+          // Back where the base says the file set it, after edits no run came between: no run
+          // can tell that it ever left, so it is the file's as before.
+          const back = this.base?.fileKeywords?.some((f) => f.keyword === k && f.url === a.to);
+          if (back && !e.postData) this.users.delete(k);
+          else this.users.set(k, { url: a.to, postData: e.postData });
+        }
         return;
       }
       case "title": {
@@ -498,6 +516,7 @@ export class World {
           const to = `https://private.example/${this.fresh("p")}`;
           node.uri = to;
           this.touched(node.guid, was, to);
+          if (from && this.marks.has(node.guid)) this.byPrivate.add(from);
           // As a normal window's edit: every keyword of the old URL comes along, the user's now.
           const moved = [...this.store.keywords].filter(([, e]) => e.url === from);
           if (moved.length) this.store.reassign(from, to);
@@ -520,7 +539,9 @@ export class World {
       case "nest": {
         // Only before a run that puts the folder back at once (Behaviour 20, read-only): under
         // "all" the table would leave the file, and the model's file has no folders.
-        if (runs === null || runs === "all") return;
+        // A run without a base takes a folder over with all that is in it, another table's
+        // folder too, and writes it as a folder of its table.
+        if (runs === null || runs === "all" || !this.base) return;
         const names = parseBookmarksFile(this.text, { meta: true }).tables.map((t) => t.name);
         const [mine, other] = a.pick ? ["home", "work"] : ["work", "home"];
         const bar = index(this.tree).get(PLACES_ROOTS.toolbar)?.node;
@@ -933,8 +954,9 @@ export class World {
       // bookmark, for which nothing is written.
       if ([...this.users.values()].some((u) => u.url === e.url)) continue;
       // What the URL of a bookmark has that a private window changed is withheld (Behaviour
-      // 16): the mirror writes nothing for it, and a keyword of the file's stays there.
-      if (this.at(e.url).some((n) => this.byPrivate.has(n.guid))) continue;
+      // 16): the mirror writes nothing for it, and a keyword of the file's stays there, also
+      // once that bookmark is gone.
+      if (this.byPrivate.has(e.url)) continue;
       throw new Error(`the file's keyword ${k} is left at ${e.url}, where no line names it`);
     }
     this.fileSide = new Set(

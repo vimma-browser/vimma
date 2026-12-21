@@ -505,6 +505,32 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const toolbar = all.get(PLACES_ROOTS.toolbar)?.node;
   const baseFolders = new Set(base.tables.map((t) => t.folder));
   const everyBaseGuid = new Set(base.tables.flatMap((t) => t.entries.map((e) => e.guid)));
+  /**
+   * A base item that a run left in the folders of another table than its own, where Places
+   * still has it as the base says (`inPlaces`): a bookmark whose removal a keyword holds
+   * (docs/specs/bookmarks-tags-keywords.md, Behaviour 6) that was moved there and could not be
+   * put back. It is no item that came into that table, so it gets no line there, and its own
+   * table keeps its entry. Its folder there is that table's own or one its base has: under a
+   * folder that came over itself, the item came with it and is written as any other.
+   */
+  const tableOfGuid = new Map<string, string>();
+  const leftAt = new Map<string, NonNullable<BaseEntry["inPlaces"]>>();
+  for (const t of base.tables) {
+    tableOfGuid.set(t.folder, t.name);
+    for (const e of t.entries) {
+      tableOfGuid.set(e.guid, t.name);
+      if (e.inPlaces) leftAt.set(e.guid, e.inPlaces);
+    }
+  }
+  const leftElsewhere = (g: string) => {
+    const left = leftAt.get(g);
+    const at = all.get(g);
+    if (!left || !at?.parent || at.parent !== left.parent) return false;
+    const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
+    if (url !== left.url || (at.node.title ?? "") !== left.name) return false;
+    const there = tableOfGuid.get(at.parent);
+    return there !== undefined && there !== tableOfGuid.get(g);
+  };
   /** guid → base name and parent */
   const inBase = new Map<string, { name: string; parent: string | null }>();
   for (const t of base.tables) {
@@ -823,6 +849,12 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (!c.guid || tableFolders.has(c.guid)) continue;
         if (c.typeCode !== TYPE_BOOKMARK && c.typeCode !== TYPE_FOLDER) continue;
         const own = baseGuids.has(c.guid);
+        // The plan holds it for its own table, or removes it once nothing holds it: it is not
+        // kept here for good.
+        if (!own && leftElsewhere(c.guid)) {
+          stayIn.push(id);
+          continue;
+        }
         const isPrivate = !own && (local.has(c.guid) || noWrite.has(c.guid));
         const refused =
           !own &&
@@ -1256,7 +1288,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       placed.add(node.id);
     }
     for (const e of t.entries) {
-      if (placed.has(e.guid) || !P.has(e.guid) || keys.has(keyOf(e.kind, e.path))) continue;
+      if (placed.has(e.guid) || keys.has(keyOf(e.kind, e.path))) continue;
+      if (!P.has(e.guid) && !leftElsewhere(e.guid)) continue;
       entries.push({ ...structuredClone(e), guid: real(e.guid) });
     }
 

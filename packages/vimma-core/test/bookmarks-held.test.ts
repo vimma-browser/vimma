@@ -172,6 +172,74 @@ describe("a bookmark whose removal a keyword holds", () => {
     expect(JSON.stringify(two.metaWarnings)).not.toContain("other");
   });
 
+  test.each([
+    ["its folder", false],
+    ["a folder of it", true],
+  ])("gets no line in another table while it is in %s", (_where, deep) => {
+    const text =
+      '[bookmarks.work]\n"sub/c" = "https://e.test/c"\n"b" = "https://e.test/b"\n\n[bookmarks.home]\n';
+    const both: RunBase = {
+      tables: [
+        {
+          name: "work",
+          folder: "W",
+          meta: true as const,
+          entries: [
+            { path: ["sub"], kind: "folder", guid: "S" },
+            { path: ["sub", "c"], kind: "bookmark", url: "https://e.test/c", guid: "C" },
+            { path: ["b"], kind: "bookmark", url: "https://e.test/b", guid: "B" },
+          ],
+        },
+        {
+          name: "home",
+          folder: "H",
+          meta: true as const,
+          entries: [
+            {
+              path: ["mail"],
+              kind: "bookmark",
+              url: U,
+              guid: "M",
+              meta: { owned: false, keyword: "m", tags: [] },
+            },
+          ],
+        },
+      ],
+    };
+    const M = bm("M", "mail", U);
+    const C = bm("C", "c", "https://e.test/c");
+    const B = bm("B", "b", "https://e.test/b");
+    const places = dir("root________", "", [
+      dir("toolbar_____", "", [
+        dir("W", "work", deep ? [dir("S", "sub", [C, M]), B] : [dir("S", "sub", [C]), B, M]),
+        dir("H", "home", []),
+      ]),
+    ]);
+    // A run of write_back = "vimma" has the move to put back, and holds the bookmark where it
+    // is; the runs after it no longer know of the move.
+    const one = planMirror({
+      tables: readBookmarks({ file: text, config: null, meta: true }).tables,
+      base: both,
+      places,
+      workspaces: [],
+      bookmarklets: "none",
+      approved: null,
+      makeGuid: () => "n",
+      meta: metaOf("m", U),
+      putBackGuids: new Set(["M"]),
+    });
+    expect(one.ops).toEqual([]);
+    const home = (b: RunBase) => b.tables.find((t) => t.name === "home")?.entries;
+    expect(home(one.base)?.map((e) => e.guid)).toEqual(["M"]);
+    const two = run(text, one.base, places, metaOf("m", U));
+    expect(two.text).toBe(text);
+    expect(two.plan.ops).toEqual([]);
+    expect(home(two.base)).toEqual(home(one.base));
+    const three = run(two.text, two.base, places, metaOf("m", U));
+    expect(three.text).toBe(text);
+    expect(home(three.base)).toEqual(home(one.base));
+  });
+
   test("a removed line stays removed when its bookmark's folder is renamed in Firefox", () => {
     const text = '[bookmarks.work]\n"a/x" = "https://e.test/x"\n';
     const b = table([

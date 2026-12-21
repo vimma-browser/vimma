@@ -434,7 +434,9 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
      where Places has the item (`inPlaces`, below), for the folders as well, so that the
      merge reads what a bookmark held without a line is changed to in Firefox as a change of
      that one item and never as a new line, and names a kept folder as the file did while a
-     rename of it waits to be put back. The warning names the bookmark as the file did. The
+     rename of it waits to be put back. One that is in a folder of another table, where a
+     move left it that could not be put back, gets no line in that table, and its own table
+     keeps its entry. The warning names the bookmark as the file did. The
      plan looks for such removals again after each one it holds, because keeping one bookmark
      can leave another the last of its URL; it holds at least one more bookmark each time
      and counts a folder that a table of the file claims as staying, with what is in it,
@@ -749,7 +751,8 @@ Written first and seen to fail.
   plan ends when a workspace's folder is inside a folder the run removes; a change to the
   held bookmark that is to be put back adds no line, in that run or a later one; the warning
   names it as the file did; a removed line stays removed when the folder above it is renamed
-  in Firefox; and a change made to it in Firefox after that is written as one. Also: a
+  in Firefox; it gets no line in another table whose folder it is in; and a change made to it
+  in Firefox after that is written as one. Also: a
   keyword given in Firefox while the feature was off is not the file's, a damaged `inPlaces`
   drops that field alone, and the base's `local` list is kept for a paused table and for a
   base without tables.
