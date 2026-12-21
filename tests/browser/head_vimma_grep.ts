@@ -29,12 +29,14 @@ const PaneViews: VimmaModules["chrome://browser/content/vimma/split/PaneView.mjs
   ChromeUtils.importESModule("chrome://browser/content/vimma/split/PaneView.mjs").PaneViews;
 const leaves: VimmaModules["chrome://browser/content/vimma/core/panes.mjs"]["leaves"] =
   ChromeUtils.importESModule("chrome://browser/content/vimma/core/panes.mjs").leaves;
-const { SessionStore } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
-);
-const { TabStateFlusher } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
-);
+const SessionStore: VimmaModules["moz-src:///browser/components/sessionstore/SessionStore.sys.mjs"]["SessionStore"] =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
+  ).SessionStore;
+const TabStateFlusher: VimmaModules["moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs"]["TabStateFlusher"] =
+  ChromeUtils.importESModule(
+    "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
+  ).TabStateFlusher;
 const GrepMatcher: VimmaModules["chrome://browser/content/vimma/actors/grep-matcher.mjs"]["GrepMatcher"] =
   ChromeUtils.importESModule("chrome://browser/content/vimma/actors/grep-matcher.mjs").GrepMatcher;
 

@@ -11,7 +11,8 @@
 /* exported requests, held, PORT, PROVIDER, script, openStep */
 /* global NetUtil -- the browser-chrome harness (browser-test.js) */
 
-const { HttpServer } = ChromeUtils.importESModule("resource://testing-common/httpd.sys.mjs");
+const HttpServer: VimmaModules["resource://testing-common/httpd.sys.mjs"]["HttpServer"] =
+  ChromeUtils.importESModule("resource://testing-common/httpd.sys.mjs").HttpServer;
 
 /**
  * A message of a request to the model, in OpenAI's shape; an Anthropic request's `content` is a
