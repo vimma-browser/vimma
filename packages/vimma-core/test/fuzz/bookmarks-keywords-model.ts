@@ -919,7 +919,10 @@ export class World {
         );
         const mine = lines.filter((l) => l.table === table);
         for (const l of mine) {
-          const found = inFolder.find((n) => n.title === l.title);
+          // One of the line's title that the file does not take (the `local` list) is not the
+          // line's bookmark while another has the title.
+          const named = inFolder.filter((n) => n.title === l.title);
+          const found = named.find((n) => !this.local.includes(n.guid)) ?? named[0];
           if (!found) throw new Error(`the line ${l.title} of ${table} has no bookmark`);
           if (found.uri === l.url) continue;
           if (!keyworded(found.uri)) {

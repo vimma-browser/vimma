@@ -874,7 +874,11 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   event on. A run works on a snapshot of its marks and writes nothing once the mirror has
   stopped. `:bookmarks forget`, a paused table and a base without tables keep the `local`
   list, as they keep what is withheld, so that turning the mirror on again takes over only
-  what it would have taken before.)
+  what it would have taken before. `:bookmarks forget` also lists what the marks name that no
+  run has handled yet, because the takeover reads Places without a base to tell such an item
+  by; a base that has only the list passes it to the takeover as items to leave alone, also
+  when no merge runs. A folder's later title from a normal window replaces one that was to be
+  put back, as for a bookmark; the folder stays on the list when a private window made it.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask
