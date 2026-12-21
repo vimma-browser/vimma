@@ -80,14 +80,16 @@ export function parseTitle(name: string, tag: string): { version: string; firefo
 
 /**
  * A changelog item as one line: its continuation lines joined, release-please's pull request,
- * commit and `closes` links dropped (noise in a chat message), other links kept.
+ * commit and referenced-issue links dropped (noise in a chat message), other links kept. The
+ * referenced issues follow `closes` up to release-please 17.10.3 and `refs` from 17.10.4 on, one
+ * space between issues (as in CHANGELOG.md's `closes [#2440](…) [#2412](…)`).
  */
 function plainItem(lines: string[]): string {
   return lines
     .map((l) => l.trim())
     .join(" ")
     .replace(/^[*-] /, "")
-    .replace(/,? closes (?:\[#\d+\]\([^)\s]*\)(?:, )?)+/g, "")
+    .replace(/,? (?:closes|refs) \[#\d+\]\([^)\s]*\)(?:,? \[#\d+\]\([^)\s]*\))*/g, "")
     .replace(/ \(\[(?:#\d+|[0-9a-f]{7,40})\]\([^)\s]*\)\)/g, "")
     .trim();
 }

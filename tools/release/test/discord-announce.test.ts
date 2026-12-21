@@ -37,11 +37,12 @@ const fixture = (): Release =>
 
 const RELEASE_URL = "https://github.com/vimma-browser/vimma/releases/tag/v0.1.25";
 
-/** A release-please item line, with its pull request, commit and closed-issue links. */
-const item = (scope: string, text: string, n: number) =>
+/** A release-please item line, with its pull request, commit and referenced-issue links:
+ * `closes` before release-please 17.10.4, `refs` from it on. */
+const item = (scope: string, text: string, n: number, keyword = "closes") =>
   `* **${scope}:** ${text} ([#${n}](https://github.com/vimma-browser/vimma/issues/${n})) ` +
   `([abc1234](https://github.com/vimma-browser/vimma/commit/abc1234${"0".repeat(33)})), ` +
-  `closes [#${n - 1}](https://github.com/vimma-browser/vimma/issues/${n - 1})`;
+  `${keyword} [#${n - 1}](https://github.com/vimma-browser/vimma/issues/${n - 1})`;
 
 const release = (body: string, over: Partial<Release> = {}): Release => ({
   tagName: "v0.2.0",
@@ -167,6 +168,22 @@ describe("changelogSections", () => {
           "**tabs:** gt moves right",
         ],
       },
+    ]);
+  });
+
+  it("drops the referenced-issue links release-please writes as refs, as it does closes", () => {
+    const body = entry(
+      "### Fixed",
+      "",
+      item("keys", "f7 asks once", 30, "refs"),
+      "* **tabs:** gt moves right ([#40](https://github.com/vimma-browser/vimma/issues/40)) " +
+        `([abc1234](https://github.com/vimma-browser/vimma/commit/abc1234${"0".repeat(33)})), ` +
+        "refs [#38](https://github.com/vimma-browser/vimma/issues/38) " +
+        "[#39](https://github.com/vimma-browser/vimma/issues/39)",
+      "",
+    );
+    expect(changelogSections(body)).toEqual([
+      { name: "Fixed", items: ["**keys:** f7 asks once", "**tabs:** gt moves right"] },
     ]);
   });
 
