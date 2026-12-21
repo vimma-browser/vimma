@@ -20,7 +20,8 @@
 # from (macos.yml only). The cache is a transport, never a source of trust: a cached file is used
 # only when its SHA-512 is the pinned one, and a fetched file is put there only after that check.
 # FETCH_MACOS_SDK_CHUNK, FETCH_MACOS_SDK_PAUSE, FETCH_MACOS_SDK_DEADLINE: the piece size in bytes,
-# the seconds between tries and the seconds after which no try starts (for tests).
+# the seconds between tries and the seconds after which no failed try is repeated (release.yml
+# sets the last two, the tests all three).
 set -eu
 # No globbing: the values split below come from files and must stay words.
 set -f
@@ -35,9 +36,9 @@ else
 fi
 cache=${FETCH_MACOS_SDK_CACHE:-}
 
-# Pieces of 4 MiB, each tried again 5 seconds after a failure, until 25 minutes have passed: the
-# workflow step's 30-minute timeout then never cuts a try short, so a failure ends with this
-# script's own message.
+# Pieces of 4 MiB, each tried again 5 seconds after a failure, until 25 minutes have passed
+# (release.yml: 10 seconds and 2 hours). The workflow step's timeout is at least 5 minutes, one
+# try, longer than the deadline, so a failure ends with this script's own message.
 chunk=${FETCH_MACOS_SDK_CHUNK:-4194304}
 pause=${FETCH_MACOS_SDK_PAUSE:-5}
 deadline=$(($(date +%s) + ${FETCH_MACOS_SDK_DEADLINE:-1500}))

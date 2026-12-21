@@ -1007,9 +1007,9 @@ jobs:
       vars.MACOS_RELEASE_ENABLED == 'true'
     environment: build
     runs-on: ubuntu-24.04
-    # As the weekly macOS build: about 1.5 times its measured 133 min (docs/runbook/ci-macos-build.md, "macOS
-    # build").
-    timeout-minutes: 200
+    # As the weekly macOS build, about 1.5 times its measured 133 min (docs/runbook/ci-macos-build.md, "macOS
+    # build"), plus the 100 minutes more that the SDK step below may take.
+    timeout-minutes: 300
     permissions:
       contents: read
     outputs:
@@ -1101,9 +1101,17 @@ jobs:
 
       # Firefox's bootstrap fetches the SDK in one try and stops on Apple's CDN's first 403 or
       # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
-      # source, in pieces tried again; configure then takes it from MACOS_SDK_DIR (B28).
+      # source, in pieces tried again; configure then takes it from MACOS_SDK_DIR (B28). Apple's CDN
+      # refuses hosted runners for hours at a time and a release has no cache to fall back on, so
+      # it waits up to 2 hours, asking every 10 seconds instead of the script's 5: fewer requests a
+      # minute, and still several times the 277 tries the slowest successful fetch took. The
+      # step's timeout leaves room for the last try (300 seconds at most) and the unpacking. The
+      # script is the tag's; these values, like this file, are main's.
       - name: macOS SDK (Firefox's pinned package, from Apple)
-        timeout-minutes: 30
+        timeout-minutes: 130
+        env:
+          FETCH_MACOS_SDK_DEADLINE: "7200"
+          FETCH_MACOS_SDK_PAUSE: "10"
         run: |
           tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"
           echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
