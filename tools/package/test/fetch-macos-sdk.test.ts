@@ -24,6 +24,16 @@ const SCRIPT = join(repo, "tools/package/fetch-macos-sdk.sh");
 const URL_ = "https://swcdn.apple.com/content/downloads/00/00/1-2-A_X/y/CLTools_macOSNMOS_SDK.pkg";
 const PREFIX = "Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk";
 
+// Firefox 162's pin, a package Apple withdrew, and the package the script takes in its place.
+const WITHDRAWN =
+  "b070a3381fc960addbd3043e3871acf42be5373f34ead26f4f2b0e440707248a7da963a7b734e226d491f6feb8dea68ad090de514e090b05c888e427eb0d1e5f";
+const REPLACEMENT = {
+  url: "https://swcdn.apple.com/content/downloads/08/36/142-28105-A_F0FG4R1Z8A/izhlhjech0hbdntjjczgxtbxekul3hbw4l/CLTools_macOSNMOS_SDK.pkg",
+  sha512:
+    "7f35eb3f73b74a8ec729568a4df39e68d7d917da2be21c96c518308c7da9cf3cc10dc20160b00558462423a5040fcac66988b0457c05aaa101df700d45390998",
+  prefix: "Library/Developer/CommandLineTools/SDKs/MacOSX27.3.sdk",
+};
+
 interface Engine {
   /** The fake Firefox source tree. */
   engine: string;
@@ -44,10 +54,13 @@ interface Engine {
  * macos-sdk.yml toolchain), a stub unpack-sdk.py, and a stub curl that serves `payload` as the
  * scenario in `replies` says.
  */
-function fakeEngine(dir: string, opts: { url?: string; alias?: string } = {}): Engine {
+function fakeEngine(
+  dir: string,
+  opts: { url?: string; alias?: string; pin?: string } = {},
+): Engine {
   const engine = join(dir, "engine");
   const payload = randomBytes(4096);
-  const sha512 = createHash("sha512").update(payload).digest("hex");
+  const sha512 = opts.pin ?? createHash("sha512").update(payload).digest("hex");
   const log = join(dir, "log");
   const replies = join(dir, "replies");
   const bin = join(dir, "bin");
@@ -133,8 +146,9 @@ esac
 }
 
 function run(e: Engine, out: string, replies: string[], env: Record<string, string> = {}) {
+  const mode = out.startsWith("--");
   writeFileSync(e.replies, replies.join("\n") + "\n");
-  return spawnSync("sh", [SCRIPT, ...(out === "--cache-key" ? [out, e.engine] : [e.engine, out])], {
+  return spawnSync("sh", [SCRIPT, ...(mode ? [out, e.engine] : [e.engine, out])], {
     encoding: "utf8",
     env: {
       PATH: `${e.bin}:${process.env.PATH ?? ""}`,
@@ -226,6 +240,73 @@ describe("fetch-macos-sdk.sh", () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("MacOSX27.2.sdk");
     expect(existsSync(e.log)).toBe(false);
+  });
+
+  // Apple withdrew the package that Firefox 162 pins (#2511): the script takes our own pin of
+  // Apple's current one, only while Firefox's pin is exactly the withdrawn package (B28).
+  describe("in place of the package Apple withdrew", () => {
+    it("fetches Apple's current package at our pinned URL and refuses any other bytes", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir, { pin: WITHDRAWN });
+      const out = join(dir, "sdk");
+      // The stub serves whole but random bytes, so the pinned SHA-512 is what refuses them.
+      const r = run(e, out, ["ok", "ok", "ok", "ok", "ok"], {
+        FETCH_MACOS_SDK_PAUSE: "1",
+        FETCH_MACOS_SDK_DEADLINE: "0",
+      });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain(`the file's SHA-512 is not ${REPLACEMENT.sha512}`);
+      const curls = calls(e, "curl");
+      expect(curls).toHaveLength(5);
+      for (const c of curls) {
+        expect(c.endsWith(` ${REPLACEMENT.url}`), c).toBe(true);
+        expect(c).toContain("--proto =https");
+        expect(c).not.toMatch(/--location|-L /);
+      }
+      expect(calls(e, "unpack")).toEqual([]);
+      expect(existsSync(out)).toBe(false);
+    });
+
+    it("unpacks our pinned package by its own SHA-512 and path", () => {
+      const dir = tempDir("vimma-macsdk-");
+      const e = fakeEngine(dir, { pin: WITHDRAWN });
+      const out = join(dir, "sdk");
+      // The real package is not in the repository, so a stub hasher vouches for the random bytes.
+      writeFileSync(join(e.bin, "sha512sum"), `#!/bin/sh\necho "${REPLACEMENT.sha512}  -"\n`);
+      chmodSync(join(e.bin, "sha512sum"), 0o755);
+      const unpack = join(e.engine, "taskcluster/scripts/misc/unpack-sdk.py");
+      writeFileSync(unpack, readFileSync(unpack, "utf8").replace(/^assert .*$/m, ""));
+      const r = run(e, out, ["ok", "ok", "ok", "ok", "ok"], { FETCH_MACOS_SDK_DEADLINE: "10" });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain("MacOSX27.3.sdk unpacked into");
+      expect(calls(e, "unpack")[0]).toMatch(
+        new RegExp(`^unpack file:///\\S+ ${REPLACEMENT.sha512} ${REPLACEMENT.prefix} ${out}$`),
+      );
+    });
+
+    it("names our pin, not Firefox's, in the cache key", () => {
+      const e = fakeEngine(tempDir("vimma-macsdk-"), { pin: WITHDRAWN });
+      const r = run(e, "--cache-key", ["rest"]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe(`macos-sdk-27.3-${REPLACEMENT.sha512}\n`);
+      expect(existsSync(e.log)).toBe(false);
+    });
+
+    // e2e.yml runs this check on the verified source of the Firefox version under test, so the
+    // pull request that bumps Firefox past the withdrawn package fails until the override goes.
+    it("--check-override passes only while Firefox's pin is the withdrawn package", () => {
+      const still = run(
+        fakeEngine(tempDir("vimma-macsdk-"), { pin: WITHDRAWN }),
+        "--check-override",
+        ["rest"],
+      );
+      expect(still.status, still.stderr).toBe(0);
+      const e = fakeEngine(tempDir("vimma-macsdk-"));
+      const moved = run(e, "--check-override", ["rest"]);
+      expect(moved.status).toBe(1);
+      expect(moved.stderr).toMatch(/::error::.*Firefox now pins MacOSX27\.2\.sdk.*remove/i);
+      expect(existsSync(e.log)).toBe(false);
+    });
   });
 
   // The Actions cache only carries the package between macos.yml's runs: a cached file is used

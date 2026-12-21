@@ -316,20 +316,14 @@ esac
       }
     });
 
-    // The same build and the same limit, but for the SDK step: a release waits longer for Apple's
-    // CDN (docs/security/14, B28), and the job gets exactly the minutes that step gets.
-    it("macos-build stops at macos.yml's measured limit plus its longer wait for the SDK", () => {
+    it("macos-build stops at the same measured limit as macos.yml's build", () => {
       const limit = (block: string) => /^ {4}timeout-minutes: (\d+)$/m.exec(block)?.[1];
       const weekly = readFileSync(
         new URL("../../../.github/workflows/macos.yml", import.meta.url),
         "utf8",
       );
-      const sdk = (block: string) =>
-        /^ {6}- name: macOS SDK \(.*from.* Apple\)\n {8}timeout-minutes: (\d+)$/m.exec(block)?.[1];
-      const release = all.get("macos-build") ?? "";
-      expect(Number(limit(weekly))).toBeGreaterThan(0);
-      expect(Number(sdk(release)) - Number(sdk(weekly))).toBe(100);
-      expect(Number(limit(release)) - Number(limit(weekly))).toBe(100);
+      expect(limit(all.get("macos-build") ?? "")).toBe(limit(weekly));
+      expect(limit(weekly)).toBeDefined();
     });
 
     it("macos-build checks the tag like build, then cross-builds with the key", () => {

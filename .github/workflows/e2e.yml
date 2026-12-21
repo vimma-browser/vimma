@@ -234,6 +234,14 @@ jobs:
           rm -f .surfer/engine/firefox-*.source.tar.xz
           df -h . | tail -1
 
+      # fetch-macos-sdk.sh replaces the SDK package Firefox pins while that is one Apple withdrew
+      # (#2511; docs/security/14-build-and-release-supply-chain.md, B28). Fails the Firefox update
+      # that moves the pin until the override is removed. Fetches nothing. Not in Beta mode: main
+      # needs the override for as long as the release does.
+      - name: The macOS SDK override is still needed (tools/package/fetch-macos-sdk.sh)
+        if: matrix.part == 'e2e' && steps.mode.outputs.beta != 'true'
+        run: tools/package/fetch-macos-sdk.sh --check-override engine
+
       # Before the import, which replaces upstream's brandings.ftl with a link to ours and leaves
       # no copy (the engine has no history). Fails when src/'s generated file is stale or upstream
       # has a new Firefox or Mozilla name the mapping does not decide (docs/rebase.md). Beta mode
