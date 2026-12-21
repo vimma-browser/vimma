@@ -30,6 +30,17 @@ const ROUTES: [string, Profile][] = [
     { acts: ["file", "keyword", "noKeyword"], modes: ["all", "vimma"], start: ["home", "menu"] },
   ],
   [
+    "a keyword given or removed in Firefox while a run applies a line's new URL or removal",
+    {
+      acts: ["file"],
+      fileEdits: ["value", "value", "remove", "add"],
+      modes: ["all", "vimma"],
+      races: true,
+      start: ["home", "menu"],
+      steps: 4,
+    },
+  ],
+  [
     "forget, a lost base and restarts between edits",
     { acts: ["file", "forget", "lose", "restart", "keyword"], modes: ["all", "vimma"] },
   ],

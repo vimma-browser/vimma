@@ -291,7 +291,7 @@ describe("a keyword or tag given in a private window", () => {
     expect(r.base.withheld?.keywords).toEqual(["sk"]);
     // The file's line leads back: the keyword is not the file's to take along.
     const back = run(TEXT, r);
-    expect(back.p.keepKeywords).toEqual([{ keyword: "sk", url: W }]);
+    expect(back.p.ownKeywords).toEqual([]);
     expect(back.store.at(W).keyword).toBe("sk");
     expect(back.base.withheld?.keywords).toEqual(["sk"]);
 
@@ -654,9 +654,13 @@ describe("what a private window gave, over later changes", () => {
     const moved = retarget(one, "a", W);
     const r = run(text, moved, only(guidOf(one, "a")));
     // Places holds it for another URL than the file set it for, so it is the file's no more: the
-    // bookmark's URL is put back without it, and the line says where it is.
+    // bookmark's URL is put back without it. The line says that it is taken, not where: a
+    // private window put it there, and the warning shows in every window.
     expect([r.text, r.base.withheld?.keywords]).toEqual([text, ["g"]]);
-    expect(r.p.metaWarnings).toEqual([{ line: 2, message: `keyword g belongs to ${W}; not set` }]);
+    expect(r.p.metaWarnings).toEqual([
+      { line: 2, message: "keyword g belongs to another bookmark; not set" },
+    ]);
+    expect(JSON.stringify(r.p.metaWarnings)).not.toContain(W);
     expect(r.store.at(U)).toEqual({ keyword: null, tags: ["x"] });
     expect(r.store.at(W).keyword).toBe("g");
     // The tag the Library copied to the other URL stays there, withheld.

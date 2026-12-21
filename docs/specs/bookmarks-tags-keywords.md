@@ -102,17 +102,21 @@ While it is `false`, a table value stays the error it is today.
      and tags apply, its keyword is not set, and the status bar says
      `bookmarks.toml:<line>: keyword new not set: <url> keeps g, set outside the file; remove it in Firefox to use new`.
    - **A line that names it for another URL does not take it.** The status bar says
-     `bookmarks.toml:<line>: keyword g belongs to <url>; not set`.
+     `bookmarks.toml:<line>: keyword g belongs to <url>; not set`, or
+     `keyword g belongs to another bookmark; not set` for a keyword a private window gave
+     (Behaviour 16), because the status bar shows in every window.
    - **A line without `keyword` leaves it.** When the line named it until that edit, the status
      bar says `bookmarks.toml:<line>: keyword g stays: set outside the file; remove it in Firefox`.
    - **No bookmark operation takes it along.** Firefox moves every keyword of a bookmark to the
      bookmark's new URL, deletes the keywords that URL had, and drops a URL's keywords with its
-     last bookmark (Research). After a run's bookmark operations the mirror sets each such
-     keyword again for the URL it had, with its POST data. When no bookmark of that URL is left,
-     it first adds one to Other Bookmarks, with the title the removed one had, and the status
-     bar says
+     last bookmark (Research). The mirror therefore writes a bookmark's removal and its new URL
+     so that Firefox does none of this to such a keyword (Design decision 5), and never sets
+     one again afterwards: a keyword the user moves or removes while a run applies stays as
+     the user left it. Before the last bookmark of the keyword's URL goes, the mirror adds one
+     to Other Bookmarks, with the title that one had, and the status bar says
      `bookmarks.toml: 1 keyword set outside the file stays at the old URL, bookmarked in Other Bookmarks`.
-     The user removes that bookmark in Firefox to remove the keyword.
+     The user removes that bookmark in Firefox to remove the keyword. A keyword of the file's
+     at the same URL goes with its line all the same.
 
    Once the user removes their keyword in Firefox, or gives it to another bookmark there, the
    run that follows sets the line's: while a line's keyword is not set for one of these reasons,
@@ -141,7 +145,9 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     folders. A line that is removed from the file removes its bookmark; Firefox then drops the
     URL's keyword only when no bookmark of that URL is left (Research). Vimma removes the tags the
     line owned only when no bookmark of that URL is left either. A keyword of that URL that the
-    file did not set stays (Behaviour 6).
+    file did not set stays (Behaviour 6), with a bookmark the mirror makes for it; the file's
+    own keyword at such a URL is then removed by the mirror, as Firefox would have with the
+    last bookmark.
 11. A keyword that carries POST data in Places is never read into the file, changed or removed,
     because the file has no place for the POST data (Design decision 7). A URL may hold such a
     keyword beside the one its line names.
@@ -369,16 +375,42 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    count as the user's. `:bookmarks forget` and a base without tables drop the list.
 
    Bookmark operations get the same care, because Firefox moves and drops keywords with them
-   whoever set them (Research). The plan names the user's keywords that its bookmark operations
-   would move or drop (`keepKeywords`). The mirror reads each one before those operations and
-   sets it again after them, removing it first where Firefox moved it, because `keywords.insert`
-   fails on a URL that has another keyword with the same POST data. If that insert fails, the
-   keyword is gone and not at the file's URL. A URL that the operations left without a bookmark
-   gets one in Other Bookmarks, which no table mirrors, because a keyword without a bookmark does
-   not last and cannot be managed: Firefox shows and edits a keyword only on a bookmark, and
-   `keywords.removeFromURLsIfNotBookmarked` deletes the keywords of every URL without a
-   bookmark, not only of the URLs it is given, whenever a bookmark that has a keyword is
-   removed.
+   whoever set them (Research). The mirror decides at each such write, from Places as it is
+   right then and not from the plan's earlier read: a keyword is the file's only where the plan
+   read it as the file's and Places still holds it there, followed through the mirror's own
+   writes, so one given in Firefox after the plan read Places is the user's.
+   - **A removal.** A URL among the removed bookmarks that holds a keyword of the user's, and
+     has no other bookmark, first gets one in Other Bookmarks, which no table mirrors. Firefox
+     then drops nothing. A keyword without a bookmark would not last and could not be managed:
+     Firefox shows and edits a keyword only on a bookmark, and
+     `keywords.removeFromURLsIfNotBookmarked` deletes the keywords of every URL without a
+     bookmark, not only of the URLs it is given, whenever a bookmark that has a keyword is
+     removed.
+   - **A new URL, where the old URL holds a keyword of the user's.** The bookmark is removed
+     and inserted again with its guid, folder, position, title and date at the new URL, after
+     the old URL got its bookmark in Other Bookmarks. `bookmarks.update` would move every
+     keyword of the old URL; an insert moves none.
+   - **A new URL that holds a keyword of the user's.** The mirror removes the file's own
+     keywords from the old URL first, because `keywords.reassign` does nothing when the old
+     URL has none, and otherwise deletes every keyword of the new URL.
+   - **Otherwise** Firefox moves the file's keywords along with the bookmark.
+
+   Nothing is set again after these writes, so nothing undoes what the user, Sync or an add-on
+   does to a keyword meanwhile, and no write of the mirror's is a keyword the file did not
+   name. After a run the mirror removes a bookmark it made in Other Bookmarks whose URL holds
+   no keyword of the user's any more. The plan counts on these same rules, so a run's closing
+   compare finds nothing to write; where a change in Firefox came between the plan's read and
+   a write, the base records the file's keywords as Places holds them after the writes, not as
+   the plan expected them, and a keyword is removed only while it is among those.
+
+   One window stays open. Places has no compare-and-set, so between the mirror's read of
+   Places before a write and Places' own execution of that write, a few milliseconds in which
+   the mirror does nothing else, a keyword that another writer gives to a bookmark the run is
+   removing, or to the old or new URL of a bookmark whose URL the run is changing, is dropped
+   or moved by Firefox as it would be for a user who made the same change in the Library. A
+   keyword of the file's that the user gives to the line's new URL in that same window is
+   still recorded as the file's, because Places then holds what the mirror's own write would
+   have left.
 
    Before each insert of a line's keyword the mirror fetches the keyword again and leaves one
    another URL holds, and it sets none for a URL that has got a keyword since the plan, which
@@ -392,7 +424,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    one there; a keyword given in Firefox stays at its URL when its line gets a new URL or goes,
    with a bookmark in Other Bookmarks when it was the URL's last, also when the user removed
    the line or changed its URL with Vimma's own keys, and is given to the new bookmark in
-   Firefox; a keyword of the file's whose bookmark gets a new
+   Firefox; a bookmark whose URL changes away from such a keyword is made anew, so Sync
+   uploads it as a new record with the same guid; a keyword of the file's whose bookmark gets a new
    URL in Firefox is the user's from then on; and after `:bookmarks forget` the file's former
    keywords are the user's. Rejected:
    - recording the keywords set outside the file where a run sees them (at a table's first run,
@@ -614,13 +647,21 @@ Written first and seen to fail.
   private window gave (Behaviour 16), with one test for each way Places moves such a value.
 - `bookmarks-keywords.test.ts`: whose a keyword is (Behaviour 6): each sequence of edits by which
   a file once took a keyword given in Firefox, the record of the file's keywords and a record
-  that Places does not bear out, and the keywords a line's new URL or removal leaves in place.
+  that Places does not bear out, the keywords a line's new URL or removal leaves in place, a
+  keyword given, moved or removed in Firefox while a run applies, and the file's keyword
+  beside one of the user's.
 - `test/fuzz/bookmarks-keywords.fuzz.test.ts`: a model of the file, Places and the mirror over
   random sequences of file edits (lines and tables added and removed, both forms of a line, new
   URLs, keywords and tags), changes in Firefox, `:bookmarks forget`, a lost base, restarts,
-  pauses and `write_back` values (`bookmarks-keywords-model.ts`): a keyword set outside the file
-  leads where the user put it after every run, with its POST data, until the user removes it;
-  a line's keyword that is free is set; and a run's closing compare writes no keyword.
+  pauses and `write_back` values, with a keyword given or removed in Firefox in the middle of
+  a run: after it read Places, between two of its bookmark writes, or after them
+  (`bookmarks-keywords-model.ts`). The model applies a plan as the mirror does, the bookmark
+  in Other Bookmarks included, and under `"all"` runs the merge this step ships. A keyword
+  set outside the file leads where the user put it after every run, with its POST data, and
+  one the user removed is gone; a line's keyword that is free is set; nothing stray is left
+  (no keyword of the file's that its line dropped, no keyword at a URL without a bookmark,
+  no bookmark in Other Bookmarks without a keyword of the user's); and the closing compare
+  of a run that nothing raced writes no keyword.
 - `test/fuzz/bookmarks-private.fuzz.test.ts`: a model of the file, Places and the mirror over
   random sequences of private and normal changes, pauses and `write_back` values
   (`bookmarks-private-model.ts`): no write of the file names a value a private window gave, and

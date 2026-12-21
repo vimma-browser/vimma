@@ -948,7 +948,7 @@ export type MirrorPlan = {
   skipped: { table: string; line: number }[];
   links: { name: string; folder: string }[];
   adopt: { table: string; items: AdoptItem[] }[];
-  keepKeywords: FileKeyword[];
+  ownKeywords: FileKeyword[];
   metaOps: MetaOp[];
   metaWarnings: LineError[];
   adoptMeta: { table: string; items: AdoptedMeta[] }[];
@@ -989,12 +989,15 @@ export type AdoptItem = {
  *
  * `meta`, Places' keywords and tags, plans those too (docs/specs/bookmarks-tags-keywords.md);
  * without it (`vimma.feature.bookmarksMeta` is off) none is named and the base stores none.
- * `keepKeywords` are the keywords that are not the file's and that `ops` would move or drop, since
- * Places moves a bookmark's keywords to its new URL, deletes those of that URL and drops a URL's
- * with its last bookmark: the host reads each before `ops` and sets it again after them, POST
- * data and all, with a bookmark outside the tables for a URL left without one, so that no edit
- * of a line takes a keyword along (Behaviour 6). `metaOps` run after both. `metaWarnings` are the keywords not set because they or their URL's are not the
- * file's (Behaviour 6). `adoptMeta` lists, on a table's first run with keywords and tags, what Places
+ * `ownKeywords` are the file's keywords as the plan read them: the base's record, as far as
+ * Places bears it out. Every other keyword is the user's, and the host writes `ops` so that
+ * Places moves or drops none of those with a bookmark (MetaState.moveBookmark and
+ * lastBookmarkGone say how, and the plan counts on it). The host follows `ownKeywords` through
+ * its writes and stores those Places then holds as the base's record, with what `metaOps` set
+ * and removed (recordKeywords); `base.fileKeywords` here is that record as planned, for a run
+ * that writes nothing. `metaOps` run after `ops`.
+ * `metaWarnings` are the keywords not set because they or their URL's are not the file's
+ * (Behaviour 6). `adoptMeta` lists, on a table's first run with keywords and tags, what Places
  * holds for its URL-string lines, which `write_back = "all"` writes (Behaviour 15);
  * `adopt`'s items carry theirs. `outsideMeta` lists URL-string lines whose keyword or tags changed
  * in Places since the base: the base returned takes them as they are, so under `"all"` a run that
@@ -1487,7 +1490,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       skipped,
       links,
       adopt,
-      keepKeywords: [],
+      ownKeywords: [],
       metaOps: [],
       metaWarnings: [],
       adoptMeta: [],
@@ -1542,14 +1545,13 @@ export function planMirror(input: MirrorInput): MirrorPlan {
 
   /** The keywords and tags, against what Places holds once `ops` ran. */
   function planTablesMeta(after: MetaState) {
-    // Whatever is not the file's stays where it is through the bookmark operations.
-    const others = after.others();
+    const own = after.fileKeywords() ?? [];
     /** guid → the URL an update gives it */
     const newUrl = new Map<string, string>();
     for (const o of updates) {
       if (o.op !== "update" || o.url === undefined) continue;
       newUrl.set(o.guid, o.url);
-      after.reassign(normUrl(all.get(o.guid)?.node.uri), o.url);
+      after.moveBookmark(normUrl(all.get(o.guid)?.node.uri), o.url);
     }
     /** Every bookmark's URL once the run is done, and those of the bookmarks that went. */
     const left = new Set<string>();
@@ -1573,8 +1575,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       }
       for (const c of n.children ?? []) stack.push([c, out]);
     }
-    for (const url of went.values()) if (!left.has(url)) after.dropAll(url);
-    const keep = after.keep(others);
+    for (const url of new Set(went.values())) if (!left.has(url)) after.lastBookmarkGone(url);
 
     const gone: { table: string; url: string; tags: string[] }[] = [];
     for (const t of base?.tables ?? []) {
@@ -1585,10 +1586,31 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         }
       }
     }
+    // A keyword of the file's goes with the last bookmark of its URL (Behaviour 10). Where the
+    // URL holds a keyword of the user's too, the host keeps it a bookmark, so Places never
+    // drops the file's: the plan removes it once no line has the URL. A paused table's
+    // bookmarks stay as they are, so what their URLs hold does too.
+    const named = new Set(tables.flatMap((t) => bookmarksOf(t).map((b) => b.url)));
+    const tableOf = new Map<string, string>();
+    for (const t of base?.tables ?? []) {
+      for (const e of t.entries) {
+        if (e.url === undefined) continue;
+        if (input.hold?.has(t.name) && tableNames.has(t.name)) named.add(e.url);
+        if (!tableOf.has(e.url)) tableOf.set(e.url, t.name);
+      }
+    }
+    const anyTable = tables[0]?.name ?? base?.tables[0]?.name;
+    const vacated: { table: string; url: string }[] = [];
+    for (const { url } of after.fileKeywords() ?? []) {
+      const table = tableOf.get(url) ?? anyTable;
+      if (table === undefined || named.has(url) || !after.hasOthers(url)) continue;
+      if (!vacated.some((v) => v.url === url)) vacated.push({ table, url });
+    }
     const plan = planMeta(
       after,
       placed.map((p) => p.line),
       gone,
+      vacated,
       {
         urls: new Set(ownedLines.map((b) => b.url)),
         keywords: new Set(ownedLines.flatMap((b) => b.meta.keyword ?? [])),
@@ -1598,7 +1620,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       const m = baseMeta(line.meta, after.at(line.url));
       if (m) entry.meta = m;
     }
-    return { ...plan, keep };
+    return { ...plan, own };
   }
 
   return {
@@ -1611,7 +1633,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     skipped,
     links,
     adopt,
-    keepKeywords: meta?.keep ?? [],
+    ownKeywords: meta?.own ?? [],
     metaOps: meta?.ops ?? [],
     metaWarnings: meta?.warnings ?? [],
     adoptMeta: meta?.adopt ?? [],

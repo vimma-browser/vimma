@@ -2348,6 +2348,8 @@ interface PlacesBookmarkInfo {
   readonly guid: string;
   readonly parentGuid: string;
   readonly title: string;
+  readonly index: number;
+  readonly dateAdded: Date;
   /** A bookmark's address; a folder or separator has none (Bookmarks.sys.mjs, fetch). */
   readonly url?: URL;
 }
@@ -2366,10 +2368,13 @@ interface PlacesBookmarksApi {
   };
   /** The first bookmark that matches, null for none. */
   fetch(guidOrInfo: string | { url: string }): Promise<PlacesBookmarkInfo | null>;
+  /** Every bookmark of a URL, each passed to `onResult`. */
+  fetch(info: { url: string }, onResult: (b: PlacesBookmarkInfo) => void): Promise<unknown>;
   insert(info: {
     parentGuid: string;
     guid?: string;
     index?: number;
+    dateAdded?: Date;
     type?: number;
     url?: string;
     title?: string;

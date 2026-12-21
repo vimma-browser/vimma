@@ -394,34 +394,39 @@ export class MetaState {
     return list.length ? list : undefined;
   }
 
-  /** The keywords that are not the file's and where they are, POST data ones too. */
-  others() {
-    const out = new Map<string, { url: string; post: boolean; withheld: boolean }>();
-    for (const [k, h] of this.holders) {
-      if (!this.own.has(k)) out.set(k, { ...h, withheld: this.withholds(k) });
-    }
-    return out;
+  /** The file's keywords at `url`. */
+  ownAt(url: string) {
+    return [...(this.keywords.get(url) ?? [])].filter((k) => this.own.has(k));
+  }
+
+  /** Whether `url` has a keyword that is not the file's, one with POST data too. */
+  hasOthers(url: string) {
+    return [...(this.keywords.get(url) ?? [])].some((k) => !this.own.has(k));
   }
 
   /**
-   * Puts each of `before` (`others()` as read before a run's bookmark operations) back where it
-   * was: Places moves every keyword of a bookmark's old URL to its new one, deletes those of the
-   * new one, and drops a URL's with its last bookmark, whoever set them.
-   * @returns the keywords that had moved or gone, which the host sets again
+   * A bookmark of the file gets another URL, as the host writes it (Behaviour 6). Places would
+   * move every keyword of the old URL to the new one and delete those the new one had, whoever
+   * set them, so the host lets it only where all of them are the file's:
+   * - the old URL has a keyword that is not the file's: the host makes the bookmark anew at its
+   *   new URL, and no keyword moves, the file's own at the old URL neither;
+   * - else the new URL has one that is not the file's: the host removes the file's keywords
+   *   from the old URL first, so that Places has none to move and deletes none;
+   * - else Places moves the file's keywords along.
    */
-  keep(before: ReturnType<MetaState["others"]>): FileKeyword[] {
-    const displaced = [...before].filter(([k, was]) => this.holders.get(k)?.url !== was.url);
-    for (const [k] of displaced) this.drop(k);
-    for (const [k, was] of displaced) {
-      // keywords.insert deletes the URL's keyword with the same POST data: here the file's own,
-      // which a bookmark's new URL brought along.
-      for (const other of [...(this.keywords.get(was.url) ?? [])]) {
-        if (!was.post && !this.holders.get(other)?.post) this.drop(other);
-      }
-      this.hold(k, { url: was.url, post: was.post });
-      if (was.withheld) this.withheldKeywords.add(k);
-    }
-    return displaced.map(([keyword, { url }]) => ({ keyword, url }));
+  moveBookmark(from: string, to: string) {
+    if (from === to || !this.keywords.get(from)?.size || this.hasOthers(from)) return;
+    if (this.hasOthers(to)) this.dropAll(from);
+    else this.reassign(from, to);
+  }
+
+  /**
+   * The file's last bookmark of `url` went. Places drops a URL's keywords with its last
+   * bookmark, so the host first gives a URL that has a keyword of the user's a bookmark of its
+   * own, and nothing goes.
+   */
+  lastBookmarkGone(url: string) {
+    if (!this.hasOthers(url)) this.dropAll(url);
   }
 
   drop(keyword: string) {
@@ -630,6 +635,9 @@ export type AdoptedMeta = { path: string[]; url: string; meta: BookmarkMeta };
  * @param state  Places' keywords and tags once the bookmark operations ran; changed as the
  *   operations returned change them
  * @param gone  URLs no bookmark has any more, with the tags the line of their last one owned
+ * @param vacated  URLs no line of the file has any more that hold a keyword of the file's
+ *   beside one that is not: the file's goes with its line, as it would with the URL's last
+ *   bookmark, which the host keeps there for the other keyword
  * @param inFile  the URLs and the keywords of every table line of the file, skipped and paused
  *   ones too
  */
@@ -637,6 +645,7 @@ export function planMeta(
   state: MetaState,
   lines: readonly PlacedLine[],
   gone: readonly { table: string; url: string; tags: readonly string[] }[],
+  vacated: readonly { table: string; url: string }[],
   inFile: { urls: ReadonlySet<string>; keywords: ReadonlySet<string> },
 ) {
   const removes: MetaOp[] = [];
@@ -659,6 +668,9 @@ export function planMeta(
     removes.push({ op: "removeKeyword", url, keyword, table });
     state.drop(keyword);
   };
+  for (const { table, url } of vacated) {
+    for (const keyword of state.ownAt(url)) remove(url, keyword, table);
+  }
   for (const [url, of] of owned) {
     const { meta, table, line } = of[0] as PlacedLine & { meta: BookmarkMeta };
     // Again, now that the bookmark operations ran: a keyword is the line's once it is back at
@@ -700,10 +712,9 @@ export function planMeta(
       const holder = want === null ? undefined : state.holder(want);
       if (plain !== null) remove(url, plain, table);
       if (holder && !state.isOwn(want as string, holder.url)) {
-        warnings.push({
-          line,
-          message: `keyword ${want} belongs to ${shownUrl(holder.url)}; not set`,
-        });
+        // A private window gave it: where it leads is not shown in other windows (Behaviour 16).
+        const where = state.withholds(want as string) ? "another bookmark" : shownUrl(holder.url);
+        warnings.push({ line, message: `keyword ${want} belongs to ${where}; not set` });
       } else if (want !== null) {
         // The file's own keyword at another URL, whose line names it no more (Behaviour 5).
         if (holder) remove(holder.url, want, table);

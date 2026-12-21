@@ -8,23 +8,31 @@
  * (docs/specs/bookmarks-tags-keywords.md, Behaviour 6, Design decision 5). Each step makes one
  * change (an edit of the file, a change in Firefox, `:bookmarks forget`, a restart, a lost base)
  * and then runs the mirror as the host does, under one `write_back` value, with or without a
- * paused table.
+ * paused table. A run may have a keyword given or removed in Firefox in its middle: after it read
+ * Places, between two of its bookmark writes, or right after them.
  *
  * The model keeps its own list of the keywords the user set, apart from anything the plan or the
  * base says:
  *
  * - a keyword Places held before the first run, and one given in Firefox afterwards, is the
- *   user's, where the user put it; a bookmark's new URL typed in Firefox takes it along;
+ *   user's, where the user put it; a bookmark's new URL typed in Firefox takes every keyword of
+ *   its old URL along, and each is the user's from then on;
  * - it stops being the user's when the user removes it, replaces it, or removes the last bookmark
  *   of its URL;
  * - a keyword given in Firefox to the URL where the last run left the same keyword as the file's
  *   is the file's still: Places then holds exactly what the file set;
+ * - one given in Firefox while a run applies is the user's in any case;
  * - after `:bookmarks forget` and after a lost base, every keyword Places holds is the user's.
  *
  * After every run, each of the user's keywords must lead where the user put it, with its POST
- * data. A keyword that a line names, that Places has nowhere and whose URL has none must have been
- * set, so that a mirror that never sets a keyword does not pass. The closing compare of a run
- * must plan no keyword write.
+ * data, and a keyword the user removed must be gone. A keyword that a line names, that Places has
+ * nowhere and whose URL has none must have been set, so that a mirror that never sets a keyword
+ * does not pass. Nothing stray is left: a keyword of the file's at a URL that has a line is one
+ * the line names (or a URL-string line keeps); at a URL without a line it stays only as long as
+ * Firefox keeps it, that is while a bookmark of the URL is left that no keyword of the user's
+ * accounts for (Behaviour 10); no keyword is left at a URL without a bookmark; and a bookmark
+ * the run made in Other Bookmarks is of a URL that holds a keyword of the user's. The closing compare of a run that
+ * nothing raced must plan no keyword write.
  */
 import fc from "fast-check";
 import { editBookmarks } from "../../src/config/bookmarks-edit.ts";
@@ -47,7 +55,7 @@ import {
   places,
   topFolder,
 } from "../bookmarks-merge-fixtures.ts";
-import { Store, applyPlan } from "../bookmarks-meta-fixtures.ts";
+import { type Race, Store, applyPlan } from "../bookmarks-meta-fixtures.ts";
 
 export const URLS = [
   "https://a.example/",
@@ -124,6 +132,8 @@ export type Profile = {
   sameUrl?: boolean;
   modes?: readonly Mode[];
   pauses?: boolean;
+  /** A run may have a keyword change in Firefox in its middle. */
+  races?: boolean;
   /** Where the bookmarks Places holds before the first run are. */
   start?: readonly ("home" | "menu")[];
   steps?: number;
@@ -133,6 +143,7 @@ export const EVERYTHING: Profile = {
   acts: Object.keys(ACTS) as ActName[],
   modes: ["all", "all", "vimma", "none"],
   pauses: true,
+  races: true,
   start: ["home", "menu"],
   steps: 9,
 };
@@ -280,15 +291,14 @@ export class World {
         const from = node?.uri;
         if (!node || !from || from === a.to) return;
         node.uri = a.to;
-        // keywords.reassign: the new URL's keywords go, the old URL's all come along.
+        // keywords.reassign: the new URL's keywords go, the old URL's all come along. One the
+        // file had set is no longer where the file set it: the user's, where the user's edit
+        // took it.
         const moved = [...this.store.keywords].filter(([, e]) => e.url === from);
         if (!moved.length) return;
         for (const [k, e] of this.store.keywords) if (e.url === a.to) this.users.delete(k);
         this.store.reassign(from, a.to);
-        for (const [k] of moved) {
-          const mine = this.users.get(k);
-          if (mine) this.users.set(k, { ...mine, url: a.to });
-        }
+        for (const [k, e] of moved) this.users.set(k, { url: a.to, postData: e.postData });
         return;
       }
       case "add": {
@@ -396,19 +406,38 @@ export class World {
     this.text = r.text;
   }
 
-  apply(p: MirrorPlan) {
-    ({ tree: this.tree, store: this.store, base: this.base } = applyPlan(this.tree, this.store, p));
+  apply(p: MirrorPlan, race: Race = {}) {
+    ({
+      tree: this.tree,
+      store: this.store,
+      base: this.base,
+    } = applyPlan(this.tree, this.store, p, race));
+  }
+
+  /** The bookmarks in Other Bookmarks, by guid. */
+  unfiled() {
+    return new Map(
+      (index(this.tree).get(PLACES_ROOTS.unfiled)?.node.children ?? []).map((n) => [n.guid, n]),
+    );
   }
 
   /**
-   * One run of the mirror as the host makes it: under "all" the merge first (`takes`: it writes
-   * Places' keywords and tags to the file, as Delivery step 3 does; else it puts them back), then
-   * the plan, and the closing compare. Returns false when the merge refused.
+   * One run of the mirror as the host makes it: under "all" the merge first, which puts Places'
+   * keywords and tags back from the file (Delivery step 2), then the plan, and the closing
+   * compare. `mid`: a keyword given or removed in Firefox while the plan is applied. Returns
+   * false when the merge refused.
    */
-  run(mode: Mode, hold: ReadonlySet<string>, takes: boolean) {
+  run(mode: Mode, hold: ReadonlySet<string>, mid?: Mid) {
     if (this.forgotten !== null) {
       if (this.text === this.forgotten) return true;
       this.forgotten = null;
+    }
+    // The run reads Places: a keyword of the file's that is elsewhere by now is its no more,
+    // also when Firefox brings it back while the run applies.
+    for (const pair of this.fileSide) {
+      const [k, u] = pair.split("\n") as [string, string];
+      const e = this.store.keywords.get(k);
+      if (!e || e.url !== u || e.postData) this.fileSide.delete(pair);
     }
     let keep: string[] = [];
     if (this.base && mode === "all") {
@@ -420,7 +449,7 @@ export class World {
         bookmarklets: "none",
         hold,
         meta: this.store.meta(),
-        putBackMeta: !takes,
+        putBackMeta: true,
       });
       if (!m.ok) return false;
       if (m.text !== null) this.text = m.text;
@@ -432,38 +461,47 @@ export class World {
     if (p.adopt.length && mode !== "none") {
       for (const a of p.adopt) {
         // Until the merge writes keywords and tags, a folder's bookmarks are written as strings.
-        const items = takes
-          ? a.items
-          : a.items.map(({ names, url, from }) => ({
-              names,
-              url,
-              ...(from ? { from } : {}),
-            }));
+        const items = a.items.map(({ names, url, from }) => ({
+          names,
+          url,
+          ...(from ? { from } : {}),
+        }));
         this.edit({ op: "append", table: a.table, items }, "adopt");
       }
       p = this.plan(hold, keep);
     }
-    this.apply(p);
-    if (mode === "all" && takes && p.adoptMeta.length) {
-      for (const a of p.adoptMeta) {
-        this.edit({ op: "setMeta", table: a.table, items: a.items }, "the first run");
+    /** The user's change in the middle of the apply, on Places as it is at that moment. */
+    const change = (store: Store, tree: Item) => {
+      const [s, t] = [this.store, this.tree];
+      [this.store, this.tree] = [store, tree];
+      // A keyword the user gives a bookmark while a run applies is the user's, also where the
+      // file had set the same one before the run's own writes moved it: the mirror cannot
+      // tell, and counts it as the user's.
+      this.fileSide.clear();
+      try {
+        this.act((mid as Mid).act, EVERYTHING);
+      } finally {
+        [this.store, this.tree] = [s, t];
       }
-    }
+    };
+    this.apply(p, mid ? { [mid.when]: change } : {});
     // The closing compare (bookmarks-file D5).
     const again = this.plan(hold, keep);
     const writes = [
       ...again.metaOps.filter((o) => o.op === "setKeyword" || o.op === "removeKeyword"),
-      ...again.keepKeywords,
     ];
-    if (writes.length && !(mode === "all" && takes && p.adoptMeta.length)) {
+    if (writes.length && !mid) {
       throw new Error(`the closing compare writes keywords: ${JSON.stringify(writes)}`);
     }
     this.apply(again);
     return true;
   }
 
-  /** After a run: the user's keywords are where the user put them, and a free one was set. */
-  check(hold: ReadonlySet<string>) {
+  /**
+   * After a run: the user's keywords are where the user put them, a free one was set, and
+   * nothing stray is left. `unfiled`: Other Bookmarks before the run.
+   */
+  check(hold: ReadonlySet<string>, unfiled: ReadonlyMap<string, Item>) {
     for (const [k, was] of this.users) {
       const now = this.store.keywords.get(k);
       if (now?.url === was.url && now.postData === was.postData) continue;
@@ -482,13 +520,36 @@ export class World {
         }
       }
     }
+    const lines = linesOf(this.text) ?? [];
+    for (const [k, e] of this.store.keywords) {
+      if (!this.at(e.url).length)
+        throw new Error(`${k} is left at ${e.url}, which no bookmark has`);
+      if (this.users.has(k) || this.forgotten !== null || hold.size) continue;
+      const at = lines.filter((l) => l.url === e.url);
+      // A URL-string line keeps what its URL has (Behaviour 4).
+      if (at.some((l) => l.meta === null || l.meta.keyword === k)) continue;
+      // Without a line it goes with the URL's last bookmark (Behaviour 10), which a keyword of
+      // the user's must not keep there.
+      if (!at.length && ![...this.users.values()].some((u) => u.url === e.url)) continue;
+      throw new Error(`the file's keyword ${k} is left at ${e.url}, where no line names it`);
+    }
+    for (const [guid, n] of this.unfiled()) {
+      if (unfiled.has(guid)) continue;
+      if ([...this.users.values()].some((u) => u.url === n.uri)) continue;
+      throw new Error(`a bookmark of ${n.uri} is left in Other Bookmarks for no keyword`);
+    }
     this.fileSide = new Set(
       [...this.store.keywords].flatMap(([k, e]) => (this.users.has(k) ? [] : [`${k}\n${e.url}`])),
     );
   }
 }
 
-export type Step = { act: Act; mode: Mode; hold: number; takes: boolean };
+/** A keyword given or removed in Firefox during a run's apply, and when. */
+export type Mid = {
+  when: keyof Race;
+  act: Extract<Act, { kind: "keyword" | "noKeyword" }>;
+};
+export type Step = { act: Act; mode: Mode; hold: number; mid?: Mid };
 
 /** Runs `steps` on `w`, with a run and the checks after each. */
 export function play(w: World, steps: readonly Step[], profile: Profile = EVERYTHING) {
@@ -498,8 +559,9 @@ export function play(w: World, steps: readonly Step[], profile: Profile = EVERYT
     w.act(s.act, profile);
     log.push(`${JSON.stringify(s)}\n${w.text}`);
     try {
-      if (!w.run(s.mode, hold, s.takes)) return false;
-      w.check(hold);
+      const unfiled = w.unfiled();
+      if (!w.run(s.mode, hold, s.mid)) return false;
+      w.check(hold, unfiled);
     } catch (e) {
       throw new Error(`${(e as Error).message}\nafter:\n${log.join("\n")}`, { cause: e });
     }
@@ -522,7 +584,17 @@ export function keywordsStay(profile: Profile) {
     ),
     mode: fc.constantFrom(...modes),
     hold: profile.pauses ? fc.constantFrom(-1, -1, -1, 0, 1) : fc.constant(-1),
-    takes: fc.boolean(),
+    ...(profile.races
+      ? {
+          mid: fc.option(
+            fc.record({
+              when: fc.constantFrom<keyof Race>("read", "between", "written"),
+              act: fc.oneof(ACTS.keyword, ACTS.noKeyword),
+            }),
+            { nil: undefined, freq: 2 },
+          ),
+        }
+      : {}),
   });
   const start = fc.array(
     fc.record({
@@ -551,7 +623,6 @@ export function keywordsStay(profile: Profile) {
         act: { kind: "quiet" },
         mode: modes[0] as Mode,
         hold: -1,
-        takes: false,
       };
       play(w, [first, ...steps], profile);
     },

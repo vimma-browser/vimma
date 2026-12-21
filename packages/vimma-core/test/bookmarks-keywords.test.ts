@@ -5,7 +5,8 @@
 // draws them at random.
 import { describe, expect, test } from "vitest";
 import { formatBase, parseBase } from "../src/config/bookmarks-file.ts";
-import { type Item, bm, folder, places } from "./bookmarks-merge-fixtures.ts";
+import { type Item, bm, folder, index, places } from "./bookmarks-merge-fixtures.ts";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import { Store, load, plan } from "./bookmarks-meta-fixtures.ts";
 import { type Step, World } from "./fuzz/bookmarks-keywords-model.ts";
 import { play } from "./fuzz/bookmarks-keywords-model.ts";
@@ -94,6 +95,126 @@ const SEQUENCES: [string, Edit[]][] = [
   ["the line is removed, then one names the keyword", [[mail()], [x], [x, evil]]],
 ];
 
+describe("bookmarks.toml: a keyword changed in Firefox while a run applies", () => {
+  const home = (...lines: string[]) => `[bookmarks.home]\n${lines.join("\n")}\n`;
+  /** `m` set in Firefox on the line's own bookmark; then one edit of the file, with `mid`. */
+  const race = (mode: "vimma" | "all", lines: string[], mid: NonNullable<Step["mid"]>) => {
+    const w = new World(home());
+    w.seed("home", MAIL, "m", false);
+    w.seed("menu", OTHER, null, false);
+    w.own();
+    const steps: Step[] = [
+      { act: { kind: "text", text: home(`"mail" = "${MAIL}"`, x) }, mode, hold: -1 },
+      { act: { kind: "text", text: home(...lines) }, mode, hold: -1, mid },
+    ];
+    // play checks after every run that each keyword leads where the user last put it.
+    expect(play(w, steps)).toBe(true);
+    return w;
+  };
+  const unfiled = (w: World) => [...w.unfiled().values()].map((n) => n.uri);
+
+  test.each(["vimma", "all"] as const)(
+    'write_back = "%s": one the user moves after the bookmark writes is not moved back',
+    (mode) => {
+      const w = race(mode, [`"mail" = "${EVIL}"`, x], {
+        when: "written",
+        act: { kind: "keyword", url: OTHER, word: "m" },
+      });
+      expect(w.store.keywords.get("m")).toEqual({ url: OTHER, postData: null });
+      expect(unfiled(w)).toEqual([]);
+    },
+  );
+
+  test("one the user removes after the bookmark writes stays removed, and no bookmark is left", () => {
+    for (const lines of [[`"mail" = "${EVIL}"`, x], [x]]) {
+      const w = race("vimma", lines, { when: "written", act: { kind: "noKeyword", url: MAIL } });
+      expect(w.store.keywords.has("m")).toBe(false);
+      expect(unfiled(w)).toEqual([]);
+    }
+  });
+
+  test.each(["vimma", "all"] as const)(
+    'write_back = "%s": one given after the plan read Places stays where the user gave it',
+    (mode) => {
+      for (const lines of [[`"mail" = "${EVIL}"`, x], [x]]) {
+        const w = new World(home(`"mail" = "${MAIL}"`, x));
+        w.own();
+        const steps: Step[] = [
+          { act: { kind: "quiet" }, mode, hold: -1 },
+          {
+            act: { kind: "text", text: home(...lines) },
+            mode,
+            hold: -1,
+            mid: { when: "read", act: { kind: "keyword", url: MAIL, word: "m" } },
+          },
+        ];
+        expect(play(w, steps)).toBe(true);
+        expect(w.store.keywords.get("m")).toEqual({ url: MAIL, postData: null });
+        expect(w.store.at(EVIL).keyword).toBe(null);
+        expect(unfiled(w)).toEqual([MAIL]);
+      }
+    },
+  );
+
+  test("the file's own keyword, given by the user to the line's new URL meanwhile, is the user's", () => {
+    const w = new World(home(`"mail" = { url = "${MAIL}", keyword = "k" }`));
+    w.seed("menu", OTHER, null, false);
+    w.own();
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "vimma", hold: -1 },
+      {
+        // The plan counts on Places moving k along, and removes it at the new URL.
+        act: { kind: "text", text: home(`"mail" = { url = "${OTHER}" }`) },
+        mode: "vimma",
+        hold: -1,
+        mid: { when: "read", act: { kind: "keyword", url: OTHER, word: "k" } },
+      },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.store.keywords.get("k")).toEqual({ url: OTHER, postData: null });
+    expect(w.base?.fileKeywords).toBeUndefined();
+  });
+});
+
+describe("bookmarks.toml: the file's keyword beside one of the user's", () => {
+  test("goes with its line, though the URL keeps a bookmark for the user's keyword", () => {
+    const from = {
+      places: work(bm("mail00000000", "mail", MAIL)),
+      store: new Store({ [MAIL]: { keyword: "form", post: "q=%s" } }),
+    };
+    const one = load(inWork(mail(', keyword = "k"')), from);
+    expect(one.store.at(MAIL)).toEqual({ keyword: "k", tags: [], post: "form" });
+    const gone = load(inWork(x), { ...one, places: one.tree });
+    expect(gone.p.metaOps).toEqual([
+      { op: "removeKeyword", url: MAIL, keyword: "k", table: "work" },
+    ]);
+    expect(gone.store.at(MAIL)).toEqual({ keyword: null, tags: [], post: "form" });
+    expect(gone.base.fileKeywords).toBeUndefined();
+    // The same when the line gets another URL: the bookmark is made anew there, so Places
+    // moves neither keyword, and the file's own does not stay behind.
+    const moved = load(inWork(`"mail" = { url = "${OTHER}", keyword = "k" }`), {
+      ...one,
+      places: one.tree,
+    });
+    expect(moved.store.at(MAIL)).toEqual({ keyword: null, tags: [], post: "form" });
+    expect(moved.store.at(OTHER).keyword).toBe("k");
+    expect(moved.base.fileKeywords).toEqual([{ keyword: "k", url: OTHER }]);
+  });
+
+  test("leaves the old URL before its bookmark moves to a URL that has a keyword of the user's", () => {
+    const from = {
+      places: menu(bm("o", "o", OTHER)),
+      store: new Store({ [OTHER]: { keyword: "theirs" } }),
+    };
+    const one = load(inWork(mail(', keyword = "k"')), from);
+    // Places would delete `theirs` and move k over it.
+    const moved = load(inWork(`"mail" = "${OTHER}"`), { ...one, places: one.tree });
+    expect(moved.store.at(OTHER).keyword).toBe("theirs");
+    expect(moved.store.keywords.has("k")).toBe(false);
+    expect(moved.base.fileKeywords).toBeUndefined();
+  });
+});
+
 describe("bookmarks.toml: a keyword set in Firefox stays through these edits", () => {
   for (const mode of ["vimma", "all"] as const) {
     test.each(SEQUENCES)(`write_back = "${mode}": %s`, (_, edits) => {
@@ -104,7 +225,6 @@ describe("bookmarks.toml: a keyword set in Firefox stays through these edits", (
         act: typeof e === "string" ? { kind: e } : { kind: "text", text: inWork(...e) },
         mode,
         hold: -1,
-        takes: false,
       }));
       // play checks after every run that `m` still leads to MAIL.
       expect(play(w, steps)).toBe(true);
@@ -128,7 +248,6 @@ describe("bookmarks.toml: a keyword set in Firefox stays through these edits", (
         act: { kind: "text", text: text(e) },
         mode: "vimma",
         hold: -1,
-        takes: false,
       }));
       expect(play(w, steps)).toBe(true);
       expect(w.store.keywords.get("m")).toEqual({ url: MAIL, postData: null });
@@ -216,7 +335,7 @@ describe("bookmarks.toml: whose a keyword is", () => {
       places: set.tree,
     });
     expect(moved.p.metaOps).toEqual([]);
-    expect(moved.p.keepKeywords).toEqual([]);
+    expect(moved.p.ownKeywords).toEqual([{ keyword: "k", url: MAIL }]);
     expect(moved.store.at(OTHER).keyword).toBe("k");
     expect(moved.base.fileKeywords).toEqual([{ keyword: "k", url: OTHER }]);
   });
@@ -275,16 +394,21 @@ describe("bookmarks.toml: whose a keyword is", () => {
       store: new Store({ [MAIL]: { keyword: "m" } }),
     });
     const one = load(inWork(`"mail" = "${MAIL}"`), from());
-    // Places moves a bookmark's keywords to its new URL; the plan puts this one back.
+    const unfiled = (t: Item) =>
+      (index(t).get(PLACES_ROOTS.unfiled)?.node.children ?? []).map((n) => n.uri);
+    // Places moves a bookmark's keywords to its new URL: the mirror writes the URL so that this
+    // one, which the plan does not count among the file's, stays, with a bookmark of its own.
     const moved = plan(inWork(`"mail" = "${EVIL}"`), { ...one, places: one.tree });
-    expect(moved.keepKeywords).toEqual([{ keyword: "m", url: MAIL }]);
+    expect(moved.ownKeywords).toEqual([]);
     const there = load(inWork(`"mail" = "${EVIL}"`), { ...one, places: one.tree });
     expect(there.store.at(MAIL).keyword).toBe("m");
     expect(there.store.at(EVIL).keyword).toBe(null);
-    // Places drops the keywords of a URL with its last bookmark; the plan puts this one back.
+    expect(unfiled(there.tree)).toEqual([MAIL]);
+    // Places drops the keywords of a URL with its last bookmark: the URL gets another first.
     const gone = load(inWork(x), { ...one, places: one.tree });
-    expect(gone.p.keepKeywords).toEqual([{ keyword: "m", url: MAIL }]);
+    expect(gone.p.ownKeywords).toEqual([]);
     expect(gone.store.at(MAIL).keyword).toBe("m");
+    expect(unfiled(gone.tree)).toEqual([MAIL]);
     // Neither run made it the file's.
     const later = load(inWork(x, evil), { ...gone, places: gone.tree });
     expect(later.store.at(MAIL).keyword).toBe("m");
