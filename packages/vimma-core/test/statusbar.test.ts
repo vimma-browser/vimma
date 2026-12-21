@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   WORKSPACE_COLOR_TOKENS,
   displayUrl,
@@ -578,7 +578,7 @@ describe("truncation", () => {
     expect(renderBar(input, 0)).toEqual([]);
   });
 
-  test("properties: fits, keeps mode and order, gives way least important first", () => {
+  test("properties: fits, keeps mode and order, gives way least important first", async () => {
     const seg = fc.record({
       text: fc.string({
         unit: fc.constantFrom("a", "b", " ", "家", "e\u0301", "😀"),
@@ -590,7 +590,7 @@ describe("truncation", () => {
       cut: fc.constantFrom("end", "middle", "none"),
       side: fc.constantFrom("left", "right"),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 8 }),
         fc.array(seg, { maxLength: 8 }),
@@ -699,10 +699,10 @@ describe("status bar with the toolbar hidden", () => {
     expect(texts(statusSegments(hidden)).url).toBe("github.com");
   });
 
-  test("with the toolbar shown the segments are exactly today's, whatever the new inputs say", () => {
+  test("with the toolbar shown the segments are exactly today's, whatever the new inputs say", async () => {
     const security = fc.constantFrom("secure", "insecure", "neutral", undefined);
     const url = fc.constantFrom("http://a.org/", "https://b.org/x", "about:vimma", null);
-    fc.assert(
+    await fc.assert(
       fc.property(
         security,
         fc.boolean(),
@@ -823,9 +823,9 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     expect(truncateUrl("about:preferences#privacy", 12, null)).toBe("about:prefe…");
   });
 
-  test("property: at any width the URL is whole, keeps its base domain, or is gone with the title", () => {
+  test("property: at any width the URL is whole, keeps its base domain, or is gone with the title", async () => {
     const label = fc.stringMatching(/^[a-z0-9-]{1,12}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(label, { minLength: 0, maxLength: 6 }),
         fc.array(label, { minLength: 1, maxLength: 2 }),
@@ -988,9 +988,9 @@ describe("the security cues outrank the kept URL", () => {
     }
   });
 
-  test("property: from 40 to 160 columns the cues stay, the URL shows, the URL never cuts the mode", () => {
+  test("property: from 40 to 160 columns the cues stay, the URL shows, the URL never cuts the mode", async () => {
     const label = fc.stringMatching(/^[a-z0-9]{1,63}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(label, { maxLength: 3 }),
         label,

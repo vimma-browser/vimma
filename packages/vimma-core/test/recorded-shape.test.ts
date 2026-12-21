@@ -2,7 +2,7 @@
 // decision 5): what an observed request leaves in the recorded description, and that no value of
 // it ever does.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   RecordingShapes,
   isJsonType,
@@ -237,9 +237,9 @@ describe("RecordingShapes: what is observed (behaviour 7)", () => {
     expect(shapes.observe(obs({ replyContentType, replyBody }))).toBe("ignored");
   });
 
-  test("whatever the page sent, observe never throws", () => {
+  test("whatever the page sent, observe never throws", async () => {
     const shapes = new RecordingShapes({ site: SITE });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.anything(), fc.anything(), fc.anything(), (a, b, c) => {
         const o = { ...obs(), method: a, url: b, requestBody: c, requestHeaders: c } as never;
         expect(["seen", "excluded", "ignored"]).toContain(shapes.observe(o));
@@ -1556,8 +1556,8 @@ describe("no value reaches the description (behaviour 10, decision 5, RA5)", () 
       { a: { [m]: { b: 1 } } },
     );
 
-  test("markers in every value position never appear", () => {
-    fc.assert(
+  test("markers in every value position never appear", async () => {
+    await fc.assert(
       fc.property(marker, (m) => {
         const enc = encodeURIComponent(m);
         const shapes = new RecordingShapes({ site: SITE });
@@ -1625,8 +1625,8 @@ describe("no value reaches the description (behaviour 10, decision 5, RA5)", () 
     );
   });
 
-  test("markers at random depths of bodies and replies never appear", () => {
-    fc.assert(
+  test("markers at random depths of bodies and replies never appear", async () => {
+    await fc.assert(
       fc.property(
         marker.chain((m) => fc.tuple(fc.constant(m), scalar(m), deep(m), deep(m))),
         ([m, a, b, c]) => {
@@ -1689,9 +1689,9 @@ describe("what RecordingShapes writes, readDescription reads back", () => {
     expect(descriptionText((read as { description: never }).description)).toBe(text);
   });
 
-  test("random traffic always reads back", () => {
+  test("random traffic always reads back", async () => {
     const segment = fc.constantFrom("api", "x", "17", "a-b", "", "%20", "graphql");
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({
@@ -2941,7 +2941,7 @@ describe("RecordingShapes.constants: the review's findings", () => {
     ).toEqual([]);
   });
 
-  test("planted credential forms in every parameter position are never kept (property)", () => {
+  test("planted credential forms in every parameter position are never kept (property)", async () => {
     const HASH = "0f4c2d1e9a7b3c5d8e6f0a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556";
     const forms = fc.oneof(
       fc.uuid(),
@@ -2949,7 +2949,7 @@ describe("RecordingShapes.constants: the review's findings", () => {
       fc.stringMatching(/^[A-Z][a-z][0-9][A-Za-z0-9]{17,25}$/),
       fc.stringMatching(/^[1-9][0-9]{4,11}$/),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(forms, fc.integer({ min: 0, max: 4 }), (value, where) => {
         const enc = encodeURIComponent;
         const o = [

@@ -4,7 +4,7 @@
 // reads without an error, no item present in either side is lost, and once the run has brought
 // Places to the file a second merge changes nothing (the loop guard, D5).
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { mergeOutside } from "../../src/config/bookmarks-merge.ts";
 import { parseBookmarksFile, planMirror } from "../../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../../src/ui/bookmarks.ts";

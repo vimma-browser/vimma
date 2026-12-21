@@ -2,7 +2,7 @@
 // text is hostile, so the delimiters must hold for any text; and no sequence of requests,
 // answers, timeouts and disconnects can break the queue's limits or let a request run twice.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   AgentQueue,
   QUEUE_LIMITS,

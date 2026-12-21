@@ -3,7 +3,7 @@
 // top-level names, by PAY_PHRASES, and by the page's payment signal. Such a request leaves no
 // shape, only its count.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { PAY_PHRASES } from "../src/agent/agent-checkpoint.ts";
 import { EXCLUDE_WORDS, RecordingShapes, excludedBy } from "../src/api/recorded-shape.ts";
 import type { Observation } from "../src/api/recorded-shape.ts";
@@ -296,8 +296,8 @@ describe("excludedBy", () => {
     expect(excludedBy(obs({ paymentSignal: true }))).toBe("signal");
   });
 
-  test("never throws", () => {
-    fc.assert(
+  test("never throws", async () => {
+    await fc.assert(
       fc.property(fc.anything(), (a) => {
         expect(() => excludedBy(a as never)).not.toThrow();
         expect(() => excludedBy({ ...obs(), requestBody: a, url: a } as never)).not.toThrow();

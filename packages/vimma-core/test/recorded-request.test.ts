@@ -4,7 +4,7 @@
 // https address on one of the site's own hosts, whatever the agent passes and whatever a
 // tampered index says.
 import { readFileSync } from "node:fs";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { addressForAgent, ApiRequestError } from "../src/api/api-request.ts";
 import type { ApiIndex, Operation } from "../src/api/openapi-index.ts";
@@ -492,9 +492,9 @@ describe("buildRecordedRequest: only the site's own hosts (RA9)", () => {
     );
   });
 
-  test("whatever the agent passes, every request is https on an own host", () => {
+  test("whatever the agent passes, every request is https on an own host", async () => {
     const value = fc.oneof(fc.string(), fc.string({ unit: "binary" }), fc.integer(), fc.boolean());
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom(...INDEX.operations.map((o) => o.id)),
         fc.dictionary(fc.constantFrom("p1", "lang", "term", "x"), value),
@@ -955,9 +955,9 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     );
   });
 
-  test("property: a path argument holding a word of behaviour 8 is refused, a write's and a read's", () => {
+  test("property: a path argument holding a word of behaviour 8 is refused, a write's and a read's", async () => {
     const words = [...EXCLUDE_WORDS, ...PAY_PHRASES.filter((p) => /^[a-z ]+$/.test(p))];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom(...words),
         fc.constantFrom("", "x-", "771-", "my "),
@@ -1246,7 +1246,7 @@ describe("a derived parameter (behaviour 63)", () => {
     );
   };
 
-  test("the generated path values left out are exactly those a path argument refuses", () => {
+  test("the generated path values left out are exactly those a path argument refuses", async () => {
     const refused = (p1: string) => {
       try {
         add({ args: { p1 }, body: { product: 1 } });
@@ -1259,7 +1259,7 @@ describe("a derived parameter (behaviour 63)", () => {
     expect(stepsOut("v7/.../.=~a0aq")).toBe(true);
     // Drawn once with an order word, which is refused before the dots are read.
     expect(payingForms("v7/.+buY&q").some(readsAsPaying)).toBe(true);
-    fc.assert(
+    await fc.assert(
       fc.property(
         rawValue,
         fc.constantFrom("", "/.", "/..", "/...", "/%2e%2e", "/. ;x"),
@@ -1275,7 +1275,7 @@ describe("a derived parameter (behaviour 63)", () => {
   // The header of each result callResult gives names the request by addressForAgent, unscrubbed
   // where its body is withheld: so the address itself must hold no value Vimma fetched or kept,
   // in any spelling, whatever the value.
-  test("no result's header names a fetched or kept value, in any spelling", () => {
+  test("no result's header names a fetched or kept value, in any spelling", async () => {
     const value = rawValue.filter((s) => !stepsOut(s));
     // A kept value is printable ASCII, as the file's reader holds it.
     const keptValue = value.filter((s) => /^[\x20-\x7e]+$/.test(s));
@@ -1286,7 +1286,7 @@ describe("a derived parameter (behaviour 63)", () => {
       contentType,
       bytes: new TextEncoder().encode(text),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(value, value, keptValue, (path, query, kept) => {
         const fetched = new Map([
           ["path p1", path],
@@ -1376,8 +1376,8 @@ describe("a derived parameter (behaviour 63)", () => {
     );
   });
 
-  test("whatever is fetched, the request stays https on the operation's own host (property)", () => {
-    fc.assert(
+  test("whatever is fetched, the request stays https on the operation's own host (property)", async () => {
+    await fc.assert(
       fc.property(fc.string({ minLength: 8, maxLength: 60 }), (value) => {
         const fetched = new Map([...FETCHED, ["path p1", value]]);
         let r;

@@ -1,7 +1,7 @@
 // docs/specs/hint-text-filter.md: hint sessions that filter by the targets' text and pick by
 // prefix-free numbers. The core is pure and unused until the host reads `[modal] hint_filter`.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   HINT_FILTER_DIGITS,
   HINT_FILTER_MAX,
@@ -438,8 +438,8 @@ describe("hint text filter: edges", () => {
 
 describe("hint text filter: properties", () => {
   const KEYS = ["a", "b", "e", "space", "1", "2", "9", "0", "enter", "backspace", "x"];
-  test("numbers stay unique and prefix-free, and a select names a target containing the filter", () => {
-    fc.assert(
+  test("numbers stay unique and prefix-free, and a select names a target containing the filter", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.option(fc.stringMatching(/^[ab eÉ]{0,6}$/), { nil: undefined }), {
           minLength: 1,

@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { parseKey, formatKey, parseBinding, formatBinding, NAMED_KEYS } from "../src/keys/keys.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
 import { MODES } from "../src/keys/modes.ts";
@@ -17,8 +17,8 @@ const chordArb = fc.record({
   meta: fc.boolean(),
 });
 
-test("parseKey(formatKey(c)) round-trips for canonical chords", () => {
-  fc.assert(
+test("parseKey(formatKey(c)) round-trips for canonical chords", async () => {
+  await fc.assert(
     fc.property(chordArb, (raw) => {
       const c = parseKey(formatKey(raw));
       expect(parseKey(formatKey(c))).toEqual(c);
@@ -27,13 +27,13 @@ test("parseKey(formatKey(c)) round-trips for canonical chords", () => {
   );
 });
 
-test("parseBinding(formatBinding(b)) round-trips", () => {
+test("parseBinding(formatBinding(b)) round-trips", async () => {
   const element = fc.oneof(
     { weight: 1, arbitrary: fc.constant({ special: "leader" }) },
     { weight: 6, arbitrary: chordArb },
   );
   const bindingArb = fc.tuple(fc.boolean(), fc.array(element, { minLength: 1, maxLength: 4 }));
-  fc.assert(
+  await fc.assert(
     fc.property(bindingArb, ([withPrefix, rest]) => {
       const head =
         rest[0] && "key" in rest[0]
@@ -71,9 +71,9 @@ test("defaults contain no ambiguous sequences (none is a proper prefix of anothe
   expect(ambiguous).toEqual([]);
 });
 
-test("user keymaps: any set of distinct single-key modal bindings dispatches each to its action", () => {
+test("user keymaps: any set of distinct single-key modal bindings dispatches each to its action", async () => {
   const letters = fc.uniqueArray(fc.constantFrom(..."acemoqrswyz"), { minLength: 1, maxLength: 8 });
-  fc.assert(
+  await fc.assert(
     fc.property(letters, (ls) => {
       const normal = Object.fromEntries(ls.map((l) => [`<leader>${l}`, "tab.new"]));
       const km = compileKeymap({ modal: { normal } });

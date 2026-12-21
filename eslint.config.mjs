@@ -75,6 +75,27 @@ export default [
     languageOptions: { parser: erasedTypes },
   },
   {
+    // fast-check 5's `fc.assert`, and the fuzz harness's `fuzz` built on it, return a promise: a
+    // call left as a bare statement lets the test finish before the property has run, so its
+    // failure lands after the test passed. typescript-eslint's no-floating-promises needs types
+    // (above), so this matches the two calls by name.
+    files: ["packages/vimma-core/test/**/*.ts", "tools/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ExpressionStatement > CallExpression[callee.object.name='fc'][callee.property.name='assert']",
+          message: "await (or return) fc.assert: it returns a promise since fast-check 5.",
+        },
+        {
+          selector: "ExpressionStatement > CallExpression[callee.name='fuzz']",
+          message: "await (or return) fuzz: it returns a promise.",
+        },
+      ],
+    },
+  },
+  {
     // ADR-005: vimma-core must stay pure. Do not disable this rule.
     files: ["packages/vimma-core/src/**"],
     languageOptions: { globals: {} },

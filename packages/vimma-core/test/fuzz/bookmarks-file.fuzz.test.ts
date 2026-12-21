@@ -3,7 +3,7 @@
 // holds only lines the mirror may put into Places: absolute URLs, never data:, names within
 // Places' limits.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   MAX_BOOKMARK_TITLE,
   parseBookmarksFile,

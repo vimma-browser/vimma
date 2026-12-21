@@ -1,7 +1,7 @@
 // Fuzzing key notation (keys.ts): config.toml bindings, `send-keys` over the control socket,
 // keydown events. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   KeyNotationError,
   NAMED_KEYS,
@@ -101,9 +101,9 @@ describe("key notation fuzzing", () => {
 
   test(
     "displayBinding throws nothing but KeyNotationError on text parseBinding accepts",
-    () => {
+    async () => {
       const keys = { prefix: parseKey("ctrl+b"), leader: parseKey("space") };
-      fuzz(
+      await fuzz(
         "keys-display",
         fc.property(notation, (text) => {
           try {

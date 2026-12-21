@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   createPanes,
   createRow,
@@ -604,8 +604,8 @@ function walk(
 }
 
 describe("pane tree properties", () => {
-  test("every split has ≥ 2 children, ratios ≥ MIN_RATIO summing to 1, in canonical form", () => {
-    fc.assert(
+  test("every split has ≥ 2 children, ratios ≥ MIN_RATIO summing to 1, in canonical form", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         walk(s.root, (n, parent) => {
           if (n.type !== "split") return;
@@ -623,8 +623,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("split never takes the leaf count past max; a refusal is exactly when it would", () => {
-    fc.assert(
+  test("split never takes the leaf count past max; a refusal is exactly when it would", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 6 }),
         fc.array(opArb, { maxLength: 40 }),
@@ -650,8 +650,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("any pane can grow until its siblings reach MIN_RATIO; nothing goes below it", () => {
-    fc.assert(
+  test("any pane can grow until its siblings reach MIN_RATIO; nothing goes below it", async () => {
+    await fc.assert(
       fc.property(
         stateArb,
         fc.nat(),
@@ -679,8 +679,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("every leaf is reachable, pane and tab ids are unique, focus and zoom name existing leaves", () => {
-    fc.assert(
+  test("every leaf is reachable, pane and tab ids are unique, focus and zoom name existing leaves", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         const panes: string[] = [];
         const tabs: string[] = [];
@@ -701,8 +701,8 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("closePane(split(s, p)) restores s exactly, with focus on p", () => {
-    fc.assert(
+  test("closePane(split(s, p)) restores s exactly, with focus on p", async () => {
+    await fc.assert(
       fc.property(stateArb, fc.nat(), fc.constantFrom("vertical", "horizontal"), (s, pick, dir) => {
         const ls = leaves(s);
         const p = paneAt(ls, pick);
@@ -725,8 +725,8 @@ describe("pane tree properties", () => {
     height: fc.integer({ min: 1, max: 4000 }),
   });
 
-  test("layout tiles the rect in integer pixels: inside it, areas sum to it, no gap or overlap", () => {
-    fc.assert(
+  test("layout tiles the rect in integer pixels: inside it, areas sum to it, no gap or overlap", async () => {
+    await fc.assert(
       fc.property(
         stateArb,
         rectArb,
@@ -770,9 +770,9 @@ describe("pane tree properties", () => {
     );
   });
 
-  test("focus(d) lands on the most recently used pane touching the d edge, or stays if none", () => {
+  test("focus(d) lands on the most recently used pane touching the d edge, or stays if none", async () => {
     const unit = { x: 0, y: 0, width: 1, height: 1 };
-    fc.assert(
+    await fc.assert(
       fc.property(stateArb, fc.constantFrom(...DIRS), (s0, d) => {
         const s = s0.zoom ? toggleZoom(s0) : s0;
         const rects = new Map(layout(s, unit, { round: false }).map((l) => [l.pane, l.rect]));

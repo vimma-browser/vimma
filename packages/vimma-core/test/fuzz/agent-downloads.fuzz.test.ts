@@ -2,7 +2,7 @@
 // page's choice, so the zip lister and the magic-byte check must take any bytes without a throw
 // or a hang, and a listing never points outside the file.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   ZIP_TAIL_BYTES,
   clamVerdict,

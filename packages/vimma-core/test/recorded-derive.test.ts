@@ -2,7 +2,7 @@
 // header a page's script set whose value is a cookie of the same request, or a string field of an
 // earlier reply of a read, is described by its source; its value is never kept (behaviour 10).
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.ts";
 import type { Observation } from "../src/api/recorded-shape.ts";
 import {
@@ -356,10 +356,10 @@ describe("RecordingShapes finds where a derived value comes from", () => {
     }
   });
 
-  test("no value of any traffic reaches the description (property)", () => {
+  test("no value of any traffic reaches the description (property)", async () => {
     const value = fc.stringMatching(/^[\x21-\x7e]{8,40}$/).filter((v) => !/[;,"\\=]/.test(v));
     const name = fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_.-]{0,19}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(value, value, name, name, (a, b, cookieName, field) => {
         const marker = `MARK${a}`;
         // The names the description shows by design. fast-check gives names and values the same

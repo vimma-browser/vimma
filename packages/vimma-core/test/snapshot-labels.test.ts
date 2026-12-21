@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.ts";
 import { createWorkspaces, openTab } from "../src/workspaces/workspaces.ts";
 import { setTabLabel } from "../src/workspaces/tablabels.ts";
@@ -57,8 +57,8 @@ describe("tab labels in snapshot v1 (m2-core-logic)", () => {
     expect(stateOf(raw)).toEqual(stateOf(valid()));
   });
 
-  test("property: any tabLabels value never fails a restore", () => {
-    fc.assert(
+  test("property: any tabLabels value never fails a restore", async () => {
+    await fc.assert(
       fc.property(fc.anything(), (labels) => {
         const raw = valid();
         raw.tabLabels = labels;
@@ -68,10 +68,10 @@ describe("tab labels in snapshot v1 (m2-core-logic)", () => {
     );
   });
 
-  test("property: labels on open tabs round-trip", () => {
+  test("property: labels on open tabs round-trip", async () => {
     let s = createWorkspaces([{ name: "work", container: "c1" }]);
     for (const t of ["t1", "t2", "t3"]) s = openTab(s, t);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.dictionary(fc.constantFrom("t1", "t2", "t3"), fc.string()), (raw) => {
         let labels = {};
         for (const [k, v] of Object.entries(raw)) labels = setTabLabel(labels, k, v);

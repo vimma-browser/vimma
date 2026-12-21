@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   PARK,
   PROBE_LUA,
@@ -628,7 +628,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
     );
   });
 
-  test("property: every planned batch is whitelisted and safe, or the plan refuses", () => {
+  test("property: every planned batch is whitelisted and safe, or the plan refuses", async () => {
     const addr = fc.oneof(
       fc.constantFrom(A, B, "0x1", "0xffffffffffffffff"),
       fc.string({ maxLength: 20 }),
@@ -653,7 +653,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
       at: fc.tuple(int, int),
       size: fc.tuple(int, int),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom("lua", "legacy"), rec, rec, (dialect, show, place) => {
         const plan = planShow(dialect, show, place);
         if (plan.kind === "refuse") return true;
@@ -666,7 +666,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
     );
   });
 
-  test("property: valid windows always plan, and the plan is whitelisted", () => {
+  test("property: valid windows always plan, and the plan is whitelisted", async () => {
     const hex = fc.integer({ min: 1, max: 0xffffffffff }).map((n) => `0x${n.toString(16)}`);
     const coord = fc.integer({ min: -4000, max: 4000 });
     const size = fc.integer({ min: 1, max: 8000 });
@@ -687,7 +687,7 @@ describe("planShow: show X in Y's place (Design: the mechanism)", () => {
       fc.integer({ min: 1, max: 99 }).map((id) => ({ id, name: String(id) })),
       fc.stringMatching(/^[a-z0-9_.-]{1,20}$/).map((name) => ({ id: -1337, name })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom("lua", "legacy"),
         rec(fc.constant({ id: -98, name: PARK })),

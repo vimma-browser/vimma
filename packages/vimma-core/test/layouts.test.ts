@@ -1,7 +1,7 @@
 // Tiling layouts (docs/specs/tiling-layouts.md): tmux's presets and Hyprland's dwindle, as pure
 // tree builders over the pane tree.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   createPanes,
   createRow,
@@ -375,8 +375,8 @@ describe("property: any tree, any preset", () => {
     dir: fc.constantFrom("vertical" as const, "horizontal" as const),
   });
 
-  test("same leaves, canonical, focus kept, and the snapshot reads it back", () => {
-    fc.assert(
+  test("same leaves, canonical, focus kept, and the snapshot reads it back", async () => {
+    await fc.assert(
       fc.property(
         fc.array(opArb, { maxLength: 15 }),
         fc.constantFrom(...LAYOUTS),

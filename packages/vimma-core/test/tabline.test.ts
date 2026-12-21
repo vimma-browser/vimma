@@ -1,6 +1,6 @@
 // docs/specs/tab-line.md: what the tab line says, how it fits a width, and gb's labels.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { TABLINE_SETTINGS, TABLINE_WIDTH } from "../src/config/defaults.ts";
 import {
   fitTabLine,
@@ -223,8 +223,8 @@ describe("fitTabLine", () => {
     });
   });
 
-  test("any names, marks, count and width: the current tab shows, counts add up, it never overflows, and no hidden neighbour would fit", () => {
-    fc.assert(
+  test("any names, marks, count and width: the current tab shows, counts add up, it never overflows, and no hidden neighbour would fit", async () => {
+    await fc.assert(
       fc.property(
         fc.array(tabArb, { minLength: 1, maxLength: 150 }),
         fc.integer({ min: 30, max: 300 }),
@@ -316,8 +316,8 @@ describe("fitTabLine with a hold", () => {
     expect(shown(fit)).toEqual([1, 2, 3, 4]);
   });
 
-  test("any valid hold: the current tab shows, counts add up, it never overflows", () => {
-    fc.assert(
+  test("any valid hold: the current tab shows, counts add up, it never overflows", async () => {
+    await fc.assert(
       fc.property(
         fc.array(tabArb, { minLength: 1, maxLength: 150 }),
         fc.integer({ min: 30, max: 300 }),
@@ -677,8 +677,8 @@ describe("labels in a narrow line (decision 13)", () => {
     }
   });
 
-  test("any names, count, width and typed prefix: only matching tabs from the first, counts add up, never wider, full", () => {
-    fc.assert(
+  test("any names, count, width and typed prefix: only matching tabs from the first, counts add up, never wider, full", async () => {
+    await fc.assert(
       fc.property(
         fc.array(tabArb, { minLength: 1, maxLength: 300 }),
         fc.integer({ min: 30, max: 300 }),

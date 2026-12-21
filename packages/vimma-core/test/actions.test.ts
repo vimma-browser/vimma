@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
 // Imported here, not inside a test: a module first loaded inside a test gives Stryker per-test
@@ -196,9 +196,9 @@ describe("closest", () => {
     expect(closest("x", [])).toBeUndefined();
   });
 
-  test("agrees with a plain edit-distance search, for any text and pool", () => {
+  test("agrees with a plain edit-distance search, for any text and pool", async () => {
     const word = fc.string({ unit: fc.constantFrom("a", "b", "c", "-", "é"), maxLength: 12 });
-    fc.assert(
+    await fc.assert(
       fc.property(word, fc.array(word, { maxLength: 8 }), (text, pool) => {
         expect(closest(text, pool)).toBe(reference(text, pool));
       }),
