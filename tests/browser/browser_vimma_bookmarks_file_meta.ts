@@ -840,3 +840,34 @@ add_task(async function marks_are_read_after_a_save_still_writing() {
   Assert.deepEqual([...mirror.privateMeta.keys()], ["aaaaaaaaaaaa"], "the saved mark is read");
   await reset();
 });
+
+for (const writeBack of ["all", "vimma"]) {
+  add_task(async function a_keyword_set_outside_stays_through_later_edits_of_its_line() {
+    info(`write_back = "${writeBack}"`);
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    for (const first of [
+      `"mail" = { url = "${MAIL}" }`,
+      `"mail" = { url = "${MAIL}", keyword = "m" }`,
+    ]) {
+      info(first);
+      await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
+      await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+      await load([first]);
+      Assert.equal(await keywordUrl("m"), MAIL, "the first run keeps it");
+      await load([`"mail" = { url = "${MAIL}", tags = ["a"] }`]);
+      await untilMeta(MAIL, { keyword: "m", tags: ["a"] }, "another change to the line keeps it");
+      await load([`"mail" = { url = "${MAIL}" }`]);
+      Assert.equal(await keywordUrl("m"), MAIL, "and the next");
+      await load([`"mail" = { url = "${MAIL}" }`, `"other" = { url = "${OTHER}", keyword = "m" }`]);
+      Assert.equal(await keywordUrl("m"), MAIL, "no other line takes it");
+      await waitUntil(
+        () => errorSegment().includes(`bookmarks.toml:3: keyword m belongs to ${MAIL}; not set`),
+        "reported",
+      );
+      await PlacesUtils.keywords.remove("m");
+      await reset();
+      await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    }
+    await reset();
+  });
+}

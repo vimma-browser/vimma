@@ -1570,7 +1570,8 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     );
     for (const { line, entry } of placed) {
       const m = baseMeta(line.meta, after.at(line.url));
-      if (m) entry.meta = m;
+      const outside = line.meta ? plan.outsideKeywords.get(line.url) : undefined;
+      if (m) entry.meta = outside === undefined ? m : { ...m, outside };
     }
     return plan;
   }

@@ -14,7 +14,7 @@ import {
   readBookmarks,
 } from "../src/config/bookmarks-file.ts";
 import { mergeOutside } from "../src/config/bookmarks-merge.ts";
-import { readKeyword, readTags } from "../src/config/bookmarks-meta.ts";
+import { parseBaseMeta, readKeyword, readTags } from "../src/config/bookmarks-meta.ts";
 import {
   type Item,
   type MergeInput,
@@ -696,6 +696,7 @@ describe("what a private window gave, over later changes", () => {
     expect(one.base.tables[0]?.entries[0]?.meta).toEqual({
       ...own,
       places: { keyword: "g", tags: ["mine", "old"] },
+      outside: "g",
     });
     one.store.tags.set(U, ["mine"]);
     one.store.keywords.delete("g");
@@ -960,4 +961,17 @@ describe("what the reader and the plan check", () => {
     },
     budget(60_000),
   );
+});
+
+test("a base entry stores the keyword set outside the file only for an owned line", () => {
+  const own = { owned: true, keyword: null, tags: [], places: { keyword: "m", tags: [] } };
+  expect(parseBaseMeta({ ...own, outside: "m" })).toEqual({ ...own, outside: "m" });
+  expect(parseBaseMeta({ owned: true, keyword: "m", tags: [], outside: "m" })).toEqual({
+    owned: true,
+    keyword: "m",
+    tags: [],
+    outside: "m",
+  });
+  expect(parseBaseMeta({ ...own, outside: 1 })).toBeNull();
+  expect(parseBaseMeta({ owned: false, keyword: "m", tags: [], outside: "m" })).toBeNull();
 });

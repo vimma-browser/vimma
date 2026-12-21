@@ -61,9 +61,11 @@ export type BookmarkMeta = { keyword: string | null; tags: string[] };
  * table, and `keyword` and `tags` are the line's; else they are what Places had. `places`: what
  * Places kept for an owned line when that was not the same, which no later run takes for an
  * outside change: what the first run left (Behaviour 15), or a keyword that was not free
- * (Behaviour 6).
+ * (Behaviour 6). `outside`: for an owned line, the keyword Places held at its URL from outside the
+ * file when the table's first run found it, while Places still has it there: it stays at that URL
+ * whatever else the line changes, and is never the file's to give to another line (Behaviour 6).
  */
-export type BaseMeta = BookmarkMeta & { owned: boolean; places?: BookmarkMeta };
+export type BaseMeta = BookmarkMeta & { owned: boolean; places?: BookmarkMeta; outside?: string };
 
 /**
  * The keywords and tags Places has that are kept out of the file although its rules allow them,
@@ -501,7 +503,12 @@ export function knownNow(was: BaseMeta, now: BookmarkMeta): BaseMeta | undefined
   const keyword = beside.keyword === now.keyword ? beside.keyword : was.keyword;
   if (keyword === beside.keyword && tags.length === beside.tags.length) return was;
   const places = { keyword, tags };
-  const own = { owned: true as const, keyword: was.keyword, tags: was.tags };
+  const own = {
+    owned: true as const,
+    keyword: was.keyword,
+    tags: was.tags,
+    ...(was.outside !== undefined && was.outside === now.keyword ? { outside: was.outside } : {}),
+  };
   return sameMeta(places, own) ? own : { ...own, places };
 }
 
@@ -585,6 +592,19 @@ export function planMeta(
     removes.push({ op: "removeKeyword", url, keyword, table });
     state.drop(keyword);
   };
+  // Behaviour 6: the keyword each owned URL holds from outside the file, as the base records it
+  // or as the table's first run finds it, read before any operation of this run.
+  const fromOutside = new Map<string, string>();
+  for (const [url, of] of owned) {
+    const plain = state.plain(url);
+    if (plain === null) continue;
+    const recorded = of.some(
+      ({ was }) => was?.url === url && was.meta?.owned && was.meta.outside === plain,
+    );
+    if (recorded || (of.some((l) => l.first) && !setByFile(of, url, plain))) {
+      fromOutside.set(url, plain);
+    }
+  }
   for (const [url, of] of owned) {
     const { meta, table, line } = of[0] as PlacedLine & { meta: BookmarkMeta };
     // Again, now that the bookmark operations ran: a keyword is the line's once it is back at
@@ -604,6 +624,8 @@ export function planMeta(
       keepKeyword ||= left.keyword === now.keyword;
       keepTags.push(...left.tags);
     }
+    // A keyword set outside the file stays while the line names none, whatever else it changes.
+    keepKeyword ||= now.keyword !== null && fromOutside.get(url) === now.keyword;
 
     if (meta.keyword !== now.keyword) {
       const holder = meta.keyword === null ? undefined : state.holder(meta.keyword);
@@ -681,11 +703,19 @@ export function planMeta(
     }
   }
 
+  /** what the base records as each URL's outside keyword after this run: one Places still has */
+  const outsideKeywords = new Map<string, string>();
+  for (const [url, keyword] of fromOutside) {
+    const setNow = sets.some((o) => o.op === "setKeyword" && o.url === url);
+    if (!setNow && state.plain(url) === keyword) outsideKeywords.set(url, keyword);
+  }
+
   return {
     ops: [...removes, ...sets, ...untags, ...tagged],
     warnings,
     adopt: [...adopt].map(([table, items]) => ({ table, items })),
     outside,
+    outsideKeywords,
   };
 }
 
@@ -702,6 +732,7 @@ function setByFile(lines: readonly PlacedLine[] | undefined, url: string, keywor
       was?.url === url &&
       was.meta?.owned === true &&
       was.meta.keyword === keyword &&
+      was.meta.outside !== keyword &&
       (was.meta.places === undefined || was.meta.places.keyword === keyword),
   );
 }
@@ -742,9 +773,11 @@ export function parseWithheld(v: unknown): Withheld | null {
 export function parseBaseMeta(v: unknown): BaseMeta | null {
   const meta = parseMeta(v);
   if (!meta || !isRecord(v) || typeof v.owned !== "boolean") return null;
-  if (v.places === undefined) return { owned: v.owned, ...meta };
+  if (v.outside !== undefined && (typeof v.outside !== "string" || !v.owned)) return null;
+  const outside = v.outside === undefined ? {} : { outside: v.outside };
+  if (v.places === undefined) return { owned: v.owned, ...meta, ...outside };
   const places = parseMeta(v.places);
-  return places && { owned: v.owned, ...meta, places };
+  return places && { owned: v.owned, ...meta, places, ...outside };
 }
 
 /** What Places had for a line when the base was stored: `places`, or what the line had. */
@@ -805,12 +838,23 @@ export function mergedBase(
   now: BookmarkMeta,
 ): BaseMeta | undefined {
   if (!meta) return baseMeta(undefined, now);
+  // Behaviour 6: the outside keyword's record stays while Places has it at the URL.
+  const outside =
+    was?.owned && was.outside !== undefined && was.outside === now.keyword
+      ? { outside: was.outside }
+      : {};
   const left = changedInFile(was, file) ? undefined : was?.places;
-  if (!left) return { owned: true, ...meta };
+  if (!left) {
+    const kept = outside.outside !== undefined && meta.keyword === null;
+    return kept
+      ? { owned: true, ...meta, places: { keyword: outside.outside, tags: meta.tags }, ...outside }
+      : { owned: true, ...meta, ...outside };
+  }
   const tags = without(now.tags, meta.tags).filter((t) => !without([t], left.tags).length);
   const keyword =
     meta.keyword !== now.keyword && left.keyword === now.keyword ? now.keyword : meta.keyword;
-  return baseMeta(meta, { keyword, tags: sortTags([...meta.tags, ...tags]) });
+  const m = baseMeta(meta, { keyword, tags: sortTags([...meta.tags, ...tags]) });
+  return m && { ...m, ...outside };
 }
 
 /**
