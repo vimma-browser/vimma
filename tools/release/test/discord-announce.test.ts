@@ -187,6 +187,30 @@ describe("changelogSections", () => {
     ]);
   });
 
+  it("drops every issue of a closes list separated by spaces, and keeps refs in an item's own text", () => {
+    const commit = `([abc1234](https://github.com/vimma-browser/vimma/commit/abc1234${"0".repeat(33)}))`;
+    const body = entry(
+      "### Fixed",
+      "",
+      `* **config:** imports ([#50](https://github.com/vimma-browser/vimma/issues/50)) ${commit}, ` +
+        "closes [#48](https://github.com/vimma-browser/vimma/issues/48) " +
+        "[#49](https://github.com/vimma-browser/vimma/issues/49)",
+      "* **git:** show refs [#12](https://example.com/12) in the list " +
+        `([#60](https://github.com/vimma-browser/vimma/issues/60)) ${commit}, ` +
+        "refs [#58](https://github.com/vimma-browser/vimma/issues/58)",
+      "",
+    );
+    expect(changelogSections(body)).toEqual([
+      {
+        name: "Fixed",
+        items: [
+          "**config:** imports",
+          "**git:** show refs [#12](https://example.com/12) in the list",
+        ],
+      },
+    ]);
+  });
+
   it("leaves out sections release-please hides, such as Documentation and CI", () => {
     const body = entry(
       "### Fixed",
