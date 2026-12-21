@@ -56,7 +56,7 @@ interface Engine {
  */
 function fakeEngine(
   dir: string,
-  opts: { url?: string; alias?: string; pin?: string } = {},
+  opts: { url?: string; alias?: string; pin?: string; version?: string } = {},
 ): Engine {
   const engine = join(dir, "engine");
   const payload = randomBytes(4096);
@@ -71,7 +71,7 @@ function fakeEngine(
   writeFileSync(join(dir, "payload"), payload);
   writeFileSync(
     join(engine, "build/moz.configure/toolchain.configure"),
-    '    def mac_sdk_min_version():\n        return "27.2"\n',
+    `    def mac_sdk_min_version():\n        return "${opts.version ?? "27.2"}"\n`,
   );
   writeFileSync(
     join(engine, "taskcluster/kinds/toolchain/macos-sdk.yml"),
@@ -290,6 +290,15 @@ describe("fetch-macos-sdk.sh", () => {
       expect(r.status, r.stderr).toBe(0);
       expect(r.stdout).toBe(`macos-sdk-27.3-${REPLACEMENT.sha512}\n`);
       expect(existsSync(e.log)).toBe(false);
+    });
+
+    // A configure that asks for a newer SDK under the same hash is never given 27.3.
+    it("leaves a pin that names another SDK as it is, and --check-override fails on it", () => {
+      const opts = { pin: WITHDRAWN, version: "27.4", alias: "MacOSX27.4.sdk" };
+      const key = run(fakeEngine(tempDir("vimma-macsdk-"), opts), "--cache-key", ["rest"]);
+      expect(key.stdout).toBe(`macos-sdk-27.4-${WITHDRAWN}\n`);
+      const check = run(fakeEngine(tempDir("vimma-macsdk-"), opts), "--check-override", ["rest"]);
+      expect(check.status).toBe(1);
     });
 
     // e2e.yml runs this check on the verified source of the Firefox version under test, so the

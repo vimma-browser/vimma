@@ -1335,7 +1335,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   `release.yml`'s `macos-build` runs the script of the commit `release.yml` itself runs from, not
   the tag's copy: Apple can withdraw a package after the tag is made, and the tag must not move.
   That commit is on `main` (the job's condition), is named by its hash (`GITHUB_SHA`), and already
-  decides every step of the job, so this trusts no one new. No artifact or release asset holds
+  decides every step of the job, so this trusts no one new. A release's inputs are therefore the
+  tag and that script; rebuilding a tag from its own tree alone uses the tag's copy. No artifact or release asset holds
   the SDK, since redistributing it is not known to be permitted (spec macos-build): a public
   repository's artifacts can be downloaded by any signed-in GitHub user.
   `macos.yml`'s `build` keeps the package in the Actions cache, so that a build does not depend on

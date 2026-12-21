@@ -234,7 +234,7 @@ jobs:
           rm -f .surfer/engine/firefox-*.source.tar.xz
           df -h . | tail -1
 
-      # fetch-macos-sdk.sh replaces the SDK package Firefox pins while that is one Apple withdrew
+      # The macOS SDK script replaces the package Firefox pins while that is one Apple withdrew
       # (#2511; docs/security/14-build-and-release-supply-chain.md, B28). Fails the Firefox update
       # that moves the pin until the override is removed. Fetches nothing. Not in Beta mode: main
       # needs the override for as long as the release does.

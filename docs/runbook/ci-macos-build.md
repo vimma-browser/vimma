@@ -126,7 +126,9 @@ fetch MacOSX….sdk":
 `release.yml` runs `main`'s copy of the script, so the new pin also serves a tag that already
 exists. When a Firefox update moves Firefox's own pin, `e2e.yml` fails its pull request with
 "Firefox now pins …": remove the override block and `--check-override` from the script, their
-tests, and the step from `e2e.yml`.
+tests, and the step from `e2e.yml`. That pull request may be a security update; the override is a
+few lines, so removing it in the same pull request does not delay the release. After that,
+`main`'s script can no longer build a tag of the Firefox release with the withdrawn pin.
 
 #### macOS in a release
 

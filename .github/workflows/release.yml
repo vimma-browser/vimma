@@ -1104,12 +1104,16 @@ jobs:
       # by its own pin of Apple's current package while Firefox pins a withdrawn one; configure
       # then takes it from MACOS_SDK_DIR (B28). It is not the tag's copy: a package withdrawn
       # after the tag was made would leave that release unbuildable. It is the copy in the commit
-      # this workflow runs from, on main like every step here (the job's `if`), named by its hash.
+      # this workflow runs from, on main like every step here (the job's `if`), named by its hash
+      # (github.workflow_sha).
+      # The hash comes from the expression, not from an environment earlier steps can write.
       - name: macOS SDK (the pinned package, from Apple)
         timeout-minutes: 30
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
-          git fetch --quiet --depth 1 origin "$GITHUB_SHA"
-          git show "$GITHUB_SHA:tools/package/fetch-macos-sdk.sh" > "$RUNNER_TEMP/fetch-macos-sdk.sh"
+          git fetch --quiet --depth 1 origin "$WORKFLOW_SHA"
+          git show "$WORKFLOW_SHA:tools/package/fetch-macos-sdk.sh" > "$RUNNER_TEMP/fetch-macos-sdk.sh"
           sh "$RUNNER_TEMP/fetch-macos-sdk.sh" engine "$RUNNER_TEMP/macos-sdk"
           echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
 

@@ -79,12 +79,17 @@ url=$1 sha512=$2 prefix=$3
 # applies only while Firefox's pin is exactly the withdrawn package, so another Firefox pin is
 # used as it is; then this block, --check-override and its step in e2e.yml go.
 withdrawn=b070a3381fc960addbd3043e3871acf42be5373f34ead26f4f2b0e440707248a7da963a7b734e226d491f6feb8dea68ad090de514e090b05c888e427eb0d1e5f
+# The name too, so that a configure asking for a newer SDK is never given 27.3.
+override=
+[ "$sha512" = "$withdrawn" ] && [ "$name" = MacOSX27.2.sdk ] && override=1
 if [ "$mode" = --check-override ]; then
-  [ "$sha512" = "$withdrawn" ] && exit 0
-  echo "::error::Firefox now pins $name with another package than the one Apple withdrew: remove the override from tools/package/fetch-macos-sdk.sh and its step from e2e.yml (docs/runbook/ci-macos-build.md)" >&2
+  [ -n "$override" ] && exit 0
+  echo "::error::Firefox now pins $name with another package than the one Apple withdrew:" \
+    "remove the override from tools/package/fetch-macos-sdk.sh and its step from e2e.yml" \
+    "(docs/runbook/ci-macos-build.md, \"The macOS SDK package\")" >&2
   exit 1
 fi
-if [ "$sha512" = "$withdrawn" ]; then
+if [ -n "$override" ]; then
   version=27.3
   name="MacOSX$version.sdk"
   url=https://swcdn.apple.com/content/downloads/08/36/142-28105-A_F0FG4R1Z8A/izhlhjech0hbdntjjczgxtbxekul3hbw4l/CLTools_macOSNMOS_SDK.pkg
@@ -161,8 +166,9 @@ while [ -z "$size" ]; do
   [ -n "$size" ] || pause
 done
 
-# Piece by piece, so a refused or cut-off request costs one piece and not the whole file. A piece counts only when it arrived whole; the SHA-512 of the
-# joined file decides, and a wrong one starts over.
+# Piece by piece, so a refused or cut-off request costs one piece and not the whole file. A
+# piece counts only when it arrived whole; the SHA-512 of the joined file decides, and a wrong
+# one starts over.
 while [ -z "$cached" ]; do
   : > "$pkg"
   from=0

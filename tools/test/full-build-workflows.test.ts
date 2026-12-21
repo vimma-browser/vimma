@@ -134,13 +134,14 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
   it("release.yml's macos-build runs the SDK script of the workflow's own commit", () => {
     const block = job(workflow("release.yml"), "macos-build");
     const step = block.split(/\n(?= {6}- )/).find((s) => s.includes("fetch-macos-sdk.sh")) ?? "";
-    expect(step).toContain('git fetch --quiet --depth 1 origin "$GITHUB_SHA"');
+    expect(step).toMatch(/^ {10}WORKFLOW_SHA: \$\{\{ github\.workflow_sha }}$/m);
+    expect(step).toContain('git fetch --quiet --depth 1 origin "$WORKFLOW_SHA"');
     expect(step).toContain(
-      'git show "$GITHUB_SHA:tools/package/fetch-macos-sdk.sh" > "$RUNNER_TEMP/fetch-macos-sdk.sh"',
+      'git show "$WORKFLOW_SHA:tools/package/fetch-macos-sdk.sh" > "$RUNNER_TEMP/fetch-macos-sdk.sh"',
     );
     expect(step).toContain('sh "$RUNNER_TEMP/fetch-macos-sdk.sh" engine "$RUNNER_TEMP/macos-sdk"');
     expect(step).not.toMatch(/^ {10}tools\/package\/fetch-macos-sdk\.sh/m);
-    expect(block.match(/GITHUB_SHA/g)).toHaveLength(2);
+    expect(block).not.toContain("GITHUB_SHA");
     expect(block).toContain("github.ref == 'refs/heads/main'");
   });
 
@@ -188,9 +189,18 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
   it("only the macOS builds fetch the macOS SDK", () => {
     for (const { name, text } of ALL) {
       if (name === "macos.yml" || name === "release.yml") continue;
-      // e2e.yml only checks the pin, which fetches nothing.
-      expect(text, name).not.toContain(SDK_FETCH);
-      expect(text, name).not.toMatch(/run:.*fetch-macos-sdk\.sh(?! --check-override engine$)/m);
+      // e2e.yml only checks the pin, which fetches nothing: its one step that names the script.
+      const rest =
+        name === "e2e.yml"
+          ? text
+              .split(/\n(?= {6}- )/)
+              .filter(
+                (s) =>
+                  !s.includes("run: tools/package/fetch-macos-sdk.sh --check-override engine\n"),
+              )
+              .join("\n")
+          : text;
+      expect(rest, name).not.toContain("fetch-macos-sdk.sh");
     }
     for (const { name, block } of BUILDS.slice(0, 2)) {
       expect(block, name).not.toContain("fetch-macos-sdk.sh");
