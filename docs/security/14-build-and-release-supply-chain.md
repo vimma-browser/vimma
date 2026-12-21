@@ -1327,8 +1327,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   `macos.yml` a failed try is repeated after 5 seconds until 25 minutes have passed, in a step
   limited to 30 minutes; in `release.yml`, which has no cache to fall back on, after 10 seconds
   until 2 hours have passed, in a step limited to 130 minutes. A longer wait
-  changes no check. No artifact or release asset holds the SDK, since redistributing it is not known to be permitted (spec macos-build): a public
-  repository's artifacts can be downloaded by any signed-in GitHub user.
+  changes no check. No artifact or release asset holds the SDK, since redistributing it is not
+  known to be permitted (spec macos-build): a public repository's artifacts can be downloaded by
+  any signed-in GitHub user.
   `macos.yml`'s `build` keeps the package in the Actions cache, since Apple's CDN refused or cut
   off hosted runners for long stretches (one fetch took 277 tries over 22 minutes, others failed
   at the deadline; #2511). The cache is readable only by this repository's runs, so it stores

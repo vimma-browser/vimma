@@ -38,7 +38,9 @@ cache=${FETCH_MACOS_SDK_CACHE:-}
 
 # Pieces of 4 MiB, each tried again 5 seconds after a failure, until 25 minutes have passed
 # (release.yml: 10 seconds and 2 hours). The workflow step's timeout is at least 5 minutes, one
-# try, longer than the deadline, so a failure ends with this script's own message.
+# try, longer than the deadline, so a refusal that lasts to the deadline ends with this script's
+# own message. The deadline is checked only after a failed try: a slow download whose pieces all
+# arrive can still meet the step's timeout.
 chunk=${FETCH_MACOS_SDK_CHUNK:-4194304}
 pause=${FETCH_MACOS_SDK_PAUSE:-5}
 deadline=$(($(date +%s) + ${FETCH_MACOS_SDK_DEADLINE:-1500}))

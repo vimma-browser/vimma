@@ -100,7 +100,8 @@ gh run download "$run" -D ~/Downloads/vimma-macos
 The first green run (run 39205860770, Firefox 158.0 for Vimma 0.1.5, cold, no compiler cache)
 took 133 minutes for `build`, 129 of them in `surfer build`, and 45 seconds for `smoke`. The
 build used 44 GB of the runner's disk, the 16 GB swap file included, and left 42 GB free; the
-`.dmg` is 109 MB. `timeout-minutes` is 200, about 1.5 times the job, as for the Linux builds.
+`.dmg` is 109 MB. `timeout-minutes` is 200, about 1.5 times the job, as for the Linux builds;
+`release.yml`'s `macos-build` has 300, for its longer wait for the SDK.
 Since #1572 the cross build, like the Linux ones, builds without debug symbols, with
 `--jobs 3` and under the memory watch ([Full builds](ci-full-builds.md)): its Build step took
 69 min and peaked at 11.8 GB with no swap, against 89 min, 28.6 GB and 14 GB of swap with debug
@@ -125,7 +126,11 @@ draft first, and the `.dmg` follows hours later, usually after the draft has bee
 `macos-publish` adds the macOS files to a published release that has none; if it already has
 them, a re-run needs `-f replace_published=true`. A macOS failure opens the same
 `release-failure` issue as a Linux one; re-running the failed jobs of the run retries only
-macOS.
+macOS. A re-run keeps the run's own `release.yml`, so a change to the workflow needs a new
+`gh workflow run release.yml -f tag=vX.Y.Z`. That run builds Linux too: on a draft it replaces the
+Linux files, and on a published release its `publish` job refuses and leaves them alone. The
+`failure` job waits for every other job, so while macOS waits for Apple a Linux failure's issue
+comes up to 2 hours later, and a new run for the same tag queues behind it.
 
 ```sh
 gh variable set MACOS_RELEASE_ENABLED --body true      # on

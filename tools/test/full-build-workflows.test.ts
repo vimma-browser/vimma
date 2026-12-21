@@ -125,8 +125,8 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(block).not.toMatch(/actions\/cache|FETCH_MACOS_SDK_CACHE|--cache-key/);
   });
 
-  // The script stops at its deadline with its own message, so the step's timeout leaves room for
-  // the last try (300 seconds at most) and the unpacking after it. A release waits up to 2 hours
+  // A refusal that lasts to the script's deadline ends with its own message, so the step's timeout
+  // leaves room for one last try (300 seconds at most) and the unpacking after it. A release waits up to 2 hours
   // for Apple's CDN, asking every 10 seconds; the weekly and pull request build keeps the
   // script's own 25 minutes.
   it.each([
