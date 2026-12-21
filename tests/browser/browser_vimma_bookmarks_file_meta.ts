@@ -1509,3 +1509,96 @@ add_task(async function a_keyword_the_user_gives_the_lines_new_url_meanwhile_is_
   await dropKeywords("k");
   await reset();
 });
+
+/** Fails the next bookmark writes of a run once, as a Places write that throws. */
+function failNextApply() {
+  const apply = mirror.apply;
+  mirror.apply = async function () {
+    mirror.apply = apply;
+    throw new Error("a Places write failed");
+  };
+}
+
+// A run whose writes fail stores a base that says what Places holds, so the run after it reads
+// the file's change as the file's still (bookmarks-merge.ts, the next base).
+add_task(async function a_rename_whose_write_fails_is_not_renamed_back_in_the_file() {
+  await setBookmarksConfig(['write_back = "all"']);
+  await load([`"mail" = "${MAIL}"`, xLine]);
+  const guid = await guidOf(MAIL);
+  const edited = [`"post" = "${MAIL}"`, xLine];
+  failNextApply();
+  await load(edited);
+  Assert.equal(
+    await IOUtils.readUTF8(bookmarksFile),
+    ["[bookmarks.work]", ...edited, ""].join("\n"),
+    "the file keeps the new name",
+  );
+  Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.title, "post", "and the retry wrote it");
+  Assert.equal(mirror.paused, null, "nothing is paused");
+  await reset();
+});
+
+add_task(async function a_change_being_put_back_stays_out_of_the_file_when_the_write_fails() {
+  await setBookmarksConfig(['write_back = "all"']);
+  const lines = [`"mail" = "${MAIL}"`, xLine];
+  await load(lines);
+  const guid = await guidOf(MAIL);
+  failNextApply();
+  await asPrivate(async () => {
+    await PlacesUtils.bookmarks.update({ guid, title: "other" });
+    await quiet();
+  });
+  await quiet();
+  Assert.equal(
+    await IOUtils.readUTF8(bookmarksFile),
+    ["[bookmarks.work]", ...lines, ""].join("\n"),
+    "the file is as it was",
+  );
+  Assert.equal((await PlacesUtils.bookmarks.fetch(guid))?.title, "mail", "and the name is back");
+  await reset();
+});
+
+// The base keeps a bookmark whose removal a keyword stopped at the write itself, so that
+// write_back = "all" later reads no bookmark made in Firefox from it.
+add_task(async function a_removal_held_at_the_write_is_still_the_files_under_all() {
+  await setBookmarksConfig(['write_back = "vimma"']);
+  await load([`"mail" = "${MAIL}"`, xLine]);
+  beforeNextApply(() => PlacesUtils.keywords.insert({ keyword: "m", url: MAIL }));
+  await load([xLine]);
+  Assert.equal((await parentsOf(MAIL)).length, 1, "the bookmark is kept for the keyword");
+  await setBookmarksConfig(['write_back = "all"']);
+  await quiet();
+  Assert.equal(
+    await IOUtils.readUTF8(bookmarksFile),
+    ["[bookmarks.work]", xLine, ""].join("\n"),
+    "the removed line is not written again",
+  );
+  Assert.equal((await parentsOf(MAIL)).length, 1, "and the bookmark is still kept");
+  await PlacesUtils.keywords.remove("m");
+  await quiet();
+  Assert.deepEqual(await parentsOf(MAIL), [], "until the keyword is gone");
+  await reset();
+});
+
+// Firefox decides from its keyword cache whether a removal deletes keywords elsewhere, and a
+// removal it failed earlier leaves that cache behind the database (Research): the mirror has
+// Places read the cache again before it checks a removal.
+add_task(async function a_removal_is_checked_against_the_keywords_firefox_will_find() {
+  await setBookmarksConfig(['write_back = "vimma"']);
+  await load([`"mail" = "${MAIL}"`, xLine]);
+  await PlacesUtils.keywords.insert({ keyword: "s", url: MAIL });
+  await PlacesUtils.keywords.insert({ keyword: "orph", url: ORPHAN });
+  await quiet();
+  // The database loses the keyword while the cache keeps it.
+  await PlacesUtils.withConnectionWrapper(
+    "vimma test: a stale keyword cache",
+    (db: { execute(sql: string): Promise<unknown> }) =>
+      db.execute("DELETE FROM moz_keywords WHERE keyword = 's'"),
+  );
+  Assert.equal(await keywordUrl("s"), MAIL, "the cache still has the keyword");
+  await load([xLine]);
+  Assert.deepEqual(await parentsOf(MAIL), [], "the line's bookmark is removed");
+  Assert.equal(await inDatabase("orph"), 1, "and Firefox deleted no keyword elsewhere");
+  await PlacesUtils.keywords.remove("orph");
+  await reset();
+});

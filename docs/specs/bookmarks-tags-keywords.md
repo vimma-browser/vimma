@@ -433,10 +433,23 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
      it there, so one given in Firefox after the plan read Places is the user's. A write that
      a keyword has come in the way of is not issued. The apply stops as it does for a write
      that failed (bookmarks-file D5), and the run that follows plans from Places as it is and
-     holds the line. For that run the merge of `write_back = "all"` stores a bookmark whose
-     URL the file changed with the URL Places has until the mirror has written the new one:
-     a base that named the file's URL would read as a URL changed back in Firefox, and the
-     merge would write the old URL over the line.
+     holds the line. Before the check Places reads its keyword cache again, because Firefox
+     decides from that cache and a removal it failed leaves the cache behind the database
+     (Research).
+   - **A run that stops** (a write fails, Firefox quits, a keyword holds the line) leaves a
+     base that says what Places holds. The merge of `write_back = "all"` stores a bookmark
+     whose URL the file changed with the URL Places has, and a bookmark the file renamed or
+     moved at the path it has in Places, until the mirror has written the change: a base that
+     named the file's value would read as a change made back in Firefox, and the next merge
+     would write Places' old value over the line. The plan finds such a bookmark again by its
+     URL, as it does without a merge (bookmarks-file D4), so the path is kept only where the
+     bookmark is the one entry of its URL and the file has no line at that path. A bookmark
+     whose removal a keyword stopped at the write itself is entered in the base as Places has
+     it, because the base the run had planned no longer names it and the merge would otherwise
+     read it as made in Firefox and write its line again. After a failed apply the changes
+     that were being put back stay marked for the run that follows, and the record of the
+     file's keywords is read from Places: what the file had set and Places still holds, and
+     what the apply set before it stopped.
 
    Nothing is set again after these writes, so nothing undoes what the user, Sync or an add-on
    does to a keyword meanwhile, and no write of the mirror's is a keyword the file did not
@@ -699,11 +712,18 @@ Written first and seen to fail.
   that Places does not bear out, the lines and bookmarks held for a keyword at a line's new URL
   or removal, a keyword given, moved or removed in Firefox while a run applies, and the file's
   keyword beside one of the user's.
+- `bookmarks-failed-apply.test.ts`: the base of a run that stopped (Design decision 5): a line
+  renamed or moved in the file is not changed back by the next merge, a change that was being
+  put back stays out of the file, and a removal held at the write stays the file's removal
+  under `"all"`.
 - `test/fuzz/bookmarks-keywords.fuzz.test.ts`: a model of the file, Places and the mirror over
-  random sequences of file edits (lines and tables added and removed, both forms of a line, new
-  URLs, keywords and tags), changes in Firefox, `:bookmarks forget`, a lost base, restarts,
-  pauses and `write_back` values, with keywords of pages that have no bookmark, and with a
-  keyword given or removed in Firefox, a write that fails, or Firefox quitting, in the middle
+  random sequences of file edits (lines and tables added and removed, lines renamed, both forms
+  of a line, new URLs, keywords and tags), changes in Firefox (keywords, URLs, names, folders,
+  bookmarks added and removed), `:bookmarks forget`, a lost base, restarts,
+  pauses and `write_back` values, with keywords of pages that have no bookmark, with a run that
+  asks before it removes and gets a yes or a no, and with a
+  keyword given or removed in Firefox, a bookmark write that fails, a keyword or tag write
+  that fails, or Firefox quitting, in the middle
   of a run: after it read Places, between two of its writes, or after them
   (`bookmarks-keywords-model.ts`). The model applies a plan as the mirror does, on a Places
   that deletes keywords with a removal as Firefox does and fails that removal where Firefox
@@ -711,7 +731,8 @@ Written first and seen to fail.
   where the user put it after every run, with its POST data, and one the user removed is gone;
   no bookmark outside the mirrored folders is added, changed or removed; every line has its
   bookmark, at the line's URL or held at a URL with a keyword that is not the file's; the merge
-  drops or rewrites no line while no bookmark changed in Firefox; a line's keyword that is free
+  drops or rewrites no line while no bookmark changed in Firefox, and adds none while none came
+  into a mirrored folder there; a line's keyword that is free
   is set; no keyword of the file's is left at a URL that no line names; and the closing compare
   of a run that nothing raced writes no keyword.
 - `test/fuzz/bookmarks-private.fuzz.test.ts`: a model of the file, Places and the mirror over
@@ -733,6 +754,10 @@ Written first and seen to fail.
 - `a_line_naming_another_keyword_does_not_replace_one_set_in_firefox`
 - `a_line_whose_new_url_would_move_a_keyword_set_in_firefox_is_held`
 - `a_removed_line_whose_bookmark_holds_a_keyword_set_in_firefox_is_held`
+- `a_rename_whose_write_fails_is_not_renamed_back_in_the_file`
+- `a_change_being_put_back_stays_out_of_the_file_when_the_write_fails`
+- `a_removal_held_at_the_write_is_still_the_files_under_all`
+- `a_removal_is_checked_against_the_keywords_firefox_will_find`
 - `a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark`
 - `a_removal_that_firefox_fails_after_committing_is_taken_as_done`
 - `a_keyword_given_after_the_plan_read_places_holds_the_line`

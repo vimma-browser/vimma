@@ -1673,6 +1673,29 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         heldEntries.push(entry);
       }
     }
+    // One the base does not know, because the run that was to remove it found the keyword only
+    // at the write and its base had dropped the entry by then, is entered as Places has it.
+    const entered = new Set(nextTables.flatMap((t) => t.entries.map((e) => e.guid)));
+    for (const g of heldBack) {
+      const table = nextTables.find((t) => t.name === mirroredIn.get(g));
+      const node = all.get(g)?.node;
+      if (entered.has(g) || !table || !node) continue;
+      const path: string[] = [];
+      for (let at = all.get(g); at && at.node.guid !== table.folder;) {
+        path.unshift(normTitle(at.node.title));
+        at = at.parent ? all.get(at.parent) : undefined;
+      }
+      const kind = node.typeCode === TYPE_BOOKMARK ? "bookmark" : "folder";
+      if (table.entries.some((e) => e.kind === kind && keyOf(kind, e.path) === keyOf(kind, path))) {
+        continue;
+      }
+      const entry: BaseEntry =
+        kind === "bookmark"
+          ? { path, kind, url: normUrl(node.uri), guid: g }
+          : { path, kind, guid: g };
+      table.entries.push(entry);
+      heldEntries.push(entry);
+    }
   }
 
   const removing = counts.reduce((s, t) => s + t.removed, 0) + adoptCount;

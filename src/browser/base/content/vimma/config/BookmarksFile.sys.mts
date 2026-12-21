@@ -1564,6 +1564,15 @@ export class BookmarksFileImpl {
     } catch (e) {
       console.warn("vimma: bookmarks.toml apply failed; trying again from Places as it is", e);
       failed = true;
+      if (meta) {
+        // The plan's record counts on every write. What the file had set and Places still
+        // holds, and what this apply set before it stopped, is the file's: a keyword whose
+        // removal failed would otherwise be taken for the user's, and hold its own line.
+        const set = metaDone.set.flatMap((o) =>
+          o.op === "setKeyword" ? [{ keyword: o.keyword, url: o.url }] : [],
+        );
+        fileKeywords = await this.keywordsBorneOut([...p.ownKeywords, ...set]);
+      }
     }
     const next: Base = this.withWithheld(
       {
@@ -1671,8 +1680,10 @@ export class BookmarksFileImpl {
           : saved,
     );
     // What a private window touched is now in the base's `local` list, or put back.
-    // A guid an event touched during this run is left for the next one, which reads it again.
-    for (const g of privateSeen) {
+    // A guid an event touched during this run is left for the next one, which reads it again,
+    // and so is every one when the apply failed and the run after it is to make the put-backs.
+    const undone = rerun && failed;
+    for (const g of undone ? [] : privateSeen) {
       if ((this.windowSeen.get(g) ?? 0) > seenBefore) continue;
       this.privateAdded.delete(g);
       this.privateChanged.delete(g);
@@ -1681,7 +1692,7 @@ export class BookmarksFileImpl {
     }
     // The run applied its plan: the private marks it read are in the base's `withheld` now.
     let unmarked = false;
-    for (const g of privateMetaSeen) {
+    for (const g of undone ? [] : privateMetaSeen) {
       if ((this.privateMeta.get(g) ?? 0) > seenBefore) continue;
       unmarked = this.privateMeta.delete(g) || unmarked;
     }
@@ -2782,6 +2793,10 @@ export class BookmarksFileImpl {
    *   those the new one had (Bookmarks.sys.mjs, keywords.reassign), unless the old URL has
    *   none. The run has removed the file's own there already, so any keyword is in the way.
    * - `remove`: core's MetaState.sweptBy, on the bookmarks that go and all below them.
+   *
+   * Firefox decides both from its keyword cache, which a removal it failed part way leaves
+   * behind the database (removeBookmarks): Places reads the cache again first, so that what
+   * this check reads from the database is what Firefox will act on.
    */
   async keywordsInTheWay(
     own: readonly FileKeyword[],
@@ -2789,6 +2804,7 @@ export class BookmarksFileImpl {
   ) {
     const PU = places();
     const B = PU.bookmarks;
+    await PU.keywords.invalidateCachedKeywords();
     const state = new MetaState({ keywords: await this.readKeywords(), tags: new Map() });
     state.ownKeywords(own);
     if ("move" in write) {

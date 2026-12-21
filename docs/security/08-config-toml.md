@@ -211,7 +211,11 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   the most recent browser window decides, so the check fails closed. Under `"all"`, an addition
   or change from a private window, or from a Library or dialog a private window opened or
   raised, is never written (an addition stays in Places only, listed in the base's `local`
-  list; a change is put back); removals are written, as they add nothing to the file. A later
+  list; a change is put back, or with `vimma.feature.bookmarksMeta` on left in Places where
+  putting a URL back would move a keyword set outside the file, as
+  [bookmarks-tags-keywords](../specs/bookmarks-tags-keywords.md) Behaviours 6 and 14 say);
+  removals are written, as they add nothing to the file. A run whose apply fails keeps Places'
+  values in the base and keeps its pending put-backs for the run that follows. A later
   change to that bookmark itself from a normal window (its title, URL or folder; not a sort,
   which moves every bookmark of the folder) takes it off the `local` list and writes it; a
   folder made in a private window stays local with its contents. A run forgets only the window
@@ -282,6 +286,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`tasks run one at a time, in order; a failure does not stop the next`](../../packages/vimma-core/test/bookmarks-edit.test.ts),
   [`quick_add_writes_the_file_first_and_keeps_its_comments`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`a_private_window_does_not_write_the_file`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_change_being_put_back_stays_out_of_the_file_when_the_write_fails`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
   [`write_back_none_refuses_vimma_keys_and_puts_library_changes_back`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`a_bookmark_put_back_three_times_pauses_its_table`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`config_and_bookmarks_edits_are_serialised`](../../tests/browser/browser_vimma_bookmarks_file.ts),

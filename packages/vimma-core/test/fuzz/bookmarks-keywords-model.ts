@@ -90,10 +90,12 @@ const NOWHERE = "https://nowhere.example/";
 const WORDS = ["m", "k", "z"] as const;
 const TABLES = ["work", "home"] as const;
 const HOME = "homefolder00";
+/** More removals than any case has: the run does not ask. */
+const APPROVED = 1_000_000;
 type Mode = "all" | "vimma" | "none";
 type Base = MirrorPlan["base"];
 type Meta = { keyword: string | null; tags: string[] };
-type FileWhat = "value" | "remove" | "add" | "dropTable" | "addTable";
+type FileWhat = "value" | "rename" | "remove" | "add" | "dropTable" | "addTable";
 
 const url = fc.constantFrom(...URLS);
 const word = fc.constantFrom(...WORDS);
@@ -113,6 +115,7 @@ const ACTS = {
       "value",
       "value",
       "value",
+      "rename",
       "add",
       "add",
       "remove",
@@ -128,6 +131,14 @@ const ACTS = {
   noKeyword: fc.record({ kind: fc.constant("noKeyword" as const), url }),
   /** A bookmark's URL edited in Firefox. */
   url: fc.record({ kind: fc.constant("url" as const), pick: fc.nat(9), to: url }),
+  /** A bookmark renamed in Firefox. */
+  title: fc.record({ kind: fc.constant("title" as const), pick: fc.nat(9) }),
+  /** A bookmark dragged to another folder in Firefox. */
+  move: fc.record({
+    kind: fc.constant("move" as const),
+    pick: fc.nat(9),
+    where: fc.constantFrom("work", "home", "menu"),
+  }),
   add: fc.record({
     kind: fc.constant("add" as const),
     where: fc.constantFrom("work", "home", "menu"),
@@ -160,6 +171,8 @@ export type Profile = {
   races?: boolean;
   /** A run may stop at one of its writes: Firefox quits, or the write fails. */
   stops?: boolean;
+  /** A run may ask before it removes (D14), and get a yes or a no. */
+  asks?: boolean;
   /** Places may hold keywords of URLs without a bookmark before the first run. */
   orphans?: boolean;
   /** Where the bookmarks Places holds before the first run are. */
@@ -173,6 +186,7 @@ export const EVERYTHING: Profile = {
   pauses: true,
   races: true,
   stops: true,
+  asks: true,
   orphans: true,
   start: ["home", "menu"],
   steps: 9,
@@ -228,6 +242,15 @@ export class World {
   fileSide = new Set<string>();
   /** A bookmark changed in Firefox since the last merge that ran through. */
   changedInFirefox = false;
+  /**
+   * A line may come into the file from Places: a bookmark came into a mirrored folder in Firefox
+   * since the last merge that ran through, or one whose line the file removed, kept for a
+   * keyword, was changed there (the merge keeps an item that one side removed and the other
+   * changed), or a folder's takeover is still to write one, or a run stopped at a write.
+   */
+  addedInFirefox = true;
+  /** The run asked and got a no: the text the mirror waits on. */
+  declined: string | null = null;
   /** A run stopped half way: what the file set then, the base may not record. */
   stopped = false;
   counter = 0;
@@ -334,6 +357,7 @@ export class World {
         if (!node || !from || from === a.to) return;
         node.uri = a.to;
         this.changedInFirefox = true;
+        this.addedInFirefox = true;
         // keywords.reassign: the new URL's keywords go, the old URL's all come along. One the
         // file had set is no longer where the file set it: the user's, where the user's edit
         // took it.
@@ -342,6 +366,28 @@ export class World {
         for (const [k, e] of this.store.keywords) if (e.url === a.to) this.users.delete(k);
         this.store.reassign(from, a.to);
         for (const [k, e] of moved) this.users.set(k, { url: a.to, postData: e.postData });
+        return;
+      }
+      case "title": {
+        const node = pick(a.pick);
+        if (!node) return;
+        node.title = this.fresh("t");
+        this.changedInFirefox = true;
+        this.addedInFirefox = true;
+        return;
+      }
+      case "move": {
+        const node = pick(a.pick);
+        const dir =
+          a.where === "menu"
+            ? index(this.tree).get(PLACES_ROOTS.menu)?.node
+            : topFolder(this.tree, a.where);
+        const from = [...index(this.tree).values()].find((x) => x.node.children?.includes(node!));
+        if (!node || !dir || !from || from.node === dir) return;
+        from.node.children = (from.node.children ?? []).filter((c) => c !== node);
+        (dir.children ??= []).push(node);
+        this.changedInFirefox = true;
+        this.addedInFirefox = true;
         return;
       }
       case "add": {
@@ -353,6 +399,7 @@ export class World {
         const guid = this.fresh("made");
         (dir.children ??= []).push(bm(guid, guid, a.url));
         this.changedInFirefox = true;
+        this.addedInFirefox = true;
         return;
       }
       case "remove": {
@@ -366,11 +413,13 @@ export class World {
         if (!this.base) return;
         this.forgotten = this.text;
         this.base = null;
+        this.addedInFirefox = true;
         this.own();
         return;
       case "lose":
         if (this.forgotten !== null) return;
         this.base = null;
+        this.addedInFirefox = true;
         this.own();
         return;
       case "restart": {
@@ -409,6 +458,7 @@ export class World {
           const key = line.slice(0, line.indexOf(" = "));
           const old = /(https:[^"]*)"/.exec(line.slice(key.length))?.[1] as string;
           if (a.what === "remove") next.splice(i, 1);
+          else if (a.what === "rename") next[i] = `"${this.fresh("r")}"${line.slice(key.length)}`;
           else next[i] = `${key} = ${value(profile.sameUrl ? old : (a.url ?? old), a.meta)}`;
         }
         next = next.filter((l, i) => l !== "" || next[i - 1] !== "");
@@ -420,7 +470,7 @@ export class World {
     }
   }
 
-  plan(hold: ReadonlySet<string>, keep: readonly string[]) {
+  plan(hold: ReadonlySet<string>, keep: readonly string[], approved: number | null = APPROVED) {
     const r = parseBookmarksFile(this.text, { meta: true });
     if (r.errors.length) throw new Error(`the file does not read: ${r.errors[0]?.message}`);
     return planMirror({
@@ -429,7 +479,7 @@ export class World {
       places: this.tree,
       workspaces: [{ name: "home", folder: HOME }],
       bookmarklets: "none",
-      approved: 1_000_000,
+      approved,
       hold,
       keep,
       makeGuid: () => this.fresh("guid"),
@@ -459,12 +509,25 @@ export class World {
    * happens while the plan is applied. A run that finds a keyword in the way of a planned write
    * plans again from Places as it is; one whose write fails goes on from the closing compare,
    * or under "all" leaves the merge's base and runs again; after a quit the stored base is the
-   * one before the apply. Returns false when the merge refused.
+   * one before the apply. `ask`: the run asks before it removes as the host's first run of a
+   * file does (D14), and gets that answer: a yes runs again with the number approved, a no
+   * waits until the file changes. Returns false when the merge refused.
    */
-  run(mode: Mode, hold: ReadonlySet<string>, mid?: Mid, again = 0): boolean {
+  run(
+    mode: Mode,
+    hold: ReadonlySet<string>,
+    mid?: Mid,
+    again = 0,
+    ask?: "y" | "n",
+    approved: number | null = ask ? null : APPROVED,
+  ): boolean {
     if (this.forgotten !== null) {
       if (this.text === this.forgotten) return true;
       this.forgotten = null;
+    }
+    if (this.declined !== null) {
+      if (this.text === this.declined) return true;
+      this.declined = null;
     }
     // The run reads Places: a keyword of the file's that is elsewhere by now is its no more,
     // also when Firefox brings it back while the run applies.
@@ -501,6 +564,14 @@ export class World {
             `the merge dropped or rewrote ${JSON.stringify(lost)} though no bookmark changed in Firefox:\n${m.text}`,
           );
         }
+        // A line more than the file had is a bookmark that came into the folder in Firefox.
+        const count = (text: string) =>
+          (linesOf(text) ?? []).filter((l) => !hold.has(l.table)).length;
+        if (count(m.text) > count(this.text) && !this.addedInFirefox) {
+          throw new Error(
+            `the merge added a line though no bookmark was added in Firefox:\n${m.text}`,
+          );
+        }
         this.text = m.text;
       }
       // The merge's base is stored at once only with a file it wrote.
@@ -508,7 +579,7 @@ export class World {
       this.base = m.base;
       keep = m.keep;
     }
-    let p = this.plan(hold, keep);
+    let p = this.plan(hold, keep, approved);
     // A table that takes over a folder writes what the folder holds, then reads again.
     if (p.adopt.length && mode !== "none") {
       for (const a of p.adopt) {
@@ -520,7 +591,15 @@ export class World {
         }));
         this.edit({ op: "append", table: a.table, items }, "adopt");
       }
-      p = this.plan(hold, keep);
+      p = this.plan(hold, keep, approved);
+    }
+    // A bookmark the takeover could not write under its name gets its line from a later merge.
+    const toAdopt = p.adopt.length > 0;
+    if (p.ask) {
+      // Nothing is applied; the base the merge made stays while the question waits.
+      if (ask === "y") return this.run(mode, hold, mid, again, undefined, p.removing);
+      this.declined = this.text;
+      return true;
     }
     /** The user's change in the middle of the apply, on Places as it is at that moment. */
     const change = (store: Store, tree: Item) => {
@@ -539,10 +618,14 @@ export class World {
     const race: Race = {
       ...(mid?.act ? { [mid.when]: change } : {}),
       ...(mid?.stop ? { stop: mid.stop } : {}),
+      ...(mid?.metaFail !== undefined ? { metaFail: mid.metaFail } : {}),
     };
     const first = applyPlan(this.tree, this.store, p, race);
     this.tree = first.tree;
     this.store = first.store;
+    // A bookmark that a stopped run made before the base knew it may get a second line from
+    // the next merge: an item may end up twice, but never nowhere (bookmarks-file D18).
+    if (first.outcome === "quit" || first.outcome === "failed") this.addedInFirefox = true;
     if (first.outcome === "quit") {
       this.stopped = true;
       this.base = stored;
@@ -550,8 +633,9 @@ export class World {
     }
     const failed = first.outcome !== "done";
     if (first.outcome === "failed") this.stopped = true;
-    // After a failed apply the closing compare starts from the plan's own base.
-    const next = failed ? p.base : first.base;
+    // After a failed apply the closing compare starts from the plan's own base, with the
+    // file's keywords as Places holds them.
+    const next = first.base;
     const merged = this.base;
     this.base = next;
     // The closing compare (bookmarks-file D5).
@@ -572,7 +656,11 @@ export class World {
     this.store = last.store;
     // A closing apply that fails after a failed first one pauses, and stores nothing.
     this.base = last.outcome === "done" ? last.base : failed ? stored : closing.base;
-    if (!mid && !again) this.changedInFirefox &&= !(mode === "all" && !hold.size);
+    if (!mid && !again) {
+      const through = mode === "all" && !hold.size;
+      this.changedInFirefox &&= !through;
+      this.addedInFirefox &&= !through || toAdopt;
+    }
     return true;
   }
 
@@ -594,6 +682,8 @@ export class World {
 
   /** After a run that nothing interrupted: the lines' bookmarks, and nothing stray. */
   check(hold: ReadonlySet<string>) {
+    // A run that asked and got a no applied nothing.
+    if (this.declined !== null) return;
     const lines = this.forgotten === null ? (linesOf(this.text) ?? []) : [];
     const tables = new Set(parseBookmarksFile(this.text, { meta: true }).tables.map((t) => t.name));
     const keyworded = (u: string | undefined) =>
@@ -656,8 +746,10 @@ export type Mid = {
   when: "read" | "between" | "written";
   act?: Extract<Act, { kind: "keyword" | "noKeyword" }>;
   stop?: NonNullable<Race["stop"]>;
+  /** The keyword or tag write of that number fails and is left out. */
+  metaFail?: number;
 };
-export type Step = { act: Act; mode: Mode; hold: number; mid?: Mid };
+export type Step = { act: Act; mode: Mode; hold: number; mid?: Mid; ask?: "y" | "n" };
 
 /** Runs `steps` on `w`, with a run and the checks after each. */
 export function play(w: World, steps: readonly Step[], profile: Profile = EVERYTHING) {
@@ -671,7 +763,7 @@ export function play(w: World, steps: readonly Step[], profile: Profile = EVERYT
     log.push(`${JSON.stringify(s)}\n${w.text}`);
     try {
       const outside = w.outside();
-      if (!w.run(s.mode, hold, s.mid)) return false;
+      if (!w.run(s.mode, hold, s.mid, 0, s.ask)) return false;
       w.checkAlways(outside);
       if (s.mid) {
         // What a change or a stop in the middle left undone, the next run does.
@@ -714,6 +806,7 @@ export function keywordsStay(profile: Profile) {
                         after: fc.nat(5),
                         how: fc.constantFrom<"quit" | "fail">("quit", "fail"),
                       }),
+                      metaFail: fc.nat(3),
                     }
                   : {}),
               },
@@ -722,6 +815,9 @@ export function keywordsStay(profile: Profile) {
             { nil: undefined, freq: 2 },
           ),
         }
+      : {}),
+    ...(profile.asks
+      ? { ask: fc.option(fc.constantFrom<"y" | "n">("y", "n"), { nil: undefined, freq: 3 }) }
       : {}),
   });
   const start = fc.array(

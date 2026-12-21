@@ -89,6 +89,8 @@ export type Race = Partial<
   Record<"read" | "between" | "written", (s: Store, tree: Item) => void>
 > & {
   stop?: { after: number; how: "quit" | "fail" };
+  /** The keyword or tag write of that number fails: it is left out, and the rest go on. */
+  metaFail?: number;
 };
 
 /** `Bookmarks.remove` threw after the removal had committed (sweep). */
@@ -166,7 +168,13 @@ export function applyPlan(
   race: Race = {},
 ): { tree: Item; store: Store; base: MirrorPlan["base"]; outcome: Outcome } {
   const { ops, metaOps } = plan;
-  const raced = !!(race.read || race.between || race.written || race.stop);
+  const raced = !!(
+    race.read ||
+    race.between ||
+    race.written ||
+    race.stop ||
+    race.metaFail !== undefined
+  );
   const s = store.clone();
   let t = structuredClone(tree);
   race.read?.(s, t);
@@ -194,6 +202,9 @@ export function applyPlan(
   const write = () => {
     if (race.stop && written++ === race.stop.after) throw new Stopped(race.stop.how);
   };
+  let metaWrites = 0;
+  /** Whether this keyword or tag write fails: the mirror logs it and goes on with the rest. */
+  const fails = () => metaWrites++ === race.metaFail;
 
   const set: Pair[] = [];
   const removed: string[] = [];
@@ -209,6 +220,7 @@ export function applyPlan(
         expect(now).toEqual({ url: o.url, postData: null });
         expect(mine, `${o.keyword} is removed, which is not the file's`).toBe(true);
         write();
+        if (fails()) continue;
         s.keywords.delete(o.keyword);
         removed.push(o.keyword);
       } else if (o.op === "setKeyword") {
@@ -220,16 +232,19 @@ export function applyPlan(
         if (raced && taken) continue;
         expect(taken, `${o.keyword} is set while Places holds it, or its URL another`).toBe(false);
         write();
+        if (fails()) continue;
         s.insert(o.keyword, o.url);
         set.push({ keyword: o.keyword, url: o.url });
       } else if (o.op === "untag") {
         write();
+        if (fails()) continue;
         s.tags.set(
           o.url,
           (s.tags.get(o.url) ?? []).filter((t) => !o.tags.includes(t)),
         );
       } else {
         write();
+        if (fails()) continue;
         s.tags.set(o.url, [...(s.tags.get(o.url) ?? []), ...o.tags]);
       }
     }
@@ -284,7 +299,7 @@ export function applyPlan(
       if (race.between) {
         flush();
         race.between(s, t);
-        race = { written: race.written, stop: race.stop };
+        race = { written: race.written, stop: race.stop, metaFail: race.metaFail };
       }
     }
     flush();
@@ -315,7 +330,14 @@ export function applyPlan(
     } else if (e instanceof Stopped) outcome = e.how === "quit" ? "quit" : "failed";
     else throw e;
     flush();
-    return { tree: t, store: s, base: plan.base, outcome };
+    // The record after a stopped apply: what the file had set and Places still holds, and what
+    // this apply set.
+    const still = (list: readonly Pair[]) => list.filter((o) => fileHas([o], o.keyword));
+    const left = recordKeywords(still(plan.ownKeywords), { set: still(set), removed: [] });
+    const stopped: MirrorPlan["base"] = { ...plan.base };
+    if (left) stopped.fileKeywords = left;
+    else delete stopped.fileKeywords;
+    return { tree: t, store: s, base: stopped, outcome };
   }
   const base: MirrorPlan["base"] = { ...plan.base };
   if (fileKeywords) base.fileKeywords = fileKeywords;

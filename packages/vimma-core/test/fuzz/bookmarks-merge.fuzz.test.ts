@@ -343,6 +343,11 @@ describe("bookmarks.toml merge fuzzing", () => {
                 .flatMap((t) => t.entries.map((e) => ({ ...e, table: t.name })))
                 .find((e) => e.guid === n.guid && e.kind === "bookmark");
               if (entry && at(entry.table, entry.path)) continue;
+              // A bookmark the file renamed or moved keeps Places' path in the base until the
+              // run has written the file's: its line is the one of its URL.
+              if (entry && lines.some((l) => l.table === entry.table && l.url === entry.url)) {
+                continue;
+              }
               const url = new URL(n.uri as string).href;
               // A guid the base does not know with a base item's place and URL is that item, its
               // guid changed (Sync's dedupe): the merge cannot tell a removal and an identical add.

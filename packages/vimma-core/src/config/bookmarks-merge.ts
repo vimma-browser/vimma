@@ -1198,26 +1198,51 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // The next base: every merged item at its path, with its guid in Places; a base item the file
     // removed and Places still has stays at its old path, so the run removes it as the file's
     // removal (Behaviour 6).
+    //
+    // Until the run has written the file's change, the base must not say that Places has it: a
+    // run that stops before that write (a write fails, Firefox quits, a keyword holds the line:
+    // docs/specs/bookmarks-tags-keywords.md, Behaviour 6) would leave a base from which the next
+    // merge reads Places' old value as a change made there, and writes it over the line. So a
+    // bookmark whose URL the file changed keeps the URL Places has, with what the base knew of
+    // that URL's keyword and tags; and a bookmark the file renamed or moved keeps the path it
+    // has in Places, where the plan finds it again by its URL as it does without a merge (D4):
+    // it is the one entry of that URL, and the file has no line at that path.
     const entries: BaseEntry[] = [];
     const keys = new Set<string>();
     const placed = new Set<string>();
     const entryOf = new Map<MNode, BaseEntry>();
     const baseOf = new Map(t.entries.map((e) => [e.guid, e]));
-    for (const { node, path } of walk(root)) {
+    const merged = walk(root);
+    const inFile = new Set(merged.map(({ node, path }) => keyOf(node.kind, path)));
+    const mergedIds = new Set(merged.map(({ node }) => node.id));
+    /** URL → the bookmark entries the next base has of it */
+    const ofUrl = new Map<string, number>();
+    const count = (url: string) => ofUrl.set(url, (ofUrl.get(url) ?? 0) + 1);
+    for (const { node } of merged) {
+      if (node.kind !== "bookmark" || node.id === null) continue;
+      const p = P.get(node.id);
+      if (p || baseGuids.has(node.id)) count(p?.url ?? (node.url as string));
+    }
+    for (const e of t.entries) {
+      if (e.kind === "bookmark" && !mergedIds.has(e.guid) && P.has(e.guid)) count(e.url as string);
+    }
+    for (const { node, path } of merged) {
       if (node.id === null) continue;
       // Stryker disable next-line EqualityOperator,StringLiteral: every id is a base or Places guid
       if (node.kind === "bookmark" && !P.has(node.id) && !baseGuids.has(node.id)) continue;
-      // A bookmark whose URL the file changed keeps the URL Places has in the base, with what
-      // the base knew of that URL's keyword and tags, until the run has written the new one: a
-      // run that stops before that, or holds the line for a keyword
-      // (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), must not leave a base that says
-      // Places changed the URL back, which the next merge would write over the line.
-      const inPlaces = node.kind === "bookmark" ? P.get(node.id)?.url : null;
+      const p = node.kind === "bookmark" ? P.get(node.id) : undefined;
+      const inPlaces = p?.url ?? null;
       const kept = typeof inPlaces === "string" && inPlaces !== node.url;
+      const there = p && !kept ? placesPath(p.real) : path;
+      const found =
+        !samePath(there, path) &&
+        ofUrl.get(node.url as string) === 1 &&
+        !inFile.has(keyOf("bookmark", there));
+      const at = found ? there : path;
       const e: BaseEntry =
         node.kind === "bookmark"
           ? {
-              path,
+              path: at,
               kind: "bookmark",
               url: kept ? inPlaces : (node.url as string),
               guid: real(node.id),
@@ -1227,7 +1252,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       if (was && was.url === inPlaces && was.meta) e.meta = structuredClone(was.meta);
       entries.push(e);
       entryOf.set(node, e);
-      keys.add(keyOf(e.kind, path));
+      keys.add(keyOf(e.kind, at));
       placed.add(node.id);
     }
     for (const e of t.entries) {

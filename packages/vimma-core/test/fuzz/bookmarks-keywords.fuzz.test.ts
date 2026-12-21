@@ -64,6 +64,28 @@ const ROUTES: [string, Profile][] = [
     },
   ],
   [
+    "a line renamed in the file, a bookmark renamed or moved in Firefox, and a write that fails",
+    {
+      acts: ["file", "title", "move", "keyword"],
+      fileEdits: ["rename", "rename", "value", "remove", "add"],
+      modes: ["all", "all", "vimma"],
+      stops: true,
+      start: ["home", "menu"],
+      steps: 5,
+    },
+  ],
+  [
+    "a run that asks before it removes, and gets a yes or a no",
+    {
+      acts: ["file", "add", "remove", "keyword"],
+      fileEdits: ["value", "remove", "remove", "add", "dropTable", "addTable"],
+      modes: ["all", "vimma"],
+      asks: true,
+      start: ["home", "menu"],
+      steps: 5,
+    },
+  ],
+  [
     "forget, a lost base and restarts between edits",
     { acts: ["file", "forget", "lose", "restart", "keyword"], modes: ["all", "vimma"] },
   ],
