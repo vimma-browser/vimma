@@ -863,7 +863,10 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   had been used last; with no browser window found it falls back to the most recent one. A later
   change to the bookmark itself from a normal window (title, URL or folder, not a sort) takes it off
   `local` and writes it, so an addition is not kept out of the file for good; a private folder stays
-  local with its contents.)
+  local with its contents. Which bookmarks a private window made or changed is kept in the profile
+  (`vimma-bookmarks-private.json`, guids only) until a run has handled them, because that run
+  comes a burst after the event and a quit in between would start the next run without them:
+  [bookmarks-tags-keywords](bookmarks-tags-keywords.md), Design decision 21.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

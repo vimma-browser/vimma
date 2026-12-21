@@ -333,6 +333,24 @@ describe("bookmarks.toml merge fuzzing", () => {
               fileLines.some(
                 (l) => l.table === table && l.path.join("\0") === path.join("\0") && l.url === url,
               );
+            // The base the plan reads says each line as the file has it, and each bookmark the
+            // file removed as the base had it: where Places has a bookmark until the run is done
+            // is in `inPlaces` alone, which only a later merge reads.
+            for (const t of m.base.tables) {
+              for (const e of t.entries) {
+                if (e.kind !== "bookmark") continue;
+                const line = at(t.name, e.path);
+                const was = base.tables
+                  .find((x) => x.name === t.name)
+                  ?.entries.find(
+                    (x) => x.kind === "bookmark" && x.path.join("\0") === e.path.join("\0"),
+                  );
+                expect({ path: e.path, url: e.url }).toEqual({
+                  path: e.path,
+                  url: line ? line.url : was?.url,
+                });
+              }
+            }
             const live = new Set(mirrored(changed, folders).map((n) => n.guid));
             // Places' side: every bookmark in a mirrored folder is still somewhere, by its guid: in
             // the file (with the file's change, when both changed it), or kept in Places; unless
@@ -343,11 +361,6 @@ describe("bookmarks.toml merge fuzzing", () => {
                 .flatMap((t) => t.entries.map((e) => ({ ...e, table: t.name })))
                 .find((e) => e.guid === n.guid && e.kind === "bookmark");
               if (entry && at(entry.table, entry.path)) continue;
-              // A bookmark the file renamed or moved keeps Places' path in the base until the
-              // run has written the file's: its line is the one of its URL.
-              if (entry && lines.some((l) => l.table === entry.table && l.url === entry.url)) {
-                continue;
-              }
               const url = new URL(n.uri as string).href;
               // A guid the base does not know with a base item's place and URL is that item, its
               // guid changed (Sync's dedupe): the merge cannot tell a removal and an identical add.
@@ -372,6 +385,7 @@ describe("bookmarks.toml merge fuzzing", () => {
               expect({ lost: l, takenByPlaces: !!e }).toEqual({ lost: l, takenByPlaces: true });
             }
             // The loop guard: the run brings Places to the file, and a second merge is empty.
+            const before = guids;
             const plan = planMirror({
               tables: parseBookmarksFile(out).tables,
               base: m.base,
@@ -382,6 +396,31 @@ describe("bookmarks.toml merge fuzzing", () => {
               keep,
               makeGuid,
             });
+            // The plan matches lines by the base's paths and URLs alone (D4), so it plans the
+            // same with and without `inPlaces`.
+            const plain = {
+              ...m.base,
+              tables: m.base.tables.map((t) => ({
+                ...t,
+                entries: t.entries.map((e) => {
+                  const plainEntry = { ...e };
+                  delete plainEntry.inPlaces;
+                  return plainEntry;
+                }),
+              })),
+            };
+            guids = before;
+            const same = planMirror({
+              tables: parseBookmarksFile(out).tables,
+              base: plain,
+              places: changed,
+              workspaces: [],
+              bookmarklets: "none",
+              approved: 100000,
+              keep,
+              makeGuid,
+            });
+            expect({ ops: same.ops, base: same.base }).toEqual({ ops: plan.ops, base: plan.base });
             const after = applyOps(changed, plan.ops as Op[]);
             const again = mergeOutside({
               text: out,

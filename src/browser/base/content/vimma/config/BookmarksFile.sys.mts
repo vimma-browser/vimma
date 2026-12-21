@@ -530,11 +530,9 @@ export class BookmarksFileImpl {
         }
         // Keys refuse and outside changes are watched from the start, before the first run:
         // a change made while a question waits, or the file is broken, is not lost (D9).
-        if (this.metaOn()) {
-          await this.loadPrivate();
-          if (!this.active) return;
-          this.listenMeta();
-        }
+        await this.loadPrivate();
+        if (!this.active) return;
+        if (this.metaOn()) this.listenMeta();
         this.follow(await this.loadBase());
         this.maybeFirstRun();
       })
@@ -1030,6 +1028,8 @@ export class BookmarksFileImpl {
     // bookmark dialog). A later change from a normal window makes the item an ordinary one.
     if (this.writeBack === "all" && theirs.some((e) => e.source === S.DEFAULT)) {
       const isPrivate = this.privateNow();
+      const marks = this.privateAdded.size + this.privateChanged.size;
+      let marked = false;
       for (const e of theirs) {
         if (e.source !== S.DEFAULT || e.type === "bookmark-removed") continue;
         if (!isPrivate) {
@@ -1049,6 +1049,11 @@ export class BookmarksFileImpl {
         this.publicChanged.delete(e.guid);
         if (e.type === "bookmark-added") this.privateAdded.add(e.guid);
         else if (!this.privateAdded.has(e.guid)) this.privateChanged.add(e.guid);
+        marked = true;
+      }
+      // Kept in the profile at once, so a quit before the burst's run keeps them.
+      if (marked || marks !== this.privateAdded.size + this.privateChanged.size) {
+        this.savePrivate();
       }
     }
     if (this.applying) {
@@ -1137,28 +1142,44 @@ export class BookmarksFileImpl {
     return this.metaOn() ? { meta: true } : {};
   }
 
-  /** The private marks a quit left in the profile (PRIVATE_FILE); damaged or missing: none. */
+  /**
+   * The private marks a quit left in the profile (PRIVATE_FILE); damaged or missing: none. The
+   * keyword and tag marks are read only while those are on, as they are made.
+   */
   async loadPrivate() {
     // A save still writing (a deactivate soon after a mark) lands first.
     await this.privateSaved;
     try {
-      const raw = JSON.parse(await IOUtils.readUTF8(this.privatePath)) as unknown;
-      const guids = (raw as { version?: unknown; guids?: unknown } | null)?.guids;
-      if ((raw as { version?: unknown }).version !== 1 || !Array.isArray(guids)) return;
-      for (const g of guids) if (typeof g === "string") this.privateMeta.set(g, 0);
+      const raw = JSON.parse(await IOUtils.readUTF8(this.privatePath)) as Record<
+        string,
+        unknown
+      > | null;
+      if (raw?.version !== 1) return;
+      const list = (v: unknown) =>
+        Array.isArray(v) ? v.filter((g): g is string => typeof g === "string") : [];
+      if (this.metaOn()) for (const g of list(raw.guids)) this.privateMeta.set(g, 0);
+      for (const g of list(raw.added)) this.privateAdded.add(g);
+      for (const g of list(raw.changed)) this.privateChanged.add(g);
     } catch (e) {
       if (!notFound(e)) console.warn("vimma: private bookmark marks unreadable", e);
     }
   }
 
-  /** Writes the private marks to the profile, in order; none left: the file goes. */
+  /**
+   * Writes the private marks to the profile, in order; none left: the file goes. `guids`: the
+   * bookmarks whose keyword or tags a private window changed (privateMeta); `added` and `changed`:
+   * the ones it made or changed (privateAdded, privateChanged), which a run that starts after a
+   * quit must still keep out of the file (docs/specs/bookmarks-file.md, Behaviour 12).
+   */
   savePrivate() {
     const guids = [...this.privateMeta.keys()];
+    const added = [...this.privateAdded];
+    const changed = [...this.privateChanged];
     const path = this.privatePath;
     this.privateSaved = this.privateSaved
       .then(() =>
-        guids.length
-          ? IOUtils.writeUTF8(path, JSON.stringify({ version: 1, guids }), {
+        guids.length + added.length + changed.length
+          ? IOUtils.writeUTF8(path, JSON.stringify({ version: 1, guids, added, changed }), {
               tmpPath: `${path}.tmp`,
             }).then(() => undefined)
           : IOUtils.remove(path, { ignoreAbsent: true }),
@@ -1683,15 +1704,15 @@ export class BookmarksFileImpl {
     // A guid an event touched during this run is left for the next one, which reads it again,
     // and so is every one when the apply failed and the run after it is to make the put-backs.
     const undone = rerun && failed;
+    let unmarked = false;
     for (const g of undone ? [] : privateSeen) {
       if ((this.windowSeen.get(g) ?? 0) > seenBefore) continue;
-      this.privateAdded.delete(g);
-      this.privateChanged.delete(g);
+      unmarked = this.privateAdded.delete(g) || unmarked;
+      unmarked = this.privateChanged.delete(g) || unmarked;
       this.publicChanged.delete(g);
       this.windowSeen.delete(g);
     }
     // The run applied its plan: the private marks it read are in the base's `withheld` now.
-    let unmarked = false;
     for (const g of undone ? [] : privateMetaSeen) {
       if ((this.privateMeta.get(g) ?? 0) > seenBefore) continue;
       unmarked = this.privateMeta.delete(g) || unmarked;

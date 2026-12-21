@@ -854,6 +854,51 @@ add_task(async function a_private_window_change_is_not_written() {
   await reset();
 });
 
+add_task(async function a_private_window_change_made_before_a_restart_is_not_written() {
+  // Which bookmarks a private window touched is kept in the profile until a run has put the
+  // change back, so a quit before that run starts from the same marks.
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const work = ((await topFolder("work")) as Node).guid;
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  await SimpleTest.promiseFocus(priv);
+  await PlacesUtils.bookmarks.update({
+    guid: await guidOf("https://mail.example.com/"),
+    title: "secret title",
+  });
+  await PlacesUtils.bookmarks.insert({
+    parentGuid: work,
+    url: "https://private.example/",
+    title: "secret",
+  });
+  // Firefox quits before the burst's run, and starts again. The test profile's database is new,
+  // which a real restart's is not: a first run on a new one writes nothing back (D17).
+  mirror.stop();
+  await BrowserTestUtils.closeWindow(priv);
+  await SimpleTest.promiseFocus(window);
+  const newDatabase = mirror.newDatabase;
+  mirror.newDatabase = () => false;
+  registerCleanupFunction(() => {
+    mirror.newDatabase = newDatabase;
+  });
+  mirror.start();
+  await waitUntil(() => mirror.ready, "started again");
+  await mirror.settledRuns();
+  await quiet();
+  Assert.equal(await IOUtils.readUTF8(bookmarksFile), FILE, "nothing written");
+  await untilFolder(
+    "work",
+    [...LOADED, "secret https://private.example/"],
+    "the rename put back; the new bookmark kept in Places only",
+  );
+  Assert.ok(
+    !(await IOUtils.exists(mirror.privatePath)),
+    "the run that put it back drops the marks",
+  );
+  mirror.newDatabase = newDatabase;
+  await reset();
+});
+
 add_task(async function a_private_window_change_during_an_apply_is_not_written() {
   // #1576: a private window's change that lands while the mirror applies a file edit is still
   // that window's. Events during an apply wait for its closing compare, which wrote this one.

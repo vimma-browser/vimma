@@ -116,7 +116,11 @@ export type BookmarksSource = "bookmarks.toml" | "config.toml";
  * The base (D4): what the file and Places last agreed on, with each item's Places guid. A table
  * with `meta` knows its bookmarks' keywords and tags: an entry's own `meta`, or none. Without it
  * (a base stored before them, or while they were off) they are unknown, and the next run is the
- * table's first (docs/specs/bookmarks-tags-keywords.md Design decision 2).
+ * table's first (docs/specs/bookmarks-tags-keywords.md Design decision 2). `inPlaces`: where
+ * Places had the bookmark (its URL, its name, its folder's guid, "" for the table's own) when a
+ * merge returned this base and the run had yet to bring it to the line. Only the merge reads it,
+ * so that a run that stopped there is not read as a change made in Firefox; the plan matches lines
+ * by `path` and `url` alone.
  */
 export type BaseEntry = {
   path: string[];
@@ -124,6 +128,7 @@ export type BaseEntry = {
   url?: string;
   guid: string;
   meta?: BaseMeta;
+  inPlaces?: { url: string; name: string; parent: string };
 };
 export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; meta?: true };
 /**
@@ -725,6 +730,15 @@ export function parseBase(text: string): Base | null {
       if (!isTable(e) || !isPath(e.path) || typeof e.guid !== "string") return null;
       const meta = e.meta === undefined ? undefined : parseBaseMeta(e.meta);
       if (meta === null) return null;
+      const at = e.inPlaces;
+      const inPlaces =
+        isTable(at) &&
+        typeof at.url === "string" &&
+        typeof at.name === "string" &&
+        typeof at.parent === "string"
+          ? { url: at.url, name: at.name, parent: at.parent }
+          : undefined;
+      if (at !== undefined && !inPlaces) return null;
       if (e.kind === "folder") entries.push({ path: [...e.path], kind: "folder", guid: e.guid });
       else if (e.kind === "bookmark" && typeof e.url === "string") {
         entries.push({
@@ -733,6 +747,7 @@ export function parseBase(text: string): Base | null {
           url: e.url,
           guid: e.guid,
           ...(meta ? { meta } : {}),
+          ...(inPlaces ? { inPlaces } : {}),
         });
       } else return null;
     }

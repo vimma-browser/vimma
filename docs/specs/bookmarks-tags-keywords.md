@@ -437,13 +437,15 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
      decides from that cache and a removal it failed leaves the cache behind the database
      (Research).
    - **A run that stops** (a write fails, Firefox quits, a keyword holds the line) leaves a
-     base that says what Places holds. The merge of `write_back = "all"` stores a bookmark
-     whose URL the file changed with the URL Places has, and a bookmark the file renamed or
-     moved at the path it has in Places, until the mirror has written the change: a base that
-     named the file's value would read as a change made back in Firefox, and the next merge
-     would write Places' old value over the line. The plan finds such a bookmark again by its
-     URL, as it does without a merge (bookmarks-file D4), so the path is kept only where the
-     bookmark is the one entry of its URL and the file has no line at that path. A bookmark
+     base that says what Places holds. The merge of `write_back = "all"` stores each line as
+     the file has it, and beside a bookmark that Places has elsewhere, under another name or
+     at another URL, where Places has it (`inPlaces`: its URL, its name and its folder's guid):
+     a base that named the file's value alone would read as a change made back in Firefox, and
+     the next merge would write Places' old value over the line. Only the merge reads
+     `inPlaces`. The plan matches lines to the base by path and URL (bookmarks-file D4), so
+     Places' value in the entry's own path or URL would change which bookmark a line is, and a
+     run that does not stop would then plan another rename, insert or removal than it does
+     without the feature; kept beside the entry it changes no plan. A bookmark
      whose removal a keyword stopped at the write itself is entered in the base as Places has
      it, because the base the run had planned no longer names it and the merge would otherwise
      read it as made in Firefox and write its line again. After a failed apply the changes
@@ -616,7 +618,10 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     between would otherwise leave the private value in Places with nothing marked: a later run
     would take it for a normal change. The file holds bookmark guids only, no keyword or tag, and
     goes once no mark is left. Rejected: running the waiting burst before quit, because a run
-    writes the file and Places while Firefox shuts down, and a crash skips it anyway.
+    writes the file and Places while Firefox shuts down, and a crash skips it anyway. The same
+    file keeps, with the feature on or off, the bookmarks a private window made or changed
+    (bookmarks-file Behaviour 12) until a run has handled them, for the same reason: pending
+    put-backs survive a restart.
 
 ## Security and privacy
 
@@ -715,7 +720,10 @@ Written first and seen to fail.
 - `bookmarks-failed-apply.test.ts`: the base of a run that stopped (Design decision 5): a line
   renamed or moved in the file is not changed back by the next merge, a change that was being
   put back stays out of the file, and a removal held at the write stays the file's removal
-  under `"all"`.
+  under `"all"`; and a run that does not stop plans from the file's lines: a line renamed while
+  another line leaves its URL is renamed in place, and the stored base keeps `inPlaces`.
+  `test/fuzz/bookmarks-merge.fuzz.test.ts` checks the same of every merge: the base names each
+  line as the file has it, and the plan is the same with and without `inPlaces`.
 - `test/fuzz/bookmarks-keywords.fuzz.test.ts`: a model of the file, Places and the mirror over
   random sequences of file edits (lines and tables added and removed, lines renamed, both forms
   of a line, new URLs, keywords and tags), changes in Firefox (keywords, URLs, names, folders,
@@ -756,6 +764,8 @@ Written first and seen to fail.
 - `a_removed_line_whose_bookmark_holds_a_keyword_set_in_firefox_is_held`
 - `a_rename_whose_write_fails_is_not_renamed_back_in_the_file`
 - `a_change_being_put_back_stays_out_of_the_file_when_the_write_fails`
+- `a_private_window_change_made_before_a_restart_is_not_written`
+  (`browser_vimma_bookmarks_file_outside.ts`)
 - `a_removal_held_at_the_write_is_still_the_files_under_all`
 - `a_removal_is_checked_against_the_keywords_firefox_will_find`
 - `a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark`

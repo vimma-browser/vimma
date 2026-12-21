@@ -605,7 +605,7 @@ add_task(async function private_marks_survive_a_quit_before_their_run() {
   await mirror.privateSaved;
   Assert.deepEqual(
     JSON.parse(await IOUtils.readUTF8(mirror.privatePath)),
-    { version: 1, guids: [guide] },
+    { version: 1, guids: [guide], added: [], changed: [] },
     "the mark is in the profile at once",
   );
   mirror.stop();

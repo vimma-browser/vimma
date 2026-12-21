@@ -5,8 +5,15 @@
 // A run whose apply fails, or that Firefox's quit cuts short, stores a base that says what Places
 // holds, not what the run meant to write (bookmarks-merge.ts, the next base): the run after it
 // then reads the file's change as still the file's, and writes nothing over the user's lines.
+// The base says it beside each line (`inPlaces`), where the plan does not read it: a run that does
+// not stop plans from the file's paths and URLs, as it does without a merge.
 import { describe, expect, test } from "vitest";
-import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.ts";
+import {
+  formatBase,
+  parseBase,
+  parseBookmarksFile,
+  planMirror,
+} from "../src/config/bookmarks-file.ts";
 import { mergeOutside } from "../src/config/bookmarks-merge.ts";
 import { bm, folder, makeGuid, places } from "./bookmarks-merge-fixtures.ts";
 import { type Step, World, play } from "./fuzz/bookmarks-keywords-model.ts";
@@ -78,6 +85,100 @@ describe('write_back = "all": the base of a merge whose run did not write', () =
       expect(two.text).toBe(null);
     },
   );
+});
+
+describe('write_back = "all": a run that does not stop plans from the file\'s lines', () => {
+  const A = MAIL;
+  const B = "https://b.example/";
+  const C = "https://c.example/x";
+  /** The merge, then the plan from the merge's base. */
+  function run(start: string, text: string, tree: ReturnType<typeof places>) {
+    const m = merged({ text, base: agreed(start, tree), places: tree });
+    return planMirror({
+      tables: parseBookmarksFile(m.text ?? text).tables,
+      base: m.base,
+      places: tree,
+      workspaces: [],
+      bookmarklets: "none",
+      approved: null,
+      makeGuid,
+    });
+  }
+  const two = places([
+    folder("work00000000", "work", [bm("aaaa00000000", "a", A), bm("bbbb00000000", "b", A)]),
+  ]);
+  const start = work(`"a" = "${A}"`, `"b" = "${A}"`);
+
+  test("a line renamed while another line leaves its URL is renamed in place", () => {
+    const p = run(start, work(`"a" = "${B}"`, `"b.a" = "${A}"`), two);
+    expect(p.ops).toEqual([
+      { op: "update", guid: "aaaa00000000", url: B },
+      { op: "update", guid: "bbbb00000000", title: "b.a" },
+    ]);
+  });
+
+  test("of a renamed line and a new line of its URL, the first is the bookmark's", () => {
+    const one = places([folder("work00000000", "work", [bm("aaaa00000000", "a", A)])]);
+    const p = run(work(`"a" = "${A}"`), work(`"a new" = "${A}"`, `"a.a" = "${A}"`), one);
+    // The merge gives the one base entry of the URL to the first line of it (D4), and the plan
+    // follows the merge's base: one rename and one new bookmark, nothing removed.
+    expect(p.ops).toEqual([
+      { op: "update", guid: "aaaa00000000", title: "a new" },
+      expect.objectContaining({ op: "insert", title: "a.a", url: A }),
+    ]);
+  });
+
+  test("the run asks about no removal the file did not make", () => {
+    const tree = places([
+      folder("work00000000", "work", [
+        bm("x0000000000a", "a", A),
+        bm("x0000000000b", "b", A),
+        bm("x0000000000c", "c", A),
+        bm("x0000000000r", "r", C),
+        bm("x0000000000s", "s", C),
+      ]),
+    ]);
+    const lines = ["a", "b", "c"].map((n) => `"${n}" = "${A}"`);
+    const from = work(...lines, `"r" = "${C}"`, `"s" = "${C}"`);
+    // The file drops two lines, renames r, and gives s another URL.
+    const p = run(from, work(`"c" = "${A}"`, `"r2" = "${C}"`, `"s" = "${B}"`), tree);
+    expect(p.ask).toBe(null);
+  });
+
+  test("a change being put back to a bookmark that shares its URL stays out of the file", () => {
+    const renamed = places([
+      folder("work00000000", "work", [bm("aaaa00000000", "other", A), bm("bbbb00000000", "b", A)]),
+    ]);
+    const base = agreed(start, two);
+    const one = merged({
+      text: start,
+      base,
+      places: renamed,
+      putBackGuids: new Set(["aaaa00000000"]),
+    });
+    expect(one.text).toBe(null);
+    // The put-back fails, and the run after it no longer knows which bookmark to put back.
+    expect(merged({ text: start, base: one.base, places: renamed }).text).toBe(null);
+  });
+
+  test("the stored base keeps where Places had a bookmark, and refuses a damaged one", () => {
+    const base = agreed(start, two);
+    const m = merged({ text: work(`"a" = "${B}"`, `"b" = "${A}"`), base, places: two });
+    const stored = { version: 1 as const, source: "bookmarks.toml" as const, ...m.base };
+    expect(stored.tables[0]?.entries[0]).toEqual({
+      path: ["a"],
+      kind: "bookmark",
+      url: B,
+      guid: "aaaa00000000",
+      inPlaces: { url: A, name: "a", parent: "" },
+    });
+    expect(parseBase(formatBase(stored))).toEqual(stored);
+    const damaged = structuredClone(stored) as unknown as {
+      tables: { entries: { inPlaces?: unknown }[] }[];
+    };
+    damaged.tables[0]!.entries[0]!.inPlaces = { url: A };
+    expect(parseBase(JSON.stringify(damaged))).toBe(null);
+  });
 });
 
 describe("a run that stops, in the model of the host", () => {

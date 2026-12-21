@@ -215,7 +215,10 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   putting a URL back would move a keyword set outside the file, as
   [bookmarks-tags-keywords](../specs/bookmarks-tags-keywords.md) Behaviours 6 and 14 say);
   removals are written, as they add nothing to the file. A run whose apply fails keeps Places'
-  values in the base and keeps its pending put-backs for the run that follows. A later
+  values in the base and keeps its pending put-backs for the run that follows, and the marks of
+  what a private window made or changed are kept in the profile
+  (`vimma-bookmarks-private.json`, guids only) until a run has handled them, so pending
+  put-backs survive a restart. A later
   change to that bookmark itself from a normal window (its title, URL or folder; not a sort,
   which moves every bookmark of the folder) takes it off the `local` list and writes it; a
   folder made in a private window stays local with its contents. A run forgets only the window
@@ -311,6 +314,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_window_change_made_before_a_restart_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a name the reader refuses fails the merge at its line, also when nothing is edited`](../../packages/vimma-core/test/bookmarks-merge-edges.test.ts),
   [`a_name_the_reader_refuses_fails_the_write_and_is_left_as_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),

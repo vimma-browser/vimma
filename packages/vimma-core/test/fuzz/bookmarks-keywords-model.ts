@@ -246,9 +246,15 @@ export class World {
    * A line may come into the file from Places: a bookmark came into a mirrored folder in Firefox
    * since the last merge that ran through, or one whose line the file removed, kept for a
    * keyword, was changed there (the merge keeps an item that one side removed and the other
-   * changed), or a folder's takeover is still to write one, or a run stopped at a write.
+   * changed), or a folder's takeover is still to write one.
    */
   addedInFirefox = true;
+  /**
+   * URLs of the bookmarks a run was to make when it stopped at a write. The base does not know
+   * the ones it made, so one may get a second line from the next merge: an item may end up
+   * twice, but never nowhere (bookmarks-file D18).
+   */
+  madeByStopped = new Set<string>();
   /** The run asked and got a no: the text the mirror waits on. */
   declined: string | null = null;
   /** A run stopped half way: what the file set then, the base may not record. */
@@ -567,7 +573,13 @@ export class World {
         // A line more than the file had is a bookmark that came into the folder in Firefox.
         const count = (text: string) =>
           (linesOf(text) ?? []).filter((l) => !hold.has(l.table)).length;
-        if (count(m.text) > count(this.text) && !this.addedInFirefox) {
+        const had = new Set((linesOf(this.text) ?? []).map(key));
+        const extra = (linesOf(m.text) ?? []).filter((l) => !hold.has(l.table) && !had.has(key(l)));
+        if (
+          count(m.text) > count(this.text) &&
+          !this.addedInFirefox &&
+          !extra.every((l) => this.madeByStopped.has(l.url))
+        ) {
           throw new Error(
             `the merge added a line though no bookmark was added in Firefox:\n${m.text}`,
           );
@@ -623,9 +635,11 @@ export class World {
     const first = applyPlan(this.tree, this.store, p, race);
     this.tree = first.tree;
     this.store = first.store;
-    // A bookmark that a stopped run made before the base knew it may get a second line from
-    // the next merge: an item may end up twice, but never nowhere (bookmarks-file D18).
-    if (first.outcome === "quit" || first.outcome === "failed") this.addedInFirefox = true;
+    if (first.outcome === "quit" || first.outcome === "failed") {
+      for (const o of p.ops) {
+        if (o.op === "insert" && o.kind === "bookmark") this.madeByStopped.add(o.url);
+      }
+    }
     if (first.outcome === "quit") {
       this.stopped = true;
       this.base = stored;
@@ -660,6 +674,7 @@ export class World {
       const through = mode === "all" && !hold.size;
       this.changedInFirefox &&= !through;
       this.addedInFirefox &&= !through || toAdopt;
+      if (through) this.madeByStopped.clear();
     }
     return true;
   }
