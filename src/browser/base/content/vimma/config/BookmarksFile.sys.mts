@@ -609,20 +609,15 @@ export class BookmarksFileImpl {
       this.lastInput = "";
       // What a private window gave stays withheld for the run that starts the mirror again
       // (Behaviour 16), and what one made in a mirrored folder stays listed, so that the file
-      // does not take it when it takes the folder over again (Behaviour 12). So does what the
-      // marks name that no run has handled yet (the file was paused, or the burst's run had not
-      // come): that run would have listed or put it back, and the takeover reads Places
-      // without a base to tell it by. A later change from a normal window takes an item off.
+      // does not take it when it takes the folder over again (Behaviour 12).
       const withheld = this.base?.withheld;
-      const local = [
-        ...new Set([...(this.base?.local ?? []), ...this.privateAdded, ...this.privateChanged]),
-      ].filter((g) => !this.publicChanged.has(g));
+      const local = this.base?.local;
       await this.saveBase({
         version: 1,
         source: r?.from ?? this.base?.source ?? BOOKMARKS_FILE,
         tables: [],
         forgotten: contentHash(r, text),
-        ...(local.length ? { local } : {}),
+        ...(local?.length ? { local } : {}),
         ...(withheld ? { withheld } : {}),
       });
       return `${BOOKMARKS_FILE} forgotten: Places keeps every bookmark; the mirror is off until the file changes`;
@@ -1564,9 +1559,7 @@ export class BookmarksFileImpl {
     // Without a merge (`write_back` is not "all") the list stays as it is: a paused table's
     // items are still there, and the merge that reads them again must know them.
     const local = outside ? outside.merge.local : (base?.local ?? []);
-    // A base without tables has only the list (after `:bookmarks forget`): with no merge to
-    // say so, the tables that take the folders over again leave the listed items as they are.
-    const keep = outside ? outside.merge.keep : base && !base.tables.length ? local : [];
+    const keep = outside ? outside.merge.keep : [];
     // Behaviour 16: the merge and the plan withhold the same bookmarks' URLs.
     const putBackGuids = outside?.putBackGuids ?? new Set([...marks.changed, ...marks.meta.keys()]);
 
