@@ -12,14 +12,16 @@ The `build` job follows the release build's steps ("Full builds" above), with
 (`--target=aarch64-apple-darwin`) and `--enable-bootstrap` fetches clang and the disk-image tools
 from Mozilla. The macOS SDK comes before the build from `tools/package/fetch-macos-sdk.sh`: Apple's
 package at the URL and SHA-512 that Firefox's `taskcluster/kinds/toolchain/macos-sdk.yml` pins,
-fetched from `swcdn.apple.com` in 4 MiB pieces, each tried again for up to 25 minutes, since
-Apple's CDN answers many requests from hosted runners with a 403 or a cut-off transfer (#2511),
-and handed to
-configure as `MACOS_SDK_DIR`. A scheduled or dispatched run on `main` saves the package it
+fetched from `swcdn.apple.com` in 4 MiB pieces, each tried again for up to 25 minutes (2 hours
+in a release), since Apple's CDN answers many requests from hosted runners with a 403 or a cut-off
+transfer (#2511), and handed to configure as `MACOS_SDK_DIR`. A scheduled or dispatched run on `main` saves the package it
 fetched in the Actions cache under `macos-sdk-<version>-<sha512>`, and later runs, pull requests
 included, restore it and log "from the Actions cache, SHA-512 … as pinned; not fetched from
 Apple". The script uses a restored file only with the pinned SHA-512 (security B28); release.yml's
-`macos-build` never uses the cache and always fetches from Apple. A warning that the cached
+`macos-build` never uses the cache and always fetches from Apple, so it waits longer: up to 2
+hours, one try every 10 seconds. `macos.yml` keeps 25 minutes, because a pull request should not
+wait 2 hours for a build no user is waiting for. Whole-file requests are no way around a refusal:
+during one, 180 tries from nine runners, whole-file and Range, all got a 403. A warning that the cached
 package's SHA-512 is not the pinned one names the entry to remove: run the `gh cache delete`
 command it prints, then dispatch `macos.yml` on `main` to save a good one. GitHub evicts an entry
 that no run has used for 7 days. A build that stops at "could not fetch MacOSX….sdk" met a longer
@@ -98,7 +100,8 @@ gh run download "$run" -D ~/Downloads/vimma-macos
 The first green run (run 39205860770, Firefox 158.0 for Vimma 0.1.5, cold, no compiler cache)
 took 133 minutes for `build`, 129 of them in `surfer build`, and 45 seconds for `smoke`. The
 build used 44 GB of the runner's disk, the 16 GB swap file included, and left 42 GB free; the
-`.dmg` is 109 MB. `timeout-minutes` is 200, about 1.5 times the job, as for the Linux builds.
+`.dmg` is 109 MB. `timeout-minutes` is 200, about 1.5 times the job, as for the Linux builds;
+`release.yml`'s `macos-build` has 300, for its longer wait for the SDK.
 Since #1572 the cross build, like the Linux ones, builds without debug symbols, with
 `--jobs 3` and under the memory watch ([Full builds](ci-full-builds.md)): its Build step took
 69 min and peaked at 11.8 GB with no swap, against 89 min, 28.6 GB and 14 GB of swap with debug
@@ -123,7 +126,11 @@ draft first, and the `.dmg` follows hours later, usually after the draft has bee
 `macos-publish` adds the macOS files to a published release that has none; if it already has
 them, a re-run needs `-f replace_published=true`. A macOS failure opens the same
 `release-failure` issue as a Linux one; re-running the failed jobs of the run retries only
-macOS.
+macOS. A re-run keeps the run's own `release.yml`, so a change to the workflow needs a new
+`gh workflow run release.yml -f tag=vX.Y.Z`. That run builds Linux too: on a draft it replaces the
+Linux files, and on a published release its `publish` job refuses and leaves them alone. The
+`failure` job waits for every other job, so while macOS waits for Apple a Linux failure's issue
+comes up to 2 hours later, and a new run for the same tag queues behind it.
 
 ```sh
 gh variable set MACOS_RELEASE_ENABLED --body true      # on

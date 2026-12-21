@@ -15,15 +15,14 @@
    clearProbeCookies, setProbeCookies, probeCookies, parentRequest, recordContainer,
    callPage */
 
-const { REQUEST_ORIGIN: API_REQUEST_ORIGIN } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/services/api-net.mjs",
-);
-const { WorkspaceStore: ProbeWorkspaces } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
-);
-const { NetUtil: ProbeNetUtil } = ChromeUtils.importESModule(
-  "resource://gre/modules/NetUtil.sys.mjs",
-);
+const API_REQUEST_ORIGIN: VimmaModules["chrome://browser/content/vimma/services/api-net.mjs"]["REQUEST_ORIGIN"] =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/services/api-net.mjs").REQUEST_ORIGIN;
+const ProbeWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"] =
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+  ).WorkspaceStore;
+const ProbeNetUtil: VimmaModules["resource://gre/modules/NetUtil.sys.mjs"]["NetUtil"] =
+  ChromeUtils.importESModule("resource://gre/modules/NetUtil.sys.mjs").NetUtil;
 
 /** The site of the probes: served over https by the mochitest server. */
 const PROBE_ORIGIN = "https://example.com";

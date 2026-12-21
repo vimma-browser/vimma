@@ -137,6 +137,8 @@ nothing until the release gate opens. Windows is not a target platform.
   (Since changed: `macos.yml` keeps the package in the Actions cache, saved only by runs on
   `main` and used only with the pinned SHA-512, because Apple's CDN refused hosted runners for
   long stretches; `release.yml` still fetches it from Apple; #2511, B28.)
+  (Since changed: `release.yml` waits up to 2 hours for Apple's CDN instead of 25 minutes, because
+  it has no cache to fall back on and one outage outlasted five tries; B28.)
 - **Deployment target** defaults to 11.0 for aarch64 and 10.15 for x86_64
   (`toolchain.configure:197-208`).
 - **Mozilla builds macOS on Linux.** Its macOS build tasks run on `b-linux-docker-amd` workers

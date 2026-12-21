@@ -1323,10 +1323,13 @@ of the same commit read it too, so a tree without it could not be released anywa
   the SHA-512 again as it reads the file. It fetches the file in pieces of 4 MiB, each tried again
   until it arrives whole, because Apple's CDN answers hosted runners with 403s and cut-off
   transfers for days at a time, and refuses or cuts off a whole request far more often than a
-  piece (#2511). A wrong joined file starts over. Each try is limited to 300 seconds, no try
-  starts after 25 minutes, and the step's timeout is 30 minutes. No artifact or release asset
-  holds the SDK, since redistributing it is not known to be permitted (spec macos-build): a public
-  repository's artifacts can be downloaded by any signed-in GitHub user.
+  piece (#2511). A wrong joined file starts over. Each try is limited to 300 seconds. In
+  `macos.yml` a failed try is repeated after 5 seconds until 25 minutes have passed, in a step
+  limited to 30 minutes; in `release.yml`, which has no cache to fall back on, after 10 seconds
+  until 2 hours have passed, in a step limited to 130 minutes. A longer wait
+  changes no check. No artifact or release asset holds the SDK, since redistributing it is not
+  known to be permitted (spec macos-build): a public repository's artifacts can be downloaded by
+  any signed-in GitHub user.
   `macos.yml`'s `build` keeps the package in the Actions cache, since Apple's CDN refused or cut
   off hosted runners for long stretches (one fetch took 277 tries over 22 minutes, others failed
   at the deadline; #2511). The cache is readable only by this repository's runs, so it stores
@@ -1358,12 +1361,12 @@ of the same commit read it too, so a tree without it could not be released anywa
   secret and a read-only token. Its ad hoc signed `.dmg` is not a release, and a scheduled run's
   `.dmg` is only as trustworthy as `main`'s cache scope: do not install it as if it were one. ⚠ limit: GitHub evicts an entry no run has used for 7 days, and the build runs weekly;
   after an eviction the next run on `main` fetches from Apple and saves it again. ⚠ limit: when
-  there is no entry and Apple's CDN refuses a piece for 25 minutes, the macOS build fails; the
-  Linux builds do not depend on it.
+  there is no entry and Apple's CDN refuses a piece until the deadline (25 minutes in
+  `macos.yml`, 2 hours in `release.yml`), the macOS build fails; the Linux builds do not depend on it.
   [`fetches Firefox's pinned SDK piece by piece past 403s and cut-off pieces, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`throws away pieces whose whole has the wrong SHA-512 and fetches them again`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`stops at its deadline, unpacking nothing, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
-  [`%s gives the macOS SDK step its own timeout`](../../tools/test/full-build-workflows.test.ts),
+  [`$name gives the macOS SDK step its own timeout`](../../tools/test/full-build-workflows.test.ts),
   [`no workflow uploads the macOS SDK, and only macos.yml's build caches it`](../../tools/test/full-build-workflows.test.ts),
   [`macos.yml restores the SDK package by its pinned key, and only a run on main saves it`](../../tools/test/full-build-workflows.test.ts),
   [`release.yml's macos-build fetches the SDK from Apple and touches no Actions cache`](../../tools/test/full-build-workflows.test.ts),

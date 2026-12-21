@@ -37,11 +37,12 @@ const fixture = (): Release =>
 
 const RELEASE_URL = "https://github.com/vimma-browser/vimma/releases/tag/v0.1.25";
 
-/** A release-please item line, with its pull request, commit and closed-issue links. */
-const item = (scope: string, text: string, n: number) =>
+/** A release-please item line, with its pull request, commit and referenced-issue links:
+ * `closes` before release-please 17.10.4, `refs` from it on. */
+const item = (scope: string, text: string, n: number, keyword = "closes") =>
   `* **${scope}:** ${text} ([#${n}](https://github.com/vimma-browser/vimma/issues/${n})) ` +
   `([abc1234](https://github.com/vimma-browser/vimma/commit/abc1234${"0".repeat(33)})), ` +
-  `closes [#${n - 1}](https://github.com/vimma-browser/vimma/issues/${n - 1})`;
+  `${keyword} [#${n - 1}](https://github.com/vimma-browser/vimma/issues/${n - 1})`;
 
 const release = (body: string, over: Partial<Release> = {}): Release => ({
   tagName: "v0.2.0",
@@ -165,6 +166,46 @@ describe("changelogSections", () => {
         items: [
           "Workspaces show their colour in the [status bar](https://github.com/vimma-browser/vimma/blob/main/docs/guide.md#status-bar).",
           "**tabs:** gt moves right",
+        ],
+      },
+    ]);
+  });
+
+  it("drops the referenced-issue links release-please writes as refs, as it does closes", () => {
+    const body = entry(
+      "### Fixed",
+      "",
+      item("keys", "f7 asks once", 30, "refs"),
+      "* **tabs:** gt moves right ([#40](https://github.com/vimma-browser/vimma/issues/40)) " +
+        `([abc1234](https://github.com/vimma-browser/vimma/commit/abc1234${"0".repeat(33)})), ` +
+        "refs [#38](https://github.com/vimma-browser/vimma/issues/38) " +
+        "[#39](https://github.com/vimma-browser/vimma/issues/39)",
+      "",
+    );
+    expect(changelogSections(body)).toEqual([
+      { name: "Fixed", items: ["**keys:** f7 asks once", "**tabs:** gt moves right"] },
+    ]);
+  });
+
+  it("drops every issue of a closes list separated by spaces, and keeps refs in an item's own text", () => {
+    const commit = `([abc1234](https://github.com/vimma-browser/vimma/commit/abc1234${"0".repeat(33)}))`;
+    const body = entry(
+      "### Fixed",
+      "",
+      `* **config:** imports ([#50](https://github.com/vimma-browser/vimma/issues/50)) ${commit}, ` +
+        "closes [#48](https://github.com/vimma-browser/vimma/issues/48) " +
+        "[#49](https://github.com/vimma-browser/vimma/issues/49)",
+      "* **git:** show refs [#12](https://example.com/12) in the list " +
+        `([#60](https://github.com/vimma-browser/vimma/issues/60)) ${commit}, ` +
+        "refs [#58](https://github.com/vimma-browser/vimma/issues/58)",
+      "",
+    );
+    expect(changelogSections(body)).toEqual([
+      {
+        name: "Fixed",
+        items: [
+          "**config:** imports",
+          "**git:** show refs [#12](https://example.com/12) in the list",
         ],
       },
     ]);
