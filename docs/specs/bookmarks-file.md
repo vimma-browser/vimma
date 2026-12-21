@@ -866,7 +866,15 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   local with its contents. Which bookmarks a private window made or changed is kept in the profile
   (`vimma-bookmarks-private.json`, guids only) until a run has handled them, because that run
   comes a burst after the event and a quit in between would start the next run without them:
-  [bookmarks-tags-keywords](bookmarks-tags-keywords.md), Design decision 21.)
+  [bookmarks-tags-keywords](bookmarks-tags-keywords.md), Design decision 21. Since changed
+  again: a change is marked with its window when it happens, whatever the mirror's state (the
+  file paused, a table paused, no run yet, any `write_back` value), where it was marked only
+  while the mirror ran under "all", because changes made while the mirror is paused are
+  attributed when it resumes; an item that comes into a mirrored folder is followed from that
+  event on. A run works on a snapshot of its marks and writes nothing once the mirror has
+  stopped. `:bookmarks forget`, a paused table and a base without tables keep the `local`
+  list, as they keep what is withheld, so that turning the mirror on again takes over only
+  what it would have taken before.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

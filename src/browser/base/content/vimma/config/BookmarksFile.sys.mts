@@ -32,6 +32,7 @@ import {
   planMirror,
   readBookmarks,
   tooManyRemoved,
+  withoutMeta,
 } from "../core/bookmarks-file.mjs";
 import { MetaState, normUrl, recordKeywords } from "../core/bookmarks-meta.mjs";
 import { mergeOutside } from "../core/bookmarks-merge.mjs";
@@ -112,6 +113,8 @@ const META_PREF = "vimma.feature.bookmarksMeta";
  * run (Behaviour 16), in the profile: a quit before that run keeps them for the next start.
  */
 const PRIVATE_FILE = "vimma-bookmarks-private.json";
+/** Why a file write was not made once the mirror had stopped; never shown. */
+const STOPPED = "the mirror stopped";
 /** The keywords a load notice names; the rest are counted (Behaviour 8). */
 const SHOWN_KEYWORDS = 5;
 /** Places events of a URL's keyword and tags, for every bookmark of the URL (Research). */
@@ -346,6 +349,7 @@ export class BookmarksFileImpl {
   declare publicChanged: Set<string>;
   declare windowSeq: number;
   declare windowSeen: Map<string, number>;
+  declare epoch: number;
   declare keptSaid: Set<string>;
   declare held: Set<string>;
   declare putBacks: Map<string, number[]>;
@@ -427,6 +431,8 @@ export class BookmarksFileImpl {
     this.windowSeq = 0;
     /** each guid's last event in those sets, by `windowSeq` */
     this.windowSeen = new Map();
+    /** Counts the stops (deactivate): a run that began before one ends without writing. */
+    this.epoch = 0;
     /** items the file cannot hold that a notice already named */
     this.keptSaid = new Set();
     /** tables paused both ways by the put-back loop guard */
@@ -547,6 +553,7 @@ export class BookmarksFileImpl {
   }
 
   deactivate() {
+    this.epoch++;
     this.active = false;
     this.ready = false;
     this.placesReady = false;
@@ -555,17 +562,19 @@ export class BookmarksFileImpl {
     this.cancelAsk?.();
     this.unlisten();
     this.unlistenMeta();
-    // The profile keeps the private marks for the next start (loadPrivate).
-    this.privateMeta.clear();
+    // The profile keeps the private marks for the next start (loadPrivate). New sets, not
+    // emptied ones: a run still in flight holds the old ones, and must not read them as empty
+    // and take what a private window changed for a change to write.
+    this.privateMeta = new Map();
     this.metaWarnings = [];
     this.keywordWaits = false;
     this.mirrored(new Set(), MIRRORED_REFUSAL, null);
     this.held.clear();
     this.putBacks.clear();
-    this.privateAdded.clear();
-    this.privateChanged.clear();
-    this.publicChanged.clear();
-    this.windowSeen.clear();
+    this.privateAdded = new Set();
+    this.privateChanged = new Set();
+    this.publicChanged = new Set();
+    this.windowSeen = new Map();
     this.report([], []);
     this.signature = "";
     this.lastInput = "";
@@ -599,13 +608,16 @@ export class BookmarksFileImpl {
       this.paused = null;
       this.lastInput = "";
       // What a private window gave stays withheld for the run that starts the mirror again
-      // (Behaviour 16).
+      // (Behaviour 16), and what one made in a mirrored folder stays listed, so that the file
+      // does not take it when it takes the folder over again (Behaviour 12).
       const withheld = this.base?.withheld;
+      const local = this.base?.local;
       await this.saveBase({
         version: 1,
         source: r?.from ?? this.base?.source ?? BOOKMARKS_FILE,
         tables: [],
         forgotten: contentHash(r, text),
+        ...(local?.length ? { local } : {}),
         ...(withheld ? { withheld } : {}),
       });
       return `${BOOKMARKS_FILE} forgotten: Places keeps every bookmark; the mirror is off until the file changes`;
@@ -989,6 +1001,8 @@ export class BookmarksFileImpl {
     let freed = false;
     const named: Map<string, string> = new Map();
     const mine: BookmarkEvent[] = [];
+    /** Every event of a mirrored folder, a paused table's too. */
+    const mirrored: BookmarkEvent[] = [];
     for (const e of events) {
       if (e.isTagging || e.source === S.RESTORE_ON_STARTUP) continue;
       const table =
@@ -1006,7 +1020,13 @@ export class BookmarksFileImpl {
       // A removal held for the keyword of a page that has no bookmark waits for that page to
       // get one (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), anywhere in Places.
       if (!table) freed ||= this.keywordWaits && e.type === "bookmark-added";
-      if (!table || this.held.has(table)) continue;
+      if (!table) continue;
+      // An item that came into a mirrored folder is followed from now on, not only once a run
+      // has stored it in the base: what is then put into it has a table too, and its window
+      // is marked. The next base replaces these (follow).
+      if (e.type !== "bookmark-removed") this.tableOf.set(e.guid, table);
+      mirrored.push(e);
+      if (this.held.has(table)) continue;
       any = true;
       named.set(e.guid, table);
       mine.push(e);
@@ -1014,19 +1034,38 @@ export class BookmarksFileImpl {
       who.add(sourceName(e.source));
       this.burst.set(table, who);
     }
+    // Which window made a change is marked before anything else, and whatever the mirror does
+    // with changes now: while it is paused, before its first run, while a table is paused and
+    // under every `write_back` value no run starts or none writes, but the run that goes on
+    // later reads Places, and must know then which of it a private window made, and which of
+    // those a normal window changed since.
+    this.markWindows(this.applying ? mirrored.filter((e) => !this.ownWrite(e)) : mirrored);
     if (!any || this.paused || !this.ready) {
       if (this.paused) this.burst.clear();
       else if (freed && this.ready && !this.applying) this.queueBurst();
       return;
     }
-    // A change that lands during an apply waits for its closing compare, which reads Places and
-    // must already know which of it a private window made, or it writes it (#1576).
-    const theirs = this.applying ? mine.filter((e) => !this.ownWrite(e)) : mine;
-    // Behaviour 12: what is added or changed from a private window is never written; an addition
-    // stays in Places only, a change is put back. The event names no window, so the window it
-    // came from is the focused one, or the browser window that opened it (the Library, a
-    // bookmark dialog). A later change from a normal window makes the item an ordinary one.
-    if (this.writeBack === "all" && theirs.some((e) => e.source === S.DEFAULT)) {
+    if (this.applying) {
+      this.burst.clear();
+      return;
+    }
+    // Only a burst that will be put back names its items for the loop guard.
+    for (const [g, t] of named) this.eventTables.set(g, t);
+    this.queueBurst();
+  }
+
+  /**
+   * Behaviour 12: what is added or changed from a private window is never written; an addition
+   * stays in Places only, a change is put back. The event names no window, so the window it
+   * came from is the focused one, or the browser window that opened it (the Library, a
+   * bookmark dialog). A later change from a normal window makes the item an ordinary one.
+   * A change that lands during an apply waits for its closing compare, which reads Places and
+   * must already know which of it a private window made, or it writes it (#1576).
+   * @param theirs  the events of the mirrored folders that are not the mirror's own writes
+   */
+  markWindows(theirs: readonly BookmarkEvent[]) {
+    const S = places().bookmarks.SOURCES;
+    if (theirs.some((e) => e.source === S.DEFAULT)) {
       const isPrivate = this.privateNow();
       const marks = this.privateAdded.size + this.privateChanged.size;
       let marked = false;
@@ -1056,13 +1095,6 @@ export class BookmarksFileImpl {
         this.savePrivate();
       }
     }
-    if (this.applying) {
-      this.burst.clear();
-      return;
-    }
-    // Only a burst that will be put back names its items for the loop guard.
-    for (const [g, t] of named) this.eventTables.set(g, t);
-    this.queueBurst();
   }
 
   /** The run of a burst, a burst's time after its last event (D15). */
@@ -1355,16 +1387,37 @@ export class BookmarksFileImpl {
     this.burst.clear();
     const eventTables = new Map(this.eventTables);
     this.eventTables.clear();
+    // The marks of this run: the sets as they are while the mirror runs, and as a stop left
+    // them (deactivate makes new ones), so that the run never reads them emptied.
+    const marks: Marks = {
+      added: this.privateAdded,
+      changed: this.privateChanged,
+      normal: this.publicChanged,
+      meta: this.privateMeta,
+      seen: this.windowSeen,
+    };
+    // A run that the mirror's stop overtook writes nothing more: not the file, Places or the
+    // base, and it clears no mark. The profile keeps the marks for the next start.
+    const epoch = this.epoch;
+    const live = () => this.epoch === epoch;
     // What a private window touched until now: cleared once this run has handled it.
-    const privateSeen = [...this.privateAdded, ...this.privateChanged, ...this.publicChanged];
+    const privateSeen = [...marks.added, ...marks.changed, ...marks.normal];
     const meta = this.metaOn();
     // The pref is read live: its events are followed from the first run that has it on.
     if (meta) this.listenMeta();
     else this.unlistenMeta();
-    const privateMetaSeen = meta ? [...this.privateMeta.keys()] : [];
+    const privateMetaSeen = meta ? [...marks.meta.keys()] : [];
     const seenBefore = this.windowSeq;
     let base = await this.loadBase();
+    // Without keywords and tags, nothing reads Places' and so nothing checks what the base
+    // knew of them: it is dropped before anything else, also in a run that stops early.
+    const plain = meta || !base ? null : withoutMeta(base);
+    if (plain && live()) {
+      base = plain;
+      await this.saveBase(base);
+    }
     let { text: fileText, problem } = await this.readFile();
+    if (!live()) return;
     let configText = this.configText ?? null;
     const bookmarklets = this.bookmarklets;
     const readAll = (): ReturnType<typeof readBookmarks> =>
@@ -1394,12 +1447,14 @@ export class BookmarksFileImpl {
         this.report([], r.warnings);
         return;
       }
-      // A first load, still withholding what a private window gave (Behaviour 16).
-      base = base.withheld ? { version: 1, source, tables: [], withheld: base.withheld } : null;
+      // A first load, still withholding what a private window gave (Behaviour 16) and keeping
+      // what one made out of the file (Behaviour 12).
+      base = restOf(base, source);
     }
     // D9: a missing file after one existed is a pause, never "delete every bookmark".
-    // A base without tables keeps only what is withheld: nothing of the file is mirrored.
-    const mirroring = !!base?.tables.length || !base?.withheld;
+    // A base without tables keeps only what is withheld or local: nothing of the file is
+    // mirrored.
+    const mirroring = !!base?.tables.length || !(base?.withheld || base?.local?.length);
     if (!problem && fileText === null && base?.source === BOOKMARKS_FILE && mirroring) {
       this.pauseMissing(BOOKMARKS_FILE, input, r.warnings);
       return;
@@ -1475,8 +1530,18 @@ export class BookmarksFileImpl {
     const fileHad = new Set((base?.fileKeywords ?? []).map((k) => `${k.url}\0${k.keyword}`));
     if (this.writeBack === "all" && this.writeFile && base && source) {
       const text = source === BOOKMARKS_FILE ? fileText : configText;
-      outside = await this.writeOutside(source, base, how, input, burst, text ?? "", meta);
-      if (!outside) return;
+      outside = await this.writeOutside(
+        source,
+        base,
+        how,
+        input,
+        burst,
+        text ?? "",
+        meta,
+        marks,
+        live,
+      );
+      if (!outside || !live()) return;
       if (outside.written !== null) {
         if (source === BOOKMARKS_FILE) fileText = outside.written;
         else configText = outside.written;
@@ -1486,11 +1551,12 @@ export class BookmarksFileImpl {
       }
       if (!outside.putBack) base = outside.base;
     }
-    const local = outside ? outside.merge.local : [];
+    // Without a merge (`write_back` is not "all") the list stays as it is: a paused table's
+    // items are still there, and the merge that reads them again must know them.
+    const local = outside ? outside.merge.local : (base?.local ?? []);
     const keep = outside ? outside.merge.keep : [];
     // Behaviour 16: the merge and the plan withhold the same bookmarks' URLs.
-    const putBackGuids =
-      outside?.putBackGuids ?? new Set([...this.privateChanged, ...this.privateMeta.keys()]);
+    const putBackGuids = outside?.putBackGuids ?? new Set([...marks.changed, ...marks.meta.keys()]);
 
     const tables = r.tables;
     const PU = places();
@@ -1510,7 +1576,7 @@ export class BookmarksFileImpl {
       later = false,
     ) => {
       const now = read ?? (await this.readPlaces(meta));
-      const guids = later ? new Set([...putBackGuids, ...this.privateMeta.keys()]) : putBackGuids;
+      const guids = later ? new Set([...putBackGuids, ...marks.meta.keys()]) : putBackGuids;
       return planMirror({
         tables,
         base: from,
@@ -1528,6 +1594,7 @@ export class BookmarksFileImpl {
     // that landed since (Sync) as a divergence from the file and put it back, where Behaviour 13
     // writes it: the closing compare below finds it instead, and the next run merges it (#1365).
     let p = await plan(base, approved, outside && !outside.putBack ? outside.read : undefined);
+    if (!live()) return;
     // D7: a table taking over a folder writes the folder's bookmarks the file lacks to the file,
     // then reads it again; what the file cannot hold is still asked about. As URL strings: Places
     // keeps their keywords and tags (Delivery step 2 writes none to the file).
@@ -1537,6 +1604,7 @@ export class BookmarksFileImpl {
         items: a.items.map(({ names, url, from }) => ({ names, url, ...(from ? { from } : {}) })),
       }));
       const adopted = await this.adopt(source, meta ? items : p.adopt);
+      if (!live()) return;
       if (adopted) return this.run({ ...how, adopted });
     }
     if (p.ask) {
@@ -1606,7 +1674,9 @@ export class BookmarksFileImpl {
     );
     // D5: the closing compare, against what this run made (and Sync racing an apply: one more
     // try from the new state). What landed meanwhile is an outside change, asked about like any.
+    if (!live()) return;
     const again = await plan(next, null, undefined, true);
+    if (!live()) return;
     // Under "all", what landed during the apply is an outside change to write, never one to put
     // back (which would delete a bookmark just made): the next run merges it. After an apply that
     // failed part way the base stays what the merge saved, so what did land reads as agreement in
@@ -1662,6 +1732,7 @@ export class BookmarksFileImpl {
         metaWarnings,
       };
     }
+    if (!live()) return;
     this.paused = null;
     const saved: Base | null =
       rerun && failed
@@ -1692,30 +1763,35 @@ export class BookmarksFileImpl {
       this.report([], r.warnings);
     }
     // With no table left, a base that withholds anything stays for the next table (Behaviour 16).
+    // So does one that lists what a private window made (Behaviour 12).
     const gone = source === null && !saved?.tables.length;
-    await this.saveBase(
-      gone && saved?.withheld
-        ? { version: 1, source: saved.source, tables: [], withheld: saved.withheld }
-        : gone
-          ? null
-          : saved,
-    );
+    await this.saveBase(gone && saved ? restOf(saved, saved.source) : saved);
+    if (!live()) return;
     // What a private window touched is now in the base's `local` list, or put back.
     // A guid an event touched during this run is left for the next one, which reads it again,
     // and so is every one when the apply failed and the run after it is to make the put-backs.
+    // So is one in a table that the loop guard has paused: no run reads that table's folder
+    // until the pause ends, and the run that does must still know the mark. While a table is
+    // paused, only a mark of a bookmark of another table, or of one now listed as local, goes.
     const undone = rerun && failed;
+    const listed = new Set(saved?.local);
+    const waits = (g: string) => {
+      if (!this.held.size) return false;
+      const table = this.tableOf.get(g);
+      return table === undefined ? !listed.has(g) : this.held.has(table);
+    };
     let unmarked = false;
     for (const g of undone ? [] : privateSeen) {
-      if ((this.windowSeen.get(g) ?? 0) > seenBefore) continue;
-      unmarked = this.privateAdded.delete(g) || unmarked;
-      unmarked = this.privateChanged.delete(g) || unmarked;
-      this.publicChanged.delete(g);
-      this.windowSeen.delete(g);
+      if ((marks.seen.get(g) ?? 0) > seenBefore || waits(g)) continue;
+      unmarked = marks.added.delete(g) || unmarked;
+      unmarked = marks.changed.delete(g) || unmarked;
+      marks.normal.delete(g);
+      marks.seen.delete(g);
     }
     // The run applied its plan: the private marks it read are in the base's `withheld` now.
     for (const g of undone ? [] : privateMetaSeen) {
-      if ((this.privateMeta.get(g) ?? 0) > seenBefore) continue;
-      unmarked = this.privateMeta.delete(g) || unmarked;
+      if ((marks.meta.get(g) ?? 0) > seenBefore) continue;
+      unmarked = marks.meta.delete(g) || unmarked;
     }
     if (unmarked) await this.savePrivate();
     for (const link of p.links) this.link(link.name, link.folder);
@@ -1762,22 +1838,26 @@ export class BookmarksFileImpl {
     burst: Map<string, Set<string>>,
     text: string,
     meta: boolean = false,
+    marks: Marks = {
+      added: this.privateAdded,
+      changed: this.privateChanged,
+      normal: this.publicChanged,
+      meta: this.privateMeta,
+      seen: this.windowSeen,
+    },
+    live: () => boolean = () => true,
   ) {
     const read = await this.readPlaces(meta);
+    if (!live()) return null;
     const tree = read.tree;
-    const putBackGuids = new Set([
-      ...this.privateChanged,
-      ...(meta ? this.privateMeta.keys() : []),
-    ]);
+    const putBackGuids = new Set([...marks.changed, ...(meta ? marks.meta.keys() : [])]);
     const options: Omit<Parameters<typeof mergeOutside>[0], "text"> = {
       source,
       base,
       places: tree,
       bookmarklets: this.bookmarklets,
       hold: this.held,
-      local: new Set(
-        [...(base.local ?? []), ...this.privateAdded].filter((g) => !this.publicChanged.has(g)),
-      ),
+      local: new Set([...(base.local ?? []), ...marks.added].filter((g) => !marks.normal.has(g))),
       putBackGuids,
       keepRemovals: !!how.keepRemovals,
       ...(meta && read.meta ? { meta: read.meta, putBackMeta: true } : {}),
@@ -1839,6 +1919,7 @@ export class BookmarksFileImpl {
     let merge = first;
     const allowed = how.outside ?? (many ? 0 : removing);
     const compute = (now: string | null) => {
+      if (!live()) return { error: STOPPED };
       if (now === null) return { error: `${source} is missing; Firefox's change kept` };
       const m = now === text ? first : mergeOutside({ ...options, text: now });
       if (!m.ok) return { error: m.error };
@@ -1860,6 +1941,7 @@ export class BookmarksFileImpl {
       if ("error" in w) {
         // D11: a file changed while it was edited is edited again once from its new text.
         if ("changed" in w && w.changed && attempt === 0) continue;
+        if (!live()) return null;
         await keepWithheld();
         this.failOutside(source, w.error, input, base);
         return null;
@@ -1878,6 +1960,7 @@ export class BookmarksFileImpl {
         merge.base,
       );
       // Saved at once, so the base and the file agree even if Firefox stops before the run ends.
+      // (Also after a stop that came while the file was written: the file has the merge.)
       await this.saveBase(after);
       return { merge, base: after, written: w.text, putBack: false, read, putBackGuids };
     }
@@ -2959,6 +3042,36 @@ export class BookmarksFileImpl {
  * What a run's applies did to keywords and tags: the keywords set (Behaviour 8), each apply's
  * writes (for the loop guard), and the keywords another URL took meanwhile.
  */
+/**
+ * Which window changed which bookmark since a run last handled it (onEvents, onMetaEvents):
+ * `added` and `changed` from a private window, `normal` from a normal one, `meta` a keyword or
+ * tags from a private one, and `seen`, each guid's last event by `windowSeq`.
+ */
+type Marks = {
+  added: Set<string>;
+  changed: Set<string>;
+  normal: Set<string>;
+  meta: Map<string, number>;
+  seen: Map<string, number>;
+};
+
+/**
+ * What a base keeps once none of its tables is mirrored: what is withheld (Behaviour 16) and
+ * what a private window made (Behaviour 12), for the table that takes the folder over again;
+ * null with neither.
+ */
+function restOf(base: Base, source: Base["source"] | null): Base | null {
+  const { withheld, local } = base;
+  if (!withheld && !local?.length) return null;
+  return {
+    version: 1,
+    source: source ?? base.source,
+    tables: [],
+    ...(local?.length ? { local } : {}),
+    ...(withheld ? { withheld } : {}),
+  };
+}
+
 type MetaDone = { set: MetaOp[]; rounds: MetaOp[][]; taken: BookmarksFileError[] };
 
 /** A URL in a notice: at most 80 characters, as core's bookmarks-meta.ts shows one (ECHO). */

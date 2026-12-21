@@ -120,7 +120,9 @@ export type BookmarksSource = "bookmarks.toml" | "config.toml";
  * Places had the bookmark (its URL, its name, its folder's guid, "" for the table's own) when a
  * merge returned this base and the run had yet to bring it to the line. Only the merge reads it,
  * so that a run that stopped there is not read as a change made in Firefox; the plan matches lines
- * by `path` and `url` alone.
+ * by `path` and `url` alone. The plan gives it to a bookmark it holds without a line, and to the
+ * folders above one (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), which stay as Places has
+ * them. `name` is the title as Places has it, and `url` is "" for a folder.
  */
 export type BaseEntry = {
   path: string[];
@@ -730,6 +732,8 @@ export function parseBase(text: string): Base | null {
       if (!isTable(e) || !isPath(e.path) || typeof e.guid !== "string") return null;
       const meta = e.meta === undefined ? undefined : parseBaseMeta(e.meta);
       if (meta === null) return null;
+      // A damaged `inPlaces` is dropped alone: without it the next merge compares Places with the
+      // entry itself, as it does for every entry that has none.
       const at = e.inPlaces;
       const inPlaces =
         isTable(at) &&
@@ -738,9 +742,14 @@ export function parseBase(text: string): Base | null {
         typeof at.parent === "string"
           ? { url: at.url, name: at.name, parent: at.parent }
           : undefined;
-      if (at !== undefined && !inPlaces) return null;
-      if (e.kind === "folder") entries.push({ path: [...e.path], kind: "folder", guid: e.guid });
-      else if (e.kind === "bookmark" && typeof e.url === "string") {
+      if (e.kind === "folder") {
+        entries.push({
+          path: [...e.path],
+          kind: "folder",
+          guid: e.guid,
+          ...(inPlaces ? { inPlaces } : {}),
+        });
+      } else if (e.kind === "bookmark" && typeof e.url === "string") {
         entries.push({
           path: [...e.path],
           kind: "bookmark",
@@ -777,6 +786,32 @@ export function parseBase(text: string): Base | null {
     ...(typeof raw.forgotten === "string" ? { forgotten: raw.forgotten } : {}),
     ...(local?.length ? { local: [...local] } : {}),
   };
+}
+
+/**
+ * `base` without what it knew of keywords and tags: the record of the file's keywords, each
+ * table's `meta` and each entry's. While they are off (`vimma.feature.bookmarksMeta`) no run
+ * reads Places' keywords and tags, so nothing bears that knowledge out; kept, it would name a
+ * keyword or tag as the file's that the user gave meanwhile, and a line would later remove it.
+ * What is withheld stays (Behaviour 16). Returns null when there is nothing to drop.
+ */
+export function withoutMeta(base: Base): Base | null {
+  const known =
+    !!base.fileKeywords?.length || base.tables.some((t) => t.meta || t.entries.some((e) => e.meta));
+  if (!known) return null;
+  const rest = { ...base };
+  delete rest.fileKeywords;
+  rest.tables = base.tables.map((t) => {
+    const table = { ...t };
+    delete table.meta;
+    table.entries = t.entries.map((e) => {
+      const entry = { ...e };
+      delete entry.meta;
+      return entry;
+    });
+    return table;
+  });
+  return rest;
 }
 
 export function formatBase(base: Base) {
@@ -1197,7 +1232,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
    */
   const baseOf = (of: BaseTable[]) => {
     const w = state ? state.withheld() : base?.withheld;
-    const own = state ? state.fileKeywords() : base?.fileKeywords;
+    // Without them nothing bears the record of the file's keywords out against Places, so it is
+    // dropped: carried as it was, it would later name a keyword the user gave meanwhile.
+    const own = state?.fileKeywords();
     return {
       tables: state ? knownTables(of, state) : of,
       ...(w ? { withheld: w } : {}),
@@ -1551,11 +1588,12 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       const [n, above] = stack.pop()!;
       // Tags are bookmarks of their own there, never the user's (D16).
       if (n.guid === "tags________") continue;
-      const out = above || (!!n.guid && removedGuids.has(n.guid));
+      // A claimed item in a removed folder moved out of it first (updates run before removals),
+      // with all it holds: a workspace's folder, or a line's, takes what is in it along.
+      const out = above ? !(n.guid && claimed.has(n.guid)) : !!n.guid && removedGuids.has(n.guid);
       if (n.typeCode === TYPE_BOOKMARK && n.guid) {
         const url = normUrl(n.uri);
-        // A claimed item in a removed folder moved out of it first.
-        if (out && !claimed.has(n.guid)) {
+        if (out) {
           went.set(n.guid, url);
           const of = removing.get(url);
           if (of) of.push(n);
@@ -1627,8 +1665,10 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       const open = !of.changedPrivately(url);
       for (const n of nodes) {
         out.push(n.guid as string);
+        // By the name the file had for it: its title in Places may be one a private window
+        // gave, which the status bar of every window would show.
         const known = lineNames.get(n.guid as string);
-        const title = open ? normTitle(n.title) : known;
+        const title = known ?? (open ? normTitle(n.title) : undefined);
         const name = title === undefined ? "a bookmark was kept" : `bookmark ${echo(title)} kept`;
         const word = of.shown(here.length ? here : [(elsewhere as { keyword: string }).keyword]);
         const where = (to: string) => (open && word !== "a keyword" ? shownUrl(to) : null);
@@ -1653,8 +1693,15 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const gone = new Set(
       planTablesMeta(state.clone()).ops.flatMap((o) => (o.op === "removeKeyword" ? o.keyword : [])),
     );
-    for (let held = heldRemovals(state, gone); held.length; held = heldRemovals(state, gone)) {
-      for (const g of held) {
+    // Each round holds back at least one more bookmark, so there are no more rounds than
+    // bookmarks. A kept bookmark is in no later sweep: neither it nor a folder above it, up to
+    // its table's, is removed, and a table's folder is claimed. A round that names only
+    // bookmarks already held back would be a fault here, and ends the loop: the host decides
+    // each removal again from Places before it makes it.
+    for (;;) {
+      const more = heldRemovals(state, gone).filter((g) => !heldBack.has(g));
+      if (!more.length) break;
+      for (const g of more) {
         heldBack.add(g);
         keepItem(g);
       }
@@ -1662,6 +1709,22 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     }
   }
   for (const t of swept) touched.add(t);
+  /**
+   * A held item's entry with where Places has it (`inPlaces`). No line brings it back to what
+   * the entry says, so whatever became of it since (a change that was to be put back, a folder
+   * above it renamed) would read as a change made in Firefox to every later merge, which would
+   * write its line again.
+   */
+  const leftAs = (entry: BaseEntry, tableFolder: string) => {
+    const at = all.get(entry.guid);
+    if (!at) return entry;
+    entry.inPlaces = {
+      url: at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "",
+      name: at.node.title ?? "",
+      parent: at.parent === tableFolder ? "" : (at.parent ?? ""),
+    };
+    return entry;
+  };
   // A bookmark that is held keeps its base entry, and so do the folders above it: without one,
   // the merge of `write_back = "all"` would read it as made in Firefox and write its line again.
   if (heldBack.size) {
@@ -1684,7 +1747,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       for (const e of kept) {
         if (have.has(e.guid)) continue;
         const entry = structuredClone(e);
-        table.entries.push(entry);
+        table.entries.push(leftAs(entry, table.folder));
         heldEntries.push(entry);
       }
     }
@@ -1708,7 +1771,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         kind === "bookmark"
           ? { path, kind, url: normUrl(node.uri), guid: g }
           : { path, kind, guid: g };
-      table.entries.push(entry);
+      table.entries.push(leftAs(entry, table.folder));
       heldEntries.push(entry);
     }
   }

@@ -407,7 +407,11 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    a keyword the user set, by any sequence of edits, and `keywords.insert` moves a keyword
    without a question (Research). The rule fails closed: the list is the only thing that makes a
    keyword the file's, so a missing, stale or forged list can only make the file's own keywords
-   count as the user's. `:bookmarks forget` and a base without tables drop the list.
+   count as the user's. `:bookmarks forget` and a base without tables drop the list, and so
+   does the first run with the feature off, with everything else the base knew of keywords and
+   tags but what is withheld (Behaviour 16): nothing checks the list against Places while the
+   feature is off, so a list carried through that time could name a keyword the user has since
+   given the same URL.
 
    Bookmark writes get the same care, because Firefox moves and drops keywords with them
    whoever set them (Research). The mirror never issues a bookmark write that would make
@@ -426,7 +430,15 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
      the file's: one at a removed bookmark's URL that is left without a bookmark, or, when a
      removed bookmark's URL has any keyword, one of a page that has no bookmark at all, which
      Firefox then deletes as well before it fails the removal (Research). The plan keeps
-     those bookmarks, the folders above them and their base entries.
+     those bookmarks, the folders above them and their base entries. Each kept entry says
+     where Places has the item (`inPlaces`, below), for the folders as well, so that the
+     merge reads what a bookmark held without a line is changed to in Firefox as a change of
+     that one item and never as a new line, and names a kept folder as the file did while a
+     rename of it waits to be put back. The warning names the bookmark as the file did. The
+     plan looks for such removals again after each one it holds, because keeping one bookmark
+     can leave another the last of its URL; it holds at least one more bookmark each time
+     and counts a folder that a table of the file claims as staying, with what is in it,
+     wherever the folder is, so the search ends.
    - **At write time.** The plan decides this from its read of Places, and the mirror decides
      it again right before each new URL and each removal, from Places as it is then: a
      keyword is the file's only where the plan read it as the file's and Places still holds
@@ -439,7 +451,9 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    - **A run that stops** (a write fails, Firefox quits, a keyword holds the line) leaves a
      base that says what Places holds. The merge of `write_back = "all"` stores each line as
      the file has it, and beside a bookmark that Places has elsewhere, under another name or
-     at another URL, where Places has it (`inPlaces`: its URL, its name and its folder's guid):
+     at another URL, where Places has it (`inPlaces`: its URL, its title as Places holds it
+     and its folder's guid; a damaged one is dropped alone, and the entry is then read as
+     the file has it):
      a base that named the file's value alone would read as a change made back in Firefox, and
      the next merge would write Places' old value over the line. Only the merge reads
      `inPlaces`. The plan matches lines to the base by path and URL (bookmarks-file D4), so
@@ -621,7 +635,14 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     writes the file and Places while Firefox shuts down, and a crash skips it anyway. The same
     file keeps, with the feature on or off, the bookmarks a private window made or changed
     (bookmarks-file Behaviour 12) until a run has handled them, for the same reason: pending
-    put-backs survive a restart.
+    put-backs survive a restart. A change is marked with its window when it happens, also
+    while the file is paused, before the first run, in a paused table and under every
+    `write_back` value, because the run that reads the mark may come after the pause ends or
+    the value changes. A run works on a snapshot of the marks, taken when it starts, and
+    writes neither the file nor the base once the mirror has stopped (a quit, or
+    `:bookmarks forget`), so that what it writes follows from the marks it read; marks no run
+    has handled stay in the profile for the next start, and those of a paused table stay
+    until its pause ends.
 
 ## Security and privacy
 
@@ -724,6 +745,14 @@ Written first and seen to fail.
   another line leaves its URL is renamed in place, and the stored base keeps `inPlaces`.
   `test/fuzz/bookmarks-merge.fuzz.test.ts` checks the same of every merge: the base names each
   line as the file has it, and the plan is the same with and without `inPlaces`.
+- `bookmarks-held.test.ts`: a bookmark whose removal a keyword holds (Design decision 5): the
+  plan ends when a workspace's folder is inside a folder the run removes; a change to the
+  held bookmark that is to be put back adds no line, in that run or a later one; the warning
+  names it as the file did; a removed line stays removed when the folder above it is renamed
+  in Firefox; and a change made to it in Firefox after that is written as one. Also: a
+  keyword given in Firefox while the feature was off is not the file's, a damaged `inPlaces`
+  drops that field alone, and the base's `local` list is kept for a paused table and for a
+  base without tables.
 - `test/fuzz/bookmarks-keywords.fuzz.test.ts`: a model of the file, Places and the mirror over
   random sequences of file edits (lines and tables added and removed, lines renamed, both forms
   of a line, new URLs, keywords and tags), changes in Firefox (keywords, URLs, names, folders,
@@ -742,7 +771,11 @@ Written first and seen to fail.
   drops or rewrites no line while no bookmark changed in Firefox, and adds none while none came
   into a mirrored folder there; a line's keyword that is free
   is set; no keyword of the file's is left at a URL that no line names; and the closing compare
-  of a run that nothing raced writes no keyword.
+  of a run that nothing raced writes no keyword. Two more sequences add a title, URL or
+  folder change that is to be put back, made to any mirrored bookmark and to those held
+  without a line, with pauses in between and a quit in a run, and workspace folders dragged
+  into another table's folder or into a folder without a line: no text such a change brought
+  is in the file after any run, and every plan ends within a fixed number of reads of Places.
 - `test/fuzz/bookmarks-private.fuzz.test.ts`: a model of the file, Places and the mirror over
   random sequences of private and normal changes, pauses and `write_back` values
   (`bookmarks-private-model.ts`): no write of the file names a value a private window gave, and
@@ -765,7 +798,11 @@ Written first and seen to fail.
 - `a_rename_whose_write_fails_is_not_renamed_back_in_the_file`
 - `a_change_being_put_back_stays_out_of_the_file_when_the_write_fails`
 - `a_private_window_change_made_before_a_restart_is_not_written`
-  (`browser_vimma_bookmarks_file_outside.ts`)
+  (`browser_vimma_bookmarks_file_outside.ts`), and there too:
+  `a_held_bookmark_is_named_as_the_file_did_and_gets_no_line_later`,
+  `a_removed_line_stays_removed_when_its_held_bookmarks_folder_is_renamed`,
+  `a_workspace_folder_dragged_into_another_tables_folder_ends_the_run`,
+  `the_base_forgets_the_files_keywords_while_they_are_off`
 - `a_removal_held_at_the_write_is_still_the_files_under_all`
 - `a_removal_is_checked_against_the_keywords_firefox_will_find`
 - `a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark`

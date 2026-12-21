@@ -98,6 +98,29 @@ const ROUTES: [string, Profile][] = [
       start: ["home", "menu"],
     },
   ],
+  [
+    "a private window's change to a bookmark held without a line, pauses, and a quit in a run",
+    {
+      acts: ["file", "private", "private", "title", "move", "keyword"],
+      fileEdits: ["remove", "remove", "add", "value"],
+      modes: ["all", "all", "vimma"],
+      stops: true,
+      waits: true,
+      start: ["home", "menu"],
+      steps: 6,
+    },
+  ],
+  [
+    "a workspace's folder dragged into another table's folder, or a folder without a line there",
+    {
+      acts: ["file", "nest", "nest", "keyword", "private"],
+      fileEdits: ["remove", "remove", "add"],
+      modes: ["vimma", "vimma", "none", "all"],
+      stops: true,
+      start: ["home"],
+      steps: 5,
+    },
+  ],
 ];
 
 describe("bookmarks.toml: a keyword set outside the file", () => {

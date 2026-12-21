@@ -161,7 +161,7 @@ describe('write_back = "all": a run that does not stop plans from the file\'s li
     expect(merged({ text: start, base: one.base, places: renamed }).text).toBe(null);
   });
 
-  test("the stored base keeps where Places had a bookmark, and refuses a damaged one", () => {
+  test("the stored base keeps where Places had a bookmark, and drops a damaged record of it", () => {
     const base = agreed(start, two);
     const m = merged({ text: work(`"a" = "${B}"`, `"b" = "${A}"`), base, places: two });
     const stored = { version: 1 as const, source: "bookmarks.toml" as const, ...m.base };
@@ -177,7 +177,12 @@ describe('write_back = "all": a run that does not stop plans from the file\'s li
       tables: { entries: { inPlaces?: unknown }[] }[];
     };
     damaged.tables[0]!.entries[0]!.inPlaces = { url: A };
-    expect(parseBase(JSON.stringify(damaged))).toBe(null);
+    // The rest of the base is kept: the entry is then compared with Places as any other.
+    const entry = { ...stored.tables[0]!.entries[0]! };
+    delete entry.inPlaces;
+    const read = parseBase(JSON.stringify(damaged));
+    expect(read?.tables[0]?.entries[0]).toEqual(entry);
+    expect(read?.tables[0]?.entries.slice(1)).toEqual(stored.tables[0]?.entries.slice(1));
   });
 });
 

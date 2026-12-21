@@ -88,6 +88,8 @@ type MNode = {
 type PItem = {
   kind: "bookmark" | "folder";
   name: string;
+  /** its title as Places has it */
+  title: string;
   url: string | null;
   parent: string;
   real: string;
@@ -439,7 +441,9 @@ export type MergeResult = {
  *   across devices; `table` for the table's folder), for the loop guard;
  * - `renamed`: Places items written under another name (Behaviour 15);
  * - `keep`: Places items the file does not hold that stay as they are (planMirror's `keep`);
- * - `local`: of `local`, the items still there.
+ * - `local`: of `local`, the items still there: in a merged table's folder as items the base
+ *   does not know, or outside every merged table's folder (a paused table's, one whose table
+ *   left the file, a base without tables), where no merge reads them; those are in `keep` too.
  *
  * `local` lists items made in a private window (Behaviour 12): they stay in Places and out of the
  * file, as everything under them. `putBackGuids` lists items whose Places change is not written
@@ -744,7 +748,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         byUrl.set(e.url, list);
       }
     }
-    const baseGuids = new Set(t.entries.map((e) => e.guid));
+    const byGuid = new Map(t.entries.map((e) => [e.guid, e]));
+    const baseGuids = new Set(byGuid.keys());
     const baseParent = (e: BaseEntry) =>
       e.path.length === 1 ? "" : (byPath.get(keyOf("folder", e.path.slice(0, -1)))?.guid ?? null);
     const baseKids = new Map<string, string[]>();
@@ -854,6 +859,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         byReal.set(g, {
           kind: k.kind,
           name: k.name,
+          title: k.node.title ?? "",
           url: k.url,
           parent: id,
           real: g,
@@ -899,6 +905,20 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const porder = new Map<string, string[]>();
     for (const [parent, list] of realKids) porder.set(parent ? canon(parent) : "", list.map(canon));
     const real = (id: string) => P.get(id)?.real ?? id;
+    /**
+     * Whether Places has the item as `inPlaces` says: what it had when a run that did not finish
+     * left this base, or where a held item stays, is no change made there. By the title, URL and
+     * folder Places holds, not by the name the file would give it, which other items change.
+     */
+    const asLeft = (e: BaseEntry, p: PItem) => {
+      const left = e.inPlaces;
+      return (
+        !!left &&
+        (p.url ?? "") === left.url &&
+        p.title === left.name &&
+        real(p.parent) === left.parent
+      );
+    };
 
     const writable = (p: PItem) =>
       p.depth <= MAX_BOOKMARK_DEPTH &&
@@ -945,7 +965,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         let n = takeFileOnly(parent, `folder\0${p.name}\0`);
         if (n) n.id = c;
         else {
-          n = mk("folder", p.name, null);
+          // A folder of the base that has no line any more, written again for what it holds:
+          // under the name the file had for it where Places' name is no change to write.
+          const e = byGuid.get(c);
+          const mine = e && (noWrite.has(p.real) || asLeft(e, p)) ? e.path.at(-1) : undefined;
+          n = mk("folder", mine ?? p.name, null);
           n.id = c;
           n.fromPlaces = true;
           attach(parent, n);
@@ -977,13 +1001,9 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     for (const e of t.entries) {
       const p = P.get(e.guid);
       const f = fileOf.get(e.guid);
-      // What Places had when a run that did not finish left this base is no change made there.
-      const left = e.inPlaces;
-      const asLeft =
-        p && left && p.url === left.url && p.name === left.name && real(p.parent) === left.parent;
       let pState = !p
         ? "removed"
-        : !asLeft &&
+        : !asLeft(e, p) &&
             (p.parent !== baseParent(e) ||
               p.name !== e.path.at(-1) ||
               (e.kind === "bookmark" && p.url !== e.url))
@@ -1228,7 +1248,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const p = node.kind === "bookmark" ? P.get(node.id) : undefined;
       const parent = node.parent === root ? "" : (node.parent?.id ?? null);
       if (p && (p.url !== node.url || p.name !== node.name || p.parent !== parent)) {
-        e.inPlaces = { url: p.url as string, name: p.name, parent: real(p.parent) };
+        e.inPlaces = { url: p.url as string, name: p.title, parent: real(p.parent) };
       }
       entries.push(e);
       entryOf.set(node, e);
@@ -1432,9 +1452,32 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const n = next.get(t.name);
     if (n) tables.push(n);
   }
+  // An item of `local` that no merged table's folder holds (its table is paused, or gone from
+  // the file) stays listed while Places has it, and is kept with all it holds: the table that
+  // reads that folder again must still know it was made in a private window.
+  const mergedFolders = new Set(resolved.flatMap((r) => (r.status === "ok" ? [r.folder] : [])));
+  for (const g of local) {
+    if (localNow.has(g) || !all.has(g)) continue;
+    let read = false;
+    for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
+      if (tableFolders.has(p) || baseFolders.has(p)) {
+        read = mergedFolders.has(p);
+        break;
+      }
+    }
+    if (read) continue;
+    localNow.add(g);
+    const under = [all.get(g)!.node];
+    while (under.length) {
+      const x = under.pop()!;
+      if (x.guid && (x.typeCode === TYPE_BOOKMARK || x.typeCode === TYPE_FOLDER)) keep.push(x.guid);
+      under.push(...(x.children ?? []));
+    }
+  }
   const withheld = placesMeta ? placesMeta.withheld() : base.withheld;
   // The file's keywords that Places still bears out; the merge itself sets and removes none.
-  const fileKeywords = placesMeta ? placesMeta.fileKeywords() : base.fileKeywords;
+  // Without Places' keywords nothing bears the record out, and it is dropped (planMirror).
+  const fileKeywords = placesMeta?.fileKeywords();
   const result = {
     base: {
       tables: placesMeta ? knownTables(tables, placesMeta) : tables,
