@@ -18,7 +18,7 @@
  * - a tag or keyword of a new name, given in a normal window to a bookmark whose line the run
  *   writes, is in the file after that run.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { editBookmarks } from "../../src/config/bookmarks-edit.ts";
 import {
   type FileItem,

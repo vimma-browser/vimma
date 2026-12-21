@@ -2,7 +2,7 @@
 // flagged as polynomial (js/polynomial-redos): each must agree with the expression it replaced on
 // any input, and stay fast on the long runs that made the expression slow.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { deleteWordBackward, trimBlanks, trimTrailing } from "../../src/text/strings.ts";
 import { redactReport } from "../../src/ui/report.ts";
 import { FUZZ_TIMEOUT, fuzz, nastyString, within } from "./harness.ts";

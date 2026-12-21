@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   createWorkspaces,
   addWorkspace,
@@ -543,8 +543,8 @@ function run(ops: any[]) {
 const stateArb = fc.array(opArb, { maxLength: 60 }).map(run);
 
 describe("workspace properties", () => {
-  test("every tab is in exactly one workspace; active tab, panes and tabs agree", () => {
-    fc.assert(
+  test("every tab is in exactly one workspace; active tab, panes and tabs agree", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         const all = s.workspaces.flatMap((w) => w.tabs);
         expect(new Set(all).size).toBe(all.length);
@@ -574,8 +574,8 @@ describe("workspace properties", () => {
     );
   });
 
-  test("readSnapshot(toSnapshot(s)) restores s", () => {
-    fc.assert(
+  test("readSnapshot(toSnapshot(s)) restores s", async () => {
+    await fc.assert(
       fc.property(stateArb, (s) => {
         const back = stateOf(JSON.stringify(toSnapshot(s)));
         expect(back).toEqual(s);

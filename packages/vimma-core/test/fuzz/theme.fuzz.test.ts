@@ -1,7 +1,7 @@
 // Fuzzing the Omarchy colors.toml reader (theme.ts). A theme is a file anyone can publish, and
 // its colours become CSS in Vimma's chrome. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   PALETTE_KEYS,
   VIMMA_DARK,

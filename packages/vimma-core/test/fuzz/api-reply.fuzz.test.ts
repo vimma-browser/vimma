@@ -2,7 +2,7 @@
 // the forms a reply or an address may echo it in, is replaced by the mark, and long input is
 // scrubbed within a time limit.
 import { describe, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { TOKEN_MARK, scrubToken } from "../../src/api/api-reply.ts";
 import { FUZZ_TIMEOUT, fuzz, within } from "./harness.ts";
 
@@ -102,24 +102,24 @@ const marks = ({ text, cased, spelling }: { text: string; cased: boolean; spelli
 describe("the reply scrub, fuzzed", () => {
   test(
     "every spelling of an ASCII character, in any mix, is replaced",
-    () => {
-      fuzz("ascii-forms", fc.property(spelt(false), marks));
+    async () => {
+      await fuzz("ascii-forms", fc.property(spelt(false), marks));
     },
     FUZZ_TIMEOUT,
   );
 
   test(
     "every spelling of any character, in any mix, is replaced",
-    () => {
-      fuzz("all-forms", fc.property(spelt(true), marks));
+    async () => {
+      await fuzz("all-forms", fc.property(spelt(true), marks));
     },
     FUZZ_TIMEOUT,
   );
 
   test(
     "a long reply is scrubbed of a long secret within the time limit",
-    () => {
-      fuzz(
+    async () => {
+      await fuzz(
         "long-reply",
         fc.property(spelt(true), fc.string({ unit: "binary", maxLength: 200 }), (s, noise) => {
           const text = `${noise.repeat(Math.ceil(200_000 / (noise.length + 1)))}\n${s.spelling}`;

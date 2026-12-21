@@ -2,7 +2,7 @@
 // message passes before the server acts on it. Any local process can connect, so everything
 // before the handshake is hostile. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   AGENT_COMMANDS,
   CONTROL_COMMANDS,

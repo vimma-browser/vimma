@@ -8,7 +8,7 @@
 // What the OpenAPI export must leave out carries a word of its own, so that a test can tell a
 // leak from a name the document may hold: a page's host (`zzfrom.`), a kept `Accept`
 // (`zzaccept`), a GraphQL name (`Zzgql`) and what a recording did not cover (`zzuncovered.`).
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { readDescription } from "../src/api/recorded-description.ts";
 
 const TYPES = ["string", "number", "boolean", "null", "object", "array"];

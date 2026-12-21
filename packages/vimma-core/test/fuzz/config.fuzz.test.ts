@@ -1,7 +1,7 @@
 // Fuzzing config.toml: smol-toml's parse, Vimma's validation and the line locator (config.ts,
 // toml.ts). Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   CONTAINER_COLORS,
   CONTAINER_ICONS,
@@ -203,9 +203,9 @@ describe("config.toml fuzzing", () => {
 
   test(
     "a rejected text keeps the active config, the very same object",
-    () => {
+    async () => {
       const active = reloadConfig(null, "schema = 2\n").active;
-      fuzz(
+      await fuzz(
         "config-keeps-last-good",
         fc.property(configText, (text) => {
           const r = reloadConfig(active, text);

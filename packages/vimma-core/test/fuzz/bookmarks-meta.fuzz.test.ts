@@ -3,7 +3,7 @@
 // the file. Whatever the changes, the file stays one the mirror reads, a keyword outside the file
 // and one with POST data stay where they are, and the next run finds nothing to do.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { mergeOutside } from "../../src/config/bookmarks-merge.ts";
 import { parseBookmarksFile } from "../../src/config/bookmarks-file.ts";
 import { bm, makeGuid, places, topFolder } from "../bookmarks-merge-fixtures.ts";

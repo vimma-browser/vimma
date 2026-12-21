@@ -4,7 +4,7 @@
 // prototype, put a long or unprintable name into an index, or let the token or a second
 // delimiter reach the agent.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../../src/agent/agent.ts";
 import {
   FIND_LIMIT,

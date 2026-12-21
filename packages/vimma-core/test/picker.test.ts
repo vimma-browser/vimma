@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   TIER,
   filterItems,
@@ -305,8 +305,8 @@ describe("properties", () => {
     }
   };
 
-  test("a substring always matches with tier ≥ substring, and its range spells it", () => {
-    fc.assert(
+  test("a substring always matches with tier ≥ substring, and its range spells it", async () => {
+    await fc.assert(
       fc.property(text, fc.nat(), fc.nat(), field, (s, x, y, f) => {
         const i = x % s.length;
         const j = i + 1 + (y % (s.length - i));
@@ -322,8 +322,8 @@ describe("properties", () => {
     );
   });
 
-  test("matches iff the term is a subsequence; ranges are well formed and spell the term", () => {
-    fc.assert(
+  test("matches iff the term is a subsequence; ranges are well formed and spell the term", async () => {
+    await fc.assert(
       fc.property(text, fc.string({ minLength: 1, maxLength: 4 }), (s, q) => {
         fc.pre(!/\s/.test(q));
         const m = scoreField(s, q);
@@ -337,7 +337,7 @@ describe("properties", () => {
     );
   });
 
-  test("a better tier always scores higher, whatever the field; exact beats everything", () => {
+  test("a better tier always scores higher, whatever the field; exact beats everything", async () => {
     const pair = fc
       .tuple(text, fc.array(fc.nat(), { minLength: 1, maxLength: 5 }), field)
       .map(([s, picks, f]) => {
@@ -345,7 +345,7 @@ describe("properties", () => {
         return { s, q: idx.map((i) => s[i]).join(""), f };
       })
       .filter(({ q }) => !/\s/.test(q));
-    fc.assert(
+    await fc.assert(
       fc.property(pair, pair, (a, b) => {
         const ma = scoreField(a.s, a.q, a.f);
         const mb = scoreField(b.s, b.q, b.f);
@@ -359,9 +359,9 @@ describe("properties", () => {
     );
   });
 
-  test("filterItems is sorted by score, ties in input order", () => {
+  test("filterItems is sorted by score, ties in input order", async () => {
     const alpha = fc.string({ unit: fc.constantFrom(..."abc "), maxLength: 8 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.record({ title: alpha, url: alpha }), { maxLength: 8 }),
         fc.string({ unit: fc.constantFrom(..."abc "), maxLength: 4 }),

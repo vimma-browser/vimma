@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { planWorkspaceSwitch } from "../src/workspaces/switchplan.ts";
 import { PlanError } from "../src/panes/splitplan.ts";
 import {
@@ -194,8 +194,8 @@ const tabsArb = fc
 const tabsOf = (s: Workspaces) => new Set(s.workspaces.find((w) => w.id === s.active)?.tabs);
 
 describe("planWorkspaceSwitch properties", () => {
-  test("afterwards exactly the target's tabs (and pinned, unknown, mixed-group ones) are visible", () => {
-    fc.assert(
+  test("afterwards exactly the target's tabs (and pinned, unknown, mixed-group ones) are visible", async () => {
+    await fc.assert(
       fc.property(modelArb, tabsArb, (s, st) => {
         const plan = planWorkspaceSwitch(s, undefined, st);
         const after = apply(st, plan);
@@ -226,8 +226,8 @@ describe("planWorkspaceSwitch properties", () => {
     );
   });
 
-  test("never hides a pinned tab, a target tab or more than one member per group", () => {
-    fc.assert(
+  test("never hides a pinned tab, a target tab or more than one member per group", async () => {
+    await fc.assert(
       fc.property(modelArb, tabsArb, (s, st) => {
         const plan = planWorkspaceSwitch(s, undefined, st);
         const mine = tabsOf(s);
@@ -243,8 +243,8 @@ describe("planWorkspaceSwitch properties", () => {
     );
   });
 
-  test("idempotent: planning again after applying shows and hides nothing", () => {
-    fc.assert(
+  test("idempotent: planning again after applying shows and hides nothing", async () => {
+    await fc.assert(
       fc.property(modelArb, tabsArb, (s, st) => {
         const after = apply(st, planWorkspaceSwitch(s, undefined, st));
         const again = planWorkspaceSwitch(s, undefined, after);

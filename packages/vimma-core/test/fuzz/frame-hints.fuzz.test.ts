@@ -4,7 +4,7 @@
 // input but a kind ever reaches the output, a key more anywhere refuses the whole reply, and
 // nothing throws.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   FRAME_HINT_KINDS,
   FRAME_HINTS_MAX_TARGETS,
@@ -105,8 +105,8 @@ const anyReply = fc.oneof(goodReply, withExtraKey, swapped, fc.anything(), anyVa
 describe("fuzz: parseFrameHintsReply", () => {
   test(
     "never throws, and no string of the input but a kind reaches the output",
-    () => {
-      fuzz(
+    async () => {
+      await fuzz(
         "frame-hints-no-leak",
         fc.property(anyReply, (raw) => {
           throwsOnly(() => parseFrameHintsReply(raw), null);
@@ -127,8 +127,8 @@ describe("fuzz: parseFrameHintsReply", () => {
 
   test(
     "a well-formed reply comes back as it was sent",
-    () => {
-      fuzz(
+    async () => {
+      await fuzz(
         "frame-hints-round-trip",
         fc.property(goodReply, (raw) => {
           expect(parseFrameHintsReply(raw)).toEqual(raw);
@@ -140,8 +140,8 @@ describe("fuzz: parseFrameHintsReply", () => {
 
   test(
     "one key more on the reply, a target or a rect refuses the whole reply",
-    () => {
-      fuzz(
+    async () => {
+      await fuzz(
         "frame-hints-extra-key",
         fc.property(withExtraKey, (raw) => {
           expect(parseFrameHintsReply(raw)).toBeNull();

@@ -62,7 +62,7 @@
  *   goes with its line (Behaviour 10);
  * - the closing compare plans no keyword write.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { editBookmarks } from "../../src/config/bookmarks-edit.ts";
 import {
   type FileItem,
