@@ -125,17 +125,33 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(block).not.toMatch(/actions\/cache|FETCH_MACOS_SDK_CACHE|--cache-key/);
   });
 
-  it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
-    "%s gives the macOS SDK step its own timeout",
-    (_name, block) => {
-      const start = at(block, 'tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
-      const step = block.slice(
-        block.lastIndexOf("\n      - ", start),
-        block.indexOf("\n      - ", start + 1),
+  // A refusal that lasts to the script's deadline ends with its own message, so the step's timeout
+  // leaves room for one last try (300 seconds at most) and the unpacking after it. A release waits up to 2 hours
+  // for Apple's CDN, asking every 10 seconds; the weekly and pull request build keeps the
+  // script's own 25 minutes.
+  it.each([
+    { name: "macos.yml", index: 2, step: 30, job: 200, deadline: 1500, pause: 5 },
+    { name: "release.yml macos-build", index: 3, step: 130, job: 300, deadline: 7200, pause: 10 },
+  ])("$name gives the macOS SDK step its own timeout", (want) => {
+    const { name, block } = BUILDS[want.index] ?? { name: "", block: "" };
+    expect(name).toBe(want.name);
+    const start = at(block, 'tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+    const step = block.slice(
+      block.lastIndexOf("\n      - ", start),
+      block.indexOf("\n      - ", start + 1),
+    );
+    const script = readFileSync(new URL("../package/fetch-macos-sdk.sh", import.meta.url), "utf8");
+    const seconds = (key: string) =>
+      Number(
+        new RegExp(`^ {10}${key}: "(\\d+)"$`, "m").exec(step)?.[1] ??
+          new RegExp(`\\$\\{${key}:-(\\d+)\\}`).exec(script)?.[1],
       );
-      expect(step).toMatch(/^ {8}timeout-minutes: 30$/m);
-    },
-  );
+    expect(seconds("FETCH_MACOS_SDK_DEADLINE")).toBe(want.deadline);
+    expect(seconds("FETCH_MACOS_SDK_PAUSE")).toBe(want.pause);
+    expect(step).toMatch(new RegExp(`^ {8}timeout-minutes: ${want.step}$`, "m"));
+    expect(want.step * 60).toBeGreaterThanOrEqual(want.deadline + 300);
+    expect(block).toMatch(new RegExp(`^ {4}timeout-minutes: ${want.job}$`, "m"));
+  });
 
   it("only the macOS builds fetch the macOS SDK", () => {
     for (const { name, text } of ALL) {
