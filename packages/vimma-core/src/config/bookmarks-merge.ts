@@ -50,13 +50,14 @@ import { PLACES_ROOTS, formatBookmarkPath } from "../ui/bookmarks.ts";
 import type {
   BaseEntry,
   BaseTable,
+  RunBase,
   BookmarkMeta,
   BookmarksSource,
   FileItem,
   PlacesMeta,
   PlacesNode,
 } from "./bookmarks-file.ts";
-import type { Mark, MetaState, Withheld } from "./bookmarks-meta.ts";
+import type { Mark, MetaState } from "./bookmarks-meta.ts";
 import type { LineOp, NewLine, ScanLine, ScanTable } from "./bookmarks-edit.ts";
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
@@ -87,6 +88,8 @@ type MNode = {
 type PItem = {
   kind: "bookmark" | "folder";
   name: string;
+  /** its title as Places has it */
+  title: string;
   url: string | null;
   parent: string;
   real: string;
@@ -403,7 +406,7 @@ function orderOfLines(seq: readonly Leaf[]) {
 export type MergeInput = {
   text: string;
   source: BookmarksSource;
-  base: { tables: BaseTable[]; withheld?: Withheld; local?: readonly string[] };
+  base: RunBase & { local?: readonly string[] };
   places: PlacesNode;
   bookmarklets: BookmarkletsSetting;
   hold?: ReadonlySet<string>;
@@ -411,13 +414,14 @@ export type MergeInput = {
   putBackGuids?: ReadonlySet<string>;
   keepRemovals?: boolean;
   meta?: PlacesMeta;
+  putBackMeta?: boolean;
 };
 
 /** A merge `mergeOutside` made. */
 export type MergeResult = {
   ok: true;
   text: string | null;
-  base: { tables: BaseTable[]; withheld?: Withheld };
+  base: RunBase;
   removing: { table: string; count: number; had: number }[];
   conflicts: { table: string; path: string[]; what: "change" | "removal" }[];
   putBack: { table: string; id: string }[];
@@ -437,7 +441,9 @@ export type MergeResult = {
  *   across devices; `table` for the table's folder), for the loop guard;
  * - `renamed`: Places items written under another name (Behaviour 15);
  * - `keep`: Places items the file does not hold that stay as they are (planMirror's `keep`);
- * - `local`: of `local`, the items still there.
+ * - `local`: of `local`, the items still there: in a merged table's folder as items the base
+ *   does not know, or outside every merged table's folder (a paused table's, one whose table
+ *   left the file, a base without tables), where no merge reads them; those are in `keep` too.
  *
  * `local` lists items made in a private window (Behaviour 12): they stay in Places and out of the
  * file, as everything under them. `putBackGuids` lists items whose Places change is not written
@@ -453,6 +459,9 @@ export type MergeResult = {
  * URL of an item of `putBackGuids` got, or that of an item of `local` which the base's own `local`
  * does not list yet, stays in Places, and the base returned names it in `withheld` so that no
  * later run writes it (Behaviour 16); what such a URL lost that a table line names is put back.
+ * `putBackMeta` (docs/specs/bookmarks-tags-keywords.md, Delivery step 2, file to Places only):
+ * no keyword or tag from Places is written; a table line's are put back, as `putBackGuids` puts
+ * back a private window's, and every other line, new ones too, stays a URL string.
  */
 export function mergeOutside(input: MergeInput): MergeResult | { ok: false; error: string } {
   const { text, source, base, places, bookmarklets } = input;
@@ -460,6 +469,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const local = input.local ?? new Set<string>();
   const noWrite = input.putBackGuids ?? new Set<string>();
   const keepRemovals = input.keepRemovals === true;
+  const takeMeta = input.putBackMeta !== true;
   const withMeta = { meta: !!input.meta };
   const s = scanBookmarkLines(text, withMeta);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
@@ -495,6 +505,32 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const toolbar = all.get(PLACES_ROOTS.toolbar)?.node;
   const baseFolders = new Set(base.tables.map((t) => t.folder));
   const everyBaseGuid = new Set(base.tables.flatMap((t) => t.entries.map((e) => e.guid)));
+  /**
+   * A base item that a run left in the folders of another table than its own, where Places
+   * still has it as the base says (`inPlaces`): a bookmark whose removal a keyword holds
+   * (docs/specs/bookmarks-tags-keywords.md, Behaviour 6) that was moved there and could not be
+   * put back. It is no item that came into that table, so it gets no line there, and its own
+   * table keeps its entry. Its folder there is that table's own or one its base has: under a
+   * folder that came over itself, the item came with it and is written as any other.
+   */
+  const tableOfGuid = new Map<string, string>();
+  const leftAt = new Map<string, NonNullable<BaseEntry["inPlaces"]>>();
+  for (const t of base.tables) {
+    tableOfGuid.set(t.folder, t.name);
+    for (const e of t.entries) {
+      tableOfGuid.set(e.guid, t.name);
+      if (e.inPlaces) leftAt.set(e.guid, e.inPlaces);
+    }
+  }
+  const leftElsewhere = (g: string) => {
+    const left = leftAt.get(g);
+    const at = all.get(g);
+    if (!left || !at?.parent || at.parent !== left.parent) return false;
+    const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
+    if (url !== left.url || (at.node.title ?? "") !== left.name) return false;
+    const there = tableOfGuid.get(at.parent);
+    return there !== undefined && there !== tableOfGuid.get(g);
+  };
   /** guid → base name and parent */
   const inBase = new Map<string, { name: string; parent: string | null }>();
   for (const t of base.tables) {
@@ -738,7 +774,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         byUrl.set(e.url, list);
       }
     }
-    const baseGuids = new Set(t.entries.map((e) => e.guid));
+    const byGuid = new Map(t.entries.map((e) => [e.guid, e]));
+    const baseGuids = new Set(byGuid.keys());
     const baseParent = (e: BaseEntry) =>
       e.path.length === 1 ? "" : (byPath.get(keyOf("folder", e.path.slice(0, -1)))?.guid ?? null);
     const baseKids = new Map<string, string[]>();
@@ -812,6 +849,12 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (!c.guid || tableFolders.has(c.guid)) continue;
         if (c.typeCode !== TYPE_BOOKMARK && c.typeCode !== TYPE_FOLDER) continue;
         const own = baseGuids.has(c.guid);
+        // The plan holds it for its own table, or removes it once nothing holds it: it is not
+        // kept here for good.
+        if (!own && leftElsewhere(c.guid)) {
+          stayIn.push(id);
+          continue;
+        }
         const isPrivate = !own && (local.has(c.guid) || noWrite.has(c.guid));
         const refused =
           !own &&
@@ -848,6 +891,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         byReal.set(g, {
           kind: k.kind,
           name: k.name,
+          title: k.node.title ?? "",
           url: k.url,
           parent: id,
           real: g,
@@ -893,6 +937,20 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const porder = new Map<string, string[]>();
     for (const [parent, list] of realKids) porder.set(parent ? canon(parent) : "", list.map(canon));
     const real = (id: string) => P.get(id)?.real ?? id;
+    /**
+     * Whether Places has the item as `inPlaces` says: what it had when a run that did not finish
+     * left this base, or where a held item stays, is no change made there. By the title, URL and
+     * folder Places holds, not by the name the file would give it, which other items change.
+     */
+    const asLeft = (e: BaseEntry, p: PItem) => {
+      const left = e.inPlaces;
+      return (
+        !!left &&
+        (p.url ?? "") === left.url &&
+        p.title === left.name &&
+        real(p.parent) === left.parent
+      );
+    };
 
     const writable = (p: PItem) =>
       p.depth <= MAX_BOOKMARK_DEPTH &&
@@ -939,7 +997,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         let n = takeFileOnly(parent, `folder\0${p.name}\0`);
         if (n) n.id = c;
         else {
-          n = mk("folder", p.name, null);
+          // A folder of the base that has no line any more, written again for what it holds:
+          // under the name the file had for it where Places' name is no change to write.
+          const e = byGuid.get(c);
+          const mine = e && (noWrite.has(p.real) || asLeft(e, p)) ? e.path.at(-1) : undefined;
+          n = mk("folder", mine ?? p.name, null);
           n.id = c;
           n.fromPlaces = true;
           attach(parent, n);
@@ -973,9 +1035,10 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const f = fileOf.get(e.guid);
       let pState = !p
         ? "removed"
-        : p.parent !== baseParent(e) ||
-            p.name !== e.path.at(-1) ||
-            (e.kind === "bookmark" && p.url !== e.url)
+        : !asLeft(e, p) &&
+            (p.parent !== baseParent(e) ||
+              p.name !== e.path.at(-1) ||
+              (e.kind === "bookmark" && p.url !== e.url))
           ? "changed"
           : // Stryker disable next-line StringLiteral: only changed and removed are read
             "same";
@@ -983,7 +1046,14 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const known = placesMeta && e.kind === "bookmark";
       const newMeta = known && f && changedInFile(t.meta && e.meta, f.meta);
       const fState = !f ? "removed" : f.same && (p || !newMeta) ? "same" : "changed";
-      if (known && t.meta && p && !f && changedInPlaces(e.meta, placesMeta.at(p.url!))) {
+      if (
+        takeMeta &&
+        known &&
+        t.meta &&
+        p &&
+        !f &&
+        changedInPlaces(e.meta, placesMeta.at(p.url!))
+      ) {
         pState = "changed";
       }
       // A removal the user declined: the file's line stays and Places gets it back.
@@ -1184,6 +1254,12 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // The next base: every merged item at its path, with its guid in Places; a base item the file
     // removed and Places still has stays at its old path, so the run removes it as the file's
     // removal (Behaviour 6).
+    //
+    // A bookmark that is elsewhere in Places than its line says, or at another URL, also gets
+    // `inPlaces`: the run has yet to write the line there, and one that stops before it does (a
+    // write fails, Firefox quits, a keyword holds the line: docs/specs/bookmarks-tags-keywords.md,
+    // Behaviour 6) leaves this base to the next merge, which would otherwise read what Places
+    // still has as a change made there and write it over the line.
     const entries: BaseEntry[] = [];
     const keys = new Set<string>();
     const placed = new Set<string>();
@@ -1201,13 +1277,19 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
               guid: real(node.id),
             }
           : { path, kind: "folder", guid: real(node.id) };
+      const p = node.kind === "bookmark" ? P.get(node.id) : undefined;
+      const parent = node.parent === root ? "" : (node.parent?.id ?? null);
+      if (p && (p.url !== node.url || p.name !== node.name || p.parent !== parent)) {
+        e.inPlaces = { url: p.url as string, name: p.title, parent: real(p.parent) };
+      }
       entries.push(e);
       entryOf.set(node, e);
       keys.add(keyOf(e.kind, path));
       placed.add(node.id);
     }
     for (const e of t.entries) {
-      if (placed.has(e.guid) || !P.has(e.guid) || keys.has(keyOf(e.kind, e.path))) continue;
+      if (placed.has(e.guid) || keys.has(keyOf(e.kind, e.path))) continue;
+      if (!P.has(e.guid) && !leftElsewhere(e.guid)) continue;
       entries.push({ ...structuredClone(e), guid: real(e.guid) });
     }
 
@@ -1378,11 +1460,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         const now = placesMeta.at(url);
         if (node.line === null || !was) {
           // New in Places: with its keyword and tags, unless the file has them already.
-          if (!node.meta && !isEmptyMeta(now)) {
+          if (takeMeta && !node.meta && !isEmptyMeta(now)) {
             Object.assign(mark, { meta: fitMeta(now), outside: true });
           }
         } else if (t.meta) {
-          if (noWrite.has(p.real) || placesMeta.changedPrivately(url)) {
+          if (!takeMeta || noWrite.has(p.real) || placesMeta.changedPrivately(url)) {
             if (node.meta && changedInPlaces(was.meta, now)) {
               putBack.push({ table: t.name, id: `guid\0${was.guid}` });
             }
@@ -1403,11 +1485,37 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const n = next.get(t.name);
     if (n) tables.push(n);
   }
+  // An item of `local` that no merged table's folder holds (its table is paused, or gone from
+  // the file) stays listed while Places has it, and is kept with all it holds: the table that
+  // reads that folder again must still know it was made in a private window.
+  const mergedFolders = new Set(resolved.flatMap((r) => (r.status === "ok" ? [r.folder] : [])));
+  for (const g of local) {
+    if (localNow.has(g) || !all.has(g)) continue;
+    let read = false;
+    for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
+      if (tableFolders.has(p) || baseFolders.has(p)) {
+        read = mergedFolders.has(p);
+        break;
+      }
+    }
+    if (read) continue;
+    localNow.add(g);
+    const under = [all.get(g)!.node];
+    while (under.length) {
+      const x = under.pop()!;
+      if (x.guid && (x.typeCode === TYPE_BOOKMARK || x.typeCode === TYPE_FOLDER)) keep.push(x.guid);
+      under.push(...(x.children ?? []));
+    }
+  }
   const withheld = placesMeta ? placesMeta.withheld() : base.withheld;
+  // The file's keywords that Places still bears out; the merge itself sets and removes none.
+  // Without Places' keywords nothing bears the record out, and it is dropped (planMirror).
+  const fileKeywords = placesMeta?.fileKeywords();
   const result = {
     base: {
       tables: placesMeta ? knownTables(tables, placesMeta) : tables,
       ...(withheld ? { withheld } : {}),
+      ...(fileKeywords?.length ? { fileKeywords } : {}),
     },
     removing,
     conflicts,

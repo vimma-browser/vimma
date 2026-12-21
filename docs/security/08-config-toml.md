@@ -211,7 +211,25 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   the most recent browser window decides, so the check fails closed. Under `"all"`, an addition
   or change from a private window, or from a Library or dialog a private window opened or
   raised, is never written (an addition stays in Places only, listed in the base's `local`
-  list; a change is put back); removals are written, as they add nothing to the file. A later
+  list; a change is put back, or with `vimma.feature.bookmarksMeta` on left in Places where
+  putting a URL back would move a keyword set outside the file, as
+  [bookmarks-tags-keywords](../specs/bookmarks-tags-keywords.md) Behaviours 6 and 14 say);
+  removals are written, as they add nothing to the file. A run whose apply fails keeps Places'
+  values in the base and keeps its pending put-backs for the run that follows, and the marks of
+  what a private window made or changed are kept in the profile
+  (`vimma-bookmarks-private.json`, guids only) until a run has handled them, so pending
+  put-backs survive a restart. A change is marked with its window when it happens, also
+  while the file or its table is paused, before the first run and under every `write_back`
+  value, so changes made while the mirror is paused are attributed when it resumes. A run
+  works on a snapshot of its marks and writes neither the file nor the base once the mirror
+  has stopped; marks it did not handle stay for the next start. `:bookmarks forget`, a
+  paused table and a base without tables keep the `local` list. The base in the profile
+  (`vimma-bookmarks.json`) can hold a bookmark's current name, address and folder in Places
+  beside its line's (`inPlaces`): after a run that stopped, until a run goes through, and with
+  `vimma.feature.bookmarksMeta` on while a bookmark is held without a line. It is a file of the
+  same profile as `places.sqlite`, which holds the same values. Only the merge reads the
+  field, to tell a bookmark that Places still has as the base says from one changed in
+  Firefox. A later
   change to that bookmark itself from a normal window (its title, URL or folder; not a sort,
   which moves every bookmark of the folder) takes it off the `local` list and writes it; a
   folder made in a private window stays local with its contents. A run forgets only the window
@@ -282,6 +300,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`tasks run one at a time, in order; a failure does not stop the next`](../../packages/vimma-core/test/bookmarks-edit.test.ts),
   [`quick_add_writes_the_file_first_and_keeps_its_comments`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`a_private_window_does_not_write_the_file`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_change_being_put_back_stays_out_of_the_file_when_the_write_fails`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
   [`write_back_none_refuses_vimma_keys_and_puts_library_changes_back`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`a_bookmark_put_back_three_times_pauses_its_table`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`config_and_bookmarks_edits_are_serialised`](../../tests/browser/browser_vimma_bookmarks_file.ts),
@@ -306,6 +325,16 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_window_change_made_before_a_restart_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`changes_made_while_a_file_error_pauses_are_attributed_when_it_resumes`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_change_made_under_vimma_while_paused_is_attributed_under_all`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_later_change_from_a_normal_window_wins_after_a_pause`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_change_made_in_a_paused_table_is_attributed_when_its_pause_ends`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`what_is_put_into_a_folder_made_during_a_pause_is_attributed_too`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`forget_keeps_what_the_file_does_not_take`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_later_rename_of_a_folder_from_a_normal_window_wins_after_a_pause`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_run_that_a_stop_overtakes_writes_nothing_and_keeps_its_marks`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`stays listed and kept while its table is paused`](../../packages/vimma-core/test/bookmarks-held.test.ts),
   [`a name the reader refuses fails the merge at its line, also when nothing is edited`](../../packages/vimma-core/test/bookmarks-merge-edges.test.ts),
   [`a_name_the_reader_refuses_fails_the_write_and_is_left_as_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),

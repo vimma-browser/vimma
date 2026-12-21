@@ -2292,10 +2292,23 @@ describe("a line's keyword and tags: the diff with Places", () => {
     s.insert("mine", V);
     s.tags.set(U, ["x", "new"]);
     s.tags.set(V, ["t"]);
-    // Put back from the file, as under "vimma" and "none"; the string line's stay as changed,
-    // and are reported as an outside change, which "all" writes to the file.
+    // The tags are put back from the file, as under "vimma" and "none". The keyword given in
+    // Firefox is not the file's to replace (Behaviour 6): it stays, and the line says so. The
+    // string line's stay as changed, and are reported as an outside change, which "all" writes.
     const two = load(text, { places: one.tree, store: s, base: one.base });
-    expect(two.store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
+    expect(two.store.at(U)).toEqual({ keyword: "other", tags: ["x"] });
+    expect(two.p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `keyword g not set: ${U} keeps other, set outside the file; remove it in Firefox to use g`,
+      },
+    ]);
+    expect(two.base.fileKeywords).toBeUndefined();
+    // A keyword of the file's that Firefox removed is set again.
+    const gone = one.store.clone();
+    gone.keywords.delete("g");
+    const back = load(text, { places: one.tree, store: gone, base: one.base });
+    expect(back.store.at(U).keyword).toBe("g");
     expect(two.store.at(V)).toEqual({ keyword: "mine", tags: ["t"] });
     expect(two.p.outsideMeta).toEqual([{ table: "work", line: 3 }]);
     const V_ENTRY = two.base.tables[0]?.entries[1];
@@ -2346,10 +2359,11 @@ describe("a line's keyword and tags: the diff with Places", () => {
       const later = metaPlan(text, { places: r.tree, store: r.store, base: r.base });
       expect(later.adoptMeta).toEqual([]);
       expect(later.outsideMeta).toEqual([]);
-      // What the first run left stays until the line itself changes.
+      // The tags the first run left stay until the line itself changes; the keyword, set
+      // outside the file, stays while Places has it there (Behaviour 6).
       const edited = text.replace('tags = ["mine"]', 'tags = ["mine", "two"]');
       const next = load(edited, { places: r.tree, store: r.store, base: r.base });
-      expect(next.store.at(V)).toEqual({ keyword: null, tags: ["mine", "two"] });
+      expect(next.store.at(V)).toEqual({ keyword: "h", tags: ["mine", "two"] });
     }
   });
 
@@ -2395,6 +2409,94 @@ describe("a line's keyword and tags: the diff with Places", () => {
     expect(p.metaWarnings[0]?.message.length).toBeLessThan(150);
   });
 
+  test("diff: naming the holder's URL on a line does not take its keyword", () => {
+    // The keyword was set outside the file: a line that names its URL owns that URL's keyword
+    // from now on, but a keyword the base never recorded as that line's is still not the file's.
+    const tree = emptyPlaces([bm("out", "Outside", V) as never]);
+    const store = new Store({ [V]: { keyword: "m" } });
+    const both = inWork(
+      `"mail" = { url = "${V}", keyword = "z" }`,
+      `"b" = { url = "${U}", keyword = "m" }`,
+    );
+    const one = load(both, { places: tree, store });
+    expect(one.store.at(V).keyword).toBe("m");
+    expect(one.store.at(U).keyword).toBe(null);
+    // `m` is not the file's to replace: the URL keeps it, and both lines say why.
+    expect(one.p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `keyword z not set: ${V} keeps m, set outside the file; remove it in Firefox to use z`,
+      },
+      { line: 3, message: `keyword m belongs to ${V}; not set` },
+    ]);
+    // The same over two loads: first a line that owns the URL, then one that names its keyword.
+    const owning = load(inWork(`"mail" = { url = "${V}" }`), {
+      places: tree,
+      store: new Store({ [V]: { keyword: "m" } }),
+    });
+    expect(owning.store.at(V).keyword).toBe("m");
+    const two = load(inWork(`"mail" = { url = "${V}" }`, `"b" = { url = "${U}", keyword = "m" }`), {
+      places: owning.tree,
+      store: owning.store,
+      base: owning.base,
+    });
+    expect(two.store.at(V).keyword).toBe("m");
+    expect(two.store.at(U).keyword).toBe(null);
+    expect(two.p.metaWarnings).toEqual([
+      { line: 3, message: `keyword m belongs to ${V}; not set` },
+    ]);
+    // A keyword the file itself set on one line moves to another line in one edit.
+    const set = load(inWork(`"mail" = { url = "${V}", keyword = "k" }`), {
+      places: tree,
+      store: new Store(),
+    });
+    expect(set.store.at(V).keyword).toBe("k");
+    const moved = load(
+      inWork(`"mail" = { url = "${V}", keyword = "z" }`, `"b" = { url = "${U}", keyword = "k" }`),
+      { places: set.tree, store: set.store, base: set.base },
+    );
+    expect(moved.store.at(U).keyword).toBe("k");
+    expect(moved.store.at(V).keyword).toBe("z");
+    expect(moved.p.metaWarnings).toEqual([]);
+  });
+
+  test("diff: a keyword set outside stays at the line's URL through later edits", () => {
+    const tree = emptyPlaces([bm("out", "Outside", V) as never]);
+    const step = (text: string, from: ReturnType<typeof load> | null) =>
+      load(text, {
+        places: from ? from.tree : tree,
+        store: from ? from.store : new Store({ [V]: { keyword: "m" } }),
+        ...(from ? { base: from.base } : {}),
+      });
+    const evil = `"b" = { url = "${U}", keyword = "m" }`;
+    for (const first of [`"mail" = { url = "${V}" }`, `"mail" = { url = "${V}", keyword = "m" }`]) {
+      const one = step(inWork(first), null);
+      expect(one.store.at(V).keyword).toBe("m");
+      // Another change to the line keeps it, with no operation on it.
+      const two = step(inWork(`"mail" = { url = "${V}", tags = ["a"] }`), one);
+      expect(two.store.at(V)).toEqual({ keyword: "m", tags: ["a"] });
+      expect(two.p.metaOps.filter((o) => o.op === "removeKeyword")).toEqual([]);
+      const three = step(inWork(`"mail" = { url = "${V}" }`), two);
+      expect(three.store.at(V).keyword).toBe("m");
+      // And no other line takes it.
+      const four = step(inWork(`"mail" = { url = "${V}" }`, evil), three);
+      expect(four.store.at(V).keyword).toBe("m");
+      expect(four.store.at(U).keyword).toBe(null);
+      expect(four.p.metaWarnings).toEqual([
+        { line: 3, message: `keyword m belongs to ${V}; not set` },
+      ]);
+      // Nor after the line named it and now names another one.
+      const five = step(inWork(`"mail" = { url = "${V}", keyword = "z" }`, evil), one);
+      expect(five.store.at(U).keyword).toBe(null);
+      expect(five.store.at(V).keyword).toBe("m");
+    }
+    // A keyword the file set itself is the file's: it goes with the line's next edit.
+    const set = load(inWork(`"mail" = { url = "${V}", keyword = "k" }`), { places: tree });
+    expect(set.base.fileKeywords).toEqual([{ keyword: "k", url: V }]);
+    const own = load(inWork(`"mail" = { url = "${V}" }`), { ...set, places: set.tree });
+    expect(own.store.at(V).keyword).toBe(null);
+  });
+
   test("diff: a keyword with POST data is never in the operations", () => {
     const store = new Store({ [U]: { keyword: "form", post: "q=%s" } });
     const none = load(inWork(`"a" = { url = "${U}" }`, `"b" = "${V}"`), { store });
@@ -2422,14 +2524,14 @@ describe("a line's keyword and tags: the diff with Places", () => {
     const s = one.store.clone();
     s.tags.set(U, ["x", "library"]);
     const two = load(inWork(), { places: one.tree, store: s, base: one.base });
-    // Only the tags the line owned go; a URL another bookmark still has keeps both, and a string
-    // line's tags were never Vimma's.
+    // Only the tags the line owned go; a URL another bookmark still has keeps its tags, and a
+    // string line's tags were never Vimma's. The file's keyword goes with its line (Behaviour 10).
     expect(two.store.at(U)).toEqual({ keyword: null, tags: ["library"] });
-    expect(two.store.at(V)).toEqual({ keyword: "h", tags: ["y"] });
+    expect(two.store.at(V)).toEqual({ keyword: null, tags: ["y"] });
     expect(two.store.at("https://c.example/").tags).toEqual(["theirs"]);
     // So do a removed table's.
     const gone = metaPlan("", { places: one.tree, store: one.store, base: one.base });
-    expect(applyPlan(one.tree, one.store, gone.ops, gone.metaOps).store.at(U).tags).toEqual([]);
+    expect(applyPlan(one.tree, one.store, gone).store.at(U).tags).toEqual([]);
   });
 
   test("diff: a paused table and a question change no keyword and no tag", () => {
@@ -2443,7 +2545,9 @@ describe("a line's keyword and tags: the diff with Places", () => {
       hold: new Set(["work"]),
     });
     expect(held.metaOps).toEqual([]);
-    expect(held.base).toEqual(one.base);
+    // Its entries are kept; the keyword Places has no more is the file's no longer.
+    expect(one.base.fileKeywords).toEqual([{ keyword: "g", url: U }]);
+    expect(held.base).toEqual({ tables: one.base.tables });
     const ask = metaPlan(text, {
       places: work(bm("z", "z", "https://z.example/")),
       store: s,

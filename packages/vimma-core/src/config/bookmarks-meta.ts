@@ -60,10 +60,19 @@ export type BookmarkMeta = { keyword: string | null; tags: string[] };
  * A bookmark's keyword and tags in the base (Design decision 1). `owned`: its line was an inline
  * table, and `keyword` and `tags` are the line's; else they are what Places had. `places`: what
  * Places kept for an owned line when that was not the same, which no later run takes for an
- * outside change: what the first run left (Behaviour 15), or a keyword that was not free
+ * outside change: what the first run left (Behaviour 15), or a keyword that is not the file's
  * (Behaviour 6).
  */
 export type BaseMeta = BookmarkMeta & { owned: boolean; places?: BookmarkMeta };
+
+/**
+ * A keyword the file set: its word and the URL a run set it for (Design decision 5). The base
+ * lists them, and a run counts one as the file's only while Places holds that word for that URL
+ * without POST data. Every other keyword in Places is the user's, which no line removes, replaces
+ * or moves, whatever the lines, the base's entries or earlier runs say. The list is the only
+ * thing that makes a keyword the file's, and all it can do wrong is to name fewer.
+ */
+export type FileKeyword = { keyword: string; url: string };
 
 /**
  * The keywords and tags Places has that are kept out of the file although its rules allow them,
@@ -235,6 +244,8 @@ export class MetaState {
   private withheldTags = new Map<string, string[]>();
   /** The URLs a private window changed since the last run. */
   private touched: ReadonlySet<string> = new Set();
+  /** keyword → the URL the file set it for, while Places holds it there without POST data */
+  private own = new Map<string, string>();
 
   constructor(meta: PlacesMeta) {
     for (const { keyword, url, postData } of meta.keywords) {
@@ -359,11 +370,119 @@ export class MetaState {
     return this.holders.get(keyword);
   }
 
+  /**
+   * Takes the base's record of the keywords the file set, as far as Places bears it out: the
+   * word at that URL, without POST data. An entry for anything else gives the file nothing.
+   */
+  ownKeywords(record: readonly FileKeyword[]) {
+    for (const { keyword, url } of record) {
+      const h = this.holders.get(keyword);
+      if (h && !h.post && h.url === url) this.own.set(keyword, url);
+    }
+  }
+
+  /** Whether the file set `keyword` for `url`, so that a line may remove it or move it. */
+  isOwn(keyword: string, url: string) {
+    return this.own.get(keyword) === url && !this.withholds(keyword);
+  }
+
+  /** The record for the base: the file's keywords that are still where it set them. */
+  fileKeywords(): FileKeyword[] | undefined {
+    const list = [...this.own]
+      .map(([keyword, url]) => ({ keyword, url }))
+      .sort((a, b) => (a.keyword < b.keyword ? -1 : 1));
+    return list.length ? list : undefined;
+  }
+
+  /** The file's keywords at `url`. */
+  ownAt(url: string) {
+    return [...(this.keywords.get(url) ?? [])].filter((k) => this.isOwn(k, url));
+  }
+
+  /**
+   * The keywords at `url` that are not the file's: the user's, one with POST data, one a private
+   * window gave. No write of the mirror may make Firefox move or drop one (Behaviour 6).
+   */
+  othersAt(url: string) {
+    return [...(this.keywords.get(url) ?? [])].filter((k) => !this.isOwn(k, url));
+  }
+
+  /** The last bookmark of `url` went, so Firefox drops its keywords. */
+  dropAll(url: string) {
+    for (const k of [...(this.keywords.get(url) ?? [])]) this.drop(k);
+  }
+
+  /** Every URL that has a keyword. */
+  keywordUrls() {
+    return [...this.keywords.keys()];
+  }
+
+  /** A copy to plan on without changing this one. */
+  clone() {
+    const copy = new MetaState({ keywords: [], tags: new Map() });
+    const { holders, keywords, tags, refused, withheldKeywords, withheldTags, own } = this;
+    Object.assign(copy, {
+      holders: new Map(holders),
+      keywords: new Map([...keywords].map(([url, of]) => [url, new Set(of)])),
+      tags: new Map(tags),
+      refused: new Map(refused),
+      withheldKeywords: new Set(withheldKeywords),
+      withheldTags: new Map(withheldTags),
+      touched: this.touched,
+      own: new Map(own),
+    });
+    return copy;
+  }
+
+  /** The keywords Firefox finds at `url` once the mirror has removed `gone`. */
+  foundAt(url: string, gone: ReadonlySet<string> = new Set()) {
+    return [...(this.keywords.get(url) ?? [])].filter((k) => !gone.has(k));
+  }
+
+  /**
+   * The keywords in the way of removing bookmarks: those the removal would make Firefox delete
+   * that the mirror must not, or cannot, let it delete. When a removed bookmark's URL has a
+   * keyword, `Bookmarks.remove` deletes the keywords of every URL that is left without a
+   * bookmark, in all of Places and not only among the removed URLs (PlacesUtils.sys.mjs,
+   * keywords.removeFromURLsIfNotBookmarked), and then throws for a URL it was not given, after
+   * the removal has committed. So in the way are: a keyword that is not the file's at a removed
+   * URL without a bookmark left, and any keyword at another URL without a bookmark.
+   * @param removed  the URLs of the bookmarks to remove
+   * @param bookmarked  whether a URL has a bookmark once they are gone, the tags' aside
+   * @param gone  the keywords of the file's that the mirror removes first: Firefox does not
+   *   find those
+   */
+  sweptBy(
+    removed: ReadonlySet<string>,
+    bookmarked: (url: string) => boolean,
+    gone: ReadonlySet<string> = new Set(),
+  ) {
+    const out: { keyword: string; url: string }[] = [];
+    if (![...removed].some((url) => this.foundAt(url, gone).length)) return out;
+    for (const url of this.keywords.keys()) {
+      if (bookmarked(url)) continue;
+      for (const keyword of this.foundAt(url, gone)) {
+        if (!removed.has(url) || !this.isOwn(keyword, url)) out.push({ keyword, url });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * How a warning names one of `keywords`: by its word, unless a private window gave it
+   * (Behaviour 16: the status bar shows in every window) or the file's rules refuse it.
+   */
+  shown(keywords: readonly string[]) {
+    const k = keywords.find((w) => !this.withholds(w) && "keyword" in readKeyword(w));
+    return k === undefined ? "a keyword" : `keyword ${k}`;
+  }
+
   drop(keyword: string) {
     const h = this.holders.get(keyword);
     if (!h) return;
     this.holders.delete(keyword);
     this.withheldKeywords.delete(keyword);
+    this.own.delete(keyword);
     this.keywords.get(h.url)?.delete(keyword);
   }
 
@@ -374,25 +493,6 @@ export class MetaState {
   setTags(url: string, tags: readonly string[]) {
     this.tags.set(url, sortTags([...tags]));
   }
-
-  /** A bookmark's new URL takes the old one's keywords (keywords.reassign); tags stay. */
-  reassign(from: string, to: string) {
-    const moved = [...(this.keywords.get(from) ?? [])];
-    if (!moved.length || from === to) return;
-    for (const k of [...(this.keywords.get(to) ?? [])]) this.drop(k);
-    for (const k of moved) {
-      const post = !!this.holders.get(k)?.post;
-      const withheld = this.withholds(k);
-      this.drop(k);
-      this.hold(k, { url: to, post });
-      if (withheld) this.withholdKeyword(k);
-    }
-  }
-
-  /** The last bookmark of `url` went, so Places drops its keywords. */
-  dropAll(url: string) {
-    for (const k of [...(this.keywords.get(url) ?? [])]) this.drop(k);
-  }
 }
 
 /** The base as placesState reads it: each table's entries, and what the last run withheld. */
@@ -401,6 +501,7 @@ type KnownBase = {
     entries: readonly { guid: string; url?: string; meta?: BaseMeta }[];
   }[];
   withheld?: Withheld;
+  fileKeywords?: readonly FileKeyword[];
 };
 
 /**
@@ -431,6 +532,7 @@ export function placesState(
   lines: readonly { url: string; meta: BookmarkMeta }[],
 ): MetaState {
   const state = new MetaState(meta);
+  state.ownKeywords(base?.fileKeywords ?? []);
   const record = base?.withheld;
   const names = new Set<string>();
   for (const k of record?.keywords ?? []) state.withholdKeyword(k);
@@ -549,13 +651,17 @@ export type AdoptedMeta = { path: string[]; url: string; meta: BookmarkMeta };
 /**
  * Brings Places' keywords and tags to the lines' (Behaviours 4, 6, 9, 10, 14 and 15).
  *
- * A table line's URL gets exactly its keyword and tags. What stays beside them is what the
- * table's first run found, until the line itself changes, and what the file cannot hold. A
- * keyword is never taken from a URL none of `lines` owns, nor is one that has POST data or is
- * withheld.
+ * A table line's URL gets exactly its tags, beside those the table's first run found, until the
+ * line itself changes, and those the file cannot hold. Its keyword is set, replaced, removed or
+ * taken from another URL only where the URL has none or one the file set (`state.isOwn`): any
+ * other keyword stays where Places has it, with a warning at a line that names another one for
+ * its URL, or names it for another URL.
  * @param state  Places' keywords and tags once the bookmark operations ran; changed as the
  *   operations returned change them
  * @param gone  URLs no bookmark has any more, with the tags the line of their last one owned
+ * @param vacated  URLs no line of the file has any more that hold a keyword of the file's
+ *   beside one that is not: the file's goes with its line, as it would with the URL's last
+ *   bookmark, which the host keeps there for the other keyword
  * @param inFile  the URLs and the keywords of every table line of the file, skipped and paused
  *   ones too
  */
@@ -563,6 +669,7 @@ export function planMeta(
   state: MetaState,
   lines: readonly PlacedLine[],
   gone: readonly { table: string; url: string; tags: readonly string[] }[],
+  vacated: readonly { table: string; url: string }[],
   inFile: { urls: ReadonlySet<string>; keywords: ReadonlySet<string> },
 ) {
   const removes: MetaOp[] = [];
@@ -585,14 +692,16 @@ export function planMeta(
     removes.push({ op: "removeKeyword", url, keyword, table });
     state.drop(keyword);
   };
+  for (const { table, url } of vacated) {
+    for (const keyword of state.ownAt(url)) remove(url, keyword, table);
+  }
   for (const [url, of] of owned) {
     const { meta, table, line } = of[0] as PlacedLine & { meta: BookmarkMeta };
     // Again, now that the bookmark operations ran: a keyword is the line's once it is back at
     // the line's URL.
     state.name(url, meta);
     const now = state.at(url);
-    // What the first run left beside the line, kept while the line stays as it was.
-    let keepKeyword = false;
+    // The tags the first run left beside the line, kept while the line stays as it was.
     const keepTags: string[] = [];
     for (const { first, was } of of) {
       const left = first
@@ -600,28 +709,41 @@ export function planMeta(
         : was?.url === url && was.meta?.owned && sameMeta(was.meta, meta)
           ? was.meta.places
           : undefined;
-      if (!left) continue;
-      keepKeyword ||= left.keyword === now.keyword;
-      keepTags.push(...left.tags);
+      if (left) keepTags.push(...left.tags);
     }
 
-    if (meta.keyword !== now.keyword) {
-      const holder = meta.keyword === null ? undefined : state.holder(meta.keyword);
-      const taken =
-        !!holder &&
-        (holder.post || !owned.has(holder.url) || state.withholds(meta.keyword as string));
-      const free = meta.keyword !== null && !taken;
-      // A URL has one keyword without POST data: a new one replaces one the file could not hold too.
-      const old = free ? state.plain(url) : keepKeyword ? null : now.keyword;
-      if (old !== null) remove(url, old, table);
-      if (free) {
-        const keyword = meta.keyword as string;
-        if (holder) remove(holder.url, keyword, table);
-        sets.push({ op: "setKeyword", url, keyword, table, line });
-        state.give(keyword, url);
-      } else if (holder) {
-        const shown = holder.url.length > ECHO ? `${holder.url.slice(0, ECHO)}…` : holder.url;
-        warnings.push({ line, message: `keyword ${meta.keyword} belongs to ${shown}; not set` });
+    const want = meta.keyword;
+    // The URL's one keyword without POST data, also one the file cannot hold or that is withheld.
+    const plain = state.plain(url);
+    if (want !== plain && plain !== null && !state.isOwn(plain, url)) {
+      // Behaviour 6: not the file's, so it stays, and with it the line's own is not set.
+      const shown = !state.withholds(plain) && "keyword" in readKeyword(plain);
+      if (want !== null) {
+        warnings.push({
+          line,
+          message: `keyword ${want} not set: ${shownUrl(url)} keeps ${
+            shown ? `${plain},` : "one"
+          } set outside the file; remove it in Firefox to use ${want}`,
+        });
+      } else if (shown && of.some(({ was }) => was?.url === url && namedBy(was.meta, plain))) {
+        // The line named it until now, so its edit reads as a removal: say why nothing went.
+        warnings.push({
+          line,
+          message: `keyword ${plain} stays: set outside the file; remove it in Firefox`,
+        });
+      }
+    } else if (want !== plain) {
+      const holder = want === null ? undefined : state.holder(want);
+      if (plain !== null) remove(url, plain, table);
+      if (holder && !state.isOwn(want as string, holder.url)) {
+        // A private window gave it: where it leads is not shown in other windows (Behaviour 16).
+        const where = state.withholds(want as string) ? "another bookmark" : shownUrl(holder.url);
+        warnings.push({ line, message: `keyword ${want} belongs to ${where}; not set` });
+      } else if (want !== null) {
+        // The file's own keyword at another URL, whose line names it no more (Behaviour 5).
+        if (holder) remove(holder.url, want, table);
+        sets.push({ op: "setKeyword", url, keyword: want, table, line });
+        state.give(want, url);
       }
     }
 
@@ -668,6 +790,13 @@ export function planMeta(
   };
 }
 
+/** Whether a base entry says that its line, an inline table, named `keyword`. */
+const namedBy = (was: BaseMeta | undefined, keyword: string) =>
+  was?.owned === true && was.keyword === keyword;
+
+/** A URL as a warning shows it, cut at ECHO characters. */
+export const shownUrl = (url: string) => (url.length > ECHO ? `${url.slice(0, ECHO)}…` : url);
+
 /** What the base stores for a line once Places holds `now` for its URL (Design decision 1). */
 export function baseMeta(meta: BookmarkMeta | undefined, now: BookmarkMeta): BaseMeta | undefined {
   if (meta) return { owned: true, ...meta, ...(sameMeta(meta, now) ? {} : { places: now }) };
@@ -707,6 +836,35 @@ export function parseBaseMeta(v: unknown): BaseMeta | null {
   if (v.places === undefined) return { owned: v.owned, ...meta };
   const places = parseMeta(v.places);
   return places && { owned: v.owned, ...meta, places };
+}
+
+/** The base's record of the file's keywords as stored, or null for anything else. */
+export function parseFileKeywords(v: unknown): FileKeyword[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: FileKeyword[] = [];
+  for (const k of v) {
+    if (!isRecord(k) || typeof k.keyword !== "string" || typeof k.url !== "string") return null;
+    out.push({ keyword: k.keyword, url: k.url });
+  }
+  return out;
+}
+
+/**
+ * The record of the file's keywords once the host applied a plan: `record`, the plan's base's,
+ * without the keywords the run removed, and with each one it set itself and then found in Places
+ * at that URL. A keyword that was already where a line names it is not among `set`: the file did
+ * not set it.
+ */
+export function recordKeywords(
+  record: readonly FileKeyword[] | undefined,
+  done: { set: readonly FileKeyword[]; removed: readonly string[] },
+): FileKeyword[] | undefined {
+  const set = new Map(done.set.map((k) => [k.keyword, k.url]));
+  const gone = new Set(done.removed.filter((k) => !set.has(k)));
+  const list = (record ?? []).filter((k) => !gone.has(k.keyword) && !set.has(k.keyword));
+  for (const [keyword, url] of set) list.push({ keyword, url });
+  list.sort((a, b) => (a.keyword < b.keyword ? -1 : 1));
+  return list.length ? list : undefined;
 }
 
 /** What Places had for a line when the base was stored: `places`, or what the line had. */

@@ -76,6 +76,7 @@
   "browser_vimma_bookmarks.js": 11,
   "browser_vimma_bookmarks_export.js": 21,
   "browser_vimma_bookmarks_file.js": 37,
+  "browser_vimma_bookmarks_file_meta.js": 15,
   "browser_vimma_bookmarks_file_outside.js": 22,
   "browser_vimma_bookmarks_toolbar.js": 14,
   "browser_vimma_bookmarks_workspaces.js": 5,

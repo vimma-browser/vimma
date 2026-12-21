@@ -441,6 +441,19 @@ class World {
       return false;
     }
     const now = index(this.tree);
+    // A line of this URL whose bookmark is at another one is held, or about to be put back
+    // (Behaviours 6 and 14): until it is there, the keyword and tags the file names for the URL
+    // stand, and Places' own for it are not written.
+    const elsewhere = (this.base?.tables ?? []).some((t) =>
+      t.entries.some(
+        (e) =>
+          now.get(e.guid)?.node.uri !== u &&
+          lines.some(
+            (l) => l.table === t.name && l.url === u && l.path.join("\0") === e.path.join("\0"),
+          ),
+      ),
+    );
+    if (elsewhere) return false;
     return (this.base?.tables ?? []).some(
       (t) =>
         t.meta &&
@@ -517,20 +530,17 @@ class World {
       for (const a of p.adopt) this.edit({ op: "append", table: a.table, items: a.items }, "adopt");
       p = this.plan(hold, changed, keep);
     }
-    ({ tree: this.tree, store: this.store } = applyPlan(this.tree, this.store, p.ops, p.metaOps));
-    this.base = p.base;
+    ({ tree: this.tree, store: this.store, base: this.base } = applyPlan(this.tree, this.store, p));
     if (mode === "all" && p.adoptMeta.length) {
       for (const a of p.adoptMeta) {
         this.edit({ op: "setMeta", table: a.table, items: a.items }, "the first run");
       }
       const again = this.plan(hold, new Set(), keep);
-      ({ tree: this.tree, store: this.store } = applyPlan(
-        this.tree,
-        this.store,
-        again.ops,
-        again.metaOps,
-      ));
-      this.base = again.base;
+      ({
+        tree: this.tree,
+        store: this.store,
+        base: this.base,
+      } = applyPlan(this.tree, this.store, again));
     }
     this.forget();
     for (const t of TABLES) if (!hold.has(t)) this.edited.delete(t);

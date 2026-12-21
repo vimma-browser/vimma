@@ -25,7 +25,9 @@ import {
   isEmptyMeta,
   normUrl,
   parseBaseMeta,
+  parseFileKeywords,
   parseWithheld,
+  shownUrl,
   fitMeta,
   knownTables,
   placesState,
@@ -42,6 +44,7 @@ import type {
   MetaState,
   BaseMeta,
   BookmarkMeta,
+  FileKeyword,
   MetaOp,
   PlacedLine,
   PlacesKeyword,
@@ -51,7 +54,7 @@ import type {
 import type { Path } from "./toml.ts";
 
 export { HIDDEN, echo };
-export type { BaseMeta, BookmarkMeta, MetaOp, PlacesKeyword, PlacesMeta, Withheld };
+export type { BaseMeta, BookmarkMeta, FileKeyword, MetaOp, PlacesKeyword, PlacesMeta, Withheld };
 
 export const BOOKMARKS_FILE = "bookmarks.toml";
 /** A larger file is refused before it is parsed (Behaviour 4). */
@@ -113,7 +116,13 @@ export type BookmarksSource = "bookmarks.toml" | "config.toml";
  * The base (D4): what the file and Places last agreed on, with each item's Places guid. A table
  * with `meta` knows its bookmarks' keywords and tags: an entry's own `meta`, or none. Without it
  * (a base stored before them, or while they were off) they are unknown, and the next run is the
- * table's first (docs/specs/bookmarks-tags-keywords.md Design decision 2).
+ * table's first (docs/specs/bookmarks-tags-keywords.md Design decision 2). `inPlaces`: where
+ * Places had the bookmark (its URL, its name, its folder's guid, "" for the table's own) when a
+ * merge returned this base and the run had yet to bring it to the line. Only the merge reads it,
+ * so that a run that stopped there is not read as a change made in Firefox; the plan matches lines
+ * by `path` and `url` alone. The plan gives it to a bookmark it holds without a line, and to the
+ * folders above one (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), which stay as Places has
+ * them. `name` is the title as Places has it, and `url` is "" for a folder.
  */
 export type BaseEntry = {
   path: string[];
@@ -121,6 +130,7 @@ export type BaseEntry = {
   url?: string;
   guid: string;
   meta?: BaseMeta;
+  inPlaces?: { url: string; name: string; parent: string };
 };
 export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; meta?: true };
 /**
@@ -129,7 +139,10 @@ export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; me
  * made in a mirrored folder from a private window, which stay in Places and out of the file
  * (Behaviour 12, Delivery slice 3). `withheld`: keywords and tags that stay in Places and out of
  * the file (docs/specs/bookmarks-tags-keywords.md Behaviour 16); every plan and merge returns it
- * beside `tables`, and one that is not stored is written by the next.
+ * beside `tables`, and one that is not stored is written by the next. `fileKeywords`: the
+ * keywords the file set, the only ones a line removes, replaces or moves (Design decision 5);
+ * every plan and merge returns those of them that Places still bears out, and the host adds each
+ * keyword a run set (recordKeywords). `:bookmarks forget` and a base without tables drop them.
  */
 export type Base = {
   version: 1;
@@ -138,7 +151,10 @@ export type Base = {
   forgotten?: string;
   local?: string[];
   withheld?: Withheld;
+  fileKeywords?: FileKeyword[];
 };
+/** What a plan and a merge read of the base, and return of it. */
+export type RunBase = Pick<Base, "tables" | "withheld" | "fileKeywords">;
 
 /** A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads. */
 export type PlacesNode = {
@@ -716,14 +732,31 @@ export function parseBase(text: string): Base | null {
       if (!isTable(e) || !isPath(e.path) || typeof e.guid !== "string") return null;
       const meta = e.meta === undefined ? undefined : parseBaseMeta(e.meta);
       if (meta === null) return null;
-      if (e.kind === "folder") entries.push({ path: [...e.path], kind: "folder", guid: e.guid });
-      else if (e.kind === "bookmark" && typeof e.url === "string") {
+      // A damaged `inPlaces` is dropped alone: without it the next merge compares Places with the
+      // entry itself, as it does for every entry that has none.
+      const at = e.inPlaces;
+      const inPlaces =
+        isTable(at) &&
+        typeof at.url === "string" &&
+        typeof at.name === "string" &&
+        typeof at.parent === "string"
+          ? { url: at.url, name: at.name, parent: at.parent }
+          : undefined;
+      if (e.kind === "folder") {
+        entries.push({
+          path: [...e.path],
+          kind: "folder",
+          guid: e.guid,
+          ...(inPlaces ? { inPlaces } : {}),
+        });
+      } else if (e.kind === "bookmark" && typeof e.url === "string") {
         entries.push({
           path: [...e.path],
           kind: "bookmark",
           url: e.url,
           guid: e.guid,
           ...(meta ? { meta } : {}),
+          ...(inPlaces ? { inPlaces } : {}),
         });
       } else return null;
     }
@@ -741,14 +774,44 @@ export function parseBase(text: string): Base | null {
   }
   const withheld = raw.withheld === undefined ? undefined : parseWithheld(raw.withheld);
   if (withheld === null) return null;
+  const fileKeywords =
+    raw.fileKeywords === undefined ? undefined : parseFileKeywords(raw.fileKeywords);
+  if (fileKeywords === null) return null;
   return {
     version: 1,
     source: raw.source,
     tables,
     ...(withheld ? { withheld } : {}),
+    ...(fileKeywords?.length ? { fileKeywords } : {}),
     ...(typeof raw.forgotten === "string" ? { forgotten: raw.forgotten } : {}),
     ...(local?.length ? { local: [...local] } : {}),
   };
+}
+
+/**
+ * `base` without what it knew of keywords and tags: the record of the file's keywords, each
+ * table's `meta` and each entry's. While they are off (`vimma.feature.bookmarksMeta`) no run
+ * reads Places' keywords and tags, so nothing bears that knowledge out; kept, it would name a
+ * keyword or tag as the file's that the user gave meanwhile, and a line would later remove it.
+ * What is withheld stays (Behaviour 16). Returns null when there is nothing to drop.
+ */
+export function withoutMeta(base: Base): Base | null {
+  const known =
+    !!base.fileKeywords?.length || base.tables.some((t) => t.meta || t.entries.some((e) => e.meta));
+  if (!known) return null;
+  const rest = { ...base };
+  delete rest.fileKeywords;
+  rest.tables = base.tables.map((t) => {
+    const table = { ...t };
+    delete table.meta;
+    table.entries = t.entries.map((e) => {
+      const entry = { ...e };
+      delete entry.meta;
+      return entry;
+    });
+    return table;
+  });
+  return rest;
 }
 
 export function formatBase(base: Base) {
@@ -913,7 +976,7 @@ function subtree(root: PlacesNode): PlacesNode[] {
 /** What `planMirror` reads. */
 export type MirrorInput = {
   tables: readonly FileTable[];
-  base: { tables: BaseTable[]; withheld?: Withheld } | null;
+  base: RunBase | null;
   places: PlacesNode;
   workspaces: readonly { name: string; folder?: string | null }[];
   bookmarklets: BookmarkletsSetting;
@@ -928,7 +991,7 @@ export type MirrorInput = {
 /** The plan `planMirror` returns. */
 export type MirrorPlan = {
   ops: MirrorOp[];
-  base: { tables: BaseTable[]; withheld?: Withheld };
+  base: RunBase;
   ask: string | null;
   removing: number;
   touched: string[];
@@ -936,6 +999,7 @@ export type MirrorPlan = {
   skipped: { table: string; line: number }[];
   links: { name: string; folder: string }[];
   adopt: { table: string; items: AdoptItem[] }[];
+  ownKeywords: FileKeyword[];
   metaOps: MetaOp[];
   metaWarnings: LineError[];
   adoptMeta: { table: string; items: AdoptedMeta[] }[];
@@ -976,8 +1040,20 @@ export type AdoptItem = {
  *
  * `meta`, Places' keywords and tags, plans those too (docs/specs/bookmarks-tags-keywords.md);
  * without it (`vimma.feature.bookmarksMeta` is off) none is named and the base stores none.
- * `metaOps` run after `ops`. `metaWarnings` are the keywords not set because another URL has them
- * (Behaviour 6). `adoptMeta` lists, on a table's first run with keywords and tags, what Places
+ * `ownKeywords` are the file's keywords as the plan read them: the base's record, as far as
+ * Places bears it out. Every other keyword is the user's, and no write of the plan makes Places
+ * move or drop one: a line whose bookmark would get a new URL, or be removed, where that would
+ * (MetaState.othersAt, sweptBy) is held, with no new URL and no removal for its bookmark, its
+ * base entry as Places has it, and a warning. The host runs the `removeKeyword` operations of
+ * `metaOps` before `ops`, so that no bookmark write finds a keyword of the file's to move or
+ * drop, and checks each new URL and each removal again against Places as it is then; where a
+ * keyword has come in the way since, it stops, and its next run plans from Places as it is. It
+ * stores the `ownKeywords` Places then holds as the base's record, with what `metaOps` set and
+ * removed (recordKeywords); `base.fileKeywords` here is that record as planned, for a run that
+ * writes nothing. The rest of `metaOps` run after `ops`.
+ * `metaWarnings` are the keywords not set because they or their URL's are not the file's, and
+ * the lines and bookmarks held (Behaviour 6); a warning without a line has line 0. `adoptMeta`
+ * lists, on a table's first run with keywords and tags, what Places
  * holds for its URL-string lines, which `write_back = "all"` writes (Behaviour 15);
  * `adopt`'s items carry theirs. `outsideMeta` lists URL-string lines whose keyword or tags changed
  * in Places since the base: the base returned takes them as they are, so under `"all"` a run that
@@ -1156,10 +1232,23 @@ export function planMirror(input: MirrorInput): MirrorPlan {
    */
   const baseOf = (of: BaseTable[]) => {
     const w = state ? state.withheld() : base?.withheld;
-    return { tables: state ? knownTables(of, state) : of, ...(w ? { withheld: w } : {}) };
+    // Without them nothing bears the record of the file's keywords out against Places, so it is
+    // dropped: carried as it was, it would later name a keyword the user gave meanwhile.
+    const own = state?.fileKeywords();
+    return {
+      tables: state ? knownTables(of, state) : of,
+      ...(w ? { withheld: w } : {}),
+      ...(own?.length ? { fileKeywords: own } : {}),
+    };
   };
   /** Each bookmark's line the run places, with its base entry (with `meta` only). */
   const placed: { line: PlacedLine; entry: BaseEntry }[] = [];
+  /** The URL of each line that a keyword holds (Behaviour 6), which its bookmark does not have. */
+  const heldLines: string[] = [];
+  /** The base entries of the held bookmarks. */
+  const heldEntries: BaseEntry[] = [];
+  /** Why each line and each bookmark is held. */
+  const heldWarnings: LineError[] = [];
   /** table → each item's path in it */
   const pathsByTable = new Map<string, Map<string, string[]>>();
   for (const { table, known, folder: tableFolder, node: folderNode } of resolved) {
@@ -1247,12 +1336,35 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           }
         }
         const found = !!guid;
+        /** The URL the bookmark keeps, where a keyword holds the line's (Behaviour 6). */
+        let heldAt: string | null = null;
         if (guid) {
           claimed.add(guid);
           const n = node(guid)!;
+          const from = normUrl(n.uri);
+          // Behaviour 6: Places moves every keyword of a bookmark's old URL to its new one. Where
+          // one of them is not the file's, the line's URL is held: the bookmark keeps its own,
+          // and the base says so, so that no later run and no merge reads the held line as a
+          // change made in Firefox. Its name and place change as the file says: those move no
+          // keyword, and the base then says of both what Places has.
+          const inWay =
+            state && item.kind === "bookmark" && from !== item.url ? state.othersAt(from) : [];
+          if (state && item.kind === "bookmark" && inWay.length) {
+            heldAt = from;
+            heldLines.push(item.url);
+            // What a private window gave or changed is not shown in other windows (Behaviour 16).
+            const word = state.shown(inWay);
+            const open = word !== "a keyword" && !state.changedPrivately(from);
+            heldWarnings.push({
+              line: item.line,
+              message: `kept at ${open ? shownUrl(from) : "its URL in Firefox"}: ${word} was set there outside the file; remove or move it in Firefox to apply this line`,
+            });
+          }
           const change: { title?: string; url?: string; parentGuid?: string } = {};
           if (normTitle(n.title) !== item.title) change.title = item.title;
-          if (item.kind === "bookmark" && normUrl(n.uri) !== item.url) change.url = item.url;
+          if (item.kind === "bookmark" && from !== item.url && heldAt === null) {
+            change.url = item.url;
+          }
           // Stryker disable next-line OptionalChaining: fits() found the guid
           if (all.get(guid)?.parent !== parentGuid) change.parentGuid = parentGuid;
           if (Object.keys(change).length) {
@@ -1288,6 +1400,12 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           entries.push({ path, kind: "folder", guid });
           finalOrder.set(guid, place(item.children, guid, path));
           orderTable.set(guid, table.name);
+        } else if (heldAt !== null) {
+          const was = baseByGuid.get(guid);
+          const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid };
+          if (was?.url === heldAt && was.meta) entry.meta = was.meta;
+          entries.push(entry);
+          heldEntries.push(entry);
         } else {
           const entry: BaseEntry = { path, kind: "bookmark", url: item.url, guid };
           entries.push(entry);
@@ -1392,50 +1510,269 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     if (items.length) adopt.push({ table: name, items });
   };
 
-  for (const { table, known, node: folderNode } of resolved) {
-    if (!folderNode) continue;
-    // Stryker disable next-line ArrayDeclaration: only guids are counted
-    const baseGuids = new Set((known?.entries ?? []).map((e) => e.guid));
-    const before = removes.length;
-    const r = sweep(folderNode, (g) => mirroredIn.get(g) === table.name, baseGuids);
-    if (removes.length > before) touched.add(table.name);
-    // Stryker disable next-line ArrayDeclaration: it is no bookmark entry
-    const had = (known?.entries ?? []).filter((e) => e.kind === "bookmark").length;
-    if (known) {
-      if (r.known) removed.push({ table: table.name, count: r.known, cause: "file" });
-      if (r.other) removed.push({ table: table.name, count: r.other, cause: "outside" });
-      if (r.known + r.other) {
-        counts.push({ removed: r.known + r.other, had });
-        removingTables.push(table.name);
+  /** tables whose folder a removal changes */
+  const swept = new Set<string>();
+  /** The bookmarks whose removal a keyword holds, and the folders above them. */
+  const heldBack = new Set<string>();
+  /** Plans every removal, from nothing: what a keyword holds back is planned again without it. */
+  const sweepAll = () => {
+    for (const list of [removes, removed, counts, removingTables, adoptTables]) list.length = 0;
+    adoptCount = 0;
+    swept.clear();
+    for (const { table, known, node: folderNode } of resolved) {
+      if (!folderNode) continue;
+      // Stryker disable next-line ArrayDeclaration: only guids are counted
+      const baseGuids = new Set((known?.entries ?? []).map((e) => e.guid));
+      const before = removes.length;
+      const r = sweep(folderNode, (g) => mirroredIn.get(g) === table.name, baseGuids);
+      if (removes.length > before) swept.add(table.name);
+      // Stryker disable next-line ArrayDeclaration: it is no bookmark entry
+      const had = (known?.entries ?? []).filter((e) => e.kind === "bookmark").length;
+      if (known) {
+        if (r.known) removed.push({ table: table.name, count: r.known, cause: "file" });
+        if (r.other) removed.push({ table: table.name, count: r.other, cause: "outside" });
+        if (r.known + r.other) {
+          counts.push({ removed: r.known + r.other, had });
+          removingTables.push(table.name);
+        }
+      } else if (r.known + r.other) {
+        // What a keyword holds back is still the file's to take over: listed from the first plan.
+        if (!heldBack.size) adoptLines(table.name, r.tops);
+        removed.push({ table: table.name, count: r.known + r.other, cause: "adopt" });
+        adoptCount += r.known + r.other;
+        adoptTables.push(table.name);
       }
-    } else if (r.known + r.other) {
-      adoptLines(table.name, r.tops);
-      removed.push({ table: table.name, count: r.known + r.other, cause: "adopt" });
-      adoptCount += r.known + r.other;
-      adoptTables.push(table.name);
+    }
+
+    // Tables gone from the file: the bookmarks the base knew in their folder go; the folder stays
+    // as the workspace's, and a folder another table now holds is left to it.
+    // Stryker disable next-line ArrayDeclaration: it names no table or folder
+    for (const known of base?.tables ?? []) {
+      if (tableNames.has(known.name) || hold.has(known.name)) continue;
+      // Stryker disable next-line LogicalOperator: mirroredIn has a used folder's items; a non-folder's sweep finds none
+      if (usedFolders.has(known.folder) || !isFolderGuid(known.folder)) continue;
+      if (!atTop(known.folder)) continue; // a base folder elsewhere is not trusted (above)
+      // Stryker disable next-line OptionalChaining: isFolderGuid found the guid
+      const folderNode = all.get(known.folder)?.node!;
+      const baseGuids = new Set(known.entries.map((e) => e.guid));
+      protect(folderNode);
+      const r = sweep(folderNode, (g) => baseGuids.has(g) && !mirroredIn.has(g), baseGuids);
+      if (r.known) {
+        removed.push({ table: known.name, count: r.known, cause: "file" });
+        counts.push({
+          removed: r.known,
+          had: known.entries.filter((e) => e.kind === "bookmark").length,
+        });
+        removingTables.push(known.name);
+      }
+    }
+  };
+
+  /** guid → the URL an update gives it */
+  const newUrl = new Map<string, string>();
+  for (const o of updates) if (o.op === "update" && o.url !== undefined) newUrl.set(o.guid, o.url);
+  /**
+   * Where the bookmarks are once the run is done: `left`, every URL that has one then; `went`,
+   * the old URL of each bookmark that is removed or gets another URL; `removing`, the removed
+   * bookmarks by URL.
+   */
+  const urlsAfter = () => {
+    const removedGuids = new Set(removes.map((o) => (o as { guid: string }).guid));
+    const left = new Set<string>();
+    const went = new Map<string, string>();
+    const removing = new Map<string, PlacesNode[]>();
+    for (const o of bookmarkInserts)
+      if (o.op === "insert" && o.kind === "bookmark") left.add(o.url);
+    const stack: [PlacesNode, boolean][] = [[input.places, false]];
+    while (stack.length) {
+      const [n, above] = stack.pop()!;
+      // Tags are bookmarks of their own there, never the user's (D16).
+      if (n.guid === "tags________") continue;
+      // A claimed item in a removed folder moved out of it first (updates run before removals),
+      // with all it holds: a workspace's folder, or a line's, takes what is in it along.
+      const out = above ? !(n.guid && claimed.has(n.guid)) : !!n.guid && removedGuids.has(n.guid);
+      if (n.typeCode === TYPE_BOOKMARK && n.guid) {
+        const url = normUrl(n.uri);
+        if (out) {
+          went.set(n.guid, url);
+          const of = removing.get(url);
+          if (of) of.push(n);
+          else removing.set(url, [n]);
+        } else {
+          left.add(newUrl.get(n.guid) ?? url);
+          if (newUrl.has(n.guid)) went.set(n.guid, url);
+        }
+      }
+      for (const c of n.children ?? []) stack.push([c, out]);
+    }
+    return { left, went, removing };
+  };
+
+  /**
+   * Behaviour 10: a keyword of the file's goes with its line. The mirror removes it itself,
+   * before the bookmark writes, at every URL that no line of the file has any more, so that
+   * the removal of the bookmark finds no keyword there for Firefox to look at; and at the old
+   * URL of each bookmark that gets a new one, from where Places would move it along. A held
+   * bookmark's URL is one no line has, so the file's keyword goes from it too. A paused table's
+   * bookmarks stay as they are, so what their URLs hold does too.
+   * Returns those URLs, each with a table to name.
+   */
+  const vacatedBy = (of: MetaState) => {
+    const lineUrls = tables.flatMap((t) => bookmarksOf(t).map((b) => b.url));
+    for (const url of heldLines) lineUrls.splice(lineUrls.indexOf(url), 1);
+    const named = new Set(lineUrls);
+    const tableOf = new Map<string, string>();
+    for (const t of base?.tables ?? []) {
+      for (const e of t.entries) {
+        if (e.url === undefined) continue;
+        if (input.hold?.has(t.name) && tableNames.has(t.name)) named.add(e.url);
+        if (!tableOf.has(e.url)) tableOf.set(e.url, t.name);
+      }
+    }
+    const movedFrom = new Set([...newUrl.keys()].map((g) => normUrl(all.get(g)?.node.uri)));
+    const anyTable = tables[0]?.name ?? base?.tables[0]?.name;
+    const vacated: { table: string; url: string }[] = [];
+    for (const { url } of of.fileKeywords() ?? []) {
+      const table = tableOf.get(url) ?? anyTable;
+      if (table === undefined || (named.has(url) && !movedFrom.has(url))) continue;
+      if (!vacated.some((v) => v.url === url)) vacated.push({ table, url });
+    }
+    return vacated;
+  };
+
+  /** guid → the name the file had for it */
+  const lineNames = new Map<string, string | undefined>();
+  for (const t of base?.tables ?? []) {
+    for (const e of t.entries) lineNames.set(e.guid, e.path.at(-1));
+  }
+  /**
+   * Behaviour 6: the bookmarks among the planned removals that a keyword holds, each with its
+   * warning. Their removal would make Firefox delete a keyword that is not the file's
+   * (MetaState.sweptBy): one of their own URL, when no bookmark of it is left, or one of a URL
+   * without a bookmark elsewhere, which Firefox deletes whenever a removed bookmark's URL has
+   * any keyword.
+   * @param gone  the file's keywords the run removes before its bookmark writes
+   */
+  const heldRemovals = (of: MetaState, gone: ReadonlySet<string>) => {
+    const { left, removing } = urlsAfter();
+    const inWay = of.sweptBy(new Set(removing.keys()), (url) => left.has(url), gone);
+    const elsewhere = inWay.find((k) => !removing.has(k.url));
+    const out: string[] = [];
+    for (const [url, nodes] of removing) {
+      const here = inWay.filter((k) => k.url === url).map((k) => k.keyword);
+      if (!here.length && !(elsewhere && of.foundAt(url, gone).length)) continue;
+      // What a private window gave or changed is not shown in other windows (Behaviour 16).
+      const open = !of.changedPrivately(url);
+      for (const n of nodes) {
+        out.push(n.guid as string);
+        // By the name the file had for it: its title in Places may be one a private window
+        // gave, which the status bar of every window would show.
+        const known = lineNames.get(n.guid as string);
+        const title = known ?? (open ? normTitle(n.title) : undefined);
+        const name = title === undefined ? "a bookmark was kept" : `bookmark ${echo(title)} kept`;
+        const word = of.shown(here.length ? here : [(elsewhere as { keyword: string }).keyword]);
+        const where = (to: string) => (open && word !== "a keyword" ? shownUrl(to) : null);
+        const at = where(url);
+        const page = elsewhere && where(elsewhere.url);
+        heldWarnings.push({
+          line: 0,
+          message: here.length
+            ? `${name}: ${word} was set ${at ? `at ${at}` : "for it"} outside the file; remove or move it in Firefox to remove the bookmark`
+            : `${name}: Firefox would delete ${word} of ${
+                page || "a page without a bookmark"
+              } with it; bookmark that page first`,
+        });
+      }
+    }
+    return out;
+  };
+  sweepAll();
+  if (state) {
+    // The file's keywords that the run removes before it writes a bookmark: Firefox finds
+    // those no more. Which they are does not depend on what is held back.
+    const gone = new Set(
+      planTablesMeta(state.clone()).ops.flatMap((o) => (o.op === "removeKeyword" ? o.keyword : [])),
+    );
+    // Each round holds back at least one more bookmark, so there are no more rounds than
+    // bookmarks. A kept bookmark is in no later sweep: neither it nor a folder above it, up to
+    // its table's, is removed, and a table's folder is claimed. A round that names only
+    // bookmarks already held back would be a fault here, and ends the loop: the host decides
+    // each removal again from Places before it makes it.
+    for (;;) {
+      const more = heldRemovals(state, gone).filter((g) => !heldBack.has(g));
+      if (!more.length) break;
+      for (const g of more) {
+        heldBack.add(g);
+        keepItem(g);
+      }
+      sweepAll();
     }
   }
-
-  // Tables gone from the file: the bookmarks the base knew in their folder go; the folder stays
-  // as the workspace's, and a folder another table now holds is left to it.
-  // Stryker disable next-line ArrayDeclaration: it names no table or folder
-  for (const known of base?.tables ?? []) {
-    if (tableNames.has(known.name) || hold.has(known.name)) continue;
-    // Stryker disable next-line LogicalOperator: mirroredIn has a used folder's items; a non-folder's sweep finds none
-    if (usedFolders.has(known.folder) || !isFolderGuid(known.folder)) continue;
-    if (!atTop(known.folder)) continue; // a base folder elsewhere is not trusted (above)
-    // Stryker disable next-line OptionalChaining: isFolderGuid found the guid
-    const folderNode = all.get(known.folder)?.node!;
-    const baseGuids = new Set(known.entries.map((e) => e.guid));
-    protect(folderNode);
-    const r = sweep(folderNode, (g) => baseGuids.has(g) && !mirroredIn.has(g), baseGuids);
-    if (r.known) {
-      removed.push({ table: known.name, count: r.known, cause: "file" });
-      counts.push({
-        removed: r.known,
-        had: known.entries.filter((e) => e.kind === "bookmark").length,
-      });
-      removingTables.push(known.name);
+  for (const t of swept) touched.add(t);
+  /**
+   * A held item's entry with where Places has it (`inPlaces`). No line brings it back to what
+   * the entry says, so whatever became of it since (a change that was to be put back, a folder
+   * above it renamed) would read as a change made in Firefox to every later merge, which would
+   * write its line again.
+   */
+  const leftAs = (entry: BaseEntry, tableFolder: string) => {
+    const at = all.get(entry.guid);
+    if (!at) return entry;
+    entry.inPlaces = {
+      url: at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "",
+      name: at.node.title ?? "",
+      parent: at.parent === tableFolder ? "" : (at.parent ?? ""),
+    };
+    return entry;
+  };
+  // A bookmark that is held keeps its base entry, and so do the folders above it: without one,
+  // the merge of `write_back = "all"` would read it as made in Firefox and write its line again.
+  if (heldBack.size) {
+    for (const g of [...heldBack]) {
+      for (let p = all.get(g)?.parent; p && !usedFolders.has(p) && !roots.has(p);) {
+        heldBack.add(p);
+        p = all.get(p)?.parent ?? null;
+      }
+    }
+    for (const known of base?.tables ?? []) {
+      const kept = known.entries.filter((e) => heldBack.has(e.guid));
+      if (!kept.length) continue;
+      let table = nextTables.find((t) => t.name === known.name);
+      if (!table) {
+        table = { name: known.name, folder: known.folder, entries: [] };
+        if (known.meta) table.meta = true;
+        nextTables.push(table);
+      }
+      const have = new Set(table.entries.map((e) => e.guid));
+      for (const e of kept) {
+        if (have.has(e.guid)) continue;
+        const entry = structuredClone(e);
+        table.entries.push(leftAs(entry, table.folder));
+        heldEntries.push(entry);
+      }
+    }
+    // One the base does not know, because the run that was to remove it found the keyword only
+    // at the write and its base had dropped the entry by then, is entered as Places has it.
+    const entered = new Set(nextTables.flatMap((t) => t.entries.map((e) => e.guid)));
+    for (const g of heldBack) {
+      const table = nextTables.find((t) => t.name === mirroredIn.get(g));
+      const node = all.get(g)?.node;
+      if (entered.has(g) || !table || !node) continue;
+      const path: string[] = [];
+      for (let at = all.get(g); at && at.node.guid !== table.folder;) {
+        path.unshift(normTitle(at.node.title));
+        at = at.parent ? all.get(at.parent) : undefined;
+      }
+      const kind = node.typeCode === TYPE_BOOKMARK ? "bookmark" : "folder";
+      if (table.entries.some((e) => e.kind === kind && keyOf(kind, e.path) === keyOf(kind, path))) {
+        continue;
+      }
+      const entry: BaseEntry =
+        kind === "bookmark"
+          ? { path, kind, url: normUrl(node.uri), guid: g }
+          : { path, kind, guid: g };
+      table.entries.push(leftAs(entry, table.folder));
+      heldEntries.push(entry);
     }
   }
 
@@ -1465,6 +1802,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       skipped,
       links,
       adopt,
+      ownKeywords: [],
       metaOps: [],
       metaWarnings: [],
       adoptMeta: [],
@@ -1515,40 +1853,20 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   }
 
   const meta = state && planTablesMeta(state);
+  // A held bookmark's entry says what Places holds for its URL once the run is done, as a
+  // placed line's does, so that the merge reads no change in Firefox from it.
+  for (const e of state ? heldEntries : []) {
+    const was = e.meta?.owned ? { keyword: e.meta.keyword, tags: e.meta.tags } : undefined;
+    const m = baseMeta(was, (state as MetaState).at(e.url as string));
+    if (m) e.meta = m;
+    else delete e.meta;
+  }
   for (const o of meta?.ops ?? []) if (tableNames.has(o.table)) touched.add(o.table);
 
   /** The keywords and tags, against what Places holds once `ops` ran. */
   function planTablesMeta(after: MetaState) {
-    /** guid → the URL an update gives it */
-    const newUrl = new Map<string, string>();
-    for (const o of updates) {
-      if (o.op !== "update" || o.url === undefined) continue;
-      newUrl.set(o.guid, o.url);
-      after.reassign(normUrl(all.get(o.guid)?.node.uri), o.url);
-    }
-    /** Every bookmark's URL once the run is done, and those of the bookmarks that went. */
-    const left = new Set<string>();
-    const went = new Map<string, string>();
-    for (const o of bookmarkInserts)
-      if (o.op === "insert" && o.kind === "bookmark") left.add(o.url);
-    const stack: [PlacesNode, boolean][] = [[input.places, false]];
-    while (stack.length) {
-      const [n, above] = stack.pop()!;
-      // Tags are bookmarks of their own there, never the user's (D16).
-      if (n.guid === "tags________") continue;
-      const out = above || (!!n.guid && removedGuids.has(n.guid));
-      if (n.typeCode === TYPE_BOOKMARK && n.guid) {
-        const url = normUrl(n.uri);
-        // A claimed item in a removed folder moved out of it first.
-        if (out && !claimed.has(n.guid)) went.set(n.guid, url);
-        else {
-          left.add(newUrl.get(n.guid) ?? url);
-          if (newUrl.has(n.guid)) went.set(n.guid, url);
-        }
-      }
-      for (const c of n.children ?? []) stack.push([c, out]);
-    }
-    for (const url of went.values()) if (!left.has(url)) after.dropAll(url);
+    const own = after.fileKeywords() ?? [];
+    const { left, went, removing } = urlsAfter();
 
     const gone: { table: string; url: string; tags: string[] }[] = [];
     for (const t of base?.tables ?? []) {
@@ -1559,20 +1877,26 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         }
       }
     }
+    const vacated = vacatedBy(after);
     const plan = planMeta(
       after,
       placed.map((p) => p.line),
       gone,
+      vacated,
       {
         urls: new Set(ownedLines.map((b) => b.url)),
         keywords: new Set(ownedLines.flatMap((b) => b.meta.keyword ?? [])),
       },
     );
+    // Firefox drops the keywords of a removed bookmark's URL that is left without one. Those
+    // are the file's own, of a line the run does not place (a paused table's): any other
+    // keyword there holds the removal back.
+    for (const url of removing.keys()) if (!left.has(url)) after.dropAll(url);
     for (const { line, entry } of placed) {
       const m = baseMeta(line.meta, after.at(line.url));
       if (m) entry.meta = m;
     }
-    return plan;
+    return { ...plan, own };
   }
 
   return {
@@ -1585,8 +1909,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     skipped,
     links,
     adopt,
+    ownKeywords: meta?.own ?? [],
     metaOps: meta?.ops ?? [],
-    metaWarnings: meta?.warnings ?? [],
+    metaWarnings: [...heldWarnings, ...(meta?.warnings ?? [])],
     adoptMeta: meta?.adopt ?? [],
     outsideMeta: meta?.outside ?? [],
   };
