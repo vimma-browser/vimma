@@ -6,7 +6,9 @@
 // line of bookmarks.toml sets its bookmark's keyword and tags in Places, and a line without them
 // removes them; a keyword another URL holds is not taken, an engine alias is reported, a load
 // names the keywords it sets, and a `javascript:` line gets none below `bookmarklets = "user"`.
-// The file goes to Places only: an outside change of a table line's keyword or tags is put back.
+// The file goes to Places only: an outside change of a table line's tags is put back, and so is
+// a keyword of the file's that Firefox removed. The file removes, replaces or moves only a keyword
+// it set itself: one given in Firefox stays where it is, through any edit of the file.
 // What a private window gives a URL stays in Places and is recorded as withheld in the base
 // (Behaviour 16), by marks on every bookmark of the URL that last until a run has applied its
 // plan, and that a quit keeps in the profile.
@@ -314,22 +316,54 @@ add_task(async function a_javascript_line_gets_no_keyword_while_bookmarklets_is_
 });
 
 for (const writeBack of ["vimma", "all"]) {
-  add_task(async function a_library_keyword_and_tag_change_of_a_table_line_is_put_back() {
+  add_task(async function a_library_tag_change_of_a_table_line_is_put_back_its_keyword_stays() {
     info(`write_back = "${writeBack}"`);
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     await load(TABLE);
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
     const text = await IOUtils.readUTF8(bookmarksFile);
+    const putBack =
+      writeBack === "all"
+        ? 'bookmarks.toml: Firefox change to the keywords and tags of "work" put back from the file'
+        : 'bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")';
+    // The Library's keyword field replaces the bookmark's keyword.
     await PlacesUtils.keywords.insert({ keyword: "h", url: GUIDE });
     PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["new"]);
     PlacesUtils.tagging.untagURI(Services.io.newURI(GUIDE), ["docs"]);
+    await waitForNotice(putBack);
+    // The tags come back from the file. The keyword given in Firefox is not the file's to
+    // replace (Behaviour 6): it stays, and the line says how to get its own.
+    await untilMeta(GUIDE, { keyword: "h", tags: ["docs", "vimma"] }, "the tags are put back");
+    await waitUntil(
+      () =>
+        errorSegment().includes(
+          `bookmarks.toml:2: keyword g not set: ${GUIDE} keeps h, set outside the file; remove it in Firefox to use g`,
+        ),
+      "the status bar says why g is not set",
+    );
+    Assert.equal((await savedBase()).fileKeywords.length, 1, "only srch is the file's now");
+    // Removed in Firefox, the URL is free for the line's keyword again.
+    await PlacesUtils.keywords.remove("h");
+    await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "the line's keyword is set");
+    await quiet();
+    Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "the file is not written");
+    await reset();
+  });
+
+  add_task(async function a_keyword_of_the_files_removed_in_firefox_is_put_back() {
+    info(`write_back = "${writeBack}"`);
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    await load(TABLE);
+    await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+    const text = await IOUtils.readUTF8(bookmarksFile);
+    await quiet();
+    await PlacesUtils.keywords.remove("g");
     await waitForNotice(
       writeBack === "all"
         ? 'bookmarks.toml: Firefox change to the keywords and tags of "work" put back from the file'
         : 'bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")',
     );
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "put back from the file");
-    Assert.equal(await PlacesUtils.keywords.fetch("h"), null, "the Library's keyword is gone");
     await quiet();
     Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "the file is not written");
     await reset();
@@ -338,7 +372,7 @@ for (const writeBack of ["vimma", "all"]) {
 
 add_task(async function the_first_run_removes_no_keyword_or_tag() {
   // A folder the table takes over (bookmarks-file Behaviour 18), whose bookmark already has a
-  // keyword and a tag: the line's keyword replaces the one there, the tag stays beside the line's.
+  // keyword and a tag: both stay, the keyword in place of the line's and the tag beside its.
   const work = await PlacesUtils.bookmarks.insert({
     parentGuid: toolbarGuid,
     type: PlacesUtils.bookmarks.TYPE_FOLDER,
@@ -354,10 +388,14 @@ add_task(async function the_first_run_removes_no_keyword_or_tag() {
     `"Guide" = { url = "${GUIDE}", keyword = "g", tags = ["docs"] }`,
     `"Calendar" = "${CAL}"`,
   ]);
-  await untilMeta(
-    GUIDE,
-    { keyword: "g", tags: ["docs", "kept"] },
-    "the keyword replaced, the tag kept",
+  await untilMeta(GUIDE, { keyword: "old", tags: ["docs", "kept"] }, "the keyword and tag kept");
+  Assert.equal(await PlacesUtils.keywords.fetch("g"), null, "the line's keyword is not set");
+  await waitUntil(
+    () =>
+      errorSegment().includes(
+        `bookmarks.toml:2: keyword g not set: ${GUIDE} keeps old, set outside the file; remove it in Firefox to use g`,
+      ),
+    "and the line says why",
   );
   await untilMeta(CAL, { keyword: "cal", tags: ["dates"] }, "the string line's left as they are");
   // A later load leaves what the first run kept beside the line, while the line is unchanged.
@@ -366,7 +404,8 @@ add_task(async function the_first_run_removes_no_keyword_or_tag() {
     `"Calendar" = "${CAL}"`,
     `"x" = "https://example.com/x"`,
   ]);
-  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "kept"] }, "still kept");
+  await untilMeta(GUIDE, { keyword: "old", tags: ["docs", "kept"] }, "still kept");
+  await PlacesUtils.keywords.remove("old");
   await reset();
 });
 
@@ -640,7 +679,7 @@ add_task(async function a_line_naming_the_url_of_a_keyword_set_outside_does_not_
   await waitUntil(
     () =>
       errorSegment().includes(
-        `bookmarks.toml:2: keyword z not set: ${MAIL} keeps m, set outside the file`,
+        `bookmarks.toml:2: keyword z not set: ${MAIL} keeps m, set outside the file; remove it in Firefox to use z`,
       ),
     "the line says why",
   );
@@ -676,6 +715,24 @@ add_task(async function a_keyword_taken_while_the_run_applies_is_not_moved() {
     () => errorSegment().includes(`bookmarks.toml:2: keyword g belongs to ${OUT}; not set`),
     "reported",
   );
+  await reset();
+});
+
+add_task(async function a_keyword_given_to_the_url_while_the_run_applies_is_not_replaced() {
+  // Planned while the guide had no keyword; the user gives it one just before the mirror's
+  // insert, which would replace it (keywords.insert keeps one per URL).
+  beforeNextMetaApply(() => PlacesUtils.keywords.insert({ keyword: "mine", url: GUIDE }));
+  await load(TABLE);
+  Assert.equal(await keywordUrl("mine"), GUIDE, "the keyword given meanwhile stays");
+  Assert.equal(await keywordUrl("g"), null, "the line's is not set");
+  await waitUntil(
+    () =>
+      errorSegment().includes(
+        `bookmarks.toml:2: keyword g not set: ${GUIDE} keeps mine, set outside the file; remove it in Firefox to use g`,
+      ),
+    "reported",
+  );
+  await dropKeywords("mine");
   await reset();
 });
 
@@ -735,7 +792,8 @@ add_task(async function a_keyword_set_by_a_run_that_is_not_a_load_is_named() {
   await waitForNotice(/bookmarks\.toml: keywords set in work: g → example\.com/);
   Assert.equal(await keywordUrl("g"), GUIDE, "set");
   // Putting back the file's own keyword names nothing.
-  await PlacesUtils.keywords.insert({ keyword: "h", url: GUIDE });
+  await quiet();
+  await PlacesUtils.keywords.remove("g");
   await waitForNotice('bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")');
   Assert.equal(await keywordUrl("g"), GUIDE, "put back");
   await reset();
@@ -871,3 +929,257 @@ for (const writeBack of ["all", "vimma"]) {
     await reset();
   });
 }
+
+// Whose a keyword is (Behaviour 6, Design decision 5): the file removes, replaces or moves only
+// a keyword it set itself, which the base records by word and URL (`fileKeywords`).
+
+const EVIL = "https://example.com/evil?q=%s";
+const ELSE = "https://example.net/else";
+const mailLine = (rest = "") => `"mail" = { url = "${MAIL}"${rest} }`;
+const evilLine = `"evil" = { url = "${EVIL}", keyword = "m" }`;
+const xLine = `"x" = "https://example.com/x"`;
+
+/** A bookmark of MAIL in the menu, outside the mirrored folders, with the keyword `m`. */
+async function mailWithKeyword() {
+  await PlacesUtils.bookmarks.insert({ parentGuid: menuGuid, url: MAIL, title: "mail" });
+  await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+}
+
+async function dropKeywords(...keywords: string[]) {
+  for (const k of keywords) await PlacesUtils.keywords.remove(k);
+}
+
+type Edit = string[] | "forget" | "restart";
+/** The edits by which a file once took `m`: after each, `m` must still lead to MAIL. */
+const TAKEOVERS: [string, Edit[]][] = [
+  [
+    "a tag edit, then a line that names the keyword",
+    [[mailLine()], [mailLine(', tags = ["a"]')], [mailLine(', tags = ["a"]'), evilLine]],
+  ],
+  [
+    "the line names the keyword and drops it",
+    [[mailLine(', keyword = "m"')], [mailLine()], [mailLine(), evilLine]],
+  ],
+  [
+    "a new table line in a table that ran before",
+    [
+      [xLine],
+      [xLine, mailLine()],
+      [xLine, mailLine(', tags = ["a"]')],
+      [xLine, mailLine(', tags = ["a"]'), evilLine],
+    ],
+  ],
+  [
+    "a string line turned into a table line",
+    [
+      [`"mail" = "${MAIL}"`],
+      [mailLine()],
+      [mailLine(', tags = ["a"]')],
+      [mailLine(', tags = ["a"]'), evilLine],
+    ],
+  ],
+  [
+    "the line gets another URL",
+    [
+      [mailLine()],
+      [`"mail" = { url = "${ELSE}" }`],
+      [`"mail" = { url = "${ELSE}", tags = ["a"] }`],
+      [`"mail" = { url = "${ELSE}", tags = ["a"] }`, evilLine],
+    ],
+  ],
+  [
+    "two lines of the URL",
+    [
+      [mailLine(), `"mail2" = { url = "${MAIL}" }`],
+      [mailLine(', tags = ["a"]'), `"mail2" = { url = "${MAIL}", tags = ["a"] }`],
+      [mailLine(', tags = ["a"]'), `"mail2" = { url = "${MAIL}", tags = ["a"] }`, evilLine],
+    ],
+  ],
+  [
+    "forget between the edits",
+    [
+      [mailLine()],
+      "forget",
+      [mailLine(', tags = ["a"]')],
+      [mailLine(', tags = ["b"]')],
+      [mailLine(', tags = ["b"]'), evilLine],
+    ],
+  ],
+  [
+    "a restart between the edits",
+    [[mailLine()], "restart", [mailLine(', tags = ["a"]')], [mailLine(', tags = ["a"]'), evilLine]],
+  ],
+  [
+    "the line names another keyword, then one names the first",
+    [[mailLine()], [mailLine(', keyword = "new"')], [mailLine(', keyword = "new"'), evilLine]],
+  ],
+  [
+    "the line names another keyword and drops it",
+    [[mailLine()], [mailLine(', keyword = "new"')], [mailLine()], [mailLine(), evilLine]],
+  ],
+  [
+    "another keyword on the line and the first on another, in one load",
+    [[mailLine(', keyword = "z"'), evilLine]],
+  ],
+];
+
+for (const writeBack of ["vimma", "all"]) {
+  add_task(async function a_keyword_set_in_firefox_stays_through_edits_of_the_file() {
+    // Under "all" the merge runs before the plan; three sequences show it changes nothing here.
+    for (const [name, edits] of writeBack === "all" ? TAKEOVERS.slice(2, 5) : TAKEOVERS) {
+      info(`write_back = "${writeBack}": ${name}`);
+      await setBookmarksConfig([`write_back = "${writeBack}"`]);
+      await mailWithKeyword();
+      for (const [i, edit] of edits.entries()) {
+        if (edit === "forget") await mirror.forget();
+        else if (edit === "restart") {
+          mirror.stop();
+          mirror.start();
+          await waitUntil(() => mirror.ready, "started again");
+          await mirror.settledRuns();
+          await quiet();
+        } else await load(edit);
+        Assert.equal(await keywordUrl("m"), MAIL, `${name}, edit ${i + 1}: m leads to the mail`);
+      }
+      const last = edits.at(-1) as string[];
+      const at = last.indexOf(evilLine) + 2;
+      // The status bar shows the first warning of several, so the mirror's own list is read.
+      await waitUntil(
+        () =>
+          mirror.metaWarnings.some(
+            (w: { line: number; message: string }) =>
+              w.line === at && w.message === `keyword m belongs to ${MAIL}; not set`,
+          ),
+        "the line that names it says why it is not set",
+      );
+      Assert.equal((await metaOf(EVIL)).keyword, null, "and its URL has no keyword");
+      await dropKeywords("m", "z", "new");
+      await reset();
+    }
+  });
+}
+
+add_task(async function a_line_naming_another_keyword_does_not_replace_one_set_in_firefox() {
+  await mailWithKeyword();
+  await load([mailLine(', keyword = "new"')]);
+  Assert.equal(await keywordUrl("m"), MAIL, "the keyword set in Firefox stays");
+  Assert.equal(await keywordUrl("new"), null, "the line's is not set");
+  await waitUntil(
+    () =>
+      errorSegment().includes(
+        `bookmarks.toml:2: keyword new not set: ${MAIL} keeps m, set outside the file; remove it in Firefox to use new`,
+      ),
+    "the status bar says how to get the line's keyword",
+  );
+  Assert.equal((await savedBase()).fileKeywords, undefined, "the base records no keyword");
+  // The user removes theirs in Firefox: the run that follows sets the line's.
+  await PlacesUtils.keywords.remove("m");
+  await waitUntil(async () => (await keywordUrl("new")) === MAIL, "set once the URL is free");
+  await quiet();
+  await waitUntil(() => !errorSegment().includes("not set"), "no warning left");
+  Assert.deepEqual(
+    (await savedBase()).fileKeywords,
+    [{ keyword: "new", url: MAIL }],
+    "and the base records it as the file's",
+  );
+  // What the file set, the file removes.
+  await load([mailLine()]);
+  Assert.equal(await keywordUrl("new"), null, "removed with the line's key");
+  Assert.equal((await savedBase()).fileKeywords, undefined, "and out of the record");
+  await reset();
+});
+
+add_task(async function a_lines_new_url_or_removal_leaves_a_keyword_set_in_firefox() {
+  await setBookmarksConfig(['write_back = "vimma"']);
+  /** The bookmarks of MAIL, as `[parent, title]`. */
+  const mailBookmarks = async () => {
+    const found: [string, string][] = [];
+    await PlacesUtils.bookmarks.fetch({ url: MAIL }, (b: { parentGuid: string; title: string }) =>
+      found.push([b.parentGuid, b.title]),
+    );
+    return found;
+  };
+  // The keyword's only bookmark is the line's own: Places moves a bookmark's keywords to its new
+  // URL, and drops them with the URL's last bookmark.
+  await load([`"mail" = "${MAIL}"`, xLine]);
+  await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+  await PlacesUtils.keywords.insert({ keyword: "form", url: MAIL, postData: "q=%s" });
+  await quiet();
+  await load([`"mail" = "${EVIL}"`, xLine]);
+  Assert.equal(await keywordUrl("m"), MAIL, "the keyword stays at the URL the user gave it");
+  const form = await PlacesUtils.keywords.fetch("form");
+  Assert.deepEqual(
+    [form?.url.href, form?.postData],
+    [MAIL, "q=%s"],
+    "and so does one with POST data, data and all",
+  );
+  Assert.equal((await metaOf(EVIL)).keyword, null, "the new URL got none");
+  // Firefox shows a keyword only on a bookmark, and deletes those of a URL without one.
+  Assert.deepEqual(
+    await mailBookmarks(),
+    [[unfiledGuid, "mail"]],
+    "the URL keeps a bookmark, in Other Bookmarks",
+  );
+  await waitForNotice(
+    /bookmarks\.toml: 2 keywords set outside the file stay at the old URL, bookmarked in Other Bookmarks/,
+  );
+  await dropKeywords("m", "form");
+  await reset();
+
+  await load([`"mail" = "${MAIL}"`, xLine]);
+  await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
+  await quiet();
+  await load([xLine]);
+  Assert.equal(await keywordUrl("m"), MAIL, "the keyword of a removed line stays");
+  Assert.deepEqual(await mailBookmarks(), [[unfiledGuid, "mail"]], "with a bookmark");
+  await load([`"mail" = { url = "${EVIL}", keyword = "m" }`, xLine]);
+  Assert.equal(await keywordUrl("m"), MAIL, "and no line takes it");
+  // Another removal of a bookmark with a keyword goes through: no keyword is left without one.
+  await load([`"mail" = { url = "${EVIL}", keyword = "e" }`, xLine]);
+  await load([xLine]);
+  Assert.equal(await keywordUrl("e"), null, "the file's own keyword goes with its line");
+  Assert.equal(await keywordUrl("m"), MAIL, "the user's is still there");
+  await dropKeywords("m");
+  await reset();
+});
+
+add_task(async function forget_makes_the_files_keywords_the_users() {
+  await load(TABLE);
+  Assert.deepEqual(
+    (await savedBase()).fileKeywords,
+    [
+      { keyword: "g", url: GUIDE },
+      { keyword: "srch", url: SEARCH },
+    ],
+    "the base records the keywords the file set",
+  );
+  await mirror.forget();
+  Assert.equal((await savedBase()).fileKeywords, undefined, "forget drops the record");
+  // The file comes back without the keyword: the one Places holds is no longer the file's.
+  await load([`"docs/Guide" = { url = "${GUIDE}", tags = ["docs", "vimma"] }`]);
+  Assert.equal(await keywordUrl("g"), GUIDE, "the keyword stays");
+  await load([`"docs/Guide" = { url = "${GUIDE}", keyword = "h" }`]);
+  Assert.equal(await keywordUrl("g"), GUIDE, "and no line replaces it");
+  Assert.equal(await keywordUrl("h"), null, "the line's is not set");
+  await reset();
+});
+
+add_task(async function a_keyword_removed_in_firefox_from_a_url_outside_the_file_frees_it() {
+  await setBookmarksConfig(['write_back = "vimma"']);
+  await mailWithKeyword();
+  await load([evilLine]);
+  await waitUntil(
+    () => errorSegment().includes(`bookmarks.toml:2: keyword m belongs to ${MAIL}; not set`),
+    "the line says where its keyword is",
+  );
+  // No bookmark of that URL is a line of the file: its keyword's removal still starts a run.
+  await PlacesUtils.keywords.remove("m");
+  await waitUntil(async () => (await keywordUrl("m")) === EVIL, "the line's keyword is set");
+  await waitUntil(() => !errorSegment().includes("belongs to"), "and the warning goes");
+  // With no line waiting for a keyword, a keyword outside the file starts no run.
+  await quiet();
+  await PlacesUtils.keywords.insert({ keyword: "z", url: MAIL });
+  Assert.equal(mirror.burstTimer, null, "no burst for a keyword no line waits for");
+  await dropKeywords("z");
+  await reset();
+});

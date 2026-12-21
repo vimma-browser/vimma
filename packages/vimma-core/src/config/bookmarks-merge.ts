@@ -50,13 +50,14 @@ import { PLACES_ROOTS, formatBookmarkPath } from "../ui/bookmarks.ts";
 import type {
   BaseEntry,
   BaseTable,
+  RunBase,
   BookmarkMeta,
   BookmarksSource,
   FileItem,
   PlacesMeta,
   PlacesNode,
 } from "./bookmarks-file.ts";
-import type { Mark, MetaState, Withheld } from "./bookmarks-meta.ts";
+import type { Mark, MetaState } from "./bookmarks-meta.ts";
 import type { LineOp, NewLine, ScanLine, ScanTable } from "./bookmarks-edit.ts";
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
@@ -403,7 +404,7 @@ function orderOfLines(seq: readonly Leaf[]) {
 export type MergeInput = {
   text: string;
   source: BookmarksSource;
-  base: { tables: BaseTable[]; withheld?: Withheld; local?: readonly string[] };
+  base: RunBase & { local?: readonly string[] };
   places: PlacesNode;
   bookmarklets: BookmarkletsSetting;
   hold?: ReadonlySet<string>;
@@ -418,7 +419,7 @@ export type MergeInput = {
 export type MergeResult = {
   ok: true;
   text: string | null;
-  base: { tables: BaseTable[]; withheld?: Withheld };
+  base: RunBase;
   removing: { table: string; count: number; had: number }[];
   conflicts: { table: string; path: string[]; what: "change" | "removal" }[];
   putBack: { table: string; id: string }[];
@@ -1416,10 +1417,13 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     if (n) tables.push(n);
   }
   const withheld = placesMeta ? placesMeta.withheld() : base.withheld;
+  // The file's keywords that Places still bears out; the merge itself sets and removes none.
+  const fileKeywords = placesMeta ? placesMeta.fileKeywords() : base.fileKeywords;
   const result = {
     base: {
       tables: placesMeta ? knownTables(tables, placesMeta) : tables,
       ...(withheld ? { withheld } : {}),
+      ...(fileKeywords?.length ? { fileKeywords } : {}),
     },
     removing,
     conflicts,

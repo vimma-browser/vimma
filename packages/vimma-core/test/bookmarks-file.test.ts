@@ -2292,10 +2292,23 @@ describe("a line's keyword and tags: the diff with Places", () => {
     s.insert("mine", V);
     s.tags.set(U, ["x", "new"]);
     s.tags.set(V, ["t"]);
-    // Put back from the file, as under "vimma" and "none"; the string line's stay as changed,
-    // and are reported as an outside change, which "all" writes to the file.
+    // The tags are put back from the file, as under "vimma" and "none". The keyword given in
+    // Firefox is not the file's to replace (Behaviour 6): it stays, and the line says so. The
+    // string line's stay as changed, and are reported as an outside change, which "all" writes.
     const two = load(text, { places: one.tree, store: s, base: one.base });
-    expect(two.store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
+    expect(two.store.at(U)).toEqual({ keyword: "other", tags: ["x"] });
+    expect(two.p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `keyword g not set: ${U} keeps other, set outside the file; remove it in Firefox to use g`,
+      },
+    ]);
+    expect(two.base.fileKeywords).toBeUndefined();
+    // A keyword of the file's that Firefox removed is set again.
+    const gone = one.store.clone();
+    gone.keywords.delete("g");
+    const back = load(text, { places: one.tree, store: gone, base: one.base });
+    expect(back.store.at(U).keyword).toBe("g");
     expect(two.store.at(V)).toEqual({ keyword: "mine", tags: ["t"] });
     expect(two.p.outsideMeta).toEqual([{ table: "work", line: 3 }]);
     const V_ENTRY = two.base.tables[0]?.entries[1];
@@ -2408,9 +2421,12 @@ describe("a line's keyword and tags: the diff with Places", () => {
     const one = load(both, { places: tree, store });
     expect(one.store.at(V).keyword).toBe("m");
     expect(one.store.at(U).keyword).toBe(null);
-    // `z` would replace `m` and free it for line 3: the URL keeps `m`, and both lines say why.
+    // `m` is not the file's to replace: the URL keeps it, and both lines say why.
     expect(one.p.metaWarnings).toEqual([
-      { line: 2, message: `keyword z not set: ${V} keeps m, set outside the file` },
+      {
+        line: 2,
+        message: `keyword z not set: ${V} keeps m, set outside the file; remove it in Firefox to use z`,
+      },
       { line: 3, message: `keyword m belongs to ${V}; not set` },
     ]);
     // The same over two loads: first a line that owns the URL, then one that names its keyword.
@@ -2475,12 +2491,9 @@ describe("a line's keyword and tags: the diff with Places", () => {
       expect(five.store.at(V).keyword).toBe("m");
     }
     // A keyword the file set itself is the file's: it goes with the line's next edit.
-    const set = step(inWork(`"mail" = { url = "${V}", keyword = "k" }`), null);
-    const own = load(inWork(`"mail" = { url = "${V}" }`), {
-      places: set.tree,
-      store: new Store({ [V]: { keyword: "k" } }),
-      base: set.base,
-    });
+    const set = load(inWork(`"mail" = { url = "${V}", keyword = "k" }`), { places: tree });
+    expect(set.base.fileKeywords).toEqual([{ keyword: "k", url: V }]);
+    const own = load(inWork(`"mail" = { url = "${V}" }`), { ...set, places: set.tree });
     expect(own.store.at(V).keyword).toBe(null);
   });
 
@@ -2518,7 +2531,7 @@ describe("a line's keyword and tags: the diff with Places", () => {
     expect(two.store.at("https://c.example/").tags).toEqual(["theirs"]);
     // So do a removed table's.
     const gone = metaPlan("", { places: one.tree, store: one.store, base: one.base });
-    expect(applyPlan(one.tree, one.store, gone.ops, gone.metaOps).store.at(U).tags).toEqual([]);
+    expect(applyPlan(one.tree, one.store, gone).store.at(U).tags).toEqual([]);
   });
 
   test("diff: a paused table and a question change no keyword and no tag", () => {
@@ -2532,7 +2545,9 @@ describe("a line's keyword and tags: the diff with Places", () => {
       hold: new Set(["work"]),
     });
     expect(held.metaOps).toEqual([]);
-    expect(held.base).toEqual(one.base);
+    // Its entries are kept; the keyword Places has no more is the file's no longer.
+    expect(one.base.fileKeywords).toEqual([{ keyword: "g", url: U }]);
+    expect(held.base).toEqual({ tables: one.base.tables });
     const ask = metaPlan(text, {
       places: work(bm("z", "z", "https://z.example/")),
       store: s,

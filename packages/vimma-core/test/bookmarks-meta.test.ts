@@ -14,7 +14,7 @@ import {
   readBookmarks,
 } from "../src/config/bookmarks-file.ts";
 import { mergeOutside } from "../src/config/bookmarks-merge.ts";
-import { parseBaseMeta, readKeyword, readTags } from "../src/config/bookmarks-meta.ts";
+import { readKeyword, readTags } from "../src/config/bookmarks-meta.ts";
 import {
   type Item,
   type MergeInput,
@@ -59,7 +59,7 @@ function run(text: string, from: State, more: Partial<MergeInput> = {}) {
     ...(more.hold ? { hold: more.hold } : {}),
     ...(more.putBackGuids ? { putBackGuids: more.putBackGuids } : {}),
   });
-  return { text: out, m, p, base: p.base, ...applyPlan(from.tree, from.store, p.ops, p.metaOps) };
+  return { text: out, m, p, ...applyPlan(from.tree, from.store, p) };
 }
 
 /** A load of `text` after the one `from` is. */
@@ -167,7 +167,9 @@ describe("lines of one URL: the file's edit", () => {
     const one = load(inWork(string, table("g")));
     one.store.insert("k", U);
     const r = run(inWork(string, table("h")), one);
-    expect(r.store.at(U).keyword).toBe("h");
+    // In the file: Places keeps the keyword given in Firefox (Behaviour 6).
+    expect(metaOf(r.text)["work:t"]).toEqual({ keyword: "h", tags: [] });
+    expect(r.store.at(U).keyword).toBe("k");
     expect(r.m.conflicts).toEqual([{ table: "work", path: ["t"], what: "change" }]);
   });
 
@@ -287,9 +289,10 @@ describe("a keyword or tag given in a private window", () => {
     const r = run(moved.text, { ...moved, tree });
     expect(r.text).toBe(inWork(`"a" = "${W}"`));
     expect(r.base.withheld?.keywords).toEqual(["sk"]);
-    // The file moves it back.
+    // The file's line leads back: the keyword is not the file's to take along.
     const back = run(TEXT, r);
-    expect(back.store.at(U).keyword).toBe("sk");
+    expect(back.p.keepKeywords).toEqual([{ keyword: "sk", url: W }]);
+    expect(back.store.at(W).keyword).toBe("sk");
     expect(back.base.withheld?.keywords).toEqual(["sk"]);
 
     const text = inWork(`"a" = "${U}"`, `"b" = "${V}"`);
@@ -645,13 +648,17 @@ describe("what a private window gave, over later changes", () => {
     });
   });
 
-  test("a line's keyword that a private window's URL change took along is the line's again", () => {
+  test("a line's keyword that a private window's URL change took along stays where it went", () => {
     const text = inWork(`"a" = { url = "${U}", keyword = "g", tags = ["x"] }`);
     const one = load(text);
     const moved = retarget(one, "a", W);
     const r = run(text, moved, only(guidOf(one, "a")));
-    expect([r.text, r.p.metaWarnings, r.base.withheld?.keywords]).toEqual([text, [], []]);
-    expect(r.store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
+    // Places holds it for another URL than the file set it for, so it is the file's no more: the
+    // bookmark's URL is put back without it, and the line says where it is.
+    expect([r.text, r.base.withheld?.keywords]).toEqual([text, ["g"]]);
+    expect(r.p.metaWarnings).toEqual([{ line: 2, message: `keyword g belongs to ${W}; not set` }]);
+    expect(r.store.at(U)).toEqual({ keyword: null, tags: ["x"] });
+    expect(r.store.at(W).keyword).toBe("g");
     // The tag the Library copied to the other URL stays there, withheld.
     expect(r.base.withheld?.tags).toEqual([{ url: W, tags: ["x"] }]);
     expect(run(text, r).p.metaOps).toEqual([]);
@@ -696,7 +703,6 @@ describe("what a private window gave, over later changes", () => {
     expect(one.base.tables[0]?.entries[0]?.meta).toEqual({
       ...own,
       places: { keyword: "g", tags: ["mine", "old"] },
-      outside: "g",
     });
     one.store.tags.set(U, ["mine"]);
     one.store.keywords.delete("g");
@@ -748,7 +754,7 @@ describe("what a private window gave, over later changes", () => {
         const text = inWork(...Array.from({ length: n }, (_, i) => `"a${i}" = "${U}"`));
         const store = new Store({ [U]: { tags } });
         const first = plan(text, { places: places(), store, approved: 1e6 });
-        const tree = applyPlan(places(), store, first.ops, first.metaOps).tree;
+        const tree = applyPlan(places(), store, first).tree;
         const [entry] = first.base.tables[0]!.entries;
         store.tags.get(U)?.push("secret");
         const input = { places: tree, store, base: first.base, ...only(entry!.guid) };
@@ -816,9 +822,9 @@ describe("more tags in Places than a line holds", () => {
     const one = load(owned);
     one.store.tags.set(U, ["x", ...many]);
     const p = plan(owned, { ...one, places: one.tree });
-    const after = applyPlan(one.tree, one.store, p.ops, p.metaOps);
+    const after = applyPlan(one.tree, one.store, p);
     expect(after.store.at(U).tags).toEqual(["x"]);
-    const again = plan(owned, { places: after.tree, store: after.store, base: p.base });
+    const again = plan(owned, { places: after.tree, store: after.store, base: after.base });
     expect([again.metaOps, again.base.withheld]).toEqual([[], undefined]);
   });
 });
@@ -961,17 +967,4 @@ describe("what the reader and the plan check", () => {
     },
     budget(60_000),
   );
-});
-
-test("a base entry stores the keyword set outside the file only for an owned line", () => {
-  const own = { owned: true, keyword: null, tags: [], places: { keyword: "m", tags: [] } };
-  expect(parseBaseMeta({ ...own, outside: "m" })).toEqual({ ...own, outside: "m" });
-  expect(parseBaseMeta({ owned: true, keyword: "m", tags: [], outside: "m" })).toEqual({
-    owned: true,
-    keyword: "m",
-    tags: [],
-    outside: "m",
-  });
-  expect(parseBaseMeta({ ...own, outside: 1 })).toBeNull();
-  expect(parseBaseMeta({ owned: false, keyword: "m", tags: [], outside: "m" })).toBeNull();
 });

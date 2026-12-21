@@ -25,6 +25,7 @@ import {
   isEmptyMeta,
   normUrl,
   parseBaseMeta,
+  parseFileKeywords,
   parseWithheld,
   fitMeta,
   knownTables,
@@ -42,6 +43,7 @@ import type {
   MetaState,
   BaseMeta,
   BookmarkMeta,
+  FileKeyword,
   MetaOp,
   PlacedLine,
   PlacesKeyword,
@@ -51,7 +53,7 @@ import type {
 import type { Path } from "./toml.ts";
 
 export { HIDDEN, echo };
-export type { BaseMeta, BookmarkMeta, MetaOp, PlacesKeyword, PlacesMeta, Withheld };
+export type { BaseMeta, BookmarkMeta, FileKeyword, MetaOp, PlacesKeyword, PlacesMeta, Withheld };
 
 export const BOOKMARKS_FILE = "bookmarks.toml";
 /** A larger file is refused before it is parsed (Behaviour 4). */
@@ -129,7 +131,10 @@ export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; me
  * made in a mirrored folder from a private window, which stay in Places and out of the file
  * (Behaviour 12, Delivery slice 3). `withheld`: keywords and tags that stay in Places and out of
  * the file (docs/specs/bookmarks-tags-keywords.md Behaviour 16); every plan and merge returns it
- * beside `tables`, and one that is not stored is written by the next.
+ * beside `tables`, and one that is not stored is written by the next. `fileKeywords`: the
+ * keywords the file set, the only ones a line removes, replaces or moves (Design decision 5);
+ * every plan and merge returns those of them that Places still bears out, and the host adds each
+ * keyword a run set (recordKeywords). `:bookmarks forget` and a base without tables drop them.
  */
 export type Base = {
   version: 1;
@@ -138,7 +143,10 @@ export type Base = {
   forgotten?: string;
   local?: string[];
   withheld?: Withheld;
+  fileKeywords?: FileKeyword[];
 };
+/** What a plan and a merge read of the base, and return of it. */
+export type RunBase = Pick<Base, "tables" | "withheld" | "fileKeywords">;
 
 /** A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads. */
 export type PlacesNode = {
@@ -741,11 +749,15 @@ export function parseBase(text: string): Base | null {
   }
   const withheld = raw.withheld === undefined ? undefined : parseWithheld(raw.withheld);
   if (withheld === null) return null;
+  const fileKeywords =
+    raw.fileKeywords === undefined ? undefined : parseFileKeywords(raw.fileKeywords);
+  if (fileKeywords === null) return null;
   return {
     version: 1,
     source: raw.source,
     tables,
     ...(withheld ? { withheld } : {}),
+    ...(fileKeywords?.length ? { fileKeywords } : {}),
     ...(typeof raw.forgotten === "string" ? { forgotten: raw.forgotten } : {}),
     ...(local?.length ? { local: [...local] } : {}),
   };
@@ -913,7 +925,7 @@ function subtree(root: PlacesNode): PlacesNode[] {
 /** What `planMirror` reads. */
 export type MirrorInput = {
   tables: readonly FileTable[];
-  base: { tables: BaseTable[]; withheld?: Withheld } | null;
+  base: RunBase | null;
   places: PlacesNode;
   workspaces: readonly { name: string; folder?: string | null }[];
   bookmarklets: BookmarkletsSetting;
@@ -928,7 +940,7 @@ export type MirrorInput = {
 /** The plan `planMirror` returns. */
 export type MirrorPlan = {
   ops: MirrorOp[];
-  base: { tables: BaseTable[]; withheld?: Withheld };
+  base: RunBase;
   ask: string | null;
   removing: number;
   touched: string[];
@@ -936,6 +948,7 @@ export type MirrorPlan = {
   skipped: { table: string; line: number }[];
   links: { name: string; folder: string }[];
   adopt: { table: string; items: AdoptItem[] }[];
+  keepKeywords: FileKeyword[];
   metaOps: MetaOp[];
   metaWarnings: LineError[];
   adoptMeta: { table: string; items: AdoptedMeta[] }[];
@@ -976,8 +989,12 @@ export type AdoptItem = {
  *
  * `meta`, Places' keywords and tags, plans those too (docs/specs/bookmarks-tags-keywords.md);
  * without it (`vimma.feature.bookmarksMeta` is off) none is named and the base stores none.
- * `metaOps` run after `ops`. `metaWarnings` are the keywords not set because another URL has them
- * (Behaviour 6). `adoptMeta` lists, on a table's first run with keywords and tags, what Places
+ * `keepKeywords` are the keywords that are not the file's and that `ops` would move or drop, since
+ * Places moves a bookmark's keywords to its new URL, deletes those of that URL and drops a URL's
+ * with its last bookmark: the host reads each before `ops` and sets it again after them, POST
+ * data and all, with a bookmark outside the tables for a URL left without one, so that no edit
+ * of a line takes a keyword along (Behaviour 6). `metaOps` run after both. `metaWarnings` are the keywords not set because they or their URL's are not the
+ * file's (Behaviour 6). `adoptMeta` lists, on a table's first run with keywords and tags, what Places
  * holds for its URL-string lines, which `write_back = "all"` writes (Behaviour 15);
  * `adopt`'s items carry theirs. `outsideMeta` lists URL-string lines whose keyword or tags changed
  * in Places since the base: the base returned takes them as they are, so under `"all"` a run that
@@ -1156,7 +1173,12 @@ export function planMirror(input: MirrorInput): MirrorPlan {
    */
   const baseOf = (of: BaseTable[]) => {
     const w = state ? state.withheld() : base?.withheld;
-    return { tables: state ? knownTables(of, state) : of, ...(w ? { withheld: w } : {}) };
+    const own = state ? state.fileKeywords() : base?.fileKeywords;
+    return {
+      tables: state ? knownTables(of, state) : of,
+      ...(w ? { withheld: w } : {}),
+      ...(own?.length ? { fileKeywords: own } : {}),
+    };
   };
   /** Each bookmark's line the run places, with its base entry (with `meta` only). */
   const placed: { line: PlacedLine; entry: BaseEntry }[] = [];
@@ -1465,6 +1487,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       skipped,
       links,
       adopt,
+      keepKeywords: [],
       metaOps: [],
       metaWarnings: [],
       adoptMeta: [],
@@ -1519,6 +1542,8 @@ export function planMirror(input: MirrorInput): MirrorPlan {
 
   /** The keywords and tags, against what Places holds once `ops` ran. */
   function planTablesMeta(after: MetaState) {
+    // Whatever is not the file's stays where it is through the bookmark operations.
+    const others = after.others();
     /** guid → the URL an update gives it */
     const newUrl = new Map<string, string>();
     for (const o of updates) {
@@ -1549,6 +1574,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       for (const c of n.children ?? []) stack.push([c, out]);
     }
     for (const url of went.values()) if (!left.has(url)) after.dropAll(url);
+    const keep = after.keep(others);
 
     const gone: { table: string; url: string; tags: string[] }[] = [];
     for (const t of base?.tables ?? []) {
@@ -1570,10 +1596,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     );
     for (const { line, entry } of placed) {
       const m = baseMeta(line.meta, after.at(line.url));
-      const outside = line.meta ? plan.outsideKeywords.get(line.url) : undefined;
-      if (m) entry.meta = outside === undefined ? m : { ...m, outside };
+      if (m) entry.meta = m;
     }
-    return plan;
+    return { ...plan, keep };
   }
 
   return {
@@ -1586,6 +1611,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     skipped,
     links,
     adopt,
+    keepKeywords: meta?.keep ?? [],
     metaOps: meta?.ops ?? [],
     metaWarnings: meta?.warnings ?? [],
     adoptMeta: meta?.adopt ?? [],

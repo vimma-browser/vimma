@@ -517,20 +517,17 @@ class World {
       for (const a of p.adopt) this.edit({ op: "append", table: a.table, items: a.items }, "adopt");
       p = this.plan(hold, changed, keep);
     }
-    ({ tree: this.tree, store: this.store } = applyPlan(this.tree, this.store, p.ops, p.metaOps));
-    this.base = p.base;
+    ({ tree: this.tree, store: this.store, base: this.base } = applyPlan(this.tree, this.store, p));
     if (mode === "all" && p.adoptMeta.length) {
       for (const a of p.adoptMeta) {
         this.edit({ op: "setMeta", table: a.table, items: a.items }, "the first run");
       }
       const again = this.plan(hold, new Set(), keep);
-      ({ tree: this.tree, store: this.store } = applyPlan(
-        this.tree,
-        this.store,
-        again.ops,
-        again.metaOps,
-      ));
-      this.base = again.base;
+      ({
+        tree: this.tree,
+        store: this.store,
+        base: this.base,
+      } = applyPlan(this.tree, this.store, again));
     }
     this.forget();
     for (const t of TABLES) if (!hold.has(t)) this.edited.delete(t);

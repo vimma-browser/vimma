@@ -2309,7 +2309,17 @@ interface PlacesUtilsApi {
   // and lower-cased; `source` is forwarded to observers and Sync.
   readonly keywords: {
     fetch(keyword: string): Promise<{ keyword: string; url: URL; postData: string | null } | null>;
-    insert(entry: { keyword: string; url: string; source?: number }): Promise<void>;
+    /** Every keyword of a URL, each passed to `onResult` (PlacesUtils.sys.mjs, keywords.fetch). */
+    fetch(
+      info: { url: string },
+      onResult: (entry: { keyword: string; url: URL; postData: string | null }) => void,
+    ): Promise<unknown>;
+    insert(entry: {
+      keyword: string;
+      url: string;
+      postData?: string;
+      source?: number;
+    }): Promise<void>;
     remove(entry: { keyword: string; source?: number }): Promise<void>;
   };
   // engine/toolkit/components/places/TaggingService.sys.mjs: a URL's tags, set and removed at once.

@@ -4,13 +4,12 @@
 import { expect } from "vitest";
 import {
   type FileItem,
-  type MetaOp,
-  type MirrorOp,
   type MirrorPlan,
   type PlacesMeta,
   parseBookmarksFile,
   planMirror,
 } from "../src/config/bookmarks-file.ts";
+import { recordKeywords } from "../src/config/bookmarks-meta.ts";
 import {
   type Item,
   type Op,
@@ -75,13 +74,22 @@ export class Store {
   }
 }
 
-/** Applies a plan to the tree, with what Places does to keywords on the way, then its metaOps. */
+/** A keyword and the URL it leads to. */
+type Pair = { keyword: string; url: string };
+
+/**
+ * Applies a plan as the mirror does: its bookmark operations, with what Places does to keywords
+ * on the way (a bookmark's new URL takes the old one's keywords and deletes the new one's; the
+ * last bookmark of a URL takes its keywords with it); then the keywords the plan keeps where they
+ * were (`keepKeywords`); then its metaOps. Returns the base to store: the plan's, with the
+ * keywords the run set recorded as the file's and those it removed dropped from that record.
+ */
 export function applyPlan(
   tree: Item,
   store: Store,
-  ops: readonly MirrorOp[],
-  metaOps: readonly MetaOp[],
+  plan: Pick<MirrorPlan, "ops" | "metaOps" | "base" | "keepKeywords">,
 ) {
+  const { ops, metaOps } = plan;
   const s = store.clone();
   const before = index(tree);
   const after = applyOps(tree, ops as unknown as Op[]);
@@ -96,13 +104,29 @@ export function applyPlan(
     if (left.has(u)) continue;
     for (const [k, e] of s.keywords) if (e.url === u) s.keywords.delete(k);
   }
+  // The host read each of these before the bookmark operations, POST data and all.
+  for (const { keyword, url } of plan.keepKeywords) {
+    const was = store.keywords.get(keyword);
+    expect(was?.url, `the plan keeps ${keyword}, which Places had elsewhere`).toBe(url);
+    if (!was || s.keywords.get(keyword)?.url === url) continue;
+    s.keywords.delete(keyword);
+    for (const [k, e] of s.keywords) {
+      if (e.url === url && (e.postData ?? "") === (was.postData ?? "")) s.keywords.delete(k);
+    }
+    s.keywords.set(keyword, { ...was });
+  }
+  const set: Pair[] = [];
+  const removed: string[] = [];
   for (const o of metaOps) {
     if (o.op === "removeKeyword") {
       expect(s.keywords.get(o.keyword)).toEqual({ url: o.url, postData: null });
       s.keywords.delete(o.keyword);
+      removed.push(o.keyword);
     } else if (o.op === "setKeyword") {
-      expect(s.keywords.get(o.keyword)?.postData ?? null).toBeNull();
+      // The host leaves a keyword another URL holds: a plan removes it there first, or not at all.
+      expect(s.keywords.has(o.keyword), `${o.keyword} is set while Places holds it`).toBe(false);
       s.insert(o.keyword, o.url);
+      set.push({ keyword: o.keyword, url: o.url });
     } else if (o.op === "untag") {
       s.tags.set(
         o.url,
@@ -110,7 +134,10 @@ export function applyPlan(
       );
     } else s.tags.set(o.url, [...(s.tags.get(o.url) ?? []), ...o.tags]);
   }
-  return { tree: after, store: s };
+  const { fileKeywords: record, ...rest } = plan.base;
+  const fileKeywords = recordKeywords(record, { set, removed });
+  const base: MirrorPlan["base"] = fileKeywords ? { ...rest, fileKeywords } : rest;
+  return { tree: after, store: s, base };
 }
 
 export type PlanInput = Parameters<typeof planMirror>[0];
@@ -146,16 +173,16 @@ export function load(
   const { places: tree = places(), store = new Store(), ...more } = input;
   const p = plan(text, { ...more, places: tree, store });
   expect(p.ask).toBeNull();
-  const after = applyPlan(tree, store, p.ops, p.metaOps);
+  const after = applyPlan(tree, store, p);
   const again = plan(text, {
     ...more,
     places: after.tree,
     store: after.store,
-    base: p.base,
+    base: after.base,
   });
   expect({ ops: again.ops, metaOps: again.metaOps }).toEqual({ ops: [], metaOps: [] });
-  expect(again.base).toEqual(p.base);
-  return { p, ...after, base: p.base };
+  expect(again.base).toEqual(after.base);
+  return { p, ...after };
 }
 
 /** Every bookmark of a file by path, with its keyword and tags, or "url" for a URL string. */

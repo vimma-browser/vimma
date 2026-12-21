@@ -635,11 +635,11 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     if (!m.ok) throw new Error(m.error);
     const out = m.text ?? text;
     const p = plan(out, { places: from.places, store: from.store, base: m.base });
-    const after = applyPlan(from.places, from.store, p.ops, p.metaOps);
+    const after = applyPlan(from.places, from.store, p);
     const again = merge({
       ...more,
       text: out,
-      base: p.base,
+      base: after.base,
       places: after.tree,
       meta: after.store.meta(),
     });
@@ -672,10 +672,12 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     expect(one.p.metaOps).toEqual([]);
     expect(one.m.conflicts).toEqual([]);
     // A line left with neither is a URL string again.
-    const bare = { base: one.p.base, places: one.tree, store: new Store() };
+    const bare = { base: one.base, places: one.tree, store: new Store() };
     expect(run(out, bare).text).toBe(TEXT.replace(/\{.*\}/, JSON.stringify(U)));
 
-    // Both sides changed the keyword: the file's stays, and the tags only Places changed are taken.
+    // Both sides changed the keyword: the line's stays in the file, and the tags only Places
+    // changed are taken. Places keeps the keyword given in Firefox, which is not the file's to
+    // replace (Behaviour 6), and the line says so.
     const both = TEXT.replace('keyword = "g"', 'keyword = "mine"');
     const two = run(both, from);
     expect(metaOf(two.text)).toMatchObject({
@@ -684,15 +686,22 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     });
     expect(two.m.conflicts).toEqual([{ table: "work", path: ["a"], what: "change" }]);
     expect(two.m.putBack).toHaveLength(1);
-    expect(two.store.at(U)).toEqual({ keyword: "mine", tags: ["new", "y"] });
+    expect(two.store.at(U)).toEqual({ keyword: "h", tags: ["new", "y"] });
+    expect(two.p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `keyword mine not set: ${U} keeps h, set outside the file; remove it in Firefox to use mine`,
+      },
+    ]);
     // The same change on both sides is no conflict.
     const same = run(TEXT.replace('keyword = "g"', 'keyword = "h"'), from);
     expect(same.m.conflicts).toEqual([]);
   });
 
   test("with putBackMeta, an outside keyword and tag change is put back and never written", () => {
-    // Delivery step 2: the file to Places only. A table line's keyword and tags come back from
-    // the file; a URL-string line and a bookmark new in Places stay URL strings.
+    // Delivery step 2: the file to Places only. A table line's tags come back from the file, and
+    // a URL-string line and a bookmark new in Places stay URL strings. The keyword given in
+    // Firefox stays: it is not the file's to replace (Behaviour 6).
     const from = agreedMeta();
     from.store.keywords.delete("g");
     from.store.insert("h", U);
@@ -707,12 +716,17 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     expect(r.m.conflicts).toEqual([]);
     expect(r.m.putBack).toHaveLength(1);
     expect(r.p.metaOps).toEqual([
-      { op: "removeKeyword", url: U, keyword: "h", table: "work" },
-      { op: "setKeyword", url: U, keyword: "g", table: "work", line: 2 },
       { op: "untag", url: U, tags: ["new"], table: "work" },
       { op: "tag", url: U, tags: ["x"], table: "work" },
     ]);
-    expect(r.store.at(U)).toEqual({ keyword: "g", tags: ["x", "y"] });
+    expect(r.store.at(U)).toEqual({ keyword: "h", tags: ["x", "y"] });
+    // A keyword of the file's that Firefox only removed is put back.
+    const removed = agreedMeta();
+    removed.store.keywords.delete("g");
+    const back = run(TEXT, removed, { putBackMeta: true });
+    expect(back.p.metaOps).toEqual([
+      { op: "setKeyword", url: U, keyword: "g", table: "work", line: 2 },
+    ]);
     expect(r.store.at(V)).toEqual({ keyword: "bb", tags: [] });
     expect(r.store.at("https://d.example/")).toEqual({ keyword: null, tags: ["t"] });
 

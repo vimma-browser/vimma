@@ -136,17 +136,17 @@ describe("bookmarks.toml keyword and tag fuzzing", () => {
             expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([]);
             const p = within(500, () => plan(text, { places: tree, store: s, base }));
             // applyPlan checks that no operation names a keyword that has POST data.
-            const done = applyPlan(tree, s, p.ops, p.metaOps);
+            const done = applyPlan(tree, s, p);
             expect(done.store.at(OUTSIDE)).toEqual({ keyword: "out", tags: ["theirs"] });
 
-            const again = plan(text, { places: done.tree, store: done.store, base: p.base });
+            const again = plan(text, { places: done.tree, store: done.store, base: done.base });
             expect({ ops: again.ops, metaOps: again.metaOps }).toEqual({ ops: [], metaOps: [] });
             expect(again.outsideMeta).toEqual([]);
             if (all) {
               const m = mergeOutside({
                 text,
                 source: "bookmarks.toml",
-                base: p.base,
+                base: done.base,
                 places: done.tree,
                 bookmarklets: "none",
                 meta: done.store.meta(),
@@ -201,8 +201,7 @@ describe("bookmarks.toml keyword and tag fuzzing", () => {
                 base = m.base;
               }
               const p = plan(now, { places: tree, store: s, base, putBackGuids });
-              ({ tree, store: s } = applyPlan(tree, s, p.ops, p.metaOps));
-              base = p.base;
+              ({ tree, store: s, base } = applyPlan(tree, s, p));
               return now;
             };
 

@@ -76,10 +76,12 @@ While it is `false`, a table value stays the error it is today.
    regard to case. The order of `tags` carries no meaning: Places returns a
    URL's tags sorted, and Vimma compares them as a set and writes them sorted the same way.
    `tags = []` is valid and means no tags.
-4. An inline-table line **owns** its bookmark's keyword and tags: after a load, the bookmark's URL
-   has exactly the keyword and the tags the line names, and a line without `keyword` or without
-   `tags` removes them. A URL-string line owns neither: a load leaves the keyword and tags that
-   Places holds for it as they are, as today (Design decision 15).
+4. An inline-table line **owns** its bookmark's tags, and the keyword the file sets for it: after
+   a load, the bookmark's URL has exactly the tags the line names, and a line without `tags`
+   removes them. The keyword a line names is set when its URL has none, and a line without
+   `keyword` removes the keyword the file set. A keyword set outside the file is the user's: no
+   line removes or replaces it (Behaviour 6). A URL-string line owns neither: a load leaves the
+   keyword and tags that Places holds for it as they are, as today (Design decision 15).
 5. These are errors, each at the later line, and as every error they stop the whole file from
    applying (bookmarks-file Behaviour 4; Design decision 16):
    - one keyword on two inline-table lines whose URLs differ, in the same table or in two;
@@ -89,26 +91,40 @@ While it is `false`, a table value stays the error it is today.
    Two inline-table lines with one URL and the same keyword and tags are valid, and so is an
    inline-table line beside a URL-string line with the same URL: the string line owns nothing.
 
-6. A keyword that Places already gives to another URL is not taken from it unless the base
-   records that URL's inline-table line as owning the keyword, that is, the file set it there
-   (Design decision 5). A keyword set outside the file stays where it is: at a bookmark outside
-   the mirrored folders, on a URL-string line, and also on a URL an inline-table line names.
-   The line's bookmark and tags apply, the keyword is not set, and the status bar says
-   `bookmarks.toml:<line>: keyword g belongs to <url>; not set`. A line whose new keyword would
-   replace such a keyword on its own URL while another line names that keyword keeps the URL's
-   keyword too, because the replacement would free the keyword for the other line, and says
-   `bookmarks.toml:<line>: keyword z not set: <url> keeps g, set outside the file`. A keyword
-   that a table's first run finds at an inline-table line's URL, set outside the file, stays
-   there for as long as Places has it there, whatever else the line changes later (its tags, or
-   a `keyword` it names and drops again), unless the line names another keyword, which replaces
-   it (Behaviour 15); the base records it as the line's `outside` keyword, and it is never the
-   file's to give to another line. A line that is skipped or paused (a `javascript:` line under
-   `bookmarklets = "none"`, or a line of a paused table) still counts as another line that names
-   its keyword for these rules: a new keyword on a line does not replace a URL's outside keyword
-   that such a line names. A URL-string
-   line whose keyword an inline-table line of another URL names stays a URL string, tags
-   included: no write turns it into a table without the keyword, because that table would say the
-   bookmark has none.
+6. The file removes, replaces or moves only a keyword it set itself (Design decision 5). The base
+   records each keyword a run set, by its word and the URL it was set for, once Places holds it
+   there. A run counts a keyword as the file's only while Places still holds that word for that
+   URL, without POST data. Every other keyword Places holds is the user's, whatever lines,
+   tables, runs and edits came before: one given in Firefox, one Places had before the file named
+   its URL, one whose URL Firefox changed since the file set it, and every keyword after
+   `:bookmarks forget` or a lost base. For a keyword that is the user's:
+   - **A line that names another keyword for its URL does not replace it.** The line's bookmark
+     and tags apply, its keyword is not set, and the status bar says
+     `bookmarks.toml:<line>: keyword new not set: <url> keeps g, set outside the file; remove it in Firefox to use new`.
+   - **A line that names it for another URL does not take it.** The status bar says
+     `bookmarks.toml:<line>: keyword g belongs to <url>; not set`.
+   - **A line without `keyword` leaves it.** When the line named it until that edit, the status
+     bar says `bookmarks.toml:<line>: keyword g stays: set outside the file; remove it in Firefox`.
+   - **No bookmark operation takes it along.** Firefox moves every keyword of a bookmark to the
+     bookmark's new URL, deletes the keywords that URL had, and drops a URL's keywords with its
+     last bookmark (Research). After a run's bookmark operations the mirror sets each such
+     keyword again for the URL it had, with its POST data. When no bookmark of that URL is left,
+     it first adds one to Other Bookmarks, with the title the removed one had, and the status
+     bar says
+     `bookmarks.toml: 1 keyword set outside the file stays at the old URL, bookmarked in Other Bookmarks`.
+     The user removes that bookmark in Firefox to remove the keyword.
+
+   Once the user removes their keyword in Firefox, or gives it to another bookmark there, the
+   run that follows sets the line's: while a line's keyword is not set for one of these reasons,
+   a keyword change of any bookmark starts a run, also of one outside the mirrored folders. A keyword the file set, and that Places still holds where the file set
+   it, is the file's: the line that drops it removes it, another line that names it gets it, and
+   it follows its line to a new URL. A keyword that the user removes and then gives to the same
+   URL again counts as the file's, because Places then holds exactly what the file set.
+
+   A URL-string line whose keyword an inline-table line of another URL names stays a URL string,
+   tags included: no write turns it into a table without the keyword, because that table would
+   say the bookmark has none.
+
 7. A keyword that is also the alias of an installed search engine is set, and the status bar
    says `bookmarks.toml:<line>: keyword w never matches: Wikipedia (en) has that alias`, because
    Firefox resolves the alias first (Research, Design decision 18).
@@ -124,7 +140,8 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     therefore also sets what every other bookmark of that URL shows, in or outside the mirrored
     folders. A line that is removed from the file removes its bookmark; Firefox then drops the
     URL's keyword only when no bookmark of that URL is left (Research). Vimma removes the tags the
-    line owned only when no bookmark of that URL is left either.
+    line owned only when no bookmark of that URL is left either. A keyword of that URL that the
+    file did not set stays (Behaviour 6).
 11. A keyword that carries POST data in Places is never read into the file, changed or removed,
     because the file has no place for the POST data (Design decision 7). A URL may hold such a
     keyword beside the one its line names.
@@ -140,17 +157,21 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     tags (the Library, the star panel, an import, a Sync) is written to the file with the burst
     it belongs to (bookmarks-file Behaviour 13; Design decision 17): an inline-table line gets the
     new `keyword` and `tags`; a URL-string line becomes an inline table; and a line left with
-    neither is written as a URL string again.
-14. With `"vimma"` or `"none"`, an outside change to the keyword or tags of an inline-table line
-    is put back from the file, with the notice of bookmarks-file Behaviour 14. A URL-string
-    line's keyword and tags are not Vimma's to put back and stay as changed.
+    neither is written as a URL string again. A keyword written to the file this way stays the
+    user's (Behaviour 6): removing the key from the line later does not remove it from Firefox.
+14. With `"vimma"` or `"none"`, an outside change to the tags of an inline-table line is put back
+    from the file, and so is a keyword of the file's that Firefox removed, with the notice of
+    bookmarks-file Behaviour 14. A keyword given in Firefox to an inline-table line's URL stays,
+    also in place of the file's (Behaviour 6). A URL-string line's keyword and tags are not
+    Vimma's to put back and stay as changed.
 15. The first run with the feature on, and the first run of a table that takes over a folder
     (bookmarks-file Behaviour 18), removes no keyword and no tag: with `"all"`, the keywords and
     tags Places holds for the bookmarks of URL-string lines are written into the file as one
     edit, and the status bar says how many lines changed; with `"vimma"` or `"none"`, nothing is
-    written and those lines stay URL strings (Design decision 17). One keyword is replaced even
-    then: an inline-table line that names a keyword replaces the one its URL has without POST
-    data, because Places holds only one per URL.
+    written and those lines stay URL strings (Design decision 17). No keyword is replaced either:
+    an inline-table line that names a keyword for a URL that already has one gets the warning of
+    Behaviour 6. (Since changed: such a line replaced the URL's keyword on the first run, which
+    freed the replaced keyword for another line of the file.)
 16. A keyword or tag given in a private window is never written, as for titles and URLs
     (`docs/security/08-config-toml.md`, F7). It stays in Places, beside a URL-string line and
     beside an inline-table line alike, and the base records it as withheld (Design decision 20):
@@ -314,7 +335,9 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    the model has an ownership flag (inline table or URL string), a keyword or none, and a set of
    tags; the base stores the same three, so that a change on one side is never taken for a
    removal on the other, as for paths and URLs (bookmarks-file D4). When both sides changed one
-   bookmark's keyword or tags, the file wins, as it does for titles and URLs. Rejected: applying
+   bookmark's keyword or tags, the file wins, as it does for titles and URLs: the line keeps its
+   own, and Places gets the line's tags. A keyword the user gave in Firefox stays in Places beside
+   the line that names another (Design decision 5). Rejected: applying
    the file's keywords and tags at every load without a base, because a keyword set in the
    Library would be removed two seconds later.
 2. **A base without keywords and tags is upgraded by a merge.** A base written before this
@@ -333,18 +356,57 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    which line changed without reading the tags root. Events with `isTagging` stay skipped,
    because they describe the tag folder's own entries, which are not the user's bookmarks
    (bookmarks-file D16).
-5. **A load never takes a keyword the file did not set.** The plan gives a keyword held at
-   another URL to a line only when the base records that URL's line as owning it and Places got
-   it there; otherwise the keyword is not set and the line gets a warning (Behaviour 6), because
-   `keywords.insert` would move the keyword without a question (Research) and so change a
-   bookmark the user keyword-ed outside the file, which bookmarks-file Behaviour 21 rules out.
-   Naming the holder's URL on a line is not enough: that line then owns the URL's keyword from
-   that run on, but not a keyword set before it. Before each insert the mirror fetches the
-   keyword again and leaves one another URL holds. The check and the insert run in Vimma's one
-   queue (bookmarks-file D11), which orders the mirror's own writes only: Places has no
-   compare-and-set for keywords, so another writer (an add-on, Sync) that sets the keyword
-   between the fetch and the insert has it moved by the insert. Rejected: an error that stops the file, because the conflict lies in
-   the profile, not in the file, and the same file is valid on another machine.
+5. **The file removes, replaces or moves only a keyword it set itself.** The base lists the
+   keywords the file set (`fileKeywords`, each a word and a URL). An entry is written when the
+   mirror's own insert ran and Places then held the keyword for that URL; a keyword that was
+   already where a line names it is not recorded. A run counts an entry only while Places holds
+   that word for that URL without POST data, and returns the base without the others. Any keyword
+   not in the list is the user's, and the plan neither removes it, nor replaces it with a line's,
+   nor gives it to another line (Behaviour 6), because a file from someone else must never take
+   a keyword the user set, by any sequence of edits, and `keywords.insert` moves a keyword
+   without a question (Research). The rule fails closed: the list is the only thing that makes a
+   keyword the file's, so a missing, stale or forged list can only make the file's own keywords
+   count as the user's. `:bookmarks forget` and a base without tables drop the list.
+
+   Bookmark operations get the same care, because Firefox moves and drops keywords with them
+   whoever set them (Research). The plan names the user's keywords that its bookmark operations
+   would move or drop (`keepKeywords`). The mirror reads each one before those operations and
+   sets it again after them, removing it first where Firefox moved it, because `keywords.insert`
+   fails on a URL that has another keyword with the same POST data. If that insert fails, the
+   keyword is gone and not at the file's URL. A URL that the operations left without a bookmark
+   gets one in Other Bookmarks, which no table mirrors, because a keyword without a bookmark does
+   not last and cannot be managed: Firefox shows and edits a keyword only on a bookmark, and
+   `keywords.removeFromURLsIfNotBookmarked` deletes the keywords of every URL without a
+   bookmark, not only of the URLs it is given, whenever a bookmark that has a keyword is
+   removed.
+
+   Before each insert of a line's keyword the mirror fetches the keyword again and leaves one
+   another URL holds, and it sets none for a URL that has got a keyword since the plan, which
+   the insert would replace. The check and the insert run in Vimma's one queue (bookmarks-file D11),
+   which orders the mirror's own writes only: Places has no compare-and-set for keywords, so
+   another writer (an add-on, Sync) that sets the keyword between the fetch and the insert has
+   it moved by the insert.
+
+   The cost is an extra step in Firefox where the user's own action meets a keyword the file did
+   not set: to use a line's keyword on a URL that has one from Firefox, the user removes that
+   one there; a keyword given in Firefox stays at its URL when its line gets a new URL or goes,
+   with a bookmark in Other Bookmarks when it was the URL's last, also when the user removed
+   the line or changed its URL with Vimma's own keys, and is given to the new bookmark in
+   Firefox; a keyword of the file's whose bookmark gets a new
+   URL in Firefox is the user's from then on; and after `:bookmarks forget` the file's former
+   keywords are the user's. Rejected:
+   - recording the keywords set outside the file where a run sees them (at a table's first run,
+     in a line's base entry), because that record has to cover every way a URL comes under a
+     line (a new line in a table that ran before, a URL-string line turned into a table, a
+     line's new URL, the first run's replacement of the URL's keyword), and each one it misses
+     frees the user's keyword for another line;
+   - counting a keyword as the file's because a line names it or names its URL, for the same
+     reason;
+   - following a keyword of the file's to the URL its bookmark got in Firefox, because a run
+     cannot tell that move from the user giving the same word to another bookmark;
+   - an error that stops the file, because the conflict lies in the profile, not in the file,
+     and the same file is valid on another machine.
+
 6. **A keyword on a `javascript:` line follows the bookmarklets setting.** The mirror sets a
    keyword only for a bookmark it has itself put into Places or matched there, never for a line
    it skipped, because `keywords.insert` needs no bookmark (Research) and Firefox's address bar
@@ -477,9 +539,10 @@ in two ways, and every pull request of it gets a review by a session that did no
     keyword cannot be captured; Behaviour 7 says when a keyword is dead for that reason.
   - Behaviour 2 refuses a keyword that holds `.`, `/`, `:`, `?` or `#` or starts with `@`, so a
     keyword cannot be a host name, a URL or an alias look-alike (Design decision 18).
-  - Behaviour 6 keeps a file from taking a keyword the user set outside it, also on a URL a
-    line of the file names: only a keyword the base records as set by the file moves between
-    its lines.
+  - Behaviour 6 keeps a file from taking a keyword the user set outside it, by any sequence of
+    edits: a run removes, replaces or moves only a keyword the base records as set by the file
+    and that Places still holds for that URL, and no bookmark operation takes another keyword
+    along (Design decision 5).
   - Behaviour 8 names every keyword a run sets or changes and the host it leads to, and the
     address bar shows the keyword's target as its first result before Enter. `:open` shows no
     preview.
@@ -549,6 +612,15 @@ Written first and seen to fail.
   - `export writes a table for a bookmark with a keyword or tags, a string for the rest`
 - `bookmarks-meta.test.ts`: which side a keyword or tag belongs to over several runs, and what a
   private window gave (Behaviour 16), with one test for each way Places moves such a value.
+- `bookmarks-keywords.test.ts`: whose a keyword is (Behaviour 6): each sequence of edits by which
+  a file once took a keyword given in Firefox, the record of the file's keywords and a record
+  that Places does not bear out, and the keywords a line's new URL or removal leaves in place.
+- `test/fuzz/bookmarks-keywords.fuzz.test.ts`: a model of the file, Places and the mirror over
+  random sequences of file edits (lines and tables added and removed, both forms of a line, new
+  URLs, keywords and tags), changes in Firefox, `:bookmarks forget`, a lost base, restarts,
+  pauses and `write_back` values (`bookmarks-keywords-model.ts`): a keyword set outside the file
+  leads where the user put it after every run, with its POST data, until the user removes it;
+  a line's keyword that is free is set; and a run's closing compare writes no keyword.
 - `test/fuzz/bookmarks-private.fuzz.test.ts`: a model of the file, Places and the mirror over
   random sequences of private and normal changes, pauses and `write_back` values
   (`bookmarks-private-model.ts`): no write of the file names a value a private window gave, and
@@ -564,6 +636,12 @@ Written first and seen to fail.
 - `a_string_line_leaves_a_library_keyword_and_tags_alone`
 - `a_keyword_typed_after_open_opens_the_bookmark` (`:open g`, and `:open mdn fetch` with `%s`)
 - `a_keyword_of_a_bookmark_outside_the_file_is_not_taken`
+- `a_keyword_set_in_firefox_stays_through_edits_of_the_file`
+- `a_line_naming_another_keyword_does_not_replace_one_set_in_firefox`
+- `a_lines_new_url_or_removal_leaves_a_keyword_set_in_firefox`
+- `a_keyword_of_the_files_removed_in_firefox_is_put_back`
+- `a_keyword_removed_in_firefox_from_a_url_outside_the_file_frees_it`
+- `forget_makes_the_files_keywords_the_users`
 - `a_keyword_equal_to_an_engine_alias_is_reported`
 - `a_load_that_sets_keywords_names_them_in_the_status_bar`
 - `a_javascript_line_gets_no_keyword_while_bookmarklets_is_none`
@@ -598,7 +676,8 @@ Each sub-PR is mergeable alone, with its tests, behind `vimma.feature.bookmarksM
    base upgrade, the line writer's operation and the export, all in vimma-core with their vitest
    and fuzz tests. The pref is added, default `false`.
 2. **Mirror.** `BookmarksFile.sys.mts` sets and removes keywords and tags from the file, with
-   the keyword conflict check, the `javascript:` rule, the notices and the base's new fields.
+   the keyword conflict check, the `javascript:` rule, the notices and the base's new fields,
+   among them the list of the keywords the file set (Design decision 5).
    File to Places only; outside changes to an inline-table line are put back. For Behaviour 16
    the mirror stores `withheld` from every base a plan or a merge returns, passes the stored
    base with its `local` list to the merge, and names in `putBackGuids` every bookmark of a URL

@@ -1,0 +1,53 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Fuzzing whose a keyword is (docs/specs/bookmarks-tags-keywords.md, Behaviour 6 and Design
+// decision 5) over random sequences of file edits, changes in Firefox and runs:
+// bookmarks-keywords-model.ts holds the model and its checks. The first property draws from every
+// change; the others each draw from the few changes of one route by which a file once took a
+// keyword the user had set, so that a short run finds that route again.
+import { describe, test } from "vitest";
+import { FUZZ_TIMEOUT, fuzz } from "./harness.ts";
+import { EVERYTHING, type Profile, keywordsStay } from "./bookmarks-keywords-model.ts";
+
+const ROUTES: [string, Profile][] = [
+  ["any sequence of edits, changes in Firefox, write_back values and pauses", EVERYTHING],
+  [
+    "lines edited and added beside a bookmark outside the mirrored folders",
+    { acts: ["file"], fileEdits: ["value", "value", "add"], sameUrl: true, steps: 5 },
+  ],
+  [
+    "a line that gets another URL, or is removed with its table",
+    {
+      acts: ["file"],
+      fileEdits: ["value", "value", "remove", "add", "dropTable", "addTable"],
+      start: ["home", "menu"],
+    },
+  ],
+  [
+    "a keyword given and removed in Firefox between edits",
+    { acts: ["file", "keyword", "noKeyword"], modes: ["all", "vimma"], start: ["home", "menu"] },
+  ],
+  [
+    "forget, a lost base and restarts between edits",
+    { acts: ["file", "forget", "lose", "restart", "keyword"], modes: ["all", "vimma"] },
+  ],
+  [
+    "a bookmark's URL edited in Firefox, and bookmarks added and removed there",
+    {
+      acts: ["file", "url", "add", "remove", "keyword"],
+      modes: ["all", "vimma", "none"],
+      pauses: true,
+      start: ["home", "menu"],
+    },
+  ],
+];
+
+describe("bookmarks.toml: a keyword set outside the file", () => {
+  test.each(ROUTES)(
+    "is never removed, replaced or moved by a run: %s",
+    (title, profile) => fuzz(`bookmarks-keywords: ${title}`, keywordsStay(profile)),
+    FUZZ_TIMEOUT,
+  );
+});
