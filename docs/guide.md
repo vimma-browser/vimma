@@ -6903,7 +6903,9 @@ URL.
   a private window opened) stays in Firefox only, and a change to a mirrored bookmark is put
   back, with a notice. Removals are written. Renaming such a bookmark later from a normal
   window, changing its address or moving it to another folder writes it to the file; a sort
-  does not, and a folder made in a private window stays out with everything in it. Firefox does
+  does not, and a folder made in a private window stays out with everything in it.
+  `:bookmarks forget` keeps this: when the file takes its folders over again, what a private
+  window added or renamed there stays in Firefox as it is and gets no line. Firefox does
   not say which window a change came from, so Vimma goes by the window in front: the Library
   counts as the window that last opened or raised it (with its key, a menu or the bookmarks
   button), a bookmark dialog as the window that opened it, and a change an add-on makes as the

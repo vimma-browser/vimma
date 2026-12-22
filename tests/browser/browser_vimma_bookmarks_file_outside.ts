@@ -1567,3 +1567,236 @@ add_task(async function a_later_rename_of_a_folder_from_a_normal_window_wins_aft
   );
   await reset();
 });
+
+// `:bookmarks forget` and what a private window made or changed (Behaviours 12 and 19): the
+// table that takes the folder over again leaves those items in Places and writes no line for
+// them, under every `write_back` value that writes, also when no run had handled the change
+// before the forget (the file was paused, or the change's burst had not run).
+
+const NEWS = `${FILE}"News" = "https://news.example/"\n`;
+const WITH_NEWS = [...LOADED, "News https://news.example/"];
+const FROM_PRIVATE = /secret|private\.example/;
+
+/** How many bookmarks Places has of `url`. */
+async function countOf(url: string) {
+  let n = 0;
+  await PlacesUtils.bookmarks.fetch({ url }, () => n++);
+  return n;
+}
+
+/** Edits the file to `text`, and checks that the run of it wrote nothing of a private window's. */
+async function takenOver(text: string, msg: string) {
+  await IOUtils.writeUTF8(bookmarksFile, text);
+  await quiet();
+  await quiet();
+  const now = await IOUtils.readUTF8(bookmarksFile);
+  Assert.ok(!FROM_PRIVATE.test(now), `${msg}: the file has nothing a private window made`);
+  return now;
+}
+
+for (const mode of [null, "vimma"]) {
+  add_task(async function forget_keeps_what_a_private_window_made_during_a_pause() {
+    info(`write_back = ${mode ?? "all"}`);
+    await setWriteBack(mode);
+    await IOUtils.writeUTF8(bookmarksFile, FILE);
+    await untilFolder("work", LOADED, "loaded");
+    const work = ((await topFolder("work")) as Node).guid;
+    await IOUtils.writeUTF8(bookmarksFile, `${FILE}broken\n`);
+    await quiet();
+    Assert.equal(mirror.paused?.why, "error", "paused by the file's error");
+    let made = "";
+    await inPrivate(async () => {
+      made = (await PlacesUtils.bookmarks.insert({ parentGuid: work, ...PRIVATE_ADD })).guid;
+    });
+    await mirror.forget();
+    Assert.deepEqual(mirror.base?.local, [made], "listed by :bookmarks forget");
+    Assert.ok(!(await IOUtils.exists(mirror.privatePath)), "and its mark ends with the base");
+    Assert.equal(await takenOver(NEWS, "the takeover"), NEWS, "no line for it");
+    await untilFolder(
+      "work",
+      [...LOADED, "secret https://private.example/", "News https://news.example/"],
+      "and it stays in Places",
+    );
+    const more = `${NEWS}"More" = "https://more.example/"\n`;
+    Assert.equal(await takenOver(more, "a later edit"), more, "nor after a later edit");
+    Assert.equal(await countOf(PRIVATE_ADD.url), 1, "still in Places, once");
+    await reset();
+  });
+
+  add_task(async function forget_keeps_what_a_private_window_made_within_its_burst() {
+    info(`write_back = ${mode ?? "all"}`);
+    await setWriteBack(mode);
+    await IOUtils.writeUTF8(bookmarksFile, FILE);
+    await untilFolder("work", LOADED, "loaded");
+    const work = ((await topFolder("work")) as Node).guid;
+    await inPrivate(async () => {
+      await PlacesUtils.bookmarks.insert({ parentGuid: work, ...PRIVATE_ADD });
+      await mirror.forget();
+    });
+    Assert.equal(mirror.base?.local?.length, 1, "listed by :bookmarks forget");
+    Assert.equal(await takenOver(NEWS, "the takeover"), NEWS, "no line for it");
+    Assert.equal(await countOf(PRIVATE_ADD.url), 1, "and it stays in Places");
+    await reset();
+  });
+}
+
+add_task(async function a_listed_item_stays_out_of_the_file_under_write_back_vimma() {
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const work = ((await topFolder("work")) as Node).guid;
+  await inPrivate(async () => {
+    const f = await PlacesUtils.bookmarks.insert({
+      parentGuid: work,
+      type: PlacesUtils.bookmarks.TYPE_FOLDER,
+      title: "secret folder",
+    });
+    await PlacesUtils.bookmarks.insert({ parentGuid: f.guid, ...PRIVATE_ADD });
+    await quiet();
+  });
+  Assert.equal(mirror.base?.local?.length, 1, "the folder is listed");
+  await mirror.forget();
+  await setWriteBack("vimma");
+  Assert.equal(await takenOver(NEWS, "the takeover"), NEWS, "no line for what the folder holds");
+  await untilFolder(
+    "work",
+    [
+      ...LOADED,
+      { "secret folder/": ["secret https://private.example/"] },
+      "News https://news.example/",
+    ],
+    "the folder and what it holds stay in Places",
+  );
+  // The next run, which has a base for the table, removes nothing of it either.
+  const more = `${NEWS}"More" = "https://more.example/"\n`;
+  Assert.equal(await takenOver(more, "a later edit"), more, "nor after a later edit");
+  Assert.equal(await countOf(PRIVATE_ADD.url), 1, "still in Places");
+  await reset();
+});
+
+for (const listed of [false, true]) {
+  add_task(async function forget_keeps_a_private_rename_out_of_the_file() {
+    info(listed ? "with an item already listed" : "with nothing listed before");
+    await IOUtils.writeUTF8(bookmarksFile, FILE);
+    await untilFolder("work", LOADED, "loaded");
+    const work = ((await topFolder("work")) as Node).guid;
+    if (listed) {
+      await inPrivate(async () => {
+        await PlacesUtils.bookmarks.insert({
+          parentGuid: work,
+          url: "https://other.example/",
+          title: "o",
+        });
+        await quiet();
+      });
+    }
+    await IOUtils.writeUTF8(bookmarksFile, `${FILE}broken\n`);
+    await quiet();
+    const mail = await guidOf("https://mail.example.com/");
+    await inPrivate(async () => {
+      await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
+    });
+    await mirror.forget();
+    Assert.ok(mirror.base?.local?.includes(mail), "the renamed bookmark is listed");
+    Assert.equal(await takenOver(NEWS, "the takeover"), NEWS, "its line stays as the file has it");
+    const now = JSON.stringify(await folderContents("work"));
+    Assert.ok(now.includes("secret title https://mail.example.com/"), "Places keeps the bookmark");
+    Assert.ok(now.includes("Mail https://mail.example.com/"), "and the line has its own");
+    const more = `${NEWS}"More" = "https://more.example/"\n`;
+    Assert.equal(await takenOver(more, "a later edit"), more, "nor after a later edit");
+    Assert.equal(await countOf("https://mail.example.com/"), 2, "no further copy is made");
+    await reset();
+  });
+}
+
+for (const mode of [null, "vimma"]) {
+  for (const what of ["sort", "moveFolder", "moveTable", "renameTable"]) {
+    add_task(async function a_private_reorder_before_forget_makes_no_second_copy() {
+      info(`write_back = ${mode ?? "all"}, ${what}`);
+      await setWriteBack(mode);
+      await IOUtils.writeUTF8(bookmarksFile, FILE);
+      await untilFolder("work", LOADED, "loaded");
+      const table = (await topFolder("work")) as Node;
+      const kids = ((await PlacesUtils.promiseBookmarksTree(table.guid)) as Node).children ?? [];
+      await PlacesUtils.bookmarks.insert({
+        parentGuid: toolbarGuid,
+        url: "https://z.example/",
+        title: "z",
+      });
+      await IOUtils.writeUTF8(bookmarksFile, `${FILE}broken\n`);
+      await quiet();
+      await inPrivate(async () => {
+        if (what === "sort") {
+          const order = kids.map((k) => k.guid).reverse();
+          await PlacesUtils.bookmarks.reorder(table.guid, order);
+        } else if (what === "moveFolder") {
+          const docs = kids.find((k) => k.title === "docs") as Node;
+          await PlacesUtils.bookmarks.update({ guid: docs.guid, parentGuid: table.guid, index: 2 });
+        } else if (what === "moveTable") {
+          await PlacesUtils.bookmarks.update({
+            guid: table.guid,
+            parentGuid: toolbarGuid,
+            index: 1,
+          });
+        } else {
+          await PlacesUtils.bookmarks.update({ guid: table.guid, title: "secret work" });
+        }
+      });
+      await mirror.forget();
+      Assert.deepEqual(mirror.base?.local ?? [], [], "nothing is listed");
+      let text = NEWS;
+      Assert.equal(await takenOver(text, "the takeover"), text, "the file stays as edited");
+      // A table without a workspace finds its folder by its name: under another name the folder
+      // is no longer the table's, and the table gets a folder of its own, once.
+      const copies = what === "renameTable" ? 2 : 1;
+      Assert.equal(await countOf("https://calendar.example.com/"), copies, "after the takeover");
+      if (what !== "renameTable") await untilFolder("work", WITH_NEWS, "the folder as the file");
+      for (let i = 0; i < 3; i++) {
+        text += `"e${i}" = "https://e${i}.example/"\n`;
+        Assert.equal(await takenOver(text, `edit ${i + 1}`), text, "the file stays as edited");
+        Assert.equal(await countOf("https://calendar.example.com/"), copies, "and no copy more");
+      }
+      await reset();
+    });
+  }
+}
+
+add_task(async function forget_keeps_the_marks_when_its_base_cannot_be_saved() {
+  notANewDatabase();
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const work = ((await topFolder("work")) as Node).guid;
+  const m = mirror as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  const saveBase = m.saveBase!.bind(mirror);
+  // A base write that fails (a full disk): the base is kept in memory only.
+  m.saveBase = async (...a: unknown[]) => {
+    const base = a[0] as typeof mirror.base;
+    if (base?.forgotten === undefined) return saveBase(...a);
+    mirror.base = base;
+    mirror.follow(base);
+    return false;
+  };
+  try {
+    await inPrivate(async () => {
+      await PlacesUtils.bookmarks.insert({ parentGuid: work, ...PRIVATE_ADD });
+      await mirror.forget();
+    });
+  } finally {
+    delete m.saveBase;
+  }
+  Assert.ok(await IOUtils.exists(mirror.privatePath), "the profile keeps the marks");
+  // A restart before anything saves the base again: the stored base still has its table.
+  mirror.stop();
+  mirror.base = undefined;
+  mirror.start();
+  await waitUntil(() => mirror.ready, "started again");
+  await quiet();
+  Assert.equal(await takenOver(NEWS, "the next edit"), NEWS, "no line for the bookmark");
+  await PlacesUtils.bookmarks.update({
+    guid: await guidOf("https://calendar.example.com/"),
+    title: "Cal 2",
+  });
+  await quiet();
+  await untilText(NEWS.replace('"Calendar"', '"Cal 2"'), "a normal window's rename is written");
+  Assert.equal(await countOf(PRIVATE_ADD.url), 1, "and the bookmark stays in Places");
+  await reset();
+});

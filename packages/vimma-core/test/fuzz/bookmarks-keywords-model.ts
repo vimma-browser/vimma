@@ -18,8 +18,13 @@
  * The model marks the bookmark as the host does (BookmarksFile.sys.mts, markWindows): the mark is
  * made whether or not a run follows, goes when a normal window changes the bookmark, stays over a
  * run that quits or fails and for a paused table, and is otherwise dropped by the run that read
- * it. A workspace's folder may be dragged into another table's folder, or into a new folder
- * there that has no line.
+ * it. A private window may also make a bookmark in a mirrored folder, sort such a folder, or
+ * move the folder itself along the toolbar. A workspace's folder may be dragged into another
+ * table's folder, or into a new folder there that has no line.
+ *
+ * `:bookmarks forget` turns the mirror off and keeps, as the host does (core's forgottenLocal),
+ * the list of the items a private window made or changed; the run that turns the mirror on
+ * again leaves them in Places and writes no line for them.
  *
  * Places is modelled with what Firefox does to keywords (bookmarks-meta-fixtures.ts): a
  * bookmark's new URL takes every keyword of the old one along and deletes the new one's, and the
@@ -48,7 +53,8 @@
  * - under `"all"`, the merge writes the file only when a bookmark changed in Firefox: a line
  *   that is held, and a run that stopped, never make it drop or rewrite a line;
  * - a title or URL that a private window gave a mirrored bookmark is nowhere in the file, until
- *   a normal window changes that bookmark, or the base is forgotten or lost;
+ *   a normal window changes that bookmark, or the base is lost; `:bookmarks forget` does not
+ *   end that for an item that is marked or listed when the mirror is turned off;
  * - every plan ends: it reads Places' root no more than PLAN_READS times.
  *
  * After a run that nothing interrupted:
@@ -56,6 +62,7 @@
  * - every line has its bookmark, at the line's URL, or at its old one while a keyword there
  *   holds the line;
  * - a bookmark in a mirrored folder that no line names stays only for a keyword;
+ * - no line has two bookmarks: a run never makes a second copy of what a folder holds;
  * - a keyword that a line names, that Places has nowhere and whose URL has none is set, so that
  *   a mirror that never sets a keyword does not pass;
  * - a keyword of the file's is at a URL whose line names it (or a URL-string line keeps), and
@@ -72,7 +79,7 @@ import {
   parseBookmarksFile,
   planMirror,
 } from "../../src/config/bookmarks-file.ts";
-import { mergeOutside } from "../../src/config/bookmarks-merge.ts";
+import { forgottenLocal, mergeOutside } from "../../src/config/bookmarks-merge.ts";
 import { PLACES_ROOTS } from "../../src/ui/bookmarks.ts";
 import {
   BM,
@@ -169,10 +176,13 @@ const ACTS = {
   /** The base file gone from the profile. */
   lose: fc.record({ kind: fc.constant("lose" as const) }),
   quiet: fc.record({ kind: fc.constant("quiet" as const) }),
-  /** A bookmark renamed, given another URL or dragged elsewhere in a private window. */
+  /**
+   * A private window's change: a bookmark renamed, given another URL or dragged elsewhere, one
+   * made in `where`, that folder sorted, or the folder itself moved along the toolbar.
+   */
   private: fc.record({
     kind: fc.constant("private" as const),
-    what: fc.constantFrom("title", "title", "url", "move"),
+    what: fc.constantFrom("title", "title", "url", "move", "add", "sort", "table"),
     pick: fc.nat(9),
     where: fc.constantFrom("work", "home", "menu"),
   }),
@@ -205,6 +215,8 @@ export type Profile = {
   asks?: boolean;
   /** A step may come while the mirror is paused: its change waits for a later step's run. */
   waits?: boolean;
+  /** The kinds of a private window's change; all of them when absent. */
+  privately?: readonly Extract<Act, { kind: "private" }>["what"][];
   /** Places may hold keywords of URLs without a bookmark before the first run. */
   orphans?: boolean;
   /** Where the bookmarks Places holds before the first run are. */
@@ -294,6 +306,8 @@ export class World {
   stopped = false;
   /** The bookmarks a private window changed, until a run has handled the change. */
   marks = new Set<string>();
+  /** The ones a private window made in a mirrored folder, until a merge has listed them. */
+  added = new Set<string>();
   /** The ones a normal window changed since: off the base's local list at the next merge. */
   normal = new Set<string>();
   /** The base's local list: what a private window brought into a mirrored folder. */
@@ -385,6 +399,7 @@ export class World {
       // A later change from a normal window makes the bookmark an ordinary one.
       if (!mirrored) return;
       this.marks.delete(guid);
+      this.added.delete(guid);
       this.normal.add(guid);
       this.secrets.delete(guid);
       return;
@@ -420,12 +435,14 @@ export class World {
       return table === undefined ? !this.local.includes(g) : hold.has(table);
     };
     for (const g of [...this.marks]) if (!waits(g)) this.marks.delete(g);
+    for (const g of [...this.added]) if (!waits(g)) this.added.delete(g);
     for (const g of [...this.normal]) if (!waits(g)) this.normal.delete(g);
   }
 
   /** The base is gone: what Places holds is taken over as it is, whoever gave it. */
   unmark() {
     this.marks.clear();
+    this.added.clear();
     this.normal.clear();
     this.local = [];
     this.secrets.clear();
@@ -505,6 +522,29 @@ export class World {
         return;
       }
       case "private": {
+        if (a.what === "add" || a.what === "sort" || a.what === "table") {
+          const dir = a.where === "menu" ? undefined : topFolder(this.tree, a.where);
+          const bar = index(this.tree).get(PLACES_ROOTS.toolbar)?.node;
+          // The mirror follows a folder's events only while the stored base has its table.
+          if (!dir || !bar || !this.base?.tables.some((t) => t.folder === dir.guid)) return;
+          if (a.what === "add") {
+            const guid = this.fresh("made");
+            const title = this.fresh("secret");
+            const to = `https://private.example/${this.fresh("p")}`;
+            (dir.children ??= []).push(bm(guid, title, to));
+            this.added.add(guid);
+            this.normal.delete(guid);
+            this.secrets.set(guid, new Set([title, to]));
+          } else if (a.what === "sort") {
+            // Every item of the folder gets a move event, to the folder it is in.
+            dir.children = [...(dir.children ?? [])].reverse();
+            for (const c of dir.children) this.touched(c.guid, true, null);
+          } else {
+            bar.children = [dir, ...(bar.children ?? []).filter((c) => c !== dir)];
+            this.touched(dir.guid, true, null);
+          }
+          return;
+        }
         const node = pick(a.pick);
         if (!node?.uri) return;
         const was = this.mirrored(node.guid);
@@ -589,14 +629,30 @@ export class World {
         this.changedInFirefox = true;
         return;
       }
-      case "forget":
+      case "forget": {
         if (!this.base) return;
+        // As the host: the list takes what the marks name, and the marks end with the base.
+        const local = forgottenLocal({
+          base: { ...this.base, local: this.local },
+          places: this.tree,
+          added: this.added,
+          changed: this.marks,
+          normal: this.normal,
+          folders: [HOME],
+        });
+        // What a private window gave an item that is marked or listed stays out of the file.
+        // A change that a run has handled is that run's to have put back.
+        const open = new Set([...this.marks, ...this.added, ...this.local]);
+        const secrets = new Map([...this.secrets].filter(([g]) => open.has(g)));
         this.forgotten = this.text;
         this.base = null;
         this.addedInFirefox = true;
         this.own();
         this.unmark();
+        this.local = local;
+        this.secrets = secrets;
         return;
+      }
       case "lose":
         if (this.forgotten !== null) return;
         this.base = null;
@@ -673,6 +729,7 @@ export class World {
       approved,
       hold,
       keep,
+      local: this.local,
       makeGuid: () => this.fresh("guid"),
       meta: this.store.meta(),
       putBackGuids: new Set(this.marks),
@@ -729,6 +786,8 @@ export class World {
       if (!e || e.url !== u || e.postData) this.fileSide.delete(pair);
     }
     let keep: string[] = [];
+    // A base without tables is what `:bookmarks forget` left of one that listed anything.
+    if (!this.base && this.local.length) this.base = { tables: [] };
     const merging = !!this.base && mode === "all";
     /** The base the profile holds until this run stores its own. */
     let stored = this.base;
@@ -741,7 +800,7 @@ export class World {
         places: this.tree,
         bookmarklets: "none",
         hold,
-        local: new Set(this.local.filter((g) => !this.normal.has(g))),
+        local: new Set([...this.local, ...this.added].filter((g) => !this.normal.has(g))),
         putBackGuids: new Set(this.marks),
         meta: this.store.meta(),
         putBackMeta: true,
@@ -924,6 +983,11 @@ export class World {
           const named = inFolder.filter((n) => n.title === l.title);
           const found = named.find((n) => !this.local.includes(n.guid)) ?? named[0];
           if (!found) throw new Error(`the line ${l.title} of ${table} has no bookmark`);
+          // One that a keyword holds at another URL stays beside the line's own.
+          const mine = named.filter((n) => !this.local.includes(n.guid) && !keyworded(n.uri));
+          if (mine.length > 1 && !this.stopped) {
+            throw new Error(`the line ${l.title} of ${table} has ${mine.length} bookmarks`);
+          }
           if (found.uri === l.url) continue;
           if (!keyworded(found.uri)) {
             throw new Error(`the bookmark of ${l.title} is at ${found.uri} for no keyword`);
@@ -1030,7 +1094,9 @@ export function keywordsStay(profile: Profile) {
         (ACTS[k] as fc.Arbitrary<Act>).map((a) =>
           a.kind === "file" && profile.fileEdits
             ? { ...a, what: profile.fileEdits[a.pick % profile.fileEdits.length] as FileWhat }
-            : a,
+            : a.kind === "private" && profile.privately
+              ? { ...a, what: profile.privately[a.pick % profile.privately.length]! }
+              : a,
         ),
       ),
     ),

@@ -111,6 +111,18 @@ const ROUTES: [string, Profile][] = [
     },
   ],
   [
+    "forget after a private window made, renamed, moved or sorted bookmarks, or moved a folder",
+    {
+      acts: ["file", "private", "private", "private", "forget", "forget", "title", "move"],
+      fileEdits: ["add", "add", "value", "remove", "rename"],
+      privately: ["add", "add", "title", "url", "move", "sort", "table", "table"],
+      modes: ["all", "all", "vimma"],
+      waits: true,
+      start: ["home"],
+      steps: 9,
+    },
+  ],
+  [
     "a workspace's folder dragged into another table's folder, or a folder without a line there",
     {
       acts: ["file", "nest", "nest", "keyword", "private"],
