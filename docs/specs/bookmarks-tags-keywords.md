@@ -198,19 +198,21 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     line's keyword.
 15. The first run with the feature on, and the first run of a table that takes over a folder
     (bookmarks-file Behaviour 18), removes no keyword and no tag: with `"all"`, the keywords and
-    tags Places holds for the bookmarks of URL-string lines are written into the file as one
-    edit, and the status bar says how many lines changed
-    (`bookmarks.toml: keywords and tags of 2 bookmarks of "work" written to bookmarks.toml`);
-    with `"vimma"` or `"none"`, nothing is written and those lines stay URL strings (Design
-    decision 17). The bookmarks a table takes over from its folder are written the same way:
-    as inline tables under `"all"`, as URL strings under `"vimma"`. Bookmarks with a private
-    mark stay out of the adoption: the URL of a bookmark that a private window gave a keyword or
-    tag, or changed, since the last run, and every value the base withholds, keep their lines
-    URL strings (Behaviour 16, Design decision 23). A line that is an inline table by the time
-    the edit is written is the user's own and is left as it is. No keyword is replaced either:
-    an inline-table line that names a keyword for a URL that already has one gets the warning of
-    Behaviour 6. (Since changed: such a line replaced the URL's keyword on the first run, which
-    freed the replaced keyword for another line of the file.)
+    tags Places holds for the bookmarks of URL-string lines are written into the file as one edit,
+    and the status bar says how many lines changed (`bookmarks.toml: keywords and tags of 2
+bookmarks of "work" written to bookmarks.toml`); with `"vimma"` or `"none"`, nothing is written
+    and those lines stay URL strings (Design decision 17). The bookmarks a table takes over from its
+    folder are written the same way: as inline tables under `"all"`, as URL strings under `"vimma"`.
+    Bookmarks with a private mark stay out of the adoption: the URL of a bookmark that a private
+    window gave a keyword or tag, or changed, since the last run, and every value the base
+    withholds, keep their lines URL strings (Behaviour 16, Design decision 23). A line that is an
+    inline table by the time the edit is written is the user's own and is left as it is, and so is
+    one whose keyword or tags changed in Firefox while the run applied its plan, which the next
+    run's merge writes as Places has it then. The first run on a new Places database writes neither,
+    because that run puts Places back to the file (bookmarks-file D17). No keyword is replaced
+    either: an inline-table line that names a keyword for a URL that already has one gets the
+    warning of Behaviour 6. (Since changed: such a line replaced the URL's keyword on the first run,
+    which freed the replaced keyword for another line of the file.)
 16. A keyword or tag given in a private window is never written, as for titles and URLs
     (`docs/security/08-config-toml.md`, F7). It stays in Places, beside a URL-string line and
     beside an inline-table line alike, and the base records it as withheld (Design decision 20):
@@ -254,7 +256,9 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     keyword or tag the file's rules refuse is left out, and the export's notice counts them
     (`left out: 1 keyword the file refuses`). Bookmarks with a private mark stay out of the
     file: what the base withholds and what a private window gave since the last run are not
-    written (Behaviour 16).
+    written (Behaviour 16). With the feature turned on since the last run, the export writes URL
+    strings until a run has started marking a private window's keywords and tags, because
+    before that none of them would be left out.
 
 ### Unchanged
 
@@ -688,8 +692,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     written. This holds for what a private window did while the feature was on, because the
     marks are made from then: a keyword or tag a private window gave before the feature was
     turned on carries no mark, cannot be told from the user's own, and is adopted; the guide
-    says so (Delivery step 4). Rejected: adopting nothing a private window could have given (no keyword or tag of
-    a URL ever opened in one), because Places does not record which window gave a value, so
+    says so (Delivery step 4). Rejected: adopting nothing a private window could have given (no
+    keyword or tag of a URL ever opened in one), because Places does not record which window gave a value, so
     that rule would keep out every keyword and tag; and no adoption at all, which Design
     decision 17 rejects.
 

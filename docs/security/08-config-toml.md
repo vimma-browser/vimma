@@ -422,7 +422,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   A bookmark with a line inside a folder that is left out is written by that line too, so no
   line of the file's own is dropped. A left-out item takes no name, so no `(2)` shows that it
   exists. With keywords and tags on (`vimma.feature.bookmarksMeta`), the export reads them as a
-  run does, without what the base withholds and what a private window gave since, and writes
+  run does, without what the base withholds and what a private window gave since (and none at all until a run with the pref on has started marking them), and writes
   inline tables for the bookmarks that have any. An export or a `:bookmarks forget` typed right after a start waits until
   that start has read the marks the profile kept, because `active` is set before Places is
   ready and the marks read before that would be empty. A later change to the bookmark from a normal

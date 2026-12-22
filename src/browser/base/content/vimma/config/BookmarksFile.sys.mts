@@ -290,6 +290,22 @@ function whoChanged(burst: Map<string, Set<string>>, tables: readonly string[]) 
   return who.size ? [...who].join(", ") : "Firefox";
 }
 
+/** The URL of the bookmark line `line` of table `table`, or null. */
+function urlAtLine(tables: FileTable[], table: string, line: number) {
+  const walk = (items: FileItem[]): string | null => {
+    for (const it of items) {
+      if (it.kind === "bookmark" && it.line === line) return it.url;
+      if (it.kind === "folder") {
+        const u = walk(it.children);
+        if (u) return u;
+      }
+    }
+    return null;
+  };
+  const t = tables.find((x) => x.name === table);
+  return t ? walk(t.children) : null;
+}
+
 /**
  * The hash of what the bookmarks file holds, for `:bookmarks forget`: bookmarks.toml's text, or
  * config.toml's inline tables alone (an unrelated config.toml edit changes nothing); "" when
@@ -751,7 +767,9 @@ export class BookmarksFileImpl {
     // With keywords and tags on, read with the tree (docs/specs/bookmarks-tags-keywords.md,
     // Behaviour 18): bookmarks that have any are written as inline tables, without what the
     // base withholds and what the marks say a private window gave since (Behaviour 16).
-    const read = await this.readPlaces(this.metaOn());
+    // Only while the listener marks a private window's keywords and tags: turned on since the
+    // last run, the pref has none yet, and the export leaves them all out until one has run.
+    const read = await this.readPlaces(this.metaOn() && !!this.metaListener);
     const tree = read.tree;
     // Each table's folder as the mirror's first load of the file will find it (D6). Behaviour
     // 12: the base's list and the marks, read after Places so that they name every change a
@@ -1645,17 +1663,18 @@ export class BookmarksFileImpl {
     }));
     /**
      * @param read  Places as already read; read now when absent
-     * @param later  the closing compare: it also withholds for the marks made during the apply,
-     *   which it would otherwise put back as a divergence
      */
     const plan = async (
       from: RunBase | null,
       ok: number | null,
       read?: { tree: PlacesNode; meta: PlacesMeta | null },
-      later = false,
     ) => {
       const now = read ?? (await this.readPlaces(meta));
-      const guids = later ? new Set([...putBackGuids, ...marks.meta.keys()]) : putBackGuids;
+      // The marks as they are once Places is read, so that a private window's change landing
+      // while it was read is withheld too, by the takeover's lines as by the plan. The closing
+      // compare also withholds for the marks made during the apply, which it would otherwise
+      // put back as a divergence.
+      const guids = new Set([...putBackGuids, ...marks.changed, ...marks.meta.keys()]);
       return planMirror({
         tables,
         base: from,
@@ -1679,12 +1698,17 @@ export class BookmarksFileImpl {
     // then reads it again; what the file cannot hold is still asked about. With their keywords
     // and tags under "all" only (docs/specs/bookmarks-tags-keywords.md, Behaviour 15): under
     // "vimma" they are URL strings, and Places keeps their keywords and tags.
+    // Not on a new Places database's first run, which writes nothing of Places' back (D17).
+    const fresh = how.trigger === "start" && this.freshDatabase;
     if (p.adopt.length && !how.adopted && source && this.writable()) {
       const items = p.adopt.map((a) => ({
         table: a.table,
         items: a.items.map(({ names, url, from }) => ({ names, url, ...(from ? { from } : {}) })),
       }));
-      const adopted = await this.adopt(source, this.writeBack === "all" ? p.adopt : items);
+      const adopted = await this.adopt(
+        source,
+        this.writeBack === "all" && !fresh ? p.adopt : items,
+      );
       if (!live()) return;
       if (adopted) return this.run({ ...how, adopted });
     }
@@ -1760,7 +1784,7 @@ export class BookmarksFileImpl {
     // D5: the closing compare, against what this run made (and Sync racing an apply: one more
     // try from the new state). What landed meanwhile is an outside change, asked about like any.
     if (!live()) return;
-    const again = await plan(next, null, undefined, true);
+    const again = await plan(next, null);
     if (!live()) return;
     // Under "all", what landed during the apply is an outside change to write, never one to put
     // back (which would delete a bookmark just made): the next run merges it. After an apply that
@@ -1887,11 +1911,21 @@ export class BookmarksFileImpl {
     // Behaviour 15 under "all": the keywords and tags Places holds for the URL-string lines of
     // a table's first run go into the file as one edit, as inline tables. What a private window
     // gave is not among them (placesState): the line of such a bookmark stays a URL string. Not
-    // on a new Places database's first run, which writes nothing back (D17).
+    // on a new Places database's first run, which writes nothing back (D17). A line whose
+    // keyword or tags changed in Firefox during the apply is left to the next run's merge, which
+    // writes what Places holds now rather than what this run read.
+    if (!live()) return;
     let metaAdopted: string | null = null;
-    const fresh = how.trigger === "start" && this.freshDatabase;
-    if (meta && adoptMeta.length && this.writeBack === "all" && source && !undone && !fresh) {
-      metaAdopted = await this.adoptMetaLines(source, adoptMeta);
+    const changedSince = new Set<string>();
+    for (const o of again.outsideMeta) {
+      const url = urlAtLine(tables, o.table, o.line);
+      if (url) changedSince.add(url);
+    }
+    const toAdopt = adoptMeta
+      .map((a) => ({ ...a, items: a.items.filter((i) => !changedSince.has(i.url)) }))
+      .filter((a) => a.items.length);
+    if (meta && toAdopt.length && this.writeBack === "all" && source && !undone && !fresh) {
+      metaAdopted = await this.adoptMetaLines(source, toAdopt);
       if (!live()) return;
     }
     for (const link of p.links) this.link(link.name, link.folder);
@@ -1916,7 +1950,9 @@ export class BookmarksFileImpl {
     );
     if (rerun) this.enqueue({ trigger: "places", retried: failed });
     // The lines just written are read as the file's own, now rather than at the next poll.
-    else if (metaAdopted) this.enqueue({ trigger: "file" });
+    // As Vimma's own edit, which neither counts as the user's answer to a pause nor says what it
+    // removed.
+    else if (metaAdopted) this.enqueue({ trigger: "vimma" });
   }
 
   /**
