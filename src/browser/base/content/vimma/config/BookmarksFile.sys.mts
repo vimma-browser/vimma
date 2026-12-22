@@ -382,6 +382,7 @@ export class BookmarksFileImpl {
   declare errors: BookmarksFileError[];
   declare warnings: BookmarksFileError[];
   declare privatePath: string;
+  declare startRead: Promise<void>;
   declare privateMeta: Map<string, number>;
   declare privateSaved: Promise<void>;
   declare metaListener: ((events: unknown[]) => void) | null;
@@ -492,6 +493,12 @@ export class BookmarksFileImpl {
     this.warnings = [];
     this.privatePath = options.privatePath ?? PathUtils.join(PathUtils.profileDir, PRIVATE_FILE);
     /**
+     * Settles once the last start has read what the profile kept (the private marks, the base)
+     * or has given up. A command that reads the marks waits for it: `active` is set at once,
+     * but Places is ready only later, and the marks read before that would be empty.
+     */
+    this.startRead = Promise.resolve();
+    /**
      * Each bookmark whose URL's keyword or tags a private window changed, by `windowSeq` (0: read
      * from the profile at start), until a run has applied its plan: core's `putBackGuids`.
      */
@@ -525,7 +532,7 @@ export class BookmarksFileImpl {
     if (this.active) return;
     this.active = true;
     trackLibraryOpeners();
-    this.initComplete()
+    this.startRead = this.initComplete()
       .then(async () => {
         if (!this.active) return;
         this.placesReady = true;
@@ -594,8 +601,19 @@ export class BookmarksFileImpl {
    * @returns what to tell the user
    */
   forget(): Promise<string> {
-    if (!this.active) return Promise.resolve(":bookmarks forget: bookmarks in a file are off");
-    const run: Promise<string> = this.edits.run(async () => {
+    const off = ":bookmarks forget: bookmarks in a file are off";
+    if (!this.active) return Promise.resolve(off);
+    // After the start has read the marks a quit left (startRead): a forget before that would
+    // list none of them, and drop the tables their items are known by.
+    const run: Promise<string> = this.startRead.then(() => this.forgetNow(off));
+    run.catch((e) => console.error("vimma: bookmarks base not dropped", e));
+    return run;
+  }
+
+  /** The forget, once the start is over. `off`: what it says when the mirror stopped meanwhile. */
+  forgetNow(off: string): Promise<string> {
+    if (!this.active) return Promise.resolve(off);
+    return this.edits.run(async () => {
       this.cancelAsk?.();
       this.burst.clear();
       this.held.clear();
@@ -652,8 +670,6 @@ export class BookmarksFileImpl {
       }
       return `${BOOKMARKS_FILE} forgotten: Places keeps every bookmark; the mirror is off until the file changes`;
     });
-    run.catch((e) => console.error("vimma: bookmarks base not dropped", e));
-    return run;
   }
 
   /** The words `:bookmarks` takes while the mirror runs, for Tab. */
@@ -665,7 +681,8 @@ export class BookmarksFileImpl {
    * `:bookmarks export` and `:bookmarks export!` (Behaviour 17): Places' workspace folders
    * written as a new bookmarks.toml, then opened in a tab. An existing file is replaced only with
    * `!` and after a y/N that says what it holds; the old text is kept as bookmarks.toml.bak first,
-   * so that nothing the file held is lost. Never from a private window (Behaviour 12). The
+   * so that nothing the file held is lost. Never from a private window, and never what one made
+   * or changed (Behaviour 12, core's privateView). The
    * question is asked outside the edit queue and the export computed again inside it after a
    * `y`, from the file and Places as they are then (D11).
    * @param win  the window the command was typed in
@@ -676,6 +693,10 @@ export class BookmarksFileImpl {
     if (!this.active) return ":bookmarks export: bookmarks in a file are off";
     if (win && isPrivate(win)) return PRIVATE_REFUSAL;
     if (!this.writeFile) return `${BOOKMARKS_FILE} cannot be written here; nothing exported`;
+    // After the start has read the marks a quit left (startRead): an export before that would
+    // read Places without them.
+    await this.startRead;
+    if (!this.active) return ":bookmarks export: bookmarks in a file are off";
     const first = await this.edits.run(() => this.exportNow(win, replace, null));
     if (!("ask" in first)) return this.afterExport(first);
     const answer: "yes" | "no" | "busy" = await new Promise((resolve) => {
@@ -725,7 +746,10 @@ export class BookmarksFileImpl {
     await this.loadBase();
     const PU = places();
     const tree = (await PU.promiseBookmarksTree("")) as PlacesNode;
-    // Each table's folder as the mirror's first load of the file will find it (D6).
+    // Each table's folder as the mirror's first load of the file will find it (D6). Behaviour
+    // 12: the base's list and the marks, read after Places so that they name every change a
+    // private window made to what was read, keep those out of the text, as a run keeps them out
+    // of its edits; an export is asked for in a normal window but reads all of Places.
     const r = exportBookmarks({
       places: tree,
       workspaces: WorkspaceStore.definitions.workspaces.map((d) => ({
@@ -733,6 +757,12 @@ export class BookmarksFileImpl {
         folder: d.bookmarksFolder ?? null,
       })),
       base: this.base,
+      marks: {
+        added: this.privateAdded,
+        changed: this.privateChanged,
+        normal: this.publicChanged,
+        meta: this.privateMeta.keys(),
+      },
     });
     if (!r.ok) return { said: r.error };
     const count = plural(r.bookmarks, "bookmark");
@@ -786,6 +816,7 @@ export class BookmarksFileImpl {
     if (L.data) left.push(`${plural(L.data, "data: URL")}`);
     if (L.unholdable) left.push(`${L.unholdable} with a URL the file refuses`);
     if (L.deep) left.push(`${L.deep} deeper than 32 folders`);
+    if (L.private) left.push(`${L.private} made or changed in a private window`);
     if (left.length) out.push(`left out: ${left.join(", ")}`);
     if (renamed) out.push(`${renamed} renamed in Firefox to match`);
     if (backup) out.push(`the old file is ${backup}`);
