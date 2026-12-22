@@ -18,7 +18,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect } from "vitest";
 
 export const FIXED_SEED = 20261010;
@@ -127,37 +127,52 @@ export function replayCommand(seed: number, path: string | null, title: string):
 
 /**
  * Check `property` with the run's seed; on failure write the seed, the replay path and the
- * counterexample to VIMMA_FUZZ_OUT, then fail with fast-check's report.
- * `name` is the test's name, for the failure file; `property` a synchronous property, so
- * fc.check returns its details; `weight` a share of RUNS (slow targets run fewer cases).
+ * counterexample to VIMMA_FUZZ_OUT, then reject with fast-check's report.
+ * `name` is the test's name, for the failure file; `weight` a share of RUNS (slow targets run
+ * fewer cases). The returned promise has to be awaited or returned by the test.
  */
-export function fuzz<Ts>(
+export async function fuzz<Ts>(
   name: string,
-  property: fc.IProperty<Ts>,
+  property: fc.Property<Ts>,
   { weight = 1 }: { weight?: number } = {},
-): void {
+): Promise<void> {
   const numRuns = Math.max(1, Math.round(RUNS * weight));
-  const params: fc.Parameters<Ts> = { seed: SEED, numRuns };
-  if (PATH) Object.assign(params, { path: PATH, endOnFailure: true });
-  if (TIME_MS)
-    Object.assign(params, { interruptAfterTimeLimit: TIME_MS, markInterruptAsFailure: false });
-  const details = fc.check(property, params);
-  expectNoPollution();
-  if (!details.failed) return;
+  const plugins: fc.Plugin<Ts>[] = [];
+  // Past the limit the property passes on the runs it made (fast-check 5's default, as
+  // `markInterruptAsFailure: false` was in 4): the nightly's runs are a ceiling, not a quota.
+  if (TIME_MS) plugins.push(fc.interruptAfterTimeLimit(TIME_MS));
   if (OUT) {
-    mkdirSync(OUT, { recursive: true });
-    const file = join(OUT, `${name.replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 80)}.json`);
-    const failure = {
-      test: name,
-      seed: details.seed,
-      path: details.counterexamplePath,
-      counterexample: fc.stringify(details.counterexample),
-      error: String(details.errorInstance),
-      replay: replayCommand(details.seed, details.counterexamplePath, testTitle()),
-    };
-    writeFileSync(file, `${JSON.stringify(failure, null, 2)}\n`);
+    const out = OUT;
+    const title = testTitle();
+    plugins.push(() => ({
+      onAllRunsComplete(details) {
+        if (!details.failed) return;
+        mkdirSync(out, { recursive: true });
+        const file = join(out, `${name.replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 80)}.json`);
+        const failure = {
+          test: name,
+          seed: details.seed,
+          path: details.counterexamplePath,
+          counterexample:
+            details.counterexample === null ? null : fc.stringify(details.counterexample),
+          error: String(details.errorInstance),
+          replay: replayCommand(details.seed, details.counterexamplePath, title),
+        };
+        writeFileSync(file, `${JSON.stringify(failure, null, 2)}\n`);
+      },
+    }));
   }
-  throw new Error(fc.defaultReportMessage(details));
+  const params: fc.Parameters<Ts> = { seed: SEED, numRuns, plugins };
+  if (PATH) {
+    params.path = PATH;
+    params.endOnFailure = true;
+  }
+  // The default reporter stays on: it rejects a failed run with fast-check's report.
+  try {
+    await fc.assert(property, params);
+  } finally {
+    expectNoPollution();
+  }
 }
 
 /** Names that are properties of every object: a lookup `table[key]` finds them unless guarded. */

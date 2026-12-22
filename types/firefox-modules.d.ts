@@ -91,6 +91,11 @@ interface VimmaModules {
       /** The reopened tab; throws for an index the source has no closed tab at. */
       undoCloseTab(source: Window, index: number, targetWindow?: Window): MozTabbrowserTab;
       forgetClosedTab(source: Window, index: number): void;
+      /** Throws for a closedId no window has a closed tab with. */
+      forgetClosedTabById(
+        closedId: number,
+        source?: Window | { sourceWindowId: string } | { includePrivate: boolean },
+      ): void;
       forgetClosedWindow(index: number): void;
     };
   };

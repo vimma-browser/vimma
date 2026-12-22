@@ -47,40 +47,40 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Panes
 
-| Action                                           | Config name              | Bindings                                                 |
-| ------------------------------------------------ | ------------------------ | -------------------------------------------------------- |
-| Split right                                      | `split_vertical`         | `ctrl+b v`                                               |
-| Split down                                       | `split_horizontal`       | `ctrl+b -`                                               |
-| Focus pane to the left                           | `focus_pane_left`        | `ctrl+b h`, `ctrl+w h`                                   |
-| Focus pane below                                 | `focus_pane_down`        | `ctrl+b j`, `ctrl+w j`                                   |
-| Focus pane above                                 | `focus_pane_up`          | `ctrl+b k`, `ctrl+w k`                                   |
-| Focus pane to the right                          | `focus_pane_right`       | `ctrl+b l`, `ctrl+w l`                                   |
-| Focus the next pane, in reading order            | `next_pane`              | —                                                        |
-| Focus the previous pane, in reading order        | `previous_pane`          | —                                                        |
-| Swap with pane to the left                       | `swap_pane_left`         | `ctrl+b shift+h`, `ctrl+w H`                             |
-| Swap with pane below                             | `swap_pane_down`         | `ctrl+b shift+j`, `ctrl+w J`                             |
-| Swap with pane above                             | `swap_pane_up`           | `ctrl+b shift+k`, `ctrl+w K`                             |
-| Swap with pane to the right                      | `swap_pane_right`        | `ctrl+b shift+l`, `ctrl+w L`                             |
-| Zoom pane                                        | `zoom`                   | `ctrl+b z`, `ctrl+w o`                                   |
-| Close pane; the last pane closes the tab         | `close_pane`             | `ctrl+b x`                                               |
-| Resize mode                                      | `resize_mode`            | `ctrl+b r`                                               |
-| Leave resize mode                                | `resize_exit`            | `esc [resize]`, `enter [resize]`, `q [resize]`           |
-| Make pane narrower                               | `resize_narrower`        | `ctrl+w <`, `h [resize]`, `left [resize]`, `< [resize]`  |
-| Make pane wider                                  | `resize_wider`           | `ctrl+w >`, `l [resize]`, `right [resize]`, `> [resize]` |
-| Make pane taller                                 | `resize_taller`          | `ctrl+w +`, `j [resize]`, `down [resize]`, `+ [resize]`  |
-| Make pane shorter                                | `resize_shorter`         | `ctrl+w -`, `k [resize]`, `up [resize]`, `- [resize]`    |
-| New pane, along the longer side                  | `new_pane`               | `ctrl+b enter`                                           |
-| Next layout                                      | `next_layout`            | `ctrl+b space`                                           |
-| Apply a layout preset by name (:layout name)     | `select_layout`          | —                                                        |
-| Layout: all side by side                         | `layout_even_horizontal` | —                                                        |
-| Layout: all stacked                              | `layout_even_vertical`   | —                                                        |
-| Layout: main pane left, rest stacked             | `layout_main_vertical`   | —                                                        |
-| Layout: main pane on top, rest below             | `layout_main_horizontal` | —                                                        |
-| Layout: a grid                                   | `layout_tiled`           | —                                                        |
-| Layout: a spiral (dwindle)                       | `layout_dwindle`         | —                                                        |
-| Split picker: show one of the workspace's splits | `split_picker`           | `ctrl+b shift+s`                                         |
-| Show the next split                              | `next_split`             | `]s`                                                     |
-| Show the previous split                          | `previous_split`         | `[s`                                                     |
+| Action                                                                            | Config name              | Bindings                                                 |
+| --------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- |
+| Split right                                                                       | `split_vertical`         | `ctrl+b v`                                               |
+| Split down                                                                        | `split_horizontal`       | `ctrl+b -`                                               |
+| Focus pane to the left                                                            | `focus_pane_left`        | `ctrl+b h`, `ctrl+w h`                                   |
+| Focus pane below                                                                  | `focus_pane_down`        | `ctrl+b j`, `ctrl+w j`                                   |
+| Focus pane above                                                                  | `focus_pane_up`          | `ctrl+b k`, `ctrl+w k`                                   |
+| Focus pane to the right                                                           | `focus_pane_right`       | `ctrl+b l`, `ctrl+w l`                                   |
+| Focus the next pane, in reading order                                             | `next_pane`              | —                                                        |
+| Focus the previous pane, in reading order                                         | `previous_pane`          | —                                                        |
+| Swap with pane to the left                                                        | `swap_pane_left`         | `ctrl+b shift+h`, `ctrl+w H`                             |
+| Swap with pane below                                                              | `swap_pane_down`         | `ctrl+b shift+j`, `ctrl+w J`                             |
+| Swap with pane above                                                              | `swap_pane_up`           | `ctrl+b shift+k`, `ctrl+w K`                             |
+| Swap with pane to the right                                                       | `swap_pane_right`        | `ctrl+b shift+l`, `ctrl+w L`                             |
+| Zoom pane                                                                         | `zoom`                   | `ctrl+b z`, `ctrl+w o`                                   |
+| Take the pane out of the split (its tab stays open); the last pane closes the tab | `break_pane`             | `ctrl+b !`, `ctrl+b x`                                   |
+| Resize mode                                                                       | `resize_mode`            | `ctrl+b r`                                               |
+| Leave resize mode                                                                 | `resize_exit`            | `esc [resize]`, `enter [resize]`, `q [resize]`           |
+| Make pane narrower                                                                | `resize_narrower`        | `ctrl+w <`, `h [resize]`, `left [resize]`, `< [resize]`  |
+| Make pane wider                                                                   | `resize_wider`           | `ctrl+w >`, `l [resize]`, `right [resize]`, `> [resize]` |
+| Make pane taller                                                                  | `resize_taller`          | `ctrl+w +`, `j [resize]`, `down [resize]`, `+ [resize]`  |
+| Make pane shorter                                                                 | `resize_shorter`         | `ctrl+w -`, `k [resize]`, `up [resize]`, `- [resize]`    |
+| New pane, along the longer side                                                   | `new_pane`               | `ctrl+b enter`                                           |
+| Next layout                                                                       | `next_layout`            | `ctrl+b space`                                           |
+| Apply a layout preset by name (:layout name)                                      | `select_layout`          | —                                                        |
+| Layout: all side by side                                                          | `layout_even_horizontal` | —                                                        |
+| Layout: all stacked                                                               | `layout_even_vertical`   | —                                                        |
+| Layout: main pane left, rest stacked                                              | `layout_main_vertical`   | —                                                        |
+| Layout: main pane on top, rest below                                              | `layout_main_horizontal` | —                                                        |
+| Layout: a grid                                                                    | `layout_tiled`           | —                                                        |
+| Layout: a spiral (dwindle)                                                        | `layout_dwindle`         | —                                                        |
+| Split picker: show one of the workspace's splits                                  | `split_picker`           | `ctrl+b shift+s`                                         |
+| Show the next split                                                               | `next_split`             | `]s`                                                     |
+| Show the previous split                                                           | `previous_split`         | `[s`                                                     |
 
 ## Workspaces
 
@@ -142,45 +142,48 @@ shows as `space n` ([guide](guide.md#configtoml)).
 
 ## Browser
 
-| Action                                                       | Config name                | Bindings                  |
-| ------------------------------------------------------------ | -------------------------- | ------------------------- |
-| New window                                                   | `new_window`               | `ctrl+b shift+c`          |
-| Close the window                                             | `close_window`             | `ctrl+shift+w`            |
-| Reopen the last closed window                                | `restore_window`           | `ctrl+shift+n`            |
-| Quit (asks first)                                            | `quit`                     | `ctrl+q`                  |
-| Check for a newer Vimma                                      | `check_updates`            | —                         |
-| Restart Vimma; an installed update applies                   | `restart`                  | —                         |
-| What changed in the releases since the one you last ran      | `whats_new`                | —                         |
-| The tutorial: learn the keys by pressing them (:tutor)       | `tutor`                    | —                         |
-| Reload, bypassing the cache                                  | `reload_hard`              | `ctrl+f5`, `ctrl+shift+r` |
-| Stop loading the page                                        | `stop_loading`             | `esc`                     |
-| Run a Firefox command or key by its id (:firefox)            | `firefox_command`          | —                         |
-| Go to the home page                                          | `go_home`                  | `alt+home`                |
-| Zoom the page in                                             | `page_zoom_in`             | `ctrl+plus`, `ctrl+=`     |
-| Zoom the page out                                            | `page_zoom_out`            | `ctrl+minus`, `ctrl+_`    |
-| Reset the page's zoom                                        | `page_zoom_reset`          | `ctrl+0`                  |
-| Full screen, or leave it                                     | `toggle_fullscreen`        | `f11`                     |
-| Save the page                                                | `save_page`                | `ctrl+s`                  |
-| Print the page                                               | `print_page`               | `ctrl+p`                  |
-| Downloads (the Library)                                      | `downloads`                | `ctrl+shift+y`            |
-| Downloads picker: open, show in folder, pause, retry, remove | `downloads_picker`         | `ctrl+b d`                |
-| Add-ons manager (about:addons)                               | `addons_manager`           | `ctrl+shift+f`            |
-| Firefox Settings (about:preferences), or a pane by name      | `settings`                 | —                         |
-| History (the Library)                                        | `history_library`          | `ctrl+shift+h`            |
-| Bookmarks (the Library)                                      | `bookmarks_library`        | `ctrl+shift+o`            |
-| Mute or unmute the tab                                       | `mute_tab`                 | `ctrl+m`                  |
-| Picture-in-Picture                                           | `picture_in_picture`       | `ctrl+}`                  |
-| Reader View                                                  | `reader_view`              | `ctrl+alt+r`              |
-| Take a screenshot                                            | `screenshot`               | `ctrl+shift+s`            |
-| Clear recent history                                         | `clear_history`            | `ctrl+shift+delete`       |
-| Web search (the address bar's search)                        | `web_search`               | `ctrl+j`                  |
-| Process manager (about:processes)                            | `about_processes`          | `shift+esc`               |
-| Bookmark all tabs                                            | `bookmark_all_tabs`        | `ctrl+shift+d`            |
-| Show / hide the bookmarks toolbar                            | `toggle_bookmarks_toolbar` | `ctrl+shift+b`            |
-| Firefox sidebar: tabs from other devices                     | `open_tabs_sidebar`        | `ctrl+alt+u`              |
-| Show / hide Firefox's sidebar                                | `toggle_firefox_sidebar`   | `ctrl+alt+z`              |
-| Switch a text field's direction                              | `switch_text_direction`    | `ctrl+shift+x`            |
-| Caret browsing (asks first)                                  | `caret_browsing`           | `f7`                      |
+| Action                                                            | Config name                | Bindings                  |
+| ----------------------------------------------------------------- | -------------------------- | ------------------------- |
+| New window                                                        | `new_window`               | `ctrl+b shift+c`          |
+| Close the window                                                  | `close_window`             | `ctrl+shift+w`            |
+| Reopen the last closed window                                     | `restore_window`           | `ctrl+shift+n`            |
+| Quit (asks first)                                                 | `quit`                     | `ctrl+q`                  |
+| Check for a newer Vimma                                           | `check_updates`            | —                         |
+| Restart Vimma; an installed update applies                        | `restart`                  | —                         |
+| What changed in the releases since the one you last ran           | `whats_new`                | —                         |
+| The tutorial: learn the keys by pressing them (:tutor)            | `tutor`                    | —                         |
+| Open the bug report form and copy a redacted report (:bug)        | `report_bug`               | —                         |
+| Open the feature request form (:feature)                          | `request_feature`          | —                         |
+| Show Vimma's and Firefox's versions; enter copies them (:version) | `version`                  | —                         |
+| Reload, bypassing the cache                                       | `reload_hard`              | `ctrl+f5`, `ctrl+shift+r` |
+| Stop loading the page                                             | `stop_loading`             | `esc`                     |
+| Run a Firefox command or key by its id (:firefox)                 | `firefox_command`          | —                         |
+| Go to the home page                                               | `go_home`                  | `alt+home`                |
+| Zoom the page in                                                  | `page_zoom_in`             | `ctrl+plus`, `ctrl+=`     |
+| Zoom the page out                                                 | `page_zoom_out`            | `ctrl+minus`, `ctrl+_`    |
+| Reset the page's zoom                                             | `page_zoom_reset`          | `ctrl+0`                  |
+| Full screen, or leave it                                          | `toggle_fullscreen`        | `f11`                     |
+| Save the page                                                     | `save_page`                | `ctrl+s`                  |
+| Print the page                                                    | `print_page`               | `ctrl+p`                  |
+| Downloads (the Library)                                           | `downloads`                | `ctrl+shift+y`            |
+| Downloads picker: open, show in folder, pause, retry, remove      | `downloads_picker`         | `ctrl+b d`                |
+| Add-ons manager (about:addons)                                    | `addons_manager`           | `ctrl+shift+f`            |
+| Firefox Settings (about:preferences), or a pane by name           | `settings`                 | —                         |
+| History (the Library)                                             | `history_library`          | `ctrl+shift+h`            |
+| Bookmarks (the Library)                                           | `bookmarks_library`        | `ctrl+shift+o`            |
+| Mute or unmute the tab                                            | `mute_tab`                 | `ctrl+m`                  |
+| Picture-in-Picture                                                | `picture_in_picture`       | `ctrl+}`                  |
+| Reader View                                                       | `reader_view`              | `ctrl+alt+r`              |
+| Take a screenshot                                                 | `screenshot`               | `ctrl+shift+s`            |
+| Clear recent history                                              | `clear_history`            | `ctrl+shift+delete`       |
+| Web search (the address bar's search)                             | `web_search`               | `ctrl+j`                  |
+| Process manager (about:processes)                                 | `about_processes`          | `shift+esc`               |
+| Bookmark all tabs                                                 | `bookmark_all_tabs`        | `ctrl+shift+d`            |
+| Show / hide the bookmarks toolbar                                 | `toggle_bookmarks_toolbar` | `ctrl+shift+b`            |
+| Firefox sidebar: tabs from other devices                          | `open_tabs_sidebar`        | `ctrl+alt+u`              |
+| Show / hide Firefox's sidebar                                     | `toggle_firefox_sidebar`   | `ctrl+alt+z`              |
+| Switch a text field's direction                                   | `switch_text_direction`    | `ctrl+shift+x`            |
+| Caret browsing (asks first)                                       | `caret_browsing`           | `f7`                      |
 
 ## Developer tools
 

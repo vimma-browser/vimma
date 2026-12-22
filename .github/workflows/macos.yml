@@ -106,14 +106,14 @@ jobs:
       - name: Firefox source (surfer.json), verified and freshly extracted
         run: tools/upstream/firefox-source.sh
 
-      # Firefox's bootstrap fetches the SDK in one try and stops on Apple's CDN's first 403 or
-      # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
-      # source; configure then takes it from MACOS_SDK_DIR (B28). Apple's CDN refuses hosted
-      # runners for long stretches, so a run on main keeps the package it fetched in the Actions
-      # cache under a key naming the SDK version and the pinned SHA-512, and later runs restore
-      # it. The cache is only a transport: fetch-macos-sdk.sh uses a restored file only when its
-      # SHA-512 is the pinned one, and fetches from Apple otherwise. Restore and save are the
-      # action's separate halves, so the save runs only on main (no pull request writes the
+      # Firefox's bootstrap fetches the SDK in one try, and Apple withdraws the packages it pins
+      # (#2511). The script fetches the package by the URL and SHA-512 in the verified source, or
+      # by its own pin of Apple's current package while Firefox pins the withdrawn one; configure
+      # then takes it from MACOS_SDK_DIR (B28). A run on main keeps the package it fetched in the
+      # Actions cache under a key naming the SDK version and the pinned SHA-512, and later runs
+      # restore it. The cache is only a transport: fetch-macos-sdk.sh uses a restored file only
+      # when its SHA-512 is the pinned one, and fetches from Apple otherwise. Restore and save are
+      # the action's separate halves, so the save runs only on main (no pull request writes the
       # entry; the job never runs on a tag), only after a miss and only after the check.
       - name: macOS SDK cache key (its version and pinned SHA-512)
         id: sdk-key
@@ -128,7 +128,7 @@ jobs:
           path: ${{ runner.temp }}/macos-sdk-cache/sdk.pkg
           key: ${{ steps.sdk-key.outputs.key }}
 
-      - name: macOS SDK (Firefox's pinned package, from the cache or Apple)
+      - name: macOS SDK (the pinned package, from the cache or Apple)
         timeout-minutes: 30
         env:
           FETCH_MACOS_SDK_CACHE: ${{ runner.temp }}/macos-sdk-cache

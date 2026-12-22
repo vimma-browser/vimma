@@ -348,11 +348,19 @@ export function compileKeymap(
 
   // [keys] layer: user lists replace default lists per action (Herdr semantics).
   const keyTable: Record<string, string | string[]> = { ...defKeys };
+  /** by action: the name the user's list in force is written under, its alias or its own */
+  const writtenAs = new Map<string, string>();
   for (const [name, value] of Object.entries(userKeys)) {
     if (name === "prefix") continue;
     const path = formatPath(["keys", name]);
     const action = resolveOrThrow(name, path);
     asList(value, path);
+    // An action listed under two of its names (#2460) has the later file's list, or the later
+    // line's, as an action listed twice under one name across files has.
+    const other = writtenAs.get(action.name);
+    if (other && placeOf && placeOf(["keys", other]) > placeOf(["keys", name])) continue;
+    if (other) delete keyTable[other];
+    writtenAs.set(action.name, name);
     delete keyTable[action.name];
     keyTable[name] = value;
     overridden.add(action.name);

@@ -105,7 +105,14 @@ group("Panes", [
   ["swap_pane_up", "pane.swap_up", "Swap with pane above"],
   ["swap_pane_right", "pane.swap_right", "Swap with pane to the right"],
   ["zoom", "pane.zoom", "Zoom pane"],
-  ["close_pane", "pane.close", "Close pane; the last pane closes the tab"],
+  // Issue #2460: named after tmux's break-pane, since the tab stays open. The old name, close_pane,
+  // still works in a config and on the command line.
+  [
+    "break_pane",
+    "pane.close",
+    "Take the pane out of the split (its tab stays open); the last pane closes the tab",
+    { aliases: ["close_pane"] },
+  ],
   ["resize_mode", "pane.resize_mode", "Resize mode"],
   ["resize_exit", "pane.resize_exit", "Leave resize mode"],
   ["resize_narrower", "pane.resize_narrower", "Make pane narrower"],
@@ -232,6 +239,10 @@ group("Browser", [
   ["whats_new", "app.whats_new", "What changed in the releases since the one you last ran"],
   // docs/specs/tutor.md behaviour 2: no default key; `:tutor [N]`.
   ["tutor", "app.tutor", "The tutorial: learn the keys by pressing them (:tutor)"],
+  // Issue #2533: no default keys; `:bug`, `:feature` and `:version`.
+  ["report_bug", "app.report_bug", "Open the bug report form and copy a redacted report (:bug)"],
+  ["request_feature", "app.request_feature", "Open the feature request form (:feature)"],
+  ["version", "app.version", "Show Vimma's and Firefox's versions; enter copies them (:version)"],
   ["reload_hard", "page.reload_hard", "Reload, bypassing the cache"],
   ["stop_loading", "page.stop", "Stop loading the page"],
   ["firefox_command", "firefox.command", "Run a Firefox command or key by its id (:firefox)"],

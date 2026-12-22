@@ -1,7 +1,7 @@
 // Keys added after M5 (spec m3-m4-core-prep and later): [panes], [modal] hint_chars, [sites."<host>"]
 // and the rest. Every key is valid in every file (#1379).
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { parseConfig } from "../src/config/config.ts";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import { DEFAULT_HINT_CHARS } from "../src/page/hints.ts";
@@ -93,8 +93,8 @@ describe("[panes] max", () => {
     ]);
   });
 
-  test("property: any integer max is accepted iff it is within 1..16", () => {
-    fc.assert(
+  test("property: any integer max is accepted iff it is within 1..16", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -100, max: 100 }), (max) => {
         const r = parseConfig(cfg("[panes]", `max = ${max}`));
         expect(r.config !== null).toBe(max >= 1 && max <= PANES_MAX_LIMIT);

@@ -412,6 +412,11 @@ upstream renamed or removed the provider: read `firefox.js` and the spec before 
 then run `tools/safebrowsing-smoke/safebrowsing-smoke.sh` on the keyed full build: phishing,
 malware and unwanted lists must arrive.
 
+**The macOS SDK override (#2511).** While Firefox pins an SDK package that Apple has withdrawn,
+`tools/package/fetch-macos-sdk.sh` uses its own pin. The first release that pins another package
+fails `e2e.yml` with "Firefox now pins …"; remove the override as the runbook says
+([macOS build](runbook/ci-macos-build.md), "The macOS SDK package").
+
 ## 7. Split-view contract: the canary (M4)
 
 `tests/browser/browser_vimma_split_contract.ts` (M4 sub-spec 1, ADR-013) pins the upstream

@@ -574,6 +574,23 @@ describe("config imports: merging", () => {
 });
 
 describe("config imports: keys", () => {
+  // close_pane is break_pane's old name (#2460): an imported file may still use it.
+  test("an action's two names in two files are one list, the later file's", () => {
+    const of = (files: Record<string, string>) => {
+      const r = parse({ [ROOT]: "", ...files });
+      expect(r.errors).toEqual([]);
+      return r.keymap!.keysFor("break_pane");
+    };
+    const old = '[keys]\nclose_pane = ["prefix+q"]\n';
+    const now = '[keys]\nbreak_pane = ["prefix+y"]\n';
+    expect(of({ [ROOT]: 'import = ["a.toml"]\n', "a.toml": old })).toEqual(["ctrl+b q"]);
+    expect(of({ [ROOT]: `import = ["a.toml"]\n${now}`, "a.toml": old })).toEqual(["ctrl+b y"]);
+    expect(of({ [ROOT]: `import = ["a.toml"]\n${old}`, "a.toml": now })).toEqual(["ctrl+b q"]);
+    // The merged table keeps a name at its first file's place, so the file decides, not the order.
+    const root = 'import = ["a.toml", "b.toml"]\n[keys]\nbreak_pane = ["prefix+g"]\n';
+    expect(of({ [ROOT]: root, "a.toml": now, "b.toml": old })).toEqual(["ctrl+b g"]);
+  });
+
   test("a key bound in two files goes to the later file's action", () => {
     const r = parse({
       [ROOT]: 'import = ["a.toml"]\n[keys]\nclose_tab = ["ctrl+alt+c"]\n',
@@ -807,5 +824,36 @@ describe("config imports: why a file was not read", () => {
     expect(why["bad.toml"]).toMatch(/^line 2: /);
     expect(why["big.toml"]).toBe("the config files are over 1 MiB together");
     expect(why["config.toml"], "a file read has none").toBeUndefined();
+  });
+});
+
+// command-chains behaviour 15 (since changed): a name clash in an imported file skips that name
+// alone, with a warning at its file and line, and both files apply.
+describe("a clashing [commands] name in an imported file", () => {
+  test("is skipped with a warning at its own file and line", () => {
+    const r = parse({
+      [ROOT]: 'import = ["cmds.toml"]\n[commands]\nmine = "tabline"\n',
+      "cmds.toml": '[commands]\nok = "wsnext"\nfeature = "tabline"\n',
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map(shown)).toEqual([
+      'cmds.toml:3: commands.feature: "feature" is Vimma\'s command :feature; rename it: skipped',
+    ]);
+    expect(r.config?.commands).toEqual({ mine: "tabline", ok: "wsnext" });
+  });
+
+  test("a binding in another file that runs it is unbound with a warning at its own line", () => {
+    const r = parse({
+      [ROOT]: 'import = ["cmds.toml", "keys.toml"]\n',
+      "cmds.toml": '[commands]\nfeature = "tabline"\n',
+      "keys.toml": '[modal.normal]\n"<C-p>" = ":feature"\n"<C-o>" = ":tabline"\n',
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map(shown)).toEqual([
+      'cmds.toml:2: commands.feature: "feature" is Vimma\'s command :feature; rename it: skipped',
+      'keys.toml:2: modal.normal."<C-p>": runs :feature, which is now Vimma\'s command ' +
+        ":feature; it is unbound",
+    ]);
+    expect(r.config?.modal["normal"]).toEqual({ "<C-o>": ":tabline" });
   });
 });

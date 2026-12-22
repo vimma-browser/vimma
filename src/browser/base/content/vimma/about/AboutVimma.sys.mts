@@ -461,6 +461,13 @@ export const AboutVimma = {
   },
 
   /**
+   * The report of `win` as it is now, for `:bug` (HostServices, so without `this`).
+   */
+  async reportNow(win: BrowserWindow): Promise<string> {
+    return AboutVimma.report(await AboutVimma.collect(win));
+  },
+
+  /**
    * The plain-text report `:bug` copies: everything but the binding table's defaults, with URLs
    * and paths under $HOME redacted.
    */

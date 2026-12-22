@@ -155,7 +155,7 @@ declare function installTools(dir: string): Promise<string>;
 
 // tests/browser/head_vimma_agent_model.ts
 
-declare const HttpServer: any;
+declare const HttpServer: VimmaModules["resource://testing-common/httpd.sys.mjs"]["HttpServer"];
 /**
  * A message of a request to the model, in OpenAI's shape; an Anthropic request's `content` is a
  * string or a list of blocks.
@@ -231,11 +231,11 @@ declare const openStep: (url: string) => {
 
 // tests/browser/head_vimma_api_record.ts
 
-declare const ShopRecorder: never;
-declare const ShopWorkspaces: never;
-declare const ShopWindowWorkspaces: never;
-declare const ShopConfigHost: never;
-declare const ShopControl: never;
+declare const ShopRecorder: VimmaModules["chrome://browser/content/vimma/services/ApiRecorder.sys.mjs"]["ApiRecorder"];
+declare const ShopWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"];
+declare const ShopWindowWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"];
+declare const ShopConfigHost: VimmaModules["chrome://browser/content/vimma/config/ConfigHost.sys.mjs"]["ConfigHost"];
+declare const ShopControl: VimmaModules["chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs"]["VimmaControl"];
 type ShopSeenRecording =
   import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").SeenRecording;
 type ShopStopReason =
@@ -459,9 +459,9 @@ declare function addShopTask(task: () => Promise<void>): void;
 
 // tests/browser/head_vimma_api_record_probe.ts
 
-declare const API_REQUEST_ORIGIN: never;
-declare const ProbeWorkspaces: never;
-declare const ProbeNetUtil: any;
+declare const API_REQUEST_ORIGIN: VimmaModules["chrome://browser/content/vimma/services/api-net.mjs"]["REQUEST_ORIGIN"];
+declare const ProbeWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"];
+declare const ProbeNetUtil: VimmaModules["resource://gre/modules/NetUtil.sys.mjs"]["NetUtil"];
 /** The site of the probes: served over https by the mochitest server. */
 declare const PROBE_ORIGIN = "https://example.com";
 declare const PROBE_DIR: string;
@@ -927,8 +927,8 @@ declare const WorkspaceStore: VimmaModules["chrome://browser/content/vimma/works
 declare const WindowWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"];
 declare const PaneViews: VimmaModules["chrome://browser/content/vimma/split/PaneView.mjs"]["PaneViews"];
 declare const leaves: VimmaModules["chrome://browser/content/vimma/core/panes.mjs"]["leaves"];
-declare const SessionStore: any;
-declare const TabStateFlusher: any;
+declare const SessionStore: VimmaModules["moz-src:///browser/components/sessionstore/SessionStore.sys.mjs"]["SessionStore"];
+declare const TabStateFlusher: VimmaModules["moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs"]["TabStateFlusher"];
 declare const GrepMatcher: VimmaModules["chrome://browser/content/vimma/actors/grep-matcher.mjs"]["GrepMatcher"];
 declare const DIR: string;
 declare const PAGE: string;

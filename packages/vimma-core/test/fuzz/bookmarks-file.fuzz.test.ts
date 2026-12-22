@@ -3,7 +3,7 @@
 // holds only lines the mirror may put into Places: absolute URLs, never data:, names within
 // Places' limits.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   MAX_BOOKMARK_TITLE,
   parseBookmarksFile,
@@ -12,14 +12,35 @@ import {
 } from "../../src/config/bookmarks-file.ts";
 import { editBookmarkLines } from "../../src/config/bookmarks-edit.ts";
 import { exportBookmarks } from "../../src/config/bookmarks-export.ts";
+import type { BookmarkMeta } from "../../src/config/bookmarks-file.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 
 type Item =
   | { kind: "folder"; title: string; children: Item[] }
-  | { kind: "bookmark"; title: string; url: string };
+  | { kind: "bookmark"; title: string; url: string; meta?: BookmarkMeta };
 
 const tomlString = (s: string) => JSON.stringify(s);
+
+/** A table value (docs/specs/bookmarks-tags-keywords.md): mostly of its keys, sometimes not. */
+const word = fc.oneof(nastyString, fc.constantFrom("g", "G", "mdn", "a b", "a.b", "@x", "", "x,y"));
+const tableValue = fc
+  .tuple(
+    fc.oneof(
+      { weight: 4, arbitrary: fc.constantFrom("https://example.com/", "https://searchfox.org") },
+      { weight: 1, arbitrary: nastyString },
+    ),
+    fc.option(word),
+    fc.option(fc.array(word, { maxLength: 4 })),
+    fc.option(fc.constantFrom(...PROTO_NAMES, "keywords"), { freq: 8 }),
+  )
+  .map(([url, keyword, tags, other]) => {
+    const keys = [`url = ${tomlString(url)}`];
+    if (keyword !== null) keys.push(`keyword = ${tomlString(keyword)}`);
+    if (tags !== null) keys.push(`tags = [${tags.map(tomlString).join(", ")}]`);
+    if (other !== null) keys.push(`${tomlString(other)} = 1`);
+    return `{ ${keys.join(", ")} }`;
+  });
 
 /** A bookmarks line: a path made of nasty names and separators, and a URL-ish value. */
 const line = fc
@@ -27,22 +48,26 @@ const line = fc
     fc.array(fc.oneof(nastyString, fc.constantFrom(...PROTO_NAMES, "/", "\\/", " ", "")), {
       maxLength: 4,
     }),
-    fc.oneof(
-      fc.constantFrom(
-        "",
-        "https://example.com/",
-        "https://searchfox.org",
-        "data:text/html,x",
-        " DATA:,x",
-        "javascript:alert(1)",
-        "/relative",
-        "file:///etc/passwd",
-        "place:parent=toolbar_____",
-      ),
-      nastyString,
-    ),
+    fc
+      .oneof(
+        fc.constantFrom(
+          "",
+          "https://example.com/",
+          "https://searchfox.org",
+          "data:text/html,x",
+          " DATA:,x",
+          "javascript:alert(1)",
+          "/relative",
+          "file:///etc/passwd",
+          "place:parent=toolbar_____",
+        ),
+        nastyString,
+      )
+      .map(tomlString),
+    tableValue,
+    fc.integer({ min: 0, max: 3 }),
   )
-  .map(([parts, value]) => `${tomlString(parts.join("/"))} = ${tomlString(value)}`);
+  .map(([parts, value, table, n]) => `${tomlString(parts.join("/"))} = ${n === 0 ? table : value}`);
 
 const tableName = fc.oneof(nastyString, fc.constantFrom(...PROTO_NAMES, "work", "my shop"));
 
@@ -70,11 +95,12 @@ function* items(list: readonly Item[]): Generator<Item> {
 /** The URL of the line the edit property adds. */
 const ADDED = "https://added.example/";
 /** Whether a bookmark key (`[table, path, url]` as JSON) is not the added line's: its URL alone. */
-const notAdded = (key: string) => (JSON.parse(key) as [string, string[], string])[2] !== ADDED;
+const notAdded = (key: string) =>
+  (JSON.parse(key) as [string, string[], string, unknown])[2] !== ADDED;
 
 /** Every bookmark of a parsed file as `table, path, url`, with its line. */
 function bookmarksOf(text: string) {
-  const r = parseBookmarksFile(text);
+  const r = parseBookmarksFile(text, { meta: true });
   const out: { table: string; key: string; line: number }[] = [];
   for (const t of r.tables) {
     const walk = (list: readonly Item[], at: string[]) => {
@@ -82,7 +108,8 @@ function bookmarksOf(text: string) {
         if (i.kind === "folder") walk(i.children, [...at, i.title]);
         else {
           const line = (i as unknown as { line: number }).line;
-          out.push({ table: t.name, key: JSON.stringify([t.name, [...at, i.title], i.url]), line });
+          const key = JSON.stringify([t.name, [...at, i.title], i.url, i.meta ?? null]);
+          out.push({ table: t.name, key, line });
         }
       }
     };
@@ -257,7 +284,10 @@ describe("bookmarks.toml fuzzing", () => {
             maxLength: 3,
           }),
           fc.boolean(),
-          (text, pick, at, names, crlf) => {
+          fc.option(
+            fc.record({ keyword: fc.option(word), tags: fc.array(word, { maxLength: 4 }) }),
+          ),
+          (text, pick, at, names, crlf, meta) => {
             const source = crlf ? text.replace(/\n/g, "\r\n") : text;
             const before = bookmarksOf(source);
             if (before.errors.length || !before.tables.length) return;
@@ -266,19 +296,52 @@ describe("bookmarks.toml fuzzing", () => {
               ? before.bookmarks[pick % before.bookmarks.length]
               : undefined;
             const add = { names, folder: false, value: ADDED };
+            // One line goes, or its value is replaced by another keyword and tags, or by neither.
+            const replace = at % 2 === 1;
             const r = within(500, () =>
-              editBookmarkLines(source, [
-                ...(gone ? [{ op: "remove" as const, line: gone.line }] : []),
-                { op: "add" as const, table, lines: [add] },
-              ]),
+              editBookmarkLines(
+                source,
+                [
+                  ...(gone
+                    ? [
+                        replace
+                          ? { op: "replace" as const, line: gone.line, meta }
+                          : { op: "remove" as const, line: gone.line },
+                      ]
+                    : []),
+                  { op: "add" as const, table, lines: [add] },
+                ],
+                { meta: true },
+              ),
             );
             if (!r.ok) return; // refused: nothing is written
             const after = bookmarksOf(r.text);
             if (after.errors.length) return; // a path the reader refuses: the writer's caller checks
             const want = before.bookmarks.filter((b) => b !== gone).map((b) => b.key);
+            if (gone && replace) {
+              const [t, path, url] = JSON.parse(gone.key) as [string, string[], string];
+              const tags = meta ? [...meta.tags].sort() : [];
+              want.push(JSON.stringify([t, path, url, meta && { ...meta, tags }]));
+            }
+            const sorted = (key: string) => {
+              const [t, path, url, m] = JSON.parse(key) as [
+                string,
+                string[],
+                string,
+                BookmarkMeta | null,
+              ];
+              return JSON.stringify([
+                t,
+                path,
+                url,
+                m && { keyword: m.keyword, tags: [...m.tags].sort() },
+              ]);
+            };
             const got = after.bookmarks.map((b) => b.key);
             // Every other bookmark is still there, and nothing else is but the new line.
-            expect(got.filter(notAdded).sort()).toEqual(want.filter(notAdded).sort());
+            expect(got.filter(notAdded).map(sorted).sort()).toEqual(
+              want.filter(notAdded).map(sorted).sort(),
+            );
             expect(after.tables).toEqual(before.tables);
           },
         ),
@@ -292,8 +355,12 @@ describe("bookmarks.toml fuzzing", () => {
       fuzz(
         "bookmarks-file-parse",
         fc.property(fileText, (text) => {
-          const r = within(500, () => parseBookmarksFile(text));
+          // With the feature off a table value is an error, and the rest reads the same.
+          const off = within(500, () => parseBookmarksFile(text));
+          const r = within(500, () => parseBookmarksFile(text, { meta: true }));
+          if (!off.errors.length) expect(r).toEqual(off);
           if (r.errors.length) return;
+          const keywords = new Map<string, string>();
           for (const t of r.tables) {
             expect([...t.name].length).toBeGreaterThan(0);
             expect([...t.name].length).toBeLessThanOrEqual(32);
@@ -305,6 +372,21 @@ describe("bookmarks.toml fuzzing", () => {
                 expect(URL.canParse(i.url)).toBe(true);
                 expect(new URL(i.url).href).toBe(i.url);
                 expect(new URL(i.url).protocol).not.toBe("data:");
+                const { keyword = null, tags = [] } = i.meta ?? {};
+                if (keyword !== null) {
+                  expect(keyword).toMatch(/^[^\s./:?#@][^\s./:?#]{0,63}$/);
+                  expect(keyword.toLowerCase()).toBe(keyword);
+                  expect(keywords.get(keyword) ?? i.url).toBe(i.url);
+                  keywords.set(keyword, i.url);
+                }
+                expect(tags.length).toBeLessThanOrEqual(100);
+                expect(new Set(tags.map((x) => x.toLowerCase())).size).toBe(tags.length);
+                for (const x of tags) {
+                  expect(x.trim()).toBe(x);
+                  expect(x.length).toBeGreaterThan(0);
+                  expect(x.length).toBeLessThanOrEqual(100);
+                  expect(x).not.toContain(",");
+                }
               }
             }
           }
@@ -318,14 +400,19 @@ describe("bookmarks.toml fuzzing", () => {
     () =>
       fuzz(
         "bookmarks-file-read",
-        fc.property(fc.option(fileText), fc.option(configText), (file, config) => {
-          const r = within(500, () => readBookmarks({ file, config }));
-          if (file !== null) expect(r.from).toBe("bookmarks.toml");
-          for (const e of [...r.errors, ...r.warnings]) {
-            expect(typeof e.message).toBe("string");
-            expect(Number.isInteger(e.line)).toBe(true);
-          }
-        }),
+        fc.property(
+          fc.option(fileText),
+          fc.option(configText),
+          fc.boolean(),
+          (file, config, meta) => {
+            const r = within(500, () => readBookmarks({ file, config, meta }));
+            if (file !== null) expect(r.from).toBe("bookmarks.toml");
+            for (const e of [...r.errors, ...r.warnings]) {
+              expect(typeof e.message).toBe("string");
+              expect(Number.isInteger(e.line)).toBe(true);
+            }
+          },
+        ),
       ),
     FUZZ_TIMEOUT,
   );

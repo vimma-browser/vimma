@@ -1,7 +1,7 @@
 // Issue #1686, docs/specs/m2-tab-keys.md (Since changed): how long a notice stays, the window's
 // last notices that `:messages` lists, and `[ui] notice_ms`.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   NOTICE_BASE_MS,
   NOTICE_HISTORY,
@@ -54,8 +54,8 @@ describe("noticeDuration", () => {
     expect(noticeDuration("x", { base: 750, error: true })).toBe(3000);
   });
 
-  test("longer text never stays shorter, and an error never shorter than a notice", () => {
-    fc.assert(
+  test("longer text never stays shorter, and an error never shorter than a notice", async () => {
+    await fc.assert(
       fc.property(
         fc.nat(400),
         fc.nat(400),

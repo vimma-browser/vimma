@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   DEFAULT_HINT_CHARS,
   HINT_ACTIONS,
@@ -105,14 +105,14 @@ describe("hintLabels", () => {
     expect(() => hintLabels(n)).toThrow(expect.objectContaining({ code: "bad-count" }));
   });
 
-  test("property: n labels, unique, prefix-free, minimal, ordered, deterministic", () => {
+  test("property: n labels, unique, prefix-free, minimal, ordered, deterministic", async () => {
     const charsetArb = fc
       .uniqueArray(fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789;,."), {
         minLength: 2,
         maxLength: 12,
       })
       .map((a) => a.join(""));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 2000 }), charsetArb, (n, chars) => {
         const labels = hintLabels(n, chars);
         const k = chars.length;
@@ -187,14 +187,14 @@ describe("orderTargets", () => {
     expect(out[1]).toBe(ts[0]);
   });
 
-  test("property: a permutation of the input, invariant under input order", () => {
+  test("property: a permutation of the input, invariant under input order", async () => {
     const rectArb = fc.record({
       x: fc.integer({ min: 0, max: 400 }),
       y: fc.integer({ min: 0, max: 400 }),
       width: fc.integer({ min: 1, max: 100 }),
       height: fc.integer({ min: 1, max: 60 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc
           .array(rectArb, { maxLength: 40 })

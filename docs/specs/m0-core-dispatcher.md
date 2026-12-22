@@ -135,4 +135,5 @@ action implementations.
   `close_workspace`, `goto_picker`, `toggle_sidebar`. The docs only show these with wildcards, so the
   following names are our guess: `select_tab_1..9`, `swap_pane_*`, `close_pane`,
   `workspace_picker`, `show_keybinds`, `next_workspace`, `previous_workspace` (alias
-  `prev_workspace`, as written in plan §2).
+  `prev_workspace`, as written in plan §2). (Since changed: `close_pane` is `break_pane`, after
+  tmux, and the old name is its alias, #2460.)

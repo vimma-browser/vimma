@@ -2,7 +2,7 @@
 // parent's check of a frame's list of link URLs, and what the status bar says.
 
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   LINK_URL_MAX,
   LINK_URLS_MAX,
@@ -121,8 +121,8 @@ describe("linkYank", () => {
     expect(linkYank(reply(urls))).toMatchObject({ notice: `yanked ${LINK_URLS_MAX} links` });
   });
 
-  test("whatever the reply, the copied text holds only parsed URLs that are not scripts", () => {
-    fc.assert(
+  test("whatever the reply, the copied text holds only parsed URLs that are not scripts", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.oneof(fc.string(), fc.webUrl()), { maxLength: 8 }), (urls) => {
         const { text } = linkYank(reply(urls));
         if (text === null) return;

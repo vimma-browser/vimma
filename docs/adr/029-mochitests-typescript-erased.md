@@ -1,6 +1,6 @@
 # ADR-029: The mochitests are TypeScript, erased into the engine tree
 
-- Status: Accepted, behind a pilot (decision 12); open questions in #2443
+- Status: Accepted; the pilot (decision 12) passed in #2452
 - Date: 2026-12-16
 - Amends: [ADR-004](004-javascript-jsdoc.md) ("JavaScript ES modules with JSDoc types") and
   [ADR-028](028-browser-typescript-erased.md), decision 15, for the mochitests and their
@@ -82,7 +82,9 @@ Not verified: no mochitest was run with an erased file for this record; the pilo
 run (decision 12). Whether the macOS content sandbox reads a test file from `engine/` as it reads
 one linked from `tests/` was not traced; the pilot's macOS shards show it. Whether the build
 fails on a manifest entry whose file is missing was read in `manifestparser.py` and not run.
-Whether Semgrep and CodeQL read the tests today was not checked.
+Whether Semgrep and CodeQL read the tests today was not checked. (Since changed: the pilot,
+#2452, ran erased files on the Linux and macOS shards and in a nightly full build, all green, so
+the macOS content sandbox reads a test file from `engine/`.)
 
 ## Decision
 
@@ -132,7 +134,10 @@ Whether Semgrep and CodeQL read the tests today was not checked.
    `declare` (ADR-027, decision 5). A test may use `import type`, which erases to blanks; a head
    file may not, and names a type as `import("…").T`, because an import would turn it into a
    module whose helpers are no longer global. The strictness flags do not change during the
-   conversion (ADR-028, decision 8).
+   conversion (ADR-028, decision 8). (Since changed: whether `noUncheckedIndexedAccess` is turned
+   on for the tests, which reports 1,726 errors there, is decided in #2400 and never inside a
+   conversion batch, because turning it on needs changes of logic and a batch carries none,
+   decision 11.)
 8. **`types/mochitest/head.d.ts` stays generated.** `tools/gen-mochitest-head.ts` reads
    `head*.ts` and emits the same declarations from annotations instead of JSDoc, and its drift
    test stays. It also fails on a head file that has become a module. The tests cannot read the
@@ -142,6 +147,9 @@ Whether Semgrep and CodeQL read the tests today was not checked.
    `.sjs` extension, a page loads `file_vimma_*.js` by name, and together they are 27 files and
    about 3,100 lines, 2% of the tests' JavaScript. `tools/sjs-typecheck.ts` keeps checking the
    handlers. Erasing them is possible with the same step and is left as an open question.
+   (Since changed: the handlers stay JavaScript, because httpd.js picks a handler by its `.sjs`
+   extension, so a source would need a double extension (`x.sjs.ts`) and a second naming rule in
+   the step, and `tools/sjs-typecheck.ts` already type-checks them.)
 10. **Nothing else under `tests/` converts.** The e2e scenarios are TOML, the contract fixtures
     are JSON, and the one e2e `.js` file is a page's script. The e2e harness is already
     TypeScript under `tools/e2e/`.
@@ -158,7 +166,8 @@ Whether Semgrep and CodeQL read the tests today was not checked.
     files and a `.sjs` handler, and one that fails on purpose in a throwaway run, to read its
     reported line. It is the first time the harness loads an erased file, so the Linux shards,
     the macOS shards and one nightly full build must be green on it before anything else
-    converts.
+    converts. (Since changed: the pilot merged as #2452 with all three green, and the batches
+    followed.)
 13. **The tools learn `.ts` before the pilot.** With a test that plants a `.ts` file for each:
     the type check, eslint (through amaro, with script globals, as for `.mts`), the head
     generator, the `any` ratchet (which counts `any` in syntax too), the source scans under
@@ -177,7 +186,12 @@ Whether Semgrep and CodeQL read the tests today was not checked.
     read a batch's type diff. A batch converts only files that no open pull request touches, and
     merges within a day. A batch rewrites the links to its files in `docs/security/` in the same
     pull request; `docs/specs/README.md` gets one note for every frozen spec that names a
-    `.js` test.
+    `.js` test. (Since changed: rewriting the links stays the rule, and every batch has done so,
+    because a link on GitHub should open the file; the link check does not map a `.js` name to
+    its `.ts` source.) (Since changed: every head file and every test has converted but
+    `browser_vimma_setup_v2_flow.js` and `browser_vimma_start_page.js`, which stay JavaScript
+    until #2462 merges, because it edits both and a batch converts only files that no open pull
+    request touches.)
 16. **After the helper sweep and the unused-code flags.** The pilot waits for #2395 (its last
     part is #2433) and for #2400's `noUnusedLocals` and `noUnusedParameters` in the tests,
     because both rewrite many of these files, and a conversion must carry no change of logic.
@@ -187,8 +201,27 @@ Whether Semgrep and CodeQL read the tests today was not checked.
     the release path and needs no security review; a batch that renames tests which
     `docs/security/` cites runs `npm run security-links`. (Since changed: since #2445 the step
     runs in `npm run import` (decision 6), which `release.yml` runs on the release builder, so it
-    is on the release path, though nothing it writes ships. Whether release builds skip it is an
-    open question in #2443.)
+    is on the release path, and it stays there. Reasons: every build, release builds included,
+    then prepares the tree through one code path; the step uses only `stripTypes`, which the
+    release path already runs through sync-core, and Node's own parser (`node:vm`), so it adds no
+    package to the release path; and it writes only into the engine's test folder,
+    `engine/browser/base/zen-components/tests/browser/`, so nothing it writes ships. Skipping it
+    in release builds would add a branch that only the release builder takes, to save about
+    0.6 s.)
+18. **The tests that find the repository read its path from the runner.**
+    `browser_vimma_agent_cli_codex`, `browser_vimma_agent_cli_gemini`,
+    `browser_vimma_agent_cli_run`, `browser_vimma_about`, `browser_vimma_control` and
+    `browser_vimma_licence` used to resolve `gTestPath` through the link Surfer makes into
+    `tests/` to find the repository, and `tools/vimma-ctl/target/*/vimma-ctl` in it. The step
+    writes a real file in place of that link (decision 2), so a converted copy looked under
+    `engine/` and found no vimma-ctl, which fails where `VIMMA_REQUIRE_CTL=1` is set (CI's Linux
+    shards); a lane without a built vimma-ctl skips those tasks on both sides, so the pass counts
+    of decision 11 did not catch it. The six find the repository through `repoPath()` in
+    `head.ts`, which reads `VIMMA_REPO`, the checkout's path that `npm run mochitest` passes to
+    the browser (#2498); they converted after that, in #2501. Reasons: the erase step replaces the
+    link they used to resolve, a path passed in does not depend on how a file reached `engine/`,
+    one helper replaces six copies of the same lookup, and the helper's change of logic stayed out
+    of a conversion, which carries none (decision 11).
 
 ## Costs
 
@@ -235,22 +268,23 @@ Whether Semgrep and CodeQL read the tests today was not checked.
   and it would conflict with every open pull request that touches a test.
 - **Converting before #2395 and #2400**: decision 16.
 
-## Open questions
+## Settled questions
 
-Tracked in #2443, each with a recommendation:
+The questions this record left open, tracked in #2443, are settled in the decisions they
+belong to:
 
-- Whether the 24 `.sjs` handlers convert too (`x.sjs.ts`, erased to `x.sjs` by the same step).
-  Recommendation: no, as decision 9 says; ask again after the last batch.
-- Whether `noUncheckedIndexedAccess` is turned on for the tests afterwards (1,726 errors,
-  #2400). Recommendation: decide in #2400, never inside a conversion batch.
-- Whether a batch rewrites its `docs/security/` links (decision 15) or the link check maps a
-  `.js` name to its `.ts` source. Recommendation: rewrite, because a link on GitHub should open
-  the file.
+- The 24 `.sjs` handlers stay JavaScript (decision 9).
+- `noUncheckedIndexedAccess` for the tests is decided in #2400, never inside a conversion batch
+  (decision 7).
+- A batch rewrites its `docs/security/` links (decision 15).
+- The erase step stays on the release path (decision 17).
+- The six tests that found the repository through their own file's link read its path from
+  `repoPath()`, which `npm run mochitest` feeds through `VIMMA_REPO` (decision 18).
 
 ## Consequences
 
 - The contributor documentation (`CONTRIBUTING.md`, `ARCHITECTURE.md`, the runbook) describes
-  the step and the `.ts` rule once the pilot has merged.
+  the step and the `.ts` rule once the pilot has merged. (Since changed: they have since #2452.)
 - A new test is still added as today: a `.ts` file, a `browser.toml` section naming
   `browser_vimma_<name>.js`, and whatever the build needs for a new manifest entry.
 - The allowlist and the same-program check are removed when the last test has converted.

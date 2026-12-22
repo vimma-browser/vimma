@@ -23,7 +23,12 @@ import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.t
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
-import { USER_COMMAND_NAME, userCommandClash } from "../keys/cmdline.ts";
+import {
+  USER_COMMAND_NAME,
+  parseCommandLine,
+  splitChain,
+  userCommandClash,
+} from "../keys/cmdline.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
@@ -652,6 +657,58 @@ function isHintCharset(chars: unknown): boolean {
 }
 
 /**
+ * docs/specs/command-chains.md behaviour 15 (since changed): a `[commands]` line or a `:` binding
+ * with a step that ran a skipped name, by its full name or a short form, is left out with a
+ * warning, because a key or chain meant for the user's own command must never start a different,
+ * possibly destructive, built-in one. A `:` binding that ran a `[commands]` line left out so is
+ * left out too. Each step is read with the names as written, before any was skipped, so that a
+ * short form that named the user's command is caught rather than refusing the file.
+ * @param written  `[commands]` as written, the skipped names included
+ */
+function skipRunsOfClashed(
+  raw: Record<string, unknown>,
+  written: Record<string, string>,
+  clashed: Map<string, string>,
+  warnings: Problem[],
+) {
+  const dropped = new Set<string>();
+  /** Why `line` must not run now, or undefined. */
+  const why = (line: string) => {
+    for (const step of splitChain(line)) {
+      const word = /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase();
+      if (word === undefined) continue;
+      const parsed = parseCommandLine(step, { commands: written });
+      const name = clashed.has(word) ? word : parsed.kind === "user" ? parsed.command : undefined;
+      if (name === undefined || !(clashed.has(name) || dropped.has(name))) continue;
+      const shown = name === word ? `:${name}` : `:${name} (as :${word})`;
+      const clash = clashed.get(name);
+      return clash ? `runs ${shown}, which is now ${clash}` : `runs ${shown}, which was left out`;
+    }
+    return undefined;
+  };
+  if (isTable(raw.commands)) {
+    for (const [name, v] of Object.entries(raw.commands)) {
+      const reason = typeof v === "string" ? why(v) : undefined;
+      if (!reason) continue;
+      warnings.push({ path: ["commands", name], message: `${reason}; it is left out` });
+      dropped.add(name);
+      delete raw.commands[name];
+    }
+  }
+  if (!isTable(raw.modal)) return;
+  for (const [mode, t] of Object.entries(raw.modal)) {
+    if (!isKeymapTable(mode) || !isTable(t)) continue;
+    for (const [text, v] of Object.entries(t)) {
+      if (typeof v !== "string" || !v.startsWith(":")) continue;
+      const reason = why(v);
+      if (!reason) continue;
+      warnings.push({ path: ["modal", mode, text], message: `${reason}; it is unbound` });
+      delete t[text];
+    }
+  }
+}
+
+/**
  * Checks every table and value and returns every problem; keymap contents are left to
  * compileKeymap. A `schema` line, which older files carry, is accepted with any value and ignored
  * (spec m5-core-config-and-theme, "Since changed": no schema).
@@ -813,7 +870,15 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     }
   }
 
-  // docs/specs/command-chains.md behaviours 14 and 15; compileKeymap parses each line.
+  // docs/specs/command-chains.md behaviours 14 and 15 (since changed); compileKeymap parses each
+  // line.
+  /** Each `[commands]` name skipped for a clash, with what it clashes with. */
+  const clashed = new Map<string, string>();
+  const written = isTable(raw.commands)
+    ? Object.fromEntries(
+        Object.entries(raw.commands).filter((e): e is [string, string] => typeof e[1] === "string"),
+      )
+    : {};
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const path = ["commands", name];
@@ -823,10 +888,16 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           path,
           "a command's name is 1 to 32 lower-case letters, digits and _, starting with a letter",
         );
-      } else if (clash) fail(path, `"${name}" is ${clash}; pick another name`);
-      else if (typeof v !== "string") typeError(path, v, "a command line");
+      } else if (clash) {
+        // Behaviour 15 (since changed): only this name is dropped, so that a command a newer
+        // Vimma adds never costs the user the rest of the file.
+        warnings.push({ path, message: `"${name}" is ${clash}; rename it: skipped` });
+        clashed.set(name, clash);
+        delete raw.commands[name];
+      } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
+  if (clashed.size) skipRunsOfClashed(raw, written, clashed, warnings);
 
   if (isTable(raw.unbind)) {
     for (const [mode, v] of Object.entries(raw.unbind)) {
@@ -1806,7 +1877,8 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
   const parts = message.split(/("(?:[^"\\]|\\.)*")/);
   for (const written of Object.keys(user.keys ?? {})) {
     const name = resolveActionName(written)?.name;
-    if (!name || name === written) continue;
+    // With the action's own name in the file too, the problem is at whichever line it names.
+    if (!name || name === written || Object.hasOwn(user.keys!, name)) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
     const word = new RegExp(`\\b${name}\\b`, "g");
     for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);

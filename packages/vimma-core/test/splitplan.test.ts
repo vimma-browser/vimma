@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { planSplit, PlanError } from "../src/panes/splitplan.ts";
 import {
   closePane,
@@ -364,8 +364,8 @@ function target(w: { tabs: string[]; panes: Panes | null }) {
 const size = (plan: SplitPlan) => Object.values(plan).reduce((n, ops) => n + ops.length, 0);
 
 describe("planSplit properties", () => {
-  test("applying the plan yields the target: members, reading order, zoom, docshells", () => {
-    fc.assert(
+  test("applying the plan yields the target: members, reading order, zoom, docshells", async () => {
+    await fc.assert(
       fc.property(workspaceArb, currentArb, (w, cur) => {
         const t = target(w);
         const after = apply(cur, planSplit(w, cur));
@@ -380,8 +380,8 @@ describe("planSplit properties", () => {
     );
   });
 
-  test("the plan is empty when Firefox already matches, and applying it twice is a no-op", () => {
-    fc.assert(
+  test("the plan is empty when Firefox already matches, and applying it twice is a no-op", async () => {
+    await fc.assert(
       fc.property(workspaceArb, currentArb, (w, cur) => {
         const after = apply(cur, planSplit(w, cur));
         expect(planSplit(w, after)).toEqual(EMPTY);
@@ -393,8 +393,8 @@ describe("planSplit properties", () => {
     );
   });
 
-  test("ops are disjoint and minimal: each tab at most once per list, order only when needed", () => {
-    fc.assert(
+  test("ops are disjoint and minimal: each tab at most once per list, order only when needed", async () => {
+    await fc.assert(
       fc.property(workspaceArb, currentArb, (w, cur) => {
         const plan = planSplit(w, cur);
         for (const ops of [

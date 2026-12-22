@@ -389,13 +389,45 @@ add_task(async function a_named_command_completes_with_its_line() {
   await closeAll();
 });
 
-// Behaviours 15 and 18: a name that clashes with Vimma's, or a line that names another of
-// them, is a config error at its key, and the names loaded before stay in force.
-add_task(async function a_clashing_or_nested_name_is_a_config_error() {
-  await useConfig(`[commands]\ntabnew = "tabline"`, { errors: true });
+// Behaviour 15 (since changed): a name that clashes with Vimma's is left out with a warning
+// that the status bar and about:vimma show, and the rest of the file applies. Behaviour 18: a
+// line that names another of them is a config error at its key, and the names loaded before stay
+// in force.
+add_task(async function a_clashing_name_is_skipped_and_a_nested_name_is_a_config_error() {
+  const { AboutVimma } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
+  );
+  const warning = `"tabnew" is Vimma's command :tabnew; rename it: skipped`;
+  // The names and keys of the task before stay, so the nested name below keeps them.
+  const browse = "wsnext | tabrename Named | tabline";
+  await useConfig(
+    `[commands]\ntabnew = "tabline"\nbrowse = "${browse}"\n\n[modal.normal]\n"<C-p>" = ":browse"\n` +
+      `"<C-u>" = ":tabnew"`,
+  );
   Assert.deepEqual(
-    ConfigHost.errors.map((e) => [e.path, e.message]),
-    [["commands.tabnew", `"tabnew" is Vimma's command :tabnew; pick another name`]],
+    ConfigHost.warnings.map((e) => [e.path, e.message]),
+    [
+      ["commands.tabnew", warning],
+      ['modal.normal."<C-u>"', "runs :tabnew, which is now Vimma's command :tabnew; it is unbound"],
+    ],
+    "a warning at its key, and at the key that ran it",
+  );
+  Assert.deepEqual(
+    ConfigHost.config?.modal["normal"],
+    { "<C-p>": ":browse" },
+    "the key does not start Vimma's :tabnew",
+  );
+  Assert.deepEqual(state().keymap.userCommands(), { browse }, "the other name applies");
+  const segment = () =>
+    document.querySelector('#vimma-statusbar [data-segment="error"]')?.textContent ?? "";
+  await waitUntil(
+    () => segment().includes(`commands.tabnew: ${warning}`),
+    "the status bar names it",
+  );
+  const about = await AboutVimma.collect(window);
+  Assert.ok(
+    about.config.warnings.some((w: string) => w.includes(warning)),
+    "about:vimma lists it",
   );
   await useConfig(`[commands]\nouter = "tabline | inner"\ninner = "wsnext"`, { errors: true });
   Assert.deepEqual(

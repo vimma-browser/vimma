@@ -754,6 +754,8 @@ support-files = ["file_vimma_insert_scroll.html"]
 
 ["browser_vimma_bookmarks_file_outside.js"]
 
+["browser_vimma_bookmarks_file_meta.js"]
+
 ["browser_vimma_bookmarks_export.js"]
 
 ["browser_vimma_bookmarklets.js"]
@@ -825,6 +827,8 @@ run-if = ["os == 'linux'"] # ln -s for the omarchy-theme-set symlink swap
 
 ["browser_vimma_about.js"]
 support-files = ["file_vimma_agent_apis_propose.sjs", "head_vimma_apis.js"]
+
+["browser_vimma_issue_forms.js"]
 
 ["browser_vimma_licence.js"]
 

@@ -863,7 +863,19 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   had been used last; with no browser window found it falls back to the most recent one. A later
   change to the bookmark itself from a normal window (title, URL or folder, not a sort) takes it off
   `local` and writes it, so an addition is not kept out of the file for good; a private folder stays
-  local with its contents.)
+  local with its contents. Which bookmarks a private window made or changed is kept in the profile
+  (`vimma-bookmarks-private.json`, guids only) until a run has handled them, because that run
+  comes a burst after the event and a quit in between would start the next run without them:
+  [bookmarks-tags-keywords](bookmarks-tags-keywords.md), Design decision 21. Since changed
+  again: a change is marked with its window when it happens, whatever the mirror's state (the
+  file paused, a table paused, no run yet, any `write_back` value), where it was marked only
+  while the mirror ran under "all", because changes made while the mirror is paused are
+  attributed when it resumes; an item that comes into a mirrored folder is followed from that
+  event on. A run works on a snapshot of its marks and writes nothing once the mirror has
+  stopped. `:bookmarks forget`, a paused table and a base without tables keep the `local`
+  list, as they keep what is withheld, so that turning the mirror on again takes over only
+  what it would have taken before. A folder's later title from a normal window replaces one that was to be
+  put back, as for a bookmark; the folder stays on the list when a private window made it.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

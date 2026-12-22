@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { readFileSync } from "node:fs";
 import {
   SCHEMA_VERSION,
@@ -481,8 +481,8 @@ describe("splits: a list, with panes and activeTab kept for an older reader", ()
     expect(w1(stateOf(raw)).splits).toEqual([]);
   });
 
-  test("property: a tab is never in two splits after a read, whatever the file says", () => {
-    fc.assert(
+  test("property: a tab is never in two splits after a read, whatever the file says", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fc.integer({ min: 0, max: 11 }), fc.constantFrom(0, 1)), {
           maxLength: 6,

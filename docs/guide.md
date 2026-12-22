@@ -55,8 +55,8 @@ What works today. Each line links to the section that explains it.
   workspace, close it from the list (`ctrl+x`), and give it a name of your own.
   [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
   wherever it is, or opens it.
-- **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, swap, resize),
-  in tiling
+- **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, `!` out of the
+  split, swap, resize), in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
   [several splits](#several-splits), one shown at a time (`]s` / `[s` to step,
   `ctrl+b shift+s` to pick).
@@ -2057,7 +2057,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b h j k l`                                                                        | Focuses the pane left / below / above / right; when several touch, the one used last. `ctrl+w h j k l` in normal mode. The page of that pane gets focus, and the pane a 3 px border in the theme's focus colour.                                                                                                                                                                                                                                                                                                                                                         |
 | `pane.next` / `pane.previous` (no default key)                                          | Focuses the next / previous pane in reading order, the order the status bar's `pane n/m` counts, wrapping round; a count moves that many panes (`3` then the key). Bind them in `config.toml` as tmux's `ctrl+b o` or Vim's `ctrl+w w` if you want them: `next_pane = ["prefix+o"]` under `[keys]`, or `"<C-w>w" = "pane.next"` and `"<C-w>W" = "pane.previous"` under `[modal.normal]`.                                                                                                                                                                                 |
 | `ctrl+b z`, `ctrl+w o`                                                                  | Zooms the pane to the whole window, or back. The other panes' pages pause. A pane focus key unzooms when it moves.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `ctrl+b x`                                                                              | Closes the pane; its tab stays open. With one pane it closes the tab, as `ctrl+b shift+x`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ctrl+b !`, `ctrl+b x`                                                                  | Takes the pane out of the split; its tab stays open, as tmux's break-pane. With one pane it closes the tab, as `ctrl+b shift+x`. `break_pane` in `config.toml`; its old name `close_pane` still works.                                                                                                                                                                                                                                                                                                                                                                   |
 | `ctrl+b shift+h j k l`                                                                  | Swaps the pane with the one left / below / above / right; it keeps focus and its page. `ctrl+w H J K L` in normal mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `ctrl+b r`                                                                              | Resize mode ([below](#resize-mode)): `h j k l` move the pane's divider, `Esc` leaves. `ctrl+w < > + -` resize directly in normal mode.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `ctrl+b enter`                                                                          | A new pane along the focused pane's longer side: side by side when it is wide, stacked when it is tall ([Layouts](#layouts)). `[panes] layout = "manual"`: as `ctrl+b v`.                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -2153,7 +2153,7 @@ docs, and a second comparison of two pages, without breaking up the first.
   with `s` or `S` in the bookmarks panel does the same, with the bookmark in the new pane. Or
   open the side panel (`ctrl+b b`), where on a tab shown alone nothing starts marked, mark two
   or more tabs with `space` or `V` and press `Enter`; they become a new split in the same way. A
-  marked tab that was in another split leaves it, as `ctrl+b x` would close its pane there; a
+  marked tab that was in another split leaves it, as `ctrl+b x` would take it out there; a
   split left with one pane ends.
 - **Numbers and colours.** Each split has a number, `S1` to `S9`, which it keeps while it exists,
   and the colour of that number from the theme. In the side panel each split's tabs carry a
@@ -2667,9 +2667,9 @@ quits. When nothing else is open anywhere, closing the last tab quits Vimma, as 
 window does; in a window that is not the last one it closes only that window, which
 `ctrl+shift+n` reopens with its workspaces.
 
-This applies to the close keys: `x`, `ctrl+b shift+x`, `ctrl+F4`, `ctrl+b x` and `:q` on a tab
-with one pane, and `x` in the side panel. A quit is Firefox's own quit, so the next start brings
-back every other workspace with its tabs and pane layouts, and the closed tab is in
+This applies to the close keys: `x`, `ctrl+b shift+x`, `ctrl+F4`, `ctrl+b !`, `ctrl+b x` and `:q`
+on a tab with one pane, and `x` in the side panel. A quit is Firefox's own quit, so the next start
+brings back every other workspace with its tabs and pane layouts, and the closed tab is in
 `ctrl+shift+t`. Private tabs cannot come back, so a quit that would discard them asks first:
 `quit Vimma? 2 private tabs are discarded y/N`. In the private workspace, closing its last tab
 closes the private workspace and returns you to your normal window.
@@ -7549,7 +7549,7 @@ give the rest.
 | `:open text`                                                           | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search.                                                                    |
 | `:tabnew`, `:tabnew text`                                              | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
 | `:drop pattern [url]`, `:dr`                                           | Goes to the tab showing the site or bookmark (by its title), in any workspace or window, or opens it ([A key for a site](#a-key-for-a-site)).                                                                     |
-| `:q`, `:quit`                                                          | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
+| `:q`, `:quit`                                                          | Takes the pane out of the split, as `ctrl+b x`; with one pane closes the tab as `x`: a pinned tab stays, the next is selected; the last tab: `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
 | `:map`, `:help`, `:h`                                                  | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
 | `:messages`, `:mes`                                                    | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
 | `:scroll_down`, `:tab.next`…                                           | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                                                                                              |
@@ -7591,7 +7591,9 @@ give the rest.
 | `:popups`                                                              | Opens the [blocked pop-ups picker](#blocked-pop-ups): allow, reset or block the site, open one.                                                                                                                   |
 | `:siteunbind [--save] [key …]`                                         | Gives the keys to this site's page until restart, or for good with `--save`; bare, lists them ([Keys a site keeps](#keys-a-site-keeps)).                                                                          |
 | `:sitebind [--delete] key …`                                           | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
-| `:bug`                                                                 | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
+| `:bug`                                                                 | Opens the bug report form on GitHub in a new tab, the version filled in, and copies a redacted report to paste into it ([Reporting a bug](#reporting-a-bug)).                                                     |
+| `:feature`                                                             | Opens the feature request form on GitHub in a new tab.                                                                                                                                                            |
+| `:version`                                                             | Shows Vimma's version, the Firefox version it is built on and the build ID; `enter` copies them, any other key closes the line.                                                                                   |
 | `:update`                                                              | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
 | `:tutor [N]`, `:tutorial`                                              | Opens [the tutorial](#the-tutorial) at the lesson after the last one finished (past lesson 11, its contents list), or at lesson N.                                                                                |
 | `:whatsnew`                                                            | Opens the release notes of the newest releases, those since you last looked first ([Updates](#updates)).                                                                                                          |
@@ -7649,6 +7651,16 @@ adds (the smol-toml TOML parser, BSD-3-Clause) is listed there too, under Vimma.
 one file with Rust's standard library in it, and on Linux musl and LLVM's libunwind too; their
 notices are in `vimma-ctl-licenses/` next to it (`/usr/lib/vimma/vimma-ctl-licenses/` from the
 `.deb` or `.rpm`), or in `Vimma.app/Contents/Resources/vimma-ctl-licenses/` on a Mac.
+
+### Reporting a bug
+
+`:bug` opens the [bug report form](https://github.com/vimma-browser/vimma/issues/new?template=bug_report.yml)
+in a new tab with the Vimma and Firefox versions and the build ID filled in, and, where Vimma
+knows them, how it was installed and your Linux distribution. It also copies the redacted report
+above, for you to read and paste into the form if your setup may matter. Those few values are all
+the form's address holds, the report is never in it, and nothing becomes an issue until you submit
+the form, which needs a GitHub account. `:feature` opens the feature request form. Typed in the
+[agent workspace](#agent-workspace), both open the form in the workspace you were in before it.
 
 ## Settings (about:config)
 
@@ -7823,11 +7835,14 @@ Vimma's.
 
 - **Names** are 1 to 32 characters: a lower-case letter, then lower-case letters, digits and `_`.
 - **Vimma's names are taken.** A name that is one of Vimma's commands, their short names
-  (`quit`) or an action's name is an error that says which, so your file never changes what a
-  built-in command typed in full does. If a newer Vimma adds a command or action with your name,
-  the error at the next start says which name to change; as with any mistake in the file, the
-  whole file waits for the fix, and until then the defaults apply, so rename it before you
-  restart if the status bar names it after an update.
+  (`quit`) or an action's name is left out with a warning that says which and asks you to rename
+  it, so your file never changes what a built-in command typed in full does. If a newer Vimma
+  adds a command or action with your name, only that name stops working: the rest of your file
+  applies, and the status bar and `about:vimma` name the one to rename. A key or another name
+  of yours that ran it by its full name, or by a short form that only your name had, stops
+  working too, with its own warning, rather than start Vimma's command; typed, `:<name>` runs
+  Vimma's. A short form that is also Vimma's runs Vimma's command, as on the command line: with
+  your own `version`, a key bound to `:ver` now runs `:version`.
 - **No arguments.** `:browse x` is the error `:browse takes no argument`.
 - **One level.** A line may not run another of your names, so a name can neither loop nor nest;
   the whole line is checked when `config.toml` loads, as a `:` key's line is.
@@ -8483,9 +8498,9 @@ security bug: report it privately as
 private advisory form, or Mozilla's process for a flaw in Firefox itself), not in a public issue.
 
 **What to send.** Open a [bug report](https://github.com/vimma-browser/vimma/issues/new/choose)
-with:
+(`:bug` does, with the version filled in) with:
 
-- the version: the Vimma, Firefox and Build ID lines of `about:vimma` (if Vimma no longer
+- the version: the line `:version` shows and `enter` copies (if Vimma no longer
   starts, the line `vimma --version` prints, `Vimma X.Y.Z · Firefox N`);
 - how you installed Vimma (`.deb`, `.rpm`, AppImage, tarball, Arch package, `.dmg` or
   Homebrew, or built from source);

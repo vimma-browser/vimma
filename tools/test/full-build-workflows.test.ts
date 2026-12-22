@@ -28,6 +28,9 @@ const BUILDS = [
   { name: "release.yml macos-build", block: job(workflow("release.yml"), "macos-build") },
 ];
 
+/** How both macOS builds end the call of fetch-macos-sdk.sh, wherever its copy lies. */
+const SDK_FETCH = ' engine "$RUNNER_TEMP/macos-sdk"';
+
 /**
  * Index of `needle` in `block`, failing the test when it is missing.
  */
@@ -50,7 +53,7 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
   it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
     "%s fetches the macOS SDK itself before building",
     (_name, block) => {
-      const sdk = at(block, 'tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+      const sdk = at(block, SDK_FETCH);
       expect(sdk).toBeGreaterThan(at(block, "run: tools/upstream/firefox-source.sh"));
       const env = at(block, 'echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"');
       expect(env).toBeGreaterThan(sdk);
@@ -125,22 +128,79 @@ describe("full builds (nightly.yml, release.yml, macos.yml)", () => {
     expect(block).not.toMatch(/actions\/cache|FETCH_MACOS_SDK_CACHE|--cache-key/);
   });
 
+  // Apple withdraws SDK packages (#2511), and a tag's own copy of the pin cannot follow: the
+  // release build runs the script of the commit that release.yml itself comes from, on main, so a
+  // tag made before a withdrawal can still be built. Everything else it builds is the tag's.
+  it("release.yml's macos-build runs the SDK script of the workflow's own commit", () => {
+    const block = job(workflow("release.yml"), "macos-build");
+    const step = block.split(/\n(?= {6}- )/).find((s) => s.includes("fetch-macos-sdk.sh")) ?? "";
+    expect(step).toMatch(/^ {10}WORKFLOW_SHA: \$\{\{ github\.workflow_sha }}$/m);
+    expect(step).toContain('git fetch --quiet --depth 1 origin "$WORKFLOW_SHA"');
+    expect(step).toContain(
+      'git show "$WORKFLOW_SHA:tools/package/fetch-macos-sdk.sh" > "$RUNNER_TEMP/fetch-macos-sdk.sh"',
+    );
+    expect(step).toContain('sh "$RUNNER_TEMP/fetch-macos-sdk.sh" engine "$RUNNER_TEMP/macos-sdk"');
+    expect(step).not.toMatch(/^ {10}tools\/package\/fetch-macos-sdk\.sh/m);
+    expect(block).not.toContain("GITHUB_SHA");
+    expect(block).toContain("github.ref == 'refs/heads/main'");
+  });
+
+  // A refusal that lasts to the script's deadline ends with its own message, so the step's timeout
+  // leaves room for one last try (300 seconds at most) and the unpacking after it.
   it.each([...BUILDS.slice(2).map(({ name, block }) => [name, block])])(
     "%s gives the macOS SDK step its own timeout",
     (_name, block) => {
-      const start = at(block, 'tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"');
+      const start = at(block, SDK_FETCH);
       const step = block.slice(
         block.lastIndexOf("\n      - ", start),
         block.indexOf("\n      - ", start + 1),
       );
+      const script = readFileSync(
+        new URL("../package/fetch-macos-sdk.sh", import.meta.url),
+        "utf8",
+      );
+      const deadline = Number(/\$\{FETCH_MACOS_SDK_DEADLINE:-(\d+)\}/.exec(script)?.[1]);
+      expect(deadline).toBe(1500);
+      expect(step).not.toMatch(/FETCH_MACOS_SDK_(DEADLINE|PAUSE)/);
       expect(step).toMatch(/^ {8}timeout-minutes: 30$/m);
+      expect(30 * 60).toBeGreaterThanOrEqual(deadline + 300);
+      expect(block).toMatch(/^ {4}timeout-minutes: 200$/m);
     },
   );
+
+  // The override of Firefox's withdrawn pin goes with the Firefox update that moves the pin: the
+  // pull request's suites check it on the verified source. Not in Beta mode: main cannot drop the
+  // override while the release it builds still needs it.
+  it("e2e.yml fails a Firefox update that leaves the macOS SDK override behind", () => {
+    const block = job(workflow("e2e.yml"), "suites");
+    const check = block
+      .split(/\n(?= {6}- )/)
+      .filter((s) => s.includes("fetch-macos-sdk.sh --check-override engine"));
+    expect(check).toHaveLength(1);
+    expect(check[0]).toMatch(
+      /^ {8}if: matrix\.part == 'e2e' && steps\.mode\.outputs\.beta != 'true'$/m,
+    );
+    expect(check[0]).not.toContain("continue-on-error");
+    expect(at(block, "--check-override engine")).toBeGreaterThan(
+      at(block, "tools/upstream/firefox-source.sh"),
+    );
+  });
 
   it("only the macOS builds fetch the macOS SDK", () => {
     for (const { name, text } of ALL) {
       if (name === "macos.yml" || name === "release.yml") continue;
-      expect(text, name).not.toContain("fetch-macos-sdk.sh");
+      // e2e.yml only checks the pin, which fetches nothing: its one step that names the script.
+      const rest =
+        name === "e2e.yml"
+          ? text
+              .split(/\n(?= {6}- )/)
+              .filter(
+                (s) =>
+                  !s.includes("run: tools/package/fetch-macos-sdk.sh --check-override engine\n"),
+              )
+              .join("\n")
+          : text;
+      expect(rest, name).not.toContain("fetch-macos-sdk.sh");
     }
     for (const { name, block } of BUILDS.slice(0, 2)) {
       expect(block, name).not.toContain("fetch-macos-sdk.sh");

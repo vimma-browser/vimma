@@ -104,7 +104,14 @@ Step 2, named commands (decision 17):
 14. A name is 1 to 32 characters: a lower-case letter, then lower-case letters, digits and `_`.
     Any other name **must** be a config error at its key.
 15. A name equal to a built-in command, one of its aliases or an action name **must** be a
-    config error at its key that says what it clashes with.
+    config error at its key that says what it clashes with. (Since changed, issue #2533: such a
+    name is a warning at its key that says what it clashes with and to rename it, and only that
+    name is left out; the rest of the file, its imports included, applies, because a new
+    built-in command must never cost a user the rest of their config on update. A `:` binding or
+    a `[commands]` line with a step that ran a skipped name, by its full name or a short form read
+    with the names as written, is left out too, with a
+    warning at its line, because a key or chain meant for the user's own command must never start
+    a different, possibly destructive, built-in one.)
 16. A built-in command and its abbreviations win over an abbreviation of a user command:
     `:br` runs `:browse` only when no built-in command starts with `br`. A user command's name
     typed in full is that command even where it also abbreviates a built-in one (a name `bo`
@@ -381,6 +388,8 @@ Vitest (step 2):
 - `a [commands] name runs its chain from the line, a binding and a step`
 - `a name with an upper-case letter, a leading digit or 33 characters is a config error`
 - `a name equal to a command, an alias or an action name is a config error naming the clash`
+  (since changed: `a name equal to a command, an alias or an action name is skipped with a
+warning`)
 - `a built-in abbreviation wins over a user command's prefix`
 - `a user command with an argument is refused`
 - `a user command that names a user command is a config error`

@@ -60,6 +60,8 @@ interface FirefoxServices {
     ): { readonly preferredURI: { spec: string } | null };
   };
   appinfo: nsIXULRuntime;
+  // engine/xpcom/base/nsSystemInfo.cpp, an nsIPropertyBag: throws for a property it has not set
+  sysinfo: { getProperty(name: string): unknown };
   perms: nsIPermissionManager;
   // engine/toolkit/components/startup/public/nsIAppStartup.idl
   startup: {
@@ -2301,6 +2303,39 @@ interface PlacesUtilsApi {
     addListener(types: string[], listener: (events: unknown[]) => void): void;
     removeListener(types: string[], listener: (events: unknown[]) => void): void;
   };
+  /** A read-only connection to places.sqlite (PlacesUtils.sys.mjs, promiseDBConnection). */
+  promiseDBConnection(): Promise<PlacesReadConnection>;
+  // engine/toolkit/components/places/PlacesUtils.sys.mjs, keywords: one URL per keyword, trimmed
+  // and lower-cased; `source` is forwarded to observers and Sync.
+  readonly keywords: {
+    fetch(keyword: string): Promise<{ keyword: string; url: URL; postData: string | null } | null>;
+    /** Every keyword of a URL, each passed to `onResult` (PlacesUtils.sys.mjs, keywords.fetch). */
+    fetch(
+      info: { url: string },
+      onResult: (entry: { keyword: string; url: URL; postData: string | null }) => void,
+    ): Promise<unknown>;
+    insert(entry: {
+      keyword: string;
+      url: string;
+      postData?: string;
+      source?: number;
+    }): Promise<void>;
+    remove(entry: { keyword: string; source?: number }): Promise<void>;
+    /** Reads the cache again from the database. */
+    invalidateCachedKeywords(): Promise<unknown>;
+  };
+  // engine/toolkit/components/places/TaggingService.sys.mjs: a URL's tags, set and removed at once.
+  readonly tagging: {
+    tagURI(uri: nsIURI, tags: string[], source?: number): void;
+    untagURI(uri: nsIURI, tags: string[] | null, source?: number): void;
+  };
+}
+// mozIStorageAsyncConnection as Sqlite.sys.mjs wraps it: rows of a statement, by column name.
+interface PlacesReadConnection {
+  executeCached(
+    sql: string,
+    params?: object,
+  ): Promise<{ getResultByName(name: string): unknown }[]>;
 }
 // promiseBookmarksTree's items; `title` and `uri` are unset where the item has none.
 interface PlacesTreeItem {
@@ -2333,6 +2368,8 @@ interface PlacesBookmarksApi {
   };
   /** The first bookmark that matches, null for none. */
   fetch(guidOrInfo: string | { url: string }): Promise<PlacesBookmarkInfo | null>;
+  /** Every bookmark of a URL, each passed to `onResult`. */
+  fetch(info: { url: string }, onResult: (b: PlacesBookmarkInfo) => void): Promise<unknown>;
   insert(info: {
     parentGuid: string;
     guid?: string;
@@ -2486,6 +2523,8 @@ interface SearchServiceApi {
   getDefault(): Promise<SearchEngine>;
   readonly defaultEngine: SearchEngine | null;
   getEngineById(id: string): SearchEngine | null;
+  /** The engine one of whose aliases is `alias`, without regard to case; null for none. */
+  getEngineByAlias(alias: string): Promise<SearchEngine | null>;
   addUserEngine(formInfo: { name: string; url: string; alias?: string }): Promise<UserSearchEngine>;
   removeEngine(engine: SearchEngine, changeReason: number): Promise<void>;
   setDefault(engine: SearchEngine, changeReason: number): Promise<void>;

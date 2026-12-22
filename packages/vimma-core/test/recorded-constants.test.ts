@@ -1,7 +1,7 @@
 // The filter's tests that judge a value by its name and its form, and the media types a recording
 // keeps (docs/specs/recorded-apis.md behaviours 56 and 57, decisions 38 and 39).
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   ConstantsTracker,
   OriginValues,
@@ -293,8 +293,8 @@ describe("behaviour 56: a kept media type", () => {
     expect(keptMediaType(`${long};${"w".repeat(30)}=${"v".repeat(12)}`, { list: true })).toBe(null);
   });
 
-  test("whatever a script sets, what is kept is tokens joined by , ; = and /", () => {
-    fc.assert(
+  test("whatever a script sets, what is kept is tokens joined by , ; = and /", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 160 }), (value) => {
         const kept = keptMediaType(value, { list: true });
         if (kept === null) return;
@@ -481,7 +481,7 @@ describe("ConstantsTracker (behaviours 57 and 58)", () => {
     expect(kept.headers.some(([n]) => n === "X-N64")).toBe(false);
   });
 
-  test("no credential form planted in any position is ever returned (property)", () => {
+  test("no credential form planted in any position is ever returned (property)", async () => {
     const forms = fc.oneof(
       fc.uuid(),
       fc.stringMatching(/^[0-9a-f]{16,24}$/),
@@ -490,7 +490,7 @@ describe("ConstantsTracker (behaviours 57 and 58)", () => {
       fc.emailAddress(),
       fc.stringMatching(/^[1-9][0-9]{3,11}$/),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         forms,
         fc.constantFrom("ref", "x", "data", "q"),
@@ -506,7 +506,7 @@ describe("ConstantsTracker (behaviours 57 and 58)", () => {
       ),
     );
     // A cookie's value, planted anywhere.
-    fc.assert(
+    await fc.assert(
       fc.property(fc.stringMatching(/^[a-z]{8,16}$/), (cookie) => {
         const origin = new OriginValues();
         origin.add(cookie);

@@ -3,7 +3,7 @@
 // (docs/specs/mcp-grants.md G1), capped and in memory (20-22), and page text marked untrusted
 // ("Marking content").
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   AgentQueue,
   builtinLabel,
@@ -1003,13 +1003,13 @@ describe("checkpoints (mcp-checkpoints C1, C4)", () => {
     expect(q.ask(1, READ, 4000)).toEqual({ kind: "deny", reason: "muted" });
   });
 
-  test("property: no answer to a checkpoint makes, lengthens or ends a grant", () => {
+  test("property: no answer to a checkpoint makes, lengthens or ends a grant", async () => {
     const answer = fc.oneof(
       fc.constant({ kind: "once" } as const),
       fc.constant({ kind: "deny" } as const),
       fc.integer({ min: 1, max: 1440 }).map((minutes) => ({ kind: "grant" as const, minutes })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.boolean(), fc.array(answer, { maxLength: 8 }), (granted, answers) => {
         const q = new AgentQueue();
         q.connect(1);
@@ -1926,8 +1926,8 @@ describe("the gate's copies (security.md M62)", () => {
     expect(frozenCopy(null)).toBeNull();
   });
 
-  test("frozenCopy survives any plain data", () => {
-    fc.assert(
+  test("frozenCopy survives any plain data", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (v) => {
         const copy = frozenCopy(v);
         expect(copy).toEqual(v);
@@ -2342,13 +2342,13 @@ describe("the gate at its mutation edges", () => {
 // stores a standing write allowance beside the grant, which it neither makes nor lengthens.
 describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
   const KEY = "api:github:https://api.github.com:issues/add-labels";
-  test("an allowance never makes or lengthens a grant", () => {
+  test("an allowance never makes or lengthens a grant", async () => {
     const step = fc.oneof(
       fc.constant({ kind: "more" } as const),
       fc.constant({ kind: "take" } as const),
       fc.constant({ kind: "end" } as const),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.boolean(), fc.array(step, { maxLength: 30 }), (isGranted, steps) => {
         const q = new AgentQueue();
         q.connect(1);

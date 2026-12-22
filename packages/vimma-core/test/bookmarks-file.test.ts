@@ -14,7 +14,10 @@ import {
   tooManyRemoved,
 } from "../src/config/bookmarks-file.ts";
 import { parseConfig } from "../src/config/config.ts";
+import { readImports } from "../src/config/imports.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
+import { Store, applyPlan, load, plan as metaPlan } from "./bookmarks-meta-fixtures.ts";
+import { places as emptyPlaces } from "./bookmarks-merge-fixtures.ts";
 // Linear-time checks, not benches: the quadratic code they guard against took minutes or ran out
 // of memory, so a loaded machine has a wide margin.
 import { budget } from "./budget.ts";
@@ -1974,5 +1977,617 @@ describe("bookmarks.toml: a table's folder dragged into another table's folder",
       ]);
       expect(p.removed, text).toEqual([{ table: "x", count: 1, cause: "outside" }]);
     }
+  });
+});
+
+/** A bookmarks.toml of one table. */
+const inWork = (...lines: string[]) => ["[bookmarks.work]", ...lines, ""].join("\n");
+
+const U = "https://a.example/";
+const V = "https://b.example/";
+
+// docs/specs/bookmarks-tags-keywords.md, Delivery step 1.
+describe("a line's keyword and tags: the inline table", () => {
+  const read = (...lines: string[]) => parseBookmarksFile(inWork(...lines), { meta: true });
+  const messages = (...lines: string[]) => read(...lines).errors.map((e) => e.message);
+  const item = (line: string) => {
+    const r = read(line);
+    expect(r.errors).toEqual([]);
+    return r.tables[0]?.children[0];
+  };
+  const keyword = (k: string) => messages(`"a" = { url = "${U}", keyword = ${JSON.stringify(k)} }`);
+  const tags = (t: readonly unknown[]) =>
+    messages(`"a" = { url = "${U}", tags = ${JSON.stringify(t)} }`);
+
+  test("an inline table with url, keyword and tags is read; a string line is read as before", () => {
+    const r = read(
+      '"docs/Guide" = { url = "https://vimma.dev", keyword = "g", tags = ["vimma", "Docs"] }',
+      '"Bare" = { url = "https://b.example/" }',
+      '"Plain" = "https://c.example/"',
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.tables[0]?.children).toEqual([
+      {
+        kind: "folder",
+        title: "docs",
+        line: 2,
+        children: [
+          {
+            kind: "bookmark",
+            title: "Guide",
+            url: "https://vimma.dev/",
+            line: 2,
+            meta: { keyword: "g", tags: ["Docs", "vimma"] },
+          },
+        ],
+      },
+      {
+        kind: "bookmark",
+        title: "Bare",
+        url: "https://b.example/",
+        line: 3,
+        meta: { keyword: null, tags: [] },
+      },
+      { kind: "bookmark", title: "Plain", url: "https://c.example/", line: 4 },
+    ]);
+    // The inline tables of config.toml take the same form.
+    const config = '[bookmarks.work]\n"a" = { url = "https://a.example/", keyword = "a" }\n';
+    const c = readBookmarks({ file: null, config, meta: true });
+    expect(c.errors).toEqual([]);
+    expect(c.tables[0]?.children[0]).toMatchObject({ meta: { keyword: "a", tags: [] } });
+  });
+
+  test("refuses an unknown table key, a missing url, a table on a folder key and a nested table", () => {
+    const r = read(
+      '"a" = { url = "https://a.example/", keywords = "a" }',
+      '"b" = { keyword = "b" }',
+      '"c/" = { url = "https://c.example/" }',
+      '"d" = { url = 3 }',
+      '"e" = { url = "https://e.example/", keyword = 3 }',
+      '"f" = { url = "https://f.example/", tags = "x" }',
+      '"g" = { url = "https://g.example/", tags = ["x", 3] }',
+      '"h" = { url = "data:text/html,x" }',
+      '"i".url = "https://i.example/"',
+      '"j" = { url = "" }',
+      '"k" = 3',
+      '"l" = { url = "https://l.example/", __proto__ = "x" }',
+      "",
+      '[bookmarks.work."docs/Vimma guide"]',
+      'url = "https://vimma.dev/docs"',
+    );
+    const form = 'write it on one line: { url = "…", keyword = "…", tags = ["…"] }';
+    expect(r.errors).toEqual([
+      { line: 2, message: 'unknown key "keywords" in a bookmark: url, keyword and tags only' },
+      { line: 3, message: "a bookmark's table needs a url" },
+      { line: 4, message: 'a folder line ("c/") must have the value ""' },
+      { line: 5, message: "url: expected a string, got an integer" },
+      { line: 6, message: "keyword: expected a string, got an integer" },
+      { line: 7, message: "tags: expected an array of strings, got a string" },
+      { line: 8, message: "tags: expected an array of strings, got an integer in it" },
+      { line: 9, message: "data: URLs are never added to bookmarks" },
+      { line: 10, message: `a bookmark's table is not one of its own; ${form}` },
+      { line: 11, message: "a bookmark's table needs a url" },
+      { line: 12, message: "expected a URL string or an inline table, got an integer" },
+      { line: 13, message: 'unknown key "__proto__" in a bookmark: url, keyword and tags only' },
+      { line: 15, message: `a bookmark's table is not one of its own; ${form}` },
+    ]);
+  });
+
+  test("keywords are trimmed and lower-cased; an empty one and one with a space are refused", () => {
+    expect(item(`"a" = { url = "${U}", keyword = "  MDN " }`)).toMatchObject({
+      meta: { keyword: "mdn", tags: [] },
+    });
+    expect(keyword("")).toEqual(["keyword: empty; a bookmark without one has no keyword key"]);
+    expect(keyword("  ")).toEqual(keyword(""));
+    for (const k of ["a b", "a\u00a0b", "a\u3000b"]) {
+      expect(keyword(k), k).toEqual(["keyword: no white space, since it is typed as one word"]);
+    }
+  });
+
+  test("refuses a keyword with a dot, slash, colon or a leading @, and one over 64 characters", () => {
+    for (const k of ["bank.example", "a/b", "a:b", "a?", "#a"]) {
+      expect(keyword(k), k).toEqual(["keyword: none of . / : ? and #, which addresses hold"]);
+    }
+    expect(keyword("@gh")).toEqual(["keyword: must not start with @, as search engines' do"]);
+    expect(keyword("a@b")).toEqual([]);
+    expect(keyword("k".repeat(64))).toEqual([]);
+    expect(keyword("k".repeat(65))).toEqual(["keyword: longer than 64 characters"]);
+    // Lower-casing can make a keyword longer: the bound holds for what Places stores.
+    expect(keyword("\u0130".repeat(40))).toEqual(["keyword: longer than 64 characters"]);
+    const hidden = "keyword: holds a control, bidirectional or invisible character";
+    for (const k of ["a\u0007", "g\u202e", "g\u200b", "g\u200d", "g\u00ad", "g\u3164"]) {
+      expect(keyword(k), JSON.stringify(k)).toEqual([hidden]);
+    }
+  });
+
+  test("refuses a tag with a comma, over 100 characters, a hidden character or twice on a line", () => {
+    expect(tags(["a,b"])).toEqual(['tags: "a,b" holds a comma']);
+    expect(tags(["", "a"])).toEqual(["tags: an empty tag"]);
+    expect(tags(["t".repeat(100)])).toEqual([]);
+    expect(tags(["t".repeat(101)])).toEqual(["tags: a tag longer than 100 characters"]);
+    const hidden = "tags: a tag holds a control, bidirectional or invisible character";
+    for (const t of ["a\u0000", "a\u202e", "a\ufeffb"]) expect(tags([t])).toEqual([hidden]);
+    expect(tags(["Docs", "a", " docs "])).toEqual(['tags: "docs" is there twice']);
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
+    expect(tags(many(100))).toEqual([]);
+    expect(tags(many(101))).toEqual(["tags: more than 100 on one line"]);
+    expect(tags([])).toEqual([]);
+  });
+
+  test("tags compare as a set without regard to case and order", () => {
+    const r = read(
+      `"a" = { url = "${U}", tags = ["b", "A"] }`,
+      `"b" = { url = "https://A.example", tags = ["a", "B"] }`,
+    );
+    expect(r.errors).toEqual([]);
+    const { store } = load(inWork(`"a" = { url = "${U}", tags = ["DOCS", "vimma"] }`), {
+      places: emptyPlaces([folder("w", "work", [bm("a", "a", U)]) as never]),
+      store: new Store({ [U]: { tags: ["vimma", "docs"] } }),
+    });
+    expect(store.at(U).tags).toEqual(["docs", "vimma"]);
+  });
+
+  test("refuses one keyword on two lines with different URLs, also across tables", () => {
+    const text = [
+      "[bookmarks.work]",
+      `"a" = { url = "${U}", keyword = "g" }`,
+      `"same" = { url = "https://A.example", keyword = " G " }`,
+      `"b" = { url = "${V}", keyword = "G" }`,
+      "[bookmarks.home]",
+      `"c" = { url = "https://c.example/", keyword = "g" }`,
+    ].join("\n");
+    const message = 'keyword "g" is line 2\'s already, for another URL';
+    expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([
+      { line: 4, message },
+      { line: 6, message },
+    ]);
+  });
+
+  test("refuses two table lines of one URL that differ in keyword or tags; equal ones are valid", () => {
+    const first = `"a" = { url = "${U}", keyword = "g", tags = ["x"] }`;
+    const differs = "line 2 has this URL with another keyword or other tags";
+    expect(messages(first, `"b" = { url = "${U}", tags = ["x"] }`)).toEqual([differs]);
+    expect(messages(first, `"b" = { url = "${U}", keyword = "g" }`)).toEqual([differs]);
+    expect(messages(first, `"b" = { url = "${U}", keyword = "h", tags = ["x"] }`)).toEqual([
+      differs,
+    ]);
+    expect(messages(first, `"b" = { url = "${U}", tags = ["X"], keyword = "G" }`)).toEqual([]);
+    expect(messages(first, `"b" = "${U}"`)).toEqual([]);
+  });
+
+  test('a javascript: line\'s keyword and tags are skipped below bookmarklets = "user"', () => {
+    const js = "javascript:void(0)";
+    const text = inWork(`"run" = { url = "${js}", keyword = "run", tags = ["x"] }`);
+    const none = load(text, { store: new Store({ [js]: { tags: ["mine"] } }) });
+    expect(none.p.skipped).toEqual([{ table: "work", line: 2 }]);
+    expect(none.store.at(js)).toEqual({ keyword: null, tags: ["mine"] });
+    for (const bookmarklets of ["user", "agent"] as const) {
+      const on = load(text, { bookmarklets });
+      expect(on.store.at(js)).toEqual({ keyword: "run", tags: ["x"] });
+      // Turned down again, what Places has stays as it is.
+      const off = load(text, { base: on.base, places: on.tree, store: on.store });
+      expect(off.store.at(js)).toEqual({ keyword: "run", tags: ["x"] });
+    }
+    // A keyword of a skipped line is not free for another line: none is changed (Behaviour 9).
+    const taken = inWork(
+      `"run" = { url = "${js}", keyword = "other" }`,
+      `"a" = { url = "${U}", keyword = "run" }`,
+    );
+    const r = load(taken, { store: new Store({ [js]: { keyword: "run" } }) });
+    expect(r.store.at(js).keyword).toBe("run");
+    expect(r.p.metaWarnings).toEqual([
+      { line: 3, message: `keyword run belongs to ${js}; not set` },
+    ]);
+  });
+
+  test("with the feature off, a table value is the error it is today", () => {
+    const line = '"a" = { url = "https://a.example/", keyword = "a" }';
+    const error = { line: 2, message: "expected a URL string, got a table" };
+    expect(errorsOf(inWork(line))).toEqual([error]);
+    expect(parseBookmarksFile(inWork(line), { meta: false }).errors).toEqual([error]);
+    expect(errorsOf('[bookmarks.work."a"]\nurl = "https://a.example/"')).toEqual([
+      { line: 1, message: error.message },
+    ]);
+    expect(readBookmarks({ file: inWork(line), config: null }).errors).toEqual([
+      { file: "bookmarks.toml", ...error },
+    ]);
+    // The inline tables of config.toml, whose settings still apply.
+    const config = `${inWork(line)}\n[scroll]\nstep = 5\n`;
+    expect(readBookmarks({ file: null, config }).errors).toEqual([
+      { file: "config.toml", ...error },
+    ]);
+    expect(parseConfig(config).errors).toEqual([]);
+    // A file that config.toml imports holds no bookmarks table, whatever its lines.
+    const root = "/h/.config/vimma/config.toml";
+    const cf = readImports(
+      { path: root, text: 'import = ["more.toml"]\n' },
+      { home: "/h", xdgConfigHome: "/h/.config" },
+      new Map([["/h/.config/vimma/more.toml", { text: inWork(line) }]]),
+    );
+    if ("need" in cf) throw new Error("not read");
+    expect(cf.errors).toMatchObject([
+      {
+        line: 1,
+        message:
+          "[bookmarks.work] belongs in config.toml or bookmarks.toml, not in an imported file",
+      },
+    ]);
+  });
+
+  test("with the feature off, a plan and its stored base are what they were", () => {
+    const tables = tablesOf(inWork(`"a" = "${U}"`));
+    const input = { tables, workspaces: [], bookmarklets: "none" as const, approved: null };
+    const p = planMirror({ ...input, base: null, places: places(), makeGuid });
+    expect(p).not.toHaveProperty("metaOps", expect.arrayContaining([expect.anything()]));
+    expect(Object.keys(p.base.tables[0]!)).toEqual(["name", "folder", "entries"]);
+    expect(Object.keys(p.base.tables[0]!.entries[0]!)).toEqual(["path", "kind", "url", "guid"]);
+  });
+
+  test("thousands of tables on one URL or keyword are checked in linear time", () => {
+    const text = inWork(
+      ...Array.from(
+        { length: 20_000 },
+        (_, i) => `"b${i}" = { url = "https://x.example/", keyword = "k", tags = ["a", "b"] }`,
+      ),
+    );
+    const start = performance.now();
+    expect(parseBookmarksFile(text, { meta: true }).errors).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(budget(5_000));
+  });
+});
+
+describe("a line's keyword and tags: the diff with Places", () => {
+  const work = (...kids: Item[]) => emptyPlaces([folder("w", "work", kids) as never]);
+
+  test("diff: a table line sets and removes keyword and tags; a string line leaves them", () => {
+    const one = load(
+      inWork(
+        `"a" = { url = "${U}", keyword = "g", tags = ["x", "y"] }`,
+        `"b" = { url = "${V}", keyword = "h" }`,
+      ),
+    );
+    expect(one.store.at(U)).toEqual({ keyword: "g", tags: ["x", "y"] });
+    expect(one.p.metaOps).toEqual([
+      { op: "setKeyword", url: U, keyword: "g", table: "work", line: 2 },
+      { op: "setKeyword", url: V, keyword: "h", table: "work", line: 3 },
+      { op: "tag", url: U, tags: ["x", "y"], table: "work" },
+    ]);
+    expect(one.p.touched).toEqual(["work"]);
+    // The line changes, the two keywords swapped: neither is lost on the way.
+    const two = load(
+      inWork(
+        `"a" = { url = "${U}", keyword = "h", tags = ["y"] }`,
+        `"b" = { url = "${V}", keyword = "g" }`,
+      ),
+      { places: one.tree, store: one.store, base: one.base },
+    );
+    expect(two.store.at(U)).toEqual({ keyword: "h", tags: ["y"] });
+    expect(two.store.at(V)).toEqual({ keyword: "g", tags: [] });
+    // Without the keys both go; as a string line, what Places has stays.
+    const text = inWork(`"a" = { url = "${U}" }`, `"b" = "${V}"`);
+    const three = load(text, { places: two.tree, store: two.store, base: two.base });
+    expect(three.store.at(U)).toEqual({ keyword: null, tags: [] });
+    expect(three.store.at(V)).toEqual({ keyword: "g", tags: [] });
+    expect(three.p.adoptMeta).toEqual([]);
+    expect(three.p.outsideMeta).toEqual([]);
+  });
+
+  test("diff: a new URL of a table line takes its keyword and tags along", () => {
+    const one = load(inWork(`"a" = { url = "${U}", keyword = "g", tags = ["x"] }`));
+    const two = load(inWork(`"a" = { url = "${V}", keyword = "g", tags = ["x"] }`), {
+      places: one.tree,
+      store: one.store,
+      base: one.base,
+    });
+    expect(two.store.at(V)).toEqual({ keyword: "g", tags: ["x"] });
+    expect(two.store.at(U)).toEqual({ keyword: null, tags: [] });
+  });
+
+  test("diff: an outside keyword or tag change is not a removal on the file side (three-way)", () => {
+    const text = inWork(`"a" = { url = "${U}", keyword = "g", tags = ["x"] }`, `"b" = "${V}"`);
+    const one = load(text);
+    const s = one.store.clone();
+    s.keywords.delete("g");
+    s.insert("other", U);
+    s.insert("mine", V);
+    s.tags.set(U, ["x", "new"]);
+    s.tags.set(V, ["t"]);
+    // The tags are put back from the file, as under "vimma" and "none". The keyword given in
+    // Firefox is not the file's to replace (Behaviour 6): it stays, and the line says so. The
+    // string line's stay as changed, and are reported as an outside change, which "all" writes.
+    const two = load(text, { places: one.tree, store: s, base: one.base });
+    expect(two.store.at(U)).toEqual({ keyword: "other", tags: ["x"] });
+    expect(two.p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `keyword g not set: ${U} keeps other, set outside the file; remove it in Firefox to use g`,
+      },
+    ]);
+    expect(two.base.fileKeywords).toBeUndefined();
+    // A keyword of the file's that Firefox removed is set again.
+    const gone = one.store.clone();
+    gone.keywords.delete("g");
+    const back = load(text, { places: one.tree, store: gone, base: one.base });
+    expect(back.store.at(U).keyword).toBe("g");
+    expect(two.store.at(V)).toEqual({ keyword: "mine", tags: ["t"] });
+    expect(two.p.outsideMeta).toEqual([{ table: "work", line: 3 }]);
+    const V_ENTRY = two.base.tables[0]?.entries[1];
+    expect(V_ENTRY?.meta).toEqual({ owned: false, keyword: "mine", tags: ["t"] });
+  });
+
+  test("diff: a base without keywords and tags removes none and adopts under write_back all", () => {
+    const tree = work(bm("a", "a", U), bm("b", "b", V), bm("c", "c", "https://c.example/"));
+    const store = new Store({
+      [U]: { keyword: "g", tags: ["x"] },
+      [V]: { keyword: "h", tags: ["kept"] },
+    });
+    const entry = (path: string, url: string) => ({
+      path: [path],
+      kind: "bookmark" as const,
+      url,
+      guid: path,
+    });
+    const old = {
+      version: 1 as const,
+      source: "bookmarks.toml" as const,
+      tables: [
+        {
+          name: "work",
+          folder: "w",
+          entries: [entry("a", U), entry("b", V), entry("c", "https://c.example/")],
+        },
+      ],
+    };
+    const base = parseBase(JSON.stringify(old));
+    expect(base).toEqual(old);
+    const text = inWork(
+      `"a" = "${U}"`,
+      `"b" = { url = "${V}", tags = ["mine"] }`,
+      '"c" = "https://c.example/"',
+    );
+    for (const from of [base, null]) {
+      const r = load(text, { places: tree, store, base: from });
+      expect(r.p.metaOps).toEqual([{ op: "tag", url: V, tags: ["mine"], table: "work" }]);
+      expect(r.store.at(U)).toEqual({ keyword: "g", tags: ["x"] });
+      expect(r.store.at(V)).toEqual({ keyword: "h", tags: ["kept", "mine"] });
+      // What write_back = "all" writes into the URL-string lines, as one edit.
+      expect(r.p.adoptMeta).toEqual([
+        { table: "work", items: [{ path: ["a"], url: U, meta: { keyword: "g", tags: ["x"] } }] },
+      ]);
+      // Not adopted ("vimma", "none"): known from now on, so no later run takes them for new.
+      expect(r.base.tables[0]).toMatchObject({ meta: true });
+      const later = metaPlan(text, { places: r.tree, store: r.store, base: r.base });
+      expect(later.adoptMeta).toEqual([]);
+      expect(later.outsideMeta).toEqual([]);
+      // The tags the first run left stay until the line itself changes; the keyword, set
+      // outside the file, stays while Places has it there (Behaviour 6).
+      const edited = text.replace('tags = ["mine"]', 'tags = ["mine", "two"]');
+      const next = load(edited, { places: r.tree, store: r.store, base: r.base });
+      expect(next.store.at(V)).toEqual({ keyword: "h", tags: ["mine", "two"] });
+    }
+  });
+
+  test("diff: the first run never adopts what would make the file contradict itself", () => {
+    const tree = work(bm("a", "a", U), bm("b", "b", U), bm("c", "c", V));
+    const store = new Store({ [U]: { keyword: "g", tags: ["x"] }, [V]: { keyword: "h" } });
+    const r = load(
+      inWork(
+        `"a" = "${U}"`,
+        `"b" = { url = "${U}", keyword = "g", tags = ["x"] }`,
+        `"c" = "${V}"`,
+        '"d" = { url = "https://d.example/", keyword = "h" }',
+      ),
+      { places: tree, store },
+    );
+    // `a` is beside a table line of its URL; `h` is another line's, so `c` has nothing to adopt.
+    expect(r.p.adoptMeta).toEqual([]);
+    expect(r.store.at(V).keyword).toBe("h");
+    expect(r.p.metaWarnings).toEqual([{ line: 5, message: `keyword h belongs to ${V}; not set` }]);
+  });
+
+  test("diff: a keyword held by a URL outside the file is not set and is reported at its line", () => {
+    const tree = emptyPlaces([bm("out", "Outside", V) as never]);
+    const store = new Store({ [V]: { keyword: "g" } });
+    const text = inWork(`"a" = { url = "${U}", keyword = "g", tags = ["x"] }`);
+    const one = load(text, { places: tree, store });
+    expect(one.store.at(V).keyword).toBe("g");
+    expect(one.store.at(U)).toEqual({ keyword: null, tags: ["x"] });
+    const warning = { line: 2, message: `keyword g belongs to ${V}; not set` };
+    expect(one.p.metaWarnings).toEqual([warning]);
+    // Held by a URL-string line's bookmark, and by a URL without any bookmark: the same.
+    const beside = load(`${text}"b" = "${V}"\n`, { store });
+    expect(beside.p.metaWarnings).toEqual([warning]);
+    // Once it is free, the next load sets it.
+    const free = load(text, { places: one.tree, store: new Store(), base: one.base });
+    expect(free.store.at(U).keyword).toBe("g");
+    // A long URL is cut in the warning.
+    const long = `https://long.example/${"x".repeat(500)}`;
+    const p = metaPlan(text, {
+      places: emptyPlaces(),
+      store: new Store({ [long]: { keyword: "g" } }),
+    });
+    expect(p.metaWarnings[0]?.message.length).toBeLessThan(150);
+  });
+
+  test("diff: naming the holder's URL on a line does not take its keyword", () => {
+    // The keyword was set outside the file: a line that names its URL owns that URL's keyword
+    // from now on, but a keyword the base never recorded as that line's is still not the file's.
+    const tree = emptyPlaces([bm("out", "Outside", V) as never]);
+    const store = new Store({ [V]: { keyword: "m" } });
+    const both = inWork(
+      `"mail" = { url = "${V}", keyword = "z" }`,
+      `"b" = { url = "${U}", keyword = "m" }`,
+    );
+    const one = load(both, { places: tree, store });
+    expect(one.store.at(V).keyword).toBe("m");
+    expect(one.store.at(U).keyword).toBe(null);
+    // `m` is not the file's to replace: the URL keeps it, and both lines say why.
+    expect(one.p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `keyword z not set: ${V} keeps m, set outside the file; remove it in Firefox to use z`,
+      },
+      { line: 3, message: `keyword m belongs to ${V}; not set` },
+    ]);
+    // The same over two loads: first a line that owns the URL, then one that names its keyword.
+    const owning = load(inWork(`"mail" = { url = "${V}" }`), {
+      places: tree,
+      store: new Store({ [V]: { keyword: "m" } }),
+    });
+    expect(owning.store.at(V).keyword).toBe("m");
+    const two = load(inWork(`"mail" = { url = "${V}" }`, `"b" = { url = "${U}", keyword = "m" }`), {
+      places: owning.tree,
+      store: owning.store,
+      base: owning.base,
+    });
+    expect(two.store.at(V).keyword).toBe("m");
+    expect(two.store.at(U).keyword).toBe(null);
+    expect(two.p.metaWarnings).toEqual([
+      { line: 3, message: `keyword m belongs to ${V}; not set` },
+    ]);
+    // A keyword the file itself set on one line moves to another line in one edit.
+    const set = load(inWork(`"mail" = { url = "${V}", keyword = "k" }`), {
+      places: tree,
+      store: new Store(),
+    });
+    expect(set.store.at(V).keyword).toBe("k");
+    const moved = load(
+      inWork(`"mail" = { url = "${V}", keyword = "z" }`, `"b" = { url = "${U}", keyword = "k" }`),
+      { places: set.tree, store: set.store, base: set.base },
+    );
+    expect(moved.store.at(U).keyword).toBe("k");
+    expect(moved.store.at(V).keyword).toBe("z");
+    expect(moved.p.metaWarnings).toEqual([]);
+  });
+
+  test("diff: a keyword set outside stays at the line's URL through later edits", () => {
+    const tree = emptyPlaces([bm("out", "Outside", V) as never]);
+    const step = (text: string, from: ReturnType<typeof load> | null) =>
+      load(text, {
+        places: from ? from.tree : tree,
+        store: from ? from.store : new Store({ [V]: { keyword: "m" } }),
+        ...(from ? { base: from.base } : {}),
+      });
+    const evil = `"b" = { url = "${U}", keyword = "m" }`;
+    for (const first of [`"mail" = { url = "${V}" }`, `"mail" = { url = "${V}", keyword = "m" }`]) {
+      const one = step(inWork(first), null);
+      expect(one.store.at(V).keyword).toBe("m");
+      // Another change to the line keeps it, with no operation on it.
+      const two = step(inWork(`"mail" = { url = "${V}", tags = ["a"] }`), one);
+      expect(two.store.at(V)).toEqual({ keyword: "m", tags: ["a"] });
+      expect(two.p.metaOps.filter((o) => o.op === "removeKeyword")).toEqual([]);
+      const three = step(inWork(`"mail" = { url = "${V}" }`), two);
+      expect(three.store.at(V).keyword).toBe("m");
+      // And no other line takes it.
+      const four = step(inWork(`"mail" = { url = "${V}" }`, evil), three);
+      expect(four.store.at(V).keyword).toBe("m");
+      expect(four.store.at(U).keyword).toBe(null);
+      expect(four.p.metaWarnings).toEqual([
+        { line: 3, message: `keyword m belongs to ${V}; not set` },
+      ]);
+      // Nor after the line named it and now names another one.
+      const five = step(inWork(`"mail" = { url = "${V}", keyword = "z" }`, evil), one);
+      expect(five.store.at(U).keyword).toBe(null);
+      expect(five.store.at(V).keyword).toBe("m");
+    }
+    // A keyword the file set itself is the file's: it goes with the line's next edit.
+    const set = load(inWork(`"mail" = { url = "${V}", keyword = "k" }`), { places: tree });
+    expect(set.base.fileKeywords).toEqual([{ keyword: "k", url: V }]);
+    const own = load(inWork(`"mail" = { url = "${V}" }`), { ...set, places: set.tree });
+    expect(own.store.at(V).keyword).toBe(null);
+  });
+
+  test("diff: a keyword with POST data is never in the operations", () => {
+    const store = new Store({ [U]: { keyword: "form", post: "q=%s" } });
+    const none = load(inWork(`"a" = { url = "${U}" }`, `"b" = "${V}"`), { store });
+    expect(none.p.metaOps).toEqual([]);
+    const beside = load(inWork(`"a" = { url = "${U}", keyword = "g" }`), { store });
+    expect(beside.store.at(U)).toEqual({ keyword: "g", tags: [], post: "form" });
+    // The same word without its POST data would replace it, even on the same URL.
+    const same = load(inWork(`"a" = { url = "${U}", keyword = "form" }`), { store });
+    expect(same.store.at(U).post).toBe("form");
+    expect(same.p.metaWarnings).toEqual([
+      { line: 2, message: `keyword form belongs to ${U}; not set` },
+    ]);
+  });
+
+  test("diff: the last bookmark of a URL takes its owned tags with it", () => {
+    const text = inWork(
+      `"a" = { url = "${U}", keyword = "g", tags = ["x"] }`,
+      `"b" = { url = "${V}", keyword = "h", tags = ["y"] }`,
+      '"c" = "https://c.example/"',
+    );
+    const one = load(text, {
+      places: emptyPlaces([bm("out", "Outside", V) as never]),
+      store: new Store({ "https://c.example/": { tags: ["theirs"] } }),
+    });
+    const s = one.store.clone();
+    s.tags.set(U, ["x", "library"]);
+    const two = load(inWork(), { places: one.tree, store: s, base: one.base });
+    // Only the tags the line owned go; a URL another bookmark still has keeps its tags, and a
+    // string line's tags were never Vimma's. The file's keyword goes with its line (Behaviour 10).
+    expect(two.store.at(U)).toEqual({ keyword: null, tags: ["library"] });
+    expect(two.store.at(V)).toEqual({ keyword: null, tags: ["y"] });
+    expect(two.store.at("https://c.example/").tags).toEqual(["theirs"]);
+    // So do a removed table's.
+    const gone = metaPlan("", { places: one.tree, store: one.store, base: one.base });
+    expect(applyPlan(one.tree, one.store, gone).store.at(U).tags).toEqual([]);
+  });
+
+  test("diff: a paused table and a question change no keyword and no tag", () => {
+    const text = inWork(`"a" = { url = "${U}", keyword = "g" }`);
+    const one = load(text);
+    const s = new Store();
+    const held = metaPlan(text, {
+      places: one.tree,
+      store: s,
+      base: one.base,
+      hold: new Set(["work"]),
+    });
+    expect(held.metaOps).toEqual([]);
+    // Its entries are kept; the keyword Places has no more is the file's no longer.
+    expect(one.base.fileKeywords).toEqual([{ keyword: "g", url: U }]);
+    expect(held.base).toEqual({ tables: one.base.tables });
+    const ask = metaPlan(text, {
+      places: work(bm("z", "z", "https://z.example/")),
+      store: s,
+      approved: null,
+    });
+    expect(ask.ask).not.toBeNull();
+    expect([ask.metaOps, ask.metaWarnings, ask.adoptMeta]).toEqual([[], [], []]);
+  });
+
+  test("the base keeps keywords and tags, and one that is damaged is not read", () => {
+    const { base } = load(inWork(`"a" = { url = "${U}", keyword = "g", tags = ["x"] }`));
+    const stored = { version: 1 as const, source: "bookmarks.toml" as const, tables: base.tables };
+    expect(base.tables[0]?.entries[0]?.meta).toEqual({ owned: true, keyword: "g", tags: ["x"] });
+    expect(parseBase(formatBase(stored))).toEqual(stored);
+    for (const meta of [
+      3,
+      {},
+      { owned: true, keyword: 3, tags: [] },
+      { owned: 1, keyword: null, tags: [] },
+      { owned: true, keyword: null, tags: [3] },
+      { owned: true, keyword: null, tags: [], places: 3 },
+    ]) {
+      const bad = structuredClone(stored) as unknown as {
+        tables: { entries: { meta: unknown }[] }[];
+      };
+      bad.tables[0]!.entries[0]!.meta = meta;
+      expect(parseBase(JSON.stringify(bad)), JSON.stringify(meta)).toBeNull();
+    }
+  });
+
+  test("a keyword or tag the file refuses is left in Places", () => {
+    const store = new Store({ [U]: { keyword: "g.h", tags: ["x", "a\u202eb"] } });
+    const tree = work(bm("a", "a", U));
+    const one = load(inWork(`"a" = { url = "${U}" }`), { places: tree, store });
+    expect(one.store.at(U).keyword).toBe("g.h");
+    const two = load(inWork(`"a" = { url = "${U}", tags = ["y"] }`), {
+      places: one.tree,
+      store: one.store,
+      base: one.base,
+    });
+    expect(two.store.at(U)).toEqual({ keyword: "g.h", tags: ["a\u202eb", "y"] });
   });
 });
