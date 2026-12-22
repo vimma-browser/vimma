@@ -23,6 +23,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { validateMessage } from "../../packages/vimma-core/src/control/control.ts";
+import { x11Only } from "../display-env.ts";
 import { CONFIG_PATH_PREF, READ_PATH_PREF, devPrefs } from "../start.ts";
 import { megabytes, readDiskBytes, startupProbe, startupSampler } from "./startup-probe.ts";
 import type { ChildProcess } from "node:child_process";
@@ -305,14 +306,15 @@ export function browserArgs(
 /** Passed through from the caller: who we are, where programs are, and debugging switches. */
 const ENV_PASSTHROUGH = ["PATH", "USER", "LOGNAME", "MOZ_HEADLESS", "MOZ_LOG", "MOZ_LOG_FILE"];
 /** Also passed through when the browser uses the caller's display instead of our Xvfb. */
-const DISPLAY_PASSTHROUGH = ["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"];
+const DISPLAY_PASSTHROUGH = ["DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY"];
 
 /**
  * The browser's environment, built from an allowlist rather than inherited, so a developer's
  * desktop (GDK_SCALE, GDK_DPI_SCALE, QT_*SCALE*, GTK_THEME, Wayland, locale, fontconfig and GTK
  * settings under HOME) cannot change what the screenshots show. HOME and TMPDIR live inside the
- * profile, so the user's ~/.config is not read and temp files go away with the profile. Under
- * our Xvfb the browser is forced onto X11.
+ * profile, so the user's ~/.config is not read and temp files go away with the profile. On any
+ * display, ours or the caller's, the browser is forced onto X11 (tools/display-env.ts): with the
+ * desktop's WAYLAND_DISPLAY it opened on the desktop even when DISPLAY named an Xvfb.
  * Headless (macOS), it gets MOZ_HEADLESS=1 and no display at all.
  * With `fontconfig`, fontconfig reads that file instead of the system's /etc/fonts, so the
  * machine's installed fonts and its choice for monospace or sans-serif do not reach the pixels.
@@ -355,12 +357,7 @@ export function browserEnv(
   env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
   if (fontconfig) env.FONTCONFIG_FILE = fontconfig;
   if (headless) env.MOZ_HEADLESS = "1";
-  if (display) {
-    env.DISPLAY = display;
-    env.GDK_BACKEND = "x11";
-    env.MOZ_ENABLE_WAYLAND = "0";
-  }
-  return { ...env, ...extra };
+  return { ...(headless ? env : x11Only(env, display || undefined)), ...extra };
 }
 
 /**

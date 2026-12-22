@@ -160,6 +160,27 @@ the test browser and fails a test's window, vsync and focus checks
 needs the desktop's own services; its notifications then reach the desktop, and the keyring tests
 write entries under a random `test-` label into the desktop's keyring and remove them.
 
+### Test browsers stay off the desktop's display
+
+Firefox on Linux draws on the desktop's Wayland compositor whenever `WAYLAND_DISPLAY` is set, even
+when `DISPLAY` names an Xvfb, so a test browser meant for an Xvfb could open on the developer's
+desktop. Every runner that starts a browser therefore gives it X11 only (`tools/display-env.ts`):
+no `WAYLAND_DISPLAY` or `WAYLAND_SOCKET`, `GDK_BACKEND=x11` and `MOZ_ENABLE_WAYLAND=0`. That covers
+`npm run mochitest`, the e2e harness (on its own Xvfb and on the caller's `DISPLAY`), and the promo
+recorder, the update rehearsal, `npm run sites` and the agent bench, which launch through it.
+
+A headed mochitest (`npm run mochitest -- --headed`) on Linux needs an Xvfb of its own, and refuses
+to start with `DISPLAY` unset or on `:0`, the desktop's own display:
+
+```sh
+Xvfb :100 -screen 0 1280x800x24 &     # any free display from :100 up
+DISPLAY=:100 npm run mochitest -- --artifact --headed tests/browser/browser_vimma_<name>.ts
+import -window root -display :100 shot.png   # to see what the window shows
+```
+
+The run's log says `display: x11` in mozinfo's line. On macOS the build draws with Cocoa, and a
+headed run opens its window on the desktop as before.
+
 ### The control socket (spec m0-control-server)
 
 `tests/browser/browser_vimma_control.ts` drives the server with a raw socket client, and its last
@@ -432,7 +453,8 @@ Baselines are plain git blobs, not LFS (the spec's "LFS: not now" says when to r
   desktop's low numbers, and a stale lock is skipped, not reused) and tries the next one when
   another server takes it first. A sandbox without `/tmp/.X11-unix` write access cannot start
   it.
-- The browser opens on your desktop: you have `DISPLAY` set and did not pass `--xvfb`.
+- The browser opens on your desktop: you have `DISPLAY` set to the desktop's display and did not
+  pass `--xvfb`. The browser uses the caller's `DISPLAY` over X11 only, never Wayland.
 - `no usable control socket within 30000 ms`: the build has no control server yet, the pref did
   not apply (check `user.js` with `--keep`), or the browser is stuck; the message ends with the
   browser's stderr. `--discovery-timeout SECS` for a slow machine.
