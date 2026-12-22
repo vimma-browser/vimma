@@ -33,6 +33,7 @@ import { getAction } from "../src/keys/actions.ts";
 import { COMMANDS } from "../src/keys/cmdline.ts";
 import { MODES } from "../src/keys/modes.ts";
 import { parseConfig } from "../src/config/config.ts";
+import { MAC_KEYS } from "../src/config/defaults.ts";
 import { parseBinding } from "../src/keys/keys.ts";
 
 import type { Keymap } from "../src/keys/keymap.ts";
@@ -581,7 +582,8 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   ] as const)("under the defaults every taught key is in force (%s)", (_, keymap) => {
     for (const l of LESSONS) {
       for (const k of l.keys) {
-        expect(taughtKeys(keymap, k).length, `${l.n}: ${k.action}`).toBe(k.teach.length);
+        const teach = (keymap.source.mac && k.mac) || k.teach;
+        expect(taughtKeys(keymap, k).length, `${l.n}: ${k.action}`).toBe(teach.length);
       }
     }
   });
@@ -693,9 +695,20 @@ describe("the lesson text (decision 15)", () => {
     expect(LESSONS.map((l) => ({ n: l.n, ...lessonText(l, keymap) }))).toMatchSnapshot();
   });
 
-  test("macOS's text is Linux's: the lessons ask for keys that are the same on both", () => {
+  test("macOS's text is Linux's but for Firefox's address bar key, meta+l there (#2561)", () => {
     const strip = (km: Keymap) => JSON.stringify(LESSONS.map((l) => lessonText(l, km)));
-    expect(strip(mac)).toBe(strip(linux));
+    expect(strip(mac)).toBe(strip(linux).replace("<kbd>ctrl+l</kbd>", "<kbd>meta+l</kbd>"));
+    expect(kbds(lessonText(lesson(4), linux).steps[0]?.text ?? "")).toEqual(["I", "ctrl+l"]);
+    expect(kbds(lessonText(lesson(4), mac).steps[0]?.text ?? "")).toEqual(["I", "meta+l"]);
+  });
+
+  test("on macOS a taught modifier key of an action MAC_KEYS changes is its meta key", () => {
+    for (const l of LESSONS) {
+      for (const k of l.keys.filter((x) => x.action in MAC_KEYS)) {
+        const chords = taughtKeys(mac, k).filter((s) => !s.includes(" ") && s.includes("+"));
+        for (const c of chords) expect(c, `lesson ${l.n} ${k.action}`).toMatch(/^meta\+/);
+      }
+    }
   });
 
   test("every placeholder is filled under the defaults", () => {
