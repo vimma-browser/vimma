@@ -340,6 +340,8 @@ export class BookmarksFileImpl {
   declare reloadConfig: () => void;
   declare newDatabase: () => boolean;
   declare privateNow: () => boolean;
+  /** How long a private window's hidden bookmark panel still counts (PANEL_SETTLE_MS); tests set it. */
+  declare panelSettleMs: number;
   declare confirm: Ask;
   declare open: (win: BrowserWindow, path: string) => void;
   declare writeBack: WriteBack;
@@ -413,7 +415,8 @@ export class BookmarksFileImpl {
     this.writeFile = options.writeFile ?? null;
     this.reloadConfig = options.reloadConfig ?? (() => {});
     this.newDatabase = options.newDatabase ?? placesDatabaseIsNew;
-    this.privateNow = options.privateNow ?? changeWindowIsPrivate;
+    this.panelSettleMs = PANEL_SETTLE_MS;
+    this.privateNow = options.privateNow ?? (() => changeWindowIsPrivate(this.panelSettleMs));
     this.confirm = options.confirm ?? confirmInWindow;
     this.open = options.open ?? openInTab;
     /**
@@ -531,7 +534,7 @@ export class BookmarksFileImpl {
   activate() {
     if (this.active) return;
     this.active = true;
-    trackLibraryOpeners();
+    trackBookmarkEditors();
     this.startRead = this.initComplete()
       .then(async () => {
         if (!this.active) return;
@@ -3197,59 +3200,234 @@ function placesDatabaseIsNew() {
 
 type LibraryCommands = {
   showPlacesOrganizer: (...args: unknown[]) => unknown;
-  vimmaTracked?: boolean;
+};
+
+/** A browser window, as far as the bookmark editors' tracking reads it. */
+type EditorWindow = Window & {
+  PlacesCommandHook?: LibraryCommands;
+  gEditItemOverlay?: { bookmarkState?: object | null };
 };
 
 /** the browser window that last opened or raised the Library */
 let libraryFrom: WeakRef<Window> | null = null;
 
 /**
- * Notes which browser window last opened or brought forward the Library: there is one Library
- * window, and PlacesCommandHook.showPlacesOrganizer only focuses it when it is open, so its
- * `opener` stays the window that first opened it (browser-places.js). Every way Firefox opens
- * the Library (its key, menus and the bookmarks button) goes through that function.
+ * How long after a private window's bookmark panel was hidden a change still counts as that
+ * window's: the panel saves after it is hidden, and after reading and writing its list of
+ * recent folders (StarUI._handlePopupHiddenEvent, browser-places.js).
  */
-function trackLibraryOpeners() {
-  if (trackLibraryOpeners.done) return;
-  trackLibraryOpeners.done = true;
-  const hook = (win: Window) => {
-    const commands = (win as unknown as { PlacesCommandHook?: LibraryCommands }).PlacesCommandHook;
-    if (!commands || commands.vimmaTracked) return;
+const PANEL_SETTLE_MS = 1000;
+
+/** when a private window's bookmark panel was last hidden (ChromeUtils.now) */
+let privatePanelHidden = -Infinity;
+/** the saves of Firefox's bookmark editors that are under way for a private window */
+let privateSaves = 0;
+/** what a private window's bookmark panel or dialog edits */
+const privateStates = new WeakSet<object>();
+/** what the Library edits */
+const libraryStates = new WeakSet<object>();
+/** the bookmark dialogs that are open or saving: what each was given, and its parent window */
+const bookmarkDialogs = new Set<{ info: { bookmarkState?: unknown }; parent: Window | null }>();
+/** whether Firefox's bookmark editors are tracked; "failed": they could not be */
+let editors: "untracked" | "tracked" | "failed" = "untracked";
+
+/**
+ * Tracks which window Firefox's bookmark editors save for (Behaviour 12). Each saves after the
+ * user is done, by when another window may have the focus: the star's panel once it is hidden,
+ * which losing the focus does (StarUI._handlePopupHiddenEvent); the Library when a field loses
+ * the focus (its `change`, editBookmark.js); the properties dialog after it closed
+ * (PlacesUIUtils.showBookmarkDialog). All of them save through one class,
+ * PlacesUIUtils.BookmarkState, which the Library makes with `autosave`, and every dialog is
+ * opened by showBookmarkDialog with its parent window, so both are replaced with ones that
+ * note the window: no upstream file changes. Each browser window is watched for its panel
+ * hiding, and for opening or raising the Library: there is one Library window, and
+ * PlacesCommandHook.showPlacesOrganizer only focuses it when it is open, so its `opener` stays
+ * the window that first opened it (browser-places.js); every way Firefox opens the Library (its
+ * key, menus and the bookmarks button) goes through that function.
+ */
+function trackBookmarkEditors() {
+  if (editors !== "untracked") return;
+  try {
+    const { PlacesUIUtils } = ChromeUtils.importESModule(
+      "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
+    );
+    const State = PlacesUIUtils.BookmarkState;
+    const show = PlacesUIUtils.showBookmarkDialog;
+    if (typeof State?.prototype?.save !== "function" || typeof show !== "function") {
+      throw new Error("PlacesUIUtils has no BookmarkState.save or showBookmarkDialog");
+    }
+    PlacesUIUtils.BookmarkState = class extends State {
+      constructor(options: { autosave?: boolean }) {
+        super(options);
+        // The panel or dialog being opened belongs to the focused window, whatever else is
+        // being saved. The Library's are judged at each save: another window may have raised
+        // it since.
+        if (options?.autosave) libraryStates.add(this);
+        else if (focusedOrUnknownIsPrivate()) privateStates.add(this);
+      }
+
+      override async save() {
+        if (!saveIsPrivate(this)) return super.save();
+        // Places tells of each change before the save's promise settles.
+        privateSaves++;
+        try {
+          return await super.save();
+        } finally {
+          privateSaves--;
+        }
+      }
+    };
+    PlacesUIUtils.showBookmarkDialog = async function (info, parent = null) {
+      // The parent the original would pick (PlacesUIUtils.sys.mjs).
+      const dialog = { info, parent: parent ?? Services.wm.getMostRecentWindow(null) };
+      bookmarkDialogs.add(dialog);
+      try {
+        return await show.call(this, info, dialog.parent);
+      } finally {
+        bookmarkDialogs.delete(dialog);
+      }
+    };
+    editors = "tracked";
+  } catch (e) {
+    editors = "failed";
+    console.error(
+      "vimma: Firefox's bookmark editors are not tracked, so while a private window is open " +
+        "every bookmark change counts as private",
+      e,
+    );
+  }
+  const hooked = new WeakSet<Window>();
+  const hook = (win: EditorWindow) => {
+    if (hooked.has(win)) return;
+    hooked.add(win);
+    // Capturing at the window: before StarUI's own listener takes the edits off the panel.
+    win.addEventListener(
+      "popuphidden",
+      (event) => {
+        try {
+          if ((event.target as Element | null)?.id !== "editBookmarkPanel") return;
+          if (!isPrivate(win as unknown as BrowserWindow)) return;
+          privatePanelHidden = ChromeUtils.now();
+          const state = win.gEditItemOverlay?.bookmarkState;
+          if (state) privateStates.add(state);
+        } catch (e) {
+          console.error("vimma: a hidden bookmark panel's window is unknown", e);
+          privatePanelHidden = ChromeUtils.now();
+        }
+      },
+      true,
+    );
+    const commands = win.PlacesCommandHook;
+    if (!commands) return;
     const show = commands.showPlacesOrganizer;
     commands.showPlacesOrganizer = function (...args: unknown[]) {
       libraryFrom = new WeakRef(win);
       return show.apply(this, args);
     };
-    commands.vimmaTracked = true;
   };
   for (const win of Services.wm.getEnumerator("navigator:browser")) hook(win);
   Services.obs.addObserver(
-    (win) => hook(win as unknown as Window),
+    (win) => hook(win as unknown as EditorWindow),
     "browser-delayed-startup-finished",
   );
 }
-trackLibraryOpeners.done = false;
 
 /**
- * Whether a Places change came from a private window (Behaviour 12): the focused window, else the
+ * Whether a save of one of Firefox's bookmark editors is a private window's, asked as the save
+ * starts: the Library's by the window that last opened or raised it, a dialog's by its parent,
+ * a panel's by its own window, and otherwise as any change (changeWindowIsPrivate). Unknown
+ * counts as private.
+ */
+function saveIsPrivate(state: object) {
+  try {
+    if (privateStates.has(state)) return true;
+    if (libraryStates.has(state)) {
+      const library = Services.wm.getMostRecentWindow("Places:Organizer");
+      if (library && (ownerIsPrivate(library) ?? true)) return true;
+    }
+    for (const dialog of bookmarkDialogs) {
+      if (dialog.info?.bookmarkState !== state) continue;
+      if (!dialog.parent || (ownerIsPrivate(dialog.parent) ?? true)) return true;
+    }
+    return changeWindowIsPrivate();
+  } catch (e) {
+    console.warn("vimma: the window of a bookmark editor is unknown, so counted private", e);
+    return true;
+  }
+}
+
+function focusedOrUnknownIsPrivate() {
+  try {
+    return focusedIsPrivate();
+  } catch (e) {
+    console.warn("vimma: the window of a bookmark editor is unknown, so counted private", e);
+    return true;
+  }
+}
+
+/** Whether a private window's bookmark panel is open, or was hidden a moment ago. */
+function privatePanel(settleMs: number) {
+  if (ChromeUtils.now() - privatePanelHidden < settleMs) return true;
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    const panel = win.document.getElementById("editBookmarkPanel") as XULPopupElement | null;
+    if (panel && panel.state !== "closed" && isPrivate(win)) return true;
+  }
+  return false;
+}
+
+function anyPrivateWindow() {
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    if (isPrivate(win)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether `start` is, or belongs to, a private window: up its openers to a browser window, the
+ * Library counting as the browser window that last opened or raised it. Undefined when no
+ * browser window is found this way.
+ */
+function ownerIsPrivate(start: Window | null) {
+  let win = start;
+  for (let hops = 0; win && hops < 8; hops++) {
+    if (isPrivate(win as BrowserWindow)) return true;
+    const type = win.document?.documentElement?.getAttribute("windowtype");
+    if (type === "navigator:browser") return false;
+    const from = type === "Places:Organizer" ? libraryFrom?.deref() : undefined;
+    win = (from && !from.closed ? from : win.opener) as Window | null;
+  }
+  return undefined;
+}
+
+/**
+ * Whether the focused window is, or belongs to, a private one: the focused window, else the
  * most recent of any type, and up its openers to a browser window. The Library and the bookmark
  * dialogs are windows of their own, so the most recent browser window would name a private
- * window that is merely behind them; the Library counts as the browser window that last opened
- * or raised it. When no browser window is found this way, or a check throws, the change counts
- * as private when the most recent browser window is, so that it fails closed.
+ * window that is merely behind them. When no browser window is found this way, the most recent
+ * browser window decides.
  */
-function changeWindowIsPrivate() {
+function focusedIsPrivate() {
+  const known = ownerIsPrivate(
+    Services.focus.activeWindow ?? Services.wm.getMostRecentWindow(null),
+  );
+  if (known !== undefined) return known;
+  const recent = recentWindow();
+  return !!recent && isPrivate(recent);
+}
+
+/**
+ * Whether a Places change came from a private window (Behaviour 12). It does while one of
+ * Firefox's bookmark editors saves for a private window, and while a private window's bookmark
+ * panel is open or was hidden within `settleMs`: those saves land after the editor's window may
+ * have lost the focus (trackBookmarkEditors). Otherwise the focused window decides
+ * (focusedIsPrivate). When a check throws, the change counts as private, so that it fails
+ * closed; when the editors could not be tracked, it does while any private window is open.
+ */
+function changeWindowIsPrivate(settleMs = PANEL_SETTLE_MS) {
   try {
-    let win = Services.focus.activeWindow ?? Services.wm.getMostRecentWindow(null);
-    for (let hops = 0; win && hops < 8; hops++) {
-      if (isPrivate(win as BrowserWindow)) return true;
-      const type = win.document?.documentElement?.getAttribute("windowtype");
-      if (type === "navigator:browser") return false;
-      const from = type === "Places:Organizer" ? libraryFrom?.deref() : undefined;
-      win = (from && !from.closed ? from : win.opener) as Window | null;
-    }
-    const recent = recentWindow();
-    return !!recent && isPrivate(recent);
+    if (privateSaves > 0 || privatePanel(settleMs)) return true;
+    if (editors === "failed" && anyPrivateWindow()) return true;
+    return focusedIsPrivate();
   } catch (e) {
     console.warn("vimma: the window of a bookmark change is unknown, so counted private", e);
     return true;
