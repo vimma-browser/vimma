@@ -1186,6 +1186,19 @@ describe("a line's keyword and tags: the line writer", () => {
     expect(none).toMatchObject({ unchanged: true, written: 0, text: FILE_META });
   });
 
+  test("setMeta leaves a line that is an inline table by now as the file has it", () => {
+    // The first run read a URL string here; the user's own table since then owns the line.
+    const items = [
+      {
+        path: ["docs", "Guide"],
+        url: "https://vimma.dev/docs",
+        meta: { keyword: "places", tags: ["from-firefox"] },
+      },
+    ];
+    const r = change(FILE_META, { op: "setMeta", table: "work", items });
+    expect(r).toMatchObject({ unchanged: true, written: 0, text: FILE_META });
+  });
+
   test("a taken-over folder's lines carry the keywords and tags the file has room for", () => {
     const item = (name: string, url: string, keyword: string | null, tags: string[] = []) => ({
       names: [name],

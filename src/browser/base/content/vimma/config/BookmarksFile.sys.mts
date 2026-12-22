@@ -748,8 +748,11 @@ export class BookmarksFileImpl {
     if (problem) return { said: `${BOOKMARKS_FILE} exists but is ${problem}; nothing exported` };
     // The base names the tables already mirrored, which the export must keep.
     await this.loadBase();
-    const PU = places();
-    const tree = (await PU.promiseBookmarksTree("")) as PlacesNode;
+    // With keywords and tags on, read with the tree (docs/specs/bookmarks-tags-keywords.md,
+    // Behaviour 18): bookmarks that have any are written as inline tables, without what the
+    // base withholds and what the marks say a private window gave since (Behaviour 16).
+    const read = await this.readPlaces(this.metaOn());
+    const tree = read.tree;
     // Each table's folder as the mirror's first load of the file will find it (D6). Behaviour
     // 12: the base's list and the marks, read after Places so that they name every change a
     // private window made to what was read, keep those out of the text, as a run keeps them out
@@ -761,6 +764,7 @@ export class BookmarksFileImpl {
         folder: d.bookmarksFolder ?? null,
       })),
       base: this.base,
+      ...(read.meta ? { meta: read.meta } : {}),
       marks: {
         added: this.privateAdded,
         changed: this.privateChanged,
@@ -821,6 +825,8 @@ export class BookmarksFileImpl {
     if (L.unholdable) left.push(`${L.unholdable} with a URL the file refuses`);
     if (L.deep) left.push(`${L.deep} deeper than 32 folders`);
     if (L.private) left.push(`${L.private} made or changed in a private window`);
+    if (L.keywords) left.push(`${plural(L.keywords, "keyword")} the file refuses`);
+    if (L.tags) left.push(`${plural(L.tags, "tag")} the file refuses`);
     if (left.length) out.push(`left out: ${left.join(", ")}`);
     if (renamed) out.push(`${renamed} renamed in Firefox to match`);
     if (backup) out.push(`the old file is ${backup}`);
@@ -1185,8 +1191,9 @@ export class BookmarksFileImpl {
    * bookmarks of the URL it left as well (Research). From a private window each one is marked, so
    * that the runs withhold what its URL got (Behaviour 16) until one has applied its plan; the
    * marks are kept in the profile at once, so a quit before that run keeps them. A change to a
-   * mirrored bookmark starts a burst, whose run puts an inline-table line's keyword and tags back
-   * (Delivery step 2: the file to Places only). So does a keyword change of any other bookmark
+   * mirrored bookmark starts a burst, whose run writes it to the file under `write_back = "all"`
+   * (Behaviour 13) and puts an inline-table line's keyword and tags back under the other values
+   * (Behaviour 14). So does a keyword change of any other bookmark
    * while a line's keyword is not set because another URL has it or its own URL has another
    * (Behaviour 6): the user removing that keyword in Firefox is what the line waits for. During
    * an apply no burst starts (as onEvents), but a private change is still marked: marking the
@@ -1669,17 +1676,22 @@ export class BookmarksFileImpl {
     let p = await plan(base, approved, outside && !outside.putBack ? outside.read : undefined);
     if (!live()) return;
     // D7: a table taking over a folder writes the folder's bookmarks the file lacks to the file,
-    // then reads it again; what the file cannot hold is still asked about. As URL strings: Places
-    // keeps their keywords and tags (Delivery step 2 writes none to the file).
+    // then reads it again; what the file cannot hold is still asked about. With their keywords
+    // and tags under "all" only (docs/specs/bookmarks-tags-keywords.md, Behaviour 15): under
+    // "vimma" they are URL strings, and Places keeps their keywords and tags.
     if (p.adopt.length && !how.adopted && source && this.writable()) {
       const items = p.adopt.map((a) => ({
         table: a.table,
         items: a.items.map(({ names, url, from }) => ({ names, url, ...(from ? { from } : {}) })),
       }));
-      const adopted = await this.adopt(source, meta ? items : p.adopt);
+      const adopted = await this.adopt(source, this.writeBack === "all" ? p.adopt : items);
       if (!live()) return;
       if (adopted) return this.run({ ...how, adopted });
     }
+    // Behaviour 15: what the table's first run with keywords and tags finds in Places for its
+    // URL-string lines, written once the plan is applied. The closing compare's plan, whose
+    // base knows them, has none.
+    const adoptMeta = p.adoptMeta;
     if (p.ask) {
       // What the plan withholds, and knows no more, is kept while the question waits.
       if (meta && base)
@@ -1757,7 +1769,12 @@ export class BookmarksFileImpl {
     // cannot be applied does not keep the queue busy. The run after a failed apply merges what
     // landed the same way: putting it back there would upload the revert to Sync (#1368).
     const merging = !!outside && !outside.putBack;
-    const rerun = merging && (failed || again.ops.length > 0 || again.ask !== null);
+    // A URL-string line's keyword or tags that changed during the apply: the closing compare's
+    // base takes them as they are, so the merge of the next run, from this run's own base, is
+    // what writes them (Behaviour 13).
+    const rerun =
+      merging &&
+      (failed || again.ops.length > 0 || again.ask !== null || again.outsideMeta.length > 0);
     if (merging && failed && how.retried) {
       console.error("vimma: bookmarks.toml apply failed twice; paused");
       this.paused = { why: "failed", input: "" };
@@ -1867,14 +1884,25 @@ export class BookmarksFileImpl {
       unmarked = marks.meta.delete(g) || unmarked;
     }
     if (unmarked) await this.savePrivate();
+    // Behaviour 15 under "all": the keywords and tags Places holds for the URL-string lines of
+    // a table's first run go into the file as one edit, as inline tables. What a private window
+    // gave is not among them (placesState): the line of such a bookmark stays a URL string. Not
+    // on a new Places database's first run, which writes nothing back (D17).
+    let metaAdopted: string | null = null;
+    const fresh = how.trigger === "start" && this.freshDatabase;
+    if (meta && adoptMeta.length && this.writeBack === "all" && source && !undone && !fresh) {
+      metaAdopted = await this.adoptMetaLines(source, adoptMeta);
+      if (!live()) return;
+    }
     for (const link of p.links) this.link(link.name, link.folder);
     const loaded = this.lastInput !== input;
     this.lastInput = input;
     const named = metaDone.set.filter(
       (o) => !fileHad.has(`${o.url}\0${o.op === "setKeyword" ? o.keyword : ""}`),
     );
+    const adoptedSaid = [how.adopted, metaAdopted].filter((x) => !!x).join("; ");
     this.notices(
-      how,
+      { ...how, ...(adoptedSaid ? { adopted: adoptedSaid } : {}) },
       p,
       loaded,
       bookmarklets,
@@ -1887,6 +1915,8 @@ export class BookmarksFileImpl {
       source ?? BOOKMARKS_FILE,
     );
     if (rerun) this.enqueue({ trigger: "places", retried: failed });
+    // The lines just written are read as the file's own, now rather than at the next poll.
+    else if (metaAdopted) this.enqueue({ trigger: "file" });
   }
 
   /**
@@ -1900,8 +1930,9 @@ export class BookmarksFileImpl {
    * and puts Places back (the first run on a new Places database, D17). `read` is Places as the
    * merge read it, and `putBackGuids` the bookmarks it withheld for, which the plan takes too.
    * @param text  the bookmarks file's text as the run read it
-   * @param meta  keywords and tags are on (META_PREF): Places' go to the merge, which puts an
-   *   outside change of them back instead of writing it (Delivery step 2)
+   * @param meta  keywords and tags are on (META_PREF): Places' go to the merge, which writes an
+   *   outside change of them as it does a title's (docs/specs/bookmarks-tags-keywords.md,
+   *   Behaviour 13), but for what a private window gave (Behaviour 16)
    */
   async writeOutside(
     source: BookmarksSource,
@@ -1933,7 +1964,7 @@ export class BookmarksFileImpl {
       local: new Set([...(base.local ?? []), ...marks.added].filter((g) => !marks.normal.has(g))),
       putBackGuids,
       keepRemovals: !!how.keepRemovals,
-      ...(meta && read.meta ? { meta: read.meta, putBackMeta: true } : {}),
+      ...(meta && read.meta ? { meta: read.meta } : {}),
     };
     const first = mergeOutside({ ...options, text });
     if (!first.ok) {
@@ -2104,6 +2135,31 @@ export class BookmarksFileImpl {
       .filter((i) => i.from !== undefined)
       .map((i) => `${JSON.stringify(i.from)} as ${JSON.stringify(i.names.at(-1))}`);
     if (renamed.length) said.push(`a name a folder holds twice is written ${renamed.join(", ")}`);
+    return said.length ? `${BOOKMARKS_FILE}: ${said.join(", ")}` : null;
+  }
+
+  /**
+   * docs/specs/bookmarks-tags-keywords.md Behaviour 15: writes the keywords and tags a table's
+   * first run found in Places to its URL-string lines, as inline tables, in one edit. A line
+   * that changed since (another URL, or an inline table of the user's) is left as it is.
+   * Returns what to say, or null when nothing was written.
+   */
+  async adoptMetaLines(source: BookmarksSource, adopt: MirrorPlan["adoptMeta"]) {
+    const w = await this.writeEdits(
+      source,
+      adopt.map((a) => ({ op: "setMeta", table: a.table, items: a.items })),
+    );
+    if ("error" in w) {
+      console.warn(`vimma: keywords and tags not taken into ${source}: ${w.error}`);
+      return null;
+    }
+    const said = w.results
+      .map((r, i) => ({ n: r.written, table: (adopt[i] as { table: string }).table }))
+      .filter((x) => x.n)
+      .map(
+        (x) =>
+          `keywords and tags of ${plural(x.n, "bookmark")} of ${JSON.stringify(x.table)} written to ${source}`,
+      );
     return said.length ? `${BOOKMARKS_FILE}: ${said.join(", ")}` : null;
   }
 
@@ -2628,7 +2684,8 @@ export class BookmarksFileImpl {
         );
       }
     }
-    // Delivery step 2: under "all" too, keywords and tags go from the file to Firefox only.
+    // Under "all", what a run still puts back of keywords and tags is a private window's
+    // change to a table line (Behaviour 16) or one the file won (Design decision 1).
     if (how.trigger === "places" && outside && !outside.putBack && metaDone) {
       const tables = new Set(metaDone.rounds.flatMap((ops) => ops.map((o) => o.table)));
       for (const [table, who] of burst) {

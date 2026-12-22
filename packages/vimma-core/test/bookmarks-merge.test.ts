@@ -785,13 +785,19 @@ describe("bookmarks.toml: outside keyword and tag changes written to the file", 
     );
   });
 
-  test("a keyword or tag change on one side keeps a bookmark the other removed", () => {
+  test("a line's keyword or tag change keeps a bookmark Places removed, not the other way", () => {
+    // A keyword Places gave the URL of a line the file removed brings no line back: a run
+    // cannot tell it from one given while it applied the removal (Behaviours 6 and 13). The
+    // bookmark is held for it instead, and the file keeps its removal.
     const from = agreedMeta();
     from.store.insert("bb", V);
     const dropped = TEXT.replace(`"b" = "${V}"\n`, "");
-    expect(metaOf(run(dropped, from).text)).toMatchObject({
-      "work:b": { keyword: "bb", tags: [] },
-    });
+    const held = run(dropped, from);
+    expect(held.text).toBe(dropped);
+    expect(held.store.at(V).keyword).toBe("bb");
+    expect(held.p.metaWarnings.map((w) => w.message)).toContainEqual(
+      expect.stringContaining('bookmark "b" kept: keyword bb'),
+    );
     const gone = agreedMeta();
     gone.places = edit(gone.places, (t, find) => remove(t, find("work", "b")));
     const tagged = TEXT.replace(`"b" = "${V}"`, `"b" = { url = "${V}", tags = ["t"] }`);
