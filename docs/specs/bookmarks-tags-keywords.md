@@ -731,6 +731,13 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     writes it as that line. The mark
     goes with the run that puts the bookmark back, or with a normal window's change of it, and
     a kept mark is no new change for the notice that a private window's change is not written.
+    A takeover (after a forget or a lost base) that gives a line a new bookmark and keeps the
+    old one, because its URL holds a keyword that is not the file's, enters the kept one in the
+    base with `inPlaces` under the name the merge gives it beside the line (`name (2)`,
+    Behaviour 15), because a held bookmark the base does not know reads to the next merge under
+    `write_back = "all"` as made in Firefox: it would write it as a line `name (2)` with its
+    URL's keyword, and the user's line would then get that keyword too. Rejected: leaving it
+    out of the base as before, for that reason.
     The costs, while the bookmark is held: a change Sync makes to it is put back rather than
     written, a keyword or tag a normal window gives its URL is withheld as a private window's
     is, a held line's bookmark gets a second one for its line after a forget (which a held

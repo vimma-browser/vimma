@@ -1806,22 +1806,43 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         heldEntries.push(entry);
       }
     }
-    // One the base does not know, because the run that was to remove it found the keyword only
-    // at the write and its base had dropped the entry by then, is entered as Places has it.
+    // One the base does not know is entered as Places has it: the run that was to remove it found
+    // the keyword only at the write and its base had dropped the entry by then, or a takeover
+    // (`:bookmarks forget`, a lost base) found it where a line's new bookmark goes. Beside an
+    // entry of its name, it is entered under the name the merge gives it, the first free of
+    // `name (2)`, `(3)`, … (Behaviour 15): the merge names a known item still under its name
+    // first, and one renamed after. Left out, the merge of `write_back = "all"` would read it as
+    // made in Firefox and write it as a line, which gives the line its URL's keyword too.
     const entered = new Set(nextTables.flatMap((t) => t.entries.map((e) => e.guid)));
-    for (const g of heldBack) {
+    const depth = (g: string) => {
+      let n = 0;
+      for (let p = all.get(g)?.parent; p; p = all.get(p)?.parent ?? null) n++;
+      return n;
+    };
+    // Folders before what is in them, so that an item's path goes through its folder's entry.
+    for (const g of [...heldBack].sort((a, b) => depth(a) - depth(b))) {
       const table = nextTables.find((t) => t.name === mirroredIn.get(g));
       const node = all.get(g)?.node;
       if (entered.has(g) || !table || !node) continue;
       const path: string[] = [];
-      for (let at = all.get(g); at && at.node.guid !== table.folder;) {
+      let at = all.get(g);
+      for (; at && at.node.guid !== table.folder; at = at.parent ? all.get(at.parent) : undefined) {
+        const own = at.node.guid !== g && table.entries.find((e) => e.guid === at!.node.guid);
+        if (own) {
+          path.unshift(...own.path);
+          break;
+        }
         path.unshift(normTitle(at.node.title));
-        at = at.parent ? all.get(at.parent) : undefined;
       }
       const kind = node.typeCode === TYPE_BOOKMARK ? "bookmark" : "folder";
-      if (table.entries.some((e) => e.kind === kind && keyOf(kind, e.path) === keyOf(kind, path))) {
-        continue;
+      const unique = uniqueNamer();
+      const above = path.slice(0, -1).join("\0");
+      for (const e of table.entries) {
+        if (e.kind === kind && e.path.slice(0, -1).join("\0") === above) {
+          unique(e.path.at(-1) as string, kind);
+        }
       }
+      path[path.length - 1] = unique(path.at(-1) as string, kind);
       const entry: BaseEntry =
         kind === "bookmark"
           ? { path, kind, url: normUrl(node.uri), guid: g }

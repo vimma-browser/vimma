@@ -658,6 +658,40 @@ describe("bookmarks.toml: a held bookmark keeps its mark until it is resolved", 
   );
 });
 
+// After `:bookmarks forget` or a lost base, the run that takes the folder over gives a line whose
+// bookmark's URL holds the user's keyword a new bookmark at the line's URL, and keeps the old one
+// (Behaviour 6). The base enters the kept one under the name the merge gives it, so that no merge
+// of `write_back = "all"` reads it as made in Firefox and writes it as a line.
+describe("bookmarks.toml: a bookmark a takeover keeps beside a line of its name", () => {
+  const both = (work: string) => `[bookmarks.work]\n${work}\n\n[bookmarks.home]\n`;
+
+  test("is entered in the base, and no merge writes it as a line", () => {
+    const w = new World(both(`"b00" = { url = "${MAIL}", keyword = "m" }`));
+    w.own();
+    const all = (act: Step["act"]): Step => ({ act, mode: "all", hold: -1 });
+    const steps: Step[] = [
+      all({ kind: "quiet" }),
+      all({ kind: "forget" }),
+      all({ kind: "file", what: "value", pick: 0, url: EVIL, meta: null }),
+      all({ kind: "file", what: "value", pick: 0, url: MAIL, meta: null }),
+    ];
+    expect(play(w, steps.slice(0, 3))).toBe(true);
+    const kept = w.at(MAIL)[0]!;
+    expect(w.base?.tables.find((t) => t.name === "work")?.entries).toContainEqual({
+      path: ["b00 (2)"],
+      kind: "bookmark",
+      url: MAIL,
+      guid: kept.guid,
+      meta: { owned: false, keyword: "m", tags: [] },
+      inPlaces: { url: MAIL, name: "b00", parent: "" },
+    });
+    expect(play(w, steps.slice(3))).toBe(true);
+    // The line gets back its old URL; the user's keyword stays in Places, out of the line.
+    expect(w.text).toBe(both(`"b00" = "${MAIL}"`));
+    expect(w.store.at(MAIL).keyword).toBe("m");
+  });
+});
+
 // A private window's new URL for a bookmark outside the mirrored folders takes its URL's keyword
 // along (keywords.reassign), and Firefox names every bookmark of the URL it left in the keyword
 // event, which the mirror marks as the private window's (Behaviour 16): the line of that URL
