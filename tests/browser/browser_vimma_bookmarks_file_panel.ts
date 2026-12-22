@@ -295,25 +295,30 @@ add_task(async function a_change_while_a_private_windows_bookmark_panel_is_open_
   await reset();
 });
 
+/** Opens the Library from `win` with the Guide bookmark in its details pane. */
+async function openLibrary(win: Window) {
+  const opened = BrowserTestUtils.domWindowOpenedAndLoaded();
+  places(win).PlacesCommandHook.showPlacesOrganizer("BookmarksToolbar");
+  const library = (await opened) as unknown as LibraryWindow;
+  await SimpleTest.promiseFocus(library);
+  const guid = await guidOf(GUIDE);
+  library.PlacesOrganizer.selectLeftPaneBuiltIn("BookmarksToolbar");
+  library.PlacesOrganizer._places.selectItems([((await workFolder()) as Node).guid]);
+  library.ContentTree.view.selectItems([guid]);
+  await waitUntil(
+    () =>
+      library.gEditItemOverlay.initialized && library.gEditItemOverlay._paneInfo?.itemGuid === guid,
+    "the Library's details pane shows the bookmark",
+  );
+  return library;
+}
+
 add_task(async function a_private_windows_library_field_saves_after_a_normal_window_is_focused() {
   await load();
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   await SimpleTest.promiseFocus(priv);
-  const opened = BrowserTestUtils.domWindowOpenedAndLoaded();
-  places(priv).PlacesCommandHook.showPlacesOrganizer("BookmarksToolbar");
-  const library = (await opened) as unknown as LibraryWindow;
+  const library = await openLibrary(priv);
   try {
-    await SimpleTest.promiseFocus(library);
-    const guid = await guidOf(GUIDE);
-    library.PlacesOrganizer.selectLeftPaneBuiltIn("BookmarksToolbar");
-    library.PlacesOrganizer._places.selectItems([((await workFolder()) as Node).guid]);
-    library.ContentTree.view.selectItems([guid]);
-    await waitUntil(
-      () =>
-        library.gEditItemOverlay.initialized &&
-        library.gEditItemOverlay._paneInfo?.itemGuid === guid,
-      "the Library's details pane shows the bookmark",
-    );
     const result = await saving(SECRET, async () => {
       typeTitle(library, SECRET);
       // The field saves when it loses the focus, which clicking into a normal window does.
@@ -324,6 +329,32 @@ add_task(async function a_private_windows_library_field_saves_after_a_normal_win
   } finally {
     await BrowserTestUtils.closeWindow(library);
     await BrowserTestUtils.closeWindow(priv);
+    await SimpleTest.promiseFocus(window);
+  }
+  await reset();
+});
+
+add_task(async function a_library_whose_normal_window_closed_still_writes() {
+  // The Library outlives the window that opened it; its changes are then judged as any other.
+  await load();
+  const other = await BrowserTestUtils.openNewBrowserWindow();
+  await SimpleTest.promiseFocus(other);
+  const library = await openLibrary(other);
+  try {
+    await BrowserTestUtils.closeWindow(other);
+    await SimpleTest.promiseFocus(library);
+    const { marked, written } = await saving("Handbook", async () => {
+      typeTitle(library, "Handbook");
+      await SimpleTest.promiseFocus(window);
+    });
+    Assert.equal(marked, false, "not marked as a private window's");
+    Assert.equal(
+      written.at(-1),
+      FILE.replace('"Guide"', '"Handbook"'),
+      "the new title is written to bookmarks.toml",
+    );
+  } finally {
+    await BrowserTestUtils.closeWindow(library);
     await SimpleTest.promiseFocus(window);
   }
   await reset();

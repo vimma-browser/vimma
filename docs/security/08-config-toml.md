@@ -381,6 +381,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_private_windows_library_field_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
   [`a_private_windows_bookmark_dialog_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
   [`a_normal_windows_bookmark_panel_change_is_written`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_library_whose_normal_window_closed_still_writes`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
   [`the_loop_guard_holds_across_two_simulated_devices`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_base_that_cannot_be_saved_after_a_move_out_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),

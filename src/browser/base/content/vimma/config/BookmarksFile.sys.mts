@@ -340,7 +340,7 @@ export class BookmarksFileImpl {
   declare reloadConfig: () => void;
   declare newDatabase: () => boolean;
   declare privateNow: () => boolean;
-  /** How long a private window's hidden bookmark panel still counts (PANEL_SETTLE_MS); tests set it. */
+  /** How long a private window's hidden bookmark panel still counts; tests set it. */
   declare panelSettleMs: number;
   declare confirm: Ask;
   declare open: (win: BrowserWindow, path: string) => void;
@@ -3335,19 +3335,17 @@ function trackBookmarkEditors() {
 /**
  * Whether a save of one of Firefox's bookmark editors is a private window's, asked as the save
  * starts: the Library's by the window that last opened or raised it, a dialog's by its parent,
- * a panel's by its own window, and otherwise as any change (changeWindowIsPrivate). Unknown
- * counts as private.
+ * a panel's by its own window. An editor that is not known to be a private window's is judged
+ * as any change is (changeWindowIsPrivate), so this only adds to what counts as private.
  */
 function saveIsPrivate(state: object) {
   try {
     if (privateStates.has(state)) return true;
     if (libraryStates.has(state)) {
-      const library = Services.wm.getMostRecentWindow("Places:Organizer");
-      if (library && (ownerIsPrivate(library) ?? true)) return true;
+      if (ownerIsPrivate(Services.wm.getMostRecentWindow("Places:Organizer"))) return true;
     }
     for (const dialog of bookmarkDialogs) {
-      if (dialog.info?.bookmarkState !== state) continue;
-      if (!dialog.parent || (ownerIsPrivate(dialog.parent) ?? true)) return true;
+      if (dialog.info?.bookmarkState === state && ownerIsPrivate(dialog.parent)) return true;
     }
     return changeWindowIsPrivate();
   } catch (e) {
@@ -3356,6 +3354,7 @@ function saveIsPrivate(state: object) {
   }
 }
 
+/** focusedIsPrivate, failing closed. */
 function focusedOrUnknownIsPrivate() {
   try {
     return focusedIsPrivate();
