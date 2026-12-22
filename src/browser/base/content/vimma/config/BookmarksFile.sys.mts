@@ -665,7 +665,8 @@ export class BookmarksFileImpl {
    * `:bookmarks export` and `:bookmarks export!` (Behaviour 17): Places' workspace folders
    * written as a new bookmarks.toml, then opened in a tab. An existing file is replaced only with
    * `!` and after a y/N that says what it holds; the old text is kept as bookmarks.toml.bak first,
-   * so that nothing the file held is lost. Never from a private window (Behaviour 12). The
+   * so that nothing the file held is lost. Never from a private window, and never what one made
+   * or changed (Behaviour 12, core's privateView). The
    * question is asked outside the edit queue and the export computed again inside it after a
    * `y`, from the file and Places as they are then (D11).
    * @param win  the window the command was typed in
@@ -725,7 +726,10 @@ export class BookmarksFileImpl {
     await this.loadBase();
     const PU = places();
     const tree = (await PU.promiseBookmarksTree("")) as PlacesNode;
-    // Each table's folder as the mirror's first load of the file will find it (D6).
+    // Each table's folder as the mirror's first load of the file will find it (D6). Behaviour
+    // 12: the base's list and the marks, read after Places so that they name every change a
+    // private window made to what was read, keep those out of the text, as a run keeps them out
+    // of its edits; an export is asked for in a normal window but reads all of Places.
     const r = exportBookmarks({
       places: tree,
       workspaces: WorkspaceStore.definitions.workspaces.map((d) => ({
@@ -733,6 +737,12 @@ export class BookmarksFileImpl {
         folder: d.bookmarksFolder ?? null,
       })),
       base: this.base,
+      marks: {
+        added: this.privateAdded,
+        changed: this.privateChanged,
+        normal: this.publicChanged,
+        meta: this.privateMeta.keys(),
+      },
     });
     if (!r.ok) return { said: r.error };
     const count = plural(r.bookmarks, "bookmark");
@@ -786,6 +796,7 @@ export class BookmarksFileImpl {
     if (L.data) left.push(`${plural(L.data, "data: URL")}`);
     if (L.unholdable) left.push(`${L.unholdable} with a URL the file refuses`);
     if (L.deep) left.push(`${L.deep} deeper than 32 folders`);
+    if (L.private) left.push(`${L.private} made or changed in a private window`);
     if (left.length) out.push(`left out: ${left.join(", ")}`);
     if (renamed) out.push(`${renamed} renamed in Firefox to match`);
     if (backup) out.push(`the old file is ${backup}`);

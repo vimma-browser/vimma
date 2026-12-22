@@ -389,7 +389,22 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   never reach a file that may be committed; each table's folder is the one the mirror's next load
   takes (D6, shared code), and a table the base already mirrors is exported from its folder even
   without a workspace, so `export!` never drops a table whose bookmarks the mirror
-  would then delete. A private window exports nothing. The only Places writes are renames of
+  would then delete. A private window exports nothing, and an export asked for in a normal
+  window writes nothing a private window made or changed in a mirrored folder (Behaviour 12),
+  because it reads all of Places while F7's runs write only their own edits: an item the base
+  lists as a private window's, or that a mark not yet handled names, is left out with all it
+  holds and counted in the notice, also after `:bookmarks forget`; an item one changed is
+  written as its base line had it, by name, URL and folder, wherever Places has it now, and
+  left out when no line knows it, so that `export!` of a file that stopped reading (the way to
+  repair it) holds what the file last agreed on and the run after it puts the change back.
+  A bookmark with a line inside a folder that is left out is written by that line too, so no
+  line of the file's own is dropped. A left-out item takes no name, so no `(2)` shows that it
+  exists. With keywords and tags, the export reads Places as a run does: without what the base
+  withholds and what a private window gave since. A later change to the bookmark from a normal
+  window makes it an ordinary one, as for the mirror. Limit: the marks exist only while a table
+  mirrors the folder, so what a private window did in a folder before any file mirrored it, or
+  between `:bookmarks forget` and the next file, is exported like any other bookmark; an item's
+  place among its folder's items is Places'. The only Places writes are renames of
   exported items to the names the file holds (Behaviour 15); an item left out stays, and the
   first load asks before it would delete it (Behaviour 18). Agents cannot reach it: the agent
   role's `vimma_keys` refuses `:` (mcp-drive D9).
@@ -402,6 +417,14 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`export_refuses_an_existing_file_and_export_bang_replaces_it_after_yes`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_file_changed_while_export_bang_asks_is_not_replaced`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_private_window_does_not_export`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_bang_leaves_out_a_bookmark_a_private_window_made`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_bang_of_a_file_with_an_error_writes_no_private_change`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export: an item the base lists as a private window's is left out with all it holds`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: an item a private window changed is written as its line had it, where Places has it`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: an item a private window changed that has no line is left out with all it holds`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: an item a private window moved is written in its line's folder, also from outside the table`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: a keyword or tag that is withheld, or that a private window gave since the last run, is not written`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`writes nothing a private window gave, and keeps the lines of the file's own`](../../packages/vimma-core/test/fuzz/bookmarks-export-private.fuzz.test.ts),
   [`export_bang_twice_keeps_every_older_file_in_a_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_backup_is_a_new_0600_file_beside_a_fifo_or_a_wider_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_failed_replace_after_the_backup_keeps_the_file`](../../tests/browser/browser_vimma_bookmarks_export.ts),

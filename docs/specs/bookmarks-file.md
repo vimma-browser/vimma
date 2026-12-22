@@ -888,7 +888,18 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   every line from its bookmark and each run would then make the lines' bookmarks again; for
   the same reason a listed folder is kept only down to a table's folder inside it. The marks end
   only once the forget's base is stored, because a base that could not be written leaves the
-  stored one, which still has its tables and needs them.)
+  stored one, which still has its tables and needs them. Since changed for the export:
+  `:bookmarks export` and `export!` leave out what the `local` list and the marks name, with
+  all it holds, and say how many bookmarks that was, because an export reads all of Places
+  where a run writes only its own edits, so the list and the marks have to be applied to it as
+  well. An item a private window changed is written as its base line had it (name, URL and
+  folder), because the file then holds what it last agreed on with Places and the run of it
+  puts the change back as any run does, where leaving the line out would be read as the line's
+  removal; one that no line knows is left out. A bookmark with a line that sits inside a
+  left-out folder is written by its line for the same reason. A left-out item reserves no
+  name, because `Title (2)` on a written item would show that a hidden one of that name
+  exists. What a private window did in a folder that no table mirrored at the time is not
+  marked, so an export cannot tell it apart.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask
