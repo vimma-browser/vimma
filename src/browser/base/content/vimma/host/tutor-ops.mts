@@ -6,11 +6,10 @@
 // current workspace, or that tab selected when it is open there, at lesson N or after the last one
 // finished; never in the agent workspace, whose tabs an agent lists, reads and closes. The page
 // (tutor/, a higher layer) learns which lesson to show through TUTOR_SHOW_TOPIC, so this module
-// never imports it. Everything here exists only while vimma.feature.tutor is on (decision 20).
+// never imports it.
 
 import {
   DONE_PREF,
-  FEATURE_PREF,
   TUTOR_SHOW_TOPIC,
   TUTOR_URL,
   parseDone,
@@ -26,16 +25,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
-const tutorOn = (): boolean => Services.prefs.getBoolPref(FEATURE_PREF, false);
-
-/** Hidden while the feature is off: the action id for the command line, its name for the help. */
-const TUTOR_IDS: readonly string[] = Object.freeze(["app.tutor"]);
-const TUTOR_NAMES: readonly string[] = Object.freeze(["tutor"]);
-
-/** The ids to hide now: none while the feature is on (CONTRIBUTING.md, "Unfinished features"). */
-export const tutorHiddenIds = (): readonly string[] => (tutorOn() ? [] : TUTOR_IDS);
-export const tutorHiddenNames = (): readonly string[] => (tutorOn() ? [] : TUTOR_NAMES);
-
 /**
  * Opens or selects the page and asks it to show the lesson (behaviour 1). A private window reads
  * no progress (behaviour 14), so `:tutor` alone opens lesson 1 there.
@@ -43,8 +32,6 @@ export const tutorHiddenNames = (): readonly string[] => (tutorOn() ? [] : TUTOR
  * @returns the error notice's text, or null
  */
 export function openTutor(s: WindowState, text: string | undefined): string | null {
-  // A key bound to the action while the feature is off says what the command line would.
-  if (!tutorOn()) return 'not a command: "tutor"';
   const arg = tutorLesson(text ?? "");
   if ("error" in arg) return arg.error;
   const win = s.win;

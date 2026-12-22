@@ -34,9 +34,8 @@ import type { Keymap } from "../keys/keymap.ts";
 import type { Mode } from "../keys/modes.ts";
 import type { Direction } from "../panes/panes.ts";
 
-/** The page (decision 17) and the feature pref it stays behind until Delivery 6 (decision 20). */
+/** The page (decision 17). */
 export const TUTOR_URL = "about:vimma-tutor";
-export const FEATURE_PREF = "vimma.feature.tutor";
 /** Progress (decision 13): the finished lessons (parseDone) and whether the page was opened. */
 export const DONE_PREF = "vimma.tutor.done";
 export const OPENED_PREF = "vimma.tutor.opened";

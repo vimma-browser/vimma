@@ -237,7 +237,7 @@ group("Browser", [
   ["restart", "app.restart", "Restart Vimma; an installed update applies"],
   // docs/specs/whats-new.md behaviour 4: no default key; `:whatsnew`, behind its feature pref.
   ["whats_new", "app.whats_new", "What changed in the releases since the one you last ran"],
-  // docs/specs/tutor.md behaviour 2: no default key; `:tutor [N]`, behind its feature pref.
+  // docs/specs/tutor.md behaviour 2: no default key; `:tutor [N]`.
   ["tutor", "app.tutor", "The tutorial: learn the keys by pressing them (:tutor)"],
   // Issue #2533: no default keys; `:bug`, `:feature` and `:version`.
   ["report_bug", "app.report_bug", "Open the bug report form and copy a redacted report (:bug)"],

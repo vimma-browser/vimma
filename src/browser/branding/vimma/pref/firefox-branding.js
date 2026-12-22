@@ -210,11 +210,6 @@ pref("vimma.update.enabled", true);
 // prettier-ignore
 pref("vimma.update.url", "https://updates.vimma.dev/updates/browser/%BUILD_TARGET%/%CHANNEL%/update.xml");
 
-// The tutorial (docs/specs/tutor.md, decision 20): `:tutor`, its action's key list row and
-// about:vimma-tutor exist only while this is true, until the pull request that finishes the
-// lessons removes this pref.
-pref("vimma.feature.tutor", false);
-
 // A bookmark's keyword and tags in bookmarks.toml (docs/specs/bookmarks-tags-keywords.md, decision
 // 12): an inline table as a line's value is an error, and no keyword or tag is read or written,
 // until the pull request that finishes them removes this pref.

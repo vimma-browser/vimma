@@ -643,7 +643,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "app.report_bug": (s: WindowState) => reportBug(s),
     "app.request_feature": (s: WindowState) => requestFeature(s),
     "app.version": (s: WindowState) => showVersion(s),
-    // `:tutor [N]` (docs/specs/tutor.md behaviour 1), behind its feature pref.
+    // `:tutor [N]` (docs/specs/tutor.md behaviour 1).
     "app.tutor": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const said = openTutor(s, text);

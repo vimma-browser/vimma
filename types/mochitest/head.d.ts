@@ -1061,7 +1061,6 @@ declare const choiceNote: (doc: Document) => string;
 
 // tests/browser/head_vimma_tutor.ts
 
-declare const FEATURE = "vimma.feature.tutor";
 declare const DONE = "vimma.tutor.done";
 declare const OPENED = "vimma.tutor.opened";
 declare const TUTOR_PAGE = "about:vimma-tutor";

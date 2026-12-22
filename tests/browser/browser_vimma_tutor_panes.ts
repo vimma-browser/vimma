@@ -11,7 +11,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode, focusContent -- from head.js */
-/* global FEATURE, DONE, isPage, ticked, lessonInView, tidy, openTutor -- from
+/* global DONE, isPage, ticked, lessonInView, tidy, openTutor -- from
    head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -183,7 +183,6 @@ async function closePractice(tab: MozTabbrowserTab, doc: Document, practice: Moz
 for (const order of ["alone", "left", "right"] as Order[]) {
   add_task(async function lesson_seven_closes_its_practice_panes() {
     info(`the tutorial with ${order === "alone" ? "no other tab" : `a tab to its ${order}`}`);
-    await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
     try {
       const closes = await lessonSeven(order);
       info(`open question 1, ${order}: ${closes.join(", ")}`);
@@ -191,13 +190,11 @@ for (const order of ["alone", "left", "right"] as Order[]) {
       Assert.deepEqual(closes, ["pane", "pane"], "each practice tab took its pane with it");
     } finally {
       await fresh();
-      await SpecialPowers.popPrefEnv();
     }
   });
 }
 
 add_task(async function a_pane_showing_the_readers_tab_is_closed_with_ctrl_b_x() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 7");
     // The lesson begun in a split of the tutorial and a tab of the reader's.
@@ -239,12 +236,10 @@ add_task(async function a_pane_showing_the_readers_tab_is_closed_with_ctrl_b_x()
     Assert.ok(mine.isConnected, "and the reader's tab is still open");
   } finally {
     await fresh();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function the_new_pane_sentence_follows_panes_layout() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   const file = PathUtils.join(PathUtils.tempDir, `vimma-tutor-panes-${Date.now()}.toml`);
   await IOUtils.writeUTF8(file, "");
   await SpecialPowers.pushPrefEnv({
@@ -269,7 +264,6 @@ add_task(async function the_new_pane_sentence_follows_panes_layout() {
     tidy();
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
-    await SpecialPowers.popPrefEnv();
     await IOUtils.remove(file);
   }
 });

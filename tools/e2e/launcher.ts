@@ -92,6 +92,9 @@ export const PROFILE_PREFS: ReadonlyArray<Pref> = Object.freeze([
   // macOS e2e's app). A seen version newer than any build makes each start a downgrade, which
   // opens nothing whatever version runs; user.js sets it again at each start.
   ["vimma.whatsnew.seen", "1000.0.0"],
+  // The start page offers `:tutor` until the tutorial was opened (docs/specs/tutor.md, behaviour
+  // 5): every scenario would show the item; the tutor scenarios turn it back on.
+  ["vimma.tutor.opened", true],
   // Screenshots in Vimma's built-in colours, whatever Omarchy theme the machine has (HOME is
   // already inside the profile; this keeps baselines stable if that ever changes).
   ["vimma.theme.source", "builtin"],

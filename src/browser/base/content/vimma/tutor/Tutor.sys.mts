@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// about:vimma-tutor's privileged half (docs/specs/tutor.md, decisions 9, 13, 17 and 20). It
-// registers the page while vimma.feature.tutor is on, as about:vimma-whatsnew is registered
+// about:vimma-tutor's privileged half (docs/specs/tutor.md, decisions 9, 13 and 17). It
+// registers the page as about:vimma-whatsnew is registered
 // (about/AboutWhatsNew.sys.mts): a chrome:// document in the parent process (no URI_*_IN_CHILD
 // flag) that no web page can load, link to or frame (no URI_SAFE_FOR_UNTRUSTED_CONTENT, no
 // MAKE_LINKABLE), and that no agent can open (agent-open loads only http and https).
@@ -18,14 +18,7 @@
 // open (VimmaHost's panels, two flags), and write the two progress prefs, never in a private
 // window.
 
-import {
-  DONE_PREF,
-  FEATURE_PREF,
-  OPENED_PREF,
-  TUTOR_SHOW_TOPIC,
-  formatDone,
-  parseDone,
-} from "../core/tutor.mjs";
+import { DONE_PREF, OPENED_PREF, TUTOR_SHOW_TOPIC, formatDone, parseDone } from "../core/tutor.mjs";
 import { compileKeymap } from "../core/keymap.mjs";
 import { CONFIG_READ_TOPIC, ConfigHost } from "../config/ConfigHost.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
@@ -66,19 +59,12 @@ const aboutModule = {
 const registrar = (): nsIComponentRegistrar =>
   Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
 
-let classID: nsID | null = null;
 let started = false;
 
-/** Registers the page while the pref is on and unregisters it while it is off, with no restart. */
-function sync(): void {
-  const on = Services.prefs.getBoolPref(FEATURE_PREF, false);
-  if (on && !classID) {
-    classID = Components.ID(Services.uuid.generateUUID().toString());
-    registrar().registerFactory(classID, "about:vimma-tutor", CONTRACT, aboutModule);
-  } else if (!on && classID) {
-    registrar().unregisterFactory(classID, aboutModule);
-    classID = null;
-  }
+/** Registers the page, once per process. */
+function register(): void {
+  const classID = Components.ID(Services.uuid.generateUUID().toString());
+  registrar().registerFactory(classID, "about:vimma-tutor", CONTRACT, aboutModule);
 }
 
 /** What a drawn page is told: the lesson `:tutor` asks for, null for the contents list. */
@@ -215,8 +201,7 @@ export const Tutor = {
   init(): void {
     if (started) return;
     started = true;
-    sync();
-    Services.prefs.addObserver(FEATURE_PREF, sync);
+    register();
     Services.obs.addObserver(onShow, TUTOR_SHOW_TOPIC);
     Services.obs.addObserver(onConfigRead, CONFIG_READ_TOPIC);
   },

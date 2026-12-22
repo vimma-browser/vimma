@@ -10,7 +10,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode -- from head.js */
-/* global FEATURE, DONE, TUTOR_PAGE, isPage, state, ticked, lessonInView, tidy, openTutor -- from
+/* global DONE, TUTOR_PAGE, isPage, state, ticked, lessonInView, tidy, openTutor -- from
    head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -55,7 +55,6 @@ const ticks = (doc: Document) => ticked(doc).filter((t) => t.startsWith("11."));
 const bookmarked = async () => !!(await PlacesUtils.bookmarks.fetch({ url: TUTOR_PAGE }));
 
 add_task(async function the_side_panel_and_the_bookmarks_panel_tick_lesson_eleven() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 11");
     await waitUntil(() => lessonInView(doc) === "11", "behaviour 1: :tutor 11 opens lesson 11");
@@ -94,14 +93,12 @@ add_task(async function the_side_panel_and_the_bookmarks_panel_tick_lesson_eleve
   } finally {
     await closePanels();
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 // #2483: a click into the page closes either panel, so the lesson's checks follow the panel, not
 // a key: a click passes as esc does (behaviour 11).
 add_task(async function a_click_into_the_page_closes_a_panel_and_ticks_too() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 11");
     await waitUntil(() => lessonInView(doc) === "11", ":tutor 11 opens lesson 11");
@@ -124,12 +121,10 @@ add_task(async function a_click_into_the_page_closes_a_panel_and_ticks_too() {
   } finally {
     await closePanels();
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function a_remapped_panel_key_shows_and_ticks() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   const file = PathUtils.join(PathUtils.tempDir, `vimma-tutor-panels-${Date.now()}.toml`);
   await IOUtils.writeUTF8(file, '[keys]\ntoggle_sidebar = ["prefix+y"]\n');
   await SpecialPowers.pushPrefEnv({
@@ -156,7 +151,6 @@ add_task(async function a_remapped_panel_key_shows_and_ticks() {
     tidy();
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
-    await SpecialPowers.popPrefEnv();
     await IOUtils.remove(file);
   }
 });
