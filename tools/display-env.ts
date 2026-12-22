@@ -23,10 +23,22 @@ export function x11Only<T extends string | undefined>(
   return out;
 }
 
+/** Test Xvfbs start here (tools/e2e/launcher.ts takes the first free display from :100). */
+const FIRST_TEST_DISPLAY = 100;
+
+/**
+ * Whether `display` may be a desktop's: below :100, where Xorg and XWayland take :0, or :1 and
+ * up beside a second session or a stale lock. One it cannot read counts as a desktop's too.
+ */
+export function isDesktopDisplay(display: string): boolean {
+  const number = /:(\d+)(\.\d+)?$/.exec(display)?.[1];
+  return number === undefined || Number(number) < FIRST_TEST_DISPLAY;
+}
+
 /**
  * Why a headed test browser may not start on `env`'s display, or null when it may: on Linux it
- * needs an X display, and not :0, which is the desktop's own (Xorg's or XWayland's). macOS draws
- * with Cocoa, so its DISPLAY does not matter.
+ * needs an X display from :100 up, never a desktop's own. macOS draws with Cocoa, so its DISPLAY
+ * does not matter.
  */
 export function headedDisplayError(
   env: Record<string, string | undefined>,
@@ -37,7 +49,7 @@ export function headedDisplayError(
   const hint = `${start} DISPLAY=:100 or another Xvfb :100 or higher`;
   const display = env.DISPLAY;
   if (!display) return `--headed: no X display (DISPLAY is unset); ${hint}.`;
-  if (/:0(\.\d+)?$/.test(display))
-    return `--headed: DISPLAY=${display} is the desktop's own display, and test windows stay off it; ${hint}.`;
+  if (isDesktopDisplay(display))
+    return `--headed: DISPLAY=${display} may be the desktop's own display, and test windows stay off it; ${hint}.`;
   return null;
 }

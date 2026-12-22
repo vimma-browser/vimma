@@ -508,9 +508,15 @@ describe("pickDisplay", () => {
 describe("displayMode", () => {
   it("on Linux, Xvfb without a display or with --xvfb, else the caller's display", () => {
     expect(displayMode({ platform: "linux", env: {} })).toBe("xvfb");
-    expect(displayMode({ platform: "linux", env: { DISPLAY: ":0" } })).toBe("display");
-    expect(displayMode({ platform: "linux", xvfb: true, env: { DISPLAY: ":0" } })).toBe("xvfb");
+    expect(displayMode({ platform: "linux", env: { DISPLAY: ":117" } })).toBe("display");
+    expect(displayMode({ platform: "linux", xvfb: true, env: { DISPLAY: ":117" } })).toBe("xvfb");
     expect(displayMode({ platform: "linux", headless: true, env: {} })).toBe("headless");
+  });
+
+  // A desktop's own display (Xorg's or XWayland's, below :100) is never a test browser's.
+  it("on Linux, its own Xvfb when DISPLAY is the desktop's", () => {
+    for (const DISPLAY of [":0", ":1", ":0.0", ":99"])
+      expect(displayMode({ platform: "linux", env: { DISPLAY } })).toBe("xvfb");
   });
 
   it("on macOS, headless by default, even with XQuartz's DISPLAY", () => {

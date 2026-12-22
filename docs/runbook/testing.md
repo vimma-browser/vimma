@@ -166,11 +166,13 @@ Firefox on Linux draws on the desktop's Wayland compositor whenever `WAYLAND_DIS
 when `DISPLAY` names an Xvfb, so a test browser meant for an Xvfb could open on the developer's
 desktop. Every runner that starts a browser therefore gives it X11 only (`tools/display-env.ts`):
 no `WAYLAND_DISPLAY` or `WAYLAND_SOCKET`, `GDK_BACKEND=x11` and `MOZ_ENABLE_WAYLAND=0`. That covers
-`npm run mochitest`, the e2e harness (on its own Xvfb and on the caller's `DISPLAY`), and the promo
-recorder, the update rehearsal, `npm run sites` and the agent bench, which launch through it.
+`npm run mochitest`, the e2e harness (on its own Xvfb and on the caller's `DISPLAY`), the promo
+recorder and the update rehearsal; `npm run sites` and the agent bench launch through the e2e
+harness's launcher.
 
 A headed mochitest (`npm run mochitest -- --headed`) on Linux needs an Xvfb of its own, and refuses
-to start with `DISPLAY` unset or on `:0`, the desktop's own display:
+to start with `DISPLAY` unset or below `:100`, where a desktop's own display lives (Xorg's or
+XWayland's `:0`, and `:1` and up beside a second session):
 
 ```sh
 Xvfb :100 -screen 0 1280x800x24 &     # any free display from :100 up
@@ -178,7 +180,8 @@ DISPLAY=:100 npm run mochitest -- --artifact --headed tests/browser/browser_vimm
 import -window root -display :100 shot.png   # to see what the window shows
 ```
 
-The run's log says `display: x11` in mozinfo's line. On macOS the build draws with Cocoa, and a
+The run's log says `display: x11` in mozinfo's line. The e2e harness, given such a `DISPLAY`,
+starts an Xvfb of its own instead. On macOS the build draws with Cocoa, and a
 headed run opens its window on the desktop as before.
 
 ### The control socket (spec m0-control-server)
@@ -313,8 +316,9 @@ titles itself `long <top|middle|bottom> <navigation type>`, so after a restart t
 page says `back_forward` (SessionStore restores it from its history entry) where the stale
 saved label still says `navigate` (`m3-restart-scroll`). Without Xvfb, `MOZ_HEADLESS=1` runs every scenario that takes no screenshot.
 
-Without `DISPLAY` (CI) the harness starts its own Xvfb at 1280×800×24; with a desktop, pass
-`--xvfb` for screenshots and to keep the window off your screen. The browser never inherits
+Without `DISPLAY` (CI), or with a desktop's `DISPLAY` (below `:100`), the harness starts its own
+Xvfb at 1280×800×24, so the window stays off your screen. With `DISPLAY` on an Xvfb of your own
+(`:100` or higher) it draws there; pass `--xvfb` for screenshots. The browser never inherits
 your desktop's environment: it gets an allowlisted env (no `GDK_SCALE`, `QT_*`, `GTK_THEME`,
 Wayland or locale; `HOME` and `TMPDIR` inside the temp profile) and the profile pins
 `layout.css.devPixelsPerPx=1.0` and a light theme, so local screenshots match CI's. Timeouts are
@@ -453,8 +457,8 @@ Baselines are plain git blobs, not LFS (the spec's "LFS: not now" says when to r
   desktop's low numbers, and a stale lock is skipped, not reused) and tries the next one when
   another server takes it first. A sandbox without `/tmp/.X11-unix` write access cannot start
   it.
-- The browser opens on your desktop: you have `DISPLAY` set to the desktop's display and did not
-  pass `--xvfb`. The browser uses the caller's `DISPLAY` over X11 only, never Wayland.
+- The harness starts its own Xvfb although `DISPLAY` is set: it uses the caller's `DISPLAY` only
+  from `:100` up (an Xvfb of your own), never a desktop's display below that, and over X11 only.
 - `no usable control socket within 30000 ms`: the build has no control server yet, the pref did
   not apply (check `user.js` with `--keep`), or the browser is stuck; the message ends with the
   browser's stderr. `--discovery-timeout SECS` for a slow machine.

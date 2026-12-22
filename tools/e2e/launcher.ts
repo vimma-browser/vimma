@@ -23,7 +23,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { validateMessage } from "../../packages/vimma-core/src/control/control.ts";
-import { x11Only } from "../display-env.ts";
+import { isDesktopDisplay, x11Only } from "../display-env.ts";
 import { CONFIG_PATH_PREF, READ_PATH_PREF, devPrefs } from "../start.ts";
 import { megabytes, readDiskBytes, startupProbe, startupSampler } from "./startup-probe.ts";
 import type { ChildProcess } from "node:child_process";
@@ -357,12 +357,14 @@ export function browserEnv(
   env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
   if (fontconfig) env.FONTCONFIG_FILE = fontconfig;
   if (headless) env.MOZ_HEADLESS = "1";
+  // `extra` (the build's own env) wins on purpose, as it did before the X11 switches moved here.
   return { ...(headless ? env : x11Only(env, display || undefined)), ...extra };
 }
 
 /**
- * Where the browser draws: our own Xvfb ("xvfb"), the caller's display ("display"), or nowhere
- * ("headless", MOZ_HEADLESS=1). macOS defaults to headless, even with a DISPLAY (XQuartz sets
+ * Where the browser draws: our own Xvfb ("xvfb"), the caller's display ("display", only an X
+ * display from :100 up, never a desktop's: tools/display-env.ts), or nowhere ("headless",
+ * MOZ_HEADLESS=1). macOS defaults to headless, even with a DISPLAY (XQuartz sets
  * one): the macOS build draws with Cocoa, not X11, so Xvfb has nothing to show.
  */
 export function displayMode({
@@ -379,7 +381,7 @@ export function displayMode({
   if (xvfb && headless) throw new Error("pass either --xvfb or --headless, not both");
   if (xvfb) return "xvfb";
   if (headless || platform === "darwin") return "headless";
-  return env.DISPLAY ? "display" : "xvfb";
+  return env.DISPLAY && !isDesktopDisplay(env.DISPLAY) ? "display" : "xvfb";
 }
 
 /** @returns the Xvfb binary on PATH */
@@ -1125,7 +1127,7 @@ export const SYSTEM_PROGRAMS = ["python3", "sleep"];
 export async function launch({
   build,
   headless = false,
-  xvfb = !headless && !process.env.DISPLAY,
+  xvfb = !headless && (!process.env.DISPLAY || isDesktopDisplay(process.env.DISPLAY)),
   xvfbBin = findXvfb(),
   xvfbEnv = process.env,
   window = WINDOW,
