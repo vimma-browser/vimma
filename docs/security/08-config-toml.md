@@ -250,7 +250,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   has its tables. The base in the profile
   (`vimma-bookmarks.json`) can hold a bookmark's current name, address and folder in Places
   beside its line's (`inPlaces`): after a run that stopped, until a run goes through, and with
-  `vimma.feature.bookmarksMeta` on while a bookmark is held without a line. It is a file of the
+  `vimma.feature.bookmarksMeta` on while a bookmark is held, with or without a line. It is a file of the
   same profile as `places.sqlite`, which holds the same values. Only the merge reads the
   field, to tell a bookmark that Places still has as the base says from one changed in
   Firefox. A later
