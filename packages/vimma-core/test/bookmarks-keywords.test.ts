@@ -458,6 +458,7 @@ describe("bookmarks.toml: whose a keyword is", () => {
         url: MAIL,
         guid: "mail00000000",
         meta: { owned: false, keyword: "m", tags: [] },
+        inPlaces: { url: MAIL, name: "mail", parent: "" },
       },
     ]);
     // Places drops the keywords of a URL with its last bookmark: the bookmark is kept.
@@ -503,6 +504,7 @@ describe("bookmarks.toml: whose a keyword is", () => {
       url: MAIL,
       guid: "mail00000000",
       meta: { owned: false, keyword: "m", tags: [] },
+      inPlaces: { url: MAIL, name: "mail", parent: "" },
     });
     expect(three.store.at(MAIL).keyword).toBe("m");
   });
@@ -606,4 +608,51 @@ describe("bookmarks.toml: whose a keyword is", () => {
       },
     ]);
   });
+});
+
+// A bookmark a keyword holds (Behaviour 6) keeps what a private window gave it in Places: the
+// run cannot put it back. Its mark stays until a run does, so that no later merge, takeover or
+// `:bookmarks forget` writes that value to the file (docs/specs/bookmarks-file.md, Behaviour 12).
+describe("bookmarks.toml: a held bookmark keeps its mark until it is resolved", () => {
+  const home = (...lines: string[]) =>
+    `[bookmarks.work]\n\n[bookmarks.home]\n${lines.join("\n")}\n`;
+  const run = (mode: "all" | "vimma"): Omit<Step, "act"> => ({ mode, hold: -1 });
+
+  test("a bookmark held without a line, whose URL a private window changed, stays out of a later merge", () => {
+    const w = new World(home(`"b10" = "${MAIL}"`));
+    w.seed("home", MAIL, "m", false);
+    w.own();
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, ...run("vimma") },
+      { act: { kind: "private", what: "url", pick: 0, where: "work" }, ...run("all") },
+      { act: { kind: "lose" }, ...run("all") },
+      { act: { kind: "private", what: "url", pick: 0, where: "work" }, ...run("all"), waits: true },
+      { act: { kind: "private", what: "title", pick: 1, where: "work" }, ...run("vimma") },
+      { act: { kind: "keyword", url: MAIL, word: "m" }, ...run("all") },
+    ];
+    // play checks after every run that no value a private window gave is in the file.
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).not.toContain("private.example");
+  });
+
+  test.each(["all", "vimma"] as const)(
+    "a line held at the URL a private window gave its bookmark stays out of the file after forget (%s)",
+    (mode) => {
+      const w = new World(`[bookmarks.home]\n"mail" = "${MAIL}"\n`);
+      w.seed("home", MAIL, "m", false);
+      w.own();
+      const steps: Step[] = [
+        { act: { kind: "quiet" }, ...run(mode) },
+        // The bookmark the first run took over, whose keyword its new URL takes along.
+        { act: { kind: "private", what: "url", pick: 1, where: "home" }, ...run(mode) },
+        { act: { kind: "forget" }, ...run(mode) },
+        {
+          act: { kind: "text", text: `[bookmarks.home]\n"mail" = "${MAIL}"\n"x" = "${OTHER}"\n` },
+          ...run(mode),
+        },
+      ];
+      expect(play(w, steps)).toBe(true);
+      expect(w.text).not.toContain("private.example");
+    },
+  );
 });

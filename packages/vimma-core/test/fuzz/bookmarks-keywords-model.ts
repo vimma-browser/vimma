@@ -422,9 +422,10 @@ export class World {
 
   /**
    * What a run that went through drops: the marks it read, but those of a paused table, which
-   * the mirror tells by the table the base has the bookmark in, or else the one of its folder.
+   * the mirror tells by the table the base has the bookmark in, or else the one of its folder,
+   * and those of the items its plan left as they are for a keyword (`held`).
    */
-  handled(hold: ReadonlySet<string>) {
+  handled(hold: ReadonlySet<string>, held: readonly string[]) {
     const tableOf = new Map<string, string>();
     for (const t of this.base?.tables ?? []) {
       tableOf.set(t.folder, t.name);
@@ -439,8 +440,8 @@ export class World {
       const table = tableOf.get(g) ?? tableOf.get(parents.get(g) ?? "");
       return table === undefined ? !this.local.includes(g) : hold.has(table);
     };
-    for (const g of [...this.marks]) if (!waits(g)) this.marks.delete(g);
-    for (const g of [...this.added]) if (!waits(g)) this.added.delete(g);
+    for (const g of [...this.marks]) if (!waits(g) && !held.includes(g)) this.marks.delete(g);
+    for (const g of [...this.added]) if (!waits(g) && !held.includes(g)) this.added.delete(g);
     for (const g of [...this.normal]) if (!waits(g)) this.normal.delete(g);
   }
 
@@ -648,10 +649,8 @@ export class World {
           normal: this.normal,
           folders: [HOME],
         });
-        // What a private window gave an item that is marked or listed stays out of the file.
-        // A change that a run has handled is that run's to have put back.
-        const open = new Set([...this.marks, ...this.added, ...this.local]);
-        const secrets = new Map([...this.secrets].filter(([g]) => open.has(g)));
+        // What a private window gave an item stays out of the file, also after a forget.
+        const secrets = new Map(this.secrets);
         this.forgotten = this.text;
         this.base = null;
         this.addedInFirefox = true;
@@ -930,7 +929,7 @@ export class World {
       // What landed meanwhile is the next run's to merge, from the base the merge made. The
       // run after a failed apply still has the marks: it is the one to make the put-backs.
       this.base = failed ? merged : next;
-      if (!failed) this.handled(hold);
+      if (!failed) this.handled(hold, p.held);
       if (!failed) this.adoptMeta(mode, p);
       return again < 2 ? this.run(mode, hold, undefined, again + 1) : true;
     }
@@ -945,7 +944,7 @@ export class World {
     this.store = last.store;
     // A closing apply that fails after a failed first one pauses, and stores nothing.
     this.base = last.outcome === "done" ? last.base : failed ? stored : closing.base;
-    if (last.outcome === "done" || !failed) this.handled(hold);
+    if (last.outcome === "done" || !failed) this.handled(hold, closing.held);
     else this.local = storedLocal;
     const adopted = this.adoptMeta(mode, p);
     if (!mid && !again) {

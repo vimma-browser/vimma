@@ -1887,7 +1887,11 @@ export class BookmarksFileImpl {
     // So is one in a table that the loop guard has paused: no run reads that table's folder
     // until the pause ends, and the run that does must still know the mark. While a table is
     // paused, only a mark of a bookmark of another table, or of one now listed as local, goes.
+    // An item that the plan left as it is for a keyword keeps its mark too: Places still
+    // holds what the private window gave it, which no later merge, takeover or `:bookmarks
+    // forget` may write to the file, until a run puts it back.
     const undone = rerun && failed;
+    const held = new Set(p.held);
     const listed = new Set(saved?.local);
     const waits = (g: string) => {
       if (!this.held.size) return false;
@@ -1897,8 +1901,10 @@ export class BookmarksFileImpl {
     let unmarked = false;
     for (const g of undone ? [] : privateSeen) {
       if ((marks.seen.get(g) ?? 0) > seenBefore || waits(g)) continue;
-      unmarked = marks.added.delete(g) || unmarked;
-      unmarked = marks.changed.delete(g) || unmarked;
+      if (!held.has(g)) {
+        unmarked = marks.added.delete(g) || unmarked;
+        unmarked = marks.changed.delete(g) || unmarked;
+      }
       marks.normal.delete(g);
       marks.seen.delete(g);
     }

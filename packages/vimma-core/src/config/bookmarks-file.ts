@@ -1005,6 +1005,7 @@ export type MirrorPlan = {
   metaWarnings: LineError[];
   adoptMeta: { table: string; items: AdoptedMeta[] }[];
   outsideMeta: { table: string; line: number }[];
+  held: string[];
 };
 
 /** A line for what a taken-over folder holds: `from`, its title when the name was made unique. */
@@ -1067,6 +1068,9 @@ export type AdoptItem = {
  * mergeOutside's, lists the bookmarks a private window changed since the last run: what their
  * URLs got is withheld (Behaviour 16), and the base returned says so in `withheld`, also when the
  * plan asks. Every base returned knows of a URL only what Places still has (knownNow).
+ * `held` lists the items the plan leaves as Places has them because a keyword holds them: the
+ * held lines' bookmarks, the bookmarks held without a line and the folders above those. What a
+ * private window gave one of them stays in Places, so the host keeps its mark for the next run.
  *
  * @param input
  *   `places`: the whole tree (promiseBookmarksTree("")); `workspaces`: each workspace's name and
@@ -1423,7 +1427,14 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           orderTable.set(guid, table.name);
         } else if (heldAt !== null) {
           const was = baseByGuid.get(guid);
-          const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid };
+          // `inPlaces` as for a bookmark held without a line: where the run leaves it. The URL
+          // may be one a private window gave, and `:bookmarks forget` lists such a bookmark.
+          const inPlaces = {
+            url: heldAt,
+            name: item.title,
+            parent: parentGuid === tableFolder ? "" : parentGuid,
+          };
+          const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid, inPlaces };
           if (was?.url === heldAt && was.meta) entry.meta = was.meta;
           entries.push(entry);
           heldEntries.push(entry);
@@ -1828,6 +1839,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       metaWarnings: [],
       adoptMeta: [],
       outsideMeta: [],
+      held: [],
     };
   }
 
@@ -1935,5 +1947,6 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     metaWarnings: [...heldWarnings, ...(meta?.warnings ?? [])],
     adoptMeta: meta?.adopt ?? [],
     outsideMeta: meta?.outside ?? [],
+    held: [...new Set([...heldBack, ...heldEntries.map((e) => e.guid)])],
   };
 }

@@ -413,6 +413,10 @@ function orderOfLines(seq: readonly Leaf[]) {
  *   title, URL or folder is no longer the base's: only then does Places hold anything of that
  *   window's. A sort changes every item of its folder and none of those, so that it lists
  *   nothing: a listed item is no line's bookmark, and the line of each would make a second one;
+ * - and, whatever Places holds, one the base has where Places has it (`inPlaces`): a keyword
+ *   holds it (Behaviour 6), or a run stopped before it wrote its line, so its entry may say what
+ *   a private window gave it. Places has it where no line would claim it: listed, it makes no
+ *   second one;
  * - but none a normal window changed since (`normal`), none Places has no more, and never a
  *   table's folder, a workspace's (`folders`) or an item at the toolbar's top: with a table's
  *   folder listed, every item in it would be kept from its line.
@@ -432,6 +436,8 @@ export function forgottenLocal(input: {
   // while a private window's change was still to be put back.
   /** guid → the name, URL and folder the base's line gives it */
   const known = new Map<string, { name: string; url: string; parent: string | null }>();
+  /** The items the base has where Places has them rather than as a line gives them. */
+  const held = new Set<string>();
   for (const t of tables) {
     const folderAt = new Map(
       t.entries.filter((e) => e.kind === "folder").map((e) => [e.path.join("\0"), e.guid]),
@@ -440,6 +446,7 @@ export function forgottenLocal(input: {
       const parent =
         e.path.length === 1 ? t.folder : (folderAt.get(e.path.slice(0, -1).join("\0")) ?? null);
       known.set(e.guid, { name: e.path.at(-1)!, url: e.url ?? "", parent });
+      if (e.inPlaces) held.add(e.guid);
     }
   }
   const asBase = (g: string) => {
@@ -458,7 +465,7 @@ export function forgottenLocal(input: {
   };
   for (const g of input.base?.local ?? []) list(g);
   for (const g of input.added) list(g);
-  for (const g of input.changed) if (!asBase(g)) list(g);
+  for (const g of input.changed) if (!asBase(g) || held.has(g)) list(g);
   return [...out];
 }
 

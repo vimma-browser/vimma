@@ -697,6 +697,20 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     keyword or tag of a URL ever opened in one), because Places does not record which window gave a value, so
     that rule would keep out every keyword and tag; and no adoption at all, which Design
     decision 17 rejects.
+24. **A bookmark a keyword holds keeps its private mark until a run puts it back.** A run drops
+    the marks it has handled (Design decision 21), but a bookmark whose line or removal a
+    keyword holds (Behaviour 6) keeps in Places the title or URL a private window gave it, so
+    the run that holds it keeps its mark (bookmarks-file Behaviour 12) too, as it keeps the
+    folders above a bookmark held without a line. Every later merge then treats it as the
+    private window's, and `:bookmarks forget` lists it, because without the mark the next merge
+    under `write_back = "all"`, or the takeover after a forget, would read the held value as a
+    normal change and write it to the file. The base entry of a held line's bookmark records
+    where Places has it (`inPlaces`), as that of a bookmark held without a line does, so that
+    `:bookmarks forget` lists it, marked, whatever the change was. The mark goes with the run
+    that puts the bookmark back, or with a normal window's change of it. The cost is a second
+    bookmark for a held line after a forget, which a held line's takeover makes either way.
+    Rejected: listing the held bookmark as local at the run that holds it, because a listed
+    item is no line's bookmark and the held line would then get a second one at once.
 
 ## Security and privacy
 
@@ -791,7 +805,8 @@ Written first and seen to fail.
   a file once took a keyword given in Firefox, the record of the file's keywords and a record
   that Places does not bear out, the lines and bookmarks held for a keyword at a line's new URL
   or removal, a keyword given, moved or removed in Firefox while a run applies, and the file's
-  keyword beside one of the user's.
+  keyword beside one of the user's; and a held bookmark that keeps its private mark until it is
+  resolved, through a later merge and through `:bookmarks forget` (Design decision 24).
 - `bookmarks-failed-apply.test.ts`: the base of a run that stopped (Design decision 5): a line
   renamed or moved in the file is not changed back by the next merge, a change that was being
   put back stays out of the file, and a removal held at the write stays the file's removal
@@ -876,6 +891,8 @@ Written first and seen to fail.
 - `a_private_keyword_stays_out_when_a_normal_tag_of_its_url_is_written`
 - `a_post_data_keyword_is_left_alone`
 - `a_private_window_tag_change_is_not_written`
+- `a_held_bookmark_keeps_its_private_mark_until_a_run_puts_it_back`
+- `forget_lists_a_bookmark_held_at_a_url_a_private_window_gave`
 - `export_writes_tables_for_bookmarks_with_keywords_or_tags`
 - `with_the_feature_off_a_table_value_is_an_error`
 
