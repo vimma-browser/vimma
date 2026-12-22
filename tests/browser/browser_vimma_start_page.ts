@@ -33,7 +33,7 @@ requestLongerTimeout(2);
 
 registerCleanupFunction(() => {
   while (gBrowser.tabs.length > 1) {
-    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
 });
 
@@ -44,11 +44,8 @@ async function openStartTab() {
   return loaded;
 }
 
-/**
- * The logo in `browser`'s start page (its colours: browser_vimma_logo_theme.ts).
- * @param {XULBrowserElement} browser
- */
-function logoState(browser) {
+/** The logo in `browser`'s start page (its colours: browser_vimma_logo_theme.ts). */
+function logoState(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], async () => {
     const logo = content.document.querySelector(".vimma-logo");
     if (!logo) return null;
@@ -99,7 +96,7 @@ add_task(async function new_window_home_page_is_the_start_page() {
   const win = await opened;
   Assert.equal(win.gBrowser.selectedBrowser.currentURI.spec, START, "a new window opens it");
   // Its address bar is the same element as this window's, with the same members.
-  Assert.equal(/** @type {typeof gURLBar} */ (win.gURLBar).value, "", "and its URL bar is empty");
+  Assert.equal((win.gURLBar as typeof gURLBar).value, "", "and its URL bar is empty");
   await BrowserTestUtils.closeWindow(win);
   await SpecialPowers.popPrefEnv();
 });
@@ -131,14 +128,10 @@ add_task(async function vimma_keys_work_on_the_start_page() {
   BrowserTestUtils.removeTab(tab);
 });
 
-/**
- * The key hint as shown, once it reads `want`.
- * @param {XULBrowserElement} browser @param {string} want
- * @returns {Promise<string>}
- */
-function hintShowing(browser, want) {
+/** The key hint as shown, once it reads `want`. */
+function hintShowing(browser: XULBrowserElement, want: string): Promise<string> {
   return SpecialPowers.spawn(browser, [want], async (w) => {
-    const hint = /** @type {HTMLElement} */ (content.document.querySelector(".hint"));
+    const hint = content.document.querySelector(".hint") as HTMLElement;
     const text = () => hint.innerText.replace(/\s+/g, " ").trim();
     await ContentTaskUtils.waitForCondition(() => text().includes(w), `the hint shows ${w}`);
     return text();
@@ -146,8 +139,8 @@ function hintShowing(browser, want) {
 }
 
 add_task(async function the_hint_shows_the_keys_config_toml_binds() {
-  /** @param {Parameters<typeof compileKeymap>[0]} user */
-  const bind = (user) => VimmaHost.configure({ keymap: compileKeymap(user, { mac: MAC }) });
+  const bind = (user: Parameters<typeof compileKeymap>[0]) =>
+    VimmaHost.configure({ keymap: compileKeymap(user, { mac: MAC }) });
   bind({ keys: { prefix: "ctrl+a" }, unbind: { normal: ["f"] } });
   try {
     const tab = await openStartTab();
@@ -180,11 +173,9 @@ add_task(async function the_tutor_item_shows_until_the_tutorial_was_opened() {
   try {
     const gone = () =>
       SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
-        const item = /** @type {HTMLElement} */ (
-          content.document.getElementById("vimma-tutor-tip")
-        );
+        const item = content.document.getElementById("vimma-tutor-tip") as HTMLElement;
         await ContentTaskUtils.waitForCondition(() => item.hidden, "the item hides");
-        return /** @type {HTMLElement} */ (content.document.querySelector(".hint")).innerText;
+        return (content.document.querySelector(".hint") as HTMLElement).innerText;
       });
     Assert.ok(!(await gone()).includes(":tutor"), "the open page drops the item");
     BrowserTestUtils.removeTab(tab);
@@ -210,12 +201,11 @@ add_task(async function the_page_shows_the_vimma_and_firefox_versions() {
     );
     // start.html's parts. A content task has no helpers of the file's, so each lookup is cast
     // in place; a read through a missing one throws, as it did before.
-    const footer = /** @type {Element} */ (doc.querySelector("footer"));
-    const vimma = /** @type {Element} */ (doc.getElementById("vimma-version"));
-    const firefox = /** @type {Element} */ (doc.getElementById("firefox-version"));
-    /** @param {Element | null} el */
-    const style = (el) => content.getComputedStyle(/** @type {Element} */ (el));
-    const logo = /** @type {Element} */ (doc.querySelector(".vimma-logo")).getBoundingClientRect();
+    const footer = doc.querySelector("footer") as Element;
+    const vimma = doc.getElementById("vimma-version") as Element;
+    const firefox = doc.getElementById("firefox-version") as Element;
+    const style = (el: Element | null) => content.getComputedStyle(el as Element);
+    const logo = (doc.querySelector(".vimma-logo") as Element).getBoundingClientRect();
     const box = footer.getBoundingClientRect();
     return {
       footer: footer.textContent.replace(/\s+/g, " ").trim(),
@@ -253,9 +243,8 @@ add_task(async function the_logo_sits_on_the_page_with_no_tile_in_any_scheme() {
   const state = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
     const doc = content.document;
     // getComputedStyle throws for a missing logo, as it did before.
-    const logo = /** @type {Element} */ (doc.querySelector(".vimma-logo"));
-    /** @param {string} scheme */
-    const tile = (scheme) => {
+    const logo = doc.querySelector(".vimma-logo") as Element;
+    const tile = (scheme: string) => {
       doc.documentElement.style.setProperty("--vimma-color-scheme", scheme);
       return content.getComputedStyle(logo).backgroundColor;
     };
@@ -275,8 +264,8 @@ add_task(async function the_logo_sits_on_the_page_with_no_tile_in_any_scheme() {
 const WIDTHS = [100, 140, 180, 220, 240, 241, 260, 300, 360, 420, 480, 560, 640, 800, 960];
 const HEIGHTS = [60, 90, 120, 121, 150, 160, 161, 180, 220, 241, 260, 280, 281, 300, 360, 400, 640];
 const PANE_SIZES = [
-  ...WIDTHS.flatMap((w) => [/** @type {const} */ ([w, 281]), /** @type {const} */ ([w, 640])]),
-  ...HEIGHTS.flatMap((h) => [/** @type {const} */ ([241, h]), /** @type {const} */ ([960, h])]),
+  ...WIDTHS.flatMap((w) => [[w, 281] as const, [w, 640] as const]),
+  ...HEIGHTS.flatMap((h) => [[241, h] as const, [960, h] as const]),
 ];
 // start.css's thresholds (spec start-page, "Small panes"): at or below them the part is hidden.
 const HINT_HIDDEN = { width: 240, height: 280 };
@@ -297,11 +286,11 @@ add_task(async function the_logo_hint_and_version_never_overlap_in_a_small_pane(
       () => doc.getElementById("vimma-version")?.textContent,
       "start.mjs has filled in the version",
     );
-    /** @type {HTMLElement} */ (doc.getElementById("vimma-version")).textContent = version;
+    (doc.getElementById("vimma-version") as HTMLElement).textContent = version;
     // The longest hint: the theme tip shows under a stock theme, and the tutor item until the
     // tutorial was opened, so both are shown here in any.
-    /** @type {HTMLElement} */ (doc.getElementById("vimma-theme-tip")).hidden = false;
-    /** @type {HTMLElement} */ (doc.getElementById("vimma-tutor-tip")).hidden = false;
+    (doc.getElementById("vimma-theme-tip") as HTMLElement).hidden = false;
+    (doc.getElementById("vimma-tutor-tip") as HTMLElement).hidden = false;
   });
   const area = browser.getBoundingClientRect();
   Assert.ok(
@@ -325,9 +314,8 @@ add_task(async function the_logo_hint_and_version_never_overlap_in_a_small_pane(
             `the page is ${w}×${h}`,
           );
           const doc = content.document;
-          /** @param {string} selector */
-          const box = (selector) => {
-            const el = /** @type {Element} */ (doc.querySelector(selector));
+          const box = (selector: string) => {
+            const el = doc.querySelector(selector) as Element;
             const r = el.getBoundingClientRect();
             return {
               selector,

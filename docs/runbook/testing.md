@@ -87,8 +87,8 @@ target is gone. It fails before writing anything on a `.ts` with a `.js` twin in
 `tests/browser/`. A file whose types cannot be erased, or whose erased text does not parse as a
 script (a leftover `import` or `export`), loses its erased copy; the step writes the other files,
 then fails, naming the file, line and column. A line in a failure is the same line of the `.ts`
-file. `./mach mochitest` run by hand uses the files of the last run. No test is converted yet
-([ADR-029](../adr/029-mochitests-typescript-erased.md), #2443).
+file. `./mach mochitest` run by hand uses the files of the last run. Every test and head file
+is TypeScript ([ADR-029](../adr/029-mochitests-typescript-erased.md), #2443).
 
 An erased test is a file in `engine/`, not a link into the checkout, so a test cannot find the
 repository from its own path. `npm run mochitest` passes the checkout's path to the browser as

@@ -60,3 +60,9 @@ in `tests/e2e/`) is checked the same way (issue #959), with the harness's global
 module, so the tests are checked against the product's own JSDoc. (Since changed: the list
 emptied and was removed, and the `.sjs` handlers are checked too, through
 `tools/sjs-typecheck.ts`; issue #1070.)
+
+Since changed: the mochitests and their head files under `tests/browser/` are TypeScript, erased
+into the engine tree ([ADR-029](029-mochitests-typescript-erased.md), #2443); the last two
+converted, and the allowlist of files still to convert and the same-program check went with
+them. This decision now covers only `vimma.js`, the `.sjs` handlers, the scripts pages load
+(`file_vimma_*.js`) and the default-pref files, which stay JavaScript.
