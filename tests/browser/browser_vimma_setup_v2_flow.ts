@@ -23,11 +23,8 @@ const { ThemeHost } = ChromeUtils.importESModule(
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
 const { STEPS } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/setup-steps.mjs");
 
-/**
- * docs/specs/tutor.md behaviour 4: the welcome and the last stop screen each name `:tutor`.
- * @param {Document} doc @param {string} screen
- */
-function assertNamesTutor(doc, screen) {
+/** docs/specs/tutor.md behaviour 4: the welcome and the last stop screen each name `:tutor`. */
+function assertNamesTutor(doc: Document, screen: string) {
   const text = found(doc.getElementById(screen)).textContent.replace(/\s+/g, " ");
   Assert.stringContains(text, ":tutor", `${screen} names :tutor`);
   // The first eight lessons take about ten minutes, not the fourteen.
@@ -153,7 +150,7 @@ add_task(async function closing_the_tab_keeps_finished_steps_and_writes_nothing_
 });
 
 /** Enter on the steps of Your keys, from the stop screen before them, to the last stop screen. */
-async function enterThroughKeys(/** @type {Document} */ doc) {
+async function enterThroughKeys(doc: Document) {
   await press(doc, "KEY_Enter");
   await atStep(doc, "prefix_key");
   await press(doc, "KEY_Enter");
@@ -163,7 +160,7 @@ async function enterThroughKeys(/** @type {Document} */ doc) {
 }
 
 /** Enter on every step, then on the last stop screen, which closes the page. */
-async function enterThrough(/** @type {Document} */ doc, /** @type {MozTabbrowserTab} */ tab) {
+async function enterThrough(doc: Document, tab: MozTabbrowserTab) {
   await toEngines(doc);
   await press(doc, "KEY_Enter");
   await atStep(doc, "colours");
@@ -206,8 +203,7 @@ add_task(async function enter_through_every_step_leaves_config_toml_unchanged() 
   // A file of the user's, without an Omarchy theme and then with one.
   const text = '# mine\nschema = 2\n\n[ui]\ntoolbar = "shown" # why\ntabline = "auto"\n';
   const omarchy = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-omarchy");
-  /** @type {[string, string][][]} */
-  const runs = [
+  const runs: [string, string][][] = [
     [],
     [
       ["vimma.theme.source", "omarchy"],
@@ -401,11 +397,11 @@ add_task(async function the_page_cannot_name_a_key_or_value() {
   await toEngines(doc);
   // A step whose slice has not landed is refused, whichever steps are still to come.
   const unbuilt = STEPS.filter((s) => s.kind === "setting" && !BUILT_STEPS.includes(s.id));
-  for (const [id, index] of /** @type {[string, number][]} */ ([
+  for (const [id, index] of [
     ...unbuilt.map((s) => [s.id, 0]),
     ["content_blocker", 0],
     ["no_such_step", 0],
-  ])) {
+  ] as [string, number][]) {
     Assert.deepEqual(
       await SetupHost.saveStep(b, id, index),
       { error: "not a step that saves" },
@@ -414,11 +410,7 @@ add_task(async function the_page_cannot_name_a_key_or_value() {
   }
   for (const index of [999, -1, 1.5, "length", "0"]) {
     Assert.deepEqual(
-      await SetupHost.saveStep(
-        b,
-        "search_engine",
-        /** @type {number} */ (/** @type {unknown} */ (index)),
-      ),
+      await SetupHost.saveStep(b, "search_engine", index as unknown as number),
       { error: "no such choice" },
       `index ${JSON.stringify(index)}`,
     );
@@ -461,8 +453,7 @@ add_task(async function enter_before_a_step_is_drawn_writes_nothing() {
   // Back to the colours step and enter at once, before its list is drawn again: the list the
   // page was sent on the first visit must not stand in for it.
   const real = SetupHost.saveStep;
-  /** @type {unknown[][]} */
-  const asked = [];
+  const asked: unknown[][] = [];
   SetupHost.saveStep = (...args) => {
     asked.push(args.slice(1));
     return real.apply(SetupHost, args);
@@ -481,14 +472,10 @@ add_task(async function enter_before_a_step_is_drawn_writes_nothing() {
   await closeFlow(tab);
 });
 
-/** @param {Element | null} e */
-const rectOf = (e) => found(e).getBoundingClientRect();
+const rectOf = (e: Element | null) => found(e).getBoundingClientRect();
 
-/**
- * Resizes the window to `w`×`h` and waits for the page to see a new size.
- * @param {Document} doc @param {number} w @param {number} h
- */
-async function resizeWindow(doc, w, h) {
+/** Resizes the window to `w`×`h` and waits for the page to see a new size. */
+async function resizeWindow(doc: Document, w: number, h: number) {
   const view = found(doc.defaultView);
   const was = `${view.innerWidth}x${view.innerHeight}`;
   window.resizeTo(w, h);
@@ -500,11 +487,10 @@ async function resizeWindow(doc, w, h) {
 }
 
 /**
- * The page's footer stays below the list it follows and inside the window (setup-v2 "Page
- * layout"); a window too short for the step scrolls the step, not under the footer.
- * @param {Document} doc @param {string} list  the list's id @param {string} what
+ * The page's footer stays below the list it follows, whose id is `list`, and inside the window
+ * (setup-v2 "Page layout"); a window too short for the step scrolls the step, not under the footer.
  */
-function assertFooterClear(doc, list, what) {
+function assertFooterClear(doc: Document, list: string, what: string) {
   const footer = rectOf(doc.getElementById("v2-footer"));
   const items = rectOf(doc.getElementById(list));
   Assert.greaterOrEqual(

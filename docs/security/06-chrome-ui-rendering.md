@@ -359,4 +359,4 @@ text that pages, add-ons and bookmarks choose.
   [`the_page_names_the_workspace_made_whatever_its_name_and_no_other`](../../tests/browser/browser_vimma_tutor_workspaces.ts),
   [`tutor_opens_lesson_one_and_selects_the_open_page`](../../tests/browser/browser_vimma_tutor.ts),
   [`it_links_to_the_tutorial_beside_the_setup`](../../tests/browser/browser_vimma_about.ts),
-  [`the_tutor_item_shows_until_the_tutorial_was_opened`](../../tests/browser/browser_vimma_start_page.js)
+  [`the_tutor_item_shows_until_the_tutorial_was_opened`](../../tests/browser/browser_vimma_start_page.ts)
