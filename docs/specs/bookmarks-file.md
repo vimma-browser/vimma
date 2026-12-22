@@ -902,7 +902,20 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   file, in a workspace's folder the file has no table for, after `:bookmarks forget`) is not
   marked, so an export cannot tell it apart. An export or a forget typed right after a start
   waits for that start to read the marks the profile kept, because they are read only once
-  Places is ready.)
+  Places is ready. Since changed for Firefox's bookmark editors: a change saved by a private
+  window's bookmark panel, by a Library it opened or raised, or by a bookmark dialog of it
+  counts as the private window's whichever window is focused when it lands, because these
+  editors save after the user is done with them (the panel once it is hidden, which losing the
+  focus does; the Library when a field loses the focus; the dialog after it closed), and the
+  focused window is then the one the user went to. The editors all save through one Firefox
+  class and every dialog opens through one function, so the mirror replaces both at run time
+  to note the editor's window, with no upstream patch, and counts every change as private
+  while such a save is under way. A change also counts as private while a private window's
+  bookmark panel is open and for a second after it was hidden, and, when the two could not be
+  replaced, while any private window is open, because a change wrongly kept out of the file
+  can be written by a later edit from a normal window, and one wrongly written cannot be
+  taken back. A normal window's editor whose save lands while a private window is focused
+  still counts as private, as before, for the same reason.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

@@ -208,7 +208,20 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   dialogs are windows of their own), the Library counting as the browser window that last opened
   or raised it (`PlacesCommandHook.showPlacesOrganizer`, which only focuses a Library already
   open, so its `opener` is not enough; a Library brought forward by clicking it keeps that window); when no browser window is found, or the check throws,
-  the most recent browser window decides, so the check fails closed. Under `"all"`, an addition
+  the most recent browser window decides, so the check fails closed. Firefox's bookmark editors
+  save after the user is done with them, by when another window may have the focus: the star's
+  panel once it is hidden, which losing the focus does; the Library when a field loses the
+  focus; the properties dialog after it closed. A change one of them saves counts as its own
+  window's whichever window is focused when it lands: all three save through
+  `PlacesUIUtils.BookmarkState`, and every dialog opens through
+  `PlacesUIUtils.showBookmarkDialog` with its parent, so Vimma replaces both at run time (no
+  upstream file changes) and, while a save for a private window is under way, counts every
+  change as private. A panel's edits are the window's whose panel it is, a dialog's its
+  parent's, and the Library's the window's that last opened or raised it. Beside that, a change
+  counts as private while a private window's bookmark panel is open and for a second after it
+  was hidden, whatever the panel's save goes through; and if the two could not be replaced
+  (Firefox renamed them), every change counts as private while any private window is open. All
+  of these only add to what counts as private. Under `"all"`, an addition
   or change from a private window, or from a Library or dialog a private window opened or
   raised, is never written (an addition stays in Places only, listed in the base's `local`
   list; a change is put back, or with `vimma.feature.bookmarksMeta` on left in Places where
@@ -363,6 +376,12 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_normal_rename_of_the_bookmark_an_apply_renames_is_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_change_during_a_keyed_move_out_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_library_change_from_a_normal_window_is_written_beside_a_private_one`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_windows_bookmark_panel_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_change_while_a_private_windows_bookmark_panel_is_open_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_private_windows_library_field_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_private_windows_bookmark_dialog_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_normal_windows_bookmark_panel_change_is_written`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_library_whose_normal_window_closed_still_writes`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
   [`the_loop_guard_holds_across_two_simulated_devices`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_base_that_cannot_be_saved_after_a_move_out_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),

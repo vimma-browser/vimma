@@ -172,6 +172,12 @@ declare const BrowserTestUtils: {
     checkFn?: (win: Window) => boolean | Promise<boolean>,
   ): Promise<Window>;
   domWindowClosed(win?: Window | null): Promise<Window>;
+  /** Resolves with a dialog's window once it is open; `isSubDialog`: one inside a window. */
+  promiseAlertDialogOpen(
+    buttonNameOrElementID: string | null,
+    uri?: string,
+    options?: { isSubDialog?: boolean },
+  ): Promise<Window>;
   isVisible(element: Element | null): boolean;
   waitForEvent<E extends Event = Event>(
     subject: EventTarget,
@@ -447,6 +453,7 @@ declare var FullZoom: { reset(browser?: MozBrowser): Promise<void> };
 // button or to reset state between tasks. Their APIs are large and Vimma's code does not call
 // them, so they are untyped here: a test's use of one is checked against the page, not by tsc.
 declare const PlacesUtils: any;
+declare const PlacesUIUtils: any;
 // dom/chrome-webidl/PlacesObservers.webidl and PlacesEvent.webidl: a test that changes a guid as
 // Sync's dedupe does notifies the event itself.
 declare const PlacesObservers: { notifyListeners(events: unknown[]): void };

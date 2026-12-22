@@ -754,6 +754,8 @@ support-files = ["file_vimma_insert_scroll.html"]
 
 ["browser_vimma_bookmarks_file_outside.js"]
 
+["browser_vimma_bookmarks_file_panel.js"]
+
 ["browser_vimma_bookmarks_file_meta.js"]
 
 ["browser_vimma_bookmarks_export.js"]
