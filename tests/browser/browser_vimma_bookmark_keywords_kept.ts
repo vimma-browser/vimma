@@ -182,10 +182,23 @@ add_task(async function a_removal_firefox_fails_after_committing_is_taken_as_don
   Assert.ok(late, "a keyword-only page appeared during the removal");
   Assert.deepEqual(removed, [], "Firefox announced nothing");
   Assert.equal(await PlacesUtils.bookmarks.fetch(guid), null, "the bookmark is gone");
-  Assert.deepEqual(
-    await cached("late"),
-    await inDatabase("late"),
-    "the cache agrees with the database",
-  );
+  // Firefox's sweep takes the keyword that came after the others were set aside.
+  Assert.equal(await inDatabase("late"), null, "the late keyword is gone from the database");
+  Assert.equal(await cached("late"), null, "and the cache agrees");
   await othersKept("a failed removal");
+});
+
+add_task(async function removals_started_together_keep_other_pages_keywords() {
+  const first = await setUp();
+  const second = await PlacesUtils.bookmarks.insert({
+    parentGuid: unfiledGuid,
+    url: "https://example.org/second",
+  });
+  await PlacesUtils.keywords.insert({ keyword: "second", url: "https://example.org/second" });
+  const removed = await removing(() =>
+    Promise.all([removeItem(first), removeItem(second.guid as string)]),
+  );
+  Assert.deepEqual(removed.sort(), [first, second.guid].sort(), "both removals are announced");
+  Assert.equal(await inDatabase("second"), null, "each bookmark's keyword goes with it");
+  await othersKept("two removals at once");
 });

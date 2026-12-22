@@ -2,22 +2,27 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Removing bookmarks without losing other pages' keywords. Every removal Vimma makes (the
-// panel's `d`, a closed workspace's folder, the bookmarks.toml mirror) goes through here.
+// Removing bookmarks without losing other pages' keywords. Every removal of bookmarks Vimma
+// makes (the panel's `d`, a closed workspace's folder, the bookmarks.toml mirror) goes through
+// here; moving a workspace's bookmarks removes only an empty folder, which has no URL to sweep.
 //
 // After Bookmarks.remove commits, Firefox calls keywords.removeFromURLsIfNotBookmarked with the
 // removed URLs (Bookmarks.sys.mjs, removeBookmarks). When one of them has a keyword in the
 // keyword cache, that function selects every page in Places whose only references are keywords
 // and tags, with no condition on the URLs it was given, deletes all their keywords, and then
 // throws a TypeError for the first such page that was not among them, since its cache loop reads
-// a map it only filled for those (PlacesUtils.sys.mjs, removeFromURLsIfNotBookmarked; the same
-// in Firefox 60 through 162). The removal has committed by then, but no `bookmark-removed`
-// notification is sent, and the cache still resolves some of the deleted keywords.
+// a map it only filled for those (PlacesUtils.sys.mjs, removeFromURLsIfNotBookmarked, Firefox
+// 162.0.2). The removal has committed by then, but no `bookmark-removed` notification is sent,
+// and the cache still resolves some of the deleted keywords. Firefox's own windows still remove
+// bookmarks that way.
 //
 // So while such a removal runs, the keywords of pages without a bookmark are set aside, and put
 // back afterwards. Removing them first leaves the sweep only the removed URLs' rows, so it
 // deletes what Firefox means to delete and resolves. A page without a bookmark has no bookmark to
 // notify, so neither step reaches an observer (PlacesUtils.sys.mjs, notifyKeywordChange).
+// Removals run one at a time: one that started while another had keywords set aside would not
+// see them, and its sweep would take them after they were put back. The keywords set aside live
+// only in memory for the length of one removal, so a crash in that moment loses them.
 
 type KeywordEntry = { keyword: string; url: string; postData: string | null };
 
@@ -86,6 +91,9 @@ async function keywordsWithoutBookmarks(): Promise<KeywordEntry[]> {
 /**
  * Gives back each keyword set aside, unless something has taken it since. The cache is read
  * again first: a removal that failed part way can leave it holding keywords the database lost.
+ * `keywords.insert` deletes the URL's other keywords with the same POST data, but none of those
+ * set aside shares a URL and POST data with another: the database allows one keyword for each
+ * (moz_keywords' unique index on place_id and post_data, nsPlacesIndexes.h).
  */
 async function putBack(aside: readonly KeywordEntry[]) {
   if (!aside.length) return;
@@ -105,13 +113,22 @@ async function putBack(aside: readonly KeywordEntry[]) {
   }
 }
 
+/** The removal running now, which the next one waits for. */
+let queue: Promise<unknown> = Promise.resolve();
+
 /**
  * Removes bookmarks and folders with everything in them, in one call, keeping the keywords of
  * pages that have no bookmark. A rejection with every item gone is taken as done: Firefox can
  * still fail after its removal has committed (a keyword given in between), and the cache is then
  * read again from the database.
  */
-export async function removeBookmarks(guids: readonly string[]) {
+export function removeBookmarks(guids: readonly string[]): Promise<void> {
+  const run = queue.then(() => removeNow(guids));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function removeNow(guids: readonly string[]) {
   const PU = places();
   let aside: KeywordEntry[] = [];
   if (await anyKeyword(await urlsUnder(guids))) {
@@ -127,7 +144,7 @@ export async function removeBookmarks(guids: readonly string[]) {
   } catch (e) {
     for (const guid of guids) if (await PU.bookmarks.fetch(guid)) throw e;
     await PU.keywords.invalidateCachedKeywords();
-    console.warn("vimma: bookmarks: Firefox failed a removal it had made; taken as done", e);
+    console.warn("vimma: bookmarks: Firefox rejected a removal that left none of the items", e);
   } finally {
     await putBack(aside);
   }
