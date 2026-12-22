@@ -1104,20 +1104,14 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
           ? "changed"
           : // Stryker disable next-line StringLiteral: only changed and removed are read
             "same";
-      // Its keyword or tags alone count as a change where the other side removed the item.
+      // A line's keyword or tags alone count as a change where Places removed the item. A
+      // keyword or tag Places gave the URL does not bring back a line the file removed: a run
+      // cannot tell one given meanwhile from one given while it applied the removal, so the
+      // bookmark is held for a keyword set outside the file and goes otherwise
+      // (docs/specs/bookmarks-tags-keywords.md, Behaviours 6 and 13).
       const known = placesMeta && e.kind === "bookmark";
       const newMeta = known && f && changedInFile(t.meta && e.meta, f.meta);
       const fState = !f ? "removed" : f.same && (p || !newMeta) ? "same" : "changed";
-      if (
-        takeMeta &&
-        known &&
-        t.meta &&
-        p &&
-        !f &&
-        changedInPlaces(e.meta, placesMeta.at(p.url!))
-      ) {
-        pState = "changed";
-      }
       // A removal the user declined: the file's line stays and Places gets it back.
       if (pState === "removed" && keepRemovals) pState = "same";
       // Made in a private window, or a change the file cannot hold: put back (Behaviour 12, 4).

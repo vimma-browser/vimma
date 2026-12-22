@@ -986,3 +986,114 @@ describe("what the reader and the plan check", () => {
     budget(60_000),
   );
 });
+
+describe("write-back of a keyword that stands in place of the line's own", () => {
+  // Behaviour 6: a keyword the user set in Firefox stays beside a line that names another; once
+  // it is removed or given to another bookmark there, the line's own is set. Under "all" that
+  // change is not written into the line (Behaviour 13).
+  const store = () => new Store({ [U]: { keyword: "m" } });
+  const TEXT = inWork(`"mail" = { url = "${U}", keyword = "new" }`);
+
+  test("removed in Firefox, it frees the URL for the line's keyword", () => {
+    const one = load(TEXT, { places: work(bm("a", "mail", U)), store: store() });
+    expect(one.store.at(U).keyword).toBe("m");
+    one.store.keywords.delete("m");
+    const r = run(TEXT, one);
+    expect(r.text).toBe(TEXT);
+    expect(r.store.at(U).keyword).toBe("new");
+  });
+
+  test("replaced in Firefox by another of the user's, the line keeps its own", () => {
+    const one = load(TEXT, { places: work(bm("a", "mail", U)), store: store() });
+    one.store.keywords.delete("m");
+    one.store.insert("h", U);
+    const r = run(TEXT, one);
+    expect(r.text).toBe(TEXT);
+    expect(r.store.at(U).keyword).toBe("h");
+    expect(r.p.metaWarnings).toEqual([
+      {
+        line: 2,
+        message: `keyword new not set: ${U} keeps h, set outside the file; remove it in Firefox to use new`,
+      },
+    ]);
+  });
+
+  test("a line that names none takes the user's new one, as any keyword given in Firefox", () => {
+    const text = inWork(`"mail" = { url = "${U}", tags = ["t"] }`);
+    const one = load(text, { places: work(bm("a", "mail", U)), store: store() });
+    one.store.keywords.delete("m");
+    one.store.insert("h", U);
+    expect(run(text, one).text).toBe(
+      inWork(`"mail" = { url = "${U}", keyword = "h", tags = ["t"] }`),
+    );
+  });
+});
+
+describe("a private window's new URL for a bookmark", () => {
+  // Firefox moves every keyword of the old URL with the bookmark (keywords.reassign): what the
+  // old URL lost that way is a private window's change too, and is not written (Behaviour 16).
+  test("takes no keyword from the lines of the URL it left", () => {
+    const TEXT = inWork(
+      `"a1" = { url = "${U}", keyword = "m" }`,
+      `"a2" = { url = "${U}", keyword = "m" }`,
+    );
+    const one = load(TEXT, { places: work(bm("a1", "a1", U), bm("a2", "a2", U)) });
+    expect(one.store.at(U).keyword).toBe("m");
+    const tree = structuredClone(one.tree);
+    const a1 = tree.children![1]!.children![0]!.children![0]!;
+    a1.uri = V;
+    one.store.reassign(new URL(U).href, new URL(V).href);
+    const r = run(TEXT, { ...one, tree }, { putBackGuids: new Set(["a1"]) });
+    expect(r.text).toBe(TEXT);
+    expect(r.text).not.toContain(V);
+  });
+});
+
+describe("a line the file removed, under write_back = all", () => {
+  const TEXT = inWork(`"mail" = "${U}"`, `"x" = "${V}"`);
+  const REMOVED = inWork(`"x" = "${V}"`);
+
+  test("whose bookmark a keyword set in Firefox holds is removed once the keyword is gone", () => {
+    const one = load(TEXT, { places: work(bm("a", "mail", U), bm("x", "x", V)) });
+    one.store.insert("m", new URL(U).href);
+    const two = run(TEXT, one);
+    expect(two.text).toBe(inWork(`"mail" = { url = "${U}", keyword = "m" }`, `"x" = "${V}"`));
+    const three = run(REMOVED, two);
+    expect(three.text).toBe(REMOVED);
+    expect(three.p.metaWarnings.map((w) => w.message)).toEqual([
+      `bookmark "mail" kept: keyword m was set at ${U} outside the file; remove or move it in Firefox to remove the bookmark`,
+    ]);
+    // Removed in Firefox: no change of the bookmark's, which the file had removed.
+    three.store.keywords.delete("m");
+    const four = run(three.text, three);
+    expect(four.text).toBe(REMOVED);
+    expect(four.p.ops).toContainEqual(expect.objectContaining({ op: "remove", guid: "a" }));
+  });
+
+  test("whose keyword Firefox lost is removed: losing it is no change that keeps the line", () => {
+    const text = inWork(`"mail" = { url = "${U}", keyword = "m" }`, `"x" = "${V}"`);
+    const one = load(text, { places: work(bm("a", "mail", U), bm("x", "x", V)) });
+    one.store.keywords.delete("m");
+    const two = run(REMOVED, one);
+    expect(two.text).toBe(REMOVED);
+    expect(two.p.ops).toContainEqual(expect.objectContaining({ op: "remove", guid: "a" }));
+  });
+
+  test("whose URL got a keyword or tag in Firefox meanwhile stays removed", () => {
+    // A run cannot tell that keyword from one given while it applied the removal.
+    const one = load(TEXT, { places: work(bm("a", "mail", U), bm("x", "x", V)) });
+    one.store.insert("m", new URL(U).href);
+    const two = run(REMOVED, one);
+    expect(two.text).toBe(REMOVED);
+    expect(two.store.at(U).keyword).toBe("m");
+    expect(two.p.metaWarnings.map((w) => w.message)).toEqual([
+      `bookmark "mail" kept: keyword m was set at ${U} outside the file; remove or move it in Firefox to remove the bookmark`,
+    ]);
+    // A tag alone holds nothing: the bookmark goes, and its tag with it.
+    const three = load(TEXT, { places: work(bm("a", "mail", U), bm("x", "x", V)) });
+    three.store.tags.set(new URL(U).href, ["t"]);
+    const four = run(REMOVED, three);
+    expect(four.text).toBe(REMOVED);
+    expect(four.p.ops).toContainEqual(expect.objectContaining({ op: "remove", guid: "a" }));
+  });
+});

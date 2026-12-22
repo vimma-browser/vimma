@@ -288,6 +288,11 @@ export class World {
   /** A bookmark changed in Firefox since the last merge that ran through. */
   changedInFirefox = false;
   /**
+   * A URL's keyword changed in Firefox since the last merge that ran through: under "all" the
+   * merge writes it (Behaviour 13), so a line may change its keyword and tags, and its form.
+   */
+  metaInFirefox = false;
+  /**
    * A line may come into the file from Places: a bookmark came into a mirrored folder in Firefox
    * since the last merge that ran through, or one whose line the file removed, kept for a
    * keyword, was changed there (the merge keeps an item that one side removed and the other
@@ -476,6 +481,7 @@ export class World {
           this.users.delete(old);
         }
         this.store.insert(a.word, a.url);
+        this.metaInFirefox = true;
         if (this.fileSide.has(`${a.word}\n${a.url}`)) this.users.delete(a.word);
         else this.users.set(a.word, { url: a.url, postData: null });
         return;
@@ -485,6 +491,7 @@ export class World {
         if (old === null) return;
         this.store.keywords.delete(old);
         this.users.delete(old);
+        this.metaInFirefox = true;
         return;
       }
       case "url": {
@@ -496,6 +503,7 @@ export class World {
         this.touched(node.guid, was);
         this.changedInFirefox = true;
         this.addedInFirefox = true;
+        this.metaInFirefox = true;
         // keywords.reassign: the new URL's keywords go, the old URL's all come along. One the
         // file had set is no longer where the file set it: the user's, where the user's edit
         // took it.
@@ -753,8 +761,9 @@ export class World {
 
   /**
    * One run of the mirror as the host makes it (BookmarksFile.sys.mts, run): under "all" the
-   * merge first, which puts Places' keywords and tags back from the file (Delivery step 2) and
-   * whose base is stored at once; then the plan, its apply, and the closing compare. `mid`: what
+   * merge first, which writes Places' keywords and tags to the file (Behaviour 13) and whose
+   * base is stored at once; then the plan, its apply, the closing compare, and the first run's
+   * adoption of Places' keywords and tags for URL-string lines (Behaviour 15). `mid`: what
    * happens while the plan is applied. A run that finds a keyword in the way of a planned write
    * plans again from Places as it is; one whose write fails goes on from the closing compare,
    * or under "all" leaves the merge's base and runs again; after a quit the stored base is the
@@ -803,7 +812,6 @@ export class World {
         local: new Set([...this.local, ...this.added].filter((g) => !this.normal.has(g))),
         putBackGuids: new Set(this.marks),
         meta: this.store.meta(),
-        putBackMeta: true,
       });
       if (!m.ok) return false;
       if (m.text !== null && m.text !== this.text) {
@@ -813,7 +821,15 @@ export class World {
         const lost = (linesOf(this.text) ?? []).filter(
           (l) => !hold.has(l.table) && !now.has(key(l)),
         );
-        if (lost.length && !this.changedInFirefox) {
+        // A keyword changed in Firefox rewrites the keyword and tags of a line, or its form,
+        // and nothing else of it.
+        const after = linesOf(m.text) ?? [];
+        const metaOnly =
+          this.metaInFirefox &&
+          lost.every((l) =>
+            after.some((n) => n.table === l.table && n.title === l.title && n.url === l.url),
+          );
+        if (lost.length && !this.changedInFirefox && !metaOnly) {
           throw new Error(
             `the merge dropped or rewrote ${JSON.stringify(lost)} though no bookmark changed in Firefox:\n${m.text}`,
           );
@@ -847,13 +863,16 @@ export class World {
     // A table that takes over a folder writes what the folder holds, then reads again.
     if (p.adopt.length && mode !== "none") {
       for (const a of p.adopt) {
-        // Until the merge writes keywords and tags, a folder's bookmarks are written as strings.
+        // With their keywords and tags under "all" only (Behaviour 15).
         const items = a.items.map(({ names, url, from }) => ({
           names,
           url,
           ...(from ? { from } : {}),
         }));
-        this.edit({ op: "append", table: a.table, items }, "adopt");
+        this.edit(
+          { op: "append", table: a.table, items: mode === "all" ? a.items : items },
+          "adopt",
+        );
       }
       p = this.plan(hold, keep, approved);
     }
@@ -907,11 +926,12 @@ export class World {
     this.base = next;
     // The closing compare (bookmarks-file D5).
     const closing = this.plan(hold, keep);
-    if (merging && (failed || closing.ops.length)) {
+    if (merging && (failed || closing.ops.length || closing.outsideMeta.length)) {
       // What landed meanwhile is the next run's to merge, from the base the merge made. The
       // run after a failed apply still has the marks: it is the one to make the put-backs.
       this.base = failed ? merged : next;
       if (!failed) this.handled(hold);
+      if (!failed) this.adoptMeta(mode, p);
       return again < 2 ? this.run(mode, hold, undefined, again + 1) : true;
     }
     const writes = [
@@ -927,13 +947,30 @@ export class World {
     this.base = last.outcome === "done" ? last.base : failed ? stored : closing.base;
     if (last.outcome === "done" || !failed) this.handled(hold);
     else this.local = storedLocal;
+    const adopted = this.adoptMeta(mode, p);
     if (!mid && !again) {
       const through = mode === "all" && !hold.size;
       this.changedInFirefox &&= !through;
+      this.metaInFirefox &&= !through;
       this.addedInFirefox &&= !through || toAdopt;
       if (through) this.madeByStopped.clear();
     }
+    // The host reads the file the adoption wrote at once.
+    if (adopted && again < 2) return this.run(mode, hold, undefined, again + 1);
     return true;
+  }
+
+  /**
+   * Under "all", what a table's first run with keywords and tags found in Places for its
+   * URL-string lines is written to them (Behaviour 15). Returns whether the file changed.
+   */
+  adoptMeta(mode: Mode, p: MirrorPlan) {
+    if (mode !== "all" || !p.adoptMeta.length || this.forgotten !== null) return false;
+    const before = this.text;
+    for (const a of p.adoptMeta) {
+      this.edit({ op: "setMeta", table: a.table, items: a.items }, "the first run");
+    }
+    return this.text !== before;
   }
 
   /** After any run, also one that stopped half way. */

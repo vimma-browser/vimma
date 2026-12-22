@@ -30,7 +30,7 @@ import {
   splitPath,
   tableNameProblem,
 } from "./bookmarks-file.ts";
-import { formatTable, isEmptyMeta, metaKey, sameMeta } from "./bookmarks-meta.ts";
+import { formatTable, isEmptyMeta, metaKey } from "./bookmarks-meta.ts";
 import {
   parseToml,
   locateKeys,
@@ -1127,7 +1127,9 @@ export function editBookmarks(
         const l = byPath.get(item.path.join("\0"));
         // A line that leads elsewhere by now is not the one the item was made for.
         if (!l || urlOf(l.value) !== item.url) return [];
-        if (l.meta && sameMeta(l.meta, item.meta)) return [];
+        // The first run read a URL string: a line that is an inline table by now is the user's
+        // own, and owns its keyword and tags (Behaviour 4).
+        if (l.meta) return [];
         return [{ op: "replace", line: l.line, meta: isEmptyMeta(item.meta) ? null : item.meta }];
       });
       written = ops.length;

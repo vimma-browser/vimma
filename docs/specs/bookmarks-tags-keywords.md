@@ -1,6 +1,6 @@
 # Spec: bookmarks-tags-keywords
 
-Status: accepted (Delivery steps 1 and 2, core and mirror, are built) · Area: `packages/vimma-core/src/config/`
+Status: accepted (Delivery steps 1 to 3, core, mirror and write-back, are built) · Area: `packages/vimma-core/src/config/`
 (`bookmarks-file.ts`: the inline-table value, its checks, the model and the three-way diff;
 `bookmarks-edit.ts` and `bookmarks-merge.ts`: the line writer and the merge of outside changes;
 `bookmarks-export.ts`); `src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and
@@ -181,6 +181,11 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     new `keyword` and `tags`; a URL-string line becomes an inline table; and a line left with
     neither is written as a URL string again. A keyword written to the file this way stays the
     user's (Behaviour 6): removing the key from the line later does not remove it from Firefox.
+    Two changes are not written (Design decision 22). A keyword that stands in place of the one
+    an inline-table line names (Behaviour 6) is the user's: removed or replaced in Firefox, the
+    line keeps its keyword, which the run that follows sets once the URL is free. A keyword or
+    tag that Firefox gives the URL of a line the file removed does not bring the line back: the
+    bookmark is held for a keyword set outside the file, and goes with its tags otherwise.
 14. With `"vimma"` or `"none"`, an outside change to the tags of an inline-table line is put back
     from the file, and so is a keyword of the file's that Firefox removed, with the notice of
     bookmarks-file Behaviour 14. A keyword given in Firefox to an inline-table line's URL stays,
@@ -193,12 +198,21 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     line's keyword.
 15. The first run with the feature on, and the first run of a table that takes over a folder
     (bookmarks-file Behaviour 18), removes no keyword and no tag: with `"all"`, the keywords and
-    tags Places holds for the bookmarks of URL-string lines are written into the file as one
-    edit, and the status bar says how many lines changed; with `"vimma"` or `"none"`, nothing is
-    written and those lines stay URL strings (Design decision 17). No keyword is replaced either:
-    an inline-table line that names a keyword for a URL that already has one gets the warning of
-    Behaviour 6. (Since changed: such a line replaced the URL's keyword on the first run, which
-    freed the replaced keyword for another line of the file.)
+    tags Places holds for the bookmarks of URL-string lines are written into the file as one edit,
+    and the status bar says how many lines changed
+    (`bookmarks.toml: keywords and tags of 2 bookmarks of "work" written to bookmarks.toml`); with `"vimma"` or `"none"`, nothing is written
+    and those lines stay URL strings (Design decision 17). The bookmarks a table takes over from its
+    folder are written the same way: as inline tables under `"all"`, as URL strings under `"vimma"`.
+    Bookmarks with a private mark stay out of the adoption: the URL of a bookmark that a private
+    window gave a keyword or tag, or changed, since the last run, and every value the base
+    withholds, keep their lines URL strings (Behaviour 16, Design decision 23). A line that is an
+    inline table by the time the edit is written is the user's own and is left as it is, and so is
+    one whose keyword or tags changed in Firefox while the run applied its plan, which the next
+    run's merge writes as Places has it then. The first run on a new Places database writes neither,
+    because that run puts Places back to the file (bookmarks-file D17). No keyword is replaced
+    either: an inline-table line that names a keyword for a URL that already has one gets the
+    warning of Behaviour 6. (Since changed: such a line replaced the URL's keyword on the first run,
+    which freed the replaced keyword for another line of the file.)
 16. A keyword or tag given in a private window is never written, as for titles and URLs
     (`docs/security/08-config-toml.md`, F7). It stays in Places, beside a URL-string line and
     beside an inline-table line alike, and the base records it as withheld (Design decision 20):
@@ -212,8 +226,10 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
       gives the same tag.
 
     A run learns from the mirror which bookmarks a private window changed since the last run, not
-    which values. It therefore withholds, on the URL of each such bookmark, the keyword and the
-    tags that the base did not have for that URL. A change that a normal window made to the same
+    which values. It therefore withholds, on the URL of each such bookmark, and on the URL its
+    base entry had, the keyword and the tags that the base did not have for that URL: a private
+    window's new URL for a bookmark takes the old URL's keywords along (Research), and what the
+    old URL lost that way is the same change. A change that a normal window made to the same
     URL between the same two runs is withheld with it. A bookmark made in a private window counts
     as changed at the first merge that sees it, and not afterwards, so a normal window's later tag
     or keyword for the same URL is written. What the base has for a URL is, at every run, cut to
@@ -223,8 +239,9 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     A value is withheld until Places has it no more or an inline-table line of its URL names it.
     No inline-table line removes a withheld tag or takes a withheld keyword for another URL. A tag
     or keyword that a private window removes from an inline-table line is put back. The export
-    command (`:bookmarks export`) is an explicit command, which a private window refuses, and
-    writes what Places holds without regard to the record.
+    command (`:bookmarks export`), which a private window refuses, leaves out the same: what the
+    record withholds and what a private window gave since the last run (Behaviour 18), because
+    the file it writes may be committed as any other.
 
 17. A keyword or tag in Places that the file's rules refuse (Behaviours 2 and 3) is not written
     and is left in Places as it is, as a URL the file refuses is today. Of more than 100 tags the
@@ -236,7 +253,12 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
 
 18. `:bookmarks export` writes an inline table for each bookmark that has a keyword without POST
     data or at least one tag, and a URL string for every other bookmark (Design decision 19). A
-    keyword or tag the file's rules refuse is left out, and the export's notice counts them.
+    keyword or tag the file's rules refuse is left out, and the export's notice counts them
+    (`left out: 1 keyword the file refuses`). Bookmarks with a private mark stay out of the
+    file: what the base withholds and what a private window gave since the last run are not
+    written (Behaviour 16). With the feature turned on since the last run, the export writes URL
+    strings until a run has started marking a private window's keywords and tags, because
+    before that none of them would be left out.
 
 ### Unchanged
 
@@ -651,6 +673,31 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     has handled stay in the profile for the next start, and those of a paused table stay
     until its pause ends.
 
+22. **Write-back leaves Behaviour 6 as it is.** Under `write_back = "all"` the merge writes
+    Places' change to a line's keyword only where Places held the line's own, or the line
+    names none; a keyword of the user's that stands in place of the one the line names is left
+    out of the line, removed or replaced, because Behaviour 6 promises that removing it in
+    Firefox sets the line's keyword, under every `write_back` value. A keyword or tag Places gives
+    the URL of a line the file removed is no change that keeps the line, unlike a new title or
+    URL, because a run cannot tell a keyword given since the last run from one given while it
+    applied the removal, and Behaviour 6 holds the bookmark of the latter without a line. The
+    cost is that such a keyword reaches the file only when a line names the URL again, and that
+    a tag given meanwhile goes with the bookmark. Rejected: the merge rule of Delivery step 1, under which
+    Places' change won over the file's removal, because the run that applies the removal would
+    then write back the line it was removing.
+23. **The first run's adoption leaves out bookmarks with a private mark.** The keywords and tags
+    a table's first run writes to its URL-string lines are read as every run reads them
+    (Behaviour 16), so the line of a bookmark that a private window gave a keyword or tag, or
+    changed, since the last run stays a URL string, and a value the base withholds is never
+    written. This holds for what a private window did once a run with the feature on has
+    started, because the marks are made from then: a keyword or tag a private window gave
+    before that (before the feature was turned on, or between turning it on and the next run)
+    carries no mark, cannot be told from the user's own, and is adopted; the guide
+    says so (Delivery step 4). Rejected: adopting nothing a private window could have given (no
+    keyword or tag of a URL ever opened in one), because Places does not record which window gave a value, so
+    that rule would keep out every keyword and tag; and no adoption at all, which Design
+    decision 17 rejects.
+
 ## Security and privacy
 
 `docs/security/08-config-toml.md` F6 to F8 cover the bookmarks file: it may come from someone
@@ -824,7 +871,9 @@ Written first and seen to fail.
 - `a_load_that_sets_keywords_names_them_in_the_status_bar`
 - `a_javascript_line_gets_no_keyword_while_bookmarklets_is_none`
 - `a_library_keyword_and_tag_change_is_written_under_all_and_put_back_under_vimma`
-- `the_first_run_adopts_existing_keywords_and_tags_and_removes_none`
+- `the_first_run_adopts_existing_keywords_and_tags_and_removes_none`, with a bookmark with a
+  private mark whose line stays a URL string
+- `a_private_keyword_stays_out_when_a_normal_tag_of_its_url_is_written`
 - `a_post_data_keyword_is_left_alone`
 - `a_private_window_tag_change_is_not_written`
 - `export_writes_tables_for_bookmarks_with_keywords_or_tags`
@@ -864,9 +913,15 @@ Each sub-PR is mergeable alone, with its tests, behind `vimma.feature.bookmarksM
    to put an outside change of keywords and tags back (`putBackMeta`) until step 3 writes it, and
    new lines it writes are URL strings.
 3. **Write-back and export.** The two new events, writing outside changes, the first-run
-   adoption, `:bookmarks export`.
+   adoption, `:bookmarks export`. Built: the merge writes outside changes under `"all"`
+   (`putBackMeta` is no longer passed), the first run writes `adoptMeta` after its apply and a
+   takeover's lines carry their keywords and tags, a closing compare that finds `outsideMeta`
+   runs the merge again, and the export reads Places' keywords and tags (Design decisions 22
+   and 23).
 4. **Docs and the flag.** The guide, the security page, the notes in `bookmarks-file.md`; the
-   pref and its reads are removed, and this spec becomes `implemented`.
+   pref and its reads are removed, and this spec becomes `implemented`. The guide says that a
+   keyword or tag a private window gave before the feature was on can be adopted (Design
+   decision 23).
 
 ## Open questions
 

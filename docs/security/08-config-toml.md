@@ -421,9 +421,11 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   the line's removal, without the private window's title or URL (the backup keeps the line).
   A bookmark with a line inside a folder that is left out is written by that line too, so no
   line of the file's own is dropped. A left-out item takes no name, so no `(2)` shows that it
-  exists. Given keywords and tags, the export's writer reads Places as a run does, without what
-  the base withholds and what a private window gave since; the command passes it none yet and
-  writes URL strings. An export or a `:bookmarks forget` typed right after a start waits until
+  exists. With keywords and tags on (`vimma.feature.bookmarksMeta`), the export reads them as a
+  run does, without what the base withholds and what a private window gave since, and writes
+  inline tables for the bookmarks that have any; with the pref turned on since the last run, it
+  writes URL strings until a run has started marking a private window's keywords and tags. An
+  export or a `:bookmarks forget` typed right after a start waits until
   that start has read the marks the profile kept, because `active` is set before Places is
   ready and the marks read before that would be empty. A later change to the bookmark from a normal
   window makes it an ordinary one, as for the mirror. Limit: the marks exist only while a table
@@ -452,6 +454,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`export: an item a private window changed that has no line is left out with all it holds`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
   [`export: an item a private window moved is written in its line's folder, also from outside the table`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
   [`export: a keyword or tag that is withheld, or that a private window gave since the last run, is not written`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export_writes_tables_for_bookmarks_with_keywords_or_tags`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
   [`writes nothing a private window gave, and keeps the lines of the file's own`](../../packages/vimma-core/test/fuzz/bookmarks-export-private.fuzz.test.ts),
   [`export_bang_twice_keeps_every_older_file_in_a_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_backup_is_a_new_0600_file_beside_a_fifo_or_a_wider_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),

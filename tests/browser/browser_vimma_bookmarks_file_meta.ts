@@ -315,17 +315,16 @@ add_task(async function a_javascript_line_gets_no_keyword_while_bookmarklets_is_
   await reset();
 });
 
-for (const writeBack of ["vimma", "all"]) {
+// Under "all" these changes are written to the file instead (Behaviour 13): see
+// a_library_keyword_and_tag_change_is_written_under_all_and_put_back_under_vimma.
+for (const writeBack of ["vimma"]) {
   add_task(async function a_library_tag_change_of_a_table_line_is_put_back_its_keyword_stays() {
     info(`write_back = "${writeBack}"`);
     await setBookmarksConfig([`write_back = "${writeBack}"`]);
     await load(TABLE);
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
     const text = await IOUtils.readUTF8(bookmarksFile);
-    const putBack =
-      writeBack === "all"
-        ? 'bookmarks.toml: Firefox change to the keywords and tags of "work" put back from the file'
-        : 'bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")';
+    const putBack = 'bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")';
     // The Library's keyword field replaces the bookmark's keyword.
     await PlacesUtils.keywords.insert({ keyword: "h", url: GUIDE });
     PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["new"]);
@@ -358,11 +357,7 @@ for (const writeBack of ["vimma", "all"]) {
     const text = await IOUtils.readUTF8(bookmarksFile);
     await quiet();
     await PlacesUtils.keywords.remove("g");
-    await waitForNotice(
-      writeBack === "all"
-        ? 'bookmarks.toml: Firefox change to the keywords and tags of "work" put back from the file'
-        : 'bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")',
-    );
+    await waitForNotice('bookmarks.toml: Firefox change to "work" put back (write_back = "vimma")');
     await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "put back from the file");
     await quiet();
     Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "the file is not written");
@@ -1604,5 +1599,236 @@ add_task(async function a_removal_is_checked_against_the_keywords_firefox_will_f
   Assert.deepEqual(await parentsOf(MAIL), [], "the line's bookmark is removed");
   Assert.equal(await inDatabase("orph"), 1, "and Firefox deleted no keyword elsewhere");
   await PlacesUtils.keywords.remove("orph");
+  await reset();
+});
+
+// Delivery step 3: write-back of keywords and tags, the first run's adoption and the export.
+
+const fileText = () => IOUtils.readUTF8(bookmarksFile);
+
+/** Waits until bookmarks.toml holds `line`. */
+async function untilLine(line: string, msg: string) {
+  let last = "";
+  await waitUntil(async () => {
+    last = await fileText().catch(() => "");
+    return last.split("\n").includes(line);
+  }, msg).catch((e) => {
+    Assert.ok(false, `${msg}: no line ${line} in\n${last}`);
+    throw e;
+  });
+  Assert.ok(true, msg);
+}
+
+/** Drops the keywords and tags of the URLs these tasks add besides reset()'s. */
+async function dropMetaOf(...urls: string[]) {
+  for (const url of urls) {
+    const uri = Services.io.newURI(url);
+    if (PlacesUtils.tagging.getTagsForURI(uri).length) PlacesUtils.tagging.untagURI(uri, null);
+    const keywords: string[] = [];
+    await PlacesUtils.keywords.fetch({ url }, (e: { keyword: string }) => keywords.push(e.keyword));
+    for (const keyword of keywords) await PlacesUtils.keywords.remove(keyword);
+  }
+}
+
+add_task(
+  async function a_library_keyword_and_tag_change_is_written_under_all_and_put_back_under_vimma() {
+    // Under "vimma" the put-back is a_library_tag_change_of_a_table_line_is_put_back_its_keyword_stays.
+    await setBookmarksConfig(['write_back = "all"']);
+    await load(TABLE);
+    await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+    // The Library's keyword and tags fields, on a table line and on a URL-string line.
+    await PlacesUtils.keywords.insert({ keyword: "h", url: GUIDE });
+    PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["new"]);
+    PlacesUtils.tagging.untagURI(Services.io.newURI(GUIDE), ["docs"]);
+    await PlacesUtils.keywords.insert({ keyword: "cal", url: CAL });
+    PlacesUtils.tagging.tagURI(Services.io.newURI(CAL), ["dates"]);
+    await untilLine(
+      `"docs/Guide" = { url = "${GUIDE}", keyword = "h", tags = ["new", "vimma"] }`,
+      "the table line takes the new keyword and tags",
+    );
+    await untilLine(
+      `"Calendar" = { url = "${CAL}", keyword = "cal", tags = ["dates"] }`,
+      "the URL-string line becomes an inline table",
+    );
+    await quiet();
+    await untilMeta(GUIDE, { keyword: "h", tags: ["new", "vimma"] }, "Places keeps the change");
+    await untilMeta(CAL, { keyword: "cal", tags: ["dates"] }, "on both lines");
+    // A keyword written this way stays the user's (Behaviour 13): removed in Firefox, it goes
+    // from the line, and a line left with neither is a URL string again.
+    await PlacesUtils.keywords.remove("h");
+    await PlacesUtils.keywords.remove("cal");
+    PlacesUtils.tagging.untagURI(Services.io.newURI(CAL), null);
+    await untilLine(
+      `"docs/Guide" = { url = "${GUIDE}", tags = ["new", "vimma"] }`,
+      "the line loses the keyword",
+    );
+    await untilLine(`"Calendar" = "${CAL}"`, "and the calendar's is a URL string again");
+    await quiet();
+    await untilMeta(GUIDE, { keyword: null, tags: ["new", "vimma"] }, "nothing is put back");
+    await reset();
+  },
+);
+
+for (const writeBack of ["all", "vimma"]) {
+  add_task(async function the_first_run_adopts_existing_keywords_and_tags_and_removes_none() {
+    info(`write_back = "${writeBack}"`);
+    await setBookmarksConfig([`write_back = "${writeBack}"`]);
+    const work = await PlacesUtils.bookmarks.insert({
+      parentGuid: toolbarGuid,
+      type: PlacesUtils.bookmarks.TYPE_FOLDER,
+      title: "work",
+    });
+    for (const [url, title] of [
+      [GUIDE, "Guide"],
+      [CAL, "Calendar"],
+      [MAIL, "Mail"],
+      [SEARCH, "Search"],
+      [OUT, "Out"],
+    ] as const) {
+      await PlacesUtils.bookmarks.insert({ parentGuid: work.guid, url, title });
+    }
+    await PlacesUtils.keywords.insert({ keyword: "old", url: GUIDE });
+    PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["kept"]);
+    await PlacesUtils.keywords.insert({ keyword: "cal", url: CAL });
+    // A bookmark with a private mark: what a private window gave its URL stays out of the file.
+    const priv = await privateWindow();
+    await PlacesUtils.keywords.insert({ keyword: "pm", url: MAIL });
+    PlacesUtils.tagging.tagURI(Services.io.newURI(MAIL), ["ptag"]);
+    await closePrivate(priv);
+    Assert.ok(mirror.privateMeta.has(await guidOf(MAIL)), "the mail bookmark is marked");
+    // A bookmark the table takes over without a line (bookmarks-file D7) carries its tags.
+    PlacesUtils.tagging.tagURI(Services.io.newURI(OUT), ["o"]);
+    const lines = [
+      `"Guide" = "${GUIDE}"`,
+      `"Calendar" = "${CAL}"`,
+      `"Mail" = "${MAIL}"`,
+      `"Search" = { url = "${SEARCH}", keyword = "srch" }`,
+    ];
+    const heard: string[] = [];
+    const say = mirror.say;
+    mirror.say = (t: string) => {
+      heard.push(t);
+      say(t);
+    };
+    try {
+      await load(lines);
+      await quiet();
+    } finally {
+      mirror.say = say;
+    }
+    const text = await fileText();
+    if (writeBack === "all") {
+      Assert.equal(
+        text,
+        [
+          "[bookmarks.work]",
+          `"Guide" = { url = "${GUIDE}", keyword = "old", tags = ["kept"] }`,
+          `"Calendar" = { url = "${CAL}", keyword = "cal" }`,
+          `"Mail" = "${MAIL}"`,
+          `"Search" = { url = "${SEARCH}", keyword = "srch" }`,
+          `"Out" = { url = "${OUT}", tags = ["o"] }`,
+          "",
+        ].join("\n"),
+        "Places' keywords and tags are written, but for the marked bookmark's",
+      );
+      Assert.ok(
+        heard.some((t) =>
+          t.includes('keywords and tags of 2 bookmarks of "work" written to bookmarks.toml'),
+        ),
+        `the notice counts the lines: ${heard.join(" | ")}`,
+      );
+    } else {
+      Assert.equal(
+        text,
+        ["[bookmarks.work]", ...lines, `"Out" = "${OUT}"`, ""].join("\n"),
+        "nothing but the taken-over bookmark is written, as a URL string",
+      );
+    }
+    Assert.ok(!text.includes("pm") && !text.includes("ptag"), "nothing private is in the file");
+    await untilMeta(GUIDE, { keyword: "old", tags: ["kept"] }, "no keyword or tag is removed");
+    await untilMeta(CAL, { keyword: "cal", tags: [] }, "nor the calendar's");
+    await untilMeta(MAIL, { keyword: "pm", tags: ["ptag"] }, "the private ones stay in Places");
+    await untilMeta(OUT, { keyword: null, tags: ["o"] }, "and the taken-over bookmark's");
+    await untilMeta(SEARCH, { keyword: "srch", tags: [] }, "the table line's keyword is set");
+    const base = await savedBase();
+    Assert.deepEqual(
+      base.withheld,
+      { keywords: ["pm"], tags: [{ url: MAIL, tags: ["ptag"] }] },
+      "the base withholds what the private window gave",
+    );
+    // A later run keeps it out of the file.
+    await load([...lines, xLine]);
+    await quiet();
+    Assert.ok(!(await fileText()).includes("pm"), "still not written");
+    await dropMetaOf(MAIL);
+    await reset();
+  });
+}
+
+add_task(async function a_private_keyword_stays_out_when_a_normal_tag_of_its_url_is_written() {
+  await setBookmarksConfig(['write_back = "all"']);
+  await load(TABLE);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+  const priv = await privateWindow();
+  await PlacesUtils.keywords.insert({ keyword: "pcal", url: CAL });
+  PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["secret"]);
+  await quiet();
+  await closePrivate(priv);
+  Assert.equal(
+    await fileText(),
+    ["[bookmarks.work]", ...TABLE, ""].join("\n"),
+    "nothing a private window gave is written",
+  );
+  // A normal window's tag on the same URLs is written; the private keyword and tag are not.
+  PlacesUtils.tagging.tagURI(Services.io.newURI(CAL), ["pub"]);
+  PlacesUtils.tagging.tagURI(Services.io.newURI(GUIDE), ["open"]);
+  await untilLine(`"Calendar" = { url = "${CAL}", tags = ["pub"] }`, "the normal tag is written");
+  await untilLine(
+    `"docs/Guide" = { url = "${GUIDE}", keyword = "g", tags = ["docs", "open", "vimma"] }`,
+    "on the table line too",
+  );
+  await quiet();
+  const text = await fileText();
+  Assert.ok(!text.includes("pcal") && !text.includes("secret"), "nothing private is in the file");
+  await untilMeta(CAL, { keyword: "pcal", tags: ["pub"] }, "the private keyword stays in Places");
+  await reset();
+});
+
+add_task(async function export_writes_tables_for_bookmarks_with_keywords_or_tags() {
+  // Under "vimma" Places' own keywords and tags of URL-string lines are not in the file: the
+  // export is what brings them in.
+  await setBookmarksConfig(['write_back = "vimma"']);
+  await load([...TABLE, `"Mail" = "${MAIL}"`, `"Out" = "${OUT}"`]);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "set");
+  await PlacesUtils.keywords.insert({ keyword: "cal", url: CAL });
+  // What a private window gave: one run withholds it in the base, the other is only marked.
+  let priv = await privateWindow();
+  await PlacesUtils.keywords.insert({ keyword: "pm", url: MAIL });
+  await quiet();
+  await closePrivate(priv);
+  Assert.ok((await savedBase()).withheld?.keywords.includes("pm"), "pm is withheld");
+  await IOUtils.remove(bookmarksFile);
+  await waitUntil(() => mirror.paused?.why === "missing", "the mirror pauses");
+  priv = await privateWindow();
+  PlacesUtils.tagging.tagURI(Services.io.newURI(OUT), ["ptag"]);
+  await closePrivate(priv);
+  Assert.ok(mirror.privateMeta.has(await guidOf(OUT)), "the out bookmark is marked");
+  const tabs = gBrowser.tabs.length;
+  const said = await mirror.exportFile(window, false);
+  Assert.ok(said.startsWith("bookmarks.toml written: 5 bookmarks"), said);
+  const text = await fileText();
+  for (const line of [
+    `"docs/Guide" = { url = "${GUIDE}", keyword = "g", tags = ["docs", "vimma"] }`,
+    `"Search" = { url = "${SEARCH}", keyword = "srch" }`,
+    `"Calendar" = { url = "${CAL}", keyword = "cal" }`,
+    `"Mail" = "${MAIL}"`,
+    `"Out" = "${OUT}"`,
+  ]) {
+    Assert.ok(text.split("\n").includes(line), `the export holds ${line}`);
+  }
+  Assert.ok(!text.includes("pm") && !text.includes("ptag"), "nothing private is exported");
+  while (gBrowser.tabs.length > tabs) gBrowser.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
+  await quiet();
+  await dropMetaOf(MAIL, OUT);
   await reset();
 });

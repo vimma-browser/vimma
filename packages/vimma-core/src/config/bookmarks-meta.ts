@@ -512,8 +512,9 @@ type KnownBase = {
  * - a keyword the base withholds is withheld wherever Places has it now;
  * - a tag the base withholds on a URL is withheld there, and its name on every URL whose base
  *   entries do not have it;
- * - on each URL of a bookmark in `privately`, the keyword and the tags that no base entry of that
- *   URL has are withheld, and those tags' names as the line above says.
+ * - on each URL of a bookmark in `privately`, and on the URL its base entry had, the keyword and
+ *   the tags that no base entry of that URL has are withheld, and those tags' names as the line
+ *   above says.
  *
  * So what one run withholds, the next does too, wherever Places has taken it since: a keyword
  * follows a bookmark's new URL and is one word in all of Places, and tags reach another URL only
@@ -541,9 +542,15 @@ export function placesState(
     state.withholdTags(url, tags);
   }
   const touched = new Set<string>();
+  // The URL a base entry had for the bookmark too: Firefox moves every keyword of the URL a
+  // bookmark leaves to its new one (keywords.reassign), so what the old URL lost is the same
+  // private window's change.
+  const baseUrl = new Map<string, string>();
+  for (const t of base?.tables ?? []) {
+    for (const e of t.entries) if (e.url !== undefined) baseUrl.set(e.guid, e.url);
+  }
   for (const guid of privately) {
-    const url = urlNow(guid);
-    if (url !== undefined) touched.add(url);
+    for (const url of [urlNow(guid), baseUrl.get(guid)]) if (url !== undefined) touched.add(url);
   }
   state.touch(touched);
 
@@ -897,7 +904,10 @@ export function mergeMeta(
   const before = placesWas(was);
   let { keyword, tags } = file;
   let conflict = false;
-  if (now.keyword !== before.keyword) {
+  // A keyword that stood beside the line in place of the one it names (Behaviour 6) is the
+  // user's, and so is what Firefox does with it: removed or replaced there, it is no change to
+  // the line, which keeps its keyword and gets it set once the URL is free.
+  if (now.keyword !== before.keyword && (was.keyword === null || before.keyword === was.keyword)) {
     if (keyword === was.keyword) keyword = now.keyword;
     else conflict ||= keyword !== now.keyword;
   }
