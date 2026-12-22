@@ -1956,7 +1956,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_workspace_gone_during_the_write_holds_agents_off`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
   [`a_redraw_during_the_load_after_a_refusal_keeps_the_cursor_on_off`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
   [`a_redraw_with_no_ticket_takes_none`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
-  [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.js),
+  [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.ts),
   [`agent_role_cannot_open_setup`](../../tests/browser/browser_vimma_setup.ts)
 - M66. Tab sleep ([tab-sleep](../specs/tab-sleep.md) decision 8) **must not** unload an agent
   workspace tab while an agent connection is open, so that a tab id an agent was given never
