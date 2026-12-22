@@ -199,8 +199,8 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
 15. The first run with the feature on, and the first run of a table that takes over a folder
     (bookmarks-file Behaviour 18), removes no keyword and no tag: with `"all"`, the keywords and
     tags Places holds for the bookmarks of URL-string lines are written into the file as one edit,
-    and the status bar says how many lines changed (`bookmarks.toml: keywords and tags of 2
-bookmarks of "work" written to bookmarks.toml`); with `"vimma"` or `"none"`, nothing is written
+    and the status bar says how many lines changed
+    (`bookmarks.toml: keywords and tags of 2 bookmarks of "work" written to bookmarks.toml`); with `"vimma"` or `"none"`, nothing is written
     and those lines stay URL strings (Design decision 17). The bookmarks a table takes over from its
     folder are written the same way: as inline tables under `"all"`, as URL strings under `"vimma"`.
     Bookmarks with a private mark stay out of the adoption: the URL of a bookmark that a private
@@ -689,9 +689,10 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     a table's first run writes to its URL-string lines are read as every run reads them
     (Behaviour 16), so the line of a bookmark that a private window gave a keyword or tag, or
     changed, since the last run stays a URL string, and a value the base withholds is never
-    written. This holds for what a private window did while the feature was on, because the
-    marks are made from then: a keyword or tag a private window gave before the feature was
-    turned on carries no mark, cannot be told from the user's own, and is adopted; the guide
+    written. This holds for what a private window did once a run with the feature on has
+    started, because the marks are made from then: a keyword or tag a private window gave
+    before that (before the feature was turned on, or between turning it on and the next run)
+    carries no mark, cannot be told from the user's own, and is adopted; the guide
     says so (Delivery step 4). Rejected: adopting nothing a private window could have given (no
     keyword or tag of a URL ever opened in one), because Places does not record which window gave a value, so
     that rule would keep out every keyword and tag; and no adoption at all, which Design
