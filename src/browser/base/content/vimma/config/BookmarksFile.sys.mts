@@ -35,7 +35,7 @@ import {
   withoutMeta,
 } from "../core/bookmarks-file.mjs";
 import { MetaState, normUrl, recordKeywords } from "../core/bookmarks-meta.mjs";
-import { mergeOutside } from "../core/bookmarks-merge.mjs";
+import { forgottenLocal, mergeOutside } from "../core/bookmarks-merge.mjs";
 import { PLACES_ROOTS } from "../core/bookmarks.mjs";
 import {
   PUT_BACK_TIMES,
@@ -588,7 +588,9 @@ export class BookmarksFileImpl {
   /**
    * `:bookmarks forget` (Behaviour 19): turns the mirror off, across restarts, until the
    * bookmarks file's content changes or a file appears again; Places keeps every bookmark it
-   * has. The base keeps only the hash of the content it was forgotten for.
+   * has. The base keeps the hash of the content it was forgotten for, what is withheld, and the
+   * items a private window made or changed (core's forgottenLocal), which no later run can put
+   * back or tell apart: the table that takes their folder over again leaves them in Places.
    * @returns what to tell the user
    */
   forget(): Promise<string> {
@@ -608,18 +610,43 @@ export class BookmarksFileImpl {
       this.paused = null;
       this.lastInput = "";
       // What a private window gave stays withheld for the run that starts the mirror again
-      // (Behaviour 16), and what one made in a mirrored folder stays listed, so that the file
-      // does not take it when it takes the folder over again (Behaviour 12).
-      const withheld = this.base?.withheld;
-      const local = this.base?.local;
+      // (Behaviour 16), and what one made or changed in a mirrored folder stays listed, so that
+      // the file does not take it when it takes the folder over again (Behaviour 12). The marks
+      // of the changes no run has handled yet (the file is paused, or their burst has not run)
+      // are read here, with the base that still knows the tables, and end with it: once the
+      // base has no table, no event of these folders is followed. They are followed no more
+      // before Places is read, so that every change the marks name is in what is read.
+      const base = await this.loadBase();
+      this.follow(null);
+      const read = await this.readPlaces(false).catch((e) => {
+        // Nothing is forgotten: the base stays, and its folders are followed again.
+        this.follow(base);
+        throw e;
+      });
+      const withheld = base?.withheld;
+      const local = forgottenLocal({
+        base,
+        places: read.tree,
+        added: this.privateAdded,
+        changed: this.privateChanged,
+        normal: this.publicChanged,
+        folders: WorkspaceStore.definitions.workspaces.flatMap((d) => d.bookmarksFolder ?? []),
+      });
       await this.saveBase({
         version: 1,
-        source: r?.from ?? this.base?.source ?? BOOKMARKS_FILE,
+        source: r?.from ?? base?.source ?? BOOKMARKS_FILE,
         tables: [],
         forgotten: contentHash(r, text),
-        ...(local?.length ? { local } : {}),
+        ...(local.length ? { local } : {}),
         ...(withheld ? { withheld } : {}),
       });
+      // After the base, so that a quit in between leaves the marks for a base that still has
+      // its tables. New sets, as a stop makes them: a run it overtook may hold the old ones.
+      const marked = this.privateAdded.size + this.privateChanged.size > 0;
+      this.privateAdded = new Set();
+      this.privateChanged = new Set();
+      this.publicChanged = new Set();
+      if (marked) await this.savePrivate();
       return `${BOOKMARKS_FILE} forgotten: Places keeps every bookmark; the mirror is off until the file changes`;
     });
     run.catch((e) => console.error("vimma: bookmarks base not dropped", e));
@@ -1557,7 +1584,9 @@ export class BookmarksFileImpl {
       if (!outside.putBack) base = outside.base;
     }
     // Without a merge (`write_back` is not "all") the list stays as it is: a paused table's
-    // items are still there, and the merge that reads them again must know them.
+    // items are still there, and the merge that reads them again must know them. The plan
+    // leaves every listed item as it is, with all it holds, whether or not a merge named them
+    // in `keep`: a table that takes a folder over writes what the folder holds to the file.
     const local = outside ? outside.merge.local : (base?.local ?? []);
     const keep = outside ? outside.merge.keep : [];
     // Behaviour 16: the merge and the plan withhold the same bookmarks' URLs.
@@ -1591,6 +1620,7 @@ export class BookmarksFileImpl {
         approved: ok,
         hold: this.held,
         keep,
+        local,
         makeGuid: () => PU.history.makeGuid(),
         ...(meta && now.meta ? { meta: now.meta, putBackGuids: guids } : {}),
       });

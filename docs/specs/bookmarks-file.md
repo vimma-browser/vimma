@@ -875,7 +875,17 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   stopped. `:bookmarks forget`, a paused table and a base without tables keep the `local`
   list, as they keep what is withheld, so that turning the mirror on again takes over only
   what it would have taken before. A folder's later title from a normal window replaces one that was to be
-  put back, as for a bookmark; the folder stays on the list when a private window made it.)
+  put back, as for a bookmark; the folder stays on the list when a private window made it.
+  Since changed once more: `:bookmarks forget` also lists what the marks name when it runs, an
+  item a private window made and one it changed whose title, URL or folder is no longer its
+  line's, because no run follows a forget to put a change back or to list an addition, and the
+  table that takes the folder over again would write them to the file. A listed item stays in
+  Places as it is, and a line of its old name makes a bookmark of its own. An item that was only
+  sorted is not listed, because every line of its folder would then make a second bookmark. The
+  plan leaves a listed item alone with all it holds under every `write_back` value, where only
+  the merge of "all" did, because a takeover under "vimma" runs no merge. A table's own folder
+  is never listed, and a list that names one is read without it, because a kept folder keeps
+  every line from its bookmark and each run would then make the lines' bookmarks again.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

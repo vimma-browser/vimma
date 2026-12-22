@@ -983,6 +983,7 @@ export type MirrorInput = {
   approved: number | null;
   hold?: ReadonlySet<string>;
   keep?: Iterable<string>;
+  local?: Iterable<string>;
   makeGuid: () => string;
   meta?: PlacesMeta | undefined;
   putBackGuids?: ReadonlySet<string>;
@@ -1036,7 +1037,12 @@ export type AdoptItem = {
  *
  * `keep` lists Places items the file does not hold that stay as they are (Delivery slice 3: an
  * outside addition the file cannot hold, or one made in a private window); the folders above
- * them are never removed.
+ * them are never removed. `local` lists the items made or changed in a private window that the
+ * file never takes (the base's `local` list, Behaviour 12): each stays as it is with all it
+ * holds, as an item of `keep` does, also where no merge ran to name them in `keep` (a table
+ * that takes its folder over again after `:bookmarks forget`, `write_back` other than "all"). A
+ * table's own folder is never one of them, nor an item the base has as a line's: kept, every
+ * item of the folder would be left unclaimed and each line made a second time.
  *
  * `meta`, Places' keywords and tags, plans those too (docs/specs/bookmarks-tags-keywords.md);
  * without it (`vimma.feature.bookmarksMeta` is off) none is named and the base stores none.
@@ -1200,6 +1206,15 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   // Stryker disable next-line ArrayDeclaration: it is in no table's folder
   for (const g of input.keep ?? []) {
     if (mirroredIn.has(g) && !usedFolders.has(g)) keepItem(g);
+  }
+  const lineGuids = new Set((base?.tables ?? []).flatMap((t) => t.entries.map((e) => e.guid)));
+  // Stryker disable next-line ArrayDeclaration: it is in no table's folder
+  for (const g of input.local ?? []) {
+    const top = all.get(g)?.node;
+    if (!top || usedFolders.has(g) || lineGuids.has(g)) continue;
+    for (const n of subtree(top)) {
+      if (n.guid && mirroredIn.has(n.guid) && !usedFolders.has(n.guid)) keepItem(n.guid);
+    }
   }
 
   /** One set for every table: the tables' folders and every item a table placed. */

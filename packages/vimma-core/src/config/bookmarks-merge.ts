@@ -402,6 +402,66 @@ function orderOfLines(seq: readonly Leaf[]) {
   return order;
 }
 
+/**
+ * The base's `local` list once `:bookmarks forget` turns the mirror off (Behaviours 12 and 19):
+ * the items that stay in Places and out of the file when a table takes their folder over again.
+ * No run follows a forget to put a private window's change back, so the list takes what the
+ * marks name, and the marks end with it:
+ *
+ * - the list the base had, and every item a private window made since (`added`);
+ * - of the items a private window changed (`changed`), one the base does not know, and one whose
+ *   title, URL or folder is no longer the base's: only then does Places hold anything of that
+ *   window's. A sort changes every item of its folder and none of those, so that it lists
+ *   nothing: a listed item is no line's bookmark, and the line of each would make a second one;
+ * - but none a normal window changed since (`normal`), none Places has no more, and never a
+ *   table's folder, a workspace's (`folders`) or an item at the toolbar's top: with a table's
+ *   folder listed, every item in it would be kept from its line.
+ */
+export function forgottenLocal(input: {
+  base: (RunBase & { local?: readonly string[] }) | null;
+  places: PlacesNode;
+  added: Iterable<string>;
+  changed: Iterable<string>;
+  normal: ReadonlySet<string>;
+  folders?: Iterable<string>;
+}): string[] {
+  const all = indexPlaces(input.places);
+  const tables = input.base?.tables ?? [];
+  const never = new Set<string>([...tables.map((t) => t.folder), ...(input.folders ?? [])]);
+  // An entry's line, never where Places had the item (`inPlaces`): a merge may have read that
+  // while a private window's change was still to be put back.
+  /** guid → the name, URL and folder the base's line gives it */
+  const known = new Map<string, { name: string; url: string; parent: string | null }>();
+  for (const t of tables) {
+    const folderAt = new Map(
+      t.entries.filter((e) => e.kind === "folder").map((e) => [e.path.join("\0"), e.guid]),
+    );
+    for (const e of t.entries) {
+      const parent =
+        e.path.length === 1 ? t.folder : (folderAt.get(e.path.slice(0, -1).join("\0")) ?? null);
+      known.set(e.guid, { name: e.path.at(-1)!, url: e.url ?? "", parent });
+    }
+  }
+  const asBase = (g: string) => {
+    const was = known.get(g);
+    const at = all.get(g);
+    if (!was || !at) return false;
+    const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
+    const named = was.name === placesTitle(at.node) || was.name === (at.node.title ?? "");
+    return named && url === was.url && at.parent === was.parent;
+  };
+  const out = new Set<string>();
+  const list = (g: string) => {
+    const at = all.get(g);
+    if (!at || at.parent === PLACES_ROOTS.toolbar || never.has(g) || input.normal.has(g)) return;
+    out.add(g);
+  };
+  for (const g of input.base?.local ?? []) list(g);
+  for (const g of input.added) list(g);
+  for (const g of input.changed) if (!asBase(g)) list(g);
+  return [...out];
+}
+
 /** What `mergeOutside` reads. */
 export type MergeInput = {
   text: string;
@@ -1491,6 +1551,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const mergedFolders = new Set(resolved.flatMap((r) => (r.status === "ok" ? [r.folder] : [])));
   for (const g of local) {
     if (localNow.has(g) || !all.has(g)) continue;
+    // A table's own folder is never an item made in a private window, whatever list names it:
+    // kept with all it holds, no line of the table would find its bookmark, and the plan would
+    // make each a second time. Every table's folder is at the toolbar's top (D6).
+    if (tableFolders.has(g) || baseFolders.has(g) || all.get(g)?.parent === PLACES_ROOTS.toolbar)
+      continue;
     let read = false;
     for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
       if (tableFolders.has(p) || baseFolders.has(p)) {
