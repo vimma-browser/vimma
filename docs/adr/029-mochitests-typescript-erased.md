@@ -205,7 +205,9 @@ the macOS content sandbox reads a test file from `engine/`.)
     re-runs the same-program check and reads the diff of types: no `any`, and no `as` where the
     JavaScript checked a value at run time. The mochitests do not ship, so the step is not on
     the release path and needs no security review; a batch that renames tests which
-    `docs/security/` cites runs `npm run security-links`. (Since changed: since #2445 the step
+    `docs/security/` cites runs `npm run security-links`. (Since changed: the same-program check
+    went with the last conversion, decision 11, so a review of a new test reads its types only.)
+    (Since changed: since #2445 the step
     runs in `npm run import` (decision 6), which `release.yml` runs on the release builder, so it
     is on the release path, and it stays there. Reasons: every build, release builds included,
     then prepares the tree through one code path; the step uses only `stripTypes`, which the

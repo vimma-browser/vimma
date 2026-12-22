@@ -440,8 +440,8 @@ Writing a browser module in TypeScript:
 
 A new test is `tests/browser/browser_vimma_<name>.ts`, with a `browser.toml` section that names
 `browser_vimma_<name>.js`; `tools/test/mjs-ratchet.test.ts` fails on any `browser_vimma_*.js` or
-`head*.js` file there, because every test and head file is TypeScript. The file is a script, as the harness loads it, and only erasable syntax
-passes (`erasableSyntaxOnly`): annotations, `as`, `satisfies`, `type` aliases and interfaces, and
+`head*.js` file there, because every test and head file is TypeScript. The file is a script, as
+the harness loads it, and only erasable syntax passes (`erasableSyntaxOnly`): annotations, `as`, `satisfies`, `type` aliases and interfaces, and
 `declare` for a class's fields; no `enum`, no `namespace` with values, no parameter properties.
 
 - A test may `import type` a type, which erases to blanks. A head file may not: an import makes

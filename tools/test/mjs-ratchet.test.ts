@@ -95,7 +95,9 @@ function mochitestJavaScript(p: string): boolean {
 
 /** What breaks the mochitest rule: a .js test or head file. */
 function mochitestRatchetErrors(tracked: string[]): string[] {
-  return tracked.filter(mochitestJavaScript).map((p) => `${p} is new: write it as .ts (ADR-029)`);
+  return tracked
+    .filter(mochitestJavaScript)
+    .map((p) => `${p} is JavaScript: write it as .ts (ADR-029)`);
 }
 
 describe("mochitests and their head files are .ts (ADR-029, #2443)", () => {
@@ -113,9 +115,9 @@ describe("mochitests and their head files are .ts (ADR-029, #2443)", () => {
       "tests/e2e/fixtures/bench-shop/app.js",
     ];
     expect(mochitestRatchetErrors(tracked)).toEqual([
-      `${T}browser_vimma_new.js is new: write it as .ts (ADR-029)`,
-      `${T}head_vimma_new.js is new: write it as .ts (ADR-029)`,
-      `${T}head.js is new: write it as .ts (ADR-029)`,
+      `${T}browser_vimma_new.js is JavaScript: write it as .ts (ADR-029)`,
+      `${T}head_vimma_new.js is JavaScript: write it as .ts (ADR-029)`,
+      `${T}head.js is JavaScript: write it as .ts (ADR-029)`,
     ]);
   });
 
