@@ -306,6 +306,8 @@ export class World {
    * twice, but never nowhere (bookmarks-file D18).
    */
   madeByStopped = new Set<string>();
+  /** The same bookmarks, each as its line's URL and name. */
+  madeLines = new Set<string>();
   /** The run asked and got a no: the text the mirror waits on. */
   declined: string | null = null;
   /** A run stopped half way: what the file set then, the base may not record. */
@@ -833,14 +835,25 @@ export class World {
         );
         // A keyword changed in Firefox rewrites the keyword and tags of a line, or its form,
         // and nothing else of it. So does a bookmark a stopped run made: the merge reads it as
-        // made in Firefox (bookmarks-file D18), with what its URL has; a keyword and tags are
-        // the URL's, so every line of that URL may show them.
+        // made in Firefox (bookmarks-file D18) and gives its line what its URL has, or writes it
+        // as a line of its own; a keyword and tags are the URL's, so another line of that URL
+        // may show them too, as that new line does, and nothing else.
         const after = linesOf(m.text) ?? [];
-        const metaOnly =
-          (this.metaInFirefox || lost.every((l) => this.madeByStopped.has(l.url))) &&
-          lost.every((l) =>
-            after.some((n) => n.table === l.table && n.title === l.title && n.url === l.url),
+        const had = new Set((linesOf(this.text) ?? []).map(key));
+        const extra = after.filter((l) => !hold.has(l.table) && !had.has(key(l)));
+        const sameAs = (l: (typeof after)[number]) =>
+          after.find((n) => n.table === l.table && n.title === l.title && n.url === l.url);
+        const byStopped = (l: (typeof after)[number]) =>
+          this.madeLines.has(`${l.url}\0${l.title}`) ||
+          extra.some(
+            (x) =>
+              x !== sameAs(l) &&
+              x.url === l.url &&
+              this.madeByStopped.has(l.url) &&
+              JSON.stringify(x.meta) === JSON.stringify(sameAs(l)?.meta),
           );
+        const metaOnly =
+          (this.metaInFirefox || lost.every(byStopped)) && lost.every((l) => !!sameAs(l));
         if (lost.length && !this.changedInFirefox && !metaOnly) {
           throw new Error(
             `the merge dropped or rewrote ${JSON.stringify(lost)} though no bookmark changed in Firefox:\n${m.text}`,
@@ -849,8 +862,6 @@ export class World {
         // A line more than the file had is a bookmark that came into the folder in Firefox.
         const count = (text: string) =>
           (linesOf(text) ?? []).filter((l) => !hold.has(l.table)).length;
-        const had = new Set((linesOf(this.text) ?? []).map(key));
-        const extra = (linesOf(m.text) ?? []).filter((l) => !hold.has(l.table) && !had.has(key(l)));
         if (
           count(m.text) > count(this.text) &&
           !this.addedInFirefox &&
@@ -928,7 +939,10 @@ export class World {
     this.store = first.store;
     if (first.outcome === "quit" || first.outcome === "failed") {
       for (const o of p.ops) {
-        if (o.op === "insert" && o.kind === "bookmark") this.madeByStopped.add(o.url);
+        if (o.op === "insert" && o.kind === "bookmark") {
+          this.madeByStopped.add(o.url);
+          this.madeLines.add(`${o.url}\0${o.title}`);
+        }
       }
     }
     if (first.outcome === "quit") {
@@ -973,7 +987,10 @@ export class World {
       this.changedInFirefox &&= !through;
       this.metaInFirefox &&= !through;
       this.addedInFirefox &&= !through || toAdopt;
-      if (through) this.madeByStopped.clear();
+      if (through) {
+        this.madeByStopped.clear();
+        this.madeLines.clear();
+      }
     }
     // The host reads the file the adoption wrote at once.
     if (adopted && again < 2) return this.run(mode, hold, undefined, again + 1);

@@ -723,12 +723,13 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     private window's, `:bookmarks forget` lists it and `:bookmarks export` leaves it out,
     because without the mark the next merge under `write_back = "all"`, the takeover after a
     forget, or an export would read the held value as a normal change and write it to the
-    file. The base entry of a held line's bookmark records where Places has it (`inPlaces`), as
-    that of a bookmark held without a line does, so that a forget lists it and an export leaves
+    file. The base entry of a held line's bookmark records where Places has it (`inPlaces`,
+    marked `held`), as that of a bookmark held without a line does, so that a forget lists it and an export leaves
     it out while it is marked and Places still has it there, whatever the change was. Such an
     entry's URL is where Places has it; an entry whose URL is not, which a merge stores for a
     run that stops before it puts the line back, is still the file's line, and an export
-    writes it as that line. The mark
+    writes it as that line, also where only its name or folder in Places differs, because only
+    an entry marked `held` can have a URL that is no line's. The mark
     goes with the run that puts the bookmark back, or with a normal window's change of it, and
     a kept mark is no new change for the notice that a private window's change is not written.
     A takeover (after a forget or a lost base) that gives a line a new bookmark and keeps the

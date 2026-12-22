@@ -353,7 +353,7 @@ describe("export: a held bookmark a private window changed", () => {
     // has the URL a private window gave the bookmark, and where Places has it.
     const held: BaseEntry = {
       ...entry("mail________", ["Mail"], SECRET),
-      inPlaces: { url: SECRET, name: "Mail", parent: "" },
+      inPlaces: { url: SECRET, name: "Mail", parent: "", held: true },
     };
     const r = exportBookmarks({
       places: places([folder(WORK, "work", [docs(), mail("Mail", SECRET)])]),
@@ -393,4 +393,36 @@ describe("export: a held bookmark a private window changed", () => {
     expect(ok(r).text).not.toContain(SECRET);
     expect(tables(r)).toEqual([["work", PLAIN]]);
   });
+
+  // A merge stores where Places has a bookmark whose name or folder a private window changed;
+  // with the line's URL the same, the entry is still the file's line until a run puts it back.
+  test.each([
+    ["renamed", { url: MAIL, name: "Secret name", parent: "" }, [docs(), mail("Secret name")]],
+    [
+      "moved",
+      { url: MAIL, name: "Mail", parent: "docs________" },
+      [docs([bm("guide_______", "Guide", GUIDE), mail()])],
+    ],
+  ] as const)(
+    "export: a marked bookmark a stopped merge left %s with its line's URL keeps that line",
+    (_, inPlaces, children) => {
+      const stopped: BaseEntry = { ...entry("mail________", ["Mail"], MAIL), inPlaces };
+      const r = exportBookmarks({
+        places: places([folder(WORK, "work", [...children])]),
+        workspaces,
+        base: {
+          tables: [
+            {
+              name: "work",
+              folder: WORK,
+              entries: [...base().tables[0]!.entries.slice(0, 2), stopped],
+            },
+          ],
+        },
+        marks: { added: [], changed: ["mail________"], normal: new Set<string>() },
+      });
+      expect(ok(r).text).not.toContain("Secret name");
+      expect(tables(r)).toEqual([["work", PLAIN]]);
+    },
+  );
 });

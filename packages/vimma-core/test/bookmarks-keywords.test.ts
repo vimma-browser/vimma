@@ -459,7 +459,7 @@ describe("bookmarks.toml: whose a keyword is", () => {
         url: MAIL,
         guid: "mail00000000",
         meta: { owned: false, keyword: "m", tags: [] },
-        inPlaces: { url: MAIL, name: "mail", parent: "" },
+        inPlaces: { url: MAIL, name: "mail", parent: "", held: true },
       },
     ]);
     // Places drops the keywords of a URL with its last bookmark: the bookmark is kept.
@@ -505,7 +505,7 @@ describe("bookmarks.toml: whose a keyword is", () => {
       url: MAIL,
       guid: "mail00000000",
       meta: { owned: false, keyword: "m", tags: [] },
-      inPlaces: { url: MAIL, name: "mail", parent: "" },
+      inPlaces: { url: MAIL, name: "mail", parent: "", held: true },
     });
     expect(three.store.at(MAIL).keyword).toBe("m");
   });
@@ -683,7 +683,7 @@ describe("bookmarks.toml: a bookmark a takeover keeps beside a line of its name"
       url: MAIL,
       guid: kept.guid,
       meta: { owned: false, keyword: "m", tags: [] },
-      inPlaces: { url: MAIL, name: "b00", parent: "" },
+      inPlaces: { url: MAIL, name: "b00", parent: "", held: true },
     });
     expect(play(w, steps.slice(3))).toBe(true);
     // The line gets back its old URL; the user's keyword stays in Places, out of the line.

@@ -198,8 +198,10 @@ function privateView(
       const parent = e.path.length === 1 ? t.folder : folderAt.get(e.path.slice(0, -1).join("\0"));
       if (parent === undefined || lines.has(e.guid)) continue;
       // A held item's entry has the URL where Places has it (`inPlaces`), which may be what the
-      // private window gave it: that is no line the file agreed on, so the item is left out.
-      if (e.inPlaces && e.url === e.inPlaces.url && changed.has(e.guid)) continue;
+      // private window gave it: that is no line the file agreed on, so the item is left out. A
+      // merge's entry for a run that stopped keeps the line's URL, also where only the name or
+      // folder in Places differs, and is written as that line.
+      if (e.inPlaces?.held && e.url === e.inPlaces.url && changed.has(e.guid)) continue;
       const folder = e.kind === "folder";
       lines.set(e.guid, { name: e.path.at(-1)!, url: folder ? "" : (e.url ?? ""), parent, folder });
     }

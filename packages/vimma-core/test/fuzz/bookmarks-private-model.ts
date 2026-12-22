@@ -329,7 +329,8 @@ class World {
           const e = this.base?.tables
             .find((t) => t.name === l.table)
             ?.entries.find((x) => x.path.join("\0") === l.path.join("\0"));
-          return !!e && (e.meta?.places ?? e.meta)?.keyword !== l.meta.keyword;
+          // An entry without `meta` has no record of what Places held: nothing stands in there.
+          return !!e?.meta && (e.meta.places ?? e.meta).keyword !== l.meta.keyword;
         });
         return {
           changed: [],

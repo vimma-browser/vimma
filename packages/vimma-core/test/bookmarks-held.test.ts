@@ -368,6 +368,15 @@ describe("the stored base", () => {
     }
     const again = parseBase(formatBase(parseBase(stored(whole))!));
     expect(again?.tables[0]?.entries[0]?.inPlaces).toEqual(whole);
+    // `held` is kept only as true: anything else reads as a merge's entry.
+    const held = { ...whole, held: true };
+    const kept = parseBase(formatBase(parseBase(stored(held))!));
+    expect(kept?.tables[0]?.entries[0]?.inPlaces).toEqual(held);
+    for (const not of [false, 1, "true"]) {
+      expect(parseBase(stored({ ...whole, held: not }))?.tables[0]?.entries[0]?.inPlaces).toEqual(
+        whole,
+      );
+    }
   });
 });
 

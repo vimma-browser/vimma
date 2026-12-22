@@ -122,7 +122,9 @@ export type BookmarksSource = "bookmarks.toml" | "config.toml";
  * so that a run that stopped there is not read as a change made in Firefox; the plan matches lines
  * by `path` and `url` alone. The plan gives it to a bookmark it holds without a line, and to the
  * folders above one (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), which stay as Places has
- * them. `name` is the title as Places has it, and `url` is "" for a folder.
+ * them. `name` is the title as Places has it, and `url` is "" for a folder. `held` marks the
+ * plan's: such an entry's URL may be where Places has it, not a line the file agreed on, which
+ * `:bookmarks export` needs to know; a merge's entry keeps the line's URL.
  */
 export type BaseEntry = {
   path: string[];
@@ -130,7 +132,7 @@ export type BaseEntry = {
   url?: string;
   guid: string;
   meta?: BaseMeta;
-  inPlaces?: { url: string; name: string; parent: string };
+  inPlaces?: { url: string; name: string; parent: string; held?: true };
 };
 export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; meta?: true };
 /**
@@ -740,7 +742,12 @@ export function parseBase(text: string): Base | null {
         typeof at.url === "string" &&
         typeof at.name === "string" &&
         typeof at.parent === "string"
-          ? { url: at.url, name: at.name, parent: at.parent }
+          ? {
+              url: at.url,
+              name: at.name,
+              parent: at.parent,
+              ...(at.held === true ? { held: true as const } : {}),
+            }
           : undefined;
       if (e.kind === "folder") {
         entries.push({
@@ -1456,6 +1463,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
             url: heldAt,
             name: item.title,
             parent: parentGuid === tableFolder ? "" : parentGuid,
+            held: true as const,
           };
           const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid, inPlaces };
           if (was?.url === heldAt && was.meta) entry.meta = was.meta;
@@ -1777,6 +1785,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       url: at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "",
       name: at.node.title ?? "",
       parent: at.parent === tableFolder ? "" : (at.parent ?? ""),
+      held: true,
     };
     return entry;
   };
