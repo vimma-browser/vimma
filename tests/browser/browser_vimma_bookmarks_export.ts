@@ -653,3 +653,69 @@ for (const mode of [null, "vimma", "none"]) {
     await reset();
   });
 }
+
+/**
+ * A quit and a start while the file has an error and a private window's rename waits in the
+ * profile: `act` runs after the start, before Places is ready and the marks are read again.
+ * Returns once `act` has ended and the start has finished.
+ */
+async function afterARestart(act: (ready: () => void) => Promise<void>) {
+  await IOUtils.writeUTF8(bookmarksFile, MIRRORED);
+  await untilTopFolder("kept");
+  await IOUtils.writeUTF8(bookmarksFile, `${MIRRORED}broken\n`);
+  await quiet();
+  Assert.equal(mirror.paused?.why, "error", "the file is paused");
+  const mail = (await PlacesUtils.bookmarks.fetch({ url: "https://mail.example.com/" })) as {
+    guid: string;
+  };
+  await inPrivate(async () => {
+    await PlacesUtils.bookmarks.update({ guid: mail.guid, title: "secret title" });
+  });
+  await mirror.privateSaved;
+  const init = mirror.initComplete;
+  let release: () => void = () => {};
+  mirror.deactivate();
+  mirror.initComplete = () => new Promise<void>((r) => (release = r));
+  mirror.activate();
+  try {
+    await act(() => release());
+  } finally {
+    mirror.initComplete = init;
+    release();
+    await mirror.settledRuns();
+  }
+  return mail.guid;
+}
+
+add_task(async function export_bang_right_after_a_start_waits_for_the_kept_marks() {
+  await afterARestart(async (ready) => {
+    const said = mirror.exportFile(window, true);
+    await mirror.settledRuns();
+    Assert.ok(!promptOpen(), "nothing is asked before the start has read what the profile kept");
+    ready();
+    await waitUntil(() => promptOpen(), "export! asks once it has");
+    await pastSettle();
+    EventUtils.synthesizeKey("y");
+    Assert.stringContains(await said, "bookmarks.toml written", "and writes");
+  });
+  const text = await IOUtils.readUTF8(bookmarksFile);
+  Assert.ok(!FROM_PRIVATE.test(text), `none of the rename is written: ${JSON.stringify(text)}`);
+  Assert.stringContains(text, '"Mail" = "https://mail.example.com/"', "its line is");
+  await reset();
+});
+
+add_task(async function forget_right_after_a_start_waits_for_the_kept_marks() {
+  let done = false;
+  const mail = await afterARestart(async (ready) => {
+    const said = mirror.forget().then((s: string) => {
+      done = true;
+      return s;
+    });
+    await mirror.settledRuns();
+    Assert.ok(!done, "nothing is forgotten before the start has read what the profile kept");
+    ready();
+    Assert.stringContains(await said, "forgotten", "forget goes on once it has");
+  });
+  Assert.deepEqual(mirror.base?.local, [mail], "the renamed bookmark is listed as a private one");
+  await reset();
+});

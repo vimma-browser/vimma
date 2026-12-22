@@ -382,6 +382,7 @@ export class BookmarksFileImpl {
   declare errors: BookmarksFileError[];
   declare warnings: BookmarksFileError[];
   declare privatePath: string;
+  declare startRead: Promise<void>;
   declare privateMeta: Map<string, number>;
   declare privateSaved: Promise<void>;
   declare metaListener: ((events: unknown[]) => void) | null;
@@ -492,6 +493,12 @@ export class BookmarksFileImpl {
     this.warnings = [];
     this.privatePath = options.privatePath ?? PathUtils.join(PathUtils.profileDir, PRIVATE_FILE);
     /**
+     * Settles once the last start has read what the profile kept (the private marks, the base)
+     * or has given up. A command that reads the marks waits for it: `active` is set at once,
+     * but Places is ready only later, and the marks read before that would be empty.
+     */
+    this.startRead = Promise.resolve();
+    /**
      * Each bookmark whose URL's keyword or tags a private window changed, by `windowSeq` (0: read
      * from the profile at start), until a run has applied its plan: core's `putBackGuids`.
      */
@@ -525,7 +532,7 @@ export class BookmarksFileImpl {
     if (this.active) return;
     this.active = true;
     trackLibraryOpeners();
-    this.initComplete()
+    this.startRead = this.initComplete()
       .then(async () => {
         if (!this.active) return;
         this.placesReady = true;
@@ -594,8 +601,19 @@ export class BookmarksFileImpl {
    * @returns what to tell the user
    */
   forget(): Promise<string> {
-    if (!this.active) return Promise.resolve(":bookmarks forget: bookmarks in a file are off");
-    const run: Promise<string> = this.edits.run(async () => {
+    const off = ":bookmarks forget: bookmarks in a file are off";
+    if (!this.active) return Promise.resolve(off);
+    // After the start has read the marks a quit left (startRead): a forget before that would
+    // list none of them, and drop the tables their items are known by.
+    const run: Promise<string> = this.startRead.then(() => this.forgetNow(off));
+    run.catch((e) => console.error("vimma: bookmarks base not dropped", e));
+    return run;
+  }
+
+  /** The forget, once the start is over. `off`: what it says when the mirror stopped meanwhile. */
+  forgetNow(off: string): Promise<string> {
+    if (!this.active) return Promise.resolve(off);
+    return this.edits.run(async () => {
       this.cancelAsk?.();
       this.burst.clear();
       this.held.clear();
@@ -652,8 +670,6 @@ export class BookmarksFileImpl {
       }
       return `${BOOKMARKS_FILE} forgotten: Places keeps every bookmark; the mirror is off until the file changes`;
     });
-    run.catch((e) => console.error("vimma: bookmarks base not dropped", e));
-    return run;
   }
 
   /** The words `:bookmarks` takes while the mirror runs, for Tab. */
@@ -677,6 +693,10 @@ export class BookmarksFileImpl {
     if (!this.active) return ":bookmarks export: bookmarks in a file are off";
     if (win && isPrivate(win)) return PRIVATE_REFUSAL;
     if (!this.writeFile) return `${BOOKMARKS_FILE} cannot be written here; nothing exported`;
+    // After the start has read the marks a quit left (startRead): an export before that would
+    // read Places without them.
+    await this.startRead;
+    if (!this.active) return ":bookmarks export: bookmarks in a file are off";
     const first = await this.edits.run(() => this.exportNow(win, replace, null));
     if (!("ask" in first)) return this.afterExport(first);
     const answer: "yes" | "no" | "busy" = await new Promise((resolve) => {

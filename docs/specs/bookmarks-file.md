@@ -894,12 +894,15 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   where a run writes only its own edits, so the list and the marks have to be applied to it as
   well. An item a private window changed is written as its base line had it (name, URL and
   folder), because the file then holds what it last agreed on with Places and the run of it
-  puts the change back as any run does, where leaving the line out would be read as the line's
-  removal; one that no line knows is left out. A bookmark with a line that sits inside a
+  treats the change as any run does (a new title or URL is put back), where leaving the line
+  out would be read as the line's removal; one that no line knows is left out. A bookmark with a line that sits inside a
   left-out folder is written by its line for the same reason. A left-out item reserves no
   name, because `Title (2)` on a written item would show that a hidden one of that name
-  exists. What a private window did in a folder that no table mirrored at the time is not
-  marked, so an export cannot tell it apart.)
+  exists. What a private window did in a folder that no table mirrored at the time (before any
+  file, in a workspace's folder the file has no table for, after `:bookmarks forget`) is not
+  marked, so an export cannot tell it apart. An export or a forget typed right after a start
+  waits for that start to read the marks the profile kept, because they are read only once
+  Places is ready.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

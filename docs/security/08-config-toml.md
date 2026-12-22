@@ -396,14 +396,21 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   holds and counted in the notice, also after `:bookmarks forget`; an item one changed is
   written as its base line had it, by name, URL and folder, wherever Places has it now, and
   left out when no line knows it, so that `export!` of a file that stopped reading (the way to
-  repair it) holds what the file last agreed on and the run after it puts the change back.
+  repair it) holds what the file last agreed on. The run of the new file then treats the
+  change as a run treats any private window's change: it puts a new title or URL back, and
+  under `"all"` it writes a move into a folder a private window made, or out of the table, as
+  the line's removal, without the private window's title or URL (the backup keeps the line).
   A bookmark with a line inside a folder that is left out is written by that line too, so no
   line of the file's own is dropped. A left-out item takes no name, so no `(2)` shows that it
-  exists. With keywords and tags, the export reads Places as a run does: without what the base
-  withholds and what a private window gave since. A later change to the bookmark from a normal
+  exists. Given keywords and tags, the export's writer reads Places as a run does, without what
+  the base withholds and what a private window gave since; the command passes it none yet and
+  writes URL strings. An export or a `:bookmarks forget` typed right after a start waits until
+  that start has read the marks the profile kept, because `active` is set before Places is
+  ready and the marks read before that would be empty. A later change to the bookmark from a normal
   window makes it an ordinary one, as for the mirror. Limit: the marks exist only while a table
-  mirrors the folder, so what a private window did in a folder before any file mirrored it, or
-  between `:bookmarks forget` and the next file, is exported like any other bookmark; an item's
+  mirrors the folder, so what a private window did in a folder before any file mirrored it, in
+  a workspace's folder that the current file has no table for (which `export!` brings into the
+  file), or between `:bookmarks forget` and the next file, is exported like any other bookmark; an item's
   place among its folder's items is Places'. The only Places writes are renames of
   exported items to the names the file holds (Behaviour 15); an item left out stays, and the
   first load asks before it would delete it (Behaviour 18). Agents cannot reach it: the agent
@@ -419,6 +426,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_private_window_does_not_export`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`export_bang_leaves_out_a_bookmark_a_private_window_made`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`export_bang_of_a_file_with_an_error_writes_no_private_change`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_bang_right_after_a_start_waits_for_the_kept_marks`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`forget_right_after_a_start_waits_for_the_kept_marks`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`export: an item the base lists as a private window's is left out with all it holds`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
   [`export: an item a private window changed is written as its line had it, where Places has it`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
   [`export: an item a private window changed that has no line is left out with all it holds`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),

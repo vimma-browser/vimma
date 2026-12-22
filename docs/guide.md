@@ -6837,10 +6837,13 @@ asks. A table the file already
 mirrors is exported from its folder even when no workspace has that name, so `export!` never
 drops one. A private window exports nothing, and an export leaves out what a private window
 added to a folder the file mirrors: the notice counts it
-(`left out: 1 made or changed in a private window`), and the bookmark stays in Firefox. A
-bookmark that a private window renamed, moved or gave a new address is written as its line had
-it. Change such a bookmark in a normal window (rename it, or move it to another folder) and it
-is exported like any other. `Tab` after `:bookmarks ` completes `export`,
+(`left out: 1 made or changed in a private window`). With `write_back = "all"` the bookmark
+stays in Firefox; with `"vimma"` or `"none"` the folder is put back to the file, as after every
+change made in Firefox. A bookmark that a private window renamed, moved or gave a new address
+is written as its line had it. Change such a bookmark in a normal window (rename it, or move it
+to another folder) and it is exported like any other. A workspace's folder that the file has no
+table for yet is exported as Firefox has it, whichever window its bookmarks came from.
+`Tab` after `:bookmarks ` completes `export`,
 `export!` and `forget`.
 
 Vimma reads `bookmarks.toml` from the folder that holds `config.toml` (`~/.config/vimma/`, or
