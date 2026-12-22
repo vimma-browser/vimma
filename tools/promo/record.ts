@@ -48,6 +48,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { x11Only } from "../display-env.ts";
 import { Ctl, findVimmaCtl } from "../e2e/driver.ts";
 import { findBuild, launch, quitBrowser, startXvfb } from "../e2e/launcher.ts";
 import { startPageServer } from "../e2e/pages.ts";
@@ -643,9 +644,8 @@ async function main() {
     );
     // our own Xvfb at the full screen size, with the window in CSS pixels: launch()'s own
     // Xvfb would be the window's size, which is smaller once devPixelsPerPx is over 1
-    const baseEnv: NodeJS.ProcessEnv = { ...process.env, DISPLAY: display.display };
-    delete baseEnv.WAYLAND_DISPLAY;
-    const env = { ...build.env, GDK_BACKEND: "x11", MOZ_ENABLE_WAYLAND: "0" };
+    const baseEnv = x11Only(process.env, display.display);
+    const env = x11Only(build.env);
 
     const manifest = {
       geometry: screen,

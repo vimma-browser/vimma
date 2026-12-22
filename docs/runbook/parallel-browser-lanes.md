@@ -8,6 +8,9 @@ worktree:
 ln -s <main checkout>/node_modules node_modules   # or npm ci
 npm run lane:setup          # copy, reset, import, artifact build, verify
 npm run mochitest -- --artifact tests/browser/
+# headed, on an Xvfb of :100 or higher, never the desktop ("Test browsers stay off the desktop's
+# display" in testing.md):
+DISPLAY=:100 npm run mochitest -- --artifact --headed tests/browser/browser_vimma_<name>.ts
 npm run lane:teardown       # when done: removes this worktree's engine/
 ```
 

@@ -314,10 +314,13 @@ describe("browser command line and environment", () => {
     expect(env.WAYLAND_DISPLAY).toBeUndefined();
   });
 
-  it("keeps the caller's display when it does not start Xvfb", () => {
-    const env = browserEnv({ DISPLAY: ":0", WAYLAND_DISPLAY: "w" }, {});
-    expect(env.DISPLAY).toBe(":0");
-    expect(env.WAYLAND_DISPLAY).toBe("w");
+  // With DISPLAY on an Xvfb and WAYLAND_DISPLAY set, the browser opened on the desktop's Wayland
+  // compositor: on the caller's display it uses that X display only.
+  it("keeps the caller's X display when it does not start Xvfb, never Wayland", () => {
+    const env = browserEnv({ DISPLAY: ":117", WAYLAND_DISPLAY: "w", WAYLAND_SOCKET: "5" }, {});
+    expect(env).toMatchObject({ DISPLAY: ":117", GDK_BACKEND: "x11", MOZ_ENABLE_WAYLAND: "0" });
+    expect(env.WAYLAND_DISPLAY).toBeUndefined();
+    expect(env.WAYLAND_SOCKET).toBeUndefined();
   });
 
   // GDK_SCALE=2 on a developer's desktop gave a 2× crop. Local runs must render as CI.
@@ -377,9 +380,10 @@ describe("browser command line and environment", () => {
       LANG: "C.UTF-8",
       TZ: "UTC",
       DISPLAY: ":0",
-      WAYLAND_DISPLAY: "wayland-1",
       XDG_RUNTIME_DIR: "/run/user/1000",
       XAUTHORITY: "/run/user/1000/xauth",
+      GDK_BACKEND: "x11",
+      MOZ_ENABLE_WAYLAND: "0",
       GTK_THEME: "Adwaita",
       MOZ_CRASHREPORTER_DISABLE: "1",
       DBUS_SESSION_BUS_ADDRESS: "disabled:",
@@ -504,9 +508,15 @@ describe("pickDisplay", () => {
 describe("displayMode", () => {
   it("on Linux, Xvfb without a display or with --xvfb, else the caller's display", () => {
     expect(displayMode({ platform: "linux", env: {} })).toBe("xvfb");
-    expect(displayMode({ platform: "linux", env: { DISPLAY: ":0" } })).toBe("display");
-    expect(displayMode({ platform: "linux", xvfb: true, env: { DISPLAY: ":0" } })).toBe("xvfb");
+    expect(displayMode({ platform: "linux", env: { DISPLAY: ":117" } })).toBe("display");
+    expect(displayMode({ platform: "linux", xvfb: true, env: { DISPLAY: ":117" } })).toBe("xvfb");
     expect(displayMode({ platform: "linux", headless: true, env: {} })).toBe("headless");
+  });
+
+  // A desktop's own display (Xorg's or XWayland's, below :100) is never a test browser's.
+  it("on Linux, its own Xvfb when DISPLAY is the desktop's", () => {
+    for (const DISPLAY of [":0", ":1", ":0.0", ":99"])
+      expect(displayMode({ platform: "linux", env: { DISPLAY } })).toBe("xvfb");
   });
 
   it("on macOS, headless by default, even with XQuartz's DISPLAY", () => {
@@ -651,7 +661,7 @@ describe("launch and teardown (fake browser)", () => {
     cleanups.push(() => session.teardown());
     const seen = JSON.parse(readFileSync(join(session.profile, "fake-browser.json"), "utf8"));
     expect(seen.env.GDK_SCALE).toBeUndefined();
-    expect(seen.env.MOZ_ENABLE_WAYLAND).toBeUndefined();
+    expect(seen.env.MOZ_ENABLE_WAYLAND).toBe("0");
     expect(seen.home).toBe(join(session.profile, ".e2e-home"));
     expect(seen.tmp).toBe(join(session.profile, ".e2e-tmp"));
   });
