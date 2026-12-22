@@ -1212,8 +1212,14 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   for (const g of input.local ?? []) {
     const top = all.get(g)?.node;
     if (!top || usedFolders.has(g) || lineGuids.has(g)) continue;
-    for (const n of subtree(top)) {
-      if (n.guid && mirroredIn.has(n.guid) && !usedFolders.has(n.guid)) keepItem(n.guid);
+    // Not into a table's folder that was put inside it: what that holds is its table's.
+    const under = [top];
+    while (under.length) {
+      const n = under.pop()!;
+      if (!n.guid || usedFolders.has(n.guid)) continue;
+      if (mirroredIn.has(n.guid)) keepItem(n.guid);
+      // Stryker disable next-line ArrayDeclaration: a stand-in has no guid
+      under.push(...(n.children ?? []));
     }
   }
 

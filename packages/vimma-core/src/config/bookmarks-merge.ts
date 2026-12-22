@@ -929,6 +929,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         const under: PlacesNode[] = [c];
         while (under.length) {
           const x = under.pop()!;
+          // A table's folder that was put inside it is that table's, with what it holds.
+          if (x.guid && (tableFolders.has(x.guid) || baseFolders.has(x.guid))) continue;
           if (x.guid && (x.typeCode === TYPE_BOOKMARK || x.typeCode === TYPE_FOLDER))
             keep.push(x.guid);
           under.push(...(x.children ?? []));
@@ -1568,6 +1570,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const under = [all.get(g)!.node];
     while (under.length) {
       const x = under.pop()!;
+      if (x.guid && (tableFolders.has(x.guid) || baseFolders.has(x.guid))) continue;
       if (x.guid && (x.typeCode === TYPE_BOOKMARK || x.typeCode === TYPE_FOLDER)) keep.push(x.guid);
       under.push(...(x.children ?? []));
     }

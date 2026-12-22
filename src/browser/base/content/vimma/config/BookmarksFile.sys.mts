@@ -632,7 +632,7 @@ export class BookmarksFileImpl {
         normal: this.publicChanged,
         folders: WorkspaceStore.definitions.workspaces.flatMap((d) => d.bookmarksFolder ?? []),
       });
-      await this.saveBase({
+      const saved = await this.saveBase({
         version: 1,
         source: r?.from ?? base?.source ?? BOOKMARKS_FILE,
         tables: [],
@@ -640,13 +640,16 @@ export class BookmarksFileImpl {
         ...(local.length ? { local } : {}),
         ...(withheld ? { withheld } : {}),
       });
-      // After the base, so that a quit in between leaves the marks for a base that still has
-      // its tables. New sets, as a stop makes them: a run it overtook may hold the old ones.
+      // After the base, and only once the profile has it, so that a quit in between, or a base
+      // that could not be written, leaves the marks for the stored base that still has its
+      // tables. New sets, as a stop makes them: a run it overtook may hold the old ones.
       const marked = this.privateAdded.size + this.privateChanged.size > 0;
-      this.privateAdded = new Set();
-      this.privateChanged = new Set();
-      this.publicChanged = new Set();
-      if (marked) await this.savePrivate();
+      if (saved) {
+        this.privateAdded = new Set();
+        this.privateChanged = new Set();
+        this.publicChanged = new Set();
+        if (marked) await this.savePrivate();
+      }
       return `${BOOKMARKS_FILE} forgotten: Places keeps every bookmark; the mirror is off until the file changes`;
     });
     run.catch((e) => console.error("vimma: bookmarks base not dropped", e));

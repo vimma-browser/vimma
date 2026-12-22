@@ -19,6 +19,7 @@ import {
   makeGuid,
   merge,
   move,
+  places,
   topFolder,
 } from "./bookmarks-merge-fixtures.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
@@ -237,6 +238,57 @@ describe("the run that turns the mirror on again", () => {
       expect(all.filter((u) => u === "https://calendar.example.com/")).toHaveLength(1);
       expect(all).toHaveLength(5 + i);
       expect(parseBookmarksFile(text).tables[0]?.children).toHaveLength(5 + i);
+    }
+  });
+});
+
+describe("a workspace's folder inside a listed folder", () => {
+  const BOTH = `[bookmarks.work]
+"Mail" = "https://mail.example.com/"
+[bookmarks.home]
+"Cal" = "https://cal.example.com/"
+"News" = "https://news.example/"
+`;
+  type RunBase = Parameters<typeof planMirror>[0]["base"];
+
+  /** One run as the host makes it: under "all" the merge first, then the plan. */
+  function run(
+    text: string,
+    now: Item,
+    base: RunBase,
+    local: string[],
+    home: string,
+    mode: "all" | "vimma",
+  ) {
+    let keep: string[] = [];
+    if (mode === "all" && base) {
+      const m = merge({ text, base: { ...base, local }, places: now, local: new Set(local) });
+      if (!m.ok) throw new Error(m.error);
+      text = m.text ?? text;
+      ({ local, keep, base } = m);
+    }
+    const p = plan(text, now, { base, keep, local, workspaces: [{ name: "home", folder: home }] });
+    return { text, now: applyOps(now, p.ops as Op[]), base: p.base, local };
+  }
+
+  test("is still its table's, and its lines keep their bookmarks", () => {
+    for (const mode of ["all", "vimma"] as const) {
+      const first = run(BOTH, places([]), null, [], "", mode);
+      const home = topFolder(first.now, "home") as Item;
+      // A private window made a folder in work; a normal window dragged home's folder into it.
+      let now = structuredClone(first.now);
+      const made = folder("privfolder01", "secret folder");
+      (topFolder(now, "work") as Item).children?.push(made);
+      move(now, topFolder(now, "home") as Item, made);
+      let { text, base } = first;
+      let local = ["privfolder01"];
+      const copies: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        text += `"e${i}" = "https://e${i}.example/"\n`;
+        ({ text, now, base, local } = run(text, now, base, local, home.guid, mode));
+        copies.push(urls(now).filter((u) => u === "https://cal.example.com/").length);
+      }
+      expect(copies, `write_back ${mode}`).toEqual([1, 1, 1, 1]);
     }
   });
 });

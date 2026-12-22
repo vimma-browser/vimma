@@ -1759,3 +1759,44 @@ for (const mode of [null, "vimma"]) {
     });
   }
 }
+
+add_task(async function forget_keeps_the_marks_when_its_base_cannot_be_saved() {
+  notANewDatabase();
+  await IOUtils.writeUTF8(bookmarksFile, FILE);
+  await untilFolder("work", LOADED, "loaded");
+  const work = ((await topFolder("work")) as Node).guid;
+  const m = mirror as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  const saveBase = m.saveBase!.bind(mirror);
+  // A base write that fails (a full disk): the base is kept in memory only.
+  m.saveBase = async (...a: unknown[]) => {
+    const base = a[0] as typeof mirror.base;
+    if (base?.forgotten === undefined) return saveBase(...a);
+    mirror.base = base;
+    mirror.follow(base);
+    return false;
+  };
+  try {
+    await inPrivate(async () => {
+      await PlacesUtils.bookmarks.insert({ parentGuid: work, ...PRIVATE_ADD });
+      await mirror.forget();
+    });
+  } finally {
+    delete m.saveBase;
+  }
+  Assert.ok(await IOUtils.exists(mirror.privatePath), "the profile keeps the marks");
+  // A restart before anything saves the base again: the stored base still has its table.
+  mirror.stop();
+  mirror.base = undefined;
+  mirror.start();
+  await waitUntil(() => mirror.ready, "started again");
+  await quiet();
+  Assert.equal(await takenOver(NEWS, "the next edit"), NEWS, "no line for the bookmark");
+  await PlacesUtils.bookmarks.update({
+    guid: await guidOf("https://calendar.example.com/"),
+    title: "Cal 2",
+  });
+  await quiet();
+  await untilText(NEWS.replace('"Calendar"', '"Cal 2"'), "a normal window's rename is written");
+  Assert.equal(await countOf(PRIVATE_ADD.url), 1, "and the bookmark stays in Places");
+  await reset();
+});

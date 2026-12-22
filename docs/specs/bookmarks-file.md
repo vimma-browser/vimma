@@ -885,7 +885,10 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   plan leaves a listed item alone with all it holds under every `write_back` value, where only
   the merge of "all" did, because a takeover under "vimma" runs no merge. A table's own folder
   is never listed, and a list that names one is read without it, because a kept folder keeps
-  every line from its bookmark and each run would then make the lines' bookmarks again.)
+  every line from its bookmark and each run would then make the lines' bookmarks again; for
+  the same reason a listed folder is kept only down to a table's folder inside it. The marks end
+  only once the forget's base is stored, because a base that could not be written leaves the
+  stored one, which still has its tables and needs them.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

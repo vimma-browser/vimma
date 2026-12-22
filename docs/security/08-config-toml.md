@@ -230,7 +230,11 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   so the table that takes the folder over again writes no line for it, also where no merge
   runs. A table's own folder, a workspace's folder and an item at the toolbar's top are never
   listed, and the merge and the plan skip one that a stored list names: with a table's folder
-  kept, no line would find its bookmark and each run would make every line's again. The base in the profile
+  kept, no line would find its bookmark and each run would make every line's again. For the same
+  reason a listed folder is kept only down to a table's folder that was put inside it: that
+  folder and what it holds stay its table's. The marks end only once the base of the forget is
+  stored: when it cannot be written, they stay in the profile for the stored base, which still
+  has its tables. The base in the profile
   (`vimma-bookmarks.json`) can hold a bookmark's current name, address and folder in Places
   beside its line's (`inPlaces`): after a run that stopped, until a run goes through, and with
   `vimma.feature.bookmarksMeta` on while a bookmark is held without a line. It is a file of the
@@ -347,6 +351,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`never lists a table's folder, a workspace's folder or an item at the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`the plan takes over nothing of a listed item, and removes none`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`with a table's folder listed, no edit of the file makes a second copy`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`is still its table's, and its lines keep their bookmarks`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`forget_keeps_the_marks_when_its_base_cannot_be_saved`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_later_rename_of_a_folder_from_a_normal_window_wins_after_a_pause`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_run_that_a_stop_overtakes_writes_nothing_and_keeps_its_marks`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`stays listed and kept while its table is paused`](../../packages/vimma-core/test/bookmarks-held.test.ts),
