@@ -34,7 +34,7 @@ import {
   tooManyRemoved,
   withoutMeta,
 } from "../core/bookmarks-file.mjs";
-import { MetaState, normUrl, recordKeywords } from "../core/bookmarks-meta.mjs";
+import { MetaState, normUrl, recordKeywords, whileApplying } from "../core/bookmarks-meta.mjs";
 import { forgottenLocal, mergeOutside } from "../core/bookmarks-merge.mjs";
 import { PLACES_ROOTS } from "../core/bookmarks.mjs";
 import {
@@ -1763,6 +1763,18 @@ export class BookmarksFileImpl {
         if (mine.length) metaDone.rounds.push(mine);
       }
     };
+    // Before a plan that writes keywords or tags, the base a run that stops keeps (Design
+    // decision 5) is stored, as it is when the merge wrote the file: Firefox may quit after the
+    // file's keyword left a URL and before it is set again, and a base that still names it
+    // there, or the base from before the merge, would read that as a removal in Firefox, which
+    // the next merge writes over the line. A failed apply's next run merges from it too.
+    const applying = outside && !outside.putBack ? whileApplying(outside.base, p.metaOps) : base;
+    if (outside && !outside.putBack && p.metaOps.length) {
+      if (outside.written === null || applying !== outside.base) {
+        await this.saveBase(applying as Base);
+        if (!live()) return;
+      }
+    }
     let fileKeywords = p.base.fileKeywords;
     try {
       fileKeywords = await applyPlan(p);
@@ -1857,7 +1869,7 @@ export class BookmarksFileImpl {
     this.paused = null;
     const saved: Base | null =
       rerun && failed
-        ? base
+        ? applying
         : rerun
           ? next
           : this.withWithheld(

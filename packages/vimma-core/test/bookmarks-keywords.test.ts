@@ -10,6 +10,7 @@ import { type Item, bm, folder, places } from "./bookmarks-merge-fixtures.ts";
 import { Store, load } from "./bookmarks-meta-fixtures.ts";
 import { type Step, World } from "./fuzz/bookmarks-keywords-model.ts";
 import { play } from "./fuzz/bookmarks-keywords-model.ts";
+import { EVERYTHING, playPrivate } from "./fuzz/bookmarks-private-model.ts";
 
 const MAIL = "https://a.example/";
 const OTHER = "https://b.example/";
@@ -655,4 +656,116 @@ describe("bookmarks.toml: a held bookmark keeps its mark until it is resolved", 
       expect(w.text).not.toContain("private.example");
     },
   );
+});
+
+// A private window's new URL for a bookmark outside the mirrored folders takes its URL's keyword
+// along (keywords.reassign), and Firefox names every bookmark of the URL it left in the keyword
+// event, which the mirror marks as the private window's (Behaviour 16): the line of that URL
+// keeps the keyword it names, and the next merge writes no removal.
+describe("bookmarks.toml: a keyword a private window's new URL takes from a line's URL", () => {
+  const home = (...lines: string[]) =>
+    `[bookmarks.work]\n\n[bookmarks.home]\n${lines.join("\n")}\n`;
+
+  test("the line keeps its keyword", () => {
+    const w = new World(home(`"mail" = { url = "${MAIL}", keyword = "m" }`));
+    // The menu's bookmark of the line's URL, with the keyword the line names.
+    w.seed("menu", MAIL, "m", false);
+    w.own();
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      // The menu's bookmark (the second by guid) gets a new URL in a private window.
+      { act: { kind: "private", what: "url", pick: 1, where: "work" }, mode: "all", hold: -1 },
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).toBe(home(`"mail" = { url = "${MAIL}", keyword = "m" }`));
+    expect(w.text).not.toContain("private.example");
+  });
+});
+
+// Design decision 22: a keyword that stands in place of the one a line names is the user's, and
+// so is the one a normal window puts in its place. The line keeps its own keyword, which is set
+// once the URL is free; the new keyword is not written.
+describe("bookmarks.toml: a normal window's keyword in place of a line's stand-in", () => {
+  type PrivateStep = Parameters<typeof playPrivate>[3][number];
+  const B = "https://b.example/";
+  const C = "https://c.example/";
+  const quiet: PrivateStep = { act: { kind: "quiet" }, mode: "all", hold: -1, restart: false };
+  const keyword = (
+    priv: boolean,
+    url: typeof MAIL | typeof B | typeof C,
+    mode: "all" | "vimma" = "all",
+  ): PrivateStep => ({
+    act: { kind: "keyword" as const, priv, url, name: null },
+    mode,
+    hold: -1,
+    restart: false,
+  });
+
+  test("after a private window's keyword", () => {
+    const w = playPrivate(
+      EVERYTHING,
+      [[], []],
+      [{ where: "home", url: B, keyword: "g", tags: [] }],
+      [keyword(true, B), keyword(false, B), quiet],
+    );
+    expect(w?.text).toContain(`{ url = "${B}", keyword = "g" }`);
+  });
+
+  test("after a normal window's keyword beside a line the file gave its own", () => {
+    const value = (meta: "g" | null): PrivateStep => ({
+      act: {
+        kind: "file" as const,
+        what: "value" as const,
+        pick: 0,
+        url: null,
+        meta: meta === null ? null : { keyword: meta, tags: [] },
+      },
+      mode: "all" as const,
+      hold: -1,
+      restart: false,
+    });
+    const w = playPrivate(
+      EVERYTHING,
+      [[[C, null]], []],
+      [],
+      [keyword(false, C), value("g"), keyword(false, C), value(null)],
+    );
+    expect(w?.text).toContain(`"b0" = "${C}"`);
+  });
+
+  test('after a keyword given under write_back = "vimma"', () => {
+    const w = playPrivate(
+      { ...EVERYTHING, modes: ["all", "vimma"] },
+      [[[MAIL, { keyword: "g", tags: [] }]], []],
+      [],
+      [keyword(false, MAIL, "vimma"), keyword(false, MAIL)],
+    );
+    expect(w?.text).toContain(`{ url = "${MAIL}", keyword = "g" }`);
+  });
+});
+
+// A paused table's bookmarks stay as they are, and so does what their URLs hold: a line of
+// another table that leaves a URL whose keyword a paused table's line owns keeps its bookmark at
+// that URL until the pause ends, rather than take the keyword along or have it removed.
+describe("bookmarks.toml: a paused table's keyword at a URL another line leaves", () => {
+  const B = "https://b.example/";
+  const both = (work: string, home: string) =>
+    `[bookmarks.work]\n${work}\n\n[bookmarks.home]\n${home}\n`;
+  const own = `"b10" = { url = "${MAIL}", keyword = "m" }`;
+
+  test("stays, and the line is held until the pause ends", () => {
+    const w = new World(both(`"b00" = "${MAIL}"`, own));
+    w.own();
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      // "home" is paused (hold 1) while the work line gets a new URL.
+      { act: { kind: "text", text: both(`"b00" = "${B}"`, own) }, mode: "all", hold: 1 },
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).toBe(both(`"b00" = "${B}"`, own));
+    expect(w.store.at(MAIL).keyword).toBe("m");
+    expect(w.at(B)).toHaveLength(1);
+  });
 });

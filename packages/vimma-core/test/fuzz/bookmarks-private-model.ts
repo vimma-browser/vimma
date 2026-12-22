@@ -321,9 +321,19 @@ class World {
           if (!this.namedWord(word)) this.privateWords.add(word);
           return { changed: this.guidsAt(a.url, had?.url) };
         }
+        // A keyword in place of the one a line of the URL names, by the base's record of what
+        // Places held, is the user's, and so is the one that replaces it: the line keeps its own
+        // (Design decision 22), and the new keyword is not written.
+        const standIn = (linesOf(this.text) ?? []).some((l) => {
+          if (l.url !== a.url || !l.meta?.keyword) return false;
+          const e = this.base?.tables
+            .find((t) => t.name === l.table)
+            ?.entries.find((x) => x.path.join("\0") === l.path.join("\0"));
+          return (e?.meta?.places ?? e?.meta)?.keyword !== l.meta.keyword;
+        });
         return {
           changed: [],
-          ...(a.name === null ? { expect: { url: a.url, keyword: word } } : {}),
+          ...(a.name === null && !standIn ? { expect: { url: a.url, keyword: word } } : {}),
         };
       }
       case "noKeyword": {
@@ -609,64 +619,82 @@ export function privateValues(profile: Profile) {
     start,
     fc.array(step, { minLength: 1, maxLength: profile.steps ?? 7 }),
     (drawn, before, steps) => {
-      const lines = drawn.map((t) =>
-        t.map(([u, m]): [string, Meta | null] => [pin({ url: u }).url, m]),
-      );
-      const text = toText(lines);
-      if (!linesOf(text)) return;
-      const w = new World(text);
-      w.userWrote();
-      for (const b of before) {
-        const dir =
-          b.where === "menu"
-            ? index(w.tree).get(PLACES_ROOTS.menu)?.node
-            : topFolder(w.tree, "home");
-        const guid = w.fresh("old");
-        (dir as Item).children?.push(bm(guid, guid, b.url));
-        if (b.keyword && !w.store.keywords.has(b.keyword) && w.plain(b.url) === null) {
-          w.store.insert(b.keyword, b.url);
-        }
-        for (const t of b.tags) w.tag(b.url, t, false);
-      }
-      // The first run, without a base.
-      if (!w.run(modes[0] as Mode, new Set(), new Set())) return;
-
-      for (const s of steps) {
-        const { act } = s;
-        const hold = new Set<string>(s.hold < 0 ? [] : [s.hold ? "home" : "work"]);
-        if (s.restart) w.restart();
-        const ready = !!w.base;
-        const { changed, listed, expect } = w.act(act);
-        if (listed && !(ready && s.mode === "all")) changed.push(listed);
-        const due =
-          expect && ready && s.mode === "all" && w.written(expect.url, hold) ? expect : undefined;
-        const before = w.text;
-        let r: ReturnType<World["run"]>;
-        try {
-          r = w.run(s.mode, hold, new Set(changed));
-        } catch (e) {
-          if (e instanceof Leak) {
-            throw new Error(`${e.message}\nafter ${JSON.stringify(act)} on\n${before}`, {
-              cause: e,
-            });
-          }
-          throw e;
-        }
-        if (!r) return;
-        if (!due || r.merge?.conflicts.length) continue;
-        const got = (linesOf(w.text) ?? []).some(
-          (l) =>
-            l.url === due.url &&
-            (due.tag ? l.meta?.tags.includes(due.tag) : l.meta?.keyword === due.keyword),
-        );
-        if (!got) {
-          throw new Error(
-            `a normal window's ${due.tag ? `tag ${due.tag}` : `keyword ${due.keyword}`} of ${
-              due.url
-            } is not written\nafter ${JSON.stringify(act)}\n${before}\n->\n${w.text}`,
-          );
-        }
-      }
+      playPrivate(profile, drawn, before, steps);
     },
   );
+}
+
+/**
+ * One case of the property: the file's lines, Places' bookmarks before the first run, and the
+ * steps. Returns the world after them, or null where a run refused.
+ */
+export function playPrivate(
+  profile: Profile,
+  drawn: readonly (readonly [string, Meta | null])[][],
+  before: readonly {
+    where: "home" | "menu";
+    url: string;
+    keyword: string | null;
+    tags: string[];
+  }[],
+  steps: readonly { act: Act; mode: Mode; hold: number; restart: boolean }[],
+) {
+  const modes = profile.modes ?? ["all"];
+  const [only] = URLS;
+  const pin = (u: string) => (profile.oneUrl ? only! : u);
+  const lines = drawn.map((t) => t.map(([u, m]): [string, Meta | null] => [pin(u), m]));
+  const text = toText(lines);
+  if (!linesOf(text)) return null;
+  const w = new World(text);
+  w.userWrote();
+  for (const b of before) {
+    const dir =
+      b.where === "menu" ? index(w.tree).get(PLACES_ROOTS.menu)?.node : topFolder(w.tree, "home");
+    const guid = w.fresh("old");
+    (dir as Item).children?.push(bm(guid, guid, b.url));
+    if (b.keyword && !w.store.keywords.has(b.keyword) && w.plain(b.url) === null) {
+      w.store.insert(b.keyword, b.url);
+    }
+    for (const t of b.tags) w.tag(b.url, t, false);
+  }
+  // The first run, without a base.
+  if (!w.run(modes[0] as Mode, new Set(), new Set())) return null;
+
+  for (const s of steps) {
+    const { act } = s;
+    const hold = new Set<string>(s.hold < 0 ? [] : [s.hold ? "home" : "work"]);
+    if (s.restart) w.restart();
+    const ready = !!w.base;
+    const { changed, listed, expect } = w.act(act);
+    if (listed && !(ready && s.mode === "all")) changed.push(listed);
+    const due =
+      expect && ready && s.mode === "all" && w.written(expect.url, hold) ? expect : undefined;
+    const before = w.text;
+    let r: ReturnType<World["run"]>;
+    try {
+      r = w.run(s.mode, hold, new Set(changed));
+    } catch (e) {
+      if (e instanceof Leak) {
+        throw new Error(`${e.message}\nafter ${JSON.stringify(act)} on\n${before}`, {
+          cause: e,
+        });
+      }
+      throw e;
+    }
+    if (!r) return null;
+    if (!due || r.merge?.conflicts.length) continue;
+    const got = (linesOf(w.text) ?? []).some(
+      (l) =>
+        l.url === due.url &&
+        (due.tag ? l.meta?.tags.includes(due.tag) : l.meta?.keyword === due.keyword),
+    );
+    if (!got) {
+      throw new Error(
+        `a normal window's ${due.tag ? `tag ${due.tag}` : `keyword ${due.keyword}`} of ${
+          due.url
+        } is not written\nafter ${JSON.stringify(act)}\n${before}\n->\n${w.text}`,
+      );
+    }
+  }
+  return w;
 }

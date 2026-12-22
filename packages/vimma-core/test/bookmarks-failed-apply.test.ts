@@ -16,6 +16,7 @@ import {
 } from "../src/config/bookmarks-file.ts";
 import { mergeOutside } from "../src/config/bookmarks-merge.ts";
 import { bm, folder, makeGuid, places } from "./bookmarks-merge-fixtures.ts";
+import { Store, load } from "./bookmarks-meta-fixtures.ts";
 import { type Step, World, play } from "./fuzz/bookmarks-keywords-model.ts";
 
 const MAIL = "https://a.example/";
@@ -85,6 +86,40 @@ describe('write_back = "all": the base of a merge whose run did not write', () =
       expect(two.text).toBe(null);
     },
   );
+
+  // The keyword and tags a line gets from the file are Places' only once the run has written
+  // them: a base that named them as Places' would read their absence as a removal in Firefox.
+  test.each([
+    [
+      "a keyword the file gives a line",
+      `"mail" = "${MAIL}"`,
+      `"mail" = { url = "${MAIL}", keyword = "m" }`,
+    ],
+    [
+      "a keyword the file changes",
+      `"mail" = { url = "${MAIL}", keyword = "m" }`,
+      `"mail" = { url = "${MAIL}", keyword = "n" }`,
+    ],
+    [
+      "a tag the file removes",
+      `"mail" = { url = "${MAIL}", tags = ["a", "b"] }`,
+      `"mail" = { url = "${MAIL}", tags = ["a"] }`,
+    ],
+    [
+      "a tag the file adds",
+      `"mail" = { url = "${MAIL}", tags = ["a"] }`,
+      `"mail" = { url = "${MAIL}", tags = ["a", "b"] }`,
+    ],
+  ])("%s is not taken back by the next merge", (_, before, after) => {
+    const first = load(work(before), { places: tree, store: new Store() });
+    const meta = first.store.meta();
+    const text = work(after);
+    const one = merged({ text, base: first.base, places: first.tree, meta });
+    expect(one.text).toBe(null);
+    // The run stopped before its keyword and tag writes: Places is as the merge read it.
+    const two = merged({ text, base: one.base, places: first.tree, meta });
+    expect(two.text).toBe(null);
+  });
 });
 
 describe('write_back = "all": a run that does not stop plans from the file\'s lines', () => {
@@ -225,4 +260,137 @@ describe("a run that stops, in the model of the host", () => {
       expect(w.text).toBe(home(x));
     },
   );
+  test('write_back = "all": a keyword the file gives a line stays when a write of the run fails', () => {
+    const w = new World(home(`"mail" = "${MAIL}"`, x));
+    w.own();
+    const text = home(
+      `"mail" = { url = "${MAIL}", keyword = "m" }`,
+      x,
+      `"y" = "https://d.example/"`,
+    );
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      // The new line's bookmark is the first write, before the keyword's.
+      {
+        act: { kind: "text", text },
+        mode: "all",
+        hold: -1,
+        mid: { when: "read", stop: { after: 0, how: "fail" } },
+      },
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).toBe(text);
+    expect(w.store.at(MAIL).keyword).toBe("m");
+  });
+
+  test('write_back = "all": a tag the file removes stays removed when a write of the run fails', () => {
+    const w = new World(home(`"mail" = { url = "${MAIL}", tags = ["a", "b"] }`, x));
+    w.own();
+    const text = home(
+      `"mail" = { url = "${MAIL}", tags = ["a"] }`,
+      x,
+      `"y" = "https://d.example/"`,
+    );
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      {
+        act: { kind: "text", text },
+        mode: "all",
+        hold: -1,
+        mid: { when: "read", stop: { after: 0, how: "fail" } },
+      },
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).toBe(text);
+    expect(w.store.at(MAIL).tags).toEqual(["a"]);
+  });
+
+  test('write_back = "all": a keyword line given a new URL keeps its keyword when Firefox quits after the keyword left the old one', () => {
+    const B = "https://b.example/";
+    const w = new World(home(`"mail" = { url = "${MAIL}", keyword = "m" }`, x));
+    w.own();
+    const text = home(`"mail" = { url = "${B}", keyword = "m" }`, x);
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      // The file's keyword goes first, then the new URL; Firefox quits before the keyword is set.
+      {
+        act: { kind: "text", text },
+        mode: "all",
+        hold: -1,
+        mid: { when: "read", stop: { after: 2, how: "quit" } },
+      },
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).toBe(text);
+    expect(w.store.at(B).keyword).toBe("m");
+  });
+  test.each(["quit", "fail"] as const)(
+    'write_back = "all": a line keeps the keyword a run takes off its URL while another line leaves it, when Firefox %s',
+    (how) => {
+      const D = "https://d.example/";
+      const owner = `"b01" = { url = "${D}", keyword = "m" }`;
+      const w = new World(home(`"b00" = "${D}"`, owner));
+      w.own();
+      const text = home(`"b00" = "${MAIL}"`, owner);
+      const steps: Step[] = [
+        { act: { kind: "quiet" }, mode: "all", hold: -1 },
+        // The keyword goes first, so that b00's new URL does not take it along; the run stops
+        // before b00's new URL and before the keyword is set again.
+        {
+          act: { kind: "text", text },
+          mode: "all",
+          hold: -1,
+          mid: { when: "read", stop: { after: 1, how } },
+        },
+        { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      ];
+      expect(play(w, steps)).toBe(true);
+      expect(w.text).toBe(text);
+      expect(w.store.at(D).keyword).toBe("m");
+    },
+  );
+  test('write_back = "all": a line the file takes the keyword from keeps its form when Firefox quits after the removal', () => {
+    const w = new World(home(`"mail" = { url = "${MAIL}", keyword = "m" }`, x));
+    w.own();
+    const text = home(`"mail" = { url = "${MAIL}" }`, x, `"y" = "https://d.example/"`);
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      // The keyword goes first; Firefox quits before the new line's bookmark.
+      {
+        act: { kind: "text", text },
+        mode: "all",
+        hold: -1,
+        mid: { when: "read", stop: { after: 1, how: "quit" } },
+      },
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).toBe(text);
+    expect(w.store.at(MAIL).keyword).toBe(null);
+  });
+  test('write_back = "all": a URL-string line stays one when Firefox quits after the keyword of another line of its URL left', () => {
+    const C = "https://c.example/";
+    const w = new World(
+      home(`"b10" = "${MAIL}"`, `"b11" = { url = "${MAIL}", keyword = "m", tags = ["x"] }`),
+    );
+    w.own();
+    const text = home(`"b10" = "${MAIL}"`, `"b11" = { url = "${C}", keyword = "m" }`);
+    const steps: Step[] = [
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+      // b11's keyword goes from the URL first; Firefox quits before b11's new URL.
+      {
+        act: { kind: "text", text },
+        mode: "all",
+        hold: -1,
+        mid: { when: "read", stop: { after: 1, how: "quit" } },
+      },
+      { act: { kind: "quiet" }, mode: "all", hold: -1 },
+    ];
+    expect(play(w, steps)).toBe(true);
+    expect(w.text).toBe(text);
+    expect(w.store.at(C).keyword).toBe("m");
+  });
 });

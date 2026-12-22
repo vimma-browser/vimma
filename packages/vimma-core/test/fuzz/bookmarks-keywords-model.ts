@@ -80,6 +80,7 @@ import {
   planMirror,
 } from "../../src/config/bookmarks-file.ts";
 import { forgottenLocal, mergeOutside } from "../../src/config/bookmarks-merge.ts";
+import { whileApplying } from "../../src/config/bookmarks-meta.ts";
 import { PLACES_ROOTS } from "../../src/ui/bookmarks.ts";
 import {
   BM,
@@ -313,6 +314,12 @@ export class World {
   marks = new Set<string>();
   /** The ones a private window made in a mirrored folder, until a merge has listed them. */
   added = new Set<string>();
+  /**
+   * The bookmarks a private window's keyword change named, in or outside the mirrored folders,
+   * until a run has applied its plan (BookmarksFile.sys.mts, onMetaEvents): Firefox names every
+   * bookmark of a URL whose keyword it moves, of the URL it left as well.
+   */
+  metaMarks = new Set<string>();
   /** The ones a normal window changed since: off the base's local list at the next merge. */
   normal = new Set<string>();
   /** The base's local list: what a private window brought into a mirrored folder. */
@@ -443,6 +450,7 @@ export class World {
     for (const g of [...this.marks]) if (!waits(g) && !held.includes(g)) this.marks.delete(g);
     for (const g of [...this.added]) if (!waits(g) && !held.includes(g)) this.added.delete(g);
     for (const g of [...this.normal]) if (!waits(g)) this.normal.delete(g);
+    this.metaMarks.clear();
   }
 
   /** The base is gone: what Places holds is taken over as it is, whoever gave it. */
@@ -568,7 +576,10 @@ export class World {
           if (from && this.marks.has(node.guid)) this.byPrivate.add(from);
           // As a normal window's edit: every keyword of the old URL comes along, the user's now.
           const moved = [...this.store.keywords].filter(([, e]) => e.url === from);
-          if (moved.length) this.store.reassign(from, to);
+          if (moved.length) {
+            this.store.reassign(from, to);
+            for (const n of [...this.at(from), ...this.at(to)]) this.metaMarks.add(n.guid);
+          }
           for (const [k, e] of moved) this.users.set(k, { url: to, postData: e.postData });
         } else {
           const dir =
@@ -739,7 +750,7 @@ export class World {
       local: this.local,
       makeGuid: () => this.fresh("guid"),
       meta: this.store.meta(),
-      putBackGuids: new Set(this.marks),
+      putBackGuids: new Set([...this.marks, ...this.metaMarks]),
     });
   }
 
@@ -809,7 +820,7 @@ export class World {
         bookmarklets: "none",
         hold,
         local: new Set([...this.local, ...this.added].filter((g) => !this.normal.has(g))),
-        putBackGuids: new Set(this.marks),
+        putBackGuids: new Set([...this.marks, ...this.metaMarks]),
         meta: this.store.meta(),
       });
       if (!m.ok) return false;
@@ -821,10 +832,11 @@ export class World {
           (l) => !hold.has(l.table) && !now.has(key(l)),
         );
         // A keyword changed in Firefox rewrites the keyword and tags of a line, or its form,
-        // and nothing else of it.
+        // and nothing else of it. So does a bookmark a stopped run made: the merge reads it as
+        // made in Firefox (bookmarks-file D18), with what its URL has.
         const after = linesOf(m.text) ?? [];
         const metaOnly =
-          this.metaInFirefox &&
+          (this.metaInFirefox || lost.every((l) => this.madeByStopped.has(l.url))) &&
           lost.every((l) =>
             after.some((n) => n.table === l.table && n.title === l.title && n.url === l.url),
           );
@@ -883,6 +895,14 @@ export class World {
       this.declined = this.text;
       return true;
     }
+    // As the host: a run that writes keywords or tags stores the base a run that stops keeps
+    // before it applies, as one whose merge wrote the file does; a failed apply's next run
+    // merges from it too.
+    const applying = merging && this.base ? whileApplying(this.base, p.metaOps) : this.base;
+    if (merging && p.metaOps.length) {
+      stored = applying;
+      storedLocal = this.local;
+    }
     /** The user's change in the middle of the apply, on Places as it is at that moment. */
     const change = (store: Store, tree: Item) => {
       const [s, t] = [this.store, this.tree];
@@ -921,7 +941,7 @@ export class World {
     // After a failed apply the closing compare starts from the plan's own base, with the
     // file's keywords as Places holds them.
     const next = first.base;
-    const merged = this.base;
+    const merged = applying;
     this.base = next;
     // The closing compare (bookmarks-file D5).
     const closing = this.plan(hold, keep);

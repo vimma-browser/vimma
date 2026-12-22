@@ -1274,6 +1274,21 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const heldEntries: BaseEntry[] = [];
   /** Why each line and each bookmark is held. */
   const heldWarnings: LineError[] = [];
+  /**
+   * URL → the keywords a paused table's lines own there, with the table. A paused table's
+   * bookmarks stay as they are, and so does what their URLs hold: no run removes those keywords
+   * to set them again, since it does not set a paused table's.
+   */
+  const pausedKeywords = new Map<string, { keyword: string; table: string }[]>();
+  for (const t of base?.tables ?? []) {
+    if (!input.hold?.has(t.name)) continue;
+    for (const e of t.entries) {
+      if (e.url === undefined || !e.meta?.owned || e.meta.keyword === null) continue;
+      const list = pausedKeywords.get(e.url) ?? [];
+      list.push({ keyword: e.meta.keyword, table: t.name });
+      pausedKeywords.set(e.url, list);
+    }
+  }
   /** table → each item's path in it */
   const pathsByTable = new Map<string, Map<string, string[]>>();
   for (const { table, known, folder: tableFolder, node: folderNode } of resolved) {
@@ -1372,17 +1387,25 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           // and the base says so, so that no later run and no merge reads the held line as a
           // change made in Firefox. Its name and place change as the file says: those move no
           // keyword, and the base then says of both what Places has.
-          const inWay =
-            state && item.kind === "bookmark" && from !== item.url ? state.othersAt(from) : [];
-          if (state && item.kind === "bookmark" && inWay.length) {
+          const leaves = item.kind === "bookmark" && from !== item.url;
+          const inWay = state && leaves ? state.othersAt(from) : [];
+          // A paused table's keyword at the URL holds the line the same way, until the pause ends.
+          const here = state && leaves ? state.foundAt(from) : [];
+          const paused = (pausedKeywords.get(from) ?? []).filter((k) => here.includes(k.keyword));
+          if (state && item.kind === "bookmark" && (inWay.length || paused.length)) {
             heldAt = from;
             heldLines.push(item.url);
             // What a private window gave or changed is not shown in other windows (Behaviour 16).
             const word = state.shown(inWay);
             const open = word !== "a keyword" && !state.changedPrivately(from);
+            const at = open ? shownUrl(from) : "its URL in Firefox";
+            const first = paused[0];
             heldWarnings.push({
               line: item.line,
-              message: `kept at ${open ? shownUrl(from) : "its URL in Firefox"}: ${word} was set there outside the file; remove or move it in Firefox to apply this line`,
+              message:
+                inWay.length || !first
+                  ? `kept at ${at}: ${word} was set there outside the file; remove or move it in Firefox to apply this line`
+                  : `kept at ${at}: keyword ${first.keyword} of ${JSON.stringify(first.table)}, which is paused, is there; edit the file to go on`,
             });
           }
           const change: { title?: string; url?: string; parentGuid?: string } = {};

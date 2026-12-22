@@ -614,6 +614,48 @@ export function knownNow(was: BaseMeta, now: BookmarkMeta): BaseMeta | undefined
   return sameMeta(places, own) ? own : { ...own, places };
 }
 
+/**
+ * The base to keep while a plan applies, for a run that stops before its writes are done (a write
+ * fails, Firefox quits): an owned line whose keyword the plan removes from its URL first, so that
+ * another bookmark's new URL does not take it along, and sets there again after the bookmark
+ * writes, says that Places holds no keyword beside it. The next merge then reads neither the removal nor
+ * the keyword's return as a change made in Firefox, and the run that follows sets it again.
+ * Returns `base` itself when the plan removes no such keyword.
+ */
+export function whileApplying<
+  E extends { url?: string; meta?: BaseMeta },
+  T extends { entries: E[] },
+  B extends { tables: T[] },
+>(base: B, metaOps: readonly { op: string; keyword?: string; url?: string }[]): B {
+  const pairs = (op: string) =>
+    new Set(metaOps.flatMap((o) => (o.op === op ? [`${o.keyword}\0${o.url}`] : [])));
+  const set = pairs("setKeyword");
+  const going = new Set([...pairs("removeKeyword")].filter((p) => set.has(p)));
+  if (!going.size) return base;
+  let changed = false;
+  const tables = base.tables.map((t) => {
+    let entries: E[] | undefined;
+    for (const [i, e] of t.entries.entries()) {
+      const m = e.meta;
+      const k = m?.owned ? placesWas(m).keyword : null;
+      if (!m || k === null || e.url === undefined || !going.has(`${k}\0${e.url}`)) continue;
+      entries ??= [...t.entries];
+      const next = { ...e };
+      const meta = baseMeta(
+        { keyword: m.keyword, tags: m.tags },
+        { keyword: null, tags: placesWas(m).tags },
+      );
+      if (meta) next.meta = meta;
+      else delete next.meta;
+      entries[i] = next;
+    }
+    if (!entries) return t;
+    changed = true;
+    return { ...t, entries };
+  });
+  return changed ? { ...base, tables } : base;
+}
+
 /** A base's tables with each entry's keyword and tags as knownNow leaves them; copies what changes. */
 export function knownTables<
   E extends { url?: string; meta?: BaseMeta },
@@ -920,6 +962,9 @@ export function mergeMeta(
     } else conflict ||= !sameTags(tags, now.tags);
   }
   const meta = { keyword, tags };
+  // A line keeps its form where the merge takes nothing from Places' change: only a line that
+  // Places' change leaves with neither is written as a URL string again (Behaviour 13).
+  if (sameMeta(meta, file)) return { meta: file, conflict };
   return { meta: isEmptyMeta(meta) ? null : meta, conflict };
 }
 
@@ -927,20 +972,36 @@ export function mergeMeta(
  * The base of a line the merge wrote or kept, for the plan that follows. What Places has beside an
  * owned line is named only where the base already left it there and the file did not touch the
  * line: the plan puts back the rest.
+ *
+ * Where the run has yet to write what the file changed (the line's keyword or tags, or its URL,
+ * where they are another URL's), the base says what Places holds and the line as the base had
+ * it, so that the change stays the file's for the plan. A run that stops before those writes (a
+ * write fails, Firefox quits) leaves this base to the next merge, which would otherwise read the
+ * missing keyword or tag as removed in Firefox, or a tag the file removed as given there, and
+ * write that over the line (Design decision 5, a run that stops).
+ * @param moved  the file gave the line another URL since the base
  */
 export function mergedBase(
   was: BaseMeta | undefined,
   file: BookmarkMeta | null,
   meta: BookmarkMeta | null,
   now: BookmarkMeta,
+  moved = false,
 ): BaseMeta | undefined {
   if (!meta) return baseMeta(undefined, now);
-  const left = changedInFile(was, file) ? undefined : was?.places;
-  if (!left) return { owned: true, ...meta };
-  const tags = without(now.tags, meta.tags).filter((t) => !without([t], left.tags).length);
-  const keyword =
-    meta.keyword !== now.keyword && left.keyword === now.keyword ? now.keyword : meta.keyword;
-  return baseMeta(meta, { keyword, tags: sortTags([...meta.tags, ...tags]) });
+  const edited = moved || changedInFile(was, file);
+  const left = edited ? undefined : was?.places;
+  let next: BaseMeta | undefined = { owned: true, ...meta };
+  if (left) {
+    const tags = without(now.tags, meta.tags).filter((t) => !without([t], left.tags).length);
+    const keyword =
+      meta.keyword !== now.keyword && left.keyword === now.keyword ? now.keyword : meta.keyword;
+    next = baseMeta(meta, { keyword, tags: sortTags([...meta.tags, ...tags]) });
+  }
+  // A line the file did not change keeps the file's value in the base: what Places has otherwise
+  // is a change the plan puts back.
+  if (!edited || sameMeta(placesWas(next), now)) return next;
+  return baseMeta(was?.owned ? { keyword: was.keyword, tags: was.tags } : undefined, now);
 }
 
 /**

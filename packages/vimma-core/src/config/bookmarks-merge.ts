@@ -547,6 +547,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const noWrite = input.putBackGuids ?? new Set<string>();
   const keepRemovals = input.keepRemovals === true;
   const takeMeta = input.putBackMeta !== true;
+  /** The keywords the file set, by URL, as the base records them (Design decision 5). */
+  const fileSet = new Set((input.base?.fileKeywords ?? []).map((k) => `${k.keyword}\0${k.url}`));
   const withMeta = { meta: !!input.meta };
   const s = scanBookmarkLines(text, withMeta);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
@@ -823,7 +825,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (m.meta) m.added.meta = m.meta;
       } else if (!same) ops.push({ op: "replace", line: m.node.line!, meta: m.meta });
       if (!m.entry || !m.known) continue;
-      const base = mergedBase(m.was?.meta, m.file, m.meta, places.at(m.url));
+      const moved = m.fileUrl !== null && m.was?.url !== undefined && m.fileUrl !== m.was.url;
+      const base = mergedBase(m.was?.meta, m.file, m.meta, places.at(m.url), moved);
       if (base) m.entry.meta = base;
     }
   }
@@ -1543,7 +1546,14 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
             }
             continue;
           }
-          const m = mergeMeta(was.meta, node.meta, now);
+          // A URL-string line owns no keyword: one the file set for another line of its URL is
+          // that line's, and goes and comes back with it, also when a run stops between the
+          // two, not as a change made in Firefox.
+          const other = (m: BookmarkMeta) =>
+            m.keyword !== null && fileSet.has(`${m.keyword}\0${url}`) ? { ...m, keyword: null } : m;
+          const m = node.meta
+            ? mergeMeta(was.meta, node.meta, now)
+            : mergeMeta(was.meta && { ...was.meta, ...other(was.meta) }, null, other(now));
           if (m.conflict) conflict(node, "change");
           mark.meta = m.meta;
           mark.outside = m.meta !== node.meta;
