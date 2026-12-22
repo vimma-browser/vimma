@@ -221,6 +221,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/api-ops.mjs": typeof import("../src/browser/base/content/vimma/host/api-ops.mts");
   "chrome://browser/content/vimma/host/bookmark-actions.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-actions.mts");
   "chrome://browser/content/vimma/host/bookmark-ops.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-ops.mts");
+  "chrome://browser/content/vimma/host/bookmark-remove.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-remove.mts");
   "chrome://browser/content/vimma/host/browser-ops.mjs": typeof import("../src/browser/base/content/vimma/host/browser-ops.mts");
   "chrome://browser/content/vimma/host/close-last-ops.mjs": typeof import("../src/browser/base/content/vimma/host/close-last-ops.mts");
   "chrome://browser/content/vimma/host/control-ops.mjs": typeof import("../src/browser/base/content/vimma/host/control-ops.mts");

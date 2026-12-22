@@ -1326,10 +1326,10 @@ add_task(async function a_url_changed_back_leaves_one_bookmark() {
   await reset();
 });
 
-// Firefox reports a removal as failed after it has committed it (Research). The mirror, with
-// keywords and tags off as well, goes on from what Places holds, and Places' keyword cache is
-// read again, since the failure leaves it out of step with the database.
-add_task(async function a_removal_that_firefox_fails_after_committing_is_taken_as_done() {
+// Firefox would delete the keyword of a page without a bookmark with this removal, and then
+// report the removal as failed (Research). With keywords and tags off the mirror makes it, and
+// the keyword is kept, the bookmark removed and the rest of the plan applied.
+add_task(async function a_removal_with_keywords_off_keeps_the_keyword_elsewhere() {
   await SpecialPowers.pushPrefEnv({ set: [[META, false]] });
   await setBookmarksConfig(['write_back = "vimma"']);
   await load([`"mail" = "${MAIL}"`, xLine]);
@@ -1339,9 +1339,13 @@ add_task(async function a_removal_that_firefox_fails_after_committing_is_taken_a
   Assert.deepEqual(await parentsOf(MAIL), [], "the line's bookmark is removed");
   Assert.ok(await guidOf("https://example.com/y"), "and the rest of the plan is applied");
   Assert.equal(mirror.paused, null, "and nothing is paused");
-  // With keywords off the mirror does not hold a removal back, and Firefox deleted both.
-  Assert.equal(await inDatabase("orph"), 0, "Firefox deleted the keyword elsewhere");
-  Assert.equal(await PlacesUtils.keywords.fetch("orph"), null, "and Places' cache says so too");
+  // With keywords off the mirror does not hold a removal back. Firefox deletes the removed
+  // URL's keyword, and the one of the page without a bookmark is set aside around the removal
+  // (host/bookmark-remove.mts), so it stays.
+  Assert.equal(await inDatabase("m"), 0, "the removed bookmark's keyword goes");
+  Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere stays");
+  Assert.equal(await keywordUrl("orph"), ORPHAN, "and Places' cache resolves it");
+  await PlacesUtils.keywords.remove("orph");
   await SpecialPowers.popPrefEnv();
   await reset();
 });

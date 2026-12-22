@@ -76,6 +76,7 @@ browser.jar:
         content/browser/vimma/host/hover-ops.mjs          (erased/host/hover-ops.mjs)
         content/browser/vimma/host/scroll-area-ops.mjs    (erased/host/scroll-area-ops.mjs)
         content/browser/vimma/host/bookmark-ops.mjs       (erased/host/bookmark-ops.mjs)
+        content/browser/vimma/host/bookmark-remove.mjs    (erased/host/bookmark-remove.mjs)
         content/browser/vimma/host/bookmark-actions.mjs   (erased/host/bookmark-actions.mjs)
         content/browser/vimma/actors/VimmaActors.sys.mjs  (erased/actors/VimmaActors.sys.mjs)
         content/browser/vimma/actors/AgentActors.sys.mjs  (erased/actors/AgentActors.sys.mjs)

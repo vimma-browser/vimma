@@ -274,7 +274,12 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
   The caller then gets a rejection for a removal that is in the database, no
   `bookmark-removed` event is sent, and the cache holds the deleted keywords until it is read
   again (`keywords.invalidateCachedKeywords`, `:2893`). A page has a keyword without a
-  bookmark when `keywords.insert` was called for one, since it asks for no bookmark.
+  bookmark when `keywords.insert` was called for one, since it asks for no bookmark. Every
+  removal Vimma makes sets those pages' keywords aside first and puts them back afterwards
+  (`host/bookmark-remove.mts`), so that only the removed URLs' keywords go and the removal
+  resolves; the plan's hold on such removals (Behaviour 6) stays for a keyword that arrives
+  between the two. A removal in Firefox's own windows (the Library, the star panel) still
+  sweeps them.
 - **Events.** A keyword change notifies `bookmark-keyword-changed` for every bookmark of the URL,
   with the new keyword, the `source` and `isTagging: false` (`PlacesUtils.sys.mjs:67-91`; the
   event in `dom/chrome-webidl/PlacesEvent.webidl:437-445`). Sync applies a remote keyword through
@@ -809,7 +814,8 @@ Written first and seen to fail.
 - `a_removal_held_at_the_write_is_still_the_files_under_all`
 - `a_removal_is_checked_against_the_keywords_firefox_will_find`
 - `a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark`
-- `a_removal_that_firefox_fails_after_committing_is_taken_as_done`
+- `a_removal_with_keywords_off_keeps_the_keyword_elsewhere`, and the tests in
+  `browser_vimma_bookmark_keywords_kept.ts`, one for each of Vimma's removals
 - `a_keyword_given_after_the_plan_read_places_holds_the_line`
 - `a_keyword_of_the_files_removed_in_firefox_is_put_back`
 - `a_keyword_removed_in_firefox_from_a_url_outside_the_file_frees_it`
