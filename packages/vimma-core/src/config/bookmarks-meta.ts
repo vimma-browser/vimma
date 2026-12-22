@@ -618,8 +618,9 @@ export function knownNow(was: BaseMeta, now: BookmarkMeta): BaseMeta | undefined
  * The base to keep while a plan applies, for a run that stops before its writes are done (a write
  * fails, Firefox quits): an owned line whose keyword the plan removes from its URL first, so that
  * another bookmark's new URL does not take it along, and sets there again after the bookmark
- * writes, says that Places holds no keyword beside it. The next merge then reads neither the removal nor
- * the keyword's return as a change made in Firefox, and the run that follows sets it again.
+ * writes, says that Places holds no keyword beside it. The next merge then reads neither the
+ * removal nor the keyword's return as a change made in Firefox, and the run that follows sets it
+ * again.
  * Returns `base` itself when the plan removes no such keyword.
  */
 export function whileApplying<

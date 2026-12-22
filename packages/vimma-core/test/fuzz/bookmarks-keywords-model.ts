@@ -833,7 +833,8 @@ export class World {
         );
         // A keyword changed in Firefox rewrites the keyword and tags of a line, or its form,
         // and nothing else of it. So does a bookmark a stopped run made: the merge reads it as
-        // made in Firefox (bookmarks-file D18), with what its URL has.
+        // made in Firefox (bookmarks-file D18), with what its URL has; a keyword and tags are
+        // the URL's, so every line of that URL may show them.
         const after = linesOf(m.text) ?? [];
         const metaOnly =
           (this.metaInFirefox || lost.every((l) => this.madeByStopped.has(l.url))) &&

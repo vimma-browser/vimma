@@ -368,4 +368,29 @@ describe("export: a held bookmark a private window changed", () => {
     expect(ok(r).text).not.toContain(SECRET);
     expect(tables(r)).toEqual([["work", [PLAIN[0]]]]);
   });
+
+  test("export: a marked bookmark a stopped merge left with its line's URL keeps that line", () => {
+    // The merge stored where Places has the bookmark (`inPlaces`) and the run stopped before it
+    // put the line back: the entry's URL and path are still the file's line.
+    const stopped: BaseEntry = {
+      ...entry("mail________", ["Mail"], MAIL),
+      inPlaces: { url: SECRET, name: "Mail", parent: "" },
+    };
+    const r = exportBookmarks({
+      places: places([folder(WORK, "work", [docs(), mail("Mail", SECRET)])]),
+      workspaces,
+      base: {
+        tables: [
+          {
+            name: "work",
+            folder: WORK,
+            entries: [...base().tables[0]!.entries.slice(0, 2), stopped],
+          },
+        ],
+      },
+      marks: { added: [], changed: ["mail________"], normal: new Set<string>() },
+    });
+    expect(ok(r).text).not.toContain(SECRET);
+    expect(tables(r)).toEqual([["work", PLAIN]]);
+  });
 });
