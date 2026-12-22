@@ -413,10 +413,11 @@ function orderOfLines(seq: readonly Leaf[]) {
  *   title, URL or folder is no longer the base's: only then does Places hold anything of that
  *   window's. A sort changes every item of its folder and none of those, so that it lists
  *   nothing: a listed item is no line's bookmark, and the line of each would make a second one;
- * - and, whatever Places holds, one the base has where Places has it (`inPlaces`): a keyword
- *   holds it (Behaviour 6), or a run stopped before it wrote its line, so its entry may say what
- *   a private window gave it. Places has it where no line would claim it: listed, it makes no
- *   second one;
+ * - and one the base has where Places has it (`inPlaces`) while Places still has it there: a
+ *   keyword holds it (Behaviour 6), or a run stopped before it wrote its line, so its entry may
+ *   say what a private window gave it, and Places may still hold that. Listed, a held line's
+ *   bookmark gets a second one for its line, the cost Design decision 24 of
+ *   bookmarks-tags-keywords.md accepts, also when its mark is only from a sort;
  * - but none a normal window changed since (`normal`), none Places has no more, and never a
  *   table's folder, a workspace's (`folders`) or an item at the toolbar's top: with a table's
  *   folder listed, every item in it would be kept from its line.
@@ -446,7 +447,16 @@ export function forgottenLocal(input: {
       const parent =
         e.path.length === 1 ? t.folder : (folderAt.get(e.path.slice(0, -1).join("\0")) ?? null);
       known.set(e.guid, { name: e.path.at(-1)!, url: e.url ?? "", parent });
-      if (e.inPlaces) held.add(e.guid);
+      const left = e.inPlaces;
+      const at = left && all.get(e.guid);
+      if (!left || !at) continue;
+      const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
+      const atParent = at.parent === t.folder ? "" : at.parent;
+      // A held line's name is the line's; Places keeps a title that reads as that name.
+      const named = left.name === (at.node.title ?? "") || left.name === placesTitle(at.node);
+      if (url === left.url && named && atParent === left.parent) {
+        held.add(e.guid);
+      }
     }
   }
   const asBase = (g: string) => {

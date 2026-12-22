@@ -346,3 +346,26 @@ describe("export: what a private window made or changed", () => {
     expect(ok(r).leftOut).toEqual({ outside: 0, data: 0, unholdable: 0, deep: 0 });
   });
 });
+
+describe("export: a held bookmark a private window changed", () => {
+  test("export: a marked bookmark whose base entry says where Places holds it is left out", () => {
+    // A keyword held the line (docs/specs/bookmarks-tags-keywords.md, Behaviour 6): its entry
+    // has the URL a private window gave the bookmark, and where Places has it.
+    const held: BaseEntry = {
+      ...entry("mail________", ["Mail"], SECRET),
+      inPlaces: { url: SECRET, name: "Mail", parent: "" },
+    };
+    const r = exportBookmarks({
+      places: places([folder(WORK, "work", [docs(), mail("Mail", SECRET)])]),
+      workspaces,
+      base: {
+        tables: [
+          { name: "work", folder: WORK, entries: [...base().tables[0]!.entries.slice(0, 2), held] },
+        ],
+      },
+      marks: { added: [], changed: ["mail________"], normal: new Set<string>() },
+    });
+    expect(ok(r).text).not.toContain(SECRET);
+    expect(tables(r)).toEqual([["work", [PLAIN[0]]]]);
+  });
+});

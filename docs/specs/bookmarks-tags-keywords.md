@@ -702,15 +702,23 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     keyword holds (Behaviour 6) keeps in Places the title or URL a private window gave it, so
     the run that holds it keeps its mark (bookmarks-file Behaviour 12) too, as it keeps the
     folders above a bookmark held without a line. Every later merge then treats it as the
-    private window's, and `:bookmarks forget` lists it, because without the mark the next merge
-    under `write_back = "all"`, or the takeover after a forget, would read the held value as a
-    normal change and write it to the file. The base entry of a held line's bookmark records
-    where Places has it (`inPlaces`), as that of a bookmark held without a line does, so that
-    `:bookmarks forget` lists it, marked, whatever the change was. The mark goes with the run
-    that puts the bookmark back, or with a normal window's change of it. The cost is a second
-    bookmark for a held line after a forget, which a held line's takeover makes either way.
-    Rejected: listing the held bookmark as local at the run that holds it, because a listed
-    item is no line's bookmark and the held line would then get a second one at once.
+    private window's, `:bookmarks forget` lists it and `:bookmarks export` leaves it out,
+    because without the mark the next merge under `write_back = "all"`, the takeover after a
+    forget, or an export would read the held value as a normal change and write it to the
+    file. The base entry of a held line's bookmark records where Places has it (`inPlaces`), as
+    that of a bookmark held without a line does, so that a forget lists it and an export leaves
+    it out while it is marked and Places still has it there, whatever the change was. The mark
+    goes with the run that puts the bookmark back, or with a normal window's change of it, and
+    a kept mark is no new change for the notice that a private window's change is not written.
+    The costs, while the bookmark is held: a change Sync makes to it is put back rather than
+    written, a keyword or tag a normal window gives its URL is withheld as a private window's
+    is, a held line's bookmark gets a second one for its line after a forget (which a held
+    line's takeover makes either way), and a mark from a private window's sort alone is kept as
+    any other. Rejected: listing the held bookmark as local at the run that holds it, because a
+    listed item is no line's bookmark and the held line would then get a second one at once;
+    and a separate mark for held items that only forget, export and the merge read, because it
+    is a second record of private changes to keep in step with the first for a case that ends
+    when the keyword goes.
 
 ## Security and privacy
 
@@ -799,6 +807,8 @@ Written first and seen to fail.
   - `a keyword or tag the file refuses stays in Places and is never written`
 - `bookmarks-export.test.ts`:
   - `export writes a table for a bookmark with a keyword or tags, a string for the rest`
+- `bookmarks-export-private.test.ts`:
+  - `export: a marked bookmark whose base entry says where Places holds it is left out`
 - `bookmarks-meta.test.ts`: which side a keyword or tag belongs to over several runs, and what a
   private window gave (Behaviour 16), with one test for each way Places moves such a value.
 - `bookmarks-keywords.test.ts`: whose a keyword is (Behaviour 6): each sequence of edits by which

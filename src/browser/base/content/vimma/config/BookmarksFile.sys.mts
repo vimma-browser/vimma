@@ -368,6 +368,7 @@ export class BookmarksFileImpl {
   declare publicChanged: Set<string>;
   declare windowSeq: number;
   declare windowSeen: Map<string, number>;
+  declare heldMarks: Set<string>;
   declare epoch: number;
   declare keptSaid: Set<string>;
   declare held: Set<string>;
@@ -452,6 +453,11 @@ export class BookmarksFileImpl {
     this.windowSeq = 0;
     /** each guid's last event in those sets, by `windowSeq` */
     this.windowSeen = new Map();
+    /**
+     * The marks the last run kept for the items it held (Design decision 24 of
+     * bookmarks-tags-keywords.md): no new change of a private window's, so no new notice.
+     */
+    this.heldMarks = new Set();
     /** Counts the stops (deactivate): a run that began before one ends without writing. */
     this.epoch = 0;
     /** items the file cannot hold that a notice already named */
@@ -602,6 +608,7 @@ export class BookmarksFileImpl {
     this.privateChanged = new Set();
     this.publicChanged = new Set();
     this.windowSeen = new Map();
+    this.heldMarks = new Set();
     this.report([], []);
     this.signature = "";
     this.lastInput = "";
@@ -1887,11 +1894,13 @@ export class BookmarksFileImpl {
     // So is one in a table that the loop guard has paused: no run reads that table's folder
     // until the pause ends, and the run that does must still know the mark. While a table is
     // paused, only a mark of a bookmark of another table, or of one now listed as local, goes.
-    // An item that the plan left as it is for a keyword keeps its mark too: Places still
-    // holds what the private window gave it, which no later merge, takeover or `:bookmarks
-    // forget` may write to the file, until a run puts it back.
+    // An item that the plan left as it is for a keyword keeps its mark too: Places may still
+    // hold what the private window gave it, which no later merge, takeover, `:bookmarks
+    // forget` or export may write to the file, until a run puts it back.
     const undone = rerun && failed;
     const held = new Set(p.held);
+    // A mark the last run kept for a held item, with no event since, is no new change to say.
+    const touchedPrivately = privateSeen.some((g) => !this.heldMarks.has(g) || marks.seen.has(g));
     const listed = new Set(saved?.local);
     const waits = (g: string) => {
       if (!this.held.size) return false;
@@ -1907,6 +1916,9 @@ export class BookmarksFileImpl {
       }
       marks.normal.delete(g);
       marks.seen.delete(g);
+    }
+    if (!undone) {
+      this.heldMarks = new Set([...held].filter((g) => marks.added.has(g) || marks.changed.has(g)));
     }
     // The run applied its plan: the private marks it read are in the base's `withheld` now.
     for (const g of undone ? [] : privateMetaSeen) {
@@ -1950,7 +1962,7 @@ export class BookmarksFileImpl {
       touched,
       holdSaid,
       outside,
-      privateSeen.length > 0,
+      touchedPrivately,
       { named, rounds: metaDone.rounds },
       source ?? BOOKMARKS_FILE,
     );
