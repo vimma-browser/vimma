@@ -54,6 +54,7 @@ import {
   PRIVATE_REFUSAL,
   setMirroredFolders,
 } from "../host/bookmark-ops.mjs";
+import { removeBookmarks } from "../host/bookmark-remove.mjs";
 import { openUrl } from "../host/tab-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
@@ -2936,28 +2937,13 @@ export class BookmarksFileImpl {
   }
 
   /**
-   * Removes bookmarks, in one call. `Bookmarks.remove` can reject after its removal has
-   * committed: when a removed bookmark's URL has a keyword, it deletes the keywords of every
-   * URL that has no bookmark, in all of Places, and then throws a TypeError for the first such
-   * URL that was not among the removed ones (PlacesUtils.sys.mjs,
-   * keywords.removeFromURLsIfNotBookmarked: its query is not limited to the URLs it is given,
-   * and its loop reads a list it only made for those). The bookmarks and those keywords are
-   * gone by then, Places' keyword cache still holds the keywords, and no observer hears of the
-   * removal. With keywords and tags on, the mirror issues no removal that gets there
-   * (keywordsInTheWay); this is for the feature off, and for a keyword that lands between that
-   * check and the removal. A rejection with every bookmark gone is taken as done, and the
-   * cache is read again from the database.
+   * Removes bookmarks, in one call, keeping the keywords of pages without a bookmark: Firefox's
+   * removal sweeps them when a removed URL has a keyword (host/bookmark-remove.mts). With
+   * keywords and tags on, the mirror issues no removal that would take a keyword it does not
+   * own (keywordsInTheWay).
    */
   async removeBookmarks(guids: readonly string[]) {
-    const PU = places();
-    try {
-      // An array takes info objects; a bare guid is only read when it comes alone.
-      await PU.bookmarks.remove(guids.map((guid) => ({ guid })));
-    } catch (e) {
-      for (const guid of guids) if (await PU.bookmarks.fetch(guid)) throw e;
-      await PU.keywords.invalidateCachedKeywords();
-      console.warn("vimma: bookmarks.toml: Firefox failed a removal it had made; taken as done", e);
-    }
+    await removeBookmarks(guids);
   }
 
   /**
