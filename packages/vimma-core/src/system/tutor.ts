@@ -79,6 +79,11 @@ export type TutorKey = {
   mode: Mode;
   /** the defaults the lesson teaches, written as defaults.ts writes them */
   teach: readonly string[];
+  /**
+   * what it teaches under macOS's defaults instead, when Firefox's key there differs (MAC_KEYS):
+   * a Mac reader knows `cmd+l`, not `ctrl+l`, as the address bar's key (#2561)
+   */
+  mac?: readonly string[];
 };
 
 export type TutorStep = { id: string; text: string };
@@ -533,7 +538,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     title: "Go somewhere",
     goal: "Open an address or a search, and run a command.",
     keys: [
-      normal("focus_urlbar", "I", "ctrl+l"),
+      { ...normal("focus_urlbar", "I", "ctrl+l"), mac: ["I", "meta+l"] },
       inMode("insert", "normal_mode", "esc"),
       normal("command_line", ":"),
     ],
@@ -1053,12 +1058,14 @@ let defaultChords: Pick<Keymap, "prefix" | "leader"> | null = null;
 const defaults = () => (defaultChords ??= compileKeymap());
 
 /**
- * What `{keys:<action>}` shows: the taught defaults that are in force, else every key in force
- * (the user's own), else nothing, and the caller names the action (noKey).
+ * What `{keys:<action>}` shows: the taught defaults of the keymap's platform that are in force,
+ * else every key in force (the user's own), else nothing, and the caller names the action
+ * (noKey).
  */
 export function taughtKeys(keymap: Keymap, key: TutorKey): string[] {
   const inForce = modeKeys(keymap, key.action, key.mode);
-  const taught = key.teach.map((t) => displayBinding(t, keymap)).filter((k) => inForce.includes(k));
+  const teach = (keymap.source.mac && key.mac) || key.teach;
+  const taught = teach.map((t) => displayBinding(t, keymap)).filter((k) => inForce.includes(k));
   return taught.length ? taught : inForce;
 }
 

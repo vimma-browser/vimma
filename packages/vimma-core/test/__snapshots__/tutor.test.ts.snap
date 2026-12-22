@@ -390,7 +390,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "steps": [
       {
         "id": "urlbar",
-        "text": "Press <kbd>I</kbd> or <kbd>ctrl+l</kbd> to put the focus in the address bar.",
+        "text": "Press <kbd>I</kbd> or <kbd>meta+l</kbd> to put the focus in the address bar.",
       },
       {
         "id": "page",

@@ -321,7 +321,8 @@ the checks observe (behaviour 11).
 - **macOS.** The defaults that differ are `select_tab_1` to `select_tab_8`, `select_last_tab`,
   `history_back`, `history_forward` and `focus_urlbar`, whose `alt` chords are `meta` chords
   there (`MAC_KEYS`, `defaults.ts`). The prefix, every key after it, `H`, `L`, `I` and `ctrl+l`
-  are the same on both.
+  are the same on both. (Since changed: lesson 4 names `meta+l` in place of `ctrl+l` on macOS,
+  decision 15's note.)
 
 ### tmux 3.8
 
@@ -432,6 +433,11 @@ the checks observe (behaviour 11).
     text under the macOS defaults keeps that true, and one manual pass on a Mac comes before
     Delivery 6. Rejected: hiding the command on macOS until that pass, because the feature is
     behind its pref until then on every platform.
+    (Since changed: lesson 4 teaches `I` and `meta+l` on macOS, through a lesson key's own macOS
+    list, because a Mac reader knows `cmd+l` as the address bar's key, and `ctrl+l`, which
+    Vimma also binds there, reads as a Linux key
+    ([#2561](https://github.com/vimma-browser/vimma/issues/2561)). The key is written `meta+l`
+    as the key list writes it. The snapshot test now holds that this is the only difference.)
 16. **Existing profiles learn of it from the release notes.** The release that turns the
     tutorial on carries one hand-written changelog line, so `:whatsnew` shows it and the update
     message names the page ([whats-new](whats-new.md), decision 10), because existing users
