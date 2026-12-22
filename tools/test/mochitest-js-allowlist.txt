@@ -1,8 +1,0 @@
-# The mochitests and head files under tests/browser/ that have not moved to .ts yet (ADR-029,
-# decision 14, #2443). tools/test/mjs-ratchet.test.ts reads this file and fails on a tracked
-# browser_vimma_*.js or head*.js file there that is not listed, so a new test is written as .ts,
-# and on a listed one that is gone: a conversion takes its files off the list. The scripts pages
-# load (file_vimma_*.js) and the .sjs handlers stay JavaScript and are not listed. The file goes
-# when the last test has converted.
-tests/browser/browser_vimma_setup_v2_flow.js
-tests/browser/browser_vimma_start_page.js

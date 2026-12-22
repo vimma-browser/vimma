@@ -139,7 +139,8 @@ function hintShowing(browser: XULBrowserElement, want: string): Promise<string> 
 }
 
 add_task(async function the_hint_shows_the_keys_config_toml_binds() {
-  const bind = (user: Parameters<typeof compileKeymap>[0]) => VimmaHost.configure({ keymap: compileKeymap(user, { mac: MAC }) });
+  const bind = (user: Parameters<typeof compileKeymap>[0]) =>
+    VimmaHost.configure({ keymap: compileKeymap(user, { mac: MAC }) });
   bind({ keys: { prefix: "ctrl+a" }, unbind: { normal: ["f"] } });
   try {
     const tab = await openStartTab();

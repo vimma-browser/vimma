@@ -439,27 +439,18 @@ Writing a browser module in TypeScript:
 ### TypeScript in the mochitests
 
 A new test is `tests/browser/browser_vimma_<name>.ts`, with a `browser.toml` section that names
-`browser_vimma_<name>.js`; `tools/test/mjs-ratchet.test.ts` fails on a new `browser_vimma_*.js` or
-`head*.js` file, and on one of `tools/test/mochitest-js-allowlist.txt` (the files still to
-convert) that has gone. The file is a script, as the harness loads it, and only erasable syntax
+`browser_vimma_<name>.js`; `tools/test/mjs-ratchet.test.ts` fails on any `browser_vimma_*.js` or
+`head*.js` file there, because every test and head file is TypeScript. The file is a script, as the harness loads it, and only erasable syntax
 passes (`erasableSyntaxOnly`): annotations, `as`, `satisfies`, `type` aliases and interfaces, and
 `declare` for a class's fields; no `enum`, no `namespace` with values, no parameter properties.
 
 - A test may `import type` a type, which erases to blanks. A head file may not: an import makes
   it a module, whose helpers are no longer the tests' globals, so it names a type as
   `import("…").T`.
-- A conversion moves the types from JSDoc into syntax and changes nothing else: no assertion,
-  wait, fixture or test name. `/** @type {T} */ (x)` becomes `x as T`, a parameter's
-  `@param {T}` becomes its annotation, and a description stays in the comment
-  (`@param pane  the hash`).
-- `node tools/mochitest-same-program.ts origin/main` proves it: each `.ts` file, with its types
-  erased, must parse to the program its `.js` was at that commit, and each cast must type the
-  expression it typed there: `/** @type {T} */ (a ?? b)` is `(a ?? b) as T`, because
-  `a ?? b as T` casts only `b`. Run the converted tests in a lane as well and compare each file's
-  pass count with `main`'s, because the check does not see how a file is loaded.
-- Take the converted files off the allowlist, run `npm run gen-mochitest-head` after converting a
-  head file, and rewrite links to the files in `docs/security/` (`npm run security-links` fails
-  on the old `.js` name).
+- A cast is written `x as T`. Mind its reach: `a ?? b as T` casts only `b`; write
+  `(a ?? b) as T` to cast the whole expression.
+- Run `npm run gen-mochitest-head` after changing a head file, and link a test from
+  `docs/security/` by its `.ts` name (`npm run security-links` fails on a `.js` name).
 
 ## How Vimma is built
 

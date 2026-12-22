@@ -410,11 +410,7 @@ add_task(async function the_page_cannot_name_a_key_or_value() {
   }
   for (const index of [999, -1, 1.5, "length", "0"]) {
     Assert.deepEqual(
-      await SetupHost.saveStep(
-        b,
-        "search_engine",
-        index as unknown as number,
-      ),
+      await SetupHost.saveStep(b, "search_engine", index as unknown as number),
       { error: "no such choice" },
       `index ${JSON.stringify(index)}`,
     );

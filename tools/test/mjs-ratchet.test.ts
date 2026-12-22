@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -20,11 +19,9 @@ import { describe, expect, it } from "vitest";
 // (#2174), so a .mjs module there fails too. core/ and erased/ are copies that sync-core and
 // sync-browser write.
 //
-// ADR-029, decision 14: the mochitests and their head files move to .ts the same way (#2443).
-// mochitest-js-allowlist.txt lists the `browser_vimma_*.js` and `head*.js` files still waiting
-// under tests/browser/: a new one fails, so a new test is .ts, and so does a listed one that is
-// gone, so the list only shrinks. The scripts pages load (`file_vimma_*.js`), the .sjs handlers
-// and the fake agents stay as they are (decision 9).
+// ADR-029, decision 14: the mochitests and their head files moved to .ts the same way (#2443),
+// so a `browser_vimma_*.js` or `head*.js` file under tests/browser/ fails. The scripts pages load
+// (`file_vimma_*.js`), the .sjs handlers and the fake agents stay as they are (decision 9).
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 /** The browser modules' folder. */
 const VIMMA = "src/browser/base/content/vimma/";
@@ -33,9 +30,8 @@ const CORE_TESTS = "packages/vimma-core/test/";
 /** vimma-core's modules, which sync-core erases for Firefox (ADR-027); vendor/ is outside. */
 const CORE_SRC = "packages/vimma-core/src/";
 const CORE_VENDOR = "packages/vimma-core/src/vendor/";
-/** The mochitests' folder, and the list of its JavaScript tests and head files left to convert. */
+/** The mochitests' folder. */
 const MOCHITESTS = "tests/browser/";
-const MOCHITEST_LIST = new URL("mochitest-js-allowlist.txt", import.meta.url);
 
 /**
  * The guards ci.yml, e2e.yml and key-guard.yml run from the base branch on the runner's own Node,
@@ -91,40 +87,24 @@ function browserRatchetErrors(tracked: string[]): string[] {
   return tracked.filter(browserModule).map((p) => `${p} is new: write it as .mts (ADR-028)`);
 }
 
-/** The listed paths: one per line, `#` starts a comment line. */
-function readAllowlist(text: string): string[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"));
-}
-
 /** Whether a tracked path is a JavaScript test or head file under tests/browser/. */
 function mochitestJavaScript(p: string): boolean {
   if (!p.startsWith(MOCHITESTS)) return false;
   return /^(?:browser_vimma_[^/]*|head[^/]*)\.js$/.test(p.slice(MOCHITESTS.length));
 }
 
-/** What breaks the mochitest ratchet: a .js test or head file off the list, a listed one gone. */
-function mochitestRatchetErrors(tracked: string[], listed: string[]): string[] {
-  const js = tracked.filter(mochitestJavaScript);
-  return [
-    ...js.filter((p) => !listed.includes(p)).map((p) => `${p} is new: write it as .ts (ADR-029)`),
-    ...listed
-      .filter((p) => !js.includes(p))
-      .map(
-        (p) => `${p} is listed but not tracked: take it off tools/test/mochitest-js-allowlist.txt`,
-      ),
-  ];
+/** What breaks the mochitest rule: a .js test or head file. */
+function mochitestRatchetErrors(tracked: string[]): string[] {
+  return tracked.filter(mochitestJavaScript).map((p) => `${p} is new: write it as .ts (ADR-029)`);
 }
 
-describe("the mochitests left as JavaScript (ADR-029, #2443)", () => {
-  it("fails on a new .js test or head file and on a listed one that is gone", () => {
+describe("mochitests and their head files are .ts (ADR-029, #2443)", () => {
+  it("fails on a .js test or head file, but not on a page's script or a handler", () => {
     const T = MOCHITESTS;
     const tracked = [
-      `${T}browser_vimma_old.js`,
       `${T}browser_vimma_new.js`,
       `${T}head_vimma_new.js`,
+      `${T}head.js`,
       `${T}browser_vimma_moved.ts`,
       `${T}head.ts`,
       `${T}file_vimma_page.js`,
@@ -132,27 +112,22 @@ describe("the mochitests left as JavaScript (ADR-029, #2443)", () => {
       `${T}browser.toml`,
       "tests/e2e/fixtures/bench-shop/app.js",
     ];
-    const listed = [`${T}browser_vimma_old.js`, `${T}browser_vimma_moved.js`, `${T}head.js`];
-    expect(mochitestRatchetErrors(tracked, listed)).toEqual([
+    expect(mochitestRatchetErrors(tracked)).toEqual([
       `${T}browser_vimma_new.js is new: write it as .ts (ADR-029)`,
       `${T}head_vimma_new.js is new: write it as .ts (ADR-029)`,
-      `${T}browser_vimma_moved.js is listed but not tracked: take it off tools/test/mochitest-js-allowlist.txt`,
-      `${T}head.js is listed but not tracked: take it off tools/test/mochitest-js-allowlist.txt`,
+      `${T}head.js is new: write it as .ts (ADR-029)`,
     ]);
   });
 
-  it("lists exactly the .js tests and head files git tracks, sorted", () => {
+  it("finds no .js test or head file that git tracks", () => {
     const tracked = execFileSync("git", ["ls-files", "-z", "--", MOCHITESTS], {
       cwd: ROOT,
       encoding: "utf8",
     })
       .split("\0")
       .filter(Boolean);
-    const listed = readAllowlist(readFileSync(MOCHITEST_LIST, "utf8"));
-    expect(listed.length).toBeGreaterThan(0);
-    expect(new Set(listed).size).toBe(listed.length);
-    expect(mochitestRatchetErrors(tracked, listed)).toEqual([]);
-    expect(listed).toEqual([...listed].sort());
+    expect(tracked.some((p) => p.endsWith(".ts"))).toBe(true);
+    expect(mochitestRatchetErrors(tracked)).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
 # ADR-029: The mochitests are TypeScript, erased into the engine tree
 
-- Status: Accepted; the pilot (decision 12) passed in #2452
+- Status: Accepted; the pilot (decision 12) passed in #2452, and every test and head file has
+  converted (#2443)
 - Date: 2026-12-16
 - Amends: [ADR-004](004-javascript-jsdoc.md) ("JavaScript ES modules with JSDoc types") and
   [ADR-028](028-browser-typescript-erased.md), decision 15, for the mochitests and their
@@ -160,7 +161,9 @@ the macOS content sandbox reads a test file from `engine/`.)
     program, ignoring positions and comments. Each batch is also run in a lane, file by file, and
     its pass counts per file must equal `main`'s, because the same-program check does not see how
     a file is loaded. A type error that needs a change of logic is fixed first, in its own pull
-    request against the `.js` file.
+    request against the `.js` file. (Since changed: the check, `tools/mochitest-same-program.ts`,
+    was removed with the last conversion, because it compares a `.ts` file with its `.js` at a
+    base commit and no `.js` test is left to compare with.)
 12. **A pilot first, and the conversion stops if it finds a cost.** The pilot converts `head.js`,
     `head_vimma_control.js` and three tests: one that loads that head file, one with support
     files and a `.sjs` handler, and one that fails on purpose in a throwaway run, to read its
@@ -178,7 +181,9 @@ the macOS content sandbox reads a test file from `engine/`.)
 14. **A ratchet from the pilot on.** `tools/test/mjs-ratchet.test.ts` fails on a
     `browser_vimma_*.js` or `head*.js` file under `tests/browser/` that is not on the allowlist
     of files still to convert, and on a listed one that is gone, so a new test is `.ts` and the
-    backlog only shrinks. `file_vimma_*.js` is outside the rule.
+    backlog only shrinks. `file_vimma_*.js` is outside the rule. (Since changed: the list emptied
+    and was removed with the last conversion; the ratchet now fails on any `browser_vimma_*.js`
+    or `head*.js` file under `tests/browser/`.)
 15. **Head files first, then batches of about 30 tests by area.** The remaining 12 head files
     follow the pilot in one pull request, because every test reads their types. The tests then
     convert by area (agent, MCP, APIs, workspaces and tabs, and so on; the tracking issue lists
@@ -191,7 +196,8 @@ the macOS content sandbox reads a test file from `engine/`.)
     its `.ts` source.) (Since changed: every head file and every test has converted but
     `browser_vimma_setup_v2_flow.js` and `browser_vimma_start_page.js`, which stay JavaScript
     until #2462 merges, because it edits both and a batch converts only files that no open pull
-    request touches.)
+    request touches.) (Since changed: those two converted after #2462 merged, in the pull request
+    that removed the allowlist and the same-program check.)
 16. **After the helper sweep and the unused-code flags.** The pilot waits for #2395 (its last
     part is #2433) and for #2400's `noUnusedLocals` and `noUnusedParameters` in the tests,
     because both rewrite many of these files, and a conversion must carry no change of logic.
@@ -289,4 +295,5 @@ belong to:
   `browser_vimma_<name>.js`, and whatever the build needs for a new manifest entry.
 - The allowlist and the same-program check are removed when the last test has converted.
   ADR-004 then decides for `vimma.js`, the `.sjs` handlers, the page scripts and the
-  default-pref files only.
+  default-pref files only. (Since changed: both were removed with the last two tests, and
+  ADR-004 carries the note.)
