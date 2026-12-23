@@ -26,7 +26,9 @@ import {
   bookmarkNamesProblem,
   echo,
   lineUrl,
+  normTitle,
   readBookmarks,
+  resolveTableFolders,
   tableNameProblem,
   uniqueNamer,
 } from "./bookmarks-file.ts";
@@ -419,9 +421,11 @@ function orderOfLines(seq: readonly Leaf[]) {
  *   bookmark gets a second one for its line, the cost Design decision 24 of
  *   bookmarks-tags-keywords.md accepts, also when its mark is only from a sort;
  * - but none a normal window changed since (`normal`), none Places has no more, and never a
- *   table's folder, a workspace's (`folders`) or a folder at the toolbar's top: with a table's
- *   folder listed, every item in it would be kept from its line. A bookmark loose there, where a
- *   private window may have moved one out of a table's folder, is listed as one elsewhere is.
+ *   table's folder, a workspace's (`folders`, `workspaces`), or the folder a table of the file
+ *   (`names`) takes now (D6): with a table's folder listed, every item in it would be kept from
+ *   its line. Any other item at the toolbar's top, a folder too, is listed as one elsewhere is:
+ *   a private window may have renamed it and moved it out of a table's folder, and a normal
+ *   window may move it back while nothing is followed.
  */
 export function forgottenLocal(input: {
   base: (RunBase & { local?: readonly string[] }) | null;
@@ -430,10 +434,23 @@ export function forgottenLocal(input: {
   changed: Iterable<string>;
   normal: ReadonlySet<string>;
   folders?: Iterable<string>;
+  names?: readonly string[];
+  workspaces?: readonly { name: string; folder?: string | null }[];
 }): string[] {
   const all = indexPlaces(input.places);
   const tables = input.base?.tables ?? [];
-  const never = new Set<string>([...tables.map((t) => t.folder), ...(input.folders ?? [])]);
+  const named = resolveTableFolders({
+    places: input.places,
+    names: input.names ?? [],
+    workspaces: input.workspaces ?? [],
+    base: input.base,
+  });
+  const never = new Set<string>([
+    ...tables.map((t) => t.folder),
+    ...(input.folders ?? []),
+    ...(input.workspaces ?? []).flatMap((w) => w.folder ?? []),
+    ...[...named.values()].flatMap((g) => g ?? []),
+  ]);
   // An entry's line, never where Places had the item (`inPlaces`): a merge may have read that
   // while a private window's change was still to be put back.
   /** guid → the name, URL and folder the base's line gives it */
@@ -472,7 +489,6 @@ export function forgottenLocal(input: {
   const list = (g: string) => {
     const at = all.get(g);
     if (!at || never.has(g) || input.normal.has(g)) return;
-    if (at.parent === PLACES_ROOTS.toolbar && at.node.typeCode !== TYPE_BOOKMARK) return;
     out.add(g);
   };
   for (const g of input.base?.local ?? []) list(g);
@@ -1602,9 +1618,16 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     if (localNow.has(g) || !all.has(g)) continue;
     // A table's own folder is never an item made in a private window, whatever list names it:
     // kept with all it holds, no line of the table would find its bookmark, and the plan would
-    // make each a second time. Every table's folder is at the toolbar's top (D6).
-    if (tableFolders.has(g) || baseFolders.has(g) || all.get(g)?.parent === PLACES_ROOTS.toolbar)
-      continue;
+    // make each a second time. A folder at the toolbar's top that a table of the file is named
+    // after, as the plan finds it, may become that table's (D6); any other item there stays
+    // listed, as one elsewhere: a private window may have renamed it, and a normal window may
+    // move it back later.
+    const at = all.get(g)!;
+    const named =
+      at.parent === PLACES_ROOTS.toolbar &&
+      at.node.typeCode === TYPE_FOLDER &&
+      fileTables.has(normTitle(at.node.title));
+    if (tableFolders.has(g) || baseFolders.has(g) || named) continue;
     let read = false;
     for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
       if (tableFolders.has(p) || baseFolders.has(p)) {

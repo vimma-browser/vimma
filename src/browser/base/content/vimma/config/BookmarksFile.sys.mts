@@ -669,13 +669,21 @@ export class BookmarksFileImpl {
         throw e;
       });
       const withheld = base?.withheld;
+      // A folder a table of the file takes now is never listed; any other folder at the
+      // toolbar's top a private window changed is, as an item elsewhere. A file that does not
+      // read names no table, which lists more, never less: the merge and the plan skip a listed
+      // folder once a table takes it.
       const local = forgottenLocal({
         base,
         places: read.tree,
         added: this.privateAdded,
         changed: this.privateChanged,
         normal: this.publicChanged,
-        folders: WorkspaceStore.definitions.workspaces.flatMap((d) => d.bookmarksFolder ?? []),
+        names: r?.tables.map((t) => t.name) ?? [],
+        workspaces: WorkspaceStore.definitions.workspaces.map((d) => ({
+          name: d.name,
+          folder: d.bookmarksFolder ?? null,
+        })),
       });
       const saved = await this.saveBase({
         version: 1,

@@ -243,9 +243,12 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   so the table that takes the folder over again writes no line for it, also where no merge
   runs. An item a private window moved out of the mirrored folders keeps its mark over every
   run, since no run changes it there and Places keeps what that window gave it, so a forget
-  lists it too. A table's own folder, a workspace's folder and a folder at the toolbar's top are
-  never listed, and the merge and the plan skip one that a stored list names: with a table's folder
-  kept, no line would find its bookmark and each run would make every line's again. For the same
+  lists it too, a folder loose at the toolbar's top included. A table's own folder, a
+  workspace's folder and the folder a table of the file takes at that moment are never listed,
+  and the merge and the plan skip a table's folder that a stored list names (the merge also one at
+  the toolbar's top that a table of the file is named after), while a takeover's merge keeps
+  listing any other item there: with a table's folder kept, no
+  line would find its bookmark and each run would make every line's again. For the same
   reason a listed folder is kept only down to a table's folder that was put inside it: that
   folder and what it holds stay its table's. The marks end only once the base of the forget is
   stored: when it cannot be written, they stay in the profile for the stored base, which still
@@ -365,7 +368,12 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_listed_item_stays_out_of_the_file_under_write_back_vimma`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`forget_keeps_a_private_rename_out_of_the_file`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_reorder_before_forget_makes_no_second_copy`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
-  [`never lists a table's folder, a workspace's folder or an item at the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`never lists a table's folder or a workspace's folder`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`lists a folder a private window renamed and moved loose to the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`does not list a folder at the toolbar's top that a table of the file names now`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`a_private_folder_moved_to_the_toolbar_top_stays_out_after_forget`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_folder_at_the_toolbar_top_a_table_names_is_not_listed_by_forget`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a takeover's merge keeps listing an item still loose at the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`the plan takes over nothing of a listed item, and removes none`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`with a table's folder listed, no edit of the file makes a second copy`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
   [`is still its table's, and its lines keep their bookmarks`](../../packages/vimma-core/test/bookmarks-forget.test.ts),

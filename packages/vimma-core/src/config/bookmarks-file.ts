@@ -827,7 +827,8 @@ export function formatBase(base: Base) {
 }
 
 /** A title as Places keeps it, for comparing (D5): trimmed, cut to Places' limit. */
-const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
+/** A title as a table's folder is found by name (D6), and as the mirror compares titles. */
+export const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
 
 const kindOf = (n: PlacesNode) =>
   n.typeCode === TYPE_FOLDER ? "folder" : n.typeCode === TYPE_BOOKMARK ? "bookmark" : null;
