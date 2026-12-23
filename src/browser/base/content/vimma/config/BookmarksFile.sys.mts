@@ -560,8 +560,9 @@ export class BookmarksFileImpl {
         await this.loadPrivate();
         if (!this.active) return;
         this.listenMeta();
-        this.follow(await this.loadBase());
+        const base = await this.loadBase();
         if (!this.active) return;
+        this.follow(base);
         // Only now may config.toml's first read start the first run (maybeFirstRun): earlier,
         // it would run without the private marks the profile kept and with no keyword and tag
         // events followed.
