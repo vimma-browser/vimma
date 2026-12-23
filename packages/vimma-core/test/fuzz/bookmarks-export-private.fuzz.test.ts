@@ -191,7 +191,9 @@ class Model {
       added: this.added,
       changed: this.changed,
       normal: this.normal,
-      folders: this.workspaces.map((w) => w.folder),
+      // The file's tables, as the host reads them at a forget: the base's.
+      names: (this.base?.tables ?? []).map((t) => t.name),
+      workspaces: this.workspaces,
     });
     this.base = { tables: [], ...(local.length ? { local } : {}) };
     this.added.clear();

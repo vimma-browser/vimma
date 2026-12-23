@@ -669,7 +669,8 @@ export class World {
           added: this.added,
           changed: this.marks,
           normal: this.normal,
-          folders: [HOME],
+          names: parseBookmarksFile(this.text, { meta: true }).tables.map((t) => t.name),
+          workspaces: [{ name: "home", folder: HOME }],
         });
         // What a private window gave an item stays out of the file, also after a forget.
         const secrets = new Map(this.secrets);
