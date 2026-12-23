@@ -218,7 +218,9 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     because that run puts Places back to the file (bookmarks-file D17). No keyword is replaced
     either: an inline-table line that names a keyword for a URL that already has one gets the
     warning of Behaviour 6. (Since changed: such a line replaced the URL's keyword on the first run,
-    which freed the replaced keyword for another line of the file.)
+    which freed the replaced keyword for another line of the file. Since changed once more: with
+    the pref removed, the first run with the feature on is the first run after an update to a
+    version that has it.)
 16. A keyword or tag given in a private window is never written, as for titles and URLs
     (`docs/security/08-config-toml.md`, F7). It stays in Places, beside a URL-string line and
     beside an inline-table line alike, and the base records it as withheld (Design decision 20):
@@ -264,7 +266,10 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     file: what the base withholds and what a private window gave since the last run are not
     written (Behaviour 16). With the feature turned on since the last run, the export writes URL
     strings until a run has started marking a private window's keywords and tags, because
-    before that none of them would be left out.
+    before that none of them would be left out. (Since changed: with the pref removed, the
+    mirror's start follows keyword and tag events before its first run, and an export waits for
+    that start, so it writes inline tables at once; it writes URL strings only when the mirror
+    stopped after the export was queued.)
 
 ### Unchanged
 
@@ -444,7 +449,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    does the first run with the feature off, with everything else the base knew of keywords and
    tags but what is withheld (Behaviour 16): nothing checks the list against Places while the
    feature is off, so a list carried through that time could name a keyword the user has since
-   given the same URL.
+   given the same URL. (Since changed: the pref is removed, so no run drops the list for it;
+   Design decision 12.)
 
    Bookmark writes get the same care, because Firefox moves and drops keywords with them
    whoever set them (Research). The mirror never issues a bookmark write that would make
@@ -523,7 +529,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    A removal that Firefox fails after making it (Research) is taken as made when every
    removed bookmark is gone: the mirror reads Places' keyword cache again and goes on. With
    keywords and tags on, the rule above keeps the mirror from issuing such a removal; with the
-   feature off, the mirror reads no keyword and cannot.
+   feature off, the mirror reads no keyword and cannot. (Since changed: the feature is always
+   on, so the rule above always applies.)
 
    One window stays open. Places has no compare-and-set, so between the mirror's read of
    Places before a write and Places' own execution of that write, a few milliseconds in which
@@ -718,7 +725,9 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     says so (Delivery step 4). Rejected: adopting nothing a private window could have given (no
     keyword or tag of a URL ever opened in one), because Places does not record which window gave a value, so
     that rule would keep out every keyword and tag; and no adoption at all, which Design
-    decision 17 rejects.
+    decision 17 rejects. (Since changed: with the pref removed, the marks are made from the
+    first start of a version that has the feature, whose mirror follows keyword and tag events
+    before its first run; what a private window gave in an earlier version carries no mark.)
 24. **A bookmark a keyword holds keeps its private mark until a run puts it back.** A run drops
     the marks it has handled (Design decision 21), but a bookmark whose line or removal a
     keyword holds (Behaviour 6) keeps in Places the title or URL a private window gave it, so

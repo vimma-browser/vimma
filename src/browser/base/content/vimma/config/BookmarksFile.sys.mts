@@ -550,7 +550,6 @@ export class BookmarksFileImpl {
     this.startRead = this.initComplete()
       .then(async () => {
         if (!this.active) return;
-        this.placesReady = true;
         try {
           this.freshDatabase = this.newDatabase();
         } catch (e) {
@@ -562,6 +561,11 @@ export class BookmarksFileImpl {
         if (!this.active) return;
         this.listenMeta();
         this.follow(await this.loadBase());
+        if (!this.active) return;
+        // Only now may config.toml's first read start the first run (maybeFirstRun): earlier,
+        // it would run without the private marks the profile kept and with no keyword and tag
+        // events followed.
+        this.placesReady = true;
         this.maybeFirstRun();
       })
       .catch((e) => console.error("vimma: bookmarks.toml not mirrored at start", e));

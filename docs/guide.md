@@ -7034,7 +7034,7 @@ table:
   are and nothing is adopted.
 - **Private windows.** A keyword or tag given in a private window is not written to the file,
   by the mirror or by `:bookmarks export`; it stays in Firefox. Vimma marks these from its
-  first run that reads keywords and tags. A keyword or tag that a private window gave before
+  first start that reads keywords and tags. A keyword or tag that a private window gave before
   that, in a version of Vimma that did not read them, carries no mark and cannot be told from
   your own, so the first run under `"all"` or an export can write it into the file. Read that
   first edit's diff before you commit it.

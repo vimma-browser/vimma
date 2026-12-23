@@ -435,7 +435,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   line of the file's own is dropped. A left-out item takes no name, so no `(2)` shows that it
   exists. The export reads keywords and tags as a run does, without what the base withholds and
   what a private window gave since, and writes inline tables for the bookmarks that have any;
-  with the mirror stopped while it waited for the start, it writes URL strings, as nothing then
+  with the mirror stopped after the export was queued, it writes URL strings, as nothing then
   marks a private window's keywords and tags. An
   export or a `:bookmarks forget` typed right after a start waits until
   that start has read the marks the profile kept, because `active` is set before Places is
