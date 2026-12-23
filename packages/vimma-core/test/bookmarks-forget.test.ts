@@ -5,7 +5,7 @@
 // table's own folder is never one of them.
 import { describe, expect, test } from "vitest";
 import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.ts";
-import { forgottenLocal } from "../src/config/bookmarks-merge.ts";
+import { forgottenLocal, marksOutside } from "../src/config/bookmarks-merge.ts";
 import {
   type Item,
   type Op,
@@ -126,7 +126,7 @@ describe("forgottenLocal: what the base lists when the mirror is turned off", ()
     ]);
   });
 
-  test("never lists a table's folder, a workspace's folder or an item at the toolbar's top", () => {
+  test("never lists a table's folder or a workspace's folder", () => {
     const now = edit(tree, (t, find) => {
       const bar = t.children?.find((c) => c.guid === PLACES_ROOTS.toolbar) as Item;
       bar.children?.push(folder("wsfolder0001", "play", [SECRET]), folder("topfolder001", "x"));
@@ -142,7 +142,113 @@ describe("forgottenLocal: what the base lists when the mirror is turned off", ()
       normal: new Set(),
       folders: ["wsfolder0001", "wsfolder0002"],
     });
-    expect(local).toEqual([]);
+    // A folder a private window made at the toolbar's top that no table names is listed: a
+    // normal window may move it into a table's folder while nothing is followed.
+    expect(local).toEqual(["topfolder001"]);
+  });
+
+  test("lists a folder a private window renamed and moved loose to the toolbar's top", () => {
+    const docs = guid("docs");
+    const now = edit(tree, (t, find) => {
+      const bar = t.children?.find((c) => c.guid === PLACES_ROOTS.toolbar) as Item;
+      const moved = find("work", "docs");
+      moved.title = "secret folder";
+      move(t, moved, bar, 0);
+    });
+    expect(forgottenLocal({ ...none, base, places: now, changed: [docs] })).toEqual([docs]);
+    // Named by no table of the file now, nor by a workspace.
+    const named = { names: ["work", "home"], workspaces: [{ name: "home", folder: null }] };
+    expect(forgottenLocal({ ...none, ...named, base, places: now, changed: [docs] })).toEqual([
+      docs,
+    ]);
+  });
+
+  test("a takeover's merge keeps listing an item still loose at the toolbar's top", () => {
+    const docs = guid("docs");
+    const mail = guid("Mail");
+    const now = edit(tree, (t, find) => {
+      const bar = t.children?.find((c) => c.guid === PLACES_ROOTS.toolbar) as Item;
+      const folderMoved = find("work", "docs");
+      folderMoved.title = "secret folder";
+      move(t, folderMoved, bar, 0);
+      const bookmarkMoved = find("work", "Mail");
+      bookmarkMoved.title = "secret title";
+      move(t, bookmarkMoved, bar);
+    });
+    const local = forgottenLocal({ ...none, base, places: now, changed: [docs, mail] });
+    expect(local.sort()).toEqual([docs, mail].sort());
+    // Until a normal window moves it back, a later forget has only this list to go by.
+    const m = merge({
+      text: `${FILE}"News" = "https://news.example/"\n`,
+      base: { tables: [], local },
+      places: now,
+      local: new Set(local),
+    });
+    expect(m.ok && [...m.local].sort()).toEqual([docs, mail].sort());
+    // A folder there that a table of the file is named after is still never listed.
+    const named = edit(now, (_t, find) => {
+      (find("secret folder") as Item).title = "work";
+    });
+    const n = merge({
+      text: `${FILE}"News" = "https://news.example/"\n`,
+      base: { tables: [], local },
+      places: named,
+      local: new Set(local),
+    });
+    expect(n.ok && [...n.local]).toEqual([mail]);
+    // Named as the plan finds a table's folder: a title that only reads as a table's name once
+    // cleaned is no table's, and stays listed.
+    const hidden = edit(now, (_t, find) => {
+      (find("secret folder") as Item).title = "work\u200b";
+    });
+    const h = merge({
+      text: `${FILE}"News" = "https://news.example/"\n`,
+      base: { tables: [], local },
+      places: hidden,
+      local: new Set(local),
+    });
+    expect(h.ok && [...h.local].sort()).toEqual([docs, mail].sort());
+  });
+
+  test("does not list a folder at the toolbar's top that a table of the file names now", () => {
+    const docs = guid("docs");
+    const now = edit(tree, (t, find) => {
+      const bar = t.children?.find((c) => c.guid === PLACES_ROOTS.toolbar) as Item;
+      const moved = find("work", "docs");
+      moved.title = "play";
+      move(t, moved, bar, 0);
+    });
+    const input = { ...none, base, places: now, changed: [docs] };
+    // The file's table "play" takes the first folder of that name at the toolbar's top.
+    expect(forgottenLocal({ ...input, names: ["work", "play"] })).toEqual([]);
+    // Unless the workspace "play" links a folder of its own, which the table takes instead.
+    const linked = edit(now, (t) => {
+      const bar = t.children?.find((c) => c.guid === PLACES_ROOTS.toolbar) as Item;
+      bar.children?.push(folder("wsfolder0003", "play"));
+    });
+    const workspaces = [{ name: "play", folder: "wsfolder0003" }];
+    expect(
+      forgottenLocal({ ...input, places: linked, names: ["work", "play"], workspaces }),
+    ).toEqual([docs]);
+    // A workspace's folder is never listed, with or without a table.
+    expect(
+      forgottenLocal({ ...input, places: linked, changed: [docs, "wsfolder0003"], workspaces }),
+    ).toEqual([docs]);
+  });
+
+  test("lists a bookmark a private window moved loose to the toolbar's top, as one in the menu", () => {
+    const mail = guid("Mail");
+    const calendar = guid("Calendar");
+    const now = edit(tree, (t, find) => {
+      const root = (g: string) => t.children?.find((c) => c.guid === g) as Item;
+      const moved = find("work", "Mail");
+      moved.title = "secret title";
+      move(t, moved, root(PLACES_ROOTS.toolbar));
+      move(t, find("work", "Calendar"), root(PLACES_ROOTS.menu));
+    });
+    expect(
+      forgottenLocal({ ...none, base, places: now, changed: [mail, calendar] }).sort(),
+    ).toEqual([mail, calendar].sort());
   });
 });
 
@@ -327,4 +433,33 @@ describe("forgottenLocal: a held bookmark", () => {
       ).toEqual(["mail________"]);
     },
   );
+});
+
+describe("marksOutside: the marks a run keeps", () => {
+  const { tree } = agreed(FILE);
+  const work = (topFolder(tree, "work") as Item).guid;
+  const mail = at(tree, "work", "Mail").guid;
+  const guide = at(tree, "work", "docs", "Guide").guid;
+  const out = edit(tree, (t, find) => {
+    const menu = t.children?.find((c) => c.guid === PLACES_ROOTS.menu) as Item;
+    move(t, find("work", "Mail"), menu);
+    move(t, find("work", "docs"), menu);
+    menu.children?.push(SECRET);
+  });
+
+  test("names the marked items Places has outside every table's folder", () => {
+    const marked = [mail, guide, "priv1", at(out, "work", "Calendar").guid];
+    expect(marksOutside({ places: out, folders: [work], marked }).sort()).toEqual(
+      [mail, guide, "priv1"].sort(),
+    );
+  });
+
+  test("names none inside a table's folder, at any depth, and none Places has no more", () => {
+    const marked = [mail, guide, "gone1", work];
+    expect(marksOutside({ places: tree, folders: [work], marked })).toEqual([]);
+  });
+
+  test("names every marked item Places has when no table has a folder", () => {
+    expect(marksOutside({ places: tree, folders: [], marked: [mail, mail] })).toEqual([mail]);
+  });
 });

@@ -27,6 +27,7 @@ import {
   parseBaseMeta,
   parseFileKeywords,
   parseWithheld,
+  pausedMeta,
   shownUrl,
   fitMeta,
   knownTables,
@@ -826,7 +827,8 @@ export function formatBase(base: Base) {
 }
 
 /** A title as Places keeps it, for comparing (D5): trimmed, cut to Places' limit. */
-const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
+/** A title as a table's folder is found by name (D6), and as the mirror compares titles. */
+export const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
 
 const kindOf = (n: PlacesNode) =>
   n.typeCode === TYPE_FOLDER ? "folder" : n.typeCode === TYPE_BOOKMARK ? "bookmark" : null;
@@ -1938,7 +1940,22 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     if (t) touched.add(t);
   }
 
+  /** What Places holds before the run's writes, which `planTablesMeta` makes on `state`. */
+  const before = state?.clone();
   const meta = state && planTablesMeta(state);
+  // A paused table's entries know what the run's own writes, and the private changes it took
+  // in, left at their URLs.
+  for (const t of before ? nextTables : []) {
+    if (!hold.has(t.name) || !t.meta) continue;
+    for (const e of t.entries) {
+      if (e.url === undefined) continue;
+      const now = (state as MetaState).at(e.url);
+      const was = (before as MetaState).at(e.url);
+      const m = pausedMeta(e.meta, was, now, (state as MetaState).changedPrivately(e.url));
+      if (m) e.meta = m;
+      else delete e.meta;
+    }
+  }
   // A held bookmark's entry says what Places holds for its URL once the run is done, as a
   // placed line's does, so that the merge reads no change in Firefox from it.
   for (const e of state ? heldEntries : []) {

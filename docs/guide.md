@@ -1022,6 +1022,11 @@ mode, so `Down`, `Enter` and typing reach the menu; `Esc` returns to normal mode
 back to the page. After the [login key](#the-login-key), the first `Esc` in insert mode reaches
 the page before Vimma leaves insert, so the manager closes the list it drew there.
 
+An add-on's options page that `about:addons` shows inline works the same way: while focus is in
+it, the tab is in insert mode and your keys reach its fields, and `Esc` returns to normal mode
+with focus on `about:addons`. An options page that opens in a tab of its own is an extension
+page, which Vimma does not reach ([limits.md](limits.md)).
+
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
 or dialog that closes on `Esc` closes, and one that handles the key itself keeps its focus. In a

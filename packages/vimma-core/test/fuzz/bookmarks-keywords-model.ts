@@ -79,7 +79,7 @@ import {
   parseBookmarksFile,
   planMirror,
 } from "../../src/config/bookmarks-file.ts";
-import { forgottenLocal, mergeOutside } from "../../src/config/bookmarks-merge.ts";
+import { forgottenLocal, marksOutside, mergeOutside } from "../../src/config/bookmarks-merge.ts";
 import { whileApplying } from "../../src/config/bookmarks-meta.ts";
 import { PLACES_ROOTS } from "../../src/ui/bookmarks.ts";
 import {
@@ -432,9 +432,18 @@ export class World {
   /**
    * What a run that went through drops: the marks it read, but those of a paused table, which
    * the mirror tells by the table the base has the bookmark in, or else the one of its folder,
-   * and those of the items its plan left as they are for a keyword (`held`).
+   * and those of the items its plan left as they are for a keyword (`held`) or that Places has
+   * outside the mirrored folders (core's marksOutside), as the host keeps them.
    */
-  handled(hold: ReadonlySet<string>, held: readonly string[]) {
+  handled(hold: ReadonlySet<string>, plannedHeld: readonly string[]) {
+    const held = [
+      ...plannedHeld,
+      ...marksOutside({
+        places: this.tree,
+        folders: (this.base?.tables ?? []).map((t) => t.folder),
+        marked: [...this.marks, ...this.added],
+      }),
+    ];
     const tableOf = new Map<string, string>();
     for (const t of this.base?.tables ?? []) {
       tableOf.set(t.folder, t.name);
@@ -660,7 +669,8 @@ export class World {
           added: this.added,
           changed: this.marks,
           normal: this.normal,
-          folders: [HOME],
+          names: parseBookmarksFile(this.text, { meta: true }).tables.map((t) => t.name),
+          workspaces: [{ name: "home", folder: HOME }],
         });
         // What a private window gave an item stays out of the file, also after a forget.
         const secrets = new Map(this.secrets);

@@ -35,7 +35,7 @@ import {
   withoutMeta,
 } from "../core/bookmarks-file.mjs";
 import { MetaState, normUrl, recordKeywords, whileApplying } from "../core/bookmarks-meta.mjs";
-import { forgottenLocal, mergeOutside } from "../core/bookmarks-merge.mjs";
+import { forgottenLocal, marksOutside, mergeOutside } from "../core/bookmarks-merge.mjs";
 import { PLACES_ROOTS } from "../core/bookmarks.mjs";
 import {
   PUT_BACK_TIMES,
@@ -669,13 +669,21 @@ export class BookmarksFileImpl {
         throw e;
       });
       const withheld = base?.withheld;
+      // A folder a table of the file takes now is never listed; any other folder at the
+      // toolbar's top a private window changed is, as an item elsewhere. A file that does not
+      // read names no table, which lists more, never less: the merge and the plan skip a listed
+      // folder once a table takes it.
       const local = forgottenLocal({
         base,
         places: read.tree,
         added: this.privateAdded,
         changed: this.privateChanged,
         normal: this.publicChanged,
-        folders: WorkspaceStore.definitions.workspaces.flatMap((d) => d.bookmarksFolder ?? []),
+        names: r?.tables.map((t) => t.name) ?? [],
+        workspaces: WorkspaceStore.definitions.workspaces.map((d) => ({
+          name: d.name,
+          folder: d.bookmarksFolder ?? null,
+        })),
       });
       const saved = await this.saveBase({
         version: 1,
@@ -1668,6 +1676,8 @@ export class BookmarksFileImpl {
       name: d.name,
       folder: d.bookmarksFolder ?? null,
     }));
+    /** Places as the last plan read it, outside the mirrored folders as the run leaves it. */
+    let lastRead: PlacesNode | null = null;
     /**
      * @param read  Places as already read; read now when absent
      */
@@ -1677,6 +1687,7 @@ export class BookmarksFileImpl {
       read?: { tree: PlacesNode; meta: PlacesMeta | null },
     ) => {
       const now = read ?? (await this.readPlaces(meta));
+      lastRead = now.tree;
       // The marks as they are once Places is read, so that a private window's change landing
       // while it was read is withheld too, by the takeover's lines as by the plan. The closing
       // compare also withholds for the marks made during the apply, which it would otherwise
@@ -1908,9 +1919,18 @@ export class BookmarksFileImpl {
     // paused, only a mark of a bookmark of another table, or of one now listed as local, goes.
     // An item that the plan left as it is for a keyword keeps its mark too: Places may still
     // hold what the private window gave it, which no later merge, takeover, `:bookmarks
-    // forget` or export may write to the file, until a run puts it back.
+    // forget` or export may write to the file, until a run puts it back. So does one Places has
+    // outside every table's folder, which no run changes (core's marksOutside).
     const undone = rerun && failed;
     const held = new Set(p.held);
+    if (lastRead) {
+      const outsideMarks = marksOutside({
+        places: lastRead,
+        folders: (saved?.tables ?? []).map((t) => t.folder),
+        marked: [...marks.added, ...marks.changed],
+      });
+      for (const g of outsideMarks) held.add(g);
+    }
     // A mark the last run kept for a held item, with no event since, is no new change to say.
     const touchedPrivately = privateSeen.some((g) => !this.heldMarks.has(g) || marks.seen.has(g));
     const listed = new Set(saved?.local);

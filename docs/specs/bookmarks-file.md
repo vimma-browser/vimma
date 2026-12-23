@@ -915,7 +915,33 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   replaced, while any private window is open, because a change wrongly kept out of the file
   can be written by a later edit from a normal window, and one wrongly written cannot be
   taken back. A normal window's editor whose save lands while a private window is focused
-  still counts as private, as before, for the same reason.)
+  still counts as private, as before, for the same reason. Since changed for an item a private
+  window moved out of the mirrored folders: a run keeps its mark, where it dropped every mark it
+  had read, because no run changes an item outside the mirrored folders (Behaviour 21), so
+  Places keeps the title or URL that window gave it; without the mark, `:bookmarks forget`
+  listed nothing, and a normal window that moved it into a mirrored folder while nothing was
+  followed handed that title to the table's takeover. With the mark, the forget lists it, also
+  a bookmark loose at the toolbar's top (only a folder there is never listed, since it may
+  become a table's), and a normal window that moves it into a mirrored folder while the mirror
+  follows still makes it an ordinary item, as for any other change of the item itself. The
+  cost, with `vimma.feature.bookmarksMeta` on: while the mark lasts, a keyword or tag a normal
+  window gives that bookmark's URL is withheld as a private window's is, also for a line's
+  bookmark of that URL (Behaviour 16 of [bookmarks-tags-keywords](bookmarks-tags-keywords.md)),
+  as for a held bookmark (its Design decision 24), and a normal window's change of it outside
+  is not followed and leaves the mark; the mark goes at the next run once the bookmark is
+  removed, or once a normal window moves it into a mirrored folder. Since changed for a folder
+  at the toolbar's top: the forget lists one that a private window made or changed, as an item
+  elsewhere, unless a table of the file takes it at that moment (D6: the base's folder, the
+  workspace's linked folder, else the first top-level toolbar folder of the table's name) or it
+  is a workspace's folder, because a folder a private window renamed and moved loose there was
+  never listed, and a normal window that moved it back into a mirrored folder after the forget
+  handed its name to the takeover as a folder line. A takeover's merge keeps such an item listed
+  while it stays at the toolbar's top, where it used to drop every item there, so that a later forget
+  still has it. A folder a table may take only later keeps no line's bookmark from that table:
+  the merge skips a listed folder at the toolbar's top that a table of the file is named after,
+  and the plan one a table takes. A folder a private window renamed to the name of a table the
+  file has at the forget stays unlisted, because that table may take it; the name is then one
+  the user already wrote in the file.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask
