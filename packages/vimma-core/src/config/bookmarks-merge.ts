@@ -573,11 +573,11 @@ export type MergeResult = {
  * deletes what the same batch added.
  *
  * `meta`, Places' keywords and tags, merges those too (docs/specs/bookmarks-tags-keywords.md
- * Behaviours 13, 16 and 17); without it (`vimma.feature.bookmarksMeta` is off) a line with any is
- * an error. A table whose base does not know them yet is left to the plan's first run. What the
- * URL of an item of `putBackGuids` got, or that of an item of `local` which the base's own `local`
- * does not list yet, stays in Places, and the base returned names it in `withheld` so that no
- * later run writes it (Behaviour 16); what such a URL lost that a table line names is put back.
+ * Behaviours 13, 16 and 17); without it a line with any is an error. A table whose base does not
+ * know them yet is left to the plan's first run. What the URL of an item of `putBackGuids` got, or
+ * that of an item of `local` which the base's own `local` does not list yet, stays in Places, and
+ * the base returned names it in `withheld` so that no later run writes it (Behaviour 16); what
+ * such a URL lost that a table line names is put back.
  * `putBackMeta` (docs/specs/bookmarks-tags-keywords.md, Delivery step 2, file to Places only):
  * no keyword or tag from Places is written; a table line's are put back, as `putBackGuids` puts
  * back a private window's, and every other line, new ones too, stays a URL string.

@@ -385,8 +385,7 @@ function locate(text: string, meta: boolean) {
 }
 
 /**
- * `meta`: a line may be an inline table with a keyword and tags, which is an error without it
- * (`vimma.feature.bookmarksMeta`).
+ * `meta`: a line may be an inline table with a keyword and tags, which is an error without it.
  */
 export type BookmarksOptions = { meta?: boolean };
 
@@ -397,7 +396,7 @@ export type BookmarksOptions = { meta?: boolean };
  * @param budget  bookmarks and folders all tables may still make; below 0,
  *   the file is refused (the folders a path makes count, as the plan writes each)
  * @param inline  whether a path's value is an inline table; null while a table value is an error
- *   (`vimma.feature.bookmarksMeta` is off)
+ *   (no `meta`)
  */
 function readTable(
   name: string,
@@ -796,32 +795,6 @@ export function parseBase(text: string): Base | null {
   };
 }
 
-/**
- * `base` without what it knew of keywords and tags: the record of the file's keywords, each
- * table's `meta` and each entry's. While they are off (`vimma.feature.bookmarksMeta`) no run
- * reads Places' keywords and tags, so nothing bears that knowledge out; kept, it would name a
- * keyword or tag as the file's that the user gave meanwhile, and a line would later remove it.
- * What is withheld stays (Behaviour 16). Returns null when there is nothing to drop.
- */
-export function withoutMeta(base: Base): Base | null {
-  const known =
-    !!base.fileKeywords?.length || base.tables.some((t) => t.meta || t.entries.some((e) => e.meta));
-  if (!known) return null;
-  const rest = { ...base };
-  delete rest.fileKeywords;
-  rest.tables = base.tables.map((t) => {
-    const table = { ...t };
-    delete table.meta;
-    table.entries = t.entries.map((e) => {
-      const entry = { ...e };
-      delete entry.meta;
-      return entry;
-    });
-    return table;
-  });
-  return rest;
-}
-
 export function formatBase(base: Base) {
   return JSON.stringify(base);
 }
@@ -1055,7 +1028,7 @@ export type AdoptItem = {
  * item of the folder would be left unclaimed and each line made a second time.
  *
  * `meta`, Places' keywords and tags, plans those too (docs/specs/bookmarks-tags-keywords.md);
- * without it (`vimma.feature.bookmarksMeta` is off) none is named and the base stores none.
+ * without it none is named and the base stores none.
  * `ownKeywords` are the file's keywords as the plan read them: the base's record, as far as
  * Places bears it out. Every other keyword is the user's, and no write of the plan makes Places
  * move or drop one: a line whose bookmark would get a new URL, or be removed, where that would

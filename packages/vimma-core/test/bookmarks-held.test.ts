@@ -15,7 +15,6 @@ import {
   parseBase,
   planMirror,
   readBookmarks,
-  withoutMeta,
 } from "../src/config/bookmarks-file.ts";
 import { mergeOutside } from "../src/config/bookmarks-merge.ts";
 import type { PlacesMeta } from "../src/config/bookmarks-meta.ts";
@@ -441,36 +440,5 @@ describe("an item made where the file does not take it (the base's local list)",
     const hold = new Set(["home"]);
     expect(merge({ base, places, local: new Set(["L", "gone"]), hold }).local).toEqual(["L"]);
     expect(merge({ base, places, local: new Set<string>(), hold }).local).toEqual([]);
-  });
-});
-
-describe("keywords and tags turned off", () => {
-  test("the base drops what it knew of them, and keeps what is withheld", () => {
-    const entry: BaseEntry = { path: ["g"], kind: "bookmark", url: U, guid: "G" };
-    const withheld = { keywords: ["w"], tags: [] };
-    const base = {
-      version: 1 as const,
-      source: "bookmarks.toml" as const,
-      tables: [
-        {
-          name: "work",
-          folder: "W",
-          meta: true as const,
-          entries: [{ ...entry, meta: { owned: true, keyword: "g", tags: ["t"] } }],
-        },
-      ],
-      fileKeywords: [{ keyword: "g", url: U }],
-      withheld,
-      local: ["L"],
-    };
-    const plain = withoutMeta(base);
-    expect(plain).toEqual({
-      version: 1,
-      source: "bookmarks.toml",
-      tables: [{ name: "work", folder: "W", entries: [entry] }],
-      withheld,
-      local: ["L"],
-    });
-    expect(withoutMeta(plain!)).toBe(null);
   });
 });

@@ -620,10 +620,7 @@ add_task(async function private_marks_survive_a_quit_before_their_run() {
 
 add_task(async function keywords_and_tags_are_read_with_no_pref_set() {
   // On by default: the feature pref that kept them off while they were built is gone.
-  Assert.ok(
-    !Services.prefs.prefHasDefaultValue("vimma.feature.bookmarksMeta"),
-    "no such pref",
-  );
+  Assert.ok(!Services.prefs.prefHasDefaultValue("vimma.feature.bookmarksMeta"), "no such pref");
   await load(TABLE);
   await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "the line's are set");
   Assert.ok(mirror.metaListener, "and keyword and tag events are followed");

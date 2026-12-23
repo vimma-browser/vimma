@@ -6821,10 +6821,10 @@ anything from a URL: a bookmark is the address you saved.
    (the Menu, Other Bookmarks, loose in the toolbar), `data:` addresses, and anything else the
    file cannot hold. A bookmark with a keyword or tags is written as an inline table that holds
    them (see [Keywords and tags](#keywords-and-tags-in-the-file)). A bookmark without a title is
-   written under its address, and a second
-   bookmark of one name in a folder as `Title (2)`; Firefox's copy is renamed to match, and
-   stays renamed if you later delete the file or type `:bookmarks forget`. A bookmark left out
-   of a workspace's folder stays in Firefox: the first load asks before it would delete it.
+   written under its address, and a second bookmark of one name in a folder as `Title (2)`;
+   Firefox's copy is renamed to match, and stays renamed if you later delete the file or type
+   `:bookmarks forget`. A bookmark left out of a workspace's folder stays in Firefox: the first
+   load asks before it would delete it.
    `n` keeps it, but also pauses the whole file until it changes again, so nothing is mirrored
    meanwhile. Move `data:` bookmarks out of the workspaces' folders before you export, and the
    load has nothing to ask.
@@ -6932,10 +6932,11 @@ URL.
   times in ten minutes, its table pauses both ways and the status bar says so; edit the file
   (or `git pull`) to go on. Carry mirrored folders with one of git or Sync, not both: with both,
   `git pull` finds the change Sync already wrote and refuses to merge.
-- **What the file keeps out.** Separators in a mirrored folder are kept as they are. A bookmark the file cannot hold (a `data:` or `place:` address, a bookmarklet while
-  bookmarklets are off, a path deeper than 32 folders) stays in Firefox only, with a notice
-  once, and no edit of the file removes it. A folder whose name is empty is written as
-  `(untitled)`, and a bookmark without a title under its address.
+- **What the file keeps out.** Separators in a mirrored folder are kept as they are. A bookmark
+  the file cannot hold (a `data:` or `place:` address, a bookmarklet while bookmarklets are
+  off, a path deeper than 32 folders) stays in Firefox only, with a notice once, and no edit of
+  the file removes it. A folder whose name is empty is written as `(untitled)`, and a bookmark
+  without a title under its address.
 - **Bookmarklets.** A `javascript:` line reaches Firefox's bookmarks only while `config.toml`
   says `[bookmarks] bookmarklets = "user"` (or `"agent"`), because a bookmark there runs from
   Firefox's Library and toolbar with one click. A file you pulled from someone else therefore
