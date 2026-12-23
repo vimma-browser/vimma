@@ -145,7 +145,7 @@ describe("forgottenLocal: what the base lists when the mirror is turned off", ()
     expect(local).toEqual([]);
   });
 
-  test("lists a bookmark a private window moved loose to the toolbar's top or to the menu", () => {
+  test("lists a bookmark a private window moved loose to the toolbar's top, as one in the menu", () => {
     const mail = guid("Mail");
     const calendar = guid("Calendar");
     const now = edit(tree, (t, find) => {

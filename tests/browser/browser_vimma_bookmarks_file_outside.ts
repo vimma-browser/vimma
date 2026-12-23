@@ -1735,6 +1735,13 @@ for (const [mode, out] of [
     });
     await quiet();
     Assert.ok(mirror.privateChanged.has(mail), "the bookmark outside keeps its mark");
+    // A later run, which a normal window's change starts, keeps it too.
+    await PlacesUtils.bookmarks.update({
+      guid: await guidOf("https://calendar.example.com/"),
+      title: "Cal",
+    });
+    await quiet();
+    Assert.ok(mirror.privateChanged.has(mail), "and still after a later run");
     await mirror.forget();
     Assert.ok(mirror.base?.local?.includes(mail), "the forget lists it");
     await PlacesUtils.bookmarks.update({

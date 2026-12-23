@@ -925,9 +925,11 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   become a table's), and a normal window that moves it into a mirrored folder while the mirror
   follows still makes it an ordinary item, as for any other change of the item itself. The
   cost, with `vimma.feature.bookmarksMeta` on: while the mark lasts, a keyword or tag a normal
-  window gives that bookmark's URL is withheld as a private window's is (Behaviour 16 of
-  [bookmarks-tags-keywords](bookmarks-tags-keywords.md)), as for a held bookmark (its Design
-  decision 24); the mark goes when the bookmark is removed, or a normal window moves it back.)
+  window gives that bookmark's URL is withheld as a private window's is, also for a line's
+  bookmark of that URL (Behaviour 16 of [bookmarks-tags-keywords](bookmarks-tags-keywords.md)),
+  as for a held bookmark (its Design decision 24), and a normal window's change of it outside
+  is not followed and leaves the mark; the mark goes at the next run once the bookmark is
+  removed, or once a normal window moves it into a mirrored folder.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask
