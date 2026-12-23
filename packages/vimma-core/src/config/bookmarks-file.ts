@@ -1945,7 +1945,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   // A paused table's entries know what the run's own writes, and the private changes it took
   // in, left at their URLs.
   for (const t of before ? nextTables : []) {
-    if (!hold.has(t.name) || !tableNames.has(t.name) || !t.meta) continue;
+    if (!hold.has(t.name) || !t.meta) continue;
     for (const e of t.entries) {
       if (e.url === undefined) continue;
       const now = (state as MetaState).at(e.url);

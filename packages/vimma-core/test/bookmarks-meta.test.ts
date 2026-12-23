@@ -14,7 +14,7 @@ import {
   readBookmarks,
 } from "../src/config/bookmarks-file.ts";
 import { mergeOutside } from "../src/config/bookmarks-merge.ts";
-import { readKeyword, readTags } from "../src/config/bookmarks-meta.ts";
+import { pausedMeta, readKeyword, readTags } from "../src/config/bookmarks-meta.ts";
 import {
   type Item,
   type MergeInput,
@@ -1126,16 +1126,56 @@ describe("a table paused by the loop guard, under write_back = all", () => {
     expect(metaOf(after.text)["home:made2"]).toEqual({ keyword: null, tags: ["y"] });
   });
 
-  test("does not take a keyword a private window removed meanwhile for a normal change", () => {
-    const text = twoTables("", `{ url = "${U}", keyword = "m" }`);
+  test("does not take a keyword a private window removed at its URL for a normal change", () => {
+    const text = twoTables(`"w" = "${U}"`, `{ url = "${U}", keyword = "m" }`);
     const one = load(text);
     one.store.keywords.delete("m");
-    const made2 = one.base.tables.flatMap((t) => t.entries).find((e) => e.url === U)!.guid;
-    const paused = run(text, one, { hold, putBackGuids: new Set([made2]) });
+    // The private window's change names the bookmarks of the URL; the mark that goes with the
+    // run is work's, whose table is not paused.
+    const w = one.base.tables.find((t) => t.name === "work")!.entries[0]!.guid;
+    const paused = run(text, one, { hold, putBackGuids: new Set([w]) });
     expect(paused.text).toBe(text);
-    // The run took the private window's change in; its mark goes, and the pause ends.
     const after = run(text, paused);
     expect(after.text).toBe(text);
     expect(after.store.at(U).keyword).toBe("m");
+  });
+});
+
+describe("pausedMeta: what a paused table's entry knows after a run", () => {
+  const none = { keyword: null, tags: [] as string[] };
+  const tagged = (...tags: string[]) => ({ keyword: null, tags });
+
+  test("is the entry itself when the run changed nothing at the URL", () => {
+    const was = { owned: false, keyword: null, tags: ["a"] };
+    expect(pausedMeta(was, tagged("y"), tagged("y"), false)).toBe(was);
+  });
+
+  test("takes the run's tags in and keeps a tag given in Firefox a change", () => {
+    // Firefox gave y since the entry was stored; the run then added x.
+    expect(pausedMeta(undefined, tagged("y"), tagged("x", "y"), false)).toEqual({
+      owned: false,
+      ...tagged("x"),
+    });
+    // The run removed b; a, which Firefox removed, stays known, so its loss is a change.
+    const was = { owned: false, keyword: null, tags: ["a", "b"] };
+    expect(pausedMeta(was, tagged("b"), none, false)).toEqual({ owned: false, ...tagged("a") });
+  });
+
+  test("takes the run's keyword in, unless Firefox changed the keyword first", () => {
+    const own = { owned: true, keyword: "m", tags: [] as string[] };
+    expect(pausedMeta(own, { keyword: "m", tags: [] }, none, false)).toEqual({
+      ...own,
+      places: none,
+    });
+    const known = { owned: false, keyword: "k", tags: [] as string[] };
+    expect(pausedMeta(known, none, { keyword: "g", tags: [] }, false)).toEqual(known);
+  });
+
+  test("takes all Places holds at a URL a private window changed", () => {
+    const own = { owned: true, keyword: "m", tags: [] as string[] };
+    expect(pausedMeta(own, tagged("y"), tagged("y"), true)).toEqual({
+      ...own,
+      places: tagged("y"),
+    });
   });
 });

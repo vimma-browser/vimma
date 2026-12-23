@@ -860,10 +860,11 @@ export function baseMeta(meta: BookmarkMeta | undefined, now: BookmarkMeta): Bas
  * so a line of another table can change them. The entry takes that change as known, so that the
  * merge after the pause does not read the file's own write as one made in Firefox; a change made
  * in Firefox that the entry does not know yet stays a change. `privately`: a private window
- * changed the URL since the last run. The run withholds what it gave (Behaviour 16) and drops
- * the marks, which a paused table keeps no more than another, so the entry takes all that
- * Places holds now, as a placed line's entry does: the merge after the pause would otherwise
- * read what the private window did as a change made in a normal window.
+ * changed the URL since the last run. Marks are kept per bookmark, but such a change is the
+ * URL's: the run withholds what it gave (Behaviour 16) and drops the mark of another table's
+ * bookmark of the URL, or of one that left the URL, while the paused bookmark itself may carry
+ * none. The entry therefore takes all that Places holds now, as a placed line's entry does, so
+ * that the merge after the pause does not read the private change as one of a normal window.
  */
 export function pausedMeta(
   was: BaseMeta | undefined,
@@ -877,7 +878,7 @@ export function pausedMeta(
   const known = placesWas(was);
   const keyword = known.keyword === before.keyword ? after.keyword : known.keyword;
   const kept = without(known.tags, without(before.tags, after.tags));
-  const tags = [...kept, ...without(without(after.tags, before.tags), kept)];
+  const tags = sortTags([...kept, ...without(without(after.tags, before.tags), kept)]);
   return baseMeta(own, { keyword, tags });
 }
 
