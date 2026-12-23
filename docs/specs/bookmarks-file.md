@@ -936,7 +936,7 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   is a workspace's folder, because a folder a private window renamed and moved loose there was
   never listed, and a normal window that moved it back into a mirrored folder after the forget
   handed its name to the takeover as a folder line. A takeover's merge keeps such an item listed
-  while it stays at the toolbar's top, where it dropped every item there, so that a later forget
+  while it stays at the toolbar's top, where it used to drop every item there, so that a later forget
   still has it. A folder a table may take only later keeps no line's bookmark from that table:
   the merge skips a listed folder at the toolbar's top that a table of the file is named after,
   and the plan one a table takes. A folder a private window renamed to the name of a table the

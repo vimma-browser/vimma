@@ -196,6 +196,18 @@ describe("forgottenLocal: what the base lists when the mirror is turned off", ()
       local: new Set(local),
     });
     expect(n.ok && [...n.local]).toEqual([mail]);
+    // Named as the plan finds a table's folder: a title that only reads as a table's name once
+    // cleaned is no table's, and stays listed.
+    const hidden = edit(now, (_t, find) => {
+      (find("secret folder") as Item).title = "work\u200b";
+    });
+    const h = merge({
+      text: `${FILE}"News" = "https://news.example/"\n`,
+      base: { tables: [], local },
+      places: hidden,
+      local: new Set(local),
+    });
+    expect(h.ok && [...h.local].sort()).toEqual([docs, mail].sort());
   });
 
   test("does not list a folder at the toolbar's top that a table of the file names now", () => {

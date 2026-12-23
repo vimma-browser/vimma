@@ -26,6 +26,7 @@ import {
   bookmarkNamesProblem,
   echo,
   lineUrl,
+  normTitle,
   readBookmarks,
   resolveTableFolders,
   tableNameProblem,
@@ -1618,13 +1619,14 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // A table's own folder is never an item made in a private window, whatever list names it:
     // kept with all it holds, no line of the table would find its bookmark, and the plan would
     // make each a second time. A folder at the toolbar's top that a table of the file is named
-    // after may become that table's (D6); any other item there stays listed, as one elsewhere:
-    // a private window may have renamed it, and a normal window may move it back later.
+    // after, as the plan finds it, may become that table's (D6); any other item there stays
+    // listed, as one elsewhere: a private window may have renamed it, and a normal window may
+    // move it back later.
     const at = all.get(g)!;
     const named =
       at.parent === PLACES_ROOTS.toolbar &&
       at.node.typeCode === TYPE_FOLDER &&
-      fileTables.has(placesTitle(at.node));
+      fileTables.has(normTitle(at.node.title));
     if (tableFolders.has(g) || baseFolders.has(g) || named) continue;
     let read = false;
     for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
