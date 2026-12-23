@@ -5,7 +5,7 @@
 // table's own folder is never one of them.
 import { describe, expect, test } from "vitest";
 import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.ts";
-import { forgottenLocal } from "../src/config/bookmarks-merge.ts";
+import { forgottenLocal, marksOutside } from "../src/config/bookmarks-merge.ts";
 import {
   type Item,
   type Op,
@@ -143,6 +143,21 @@ describe("forgottenLocal: what the base lists when the mirror is turned off", ()
       folders: ["wsfolder0001", "wsfolder0002"],
     });
     expect(local).toEqual([]);
+  });
+
+  test("lists a bookmark a private window moved loose to the toolbar's top or to the menu", () => {
+    const mail = guid("Mail");
+    const calendar = guid("Calendar");
+    const now = edit(tree, (t, find) => {
+      const root = (g: string) => t.children?.find((c) => c.guid === g) as Item;
+      const moved = find("work", "Mail");
+      moved.title = "secret title";
+      move(t, moved, root(PLACES_ROOTS.toolbar));
+      move(t, find("work", "Calendar"), root(PLACES_ROOTS.menu));
+    });
+    expect(
+      forgottenLocal({ ...none, base, places: now, changed: [mail, calendar] }).sort(),
+    ).toEqual([mail, calendar].sort());
   });
 });
 
@@ -327,4 +342,33 @@ describe("forgottenLocal: a held bookmark", () => {
       ).toEqual(["mail________"]);
     },
   );
+});
+
+describe("marksOutside: the marks a run keeps", () => {
+  const { tree } = agreed(FILE);
+  const work = (topFolder(tree, "work") as Item).guid;
+  const mail = at(tree, "work", "Mail").guid;
+  const guide = at(tree, "work", "docs", "Guide").guid;
+  const out = edit(tree, (t, find) => {
+    const menu = t.children?.find((c) => c.guid === PLACES_ROOTS.menu) as Item;
+    move(t, find("work", "Mail"), menu);
+    move(t, find("work", "docs"), menu);
+    menu.children?.push(SECRET);
+  });
+
+  test("names the marked items Places has outside every table's folder", () => {
+    const marked = [mail, guide, "priv1", at(out, "work", "Calendar").guid];
+    expect(marksOutside({ places: out, folders: [work], marked }).sort()).toEqual(
+      [mail, guide, "priv1"].sort(),
+    );
+  });
+
+  test("names none inside a table's folder, at any depth, and none Places has no more", () => {
+    const marked = [mail, guide, "gone1", work];
+    expect(marksOutside({ places: tree, folders: [work], marked })).toEqual([]);
+  });
+
+  test("names every marked item Places has when no table has a folder", () => {
+    expect(marksOutside({ places: tree, folders: [], marked: [mail, mail] })).toEqual([mail]);
+  });
 });

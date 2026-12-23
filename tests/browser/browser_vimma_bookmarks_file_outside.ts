@@ -1708,6 +1708,51 @@ for (const listed of [false, true]) {
   });
 }
 
+// A bookmark a private window renamed and moved out of the mirrored folders keeps that title in
+// Places, where no run reaches it: its mark stays, `:bookmarks forget` lists it, and a normal
+// window moving it back while nothing is followed does not bring the title into the file. Also
+// from the toolbar's top, loose, where no table's folder is.
+for (const [mode, out] of [
+  [null, menuGuid],
+  ["vimma", menuGuid],
+  ["vimma", toolbarGuid],
+] as const) {
+  add_task(async function a_private_rename_moved_out_stays_out_after_forget_and_a_move_back() {
+    info(`write_back = ${mode ?? "all"}, moved out to ${out}`);
+    await setWriteBack(mode);
+    await IOUtils.writeUTF8(bookmarksFile, FILE);
+    await untilFolder("work", LOADED, "loaded");
+    const work = ((await topFolder("work")) as Node).guid;
+    const mail = await guidOf("https://mail.example.com/");
+    await inPrivate(async () => {
+      await PlacesUtils.bookmarks.update({ guid: mail, title: "secret title" });
+      await PlacesUtils.bookmarks.update({
+        guid: mail,
+        parentGuid: out,
+        index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+      });
+      await quiet();
+    });
+    await quiet();
+    Assert.ok(mirror.privateChanged.has(mail), "the bookmark outside keeps its mark");
+    await mirror.forget();
+    Assert.ok(mirror.base?.local?.includes(mail), "the forget lists it");
+    await PlacesUtils.bookmarks.update({
+      guid: mail,
+      parentGuid: work,
+      index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+    });
+    const text = await takenOver(NEWS, "the takeover");
+    Assert.ok(!text.includes("secret title"), "the title is not in the file");
+    Assert.equal(
+      (await PlacesUtils.bookmarks.fetch(mail))?.title,
+      "secret title",
+      "Places keeps the bookmark as it is",
+    );
+    await reset();
+  });
+}
+
 for (const mode of [null, "vimma"]) {
   for (const what of ["sort", "moveFolder", "moveTable", "renameTable"]) {
     add_task(async function a_private_reorder_before_forget_makes_no_second_copy() {
