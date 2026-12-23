@@ -169,7 +169,10 @@ type Line = { name: string; url: string; parent: string; folder: boolean };
  *   had it, by name, URL and folder, and so is an item with a line that sits inside a folder
  *   that is left out, wherever it is in Places now. The file then holds what it last agreed on
  *   with Places, and the run of it puts the change back as any run does. An item that is no
- *   longer in its line's folder is written at that folder's end (`moved`), and not where it is;
+ *   longer in its line's folder is written at that folder's end (`moved`), and not where it is.
+ *   A changed item whose entry is a held one's has no such line: its URL is where Places has it
+ *   (`inPlaces`, docs/specs/bookmarks-tags-keywords.md Design decision 24), and it is left out.
+ *   An entry whose URL is not where Places has it is still the line a run that stopped left;
  * - `privately`: the bookmarks whose URL's keyword and tags are the base's alone, as a run
  *   reads them (placesState); an id of `urls` stands for the URL of a line written here.
  */
@@ -194,6 +197,11 @@ function privateView(
     for (const e of t.entries) {
       const parent = e.path.length === 1 ? t.folder : folderAt.get(e.path.slice(0, -1).join("\0"));
       if (parent === undefined || lines.has(e.guid)) continue;
+      // A held item's entry has the URL where Places has it (`inPlaces`), which may be what the
+      // private window gave it: that is no line the file agreed on, so the item is left out. A
+      // merge's entry for a run that stopped keeps the line's URL, also where only the name or
+      // folder in Places differs, and is written as that line.
+      if (e.inPlaces?.held && e.url === e.inPlaces.url && changed.has(e.guid)) continue;
       const folder = e.kind === "folder";
       lines.set(e.guid, { name: e.path.at(-1)!, url: folder ? "" : (e.url ?? ""), parent, folder });
     }

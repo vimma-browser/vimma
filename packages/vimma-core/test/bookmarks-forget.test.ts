@@ -292,3 +292,39 @@ describe("a workspace's folder inside a listed folder", () => {
     }
   });
 });
+
+describe("forgottenLocal: a held bookmark", () => {
+  const URL = "https://private.example/held";
+  const base = {
+    tables: [
+      {
+        name: "work",
+        folder: "work0000",
+        entries: [
+          {
+            path: ["Mail"],
+            kind: "bookmark" as const,
+            url: URL,
+            guid: "mail________",
+            inPlaces: { url: URL, name: "Mail", parent: "" },
+          },
+        ],
+      },
+    ],
+  };
+  test.each(["Mail", "Mail ", " Mail"])(
+    "a marked one is listed while Places has it where its entry says, title %j",
+    (title) => {
+      const tree = places([folder("work0000", "work", [bm("mail________", title, URL)])]);
+      expect(
+        forgottenLocal({
+          base,
+          places: tree,
+          added: [],
+          changed: ["mail________"],
+          normal: new Set(),
+        }),
+      ).toEqual(["mail________"]);
+    },
+  );
+});

@@ -413,6 +413,11 @@ function orderOfLines(seq: readonly Leaf[]) {
  *   title, URL or folder is no longer the base's: only then does Places hold anything of that
  *   window's. A sort changes every item of its folder and none of those, so that it lists
  *   nothing: a listed item is no line's bookmark, and the line of each would make a second one;
+ * - and one the base has where Places has it (`inPlaces`) while Places still has it there: a
+ *   keyword holds it (Behaviour 6), or a run stopped before it wrote its line, so its entry may
+ *   say what a private window gave it, and Places may still hold that. Listed, a held line's
+ *   bookmark gets a second one for its line, the cost Design decision 24 of
+ *   bookmarks-tags-keywords.md accepts, also when its mark is only from a sort;
  * - but none a normal window changed since (`normal`), none Places has no more, and never a
  *   table's folder, a workspace's (`folders`) or an item at the toolbar's top: with a table's
  *   folder listed, every item in it would be kept from its line.
@@ -432,6 +437,8 @@ export function forgottenLocal(input: {
   // while a private window's change was still to be put back.
   /** guid → the name, URL and folder the base's line gives it */
   const known = new Map<string, { name: string; url: string; parent: string | null }>();
+  /** The items the base has where Places has them rather than as a line gives them. */
+  const held = new Set<string>();
   for (const t of tables) {
     const folderAt = new Map(
       t.entries.filter((e) => e.kind === "folder").map((e) => [e.path.join("\0"), e.guid]),
@@ -440,6 +447,16 @@ export function forgottenLocal(input: {
       const parent =
         e.path.length === 1 ? t.folder : (folderAt.get(e.path.slice(0, -1).join("\0")) ?? null);
       known.set(e.guid, { name: e.path.at(-1)!, url: e.url ?? "", parent });
+      const left = e.inPlaces;
+      const at = left && all.get(e.guid);
+      if (!left || !at) continue;
+      const url = at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "";
+      const atParent = at.parent === t.folder ? "" : at.parent;
+      // A held line's name is the line's; Places keeps a title that reads as that name.
+      const named = left.name === (at.node.title ?? "") || left.name === placesTitle(at.node);
+      if (url === left.url && named && atParent === left.parent) {
+        held.add(e.guid);
+      }
     }
   }
   const asBase = (g: string) => {
@@ -458,7 +475,7 @@ export function forgottenLocal(input: {
   };
   for (const g of input.base?.local ?? []) list(g);
   for (const g of input.added) list(g);
-  for (const g of input.changed) if (!asBase(g)) list(g);
+  for (const g of input.changed) if (!asBase(g) || held.has(g)) list(g);
   return [...out];
 }
 
@@ -530,6 +547,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const noWrite = input.putBackGuids ?? new Set<string>();
   const keepRemovals = input.keepRemovals === true;
   const takeMeta = input.putBackMeta !== true;
+  /** The keywords the file set, by URL, as the base records them (Design decision 5). */
+  const fileSet = new Set((input.base?.fileKeywords ?? []).map((k) => `${k.keyword}\0${k.url}`));
   const withMeta = { meta: !!input.meta };
   const s = scanBookmarkLines(text, withMeta);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
@@ -806,7 +825,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (m.meta) m.added.meta = m.meta;
       } else if (!same) ops.push({ op: "replace", line: m.node.line!, meta: m.meta });
       if (!m.entry || !m.known) continue;
-      const base = mergedBase(m.was?.meta, m.file, m.meta, places.at(m.url));
+      const moved = m.fileUrl !== null && m.was?.url !== undefined && m.fileUrl !== m.was.url;
+      const base = mergedBase(m.was?.meta, m.file, m.meta, places.at(m.url), moved);
       if (base) m.entry.meta = base;
     }
   }
@@ -1526,7 +1546,14 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
             }
             continue;
           }
-          const m = mergeMeta(was.meta, node.meta, now);
+          // A URL-string line owns no keyword: one the file set for another line of its URL is
+          // that line's, and goes and comes back with it, also when a run stops between the
+          // two, not as a change made in Firefox.
+          const other = (m: BookmarkMeta) =>
+            m.keyword !== null && fileSet.has(`${m.keyword}\0${url}`) ? { ...m, keyword: null } : m;
+          const m = node.meta
+            ? mergeMeta(was.meta, node.meta, now)
+            : mergeMeta(was.meta && { ...was.meta, ...other(was.meta) }, null, other(now));
           if (m.conflict) conflict(node, "change");
           mark.meta = m.meta;
           mark.outside = m.meta !== node.meta;

@@ -121,6 +121,11 @@ While it is `false`, a table value stays the error it is today.
      - A removal that would make Firefox delete the keyword of a page that has no bookmark at
        all (Research) is held the same way:
        `bookmarks.toml: bookmark "mail" kept: Firefox would delete keyword orph of <url> with it; bookmark that page first`.
+     - A line that names a new URL, while its bookmark's present URL holds the keyword of a
+       line of a table the put-back loop guard has paused, keeps its bookmark at that URL until
+       the pause ends, because a paused table's bookmarks and what their URLs hold stay as they
+       are, and the run that would set that keyword again does not place the paused line:
+       `bookmarks.toml:<line>: kept at <old url>: keyword m of "home", which is paused, is there; edit the file to go on`.
 
      A held line is no error: the rest of the file applies, and nothing is paused. With
      `write_back = "vimma"` and `"all"` a held bookmark is not read as a change made in
@@ -494,7 +499,20 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
      read it as made in Firefox and write its line again. After a failed apply the changes
      that were being put back stay marked for the run that follows, and the record of the
      file's keywords is read from Places: what the file had set and Places still holds, and
-     what the apply set before it stopped.
+     what the apply set before it stopped. The keyword and tags work the same way: where the
+     run has yet to write what the file changed of a line's keyword or tags, or of its URL,
+     the merge's base names the line's keyword and tags as the base had them and Places' as
+     Places holds them, and where the run takes the file's keyword off a URL that another
+     bookmark leaves, to set it again after the bookmark writes, the base says Places holds no
+     keyword beside that keyword's line. A run that writes keywords or tags stores that base
+     before it applies, as a merge that wrote the file stores its own, and a failed apply's
+     next run merges from it. A base that named the file's keyword as Places' would read a
+     keyword the run had not yet set, or had taken off to set again, as removed in Firefox, and
+     the next merge would remove it from the line. For the same reason the merge reads a
+     keyword the file set for one line as no change of a URL-string line of the same URL,
+     which owns no keyword (Behaviour 4), and a line keeps its form where the merge takes
+     nothing from Places' change: only a line that Places' change leaves with neither keyword
+     nor tags is written as a URL string again (Behaviour 13).
 
    Nothing is set again after these writes, so nothing undoes what the user, Sync or an add-on
    does to a keyword meanwhile, and no write of the mirror's is a keyword the file did not
@@ -697,6 +715,39 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     keyword or tag of a URL ever opened in one), because Places does not record which window gave a value, so
     that rule would keep out every keyword and tag; and no adoption at all, which Design
     decision 17 rejects.
+24. **A bookmark a keyword holds keeps its private mark until a run puts it back.** A run drops
+    the marks it has handled (Design decision 21), but a bookmark whose line or removal a
+    keyword holds (Behaviour 6) keeps in Places the title or URL a private window gave it, so
+    the run that holds it keeps its mark (bookmarks-file Behaviour 12) too, as it keeps the
+    folders above a bookmark held without a line. Every later merge then treats it as the
+    private window's, `:bookmarks forget` lists it and `:bookmarks export` leaves it out,
+    because without the mark the next merge under `write_back = "all"`, the takeover after a
+    forget, or an export would read the held value as a normal change and write it to the
+    file. The base entry of a held line's bookmark records where Places has it (`inPlaces`,
+    marked `held`), as that of a bookmark held without a line does, so that a forget lists it and an export leaves
+    it out while it is marked and Places still has it there, whatever the change was. Such an
+    entry's URL is where Places has it; an entry whose URL is not, which a merge stores for a
+    run that stops before it puts the line back, is still the file's line, and an export
+    writes it as that line, also where only its name or folder in Places differs, because only
+    an entry marked `held` can have a URL that is no line's. The mark
+    goes with the run that puts the bookmark back, or with a normal window's change of it, and
+    a kept mark is no new change for the notice that a private window's change is not written.
+    A takeover (after a forget or a lost base) that gives a line a new bookmark and keeps the
+    old one, because its URL holds a keyword that is not the file's, enters the kept one in the
+    base with `inPlaces` under the name the merge gives it beside the line (`name (2)`,
+    Behaviour 15), because a held bookmark the base does not know reads to the next merge under
+    `write_back = "all"` as made in Firefox: it would write it as a line `name (2)` with its
+    URL's keyword, and the user's line would then get that keyword too. Rejected: leaving it
+    out of the base as before, for that reason.
+    The costs, while the bookmark is held: a change Sync makes to it is put back rather than
+    written, a keyword or tag a normal window gives its URL is withheld as a private window's
+    is, a held line's bookmark gets a second one for its line after a forget (which a held
+    line's takeover makes either way), and a mark from a private window's sort alone is kept as
+    any other. Rejected: listing the held bookmark as local at the run that holds it, because a
+    listed item is no line's bookmark and the held line would then get a second one at once;
+    and a separate mark for held items that only forget, export and the merge read, because it
+    is a second record of private changes to keep in step with the first for a case that ends
+    when the keyword goes.
 
 ## Security and privacy
 
@@ -785,18 +836,31 @@ Written first and seen to fail.
   - `a keyword or tag the file refuses stays in Places and is never written`
 - `bookmarks-export.test.ts`:
   - `export writes a table for a bookmark with a keyword or tags, a string for the rest`
+- `bookmarks-export-private.test.ts`:
+  - `export: a marked bookmark whose base entry says where Places holds it is left out`
+  - `export: a marked bookmark a stopped merge left with its line's URL keeps that line`
 - `bookmarks-meta.test.ts`: which side a keyword or tag belongs to over several runs, and what a
   private window gave (Behaviour 16), with one test for each way Places moves such a value.
 - `bookmarks-keywords.test.ts`: whose a keyword is (Behaviour 6): each sequence of edits by which
   a file once took a keyword given in Firefox, the record of the file's keywords and a record
   that Places does not bear out, the lines and bookmarks held for a keyword at a line's new URL
   or removal, a keyword given, moved or removed in Firefox while a run applies, and the file's
-  keyword beside one of the user's.
+  keyword beside one of the user's; a held bookmark that keeps its private mark until it is
+  resolved, through a later merge and through `:bookmarks forget` (Design decision 24); a line
+  that keeps its keyword when a private window's new URL for another bookmark of its URL takes
+  the keyword along (Behaviour 16); a normal window's keyword in place of a line's stand-in,
+  which is not written (Design decision 22); and a line held at its old URL while a paused
+  table's keyword is there.
 - `bookmarks-failed-apply.test.ts`: the base of a run that stopped (Design decision 5): a line
-  renamed or moved in the file is not changed back by the next merge, a change that was being
-  put back stays out of the file, and a removal held at the write stays the file's removal
-  under `"all"`; and a run that does not stop plans from the file's lines: a line renamed while
-  another line leaves its URL is renamed in place, and the stored base keeps `inPlaces`.
+  renamed or moved in the file is not changed back by the next merge, nor is a keyword or tag
+  the file gave, changed or removed; a change that was being put back stays out of the file,
+  and a removal held at the write stays the file's removal under `"all"`; a line keeps the
+  keyword the file gives it, or a tag it removes, when a write fails, and the keyword of its
+  new URL, or one a run takes off its URL while another line leaves it, when Firefox quits or a
+  write fails, and keeps its form, or stays a URL string beside another line of its URL, when
+  Firefox quits after the keyword's removal; and a run that does not stop plans from the
+  file's lines: a line renamed while another line leaves its URL is renamed in place, and the
+  stored base keeps `inPlaces`.
   `test/fuzz/bookmarks-merge.fuzz.test.ts` checks the same of every merge: the base names each
   line as the file has it, and the plan is the same with and without `inPlaces`.
 - `bookmarks-held.test.ts`: a bookmark whose removal a keyword holds (Design decision 5): the
@@ -876,6 +940,8 @@ Written first and seen to fail.
 - `a_private_keyword_stays_out_when_a_normal_tag_of_its_url_is_written`
 - `a_post_data_keyword_is_left_alone`
 - `a_private_window_tag_change_is_not_written`
+- `a_held_bookmark_keeps_its_private_mark_until_a_run_puts_it_back`
+- `forget_lists_a_bookmark_held_at_a_url_a_private_window_gave`
 - `export_writes_tables_for_bookmarks_with_keywords_or_tags`
 - `with_the_feature_off_a_table_value_is_an_error`
 

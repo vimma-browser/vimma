@@ -1832,3 +1832,77 @@ add_task(async function export_writes_tables_for_bookmarks_with_keywords_or_tags
   await dropMetaOf(MAIL, OUT);
   await reset();
 });
+
+add_task(async function a_held_bookmark_keeps_its_private_mark_until_a_run_puts_it_back() {
+  await setBookmarksConfig(['write_back = "all"']);
+  await load([`"Guide" = "${GUIDE}"`]);
+  const guide = await guidOf(GUIDE);
+  // The user's keyword: Places moves it along with the bookmark's next URL.
+  await PlacesUtils.keywords.insert({ keyword: "mine", url: GUIDE });
+  await quiet();
+  const said: string[] = [];
+  const say = mirror.say;
+  mirror.say = (text: string) => {
+    said.push(text);
+    say.call(mirror, text);
+  };
+  registerCleanupFunction(() => {
+    mirror.say = say;
+  });
+  const priv = await privateWindow();
+  await PlacesUtils.bookmarks.update({ guid: guide, url: OUT });
+  await quiet();
+  await closePrivate(priv);
+  await untilMeta(OUT, { keyword: "mine", tags: [] }, "the keyword went with the bookmark");
+  const privateSaid = () => said.filter((t) => t.includes("private window")).length;
+  Assert.equal(privateSaid(), 1, "the run after the private change says so");
+  Assert.equal((await PlacesUtils.bookmarks.fetch(guide))?.url.href, OUT, "the line is held");
+  Assert.ok(mirror.privateChanged.has(guide), "the held bookmark keeps its mark");
+  await mirror.privateSaved;
+  const saved = (await IOUtils.exists(mirror.privatePath))
+    ? JSON.parse(await IOUtils.readUTF8(mirror.privatePath))
+    : null;
+  Assert.ok(saved?.changed.includes(guide), "in the profile too");
+  // A later run that holds it again keeps the mark, and writes nothing of it.
+  await load([`"Guide" = "${GUIDE}"`, `"x" = "https://example.com/x"`]);
+  Assert.ok(mirror.privateChanged.has(guide), "still marked");
+  Assert.ok(!(await IOUtils.readUTF8(bookmarksFile)).includes(OUT), "not in the file");
+  Assert.equal(privateSaid(), 1, "a kept mark is no new private change to say");
+  mirror.say = say;
+  // Once the keyword is gone, a run puts the line's URL back, and the mark goes.
+  await PlacesUtils.keywords.remove("mine");
+  await load([`"Guide" = "${GUIDE}"`]);
+  await waitUntil(
+    async () => (await PlacesUtils.bookmarks.fetch(guide))?.url.href === GUIDE,
+    "put back",
+  );
+  await quiet();
+  Assert.ok(!mirror.privateChanged.has(guide), "the mark went with the put-back");
+  await reset();
+});
+
+add_task(async function forget_lists_a_bookmark_held_at_a_url_a_private_window_gave() {
+  await setBookmarksConfig(['write_back = "all"']);
+  await load([`"Guide" = "${GUIDE}"`]);
+  const guide = await guidOf(GUIDE);
+  await PlacesUtils.keywords.insert({ keyword: "mine", url: GUIDE });
+  await quiet();
+  const priv = await privateWindow();
+  await PlacesUtils.bookmarks.update({ guid: guide, url: OUT });
+  await quiet();
+  await closePrivate(priv);
+  await untilMeta(OUT, { keyword: "mine", tags: [] }, "held at the private window's URL");
+  await mirror.forget();
+  Assert.ok((await savedBase()).local?.includes(guide), "forget lists the held bookmark");
+  // The next edit takes the folder over again: the held bookmark stays in Places only.
+  await load([`"Guide" = "${GUIDE}"`, `"x" = "https://example.com/x"`]);
+  await quiet();
+  Assert.ok(!(await IOUtils.readUTF8(bookmarksFile)).includes(OUT), "not in the file");
+  // Nor after the merge of a later edit.
+  await load([`"Guide" = "${GUIDE}"`, `"y" = "https://example.com/y"`]);
+  await quiet();
+  Assert.ok(!(await IOUtils.readUTF8(bookmarksFile)).includes(OUT), "still not in the file");
+  Assert.equal((await PlacesUtils.bookmarks.fetch(guide))?.url.href, OUT, "still in Places");
+  await PlacesUtils.keywords.remove("mine");
+  await reset();
+});

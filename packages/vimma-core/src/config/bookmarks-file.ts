@@ -122,7 +122,9 @@ export type BookmarksSource = "bookmarks.toml" | "config.toml";
  * so that a run that stopped there is not read as a change made in Firefox; the plan matches lines
  * by `path` and `url` alone. The plan gives it to a bookmark it holds without a line, and to the
  * folders above one (docs/specs/bookmarks-tags-keywords.md, Behaviour 6), which stay as Places has
- * them. `name` is the title as Places has it, and `url` is "" for a folder.
+ * them. `name` is the title as Places has it, and `url` is "" for a folder. `held` marks the
+ * plan's: such an entry's URL may be where Places has it, not a line the file agreed on, which
+ * `:bookmarks export` needs to know; a merge's entry keeps the line's URL.
  */
 export type BaseEntry = {
   path: string[];
@@ -130,7 +132,7 @@ export type BaseEntry = {
   url?: string;
   guid: string;
   meta?: BaseMeta;
-  inPlaces?: { url: string; name: string; parent: string };
+  inPlaces?: { url: string; name: string; parent: string; held?: true };
 };
 export type BaseTable = { name: string; folder: string; entries: BaseEntry[]; meta?: true };
 /**
@@ -740,7 +742,12 @@ export function parseBase(text: string): Base | null {
         typeof at.url === "string" &&
         typeof at.name === "string" &&
         typeof at.parent === "string"
-          ? { url: at.url, name: at.name, parent: at.parent }
+          ? {
+              url: at.url,
+              name: at.name,
+              parent: at.parent,
+              ...(at.held === true ? { held: true as const } : {}),
+            }
           : undefined;
       if (e.kind === "folder") {
         entries.push({
@@ -1005,6 +1012,7 @@ export type MirrorPlan = {
   metaWarnings: LineError[];
   adoptMeta: { table: string; items: AdoptedMeta[] }[];
   outsideMeta: { table: string; line: number }[];
+  held: string[];
 };
 
 /** A line for what a taken-over folder holds: `from`, its title when the name was made unique. */
@@ -1067,6 +1075,9 @@ export type AdoptItem = {
  * mergeOutside's, lists the bookmarks a private window changed since the last run: what their
  * URLs got is withheld (Behaviour 16), and the base returned says so in `withheld`, also when the
  * plan asks. Every base returned knows of a URL only what Places still has (knownNow).
+ * `held` lists the items the plan leaves as Places has them because a keyword holds them: the
+ * held lines' bookmarks, the bookmarks held without a line and the folders above those. What a
+ * private window gave one of them stays in Places, so the host keeps its mark for the next run.
  *
  * @param input
  *   `places`: the whole tree (promiseBookmarksTree("")); `workspaces`: each workspace's name and
@@ -1270,6 +1281,21 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const heldEntries: BaseEntry[] = [];
   /** Why each line and each bookmark is held. */
   const heldWarnings: LineError[] = [];
+  /**
+   * URL → the keywords a paused table's lines own there, with the table. A paused table's
+   * bookmarks stay as they are, and so does what their URLs hold: no run removes those keywords
+   * to set them again, since it does not set a paused table's.
+   */
+  const pausedKeywords = new Map<string, { keyword: string; table: string }[]>();
+  for (const t of base?.tables ?? []) {
+    if (!input.hold?.has(t.name)) continue;
+    for (const e of t.entries) {
+      if (e.url === undefined || !e.meta?.owned || e.meta.keyword === null) continue;
+      const list = pausedKeywords.get(e.url) ?? [];
+      list.push({ keyword: e.meta.keyword, table: t.name });
+      pausedKeywords.set(e.url, list);
+    }
+  }
   /** table → each item's path in it */
   const pathsByTable = new Map<string, Map<string, string[]>>();
   for (const { table, known, folder: tableFolder, node: folderNode } of resolved) {
@@ -1368,17 +1394,25 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           // and the base says so, so that no later run and no merge reads the held line as a
           // change made in Firefox. Its name and place change as the file says: those move no
           // keyword, and the base then says of both what Places has.
-          const inWay =
-            state && item.kind === "bookmark" && from !== item.url ? state.othersAt(from) : [];
-          if (state && item.kind === "bookmark" && inWay.length) {
+          const leaves = item.kind === "bookmark" && from !== item.url;
+          const inWay = state && leaves ? state.othersAt(from) : [];
+          // A paused table's keyword at the URL holds the line the same way, until the pause ends.
+          const here = state && leaves ? state.foundAt(from) : [];
+          const paused = (pausedKeywords.get(from) ?? []).filter((k) => here.includes(k.keyword));
+          if (state && item.kind === "bookmark" && (inWay.length || paused.length)) {
             heldAt = from;
             heldLines.push(item.url);
             // What a private window gave or changed is not shown in other windows (Behaviour 16).
             const word = state.shown(inWay);
             const open = word !== "a keyword" && !state.changedPrivately(from);
+            const at = open ? shownUrl(from) : "its URL in Firefox";
+            const first = paused[0];
             heldWarnings.push({
               line: item.line,
-              message: `kept at ${open ? shownUrl(from) : "its URL in Firefox"}: ${word} was set there outside the file; remove or move it in Firefox to apply this line`,
+              message:
+                inWay.length || !first
+                  ? `kept at ${at}: ${word} was set there outside the file; remove or move it in Firefox to apply this line`
+                  : `kept at ${at}: keyword ${first.keyword} of ${JSON.stringify(first.table)}, which is paused, is there; edit the file to go on`,
             });
           }
           const change: { title?: string; url?: string; parentGuid?: string } = {};
@@ -1423,7 +1457,15 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           orderTable.set(guid, table.name);
         } else if (heldAt !== null) {
           const was = baseByGuid.get(guid);
-          const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid };
+          // `inPlaces` as for a bookmark held without a line: where the run leaves it. The URL
+          // may be one a private window gave, and `:bookmarks forget` lists such a bookmark.
+          const inPlaces = {
+            url: heldAt,
+            name: item.title,
+            parent: parentGuid === tableFolder ? "" : parentGuid,
+            held: true as const,
+          };
+          const entry: BaseEntry = { path, kind: "bookmark", url: heldAt, guid, inPlaces };
           if (was?.url === heldAt && was.meta) entry.meta = was.meta;
           entries.push(entry);
           heldEntries.push(entry);
@@ -1743,6 +1785,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       url: at.node.typeCode === TYPE_BOOKMARK ? normUrl(at.node.uri) : "",
       name: at.node.title ?? "",
       parent: at.parent === tableFolder ? "" : (at.parent ?? ""),
+      held: true,
     };
     return entry;
   };
@@ -1772,22 +1815,43 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         heldEntries.push(entry);
       }
     }
-    // One the base does not know, because the run that was to remove it found the keyword only
-    // at the write and its base had dropped the entry by then, is entered as Places has it.
+    // One the base does not know is entered as Places has it: the run that was to remove it found
+    // the keyword only at the write and its base had dropped the entry by then, or a takeover
+    // (`:bookmarks forget`, a lost base) found it where a line's new bookmark goes. Beside an
+    // entry of its name, it is entered under the name the merge gives it, the first free of
+    // `name (2)`, `(3)`, … (Behaviour 15): the merge names a known item still under its name
+    // first, and one renamed after. Left out, the merge of `write_back = "all"` would read it as
+    // made in Firefox and write it as a line, which gives the line its URL's keyword too.
     const entered = new Set(nextTables.flatMap((t) => t.entries.map((e) => e.guid)));
-    for (const g of heldBack) {
+    const depth = (g: string) => {
+      let n = 0;
+      for (let p = all.get(g)?.parent; p; p = all.get(p)?.parent ?? null) n++;
+      return n;
+    };
+    // Folders before what is in them, so that an item's path goes through its folder's entry.
+    for (const g of [...heldBack].sort((a, b) => depth(a) - depth(b))) {
       const table = nextTables.find((t) => t.name === mirroredIn.get(g));
       const node = all.get(g)?.node;
       if (entered.has(g) || !table || !node) continue;
       const path: string[] = [];
-      for (let at = all.get(g); at && at.node.guid !== table.folder;) {
+      let at = all.get(g);
+      for (; at && at.node.guid !== table.folder; at = at.parent ? all.get(at.parent) : undefined) {
+        const own = at.node.guid !== g && table.entries.find((e) => e.guid === at!.node.guid);
+        if (own) {
+          path.unshift(...own.path);
+          break;
+        }
         path.unshift(normTitle(at.node.title));
-        at = at.parent ? all.get(at.parent) : undefined;
       }
       const kind = node.typeCode === TYPE_BOOKMARK ? "bookmark" : "folder";
-      if (table.entries.some((e) => e.kind === kind && keyOf(kind, e.path) === keyOf(kind, path))) {
-        continue;
+      const unique = uniqueNamer();
+      const above = path.slice(0, -1).join("\0");
+      for (const e of table.entries) {
+        if (e.kind === kind && e.path.slice(0, -1).join("\0") === above) {
+          unique(e.path.at(-1) as string, kind);
+        }
       }
+      path[path.length - 1] = unique(path.at(-1) as string, kind);
       const entry: BaseEntry =
         kind === "bookmark"
           ? { path, kind, url: normUrl(node.uri), guid: g }
@@ -1828,6 +1892,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       metaWarnings: [],
       adoptMeta: [],
       outsideMeta: [],
+      held: [],
     };
   }
 
@@ -1935,5 +2000,6 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     metaWarnings: [...heldWarnings, ...(meta?.warnings ?? [])],
     adoptMeta: meta?.adopt ?? [],
     outsideMeta: meta?.outside ?? [],
+    held: [...new Set([...heldBack, ...heldEntries.map((e) => e.guid)])],
   };
 }
