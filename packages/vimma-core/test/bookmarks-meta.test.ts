@@ -1097,3 +1097,45 @@ describe("a line the file removed, under write_back = all", () => {
     expect(four.p.ops).toContainEqual(expect.objectContaining({ op: "remove", guid: "a" }));
   });
 });
+
+describe("a table paused by the loop guard, under write_back = all", () => {
+  const twoTables = (work: string, home: string) =>
+    `[bookmarks.work]\n${work}\n\n[bookmarks.home]\n"made2" = ${home}\n`;
+  const hold = new Set(["home"]);
+
+  test("does not take a tag the file gave its URL meanwhile for a change made in Firefox", () => {
+    const one = load(twoTables("", `"${U}"`));
+    // While home is paused, a line of work gives the same URL a tag: Firefox keeps tags by URL,
+    // so home's bookmark has it too.
+    const tagged = twoTables(`"n3" = { url = "${U}", tags = ["x"] }`, `"${U}"`);
+    const paused = run(tagged, one, { hold });
+    expect(paused.text).toBe(tagged);
+    expect(paused.store.at(U).tags).toEqual(["x"]);
+    // The pause ends, and the file's line owns no tag any more: nothing changed in Firefox.
+    const plain = twoTables(`"n3" = "${U}"`, `"${U}"`);
+    expect(run(plain, paused).text).toBe(plain);
+  });
+
+  test("still writes a tag given in Firefox to its bookmark's URL during the pause", () => {
+    const one = load(twoTables("", `"${V}"`));
+    one.store.tags.set(V, ["y"]);
+    const tagged = twoTables(`"n3" = { url = "${U}", tags = ["x"] }`, `"${V}"`);
+    const paused = run(tagged, one, { hold });
+    expect(paused.text).toBe(tagged);
+    const after = run(tagged, paused);
+    expect(metaOf(after.text)["home:made2"]).toEqual({ keyword: null, tags: ["y"] });
+  });
+
+  test("does not take a keyword a private window removed meanwhile for a normal change", () => {
+    const text = twoTables("", `{ url = "${U}", keyword = "m" }`);
+    const one = load(text);
+    one.store.keywords.delete("m");
+    const made2 = one.base.tables.flatMap((t) => t.entries).find((e) => e.url === U)!.guid;
+    const paused = run(text, one, { hold, putBackGuids: new Set([made2]) });
+    expect(paused.text).toBe(text);
+    // The run took the private window's change in; its mark goes, and the pause ends.
+    const after = run(text, paused);
+    expect(after.text).toBe(text);
+    expect(after.store.at(U).keyword).toBe("m");
+  });
+});

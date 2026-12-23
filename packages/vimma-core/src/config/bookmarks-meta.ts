@@ -854,6 +854,33 @@ export function baseMeta(meta: BookmarkMeta | undefined, now: BookmarkMeta): Bas
   return isEmptyMeta(now) ? undefined : { owned: false, ...now };
 }
 
+/**
+ * A paused table's base entry once a run changed what Places holds for its URL from `before` to
+ * `after`. The run places none of the table's lines, but a keyword and tags belong to the URL,
+ * so a line of another table can change them. The entry takes that change as known, so that the
+ * merge after the pause does not read the file's own write as one made in Firefox; a change made
+ * in Firefox that the entry does not know yet stays a change. `privately`: a private window
+ * changed the URL since the last run. The run withholds what it gave (Behaviour 16) and drops
+ * the marks, which a paused table keeps no more than another, so the entry takes all that
+ * Places holds now, as a placed line's entry does: the merge after the pause would otherwise
+ * read what the private window did as a change made in a normal window.
+ */
+export function pausedMeta(
+  was: BaseMeta | undefined,
+  before: BookmarkMeta,
+  after: BookmarkMeta,
+  privately: boolean,
+): BaseMeta | undefined {
+  if (!privately && sameMeta(before, after)) return was;
+  const own = was?.owned ? { keyword: was.keyword, tags: was.tags } : undefined;
+  if (privately) return baseMeta(own, after);
+  const known = placesWas(was);
+  const keyword = known.keyword === before.keyword ? after.keyword : known.keyword;
+  const kept = without(known.tags, without(before.tags, after.tags));
+  const tags = [...kept, ...without(without(after.tags, before.tags), kept)];
+  return baseMeta(own, { keyword, tags });
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
