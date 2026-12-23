@@ -241,8 +241,10 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   is no longer its line's: no run follows a forget to put it back), and the marks end there.
   Every plan leaves a listed item in Places with all it holds, under every `write_back` value,
   so the table that takes the folder over again writes no line for it, also where no merge
-  runs. A table's own folder, a workspace's folder and an item at the toolbar's top are never
-  listed, and the merge and the plan skip one that a stored list names: with a table's folder
+  runs. An item a private window moved out of the mirrored folders keeps its mark over every
+  run, since no run changes it there and Places keeps what that window gave it, so a forget
+  lists it too. A table's own folder, a workspace's folder and a folder at the toolbar's top are
+  never listed, and the merge and the plan skip one that a stored list names: with a table's folder
   kept, no line would find its bookmark and each run would make every line's again. For the same
   reason a listed folder is kept only down to a table's folder that was put inside it: that
   folder and what it holds stay its table's. The marks end only once the base of the forget is

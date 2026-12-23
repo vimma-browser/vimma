@@ -419,8 +419,9 @@ function orderOfLines(seq: readonly Leaf[]) {
  *   bookmark gets a second one for its line, the cost Design decision 24 of
  *   bookmarks-tags-keywords.md accepts, also when its mark is only from a sort;
  * - but none a normal window changed since (`normal`), none Places has no more, and never a
- *   table's folder, a workspace's (`folders`) or an item at the toolbar's top: with a table's
- *   folder listed, every item in it would be kept from its line.
+ *   table's folder, a workspace's (`folders`) or a folder at the toolbar's top: with a table's
+ *   folder listed, every item in it would be kept from its line. A bookmark loose there, where a
+ *   private window may have moved one out of a table's folder, is listed as one elsewhere is.
  */
 export function forgottenLocal(input: {
   base: (RunBase & { local?: readonly string[] }) | null;
@@ -470,13 +471,38 @@ export function forgottenLocal(input: {
   const out = new Set<string>();
   const list = (g: string) => {
     const at = all.get(g);
-    if (!at || at.parent === PLACES_ROOTS.toolbar || never.has(g) || input.normal.has(g)) return;
+    if (!at || never.has(g) || input.normal.has(g)) return;
+    if (at.parent === PLACES_ROOTS.toolbar && at.node.typeCode !== TYPE_BOOKMARK) return;
     out.add(g);
   };
   for (const g of input.base?.local ?? []) list(g);
   for (const g of input.added) list(g);
   for (const g of input.changed) if (!asBase(g) || held.has(g)) list(g);
   return [...out];
+}
+
+/**
+ * The items a private window made or changed (`marked`) that Places has outside every table's
+ * folder (`folders`), whose marks a run keeps (Behaviour 12): no run changes a bookmark outside
+ * the mirrored folders (Behaviour 21), so Places keeps what that window gave the item, and a
+ * table could take it over later without a normal window having changed it, after `:bookmarks
+ * forget` when nothing is followed. With the mark kept, the forget lists it; a normal window that
+ * moves it into a mirrored folder while the mirror follows it still makes it an ordinary item.
+ */
+export function marksOutside(input: {
+  places: PlacesNode;
+  folders: Iterable<string>;
+  marked: Iterable<string>;
+}): string[] {
+  const all = indexPlaces(input.places);
+  const folders = new Set(input.folders);
+  const inside = (g: string) => {
+    for (let at: string | null | undefined = g; at; at = all.get(at)?.parent) {
+      if (folders.has(at)) return true;
+    }
+    return false;
+  };
+  return [...new Set(input.marked)].filter((g) => all.has(g) && !inside(g));
 }
 
 /** What `mergeOutside` reads. */

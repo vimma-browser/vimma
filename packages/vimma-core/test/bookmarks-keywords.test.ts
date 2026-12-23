@@ -658,6 +658,35 @@ describe("bookmarks.toml: a held bookmark keeps its mark until it is resolved", 
   );
 });
 
+// A bookmark a private window renamed and then moved out of the mirrored folders keeps that
+// title in Places, where no run reaches it (Behaviour 21), so its mark stays. `:bookmarks forget`
+// then lists it, and a normal window moving it back while nothing is followed does not bring the
+// title into the file (docs/specs/bookmarks-file.md, Behaviour 12).
+describe("bookmarks.toml: a bookmark a private window moved out of the mirrored folders", () => {
+  const both = (...home: string[]) => `[bookmarks.work]\n\n[bookmarks.home]\n${home.join("\n")}\n`;
+
+  test.each(["all", "vimma"] as const)(
+    "keeps the title that window gave it out of the file after forget and a move back (%s)",
+    (mode) => {
+      const w = new World(both(`"b10" = "${MAIL}"`));
+      w.own();
+      const all = (act: Step["act"]): Step => ({ act, mode: "all", hold: -1 });
+      const steps: Step[] = [
+        all({ kind: "quiet" }),
+        { ...all({ kind: "private", what: "title", pick: 0, where: "work" }), waits: true },
+        { act: { kind: "private", what: "move", pick: 0, where: "menu" }, mode, hold: -1 },
+        all({ kind: "forget" }),
+        // A normal window moves it into a mirrored folder while the mirror is off.
+        all({ kind: "move", pick: 0, where: "work" }),
+        all({ kind: "file", what: "value", pick: 0, url: OTHER, meta: null }),
+      ];
+      // play checks after every run that no title a private window gave is in the file.
+      expect(play(w, steps)).toBe(true);
+      expect(w.text).not.toContain("secret");
+    },
+  );
+});
+
 // After `:bookmarks forget` or a lost base, the run that takes the folder over gives a line whose
 // bookmark's URL holds the user's keyword a new bookmark at the line's URL, and keeps the old one
 // (Behaviour 6). The base enters the kept one under the name the merge gives it, so that no merge
