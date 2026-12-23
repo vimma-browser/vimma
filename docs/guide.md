@@ -96,9 +96,10 @@ What works today. Each line links to the section that explains it.
   repository.
 - **[Search engines](#search-engines)** and `@aliases` from `config.toml`, such as `@gh vimma`.
 - **[Bookmarks in a file](#bookmarks-in-a-file):** each workspace's bookmarks in
-  `bookmarks.toml` beside `config.toml`, mirrored into Firefox's bookmarks and reloaded on save.
-  Changes made in Firefox's Library or by Sync are written back, keeping your comments, and
-  `:bookmarks export` writes the file from the bookmarks you already have.
+  `bookmarks.toml` beside `config.toml`, mirrored into Firefox's bookmarks and reloaded on save,
+  with each bookmark's keyword and tags. Changes made in Firefox's Library or by Sync are written
+  back, keeping your comments, and `:bookmarks export` writes the file from the bookmarks you
+  already have.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
   take your own colours. [`[theme] font_size`](#text-size) makes Vimma's own text larger or
@@ -6818,10 +6819,12 @@ anything from a URL: a bookmark is the address you saved.
    workspace picker's order and each folder's own order, and opens it in a tab. The notice says
    how many bookmarks it wrote and what it left out: bookmarks outside the workspaces' folders
    (the Menu, Other Bookmarks, loose in the toolbar), `data:` addresses, and anything else the
-   file cannot hold. A bookmark without a title is written under its address, and a second
-   bookmark of one name in a folder as `Title (2)`; Firefox's copy is renamed to match, and
-   stays renamed if you later delete the file or type `:bookmarks forget`. A bookmark left out
-   of a workspace's folder stays in Firefox: the first load asks before it would delete it.
+   file cannot hold. A bookmark with a keyword or tags is written as an inline table that holds
+   them (see [Keywords and tags](#keywords-and-tags-in-the-file)). A bookmark without a title is
+   written under its address, and a second bookmark of one name in a folder as `Title (2)`;
+   Firefox's copy is renamed to match, and stays renamed if you later delete the file or type
+   `:bookmarks forget`. A bookmark left out of a workspace's folder stays in Firefox: the first
+   load asks before it would delete it.
    `n` keeps it, but also pauses the whole file until it changes again, so nothing is mirrored
    meanwhile. Move `data:` bookmarks out of the workspaces' folders before you export, and the
    load has nothing to ask.
@@ -6929,11 +6932,11 @@ URL.
   times in ten minutes, its table pauses both ways and the status bar says so; edit the file
   (or `git pull`) to go on. Carry mirrored folders with one of git or Sync, not both: with both,
   `git pull` finds the change Sync already wrote and refuses to merge.
-- **What the file keeps out.** Separators, tags and keywords in a mirrored folder are kept as
-  they are. A bookmark the file cannot hold (a `data:` or `place:` address, a bookmarklet while
-  bookmarklets are off, a path deeper than 32 folders) stays in Firefox only, with a notice
-  once, and no edit of the file removes it. A folder whose name is empty is written as
-  `(untitled)`, and a bookmark without a title under its address.
+- **What the file keeps out.** Separators in a mirrored folder are kept as they are. A bookmark
+  the file cannot hold (a `data:` or `place:` address, a bookmarklet while bookmarklets are
+  off, a path deeper than 32 folders) stays in Firefox only, with a notice once, and no edit of
+  the file removes it. A folder whose name is empty is written as `(untitled)`, and a bookmark
+  without a title under its address.
 - **Bookmarklets.** A `javascript:` line reaches Firefox's bookmarks only while `config.toml`
   says `[bookmarks] bookmarklets = "user"` (or `"agent"`), because a bookmark there runs from
   Firefox's Library and toolbar with one click. A file you pulled from someone else therefore
@@ -6979,6 +6982,73 @@ URL.
   restored a backup, the first load writes nothing back. Firefox's daily bookmark backups
   (Library → Import and Backup → Restore) still recover everything outside the mirrored
   folders, and the mirrored ones after `:bookmarks forget`.
+
+#### Keywords and tags in the file
+
+A bookmark's line can carry its Firefox keyword and its tags, so that a new machine gets the
+typed shortcuts (`g` for the guide, `mdn fetch` for a search of MDN) and the tags from the file
+along with the bookmarks, and `git diff` shows when they change. Write the URL as an inline
+table:
+
+```toml
+[bookmarks.work]
+"docs/Vimma guide" = { url = "https://vimma.dev/docs", keyword = "g", tags = ["docs", "vimma"] }
+"docs/MDN search" = { url = "https://developer.mozilla.org/search?q=%s", keyword = "mdn" }
+"Calendar" = "https://calendar.example.com/"
+```
+
+- **Using them.** Type a keyword in the address bar or after `:open` to open its bookmark; a URL
+  with `%s` gets the words typed after the keyword (`mdn fetch`). Tags group bookmarks across
+  folders and narrow the address bar's suggestions (`+` for tagged pages).
+- **An inline-table line owns its bookmark's tags and the keyword the file set.** After a load
+  the URL has exactly the tags the line names (none for `tags = []` or no `tags`), and a line
+  without `keyword` removes the keyword the file set. A URL-string line owns neither: Vimma
+  leaves the keyword and tags Firefox holds for it as they are, so a file written before
+  keywords and tags were read changes none of them.
+- **A keyword set outside the file stays yours.** One given in Firefox, one the URL had before
+  the file named it, and every keyword after `:bookmarks forget`: no line removes, replaces or
+  takes it. A line that names another keyword for that URL, or that keyword for another URL,
+  applies without its keyword, and the status bar says why
+  (`bookmarks.toml:4: keyword g belongs to https://example.com/; not set`). Where Firefox itself
+  would move or delete such a keyword (a line that gives the bookmark a new URL, or removes the
+  URL's last bookmark), the bookmark stays as it is and the status bar says what to change in
+  Firefox to let the line apply. The rest of the file applies meanwhile.
+- **Per URL.** Firefox keeps keywords and tags per URL, not per bookmark, so a line also sets
+  what other bookmarks of the same URL show, in the Menu or another folder. Two inline-table
+  lines of one URL must name the same keyword and tags, and one keyword cannot be on two URLs:
+  either is an error at the later line.
+- **Rules.** A keyword is read as Firefox stores it, trimmed and in lower case: 1 to 64
+  characters, no white space, none of `.`, `/`, `:`, `?` and `#`, and no `@` at its start, so
+  that it cannot look like a host name, an address or a search alias. A tag is 1 to 100
+  characters without a comma, a line holds at most 100, and they are written sorted. A keyword
+  that is also a search engine's alias is set, but the alias wins, and the status bar says so. A
+  keyword with POST data (made from a search form) stays in Firefox and out of the file. A load
+  that sets keywords names them and the host each leads to
+  (`bookmarks.toml: keywords set in work: g → vimma.dev`).
+- **`write_back`.** With `"all"`, a keyword or tag changed in Firefox (the Library, the star,
+  an import, Sync) is written to the line: a URL-string line becomes an inline table, and one
+  left with neither becomes a URL string again. The first run writes the keywords and tags that
+  Firefox already holds into the URL-string lines, as one edit, and removes none. With
+  `"vimma"` or `"none"`, a tag changed in Firefox on an inline-table line is put back from the
+  file, and so is a keyword of the file's that Firefox removed; URL-string lines stay as they
+  are and nothing is adopted.
+- **Private windows.** A keyword or tag given in a private window is not written to the file,
+  by the mirror or by `:bookmarks export`; it stays in Firefox. Vimma marks these from its
+  first start that reads keywords and tags. A keyword or tag that a private window gave before
+  that, in a version of Vimma that did not read them, carries no mark and cannot be told from
+  your own, so the first run under `"all"` or an export can write it into the file. Read that
+  first edit's diff before you commit it.
+- **Vimma's keys keep them.** A rename, a move or a new URL from Vimma's keys rewrites the
+  line's key or `url` and keeps `keyword` and `tags` as written. Set keywords and tags in the
+  file or in Firefox's bookmark dialogs; Vimma has no key of its own for them.
+- **Export.** `:bookmarks export` writes an inline table for each bookmark that has a keyword
+  or tags, and a URL string for every other; a keyword or tag the rules refuse is left out and
+  counted in the notice (`left out: 1 keyword the file refuses`).
+- **A file from someone else can bind a plain word.** A keyword is the address bar's first
+  result for its word, ahead of history and your default search, and a keyword whose URL holds
+  `%s` receives the words you type after it. A file cannot take a keyword you set, a host name
+  or a search alias, and each load names the keywords it sets. Read the keywords of a file you
+  pulled from someone else, as you would its bookmarklets.
 
 ### Firefox's Bookmarks Toolbar
 

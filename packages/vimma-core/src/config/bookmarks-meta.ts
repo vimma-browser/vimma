@@ -8,7 +8,7 @@
  * written (Design decisions 8 and 9), what Places has of them as the file can hold it
  * (Behaviours 11 and 17), and the operations that bring Places' keywords and tags to the file's
  * lines (Design decisions 1, 2, 5, 6 and 10). bookmarks-file.ts reads the lines and plans the
- * bookmarks themselves; nothing here runs while `vimma.feature.bookmarksMeta` is off.
+ * bookmarks themselves.
  *
  * Places keeps one keyword (beside one with POST data) and one set of tags per URL, so every
  * operation names a URL, not a bookmark. The file may come from someone else's repository, so

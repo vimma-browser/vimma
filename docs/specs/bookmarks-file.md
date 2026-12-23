@@ -96,7 +96,9 @@ Sync.
    - a file larger than 4 MiB.
 
    A file with an error is not applied at all (as `config.toml`): Places keeps what it has,
-   and both directions pause (D9).
+   and both directions pause (D9). (Since changed: a bookmark's value may be an inline table
+   with its URL, keyword and tags, as [bookmarks-tags-keywords](bookmarks-tags-keywords.md)
+   Behaviour 1 says; any other inline table is still an error.)
 
    A URL is compared by its parsed form (`new URL(value).href`, which is what Places stores),
    so `https://searchfox.org` in the file and `https://searchfox.org/` in Places are the same
@@ -188,7 +190,9 @@ Sync.
     folders with one title in one parent are treated the same way: the second becomes
     `<title> (2)`.
 16. Separators, tags and keywords in a mirrored folder are left as they are: they are not
-    written to the file, and a load never removes them (D16).
+    written to the file, and a load never removes them (D16). (Since changed: a line holds its
+    bookmark's keyword and tags, as [bookmarks-tags-keywords](bookmarks-tags-keywords.md) says;
+    separators are still left as they are.)
 
 ### Export
 
@@ -491,6 +495,8 @@ that is not I/O: parse and validate, the model, the three-way diff, and the line
     are stored outside the mirrored folders, and keywords follow their URL. They are out of
     scope because each needs syntax of its own (the reserved inline-table value, D3). Toolbar
     and menu layout, and every folder outside the mirrored ones, are unchanged (Behaviour 21).
+    (Since changed: keywords and tags are in the file, in that inline-table value, as
+    [bookmarks-tags-keywords](bookmarks-tags-keywords.md) says; separators are still not.)
 17. **D17. Startup and restores.** At startup the mirror runs once, after the first window
     and after `places-browser-init-complete`, without blocking either, so that Firefox's own
     startup restore (a `replace`, Research) cannot erase the mirror's first apply or reach the
@@ -941,7 +947,8 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   the merge skips a listed folder at the toolbar's top that a table of the file is named after,
   and the plan one a table takes. A folder a private window renamed to the name of a table the
   file has at the forget stays unlisted, because that table may take it; the name is then one
-  the user already wrote in the file.)
+  the user already wrote in the file. Since changed for keywords and tags: their pref is
+  removed, so the cost named above with `vimma.feature.bookmarksMeta` on always applies.)
 - **The removal question.** `n`, `Esc` or no answer to Behaviour 13's question puts the
   removed bookmarks back from the file and still writes the rest of the change (additions,
   renames, moves), where the file direction's question pauses instead: a paused merge would ask

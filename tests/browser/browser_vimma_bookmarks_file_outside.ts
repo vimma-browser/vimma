@@ -1429,14 +1429,12 @@ for (const at of ["loadBase", "readFile"] as const) {
   });
 }
 
-// With keywords and tags on (docs/specs/bookmarks-tags-keywords.md, Behaviour 6): a bookmark
-// whose removal a keyword holds stays without a line.
+// A bookmark whose removal a keyword holds stays without a line
+// (docs/specs/bookmarks-tags-keywords.md, Behaviour 6).
 
-const META_ON = { set: [["vimma.feature.bookmarksMeta", true]] as [string, boolean][] };
 const NO_MAIL = FILE.replace('"Mail" = "https://mail.example.com/"\n', "");
 
 add_task(async function a_held_bookmark_is_named_as_the_file_did_and_gets_no_line_later() {
-  await SpecialPowers.pushPrefEnv(META_ON);
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   const mail = await guidOf("https://mail.example.com/");
@@ -1463,11 +1461,9 @@ add_task(async function a_held_bookmark_is_named_as_the_file_did_and_gets_no_lin
   Assert.ok(!errorSegment().includes("secret title"), "and the status bar is as it was");
   await PlacesUtils.keywords.remove("m");
   await reset();
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_removed_line_stays_removed_when_its_held_bookmarks_folder_is_renamed() {
-  await SpecialPowers.pushPrefEnv(META_ON);
   await IOUtils.writeUTF8(bookmarksFile, FILE);
   await untilFolder("work", LOADED, "loaded");
   await PlacesUtils.keywords.insert({ keyword: "m", url: "https://vimma.dev/docs" });
@@ -1492,11 +1488,9 @@ add_task(async function a_removed_line_stays_removed_when_its_held_bookmarks_fol
   await untilText(renamed.replace('"Calendar"', '"Cal 2"'), "and the removed line stays removed");
   await PlacesUtils.keywords.remove("m");
   await reset();
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function a_workspace_folder_dragged_into_another_tables_folder_ends_the_run() {
-  await SpecialPowers.pushPrefEnv(META_ON);
   await setWriteBack("vimma");
   const two = `${FILE}\n[bookmarks.home]\n"Bank" = "https://bank.example/"\n"Other" = "https://other.example/"\n`;
   await IOUtils.writeUTF8(bookmarksFile, two);
@@ -1521,29 +1515,6 @@ add_task(async function a_workspace_folder_dragged_into_another_tables_folder_en
   await untilFolder("home", HOME, "the folder is back at the toolbar's top, the bookmark kept");
   await untilFolder("work", LOADED, "and the folder it was dragged into is gone");
   await PlacesUtils.keywords.remove("m");
-  await reset();
-  await SpecialPowers.popPrefEnv();
-});
-
-add_task(async function the_base_forgets_the_files_keywords_while_they_are_off() {
-  await SpecialPowers.pushPrefEnv(META_ON);
-  const text = '[bookmarks.work]\n"g" = { url = "https://g.example/", keyword = "g" }\n';
-  await IOUtils.writeUTF8(bookmarksFile, text);
-  await untilFolder("work", ["g https://g.example/"], "loaded");
-  await quiet();
-  Assert.deepEqual(
-    mirror.base?.fileKeywords,
-    [{ keyword: "g", url: "https://g.example/" }],
-    "the base records the keyword the file set",
-  );
-  await SpecialPowers.popPrefEnv();
-  // Any run, also one that finds nothing changed.
-  await quiet();
-  Assert.equal(mirror.base?.fileKeywords, undefined, "dropped with keywords and tags off");
-  Assert.ok(!mirror.base?.tables.some((t) => t.meta), "and what each table knew of them");
-  const stored = await IOUtils.readUTF8(mirror.basePath);
-  Assert.ok(!stored.includes("fileKeywords"), "in the profile too");
-  await PlacesUtils.keywords.remove("g");
   await reset();
 });
 

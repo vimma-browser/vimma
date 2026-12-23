@@ -1,6 +1,6 @@
 # Spec: bookmarks-tags-keywords
 
-Status: accepted (Delivery steps 1 to 3, core, mirror and write-back, are built) · Area: `packages/vimma-core/src/config/`
+Status: implemented · Area: `packages/vimma-core/src/config/`
 (`bookmarks-file.ts`: the inline-table value, its checks, the model and the three-way diff;
 `bookmarks-edit.ts` and `bookmarks-merge.ts`: the line writer and the merge of outside changes;
 `bookmarks-export.ts`); `src/browser/base/content/vimma/config/BookmarksFile.sys.mts` (reading and
@@ -44,7 +44,8 @@ spec can give it a meaning without changing what a valid file means.
 ## Behaviour
 
 Every behaviour below applies while `vimma.feature.bookmarksMeta` is `true` (Design decision 12).
-While it is `false`, a table value stays the error it is today.
+While it is `false`, a table value stays the error it is today. (Since changed: Delivery step 4
+removed the pref, so every behaviour below always applies.)
 
 ### The file
 
@@ -217,7 +218,9 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     because that run puts Places back to the file (bookmarks-file D17). No keyword is replaced
     either: an inline-table line that names a keyword for a URL that already has one gets the
     warning of Behaviour 6. (Since changed: such a line replaced the URL's keyword on the first run,
-    which freed the replaced keyword for another line of the file.)
+    which freed the replaced keyword for another line of the file. Since changed once more: with
+    the pref removed, the first run with the feature on is the first run after an update to a
+    version that has it.)
 16. A keyword or tag given in a private window is never written, as for titles and URLs
     (`docs/security/08-config-toml.md`, F7). It stays in Places, beside a URL-string line and
     beside an inline-table line alike, and the base records it as withheld (Design decision 20):
@@ -263,7 +266,10 @@ developer.mozilla.org`; more than five are cut with a count (Design decision 18)
     file: what the base withholds and what a private window gave since the last run are not
     written (Behaviour 16). With the feature turned on since the last run, the export writes URL
     strings until a run has started marking a private window's keywords and tags, because
-    before that none of them would be left out.
+    before that none of them would be left out. (Since changed: with the pref removed, the
+    mirror's start follows keyword and tag events before its first run, and an export waits for
+    that start, so it writes inline tables at once; it writes URL strings only when the mirror
+    stopped after the export was queued.)
 
 ### Unchanged
 
@@ -443,7 +449,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    does the first run with the feature off, with everything else the base knew of keywords and
    tags but what is withheld (Behaviour 16): nothing checks the list against Places while the
    feature is off, so a list carried through that time could name a keyword the user has since
-   given the same URL.
+   given the same URL. (Since changed: the pref is removed, so no run drops the list for it;
+   Design decision 12.)
 
    Bookmark writes get the same care, because Firefox moves and drops keywords with them
    whoever set them (Research). The mirror never issues a bookmark write that would make
@@ -522,7 +529,8 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
    A removal that Firefox fails after making it (Research) is taken as made when every
    removed bookmark is gone: the mirror reads Places' keyword cache again and goes on. With
    keywords and tags on, the rule above keeps the mirror from issuing such a removal; with the
-   feature off, the mirror reads no keyword and cannot.
+   feature off, the mirror reads no keyword and cannot. (Since changed: the feature is always
+   on, so the rule above always applies.)
 
    One window stays open. Places has no compare-and-set, so between the mirror's read of
    Places before a write and Places' own execution of that write, a few milliseconds in which
@@ -602,7 +610,10 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
 12. **Behind `vimma.feature.bookmarksMeta`.** The feature lands in several pull requests
     (Delivery), so it sits behind a pref that defaults to `false` until the last one, so that
     `main` stays releasable (`CONTRIBUTING.md`, "Unfinished features"). While it is off, a table
-    value is the error it is today and no keyword or tag is read or written.
+    value is the error it is today and no keyword or tag is read or written. (Since changed: the
+    last pull request removed the pref and every read of it rather than setting it to `true`,
+    because a finished feature has no flag (`CONTRIBUTING.md`, "Unfinished features"); a run no
+    longer drops what the base knew of keywords and tags, since nothing turns them off.)
 13. **An inline table on the bookmark's own line.** A bookmark with a keyword or tags is written
     `"Guide" = { url = "…", keyword = "g", tags = ["docs"] }`, because bookmarks-file D3 kept a
     table value free for this, and because one line per bookmark keeps a change a one-line diff.
@@ -714,7 +725,9 @@ path and URL, and `BookmarksFile.sys.mts` reads and writes them in Places.
     says so (Delivery step 4). Rejected: adopting nothing a private window could have given (no
     keyword or tag of a URL ever opened in one), because Places does not record which window gave a value, so
     that rule would keep out every keyword and tag; and no adoption at all, which Design
-    decision 17 rejects.
+    decision 17 rejects. (Since changed: with the pref removed, the marks are made from the
+    first start of a version that has the feature, whose mirror follows keyword and tag events
+    before its first run; what a private window gave in an earlier version carries no mark.)
 24. **A bookmark a keyword holds keeps its private mark until a run puts it back.** A run drops
     the marks it has handled (Design decision 21), but a bookmark whose line or removal a
     keyword holds (Behaviour 6) keeps in Places the title or URL a private window gave it, so
@@ -920,13 +933,11 @@ Written first and seen to fail.
   (`browser_vimma_bookmarks_file_outside.ts`), and there too:
   `a_held_bookmark_is_named_as_the_file_did_and_gets_no_line_later`,
   `a_removed_line_stays_removed_when_its_held_bookmarks_folder_is_renamed`,
-  `a_workspace_folder_dragged_into_another_tables_folder_ends_the_run`,
-  `the_base_forgets_the_files_keywords_while_they_are_off`
+  `a_workspace_folder_dragged_into_another_tables_folder_ends_the_run`
 - `a_removal_held_at_the_write_is_still_the_files_under_all`
 - `a_removal_is_checked_against_the_keywords_firefox_will_find`
 - `a_run_never_makes_firefox_delete_a_keyword_of_a_url_without_a_bookmark`
-- `a_removal_with_keywords_off_keeps_the_keyword_elsewhere`, and the tests in
-  `browser_vimma_bookmark_keywords_kept.ts`, one for each of Vimma's removals
+- the tests in `browser_vimma_bookmark_keywords_kept.ts`, one for each of Vimma's removals
 - `a_keyword_given_after_the_plan_read_places_holds_the_line`
 - `a_keyword_of_the_files_removed_in_firefox_is_put_back`
 - `a_keyword_removed_in_firefox_from_a_url_outside_the_file_frees_it`
@@ -943,7 +954,10 @@ Written first and seen to fail.
 - `a_held_bookmark_keeps_its_private_mark_until_a_run_puts_it_back`
 - `forget_lists_a_bookmark_held_at_a_url_a_private_window_gave`
 - `export_writes_tables_for_bookmarks_with_keywords_or_tags`
-- `with_the_feature_off_a_table_value_is_an_error`
+- `keywords_and_tags_are_read_with_no_pref_set` (Delivery step 4, which removed the pref and
+  with it `with_the_feature_off_a_table_value_is_an_error`,
+  `a_removal_with_keywords_off_keeps_the_keyword_elsewhere` and
+  `the_base_forgets_the_files_keywords_while_they_are_off`)
 
 ### e2e
 
@@ -963,7 +977,8 @@ mochitests read.
 
 ## Delivery
 
-Each sub-PR is mergeable alone, with its tests, behind `vimma.feature.bookmarksMeta`.
+Each sub-PR is mergeable alone, with its tests, behind `vimma.feature.bookmarksMeta`. All four
+are built.
 
 1. **Core.** The inline-table value, its checks, the model's fields, the three-way diff with the
    base upgrade, the line writer's operation and the export, all in vimma-core with their vitest

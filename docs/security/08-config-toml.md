@@ -224,9 +224,9 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   of these only add to what counts as private. Under `"all"`, an addition
   or change from a private window, or from a Library or dialog a private window opened or
   raised, is never written (an addition stays in Places only, listed in the base's `local`
-  list; a change is put back, or with `vimma.feature.bookmarksMeta` on left in Places where
-  putting a URL back would move a keyword set outside the file, as
-  [bookmarks-tags-keywords](../specs/bookmarks-tags-keywords.md) Behaviours 6 and 14 say);
+  list; a change is put back, or left in Places where putting a URL back would move a keyword
+  set outside the file, as [bookmarks-tags-keywords](../specs/bookmarks-tags-keywords.md)
+  Behaviours 6 and 14 say);
   removals are written, as they add nothing to the file. A run whose apply fails keeps Places'
   values in the base and keeps its pending put-backs for the run that follows, and the marks of
   what a private window made or changed are kept in the profile
@@ -254,8 +254,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   stored: when it cannot be written, they stay in the profile for the stored base, which still
   has its tables. The base in the profile
   (`vimma-bookmarks.json`) can hold a bookmark's current name, address and folder in Places
-  beside its line's (`inPlaces`): after a run that stopped, until a run goes through, and with
-  `vimma.feature.bookmarksMeta` on while a bookmark is held, with or without a line (marked
+  beside its line's (`inPlaces`): after a run that stopped, until a run goes through, and while
+  a bookmark is held, with or without a line (marked
   `held`, which `:bookmarks export` reads to leave out such a bookmark that a private window
   changed). It is a file of the
   same profile as `places.sqlite`, which holds the same values. Only the merge reads the
@@ -433,10 +433,10 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   the line's removal, without the private window's title or URL (the backup keeps the line).
   A bookmark with a line inside a folder that is left out is written by that line too, so no
   line of the file's own is dropped. A left-out item takes no name, so no `(2)` shows that it
-  exists. With keywords and tags on (`vimma.feature.bookmarksMeta`), the export reads them as a
-  run does, without what the base withholds and what a private window gave since, and writes
-  inline tables for the bookmarks that have any; with the pref turned on since the last run, it
-  writes URL strings until a run has started marking a private window's keywords and tags. An
+  exists. The export reads keywords and tags as a run does, without what the base withholds and
+  what a private window gave since, and writes inline tables for the bookmarks that have any;
+  with the mirror stopped after the export was queued, it writes URL strings, as nothing then
+  marks a private window's keywords and tags. An
   export or a `:bookmarks forget` typed right after a start waits until
   that start has read the marks the profile kept, because `active` is set before Places is
   ready and the marks read before that would be empty. A later change to the bookmark from a normal
