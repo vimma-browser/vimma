@@ -435,6 +435,22 @@ the [user guide](guide.md); planned work is on the
 - Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue #465). CI
   builds a Flatpak (`dev.vimma.browser`) of each release only to keep that packaging tested,
   and publishes nothing.
+- The Nix package ([vimma-browser/nix](https://github.com/vimma-browser/nix)) is for
+  x86_64-linux only, and Vimma is not in nixpkgs. It is checked against the current NixOS stable
+  branch and `nixos-unstable`; an older nixpkgs may lack an attribute it needs. A flake input's
+  libraries come from the Nix repository's lock unless your configuration makes its nixpkgs
+  input follow your own.
+- After a Nix update, `:restart` brings back the version already running: quit Vimma and start it
+  again to run the new one. A rollback to a version older than the one that last opened the
+  profile stops at Firefox's prompt that the profile was used by a newer version (the guide's
+  "NixOS and Nix" says how to start it anyway).
+- A Nix-repository revision pins the SHA-256 of its release's tarball. If a release's files are
+  ever replaced after publishing, a lock or a `fetchTarball` that pins an earlier revision holds
+  the old hash, and Nix refuses the new tarball once the old one has left your store; update the
+  input to its newest revision.
+- A `profiles.ini` that an earlier tarball or `.deb` left with an `[Install…]` section sends
+  `vimma-ctl` without `--profile` to that install's profile, which need not be the one the Nix
+  package opens; pass `--profile` (or set `VIMMA_PROFILE`) then.
 - Vimma's package repositories (apt, dnf, zypper and pacman) carry x86_64 packages only, and
   published releases only: a pre-release is never in them. A `.deb` or `.rpm` installed from the
   release file instead is not updated by `apt upgrade`, `dnf upgrade` or `zypper up` until the
