@@ -3,6 +3,7 @@
   "browser_vimma_about.js": 5,
   "browser_vimma_addon_commands.js": 3,
   "browser_vimma_addon_keys.js": 5,
+  "browser_vimma_addon_options_esc.js": 5,
   "browser_vimma_addon_run.js": 4,
   "browser_vimma_addons.js": 4,
   "browser_vimma_agent_apis.js": 12,
