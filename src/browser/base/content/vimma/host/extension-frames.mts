@@ -34,13 +34,37 @@ export function inExtensionFrame(bc: BrowsingContext | null | undefined): boolea
 }
 
 /**
+ * The frame above `bc`: its parent, or for a top context held in a <browser> of a page's own
+ * (about:addons' inline options page, inline-options-browser.mjs), that page's context. A tab's
+ * own top context is held in the chrome window, whose context is no content one: null. Read in
+ * the parent from the browsing contexts; a web page cannot make a <browser> element (XUL).
+ */
+function frameAbove(bc: CanonicalBrowsingContext): CanonicalBrowsingContext | null {
+  if (bc.parent) return bc.parent;
+  const outer = bc.embedderWindowGlobal?.browsingContext ?? null;
+  return outer?.isContent ? outer : null;
+}
+
+/**
  * The focused frame of `browser`'s tab when it is one
- * (Services.focus.focusedContentBrowsingContext), else null.
+ * (Services.focus.focusedContentBrowsingContext), else null. An extension's page that
+ * about:addons shows in a <browser> of its own is a context tree apart from the tab's, and counts
+ * as an extension's frame in about:addons (#2567). about:addons runs in the parent process, whose
+ * own focus moves never reach focusedContentBrowsingContext (only a content process sets it,
+ * nsFocusManager::SetFocusedBrowsingContextInChrome): focus is in that page only while the
+ * parent's focused element is the <browser> holding it.
  */
 export function focusedExtensionFrame(browser: MozBrowser): CanonicalBrowsingContext | null {
   const top = browser.browsingContext;
   const frame = Services.focus.focusedContentBrowsingContext;
-  return top && frame?.top === top && isEmbeddedExtensionFrame(frame) ? frame : null;
+  if (!top || !frame) return null;
+  if (frame.top === top) return isEmbeddedExtensionFrame(frame) ? frame : null;
+  if (!frame.currentWindowGlobal?.documentPrincipal?.addonPolicy) return null;
+  const holder = frame.top.embedderElement;
+  if (!holder || Services.focus.focusedElement !== holder) return null;
+  let outer: CanonicalBrowsingContext | null = frame.top;
+  while (outer && outer !== top) outer = frameAbove(outer)?.top ?? null;
+  return outer && !top.currentWindowGlobal?.documentPrincipal?.addonPolicy ? frame : null;
 }
 
 /**
@@ -50,7 +74,7 @@ export function focusedExtensionFrame(browser: MozBrowser): CanonicalBrowsingCon
  * frame were never that document's.
  */
 export function leaveExtensionFrame(frame: CanonicalBrowsingContext) {
-  const up = (c: BrowsingContext | null) => (c?.parent ?? null) as CanonicalBrowsingContext | null;
+  const up = (c: CanonicalBrowsingContext | null) => (c ? frameAbove(c) : null);
   let bc = up(frame);
   while (bc && !actorFor(bc)) bc = up(bc);
   actorFor(bc)?.sendAsyncMessage("Vimma:Blur", {});

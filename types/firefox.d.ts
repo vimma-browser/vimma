@@ -1436,7 +1436,11 @@ interface BrowserWindow extends ChromeWindow {
   DownloadURL(url: string, fileName: string | null, initiatingDocument: Document): void;
   // browser-addons.js: the extensions button's code.
   readonly gUnifiedExtensions: UnifiedExtensions;
-  readonly BrowserAddonUI: { manageAddon(addonId: string, source?: string): Promise<void> };
+  readonly BrowserAddonUI: {
+    manageAddon(addonId: string, source?: string): Promise<void>;
+    /** Opens about:addons at `view` (`addons://detail/<id>/preferences`, browser-addons.js). */
+    openAddonsMgr(view?: string): Promise<Window>;
+  };
 }
 
 // engine/toolkit/modules/PopupNotifications.sys.mjs (the members Vimma reads)
@@ -1560,6 +1564,9 @@ interface CanonicalBrowsingContext extends BrowsingContext {
   getAllBrowsingContextsInSubtree(): CanonicalBrowsingContext[];
   /** The chrome window the context is in; null once it has none. */
   readonly topChromeWindow: ChromeWindow | null;
+  /** The window of the document its embedder element is in: the parent frame's for a frame, a
+   * tab's chrome window, or a page that holds a <browser> of its own (about:addons). */
+  readonly embedderWindowGlobal: WindowGlobalParent | null;
   /**
    * An app window's context only: kept active while minimized or occluded. The setter throws
    * on any other.

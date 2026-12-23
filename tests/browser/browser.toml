@@ -848,6 +848,8 @@ support-files = ["file_vimma_reader_article.html"]
 ["browser_vimma_addons.js"]
 support-files = ["file_vimma_addon_updates.json"]
 
+["browser_vimma_addon_options_esc.js"]
+
 ["browser_vimma_addon_popup_theme.js"]
 
 ["browser_vimma_addon_run.js"]
