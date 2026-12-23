@@ -110,6 +110,15 @@ other app. Without Homebrew, open `vimma-X.Y.Z-macos-aarch64.dmg` and drag Vimma
 For release 0.1.10 or earlier, or a CI test build, which are not notarised, the
 guide's [macOS](docs/guide.md#macos) section has the steps to open it the first time.
 
+**NixOS and Nix:** install from Vimma's flake, or add `github:vimma-browser/nix` as a flake input
+of your configuration; `nix profile upgrade vimma` updates a profile install. Quit Vimma and start
+it again after an update. The guide's [NixOS and Nix](docs/guide.md#nixos-and-nix) section has
+every route.
+
+```sh
+nix profile add github:vimma-browser/nix#vimma
+```
+
 **Debian, Ubuntu, Fedora, openSUSE and other distributions:** the commands for each, and for
 the AppImage, tarball, `.deb` and `.rpm` downloads, are at
 [vimma.dev/install](https://vimma.dev/install/) and in the guide's
@@ -134,7 +143,7 @@ Alpha, with regular releases for Linux x86_64 and macOS on Apple Silicon. Each
 [release](https://github.com/vimma-browser/vimma/releases) has a tarball, an AppImage, a `.deb`,
 an `.rpm` for Fedora and openSUSE, an Arch Linux `PKGBUILD`, and a macOS `.dmg` that also
 installs as a Homebrew cask ([Install](#install)); signed apt, dnf, zypper and pacman
-repositories carry every release. Each carries `vimma-ctl`, the client for
+repositories carry every release, and a Nix flake installs it on NixOS. Each carries `vimma-ctl`, the client for
 scripts and agents, so it updates with the browser ([where it is](docs/guide.md#installing)); you
 can also [build Vimma from source](CONTRIBUTING.md#build-and-run).
 

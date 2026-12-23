@@ -199,8 +199,9 @@ details, and [bindings.md](bindings.md) lists every action's config name with it
 On Arch Linux, Debian, Ubuntu, Fedora and openSUSE, Vimma's package repository keeps Vimma up to
 date: you set it up once, and from then on the system's own upgrade command updates Vimma with
 everything else ([Package repositories](#package-repositories)). Every release is also a
-set of files to download and install by hand ([Release files](#release-files)), and macOS has a
-`.dmg` and a Homebrew cask ([macOS](#macos)).
+set of files to download and install by hand ([Release files](#release-files)). On NixOS and
+anywhere else Nix runs, a flake installs Vimma and your system's updates keep it current
+([NixOS and Nix](#nixos-and-nix)), and macOS has a `.dmg` and a Homebrew cask ([macOS](#macos)).
 
 #### Package repositories
 
@@ -558,6 +559,79 @@ Installed this way, `dnf upgrade` and `zypper up` do not update it until you set
 repository: install the newer `.rpm` the same way, or run the command `:update` shows. To
 remove it, `sudo dnf remove vimma` or `sudo zypper remove vimma`.
 
+#### NixOS and Nix
+
+The release tarball does not run on NixOS as it is, so Vimma has a Nix package of its own, in
+[vimma-browser/nix](https://github.com/vimma-browser/nix). It installs the same signed tarball
+as the other Linux packages, repackaged for the Nix store, with `vimma`, `vimma-ctl` and
+`vimma-open` on your `PATH`, the desktop entry `vimma-vimma.desktop` and its icons, and one
+profile that every update keeps. Each release reaches that repository a few minutes after it is
+published. It is for x86_64-linux only. Nix downloads the tarball (about 85 MiB) and the
+libraries from nixpkgs' binary cache, then patches the binaries on your machine.
+
+Three ways install the same package. Into your user profile (on Nix before 2.30, the command is
+`nix profile install`):
+
+```sh
+nix profile add github:vimma-browser/nix#vimma
+```
+
+The `#vimma` names the profile element `vimma`, which the update command below uses. As a flake
+input of a NixOS or Home Manager configuration:
+
+```nix
+{
+  inputs.vimma.url = "github:vimma-browser/nix";
+  # Optional: build against your own nixpkgs instead of the revision the flake's lock pins.
+  inputs.vimma.inputs.nixpkgs.follows = "nixpkgs";
+}
+```
+
+then add `inputs.vimma.packages.x86_64-linux.vimma` to `environment.systemPackages` or
+`home.packages` (or apply `inputs.vimma.overlays.default` and use `pkgs.vimma`), and rebuild.
+Without the `follows` line, Vimma's libraries come from the nixpkgs revision that the Nix
+repository's `flake.lock` pins, which moves to the newest `nixos-unstable` each week; with it,
+from your own nixpkgs. The package is checked against the current NixOS stable branch and
+`nixos-unstable` ([limits.md](limits.md#platforms-and-packaging)).
+
+Without flakes, import the repository's `default.nix` with your configuration's `pkgs`:
+
+```nix
+environment.systemPackages = [
+  (import (fetchTarball "https://github.com/vimma-browser/nix/archive/main.tar.gz") { inherit pkgs; })
+];
+```
+
+`fetchTarball` without a hash takes the newest revision once Nix's download cache expires (an
+hour by default). To pin one, name a commit's archive and its hash:
+`fetchTarball { url = "https://github.com/vimma-browser/nix/archive/<commit>.tar.gz"; sha256 = "<hash>"; }`.
+
+**Updating.** Vimma tells you when a release is out, and `:update` shows the steps
+([Updates](#updates)): update the flake input (`nix flake update vimma`) or channel that provides
+Vimma and rebuild, or upgrade the profile element:
+
+```sh
+nix profile upgrade vimma
+```
+
+Then quit Vimma and start it again. `:restart` restarts the binary that is already running, so
+it comes back on the old version; a new start runs the new one. `about:vimma` shows the version
+that runs, and names the install type `Nix`. Vimma never changes a file of a Nix install. To
+remove it, `nix profile remove vimma`, or take it out of your configuration; your profile stays
+in `~/.config/vimma/`.
+
+**Going back.** A rollback (`nixos-rebuild switch --rollback`, `nix profile rollback`) to a
+version older than the one that last opened your profile stops at Firefox's prompt that the
+profile was used by a newer version, because an older version can lose data in it without a
+warning. To start the older version anyway, run it with `--allow-downgrade` and accept that
+risk, or give it a profile of its own (`vimma --profile "$(mktemp -d)"`), as for any
+[older build](#faq-and-troubleshooting).
+
+**Checking the package.** The Nix repository's `package.nix` is the release's `vimma.nix` asset,
+listed in its `SHA256SUMS` and signed with cosign as every release file is. To check it, verify
+`SHA256SUMS` as in [Arch Linux](#arch-linux), then compare `sha256sum package.nix` with the
+`vimma.nix` line. The file pins the tarball's SHA-256, so Nix refuses any other tarball.
+
 #### Flatpak
 
 Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue
@@ -645,12 +719,12 @@ and Vimma's preferences and saved window state in `~/Library`; it leaves your co
 
 Start Vimma as you start any other app:
 
-| Installed from             | Start Vimma                                                          |
-| -------------------------- | -------------------------------------------------------------------- |
-| `.deb`, `.rpm`, Arch Linux | Vimma in your application menu or launcher, or `vimma` in a terminal |
-| AppImage                   | run the `.AppImage` file                                             |
-| tarball                    | `vimma/vimma` in the folder you unpacked it into                     |
-| macOS (`.dmg`, Homebrew)   | Vimma in Applications, or from Spotlight                             |
+| Installed from                  | Start Vimma                                                          |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `.deb`, `.rpm`, Arch Linux, Nix | Vimma in your application menu or launcher, or `vimma` in a terminal |
+| AppImage                        | run the `.AppImage` file                                             |
+| tarball                         | `vimma/vimma` in the folder you unpacked it into                     |
+| macOS (`.dmg`, Homebrew)        | Vimma in Applications, or from Spotlight                             |
 
 Vimma runs on a profile of its own, apart from Firefox's: it never reads or changes your Firefox
 profile. Your bookmarks, passwords and add-ons come over when you bring them
@@ -690,6 +764,7 @@ it. How depends on the install:
 | `.deb`, `.rpm`, Arch Linux | Settings → Home and startup → Make default (`:settings home`), or `xdg-settings set default-web-browser vimma-vimma.desktop`                                     |
 | Omarchy (Arch package)     | Settings → Home and startup → Make default (`:settings home`), or `env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser vimma-vimma.desktop` |
 | AppImage, tarball          | Settings → Home and startup → Make default (`:settings home`); it records the file's path, so press it again after a move                                        |
+| Nix                        | Settings → Home and startup → Make default (`:settings home`), or `xdg-settings set default-web-browser vimma-vimma.desktop`                                     |
 | macOS                      | Settings → Home and startup → Make default, or System Settings → Desktop & Dock → Default web browser                                                            |
 
 On the Linux packages, both ways choose the package's own `vimma-vimma.desktop`, so links from
@@ -8143,6 +8218,7 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   | A package repository     | `sudo apt update && sudo apt upgrade`, `sudo dnf upgrade vimma`, `sudo zypper up vimma` or `sudo pacman -Syu` (on Omarchy, `omarchy update`)                                                                                                                                                                     |
   | Tarball                  | nothing when it updates itself (above); otherwise quit Vimma, download the tarball, check it, then `tar -xJf` it into the install's parent directory                                                                                                                                                             |
   | AppImage                 | nothing: it replaces its own file (above); if it cannot, download the new AppImage next to yours, check it, and rename it over yours                                                                                                                                                                             |
+  | Nix                      | `nix profile upgrade vimma`, or update the flake input or channel that provides Vimma and rebuild; then quit Vimma and start it again, since `:restart` keeps the version already running ([NixOS and Nix](#nixos-and-nix))                                                                                      |
   | Homebrew (macOS)         | `brew upgrade --cask vimma`                                                                                                                                                                                                                                                                                      |
   | `.dmg` (macOS)           | no command: quit Vimma, download the new `.dmg` from the release page and drag Vimma over the copy in Applications; macOS asks again on [the first open](#macos)                                                                                                                                                 |
   | A build from source      | nothing: source builds never check (pull and rebuild)                                                                                                                                                                                                                                                            |
