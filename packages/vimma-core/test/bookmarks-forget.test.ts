@@ -163,6 +163,41 @@ describe("forgottenLocal: what the base lists when the mirror is turned off", ()
     ]);
   });
 
+  test("a takeover's merge keeps listing an item still loose at the toolbar's top", () => {
+    const docs = guid("docs");
+    const mail = guid("Mail");
+    const now = edit(tree, (t, find) => {
+      const bar = t.children?.find((c) => c.guid === PLACES_ROOTS.toolbar) as Item;
+      const folderMoved = find("work", "docs");
+      folderMoved.title = "secret folder";
+      move(t, folderMoved, bar, 0);
+      const bookmarkMoved = find("work", "Mail");
+      bookmarkMoved.title = "secret title";
+      move(t, bookmarkMoved, bar);
+    });
+    const local = forgottenLocal({ ...none, base, places: now, changed: [docs, mail] });
+    expect(local.sort()).toEqual([docs, mail].sort());
+    // Until a normal window moves it back, a later forget has only this list to go by.
+    const m = merge({
+      text: `${FILE}"News" = "https://news.example/"\n`,
+      base: { tables: [], local },
+      places: now,
+      local: new Set(local),
+    });
+    expect(m.ok && [...m.local].sort()).toEqual([docs, mail].sort());
+    // A folder there that a table of the file is named after is still never listed.
+    const named = edit(now, (_t, find) => {
+      (find("secret folder") as Item).title = "work";
+    });
+    const n = merge({
+      text: `${FILE}"News" = "https://news.example/"\n`,
+      base: { tables: [], local },
+      places: named,
+      local: new Set(local),
+    });
+    expect(n.ok && [...n.local]).toEqual([mail]);
+  });
+
   test("does not list a folder at the toolbar's top that a table of the file names now", () => {
     const docs = guid("docs");
     const now = edit(tree, (t, find) => {

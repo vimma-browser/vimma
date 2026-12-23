@@ -670,7 +670,9 @@ export class BookmarksFileImpl {
       });
       const withheld = base?.withheld;
       // A folder a table of the file takes now is never listed; any other folder at the
-      // toolbar's top a private window changed is, as an item elsewhere.
+      // toolbar's top a private window changed is, as an item elsewhere. A file that does not
+      // read names no table, which lists more, never less: the merge and the plan skip a listed
+      // folder once a table takes it.
       const local = forgottenLocal({
         base,
         places: read.tree,

@@ -1764,38 +1764,50 @@ for (const [mode, out] of [
 // listed by `:bookmarks forget` unless a table of the file names it now, so a normal window
 // moving it back while nothing is followed does not bring its name into the file.
 for (const mode of [null, "vimma"]) {
-  add_task(async function a_private_folder_moved_to_the_toolbar_top_stays_out_after_forget() {
-    info(`write_back = ${mode ?? "all"}`);
-    await setWriteBack(mode);
-    await IOUtils.writeUTF8(bookmarksFile, FILE);
-    await untilFolder("work", LOADED, "loaded");
-    const work = ((await topFolder("work")) as Node).guid;
-    const docs = (await PlacesUtils.bookmarks.fetch({ parentGuid: work, index: 0 }))?.guid ?? "";
-    await inPrivate(async () => {
-      await PlacesUtils.bookmarks.update({ guid: docs, title: "secret folder" });
-      await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+  for (const later of [false, true]) {
+    add_task(async function a_private_folder_moved_to_the_toolbar_top_stays_out_after_forget() {
+      info(
+        `write_back = ${mode ?? "all"}${later ? ", moved back after a takeover and a forget" : ""}`,
+      );
+      await setWriteBack(mode);
+      await IOUtils.writeUTF8(bookmarksFile, FILE);
+      await untilFolder("work", LOADED, "loaded");
+      const work = ((await topFolder("work")) as Node).guid;
+      const docs = (await PlacesUtils.bookmarks.fetch({ parentGuid: work, index: 0 }))?.guid ?? "";
+      await inPrivate(async () => {
+        await PlacesUtils.bookmarks.update({ guid: docs, title: "secret folder" });
+        await PlacesUtils.bookmarks.update({ guid: docs, parentGuid: toolbarGuid, index: 0 });
+        await quiet();
+      });
       await quiet();
+      Assert.ok(mirror.privateChanged.has(docs), "the folder outside keeps its mark");
+      await mirror.forget();
+      Assert.ok(mirror.base?.local?.includes(docs), "the forget lists it");
+      if (later) {
+        // A takeover while the folder is still at the toolbar's top keeps it listed, so that a
+        // second forget still has it.
+        await takenOver(FILE, "the takeover before the move");
+        Assert.ok(mirror.base?.local?.includes(docs), "still listed after the takeover");
+        await mirror.forget();
+        Assert.ok(mirror.base?.local?.includes(docs), "and by a second forget");
+      }
+      await PlacesUtils.bookmarks.update({
+        guid: docs,
+        parentGuid: work,
+        index: PlacesUtils.bookmarks.DEFAULT_INDEX,
+      });
+      const text = await takenOver(NEWS, "the takeover");
+      Assert.ok(!text.includes("secret folder"), "the folder's name is not in the file");
+      const more = `${NEWS}"More" = "https://more.example/"\n`;
+      Assert.ok(!(await takenOver(more, "a later edit")).includes("secret"), "nor after an edit");
+      Assert.equal(
+        (await PlacesUtils.bookmarks.fetch(docs))?.title,
+        "secret folder",
+        "Places keeps the folder as it is",
+      );
+      await reset();
     });
-    await quiet();
-    Assert.ok(mirror.privateChanged.has(docs), "the folder outside keeps its mark");
-    await mirror.forget();
-    Assert.ok(mirror.base?.local?.includes(docs), "the forget lists it");
-    await PlacesUtils.bookmarks.update({
-      guid: docs,
-      parentGuid: work,
-      index: PlacesUtils.bookmarks.DEFAULT_INDEX,
-    });
-    const text = await takenOver(NEWS, "the takeover");
-    Assert.ok(!text.includes("secret folder"), "the folder's name is not in the file");
-    const more = `${NEWS}"More" = "https://more.example/"\n`;
-    Assert.ok(!(await takenOver(more, "a later edit")).includes("secret"), "nor after an edit");
-    Assert.equal(
-      (await PlacesUtils.bookmarks.fetch(docs))?.title,
-      "secret folder",
-      "Places keeps the folder as it is",
-    );
-    await reset();
-  });
+  }
 }
 
 add_task(async function a_folder_at_the_toolbar_top_a_table_names_is_not_listed_by_forget() {

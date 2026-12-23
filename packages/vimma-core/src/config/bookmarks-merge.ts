@@ -1617,9 +1617,15 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     if (localNow.has(g) || !all.has(g)) continue;
     // A table's own folder is never an item made in a private window, whatever list names it:
     // kept with all it holds, no line of the table would find its bookmark, and the plan would
-    // make each a second time. Every table's folder is at the toolbar's top (D6).
-    if (tableFolders.has(g) || baseFolders.has(g) || all.get(g)?.parent === PLACES_ROOTS.toolbar)
-      continue;
+    // make each a second time. A folder at the toolbar's top that a table of the file is named
+    // after may become that table's (D6); any other item there stays listed, as one elsewhere:
+    // a private window may have renamed it, and a normal window may move it back later.
+    const at = all.get(g)!;
+    const named =
+      at.parent === PLACES_ROOTS.toolbar &&
+      at.node.typeCode === TYPE_FOLDER &&
+      fileTables.has(placesTitle(at.node));
+    if (tableFolders.has(g) || baseFolders.has(g) || named) continue;
     let read = false;
     for (let p = all.get(g)?.parent; p && !read; p = all.get(p)?.parent ?? null) {
       if (tableFolders.has(p) || baseFolders.has(p)) {
