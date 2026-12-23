@@ -31,7 +31,6 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-bookmarks-meta-${Date.now()
 const configFile = PathUtils.join(dir, "config.toml");
 const bookmarksFile = PathUtils.join(dir, "bookmarks.toml");
 const mirror = ConfigHost.bookmarksFile;
-const META = "vimma.feature.bookmarksMeta";
 
 const GUIDE = "https://example.com/guide";
 const SEARCH = "https://example.com/search?q=%s";
@@ -150,7 +149,6 @@ add_task(async function setup() {
   await IOUtils.makeDirectory(dir, { createAncestors: true });
   await SpecialPowers.pushPrefEnv({
     set: [
-      [META, true],
       ["vimma.config.path", configFile],
       ["vimma.config.pollMs", 100],
       ["vimma.bookmarks.settleMs", 50],
@@ -620,21 +618,15 @@ add_task(async function private_marks_survive_a_quit_before_their_run() {
   await reset();
 });
 
-add_task(async function with_the_feature_off_a_table_value_is_an_error() {
-  await SpecialPowers.pushPrefEnv({ set: [[META, false]] });
-  await load(TABLE);
-  await waitUntil(() => mirror.paused?.why === "error", "the file has an error");
-  Assert.deepEqual(
-    mirror.errors.map((e: { line: number; message: string }) => [e.line, e.message]),
-    [
-      [2, "expected a URL string, got a table"],
-      [3, "expected a URL string, got a table"],
-    ],
-    "at each table line, as before",
+add_task(async function keywords_and_tags_are_read_with_no_pref_set() {
+  // On by default: the feature pref that kept them off while they were built is gone.
+  Assert.ok(
+    !Services.prefs.prefHasDefaultValue("vimma.feature.bookmarksMeta"),
+    "no such pref",
   );
-  Assert.equal(await PlacesUtils.keywords.fetch("g"), null, "no keyword is set");
-  Assert.equal(mirror.metaListener, null, "and no keyword or tag event is followed");
-  await SpecialPowers.popPrefEnv();
+  await load(TABLE);
+  await untilMeta(GUIDE, { keyword: "g", tags: ["docs", "vimma"] }, "the line's are set");
+  Assert.ok(mirror.metaListener, "and keyword and tag events are followed");
   await reset();
 });
 
@@ -1318,30 +1310,6 @@ add_task(async function a_url_changed_back_leaves_one_bookmark() {
   Assert.deepEqual(await unfiled(), [], "and Other Bookmarks has none");
   Assert.deepEqual(mirror.metaWarnings, [], "no warning is left");
   await PlacesUtils.keywords.remove("m");
-  await reset();
-});
-
-// Firefox would delete the keyword of a page without a bookmark with this removal, and then
-// report the removal as failed (Research). With keywords and tags off the mirror makes it, and
-// the keyword is kept, the bookmark removed and the rest of the plan applied.
-add_task(async function a_removal_with_keywords_off_keeps_the_keyword_elsewhere() {
-  await SpecialPowers.pushPrefEnv({ set: [[META, false]] });
-  await setBookmarksConfig(['write_back = "vimma"']);
-  await load([`"mail" = "${MAIL}"`, xLine]);
-  await PlacesUtils.keywords.insert({ keyword: "m", url: MAIL });
-  await PlacesUtils.keywords.insert({ keyword: "orph", url: ORPHAN });
-  await load([`"y" = "https://example.com/y"`, xLine]);
-  Assert.deepEqual(await parentsOf(MAIL), [], "the line's bookmark is removed");
-  Assert.ok(await guidOf("https://example.com/y"), "and the rest of the plan is applied");
-  Assert.equal(mirror.paused, null, "and nothing is paused");
-  // With keywords off the mirror does not hold a removal back. Firefox deletes the removed
-  // URL's keyword, and the one of the page without a bookmark is set aside around the removal
-  // (host/bookmark-remove.mts), so it stays.
-  Assert.equal(await inDatabase("m"), 0, "the removed bookmark's keyword goes");
-  Assert.equal(await inDatabase("orph"), 1, "the keyword elsewhere stays");
-  Assert.equal(await keywordUrl("orph"), ORPHAN, "and Places' cache resolves it");
-  await PlacesUtils.keywords.remove("orph");
-  await SpecialPowers.popPrefEnv();
   await reset();
 });
 
