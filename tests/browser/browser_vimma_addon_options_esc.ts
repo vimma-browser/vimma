@@ -94,32 +94,19 @@ async function withInlineOptions(
   }
 }
 
-/** A window's place on the screen. */
-type ScreenPlace = { mozInnerScreenX: number; mozInnerScreenY: number };
-
 /**
  * Clicks the options page's field as the user's mouse does, through the parent: the press
  * reaches the chrome window and about:addons before the options page, as a real one does (a click
- * sent in the content process never does).
+ * sent in the content process never does). The point is measured in about:addons from the
+ * <browser>'s box: the options page's own screen position can lag behind its layout
+ * (inline-options-browser.mjs updates it on a timer).
  */
 async function clickField(tab: XULBrowserElement, options: XULBrowserElement) {
-  const { x, y } = await SpecialPowers.spawn(options, [], () => {
+  const field = await SpecialPowers.spawn(options, [], () => {
     const r = (content.document.getElementById("name") as Element).getBoundingClientRect();
-    const at = content as unknown as ScreenPlace;
-    return {
-      x: at.mozInnerScreenX + r.left + r.width / 2,
-      y: at.mozInnerScreenY + r.top + r.height / 2,
-    };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
-  const box = tab.getBoundingClientRect();
-  const chrome = window as unknown as ScreenPlace;
-  EventUtils.synthesizeMouse(
-    tab,
-    x - chrome.mozInnerScreenX - box.left,
-    y - chrome.mozInnerScreenY - box.top,
-    {},
-    window,
-  );
+  EventUtils.synthesizeMouse(options, field.x, field.y, {}, tab.contentWindow as Window);
 }
 
 /** The value of the options page's field. */
