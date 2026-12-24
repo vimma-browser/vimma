@@ -77,6 +77,10 @@ describe("progressView (behaviours 2 to 5, decision 8)", () => {
     expect(progressView("both", true, 0.42)).toEqual({ line: 0.42, percent: 0.42 });
   });
 
+  test("the number is at least 0.01, so it never reads 0%; the line is not raised", () => {
+    expect(progressView("both", true, 0.001)).toEqual({ line: 0.001, percent: 0.01 });
+  });
+
   test("the number is capped at 0.99, the line is not", () => {
     expect(PERCENT_CAP).toBe(0.99);
     expect(progressView("both", true, 1)).toEqual({ line: 1, percent: 0.99 });

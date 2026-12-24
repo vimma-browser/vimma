@@ -29,8 +29,12 @@ const declarations = (css: string) =>
     (m) => ({ property: m[1] ?? "", value: (m[2] ?? "").trim() }),
   );
 
-/** One declaration with the selector it applies to and the media queries around it. */
-type CssRule = { selector: string; media: string[]; property: string; value: string };
+/**
+ * One declaration with the selector it applies to, the `@media` queries around it and any other
+ * block at-rules around it (`@supports`, `@layer`, …). The property is lower case without a
+ * vendor prefix, as Firefox reads `-webkit-transition` too.
+ */
+type CssRule = { selector: string; media: string[]; at: string[]; property: string; value: string };
 
 /** Splits a selector list at its top-level commas (not those inside `:is(a, b)`). */
 function splitSelectors(list: string): string[] {
@@ -52,21 +56,29 @@ function splitSelectors(list: string): string[] {
 
 /**
  * Every declaration of a sheet, nesting resolved: `.a { &[x] { … } }` is `.a[x]`, `.a { .b { … } }`
- * is `.a .b`, and a `@media` inside a rule applies to that rule's selectors.
+ * is `.a .b`, and an at-rule inside a rule applies to that rule's selectors. Strings and `url()`
+ * contents are blanked first, so a brace or a semicolon in them changes nothing. Throws on
+ * unbalanced braces and on a declaration outside any rule, which a misread would produce.
  */
 function rules(css: string): CssRule[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  type Frame = { selectors: string[] | null; media: string[] };
-  const stack: Frame[] = [{ selectors: null, media: [] }];
+  const text = css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""')
+    .replace(/url\([^)]*\)/gi, "url()");
+  type Frame = { selectors: string[] | null; media: string[]; at: string[] };
+  const stack: Frame[] = [{ selectors: null, media: [], at: [] }];
   const out: CssRule[] = [];
   let start = 0;
   const declare = (chunk: string) => {
+    if (!chunk.trim()) return;
     const top = stack[stack.length - 1] as Frame;
-    const m = /^\s*([a-z-]+)\s*:\s*([\s\S]+?)\s*$/.exec(chunk);
-    if (!m || !top.selectors) return;
+    const m = /^\s*([a-zA-Z-]+)\s*:\s*([\s\S]+?)\s*$/.exec(chunk);
+    if (!m) throw new Error(`not a declaration: ${chunk.trim()}`);
+    if (!top.selectors) throw new Error(`a declaration outside a rule: ${chunk.trim()}`);
+    const property = (m[1] ?? "").toLowerCase().replace(/^-(webkit|moz)-/, "");
     const value = (m[2] ?? "").replace(/\s+/g, " ");
     for (const selector of top.selectors) {
-      out.push({ selector, media: top.media, property: m[1] ?? "", value });
+      out.push({ selector, media: top.media, at: top.at, property, value });
     }
   };
   for (let i = 0; i < text.length; i++) {
@@ -74,10 +86,10 @@ function rules(css: string): CssRule[] {
     if (c === "{") {
       const prelude = text.slice(start, i).trim().replace(/\s+/g, " ");
       const top = stack[stack.length - 1] as Frame;
-      if (prelude.startsWith("@media")) {
-        stack.push({ selectors: top.selectors, media: [...top.media, prelude] });
+      if (/^@media\b/i.test(prelude)) {
+        stack.push({ ...top, media: [...top.media, prelude] });
       } else if (prelude.startsWith("@")) {
-        stack.push({ selectors: top.selectors, media: top.media });
+        stack.push({ ...top, at: [...top.at, prelude] });
       } else {
         const own = splitSelectors(prelude);
         const selectors = top.selectors
@@ -87,18 +99,21 @@ function rules(css: string): CssRule[] {
               ),
             )
           : own;
-        stack.push({ selectors, media: top.media });
+        stack.push({ ...top, selectors });
       }
       start = i + 1;
     } else if (c === ";") {
-      declare(text.slice(start, i));
+      // `@import …;` and the like are statements, not declarations.
+      if (!text.slice(start, i).trim().startsWith("@")) declare(text.slice(start, i));
       start = i + 1;
     } else if (c === "}") {
       declare(text.slice(start, i));
-      if (stack.length > 1) stack.pop();
+      if (stack.length === 1) throw new Error("a closing brace without its opening one");
+      stack.pop();
       start = i + 1;
     }
   }
+  if (stack.length !== 1) throw new Error("an opening brace without its closing one");
   return out;
 }
 
@@ -106,43 +121,53 @@ function rules(css: string): CssRule[] {
 const isLoadLine = (selector: string) =>
   /^\.vimma-sb-progress(\[[^\]]*\]|:[a-z-]+)*$/.test(selector);
 
-const reducedMotion = (media: string[]) =>
-  media.some((q) => /prefers-reduced-motion\s*:\s*reduce/.test(q));
+/** Exactly `@media (prefers-reduced-motion: reduce)`, and no other query around it. */
+const onlyReducedMotion = (media: string[]) =>
+  media.length === 1 &&
+  /^@media \(\s*prefers-reduced-motion\s*:\s*reduce\s*\)$/i.test(media[0] ?? "");
 
 /**
  * docs/specs/m7-a11y.md behaviour 5 (since changed): a transition or an animation only when a
- * `@media (prefers-reduced-motion: reduce)` rule in the same sheet sets that property to `none`
- * for the same selector; opacity below 1 only as the load line's fade, so turned off the same way.
- * Returns each declaration that breaks it.
+ * rule under exactly `@media (prefers-reduced-motion: reduce)` in the same sheet, in no other
+ * at-rule, sets that property to `none !important` for the same selector, and only without
+ * `!important` of its own (which the cancel could not beat); opacity below 1 only as the load
+ * line's fade (a `transition` naming opacity, with no `transition-property` to narrow it),
+ * turned off the same way; never smooth scrolling. Returns each declaration that breaks it.
  */
 function motionProblems(css: string): string[] {
   const all = rules(css);
+  const reduced = (r: CssRule) => onlyReducedMotion(r.media) && r.at.length === 0;
   const cancels = (selector: string, family: string) =>
     all.some(
       (r) =>
-        reducedMotion(r.media) &&
+        reduced(r) &&
         r.selector === selector &&
         r.property === family &&
-        /^none\b/.test(r.value),
+        /^none\s*!important$/i.test(r.value),
     );
   const problems: string[] = [];
-  for (const { selector, property, value } of all) {
+  for (const r of all) {
+    const { selector, property, value } = r;
     const motion = /^(transition|animation)(-|$)/.exec(property);
     if (motion) {
       const family = motion[1] as string;
-      const still = /^none\b/.test(value) || (/-duration$/.test(property) && /^0m?s$/.test(value));
-      if (!still && !cancels(selector, family)) problems.push(`${selector}: ${property}: ${value}`);
-    } else if (property === "opacity" && value !== "1") {
-      const fade = all.some(
-        (r) =>
-          r.selector === selector &&
-          !reducedMotion(r.media) &&
-          /^transition(-property)?$/.test(r.property) &&
-          /\b(opacity|all)\b/.test(r.value),
-      );
+      const still =
+        /^none(\s*!important)?$/i.test(value) ||
+        (/-duration$/.test(property) && /^0m?s$/i.test(value));
+      if (still) continue;
+      if (reduced(r) || /!important/i.test(value) || !cancels(selector, family)) {
+        problems.push(`${selector}: ${property}: ${value}`);
+      }
+    } else if (property === "opacity" && !/^1(\.0*)?$/.test(value)) {
+      const rest = all.filter((o) => o.selector === selector && !reduced(o));
+      const fade =
+        rest.some((o) => o.property === "transition" && /\bopacity\b/i.test(o.value)) &&
+        !rest.some((o) => o.property === "transition-property");
       if (!isLoadLine(selector) || !fade || !cancels(selector, "transition")) {
         problems.push(`${selector}: opacity: ${value}`);
       }
+    } else if (property === "scroll-behavior" && /\bsmooth\b/i.test(value)) {
+      problems.push(`${selector}: scroll-behavior: ${value}`);
     }
   }
   return problems;
@@ -195,12 +220,9 @@ describe("chrome CSS", () => {
     }
   });
 
-  it("animates only what a prefers-reduced-motion rule in the same sheet turns off", () => {
+  it("animates only what a prefers-reduced-motion rule in the same sheet turns off, never scrolls smoothly", () => {
     for (const { name, text } of sheets) {
       expect(motionProblems(text), name).toEqual([]);
-      for (const { property, value } of declarations(text)) {
-        if (property === "scroll-behavior") expect(value, name).not.toBe("smooth");
-      }
     }
   });
 
@@ -224,6 +246,11 @@ describe("chrome CSS", () => {
       );
       expect(motionProblems(`.a { transition: width 1s; } ${cancelled(".b, .a")}`)).toEqual([]);
       expect(motionProblems(".a { transition: none; }")).toEqual([]);
+    });
+
+    // Firefox reads -webkit-transition as transition: the unprefixed cancel turns it off.
+    it("reads a vendor prefix as the property itself", () => {
+      expect(motionProblems(`.a { -webkit-transition: width 1s; } ${cancelled(".a")}`)).toEqual([]);
     });
 
     it("reads nested rules as the selectors they resolve to", () => {
@@ -252,6 +279,51 @@ describe("chrome CSS", () => {
       expect(motionProblems(".a { transition: width 1s; } .a { transition: none; }")).toHaveLength(
         1,
       );
+    });
+
+    // Each a way round the rule that a looser reading would let through.
+    it.each([
+      ["a vendor prefix", ".a { -webkit-transition: width 1s; }"],
+      ["a -moz- animation", ".a { -moz-animation: spin 1s; }"],
+      ["upper case", ".a { TRANSITION: width 1s; }"],
+      ["a list that starts with none", ".a { animation: none, spin 1s; }"],
+      [
+        "a cancel that is a list",
+        `.a { animation: spin 1s; } @media (prefers-reduced-motion: reduce) {
+          .a { animation: none, spin 2s !important; } }`,
+      ],
+      [
+        "a negated query",
+        `.a { transition: width 1s; } @media not (prefers-reduced-motion: reduce) {
+          .a { transition: none !important; } }`,
+      ],
+      [
+        "a query with more conditions",
+        `.a { transition: width 1s; } @media print and (prefers-reduced-motion: reduce) {
+          .a { transition: none !important; } }`,
+      ],
+      [
+        "a cancel without !important",
+        `.a { transition: width 1s; } @media (prefers-reduced-motion: reduce) {
+          .a { transition: none; } }`,
+      ],
+      ["motion with !important", `.a { transition: width 1s !important; } ${cancelled(".a")}`],
+      [
+        "a cancel inside @supports",
+        `.a { transition: width 1s; } @supports (display: nope) { ${cancelled(".a")} }`,
+      ],
+      ["a cancel inside @layer", `.a { transition: width 1s; } @layer x { ${cancelled(".a")} }`],
+      ["a brace in a string", '.a { content: "}"; transition: width 1s; }'],
+      ["a semicolon in a url", ".a { background: url(data:a;b); transition: width 1s; }"],
+      [
+        "a fade whose transition leaves opacity out",
+        `.vimma-sb-progress { opacity: 0.2; transition: all 1s; transition-property: width; }
+          ${cancelled(".vimma-sb-progress")}`,
+      ],
+      ["smooth scrolling with !important", ".a { scroll-behavior: smooth !important; }"],
+      ["smooth scrolling in upper case", ".a { SCROLL-BEHAVIOR: Smooth; }"],
+    ])("still reports %s", (_name, css) => {
+      expect(motionProblems(css)).not.toEqual([]);
     });
 
     it("allows opacity only as the load line's fade, turned off under reduced motion", () => {

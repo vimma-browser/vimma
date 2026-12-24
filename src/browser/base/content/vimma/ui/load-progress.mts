@@ -45,8 +45,11 @@ export class LoadProgress {
    * runs, and when it ended with no stop seen
    */
   declare failed: WeakMap<MozBrowser, boolean>;
-  /** the browser whose load the line shows or fades */
+  /** each browser's top-level document loads so far, to tell a replaced load from its successor */
+  declare loads: WeakMap<MozBrowser, number>;
+  /** the browser whose load the line shows or fades, and which of its loads */
   declare shown: MozBrowser | null;
+  declare shownLoad: number;
   declare fade: number;
   declare listener: {
     onProgressChange: (
@@ -74,7 +77,9 @@ export class LoadProgress {
     this.line = null;
     this.estimates = new WeakMap();
     this.failed = new WeakMap();
+    this.loads = new WeakMap();
     this.shown = null;
+    this.shownLoad = 0;
     this.fade = 0;
     const W = Ci.nsIWebProgressListener;
     this.listener = {
@@ -93,6 +98,8 @@ export class LoadProgress {
           // that kept the tab busy.
           this.estimates.delete(browser);
           this.failed.delete(browser);
+          this.loads.set(browser, (this.loads.get(browser) ?? 0) + 1);
+          if (browser === this.selected()) this.changed();
         } else if (flags & W.STATE_STOP) {
           this.failed.set(browser, failure(status));
           if (browser === this.selected()) this.changed();
@@ -151,13 +158,20 @@ export class LoadProgress {
     const line = this.line;
     if (!line) return view;
     if (view.line !== null) {
-      // A switch from another tab, the start of a load, or a line that was not drawing this
-      // load: the width is set at once, never slid from the old one (decision 11).
-      if (this.shown !== browser || line.hidden || line.getAttribute("state") !== "loading") {
+      // A switch from another tab, the start of a load (also one that replaced the load drawn),
+      // or a line that was not drawing this load: the width is set at once, never slid from the old one (decision 11).
+      const load = this.loads.get(browser) ?? 0;
+      if (
+        this.shown !== browser ||
+        this.shownLoad !== load ||
+        line.hidden ||
+        line.getAttribute("state") !== "loading"
+      ) {
         this.stopFade();
         this.jump(line);
       }
       this.shown = browser;
+      this.shownLoad = load;
       line.setAttribute("state", "loading");
       line.style.width = `${view.line * 100}%`;
       line.hidden = false;
@@ -166,12 +180,15 @@ export class LoadProgress {
     if (line.hidden) return view;
     const state = line.getAttribute("state");
     const drawing = setting === "line" || setting === "both";
-    if (this.shown === browser && drawing && !loading && state === "loading") {
+    // Another load replaced the one drawn, before the new one has an estimate: as a stopped load
+    // (behaviour 8).
+    const replaced = loading && this.shownLoad !== (this.loads.get(browser) ?? 0);
+    if (this.shown === browser && drawing && (!loading || replaced) && state === "loading") {
       // The load ended (behaviours 7 to 9): a success fills and fades, a stop or a failure
       // fades at its width, and reduced motion removes the line at once.
       if (this.win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         this.hide();
-      } else if (this.failed.get(browser) === false) {
+      } else if (!replaced && this.failed.get(browser) === false) {
         line.setAttribute("state", "done");
         line.style.width = "100%";
         this.startFade();

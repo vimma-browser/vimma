@@ -59,6 +59,11 @@ async function step(id: string, percent: number | "finish") {
   Assert.equal(reply, "ok", `the page ${id} took ${query}`);
 }
 
+/** Ends a page that may already have stopped (its answer is then "none"). */
+async function finishQuietly(id: string) {
+  await fetch(`${SJS}?id=${id}&finish=1`, { cache: "no-store" });
+}
+
 /** Opens a page that loads in parts, in a new tab, selected unless `background`. */
 async function openSlow({ background = false } = {}) {
   const id = `p${++pages}-${Date.now()}`;
@@ -129,7 +134,7 @@ add_task(async function off_shows_loading_and_no_line() {
 add_task(async function percent_shows_a_number() {
   await setProgress("percent");
   const { id, tab } = await openSlow();
-  await waitUntil(() => /^\d{1,2}%$/.test(segText("loading") ?? ""), "the segment reads NN%");
+  await waitUntil(() => /^[1-9]\d?%$/.test(segText("loading") ?? ""), "the segment reads NN%");
   Assert.ok(!lineShown(), "no line");
   await step(id, "finish");
   await waitUntil(() => segText("loading") === null, "the segment goes, never at 100%");
@@ -170,6 +175,7 @@ add_task(async function line_grows_fills_and_fades() {
   await waitUntil(() => line.hidden, "then it fades and goes");
   Assert.equal(segText("loading"), null, "the loading segment is gone");
   seen.stop();
+  // This page's totals only rise; falling ones are nextEstimate's unit test (load-progress.test.ts).
   for (let i = 1; i < seen.widths.length; i++) {
     Assert.greaterOrEqual(seen.widths[i], seen.widths[i - 1], "the line never went back");
   }
@@ -180,9 +186,9 @@ add_task(async function line_grows_fills_and_fades() {
 // Behaviours 5 and 8: both together; a stopped load fades at its width, without filling.
 add_task(async function both_and_a_stopped_load() {
   await setProgress("both");
-  const { tab } = await openSlow();
+  const { id, tab } = await openSlow();
   await waitUntil(() => lineShown() && lineWidth() > 0, "the line shows");
-  await waitUntil(() => /^\d{1,2}%$/.test(segText("loading") ?? ""), "and the percentage");
+  await waitUntil(() => /^[1-9]\d?%$/.test(segText("loading") ?? ""), "and the percentage");
   const line = progressLine() as HTMLElement;
   const seen = record();
   const width = lineWidth();
@@ -196,6 +202,35 @@ add_task(async function both_and_a_stopped_load() {
     Assert.equal(w, width, "it faded at the width it had, never the whole width");
   }
   Assert.equal(segText("loading"), null, "the percentage goes with the load");
+  await finishQuietly(id);
+  BrowserTestUtils.removeTab(tab);
+});
+
+// Behaviour 8: a load another navigation replaces fades at its width too, and the new load's
+// line then starts again from its own estimate, set at once.
+add_task(async function a_replaced_load_fades() {
+  await setProgress("line");
+  const { id, tab } = await openSlow();
+  await step(id, 70);
+  await waitUntil(() => lineShown() && lineWidth() >= 60, "the first load's line shows");
+  const line = progressLine() as HTMLElement;
+  const width = lineWidth();
+  const seen = record();
+  const next = `held-${Date.now()}`;
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, `${SJS}?id=${next}&hold=1`);
+  await waitUntil(() => seen.seen("stopped").length > 0, "the replaced load fades");
+  for (const { width: w } of seen.seen("stopped")) {
+    Assert.equal(w, width, "at the width it had");
+  }
+  Assert.equal(seen.seen("done").length, 0, "never filled");
+  await waitUntil(() => line.hidden, "and goes");
+  await step(next, 40);
+  await waitUntil(() => lineShown(), "the new load draws its own line");
+  Assert.less(lineWidth(), width, "below the old load's width");
+  seen.stop();
+  await step(next, "finish");
+  await finishQuietly(id);
+  await waitUntil(() => !tab.hasAttribute("busy"), "the new load ends");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -238,7 +273,21 @@ add_task(async function the_selected_tab_only() {
   await nextFrames(3);
   Assert.ok(lineShown(), "selecting it shows its line at once");
   Assert.greater(lineWidth(), 0, "at the estimate so far");
-  Assert.ok(/^\d{1,2}%$/.test(segText("loading") ?? ""), "and its percentage");
+  Assert.ok(/^[1-9]\d?%$/.test(segText("loading") ?? ""), "and its percentage");
+
+  // From one loading tab to another: the width is set without sliding from the old one.
+  const other = await openSlow();
+  await step(other.id, 90);
+  await waitUntil(() => lineWidth() >= 80, "the other tab's line is wider");
+  const line = progressLine() as HTMLElement;
+  await waitUntil(() => !line.hasAttribute("instant"), "and settled");
+  gBrowser.selectedTab = tab;
+  // The bar renders in the first frame after the switch, before this callback.
+  await nextFrames(1);
+  Assert.ok(line.hasAttribute("instant"), "the switch suppresses the transition");
+  Assert.less(lineWidth(), 80, "the selected tab's own width");
+  await step(other.id, "finish");
+  BrowserTestUtils.removeTab(other.tab);
 
   gBrowser.selectedTab = loaded;
   await nextFrames(3);
@@ -283,13 +332,13 @@ add_task(async function a_config_change_applies_mid_load() {
   Assert.equal(segText("loading"), "loading", "with the word");
   await setProgress("percent");
   await waitUntil(() => !lineShown(), "percent: the line goes");
-  await waitUntil(() => /^\d{1,2}%$/.test(segText("loading") ?? ""), "the number shows");
+  await waitUntil(() => /^[1-9]\d?%$/.test(segText("loading") ?? ""), "the number shows");
   await setProgress("off");
   await waitUntil(() => segText("loading") === "loading", "off: the word again");
   Assert.ok(!lineShown(), "and no line");
   await setProgress("both");
   await waitUntil(() => lineShown(), "both: the line again");
-  await waitUntil(() => /^\d{1,2}%$/.test(segText("loading") ?? ""), "and the number");
+  await waitUntil(() => /^[1-9]\d?%$/.test(segText("loading") ?? ""), "and the number");
   await step(id, "finish");
   await waitUntil(() => !tab.hasAttribute("busy"), "the load ends");
   BrowserTestUtils.removeTab(tab);

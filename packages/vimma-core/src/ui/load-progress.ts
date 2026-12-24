@@ -14,6 +14,8 @@ export const PROGRESS_DEFAULT: ProgressSetting = "off";
 
 /** The highest percentage shown (decision 8): `100%` beside a page still loading reads as done. */
 export const PERCENT_CAP = 0.99;
+/** The lowest (behaviour 3): `0%` beside a page that has started to arrive reads as stuck. */
+export const PERCENT_FLOOR = 0.01;
 
 /**
  * The estimate after a progress notification with Firefox's totals (decision 3): `cur / max`
@@ -42,6 +44,8 @@ export function progressView(
   if (!loading || estimate === null) return { line: null, percent: null };
   const line = setting === "line" || setting === "both" ? estimate : null;
   const percent =
-    setting === "percent" || setting === "both" ? Math.min(estimate, PERCENT_CAP) : null;
+    setting === "percent" || setting === "both"
+      ? Math.min(Math.max(estimate, PERCENT_FLOOR), PERCENT_CAP)
+      : null;
   return { line, percent };
 }
