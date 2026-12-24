@@ -621,6 +621,8 @@ export class AgentPage {
       // A busy page can delay this past the parent's wait: then nothing is clicked.
       const press = () => {
         if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
+        // Checked before the press's mouse events too, not only before its click().
+        if (!this.#asAsked(el, asked)) return false;
         // Y4: the values the question showed are sent now; a field that keeps its value is not
         // asked about again, and a new value is.
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));

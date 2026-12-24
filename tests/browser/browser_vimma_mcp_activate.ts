@@ -671,7 +671,9 @@ add_task(async function the_agent_page_helper_acts_on_the_document_it_is_given()
       clicked: "clicked",
       changed: "skipped",
       hidden: "skipped",
-      pressed: [true, false],
+      // The disabled button is skipped before the press, so the page gets none of its mouse
+      // events either (agent-browser-parity behaviour 4).
+      pressed: [true],
       skipped: ["Vimma:AgentSkipped 8", "Vimma:AgentSkipped 9"],
       fill: "ok",
       filled: "kept",

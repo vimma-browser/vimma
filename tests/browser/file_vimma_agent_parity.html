@@ -4,7 +4,8 @@
    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
 <!-- Fixture for browser_vimma_agent_parity_refusals.ts: buttons and fields that the test hides
    - after vimma_elements has listed them, in each way a page hides an element (display: none,
-   - visibility: hidden, a hidden ancestor, an empty box), and two selects: one of three options,
+   - visibility: hidden, a hidden ancestor, an empty box, a hidden frame around it), a link drawn
+   - with display: contents that stays shown, and two selects: one of three options,
    - one disabled, and one of 25. The page records each click, hover and input it sees.
    - Everything fits the test window. -->
 <html lang="en">
@@ -28,6 +29,15 @@
       <span id="box"><button id="inner" type="button">Inside a hidden box</button></span>
       <button id="squash" type="button">Empty box</button>
       <button id="stays" type="button">Stays shown</button>
+      <a id="contents" href="#contents" style="display: contents"><span>Contents link</span></a>
+    </p>
+    <p>
+      <iframe
+        id="frame"
+        title="Framed"
+        style="width: 200px; height: 40px; border: 0"
+        srcdoc="<button id='framed' type='button' onclick='parent.seen.push(&quot;click framed&quot;)'>Framed button</button>"
+      ></iframe>
     </p>
     <p>
       <input id="name" aria-label="Name" />

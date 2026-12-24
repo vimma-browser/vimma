@@ -1265,7 +1265,10 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`a value of the wrong kind, a line break in one line, a value that does not parse`](../../packages/vimma-core/test/agent-act.test.ts),
   [`fill_limits_are_tool_errors`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`fill_values_with_invisible_characters_are_tool_errors`](../../tools/vimma-ctl/src/mcp/args.rs),
-  [`vimma_fill: each field and value in the question, how many in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  [`vimma_fill: each field and value in the question, how many in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`fill_refuses_hidden_field`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`select_refusal_lists_its_options`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`a page cannot close the delimiters early in an option`](../../packages/vimma-core/test/agent-refusals.test.ts)
 - M28. A click that submits a form (a submit button or a submit or image input in a form whose
   method is not `dialog`, the element itself, the button it is in or its label's control, judged
   as the element Gecko clicks: where shadow roots forward the label's control with a reference
@@ -1494,7 +1497,9 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   an editable root, a file field (each also through its `<label>`, judged past a shadow root's
   reference target as in M28), a disabled control and a label of `f`'s link list. It **must**
   refuse an element the page no longer renders (`display: none` on it or an ancestor,
-  `visibility: hidden`, or no box of a pixel or more), before the question and again in the
+  `visibility: hidden`, a hidden `<iframe>` around its frame (one in another process once that page has applied its
+  style), or no box of a pixel or more on it
+  or its first child), before the question and again in the
   child just before the click, and click nothing in its place
   ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour 4), because a click
   dispatched on a hidden element reaches handlers the user cannot see the page offer. A click that
@@ -1509,6 +1514,7 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`anything malformed or over its cap is refused`](../../packages/vimma-core/test/agent-act.test.ts),
   [`activate_refuses_hidden_element`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
   [`activate_refuses_element_hidden_while_asked`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`activate_refuses_element_in_a_hidden_frame`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
   [`a hidden element is refused before what else it is: nothing is asked about it`](../../packages/vimma-core/test/agent-refusals.test.ts)
 - M30. `agent-console` (mcp-forms F22, F23) **must not** evaluate code, call a page function,
   start the DevTools server, the Remote Agent or Marionette, or read a property of a page object.
@@ -2029,7 +2035,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `vimma_fill`, with all their checks. A list asked with `kinds` `hover` adds elements that
   only hovering does something with (a hover listener, a `title`, a text block), never one
   inside a rich text editor (M31); `vimma_activate` on one of them is checked as any click (its
-  closest button or link decides what it submits or follows, M28, M29). A hover **must** be
+  closest button or link decides what it submits or follows, M28, M29). An element the page no
+  longer renders is refused as for a click (M29), before the question and again when the hover
+  runs. A hover **must** be
   asked, granted, logged with its element and denied `in-use` as a click is (before the
   question, after the yes, and again just before its step is sent, since it may have waited
   behind another step on the tab), also while you hold your own hover (`gh`) in the tab, which
@@ -2064,7 +2072,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`test_agent_hover_lists_nothing_inside_an_editor`](../../tests/browser/browser_vimma_mcp_hover.ts),
   [`agent-hover: a tab with a label or release: true, never both, never neither`](../../packages/vimma-core/test/control-v2.test.ts),
   [`vimma_hover: the element in the question, what it hovered in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`each asking agent command is one MCP tool; hello and ping are not`](../../packages/vimma-core/test/agent-gate.test.ts)
+  [`each asking agent command is one MCP tool; hello and ping are not`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`hover_refuses_hidden_element`](../../tests/browser/browser_vimma_agent_parity_refusals.ts)
 - M68. Agents **never** see or open a tab in a temporary container
   ([temporary-containers](../specs/temporary-containers.md) decisions 7 and 17): its container is
   not the agent workspace's, so M2 keeps it out of every agent command, and `ctrl+b t`, `:tmp`,

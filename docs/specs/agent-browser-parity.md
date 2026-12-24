@@ -1,8 +1,7 @@
 # Spec: agent-browser-parity
 
 Status: accepted (delivery 1 implemented: behaviours 3 to 5, and behaviour 2 for the refusals
-of `vimma_activate`, `vimma_hover`, `vimma_fill` and a label `vimma_keys` follows; the other
-tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+of `vimma_activate`, `vimma_hover` and `vimma_fill`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`,
 `agent-tools-data.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,

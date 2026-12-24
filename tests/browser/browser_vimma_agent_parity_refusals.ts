@@ -105,6 +105,7 @@ async function listed(tab: MozTabbrowserTab, grant = true) {
 
 /** Each way a page hides an element, by the element's id. */
 const HIDE: Record<string, string> = {
+  frame: "a hidden frame",
   gone: "display: none",
   invisible: "visibility: hidden",
   inner: "a hidden ancestor",
@@ -117,7 +118,8 @@ const hide = (tab: MozTabbrowserTab, id: string) =>
   SpecialPowers.spawn(tab.linkedBrowser, [id], (which: string) => {
     const doc = content.document;
     const el = doc.getElementById(which) as HTMLElement;
-    if (which === "invisible") el.style.visibility = "hidden";
+    if (which === "frame") el.style.visibility = "hidden";
+    else if (which === "invisible") el.style.visibility = "hidden";
     else if (which === "inner") (doc.getElementById("box") as HTMLElement).style.display = "none";
     else if (which === "squash") {
       el.style.cssText =
@@ -153,10 +155,25 @@ addTidyTask(async function activate_refuses_hidden_element() {
   }
   Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
   Assert.deepEqual(await seen(tab), [], "nothing was clicked");
-  // A shown element of the same list still clicks.
-  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Stays shown"] });
+  // A shown element of the same list still clicks, and so does one drawn by its child alone
+  // (`display: contents`), which the list offers.
+  let r = await c.call("agent-activate", { tab: idOf(tab), label: by["Stays shown"] });
   Assert.ok(r.ok, `a shown element is clicked: ${r.error?.message}`);
   await waitUntil(async () => (await seen(tab)).includes("click stays"), "it was clicked");
+  Assert.ok(by["Contents link"], "the display: contents link is listed");
+  r = await c.call("agent-activate", { tab: idOf(tab), label: by["Contents link"] });
+  Assert.ok(r.ok, `a display: contents link is clicked: ${r.error?.message}`);
+});
+
+addTidyTask(async function activate_refuses_element_in_a_hidden_frame() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c, by } = await listed(tab);
+  Assert.ok(by["Framed button"], "the framed button is listed");
+  await hide(tab, "frame");
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Framed button"] });
+  Assert.equal(r.error?.message, hidden(by["Framed button"]), "refused: its frame is hidden");
+  Assert.deepEqual(await seen(tab), [], "nothing was clicked");
 });
 
 addTidyTask(async function activate_refuses_element_hidden_while_asked() {

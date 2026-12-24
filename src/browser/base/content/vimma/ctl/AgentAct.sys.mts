@@ -55,6 +55,13 @@ import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 
 const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
+
+/**
+ * Why an element of the agent's list is no longer there: its frame shows another document (a
+ * new page loaded), or the page removed it (agent-browser-parity behaviour 3).
+ */
+const goneOf = (target: HintTarget) =>
+  target.bc.currentWindowGlobal === target.wg ? "gone" : "new-page";
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -525,6 +532,7 @@ export const AgentAct = {
     }
     const element = await bounded(AgentActors.agentInspect(target), null, COLLECT_TIMEOUT_MS);
     if (!element) return { refused: "the page did not answer in time" };
+    if (!element.alive) return { refused: labelRefusal(label, goneOf(target)) };
     const refused = actRefusal(label, element, linkWhere(browser, element.href));
     if (refused) return { refused };
     // A destination cut to the child's cap could not be shown, nor matched at its request.
@@ -558,7 +566,7 @@ export const AgentAct = {
     }
     const element = await bounded(AgentActors.agentInspect(target), null, COLLECT_TIMEOUT_MS);
     if (!element) return { refused: "the page did not answer in time" };
-    if (!element.alive) return { refused: labelRefusal(label, "gone") };
+    if (!element.alive) return { refused: labelRefusal(label, goneOf(target)) };
     // agent-browser-parity behaviour 4: nothing the page does not show is hovered.
     if (element.hidden) return { refused: labelRefusal(label, "hidden") };
     // The list's kind (hover for what only hovering does something with); its text as now, as
@@ -668,7 +676,8 @@ export const AgentAct = {
         "gone",
         COLLECT_TIMEOUT_MS,
       );
-      if (reply === "gone" || reply === "hidden") return { refused: labelRefusal(label, reply) };
+      if (reply === "hidden") return { refused: labelRefusal(label, reply) };
+      if (reply === "gone") return { refused: labelRefusal(label, goneOf(target)) };
       if (reply === "changed") {
         return { refused: "the element changed since it was asked about; nothing was clicked" };
       }
@@ -912,6 +921,7 @@ export const AgentAct = {
       COLLECT_TIMEOUT_MS,
     );
     if (!field) return { refused: "the page did not answer in time" };
+    if (!field.alive) return { refused: labelRefusal(label, goneOf(target)) };
     const refused = fillRefusal(label, field, value);
     if (refused) return { refused };
     // The field's name for the question, as the list shows page text (security.md M31).
@@ -991,7 +1001,8 @@ export const AgentAct = {
           COLLECT_TIMEOUT_MS,
         );
         if (reply === "gone" || reply === "hidden") {
-          return stop(labelRefusal(step.label, reply), undefined, true);
+          const cause = reply === "hidden" ? reply : goneOf(step.target);
+          return stop(labelRefusal(step.label, cause), undefined, true);
         }
         if (reply === "changed") return stop("changed since the user was asked", step.label);
         let outcome = "pending";

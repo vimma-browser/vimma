@@ -836,16 +836,36 @@ export type ActTargetRaw = {
 };
 
 /**
- * Whether the page renders `el` now (agent-browser-parity behaviour 4): it and its ancestors
- * are displayed and visible, and it has a box of at least one pixel, or its first child has,
- * as for a link around a floated image (hint-collect's visibleRect). Off screen counts as
- * rendered; transparency does not hide it, since pages draw their own controls over a
- * transparent native one.
+ * Whether the page renders `el` now (agent-browser-parity behaviour 4): its frame's embedding
+ * element is shown, and it, or its first child as for a link around a floated image or one drawn
+ * with `display: contents` (hint-collect's visibleRect), is displayed and visible with a box of
+ * at least one pixel. Off screen counts as rendered; transparency does not hide it, since pages
+ * draw their own controls over a transparent native one.
  */
 function renderedNow(el: Element): boolean {
-  if (!el.checkVisibility({ visibilityProperty: true })) return false;
+  // Styles of the parent document's <iframe> do not reach this document's checks: each embedder
+  // in this process is checked as the element is (checkVisibility flushes its styles), and one
+  // in another process through the flag Firefox sets on the frame's browsing context, which
+  // follows the embedder's style once that document has flushed it (nsSubDocumentFrame).
+  for (
+    let win: Window | null = el.ownerDocument.defaultView;
+    win;
+    win = win.parent === win ? null : win.parent
+  ) {
+    const embedder = win.frameElement;
+    if (embedder) {
+      if (!embedder.checkVisibility({ visibilityProperty: true })) return false;
+    } else {
+      const bc = win.browsingContext as BrowsingContext & {
+        isUnderHiddenEmbedderElement?: boolean;
+      };
+      if (bc?.isUnderHiddenEmbedderElement) return false;
+      break;
+    }
+  }
   for (const source of [el, el.firstElementChild]) {
-    if (!source) continue;
+    // A display: contents element has no box of its own, so checkVisibility is false for it.
+    if (!source?.checkVisibility({ visibilityProperty: true })) continue;
     for (const r of source.getClientRects()) if (r.width >= 1 && r.height >= 1) return true;
   }
   return false;
