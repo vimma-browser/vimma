@@ -500,9 +500,9 @@ export const HINT_REPLY_MAX_TARGETS = 5000;
 /** Most subframes one frame may report. */
 export const HINT_REPLY_MAX_FRAMES = 64;
 /**
- * Most candidate elements one frame reads for an agent list's off-screen count
+ * Most elements one frame reads, counted or skipped, for an agent list's off-screen count
  * (docs/specs/agent-browser-parity.md behaviour 8), so that a page of many elements cannot make
- * the list slow; a count that stopped there is marked `capped`.
+ * the list slow; a count that stopped there, or at its time limit, is marked `capped`.
  */
 export const OFFSCREEN_MAX_READS = 5000;
 /** Longest href a link target may carry (for `gF`). */
@@ -624,7 +624,8 @@ export type ReplyFrame = { id: number; rect: Rect };
 /**
  * How many elements of the kinds an agent's list holds are wholly above and below the frame's
  * viewport (agent-browser-parity behaviour 8); `capped` when the frame stopped reading at
- * OFFSCREEN_MAX_READS, so the counts are a floor.
+ * OFFSCREEN_MAX_READS or its time limit, so the counts are a floor. Each frame counts against its
+ * own viewport, and a frame's counts are the page's word, of whatever site the frame is.
  */
 export type OffscreenCount = { above: number; below: number; capped?: true };
 

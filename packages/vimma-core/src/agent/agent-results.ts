@@ -302,8 +302,8 @@ function listItems(tab: string, filtered: boolean, result: AgentResult): ToolCon
 /**
  * The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
  * #2580): how many are below and above, and how to reach them, so that an agent can tell a long
- * page from a short one without scrolling to find out. Counted over every kind the list holds,
- * so a filtered list says they were not matched either (mcp/render.rs, `offscreen_note`).
+ * page from a short one without scrolling to find out. Counted over the kinds a list holds by
+ * default, so a filtered list says they were not matched either (mcp/render.rs, `offscreen_note`).
  */
 function offscreenNote(value: unknown, filtered: boolean) {
   const o = value as AgentResult | null;

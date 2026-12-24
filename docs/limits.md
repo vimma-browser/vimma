@@ -179,9 +179,11 @@ the [user guide](guide.md); planned work is on the
 - `vimma_elements`' count of the elements above and below the screen counts buttons, fields,
   links and the elements a page marks as clickable (a role, a `tabindex`, an `onclick`), but not
   those that only a script's listener or a pointer cursor makes clickable, nor elements in shadow
-  trees, nor those of a frame that is itself off screen. It reads at most 5,000 elements a frame
-  and then says "at least". An element inside a box the page scrolls is counted by where it is
-  on the screen, so scrolling the page may not bring it into view.
+  trees, nor those of a frame that is itself off screen. It reads at most 5,000 elements a frame,
+  counted or skipped, for at most 50 ms, and then says "at least". An element inside a box the
+  page scrolls is counted by where it is on the screen, and a frame counts against its own
+  viewport, so elements below a frame's own scroll are counted as below while scrolling the page
+  may not bring them into view, and those of a tall frame partly on screen may be missed.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.

@@ -163,3 +163,26 @@ addTidyTask(async function off_screen_count_stops_at_its_cap() {
   Assert.equal(o.above, 0, "nothing above");
   Assert.ok(o.below > 4900 && o.below <= 5000, `at most the cap below: ${o.below}`);
 });
+
+addTidyTask(async function off_screen_count_reads_skipped_elements_against_its_cap() {
+  // Targets inside another are not counted, but each is still read: 6,000 of them below the
+  // screen stop the count at its cap as 6,000 counted ones do, so that elements the count skips
+  // cannot make it slow.
+  await mcp(true);
+  const tab = await openAgentTab();
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    const outer = doc.createElement("button");
+    for (let i = 0; i < 6000; i++) {
+      const span = doc.createElement("span");
+      span.tabIndex = 0;
+      span.textContent = "x";
+      outer.append(span);
+    }
+    doc.body.append(outer);
+  });
+  const { r } = await granted(tab);
+  const o = r.result.offscreen ?? { above: -1, below: -1 };
+  Assert.equal(o.capped, true, "the count says it stopped");
+  Assert.ok(o.below <= 14, `only their button is counted: ${o.below}`);
+});

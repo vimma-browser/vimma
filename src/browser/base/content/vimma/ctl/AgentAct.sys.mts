@@ -1098,8 +1098,9 @@ export const AgentAct = {
 
   /**
    * The elements on screen in `tab`, labelled, as the reply's `elements`, `dropped`,
-   * `repeated` and `offscreen` (how many more are above and below, when any are), with the labels for AgentDrive.remember once the caller has checked the tab
-   * again; or why nothing is listed. `query` and `kinds` keep only the matching elements
+   * `repeated` and `offscreen` (how many more are above and below, when any are), with the
+   * labels for AgentDrive.remember once the caller has checked the tab again; or why nothing is
+   * listed. `query` and `kinds` keep only the matching elements
    * (builtin-agent B2); `seen` gives the lines of the connection's last list of the page's origin,
    * which this one leaves out (agent-speed S4). `site` and `lines` are what the caller keeps for
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never

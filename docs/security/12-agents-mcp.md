@@ -1651,9 +1651,12 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   options a select; the rest are dropped and counted, and the reply's URL and title are capped.
   The list may end with how many elements of its kinds are wholly above and below the screen
   ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour 8): two whole numbers and
-  a flag that the count stopped at 5,000 reads a frame, and nothing else of those elements;
-  each frame's count is a fresh, checked copy (core's `parseOffscreen`), and the validator and
-  `vimma-ctl mcp` refuse any other field in it. The child's description
+  a flag that the count stopped at 5,000 elements read a frame (counted or skipped) or at 50 ms,
+  and nothing else of those elements; each frame's count is a fresh, checked copy (core's
+  `parseOffscreen`, which drops any other field and refuses a count that is not one), and the
+  validator and `vimma-ctl mcp` refuse any other field in it. The count is the page's word: a
+  frame of another site that is on screen adds its own count, so the numbers are a hint for
+  scrolling, never a fact about the page. The child's description
   of each element is a fresh, checked copy (core's `parseAgentElement`). A sensitive field **must
   never** be listed with its value or its selected option: a field that is or was ever a
   password field, one the page draws as dots (`-webkit-text-security`), one whose autocomplete
@@ -1739,6 +1742,7 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`vimma_elements: a filtered list that gives nothing says nothing matches`](../../packages/vimma-core/test/agent-results.test.ts),
   [`elements_counts_off_screen`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
   [`off_screen_count_stops_at_its_cap`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
+  [`off_screen_count_reads_skipped_elements_against_its_cap`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
   [`a count past the cap, of the wrong type, or outside an element collection drops the reply`](../../packages/vimma-core/test/agent-offscreen.test.ts),
   [`counts of a list, at least one above zero, capped only as true`](../../packages/vimma-core/test/agent-offscreen.test.ts),
   [`elements_list_ends_with_offscreen_count`](../../tools/vimma-ctl/src/mcp/render.rs),

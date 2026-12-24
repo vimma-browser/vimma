@@ -1024,8 +1024,8 @@ fn list_items(tab: &str, filtered: bool, result: &Value) -> Result<Vec<Value>, S
 
 /// The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
 /// #2580): how many are below and above, and how to reach them, so that an agent can tell a long
-/// page from a short one without scrolling to find out. Counted over every kind the list holds,
-/// so a filtered list says they were not matched either. None for a value vimma-core's
+/// page from a short one without scrolling to find out. Counted over the kinds a list holds by
+/// default, so a filtered list says they were not matched either. None for a value vimma-core's
 /// `checkOffscreen` refuses.
 fn offscreen_note(value: &Value, filtered: bool) -> Option<String> {
     let Value::Object(fields) = value else {
@@ -1038,7 +1038,11 @@ fn offscreen_note(value: &Value, filtered: bool) -> Option<String> {
         return None;
     }
     let count = |key: &str| match fields.get(key) {
-        Some(Value::Number(n)) if n.fract() == 0.0 && *n >= 0.0 && *n <= 9e15 => Some(*n),
+        Some(Value::Number(n))
+            if n.fract() == 0.0 && *n >= 0.0 && *n <= 9_007_199_254_740_991.0 =>
+        {
+            Some(*n)
+        }
         _ => None,
     };
     let (above, below) = (count("above")?, count("below")?);

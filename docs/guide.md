@@ -4210,8 +4210,9 @@ focus and hint mode.
 - **How much more there is.** When the page has elements above or below the screen, the list
   ends with how many, such as
   `(48 more elements below the screen and 12 above, not listed: scroll with vimma_keys, d down or u up, and call vimma_elements again)`,
-  so the agent can tell a long page from a short one without scrolling to find out. Only the
-  number leaves the page, nothing of those elements. A page that fits the screen gets no such
+  so the agent can tell a long page from a short one without scrolling to find out. It counts
+  the kinds a list holds by default, and only the number leaves the page, nothing of those
+  elements. A page that fits the screen gets no such
   line.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
   every product card. The list gives such a button its accessible label as a caption (such as
