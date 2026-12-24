@@ -2894,6 +2894,7 @@ interface XPCOMInterfaces {
     readonly STATE_CERT_USER_OVERRIDDEN: number;
     readonly STATE_IS_BROKEN: number;
     readonly STATE_IS_DOCUMENT: number;
+    readonly STATE_IS_NETWORK: number;
     readonly STATE_IS_SECURE: number;
     readonly STATE_IS_WINDOW: number;
     readonly STATE_START: number;

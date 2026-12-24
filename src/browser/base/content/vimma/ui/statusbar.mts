@@ -18,6 +18,7 @@ import {
 import { readerOriginalUrl } from "../core/pageurl.mjs";
 import { HIDDEN_ATTR as TOOLBAR_HIDDEN_ATTR } from "./toolbar.mjs";
 import { TABLINE_ATTR, TabLineConfig } from "./tabline.mjs";
+import { LoadProgress } from "./load-progress.mjs";
 
 import type { Mode } from "../core/modes.mjs";
 import type { FindStatus } from "../core/find.mjs";
@@ -135,6 +136,8 @@ export class StatusBar {
   declare onNotification: (e: Event) => void;
   declare start: () => void;
   declare progress: { onLocationChange: () => void; onSecurityChange: () => void };
+  /** the load's line and percentage (docs/specs/statusbar-load-progress.md) */
+  declare load: LoadProgress;
 
   /** @param win  a browser window, possibly before its body exists */
   constructor(win: BrowserWindow, host: StatusBarHost) {
@@ -168,6 +171,7 @@ export class StatusBar {
       onLocationChange: () => this.schedule(),
       onSecurityChange: () => this.schedule(),
     };
+    this.load = new LoadProgress(win, () => this.schedule());
   }
 
   init() {
@@ -199,6 +203,7 @@ export class StatusBar {
       win.removeEventListener("focus", this.update, true);
       win.gBrowser?.removeProgressListener(this.progress);
     }
+    this.load.detach();
     this.bar?.remove();
     this.bar = this.left = this.right = this.live = this.probe = null;
   }
@@ -265,6 +270,7 @@ export class StatusBar {
     bar.append(this.left, this.right, this.live, this.probe);
     anchor.after(bar);
     this.bar = bar;
+    this.load.attach(bar);
 
     // Layout is fresh inside a ResizeObserver callback: measuring here forces no extra reflow.
     // The probe is observed too, so a font change (`[theme] font`, a zoom) re-measures the
@@ -317,6 +323,7 @@ export class StatusBar {
     const tab = gBrowser.selectedTab;
     const visible = gBrowser.visibleTabs;
     const browser = tab.linkedBrowser;
+    const loading = tab.hasAttribute("busy");
     const input: StatusInput = {
       mode,
       pending,
@@ -327,7 +334,9 @@ export class StatusBar {
         ...barUrl(this.win as BrowserWindow, browser),
         label: this.host.labelFor?.(tab) ?? null,
       },
-      loading: tab.hasAttribute("busy"),
+      loading,
+      // docs/specs/statusbar-load-progress.md: the line is drawn here, the percentage by core.
+      progress: this.load.render(browser, loading).percent,
       find,
       pane,
       workspace,

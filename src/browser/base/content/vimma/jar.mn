@@ -150,6 +150,7 @@ browser.jar:
         skin/classic/browser/vimma/toolbar.css            (/browser/themes/shared/vimma/toolbar.css)
         content/browser/vimma/ui/statusbar.mjs            (erased/ui/statusbar.mjs)
         content/browser/vimma/ui/tabline.mjs              (erased/ui/tabline.mjs)
+        content/browser/vimma/ui/load-progress.mjs        (erased/ui/load-progress.mjs)
         content/browser/vimma/ui/theme-host.mjs           (erased/ui/theme-host.mjs)
         skin/classic/browser/vimma/focus.css              (/browser/themes/shared/vimma/focus.css)
         skin/classic/browser/vimma/firefox-sidebar.css    (/browser/themes/shared/vimma/firefox-sidebar.css)
