@@ -1,12 +1,12 @@
 # Spec: agent-browser-parity
 
-Status: draft · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+Status: accepted · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`,
 `agent-tools-data.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,
 `ctl/AgentAct.sys.mts`, `ctl/AgentShot.sys.mts`, `ctl/AgentConsole.sys.mts`,
 `actors/agent-page.mts`, `actors/agent-fields.mts`, `host/AgentGate.sys.mts`, `host/agent-ui.mts`,
-`ui/` for the tab marker); `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
+`ui/` for the tab marker); `packages/vimma-core/src/config/` (`[mcp] sites`); `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
 Upstream patches: none · ADR: [ADR-019](../adr/019-agents-over-mcp.md) (unchanged: agents reach
 Vimma over MCP through the confined agent role). No new dependency.
 
@@ -66,7 +66,7 @@ reason, so that the question is not reopened with every request for it.
 
 What an agent, and the user watching it, can observe once the deliveries below are in. The parity
 table in Research gives the verdict for every Chrome tool; this list holds the behaviours Vimma
-commits to. Behaviours that depend on an open question say so.
+commits to. What deliveries 9 to 17 add is stated in decisions P14 to P25.
 
 ### Results and errors
 
@@ -146,52 +146,51 @@ from what Claude in Chrome's tools return, not from how they are built.
 ### Parity table
 
 "Exists" means Vimma has the behaviour today; "extend" adds to an existing tool; "new" adds a
-tool or a surface; "not" is left out on purpose. Q numbers point to Open questions, P numbers to
-Design.
+tool or a surface; "not" is left out on purpose. P numbers point to Design.
 
-| Claude in Chrome                                                                                                                                                        | Vimma today                                                                                                                                                                               | Verdict                               | Reason                                                                                                                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Element addressing.** `ref_N`, per tab and page load, shared by reading, finding, clicking and filling; stable while the element exists; clicks also take coordinates | Labels from `vimma_elements` (hint labels such as `sd`), valid while the page and the element last; a repeated list keeps the labels of unchanged lines ([agent-speed](agent-speed.md) 4) | Exists; coordinates not               | P3: a label names an element, so the question can show what is clicked and the checkpoints can read its form; a coordinate names none                  |
-| **Stale elements.** A removed element fails with a clear message; after a navigation numbering restarts at `ref_1`, so an old ref can name another element              | A label of an earlier page or list is refused; a removed element is refused                                                                                                               | Exists; extend the wording            | Behaviours 2 and 3: one wording. Labels never carry over to another page, because a list belongs to one page generation ([mcp-forms](mcp-forms.md) F3) |
-| **Hidden elements.** A click on an element the page has hidden reports success; in one run it landed elsewhere and left the page                                        | Only elements on screen are listed. Whether a click is refused when the page hides the element after the list was not checked                                                             | Extend                                | Behaviour 4, P6                                                                                                                                        |
-| **Reading structure.** `read_page`: the accessibility tree with `depth`, a subtree by `ref_id`, `max_chars` (50,000 by default), and `filter: interactive`              | `vimma_read_page`: an overview, then `section`, `find`, `offset` and `max_chars`; `vimma_elements` with `query` and `kinds`                                                               | Exists; the tree not                  | P4: the overview answers "what is on this page" in about 2,800 characters where the tree took 178,712                                                  |
-| **Reading text.** `get_page_text` with `max_chars`, cut at a paragraph end                                                                                              | `vimma_read_page` with `format`, cut at its own limit                                                                                                                                     | Exists                                |                                                                                                                                                        |
-| **Subtree of one element**                                                                                                                                              | A section of the text by number; no element list of one region                                                                                                                            | Extend, with Q1                       | A whole-page `query` covers the need with one argument fewer                                                                                           |
-| **Off-screen elements.** The interactive list covers the viewport and ends with a count of the rest                                                                     | The list covers the viewport, at most 200, with no count                                                                                                                                  | Extend                                | #2580                                                                                                                                                  |
-| **Frames.** Frame contents get no refs, and no note says they are missing                                                                                               | Frames are listed, those of other sites included ([mcp-forms](mcp-forms.md) F2); a frame that cannot be checked is named in a screenshot refusal                                          | Exists                                |                                                                                                                                                        |
-| **State in reads.** A checkbox, radio or text area shows no state in a read; only an image reveals it                                                                   | `vimma_elements` gives a field's value, a checkbox's state and a select's options                                                                                                         | Exists                                |                                                                                                                                                        |
-| **`find`.** A natural-language query answered with up to 20 elements, each with a written reason; off-screen and hidden elements included; no match is an error         | `vimma_elements` `query`: every word, ignoring case, over label, text, caption and name, on screen; no match is a result                                                                  | Exists; whole page with Q1            | P5: matching by words costs no model call and gives the same answer every time; the calling agent is the model. Behaviour 1                            |
-| **Form fill.** `form_input`: one field a call; text, select, checkbox, radio, text area; sets a state and reports the previous one                                      | `vimma_fill`: up to 32 fields a call, the same kinds; reports the values the page put back                                                                                                | Exists; extend the select refusal     | Behaviour 5. Fills go through `setUserInput` ([mcp-forms](mcp-forms.md) F12)                                                                           |
-| **Typing.** `type` sends text to the focused element, also inside a frame's rich text editor                                                                            | Rich text editors and key-only widgets are not filled                                                                                                                                     | Open: Q2                              |                                                                                                                                                        |
-| **`key`.** Any key or chord to the page                                                                                                                                 | `vimma_keys` runs Vimma's own page keys; the page sees no key press ([mcp-drive](mcp-drive.md) D9)                                                                                        | Open: Q3                              |                                                                                                                                                        |
-| **`scroll`**, by ticks, returning a screenshot                                                                                                                          | `vimma_keys` (`j`, `d`, `G`, counts), returning where the page is scrolled to                                                                                                             | Exists; the image not                 | P7                                                                                                                                                     |
-| **`scroll_to`** an element                                                                                                                                              | Find a text with `vimma_keys` (`/text`); every listed element is on screen already                                                                                                        | Extend, with Q1                       | It is needed only once an element off screen can be named                                                                                              |
-| **`hover`**, by ref or coordinate                                                                                                                                       | `vimma_hover` by label, held until released                                                                                                                                               | Exists                                |                                                                                                                                                        |
-| **`double_click`, `triple_click`, `right_click`**                                                                                                                       | None                                                                                                                                                                                      | Open: Q4                              |                                                                                                                                                        |
-| **`left_click_drag`**                                                                                                                                                   | None                                                                                                                                                                                      | Open: Q4                              |                                                                                                                                                        |
-| **`zoom`**, an image of a region                                                                                                                                        | A whole-viewport image, at most 1,024 or 1,280 pixels wide                                                                                                                                | Extend                                | Behaviour 9: by label, since a label is what the agent already holds                                                                                   |
-| **`wait`**, a number of seconds                                                                                                                                         | A step answers once the page has settled ([mcp-forms](mcp-forms.md) F11); no wait of its own                                                                                              | New                                   | Behaviour 10: a condition, so the agent does not guess a duration                                                                                      |
-| **Screenshots.** On request, and after every scroll, and with some batch failures; JPEG with a pointer drawn                                                            | On request only; labels drawn on request; refused while a password or card value shows                                                                                                    | Exists                                | P7                                                                                                                                                     |
-| **Console.** `read_console_messages` with `pattern`, `onlyErrors`, `limit`, `clear`; all levels                                                                         | `vimma_console`: errors and warnings, newest first, `since`                                                                                                                               | Extend                                | Behaviour 11, P9                                                                                                                                       |
-| **Network.** `read_network_requests` with `urlPattern` and `limit`: address, method, status; recorded from the first call on                                            | `vimma_console` lists failed requests, the last 100 a tab, recorded while agents are on                                                                                                   | Extend, with Q5                       | Behaviour 11, P9                                                                                                                                       |
-| **Value redaction.** A hidden input's value reads `[value redacted]`                                                                                                    | Sensitive fields are listed without a value and never filled ([mcp-forms](mcp-forms.md) F6)                                                                                               | Exists; extend to console and network | P9                                                                                                                                                     |
-| **Tabs.** A context call lists the session's tab group; create; close; `navigate` with a URL, `back` or `forward`                                                       | `vimma_tabs`, `vimma_open` (a new tab, or `tab`), `vimma_close_tab`, `vimma_keys` `H` and `L`                                                                                             | Exists                                |                                                                                                                                                        |
-| **A tab list after every result**                                                                                                                                       | A step's result gives the page it left the tab on                                                                                                                                         | Not                                   | It repeats on every call what one `vimma_tabs` call gives, and an agent works in one tab ([vimma-mcp](vimma-mcp.md) 47)                                |
-| **The user's own tabs and logins**                                                                                                                                      | Never reached; a shared tab is reopened signed out ([vimma-mcp](vimma-mcp.md) 11)                                                                                                         | Not                                   | P2                                                                                                                                                     |
-| **Batch.** `browser_batch`: steps in order, stop at the first error; three failure formats, one of which drops earlier images                                           | None                                                                                                                                                                                      | New                                   | #2581, behaviour 12, P10                                                                                                                               |
-| **GIF recording and saving a screenshot to disk**                                                                                                                       | None; an image is returned to the agent only                                                                                                                                              | Open: Q6                              |                                                                                                                                                        |
-| **File upload.** `file_upload` with local paths; `upload_image` with an earlier screenshot                                                                              | File fields are never filled ([mcp-forms](mcp-forms.md) F13)                                                                                                                              | Open: Q7                              |                                                                                                                                                        |
-| **`resize_window`**                                                                                                                                                     | None                                                                                                                                                                                      | Open: Q8                              |                                                                                                                                                        |
-| **`javascript_tool`**, any expression in the page                                                                                                                       | `vimma_bookmarklet`: one of the user's own bookmarklets by title, off by default, asked every time                                                                                        | Not; a bounded reader is Q9           | P8                                                                                                                                                     |
-| **Plan approval** before acting, in the mode that asks                                                                                                                  | The first call's question; the task's sites ([agent-task-sites](agent-task-sites.md))                                                                                                     | Open: Q10                             |                                                                                                                                                        |
-| **Per-site permission**, once or always, and a page of approved sites with history                                                                                      | A grant per agent session, never written to disk; `y allow this site` for the grant; `:mcp log`                                                                                           | New review page; "always" is Q11      | Behaviour 14                                                                                                                                           |
-| **Visual indicator** in the page while the agent works, and a pointer that moves                                                                                        | `◇ agent granted` in the status bar and a notice per call                                                                                                                                 | New, outside the page; Q12            | Behaviour 13, P11                                                                                                                                      |
-| **Stop key**                                                                                                                                                            | `ctrl+b shift+a` with no question waiting ends every grant and stops the built-in agent's tasks; `x` mutes an agent                                                                       | Exists                                |                                                                                                                                                        |
-| **Shortcuts and saved workflows**                                                                                                                                       | The agent tool's own (skills, slash commands); [recorded APIs](recorded-apis.md) for a task that repeats                                                                                  | Open: Q13                             |                                                                                                                                                        |
-| **Classifiers** on content and on actions                                                                                                                               | None                                                                                                                                                                                      | Not                                   | P12                                                                                                                                                    |
-| **Several browsers** (`list_connected_browsers`, `select_browser`, `switch_browser`)                                                                                    | One profile per `vimma-ctl mcp` process (`VIMMA_PROFILE`)                                                                                                                                 | Not                                   | The agent tool's MCP configuration already chooses the profile                                                                                         |
-| **Dialogs** of the page                                                                                                                                                 | The agent learns the text; only the user answers ([mcp-forms](mcp-forms.md) F11)                                                                                                          | Exists                                |                                                                                                                                                        |
-| **Downloads** ask                                                                                                                                                       | Ask, are kept in the agent download folder and are never opened ([vimma-mcp](vimma-mcp.md) 31)                                                                                            | Exists                                |                                                                                                                                                        |
+| Claude in Chrome                                                                                                                                                        | Vimma today                                                                                                                                                                               | Verdict                                        | Reason                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Element addressing.** `ref_N`, per tab and page load, shared by reading, finding, clicking and filling; stable while the element exists; clicks also take coordinates | Labels from `vimma_elements` (hint labels such as `sd`), valid while the page and the element last; a repeated list keeps the labels of unchanged lines ([agent-speed](agent-speed.md) 4) | Exists; coordinates not                        | P3: a label names an element, so the question can show what is clicked and the checkpoints can read its form; a coordinate names none                  |
+| **Stale elements.** A removed element fails with a clear message; after a navigation numbering restarts at `ref_1`, so an old ref can name another element              | A label of an earlier page or list is refused; a removed element is refused                                                                                                               | Exists; extend the wording                     | Behaviours 2 and 3: one wording. Labels never carry over to another page, because a list belongs to one page generation ([mcp-forms](mcp-forms.md) F3) |
+| **Hidden elements.** A click on an element the page has hidden reports success; in one run it landed elsewhere and left the page                                        | Only elements on screen are listed. Whether a click is refused when the page hides the element after the list was not checked                                                             | Extend                                         | Behaviour 4, P6                                                                                                                                        |
+| **Reading structure.** `read_page`: the accessibility tree with `depth`, a subtree by `ref_id`, `max_chars` (50,000 by default), and `filter: interactive`              | `vimma_read_page`: an overview, then `section`, `find`, `offset` and `max_chars`; `vimma_elements` with `query` and `kinds`                                                               | Exists; the tree not                           | P4: the overview answers "what is on this page" in about 2,800 characters where the tree took 178,712                                                  |
+| **Reading text.** `get_page_text` with `max_chars`, cut at a paragraph end                                                                                              | `vimma_read_page` with `format`, cut at its own limit                                                                                                                                     | Exists                                         |                                                                                                                                                        |
+| **Subtree of one element**                                                                                                                                              | A section of the text by number; no element list of one region                                                                                                                            | Extend: P14                                    | A whole-page `query` covers the need with one argument fewer                                                                                           |
+| **Off-screen elements.** The interactive list covers the viewport and ends with a count of the rest                                                                     | The list covers the viewport, at most 200, with no count                                                                                                                                  | Extend                                         | #2580                                                                                                                                                  |
+| **Frames.** Frame contents get no refs, and no note says they are missing                                                                                               | Frames are listed, those of other sites included ([mcp-forms](mcp-forms.md) F2); a frame that cannot be checked is named in a screenshot refusal                                          | Exists                                         |                                                                                                                                                        |
+| **State in reads.** A checkbox, radio or text area shows no state in a read; only an image reveals it                                                                   | `vimma_elements` gives a field's value, a checkbox's state and a select's options                                                                                                         | Exists                                         |                                                                                                                                                        |
+| **`find`.** A natural-language query answered with up to 20 elements, each with a written reason; off-screen and hidden elements included; no match is an error         | `vimma_elements` `query`: every word, ignoring case, over label, text, caption and name, on screen; no match is a result                                                                  | Exists; whole page: P14                        | P5: matching by words costs no model call and gives the same answer every time; the calling agent is the model. Behaviour 1                            |
+| **Form fill.** `form_input`: one field a call; text, select, checkbox, radio, text area; sets a state and reports the previous one                                      | `vimma_fill`: up to 32 fields a call, the same kinds; reports the values the page put back                                                                                                | Exists; extend the select refusal              | Behaviour 5. Fills go through `setUserInput` ([mcp-forms](mcp-forms.md) F12)                                                                           |
+| **Typing.** `type` sends text to the focused element, also inside a frame's rich text editor                                                                            | Rich text editors and key-only widgets are not filled                                                                                                                                     | Extend: P15                                    |                                                                                                                                                        |
+| **`key`.** Any key or chord to the page                                                                                                                                 | `vimma_keys` runs Vimma's own page keys; the page sees no key press ([mcp-drive](mcp-drive.md) D9)                                                                                        | Extend, a fixed set: P16                       |                                                                                                                                                        |
+| **`scroll`**, by ticks, returning a screenshot                                                                                                                          | `vimma_keys` (`j`, `d`, `G`, counts), returning where the page is scrolled to                                                                                                             | Exists; the image not                          | P7                                                                                                                                                     |
+| **`scroll_to`** an element                                                                                                                                              | Find a text with `vimma_keys` (`/text`); every listed element is on screen already                                                                                                        | Extend: P14                                    | It is needed only once an element off screen can be named                                                                                              |
+| **`hover`**, by ref or coordinate                                                                                                                                       | `vimma_hover` by label, held until released                                                                                                                                               | Exists                                         |                                                                                                                                                        |
+| **`double_click`, `triple_click`, `right_click`**                                                                                                                       | None                                                                                                                                                                                      | Extend for a double-click; the others not: P17 |                                                                                                                                                        |
+| **`left_click_drag`**                                                                                                                                                   | None                                                                                                                                                                                      | Not yet: P17                                   |                                                                                                                                                        |
+| **`zoom`**, an image of a region                                                                                                                                        | A whole-viewport image, at most 1,024 or 1,280 pixels wide                                                                                                                                | Extend                                         | Behaviour 9: by label, since a label is what the agent already holds                                                                                   |
+| **`wait`**, a number of seconds                                                                                                                                         | A step answers once the page has settled ([mcp-forms](mcp-forms.md) F11); no wait of its own                                                                                              | New                                            | Behaviour 10: a condition, so the agent does not guess a duration                                                                                      |
+| **Screenshots.** On request, and after every scroll, and with some batch failures; JPEG with a pointer drawn                                                            | On request only; labels drawn on request; refused while a password or card value shows                                                                                                    | Exists                                         | P7                                                                                                                                                     |
+| **Console.** `read_console_messages` with `pattern`, `onlyErrors`, `limit`, `clear`; all levels                                                                         | `vimma_console`: errors and warnings, newest first, `since`                                                                                                                               | Extend                                         | Behaviour 11, P9                                                                                                                                       |
+| **Network.** `read_network_requests` with `urlPattern` and `limit`: address, method, status; recorded from the first call on                                            | `vimma_console` lists failed requests, the last 100 a tab, recorded while agents are on                                                                                                   | Extend: P18                                    | Behaviour 11, P9                                                                                                                                       |
+| **Value redaction.** A hidden input's value reads `[value redacted]`                                                                                                    | Sensitive fields are listed without a value and never filled ([mcp-forms](mcp-forms.md) F6)                                                                                               | Exists; extend to console and network          | P9                                                                                                                                                     |
+| **Tabs.** A context call lists the session's tab group; create; close; `navigate` with a URL, `back` or `forward`                                                       | `vimma_tabs`, `vimma_open` (a new tab, or `tab`), `vimma_close_tab`, `vimma_keys` `H` and `L`                                                                                             | Exists                                         |                                                                                                                                                        |
+| **A tab list after every result**                                                                                                                                       | A step's result gives the page it left the tab on                                                                                                                                         | Not                                            | It repeats on every call what one `vimma_tabs` call gives, and an agent works in one tab ([vimma-mcp](vimma-mcp.md) 47)                                |
+| **The user's own tabs and logins**                                                                                                                                      | Never reached; a shared tab is reopened signed out ([vimma-mcp](vimma-mcp.md) 11)                                                                                                         | Not                                            | P2                                                                                                                                                     |
+| **Batch.** `browser_batch`: steps in order, stop at the first error; three failure formats, one of which drops earlier images                                           | None                                                                                                                                                                                      | New                                            | #2581, behaviour 12, P10                                                                                                                               |
+| **GIF recording and saving a screenshot to disk**                                                                                                                       | None; an image is returned to the agent only                                                                                                                                              | Extend for a PNG; no GIF: P19                  |                                                                                                                                                        |
+| **File upload.** `file_upload` with local paths; `upload_image` with an earlier screenshot                                                                              | File fields are never filled ([mcp-forms](mcp-forms.md) F13)                                                                                                                              | Not: P20                                       |                                                                                                                                                        |
+| **`resize_window`**                                                                                                                                                     | None                                                                                                                                                                                      | Not: P21                                       |                                                                                                                                                        |
+| **`javascript_tool`**, any expression in the page                                                                                                                       | `vimma_bookmarklet`: one of the user's own bookmarklets by title, off by default, asked every time                                                                                        | Not; a bounded reader is P22                   | P8                                                                                                                                                     |
+| **Plan approval** before acting, in the mode that asks                                                                                                                  | The first call's question; the task's sites ([agent-task-sites](agent-task-sites.md))                                                                                                     | New: P23                                       |                                                                                                                                                        |
+| **Per-site permission**, once or always, and a page of approved sites with history                                                                                      | A grant per agent session, never written to disk; `y allow this site` for the grant; `:mcp log`                                                                                           | New review page; "always" is P24               | Behaviour 14                                                                                                                                           |
+| **Visual indicator** in the page while the agent works, and a pointer that moves                                                                                        | `◇ agent granted` in the status bar and a notice per call                                                                                                                                 | New, outside the page: P25                     | Behaviour 13, P11                                                                                                                                      |
+| **Stop key**                                                                                                                                                            | `ctrl+b shift+a` with no question waiting ends every grant and stops the built-in agent's tasks; `x` mutes an agent                                                                       | Exists                                         |                                                                                                                                                        |
+| **Shortcuts and saved workflows**                                                                                                                                       | The agent tool's own (skills, slash commands); [recorded APIs](recorded-apis.md) for a task that repeats                                                                                  | Not: P26                                       |                                                                                                                                                        |
+| **Classifiers** on content and on actions                                                                                                                               | None                                                                                                                                                                                      | Not                                            | P12                                                                                                                                                    |
+| **Several browsers** (`list_connected_browsers`, `select_browser`, `switch_browser`)                                                                                    | One profile per `vimma-ctl mcp` process (`VIMMA_PROFILE`)                                                                                                                                 | Not                                            | The agent tool's MCP configuration already chooses the profile                                                                                         |
+| **Dialogs** of the page                                                                                                                                                 | The agent learns the text; only the user answers ([mcp-forms](mcp-forms.md) F11)                                                                                                          | Exists                                         |                                                                                                                                                        |
+| **Downloads** ask                                                                                                                                                       | Ask, are kept in the agent download folder and are never opened ([vimma-mcp](vimma-mcp.md) 31)                                                                                            | Exists                                         |                                                                                                                                                        |
 
 ### Where Vimma should do better
 
@@ -280,7 +279,7 @@ or spent context, with the Vimma behaviour that answers it.
    in the page can send any form, read any field and reach any address of that site without a
    question, which undoes the checkpoints ([docs/security/12-agents-mcp.md](../security/12-agents-mcp.md)
    M30; `vimma_bookmarklet` runs only the user's own saved code and asks every time). A reader of
-   fixed facts about one element is Q9.
+   fixed facts about one element is P22.
 9. **Console and request reads redact values.** In every `vimma_console` result, the value of an
    address's query parameter whose name says it is a secret (`token`, `key`, `secret`, `password`,
    `auth`, `session`, `signature`, `code` and names that contain them), and any run of text shaped
@@ -309,6 +308,116 @@ or spent context, with the Vimma behaviour that answers it.
 13. **No feature flag.** Each delivery is complete and useful alone, so `main` stays releasable
     without one; a delivery that needs more than one pull request gets `vimma.feature.<name>`
     then (`CONTRIBUTING.md`, "Unfinished features").
+14. **A `query` reaches the whole page; a plain list stays the viewport.** `vimma_elements` with
+    a `query` returns the matches anywhere in the page, each one off screen marked
+    `"offscreen": true`, at most 50 with behaviour 6's note for the rest, and `vimma_activate`,
+    `vimma_fill` and a new way to scroll a label into view take their labels, because a query
+    keeps the result small and "find the submit button" then takes one call on a long page. A
+    list without a `query` stays the viewport, as the user's own hints are, and a hidden element
+    is listed in neither. Rejected: no match off screen, because the agent then scrolls and lists
+    again for every control further down, even with #2580's count. Rejected: the whole page in
+    every list, because it would bring back the large lists that [agent-speed](agent-speed.md)
+    removed.
+15. **A rich text editor takes text as an insertion.** `vimma_fill` sets the text of a labelled
+    editable element through the editor's own insert-text path, with no key events and no focus
+    kept, and that text counts as typed text for the send question
+    ([agent-typed-sends](agent-typed-sends.md)), because this covers mail composers, chat boxes
+    and issue editors while the page still sees no key the user did not press, and the send
+    checkpoint already knows what the agent typed. This changes [mcp-forms](mcp-forms.md) F13,
+    which gets its "Since changed" note with the delivery. How Firefox's editor is driven from a
+    background tab was not checked and is the first task of the delivery. Rejected: leaving such
+    pages to the user, because much of what a web app lets a person write goes through such an
+    editor. Rejected: key presses to the focused element, because a key goes wherever the page
+    has moved the focus, not to the element the question named (P3).
+16. **A fixed set of page keys, to one labelled element.** An agent may send `Enter`, `Escape`,
+    `Tab`, the arrows and `Space` to one labelled element, never text and never with a modifier,
+    because some widgets react only to keys (`Enter` in a search or chat box, `Escape` to close a
+    layer, arrows in a list box) and this set covers them and cannot type. `Enter` in a form's
+    field is asked as that form's submission, so that a key is no way around the form
+    checkpoint. It is built after P15, since `Enter` in a chat box is of use only once the box
+    can hold the agent's text. This changes [mcp-drive](mcp-drive.md) D9, which gets its "Since
+    changed" note with the delivery. Rejected: no page keys, because key-only widgets would stay
+    out of an agent's reach. Rejected: any key or chord, because a page's shortcuts could then do
+    what a click would be asked about.
+17. **A double-click now; a drag when a task needs it.** `vimma_activate` takes `count: 2` for a
+    double-click, because it is one event more on a path that exists. A drag is not built with
+    this spec: it needs synthesised pointer events that [mcp-forms](mcp-forms.md) F8 chose not to
+    send for clicks, so it waits for a task that needs it, gets an issue of its own then, and
+    goes from one label to another, never by coordinates (P3). Right-click and triple-click are
+    left out, because the context menu is the browser's own interface and selection has
+    `vimma_keys`' find.
+18. **Successful requests are listed on request.** `vimma_console` with `requests: "all"` adds
+    the method, status, type and redacted address of the tab's last 100 requests, never headers
+    or bodies, because "which calls did this page make" is the first question when debugging a
+    web app, and the addresses are ones the agent could mostly read from the page already; P9's
+    redaction applies. Without the argument the result holds failed requests only, so that an
+    agent that did not ask pays no context for them. Rejected: failed requests only, because a
+    call that succeeded with the wrong data is as much a bug as one that failed.
+19. **A screenshot can be saved as a PNG; no recording.** `vimma_screenshot` takes `save_as` and
+    writes a PNG to the agent download folder after a question each time, as a file the built-in
+    agent saves asks ([agent-export](agent-export.md)), because a saved image for a bug report is
+    the common need and the question and the folder exist. Rejected: saving nothing, because not
+    every agent tool can write the image it receives to a file. Rejected: a recording of a task
+    as numbered images, because each image would raise the question again and no task has needed
+    one. Rejected: an animated GIF, because it needs an encoder Vimma does not have, and no new
+    dependency is worth it for this.
+20. **File fields stay refused.** `vimma_fill` keeps refusing a file field and the user chooses
+    the file, because an upload sends a local file to a site, the one thing the agent workspace
+    otherwise cannot do. Should tasks need it, the next step is a file from one folder the user
+    names in `config.toml`, off by default, each upload a checkpoint that asks every time and
+    names the file, its size and the site; that is a change to this spec with its own threat
+    review. Rejected: any path the agent gives, because every file the user can read would be one
+    question away from a page.
+21. **No viewport size.** An agent tab has the size of the user's window, and no tool changes
+    it, because resizing that window is not an agent's to do, and testing a layout at several
+    sizes is a developer's test run rather than a task in the user's browser: a case for
+    Playwright (`docs/guide.md`, "When to use Playwright instead"). Rejected: a per-tab viewport
+    through Firefox's Responsive Design Mode, because the need does not justify a developer tool
+    driven in a background tab, where it was not checked to work.
+22. **`vimma_inspect` reads fixed facts about one element.** With a label it returns the
+    element's tag, a fixed list of attributes (`id`, `class`, `role`, `aria-*`, `href`, `type`,
+    `name`, `disabled`), its box, whether it is visible, and a fixed list of computed styles
+    (`display`, `visibility`, `color`, `background-color`, `font-size`); never the value of a
+    sensitive field, and no expression of the agent's, because that answers the layout and state
+    questions agents otherwise use page script for with a fixed, reviewable set of facts and
+    runs no code of the agent's (P8). Rejected: no reader, because "is it visible, what size,
+    which class" then costs a screenshot. Rejected: a count for a CSS selector the agent writes,
+    because a selector is harmless to evaluate but invites using it as an addressing scheme
+    beside labels (P3).
+23. **`vimma_plan` asks for the task and its sites in one question.** The agent states its task
+    in one line and the sites it will use; the question shows them as the agent's claim, `y` or
+    `a` answers as the first call's question does, and the sites join the task's sites
+    ([agent-task-sites](agent-task-sites.md)), because one question up front replaces several
+    during the task and the user sees the sites before anything opens. Checkpoints are unchanged
+    (P2), and a step on a site outside the plan is asked as it is today. Rejected: refusing steps
+    outside the plan, because Vimma would have to judge whether a step fits a plan written in
+    prose (P12).
+24. **`[mcp] sites` in `config.toml` removes the site question, and nothing else.** The sites the
+    user lists there start every task's site list, so they never raise the site question; they
+    give no grant, and every checkpoint still asks, because the file is the user's own statement
+    and an agent cannot write it. Rejected: no lasting allowance, because a user who sends
+    agents to the same few sites every day answers the same question every day. Rejected: a
+    stored "always allow this agent on this site", because any later program that names itself
+    as that agent would act without a question, since the name is the agent's claim
+    (`docs/guide.md`, "What Vimma protects"), and Vimma writes no grant to disk
+    ([vimma-mcp](vimma-mcp.md) 22).
+25. **The tab mark and the status bar segment first; an outline later; no pointer.** Behaviour 13
+    is what Vimma builds now, because the user's question is "is something acting here, and
+    who". Both are static, so their CSS needs no rule under `prefers-reduced-motion`
+    (`tools/test/chrome-css.test.ts` allows a `transition` or an `animation` in Vimma's chrome
+    CSS only when a rule under `@media (prefers-reduced-motion: reduce)` in the same sheet sets
+    it to `none !important` for the same selector, and allows an opacity below 1 only for the
+    status bar's load line). Should the segment ever fade in or out, it carries that cancelling
+    rule and the test's allowance is widened in the same change. An outline around the element
+    last acted on, drawn by Vimma over the content area while the user views the tab, follows
+    once it can be drawn where the page cannot reach it (P11), and gets an issue of its own
+    then. Rejected: a pointer that moves between elements, because it is motion that tells the
+    user nothing the outline does not, and it would have no meaning left under reduced motion.
+26. **No saved prompts in Vimma.** `vimma-ctl mcp` serves no prompts, because a prompt belongs to
+    the tool the user types it in: the agent tool has its own (skills and slash commands), and
+    Vimma's own agent brings back earlier messages with `ctrl+p`. Rejected: serving the user's
+    prompts from `config.toml` through MCP's prompts capability, because a second place to keep
+    them would have to be kept in step with the first.
 
 ## Security and privacy
 
@@ -316,7 +425,7 @@ or spent context, with the Vimma behaviour that answers it.
   changes what a grant leaves asked (P2, P8).
 - **More to read under a grant.** `requests: "all"` and the added console levels give an agent
   more of what a page did. They are covered by a grant as `vimma_console` is, with P9's
-  redaction, and Q5 asks whether successful requests belong there at all.
+  redaction, and P18 keeps a listed request to its method, status, type and address.
 - **Waiting is a read.** `vimma_wait` tells the agent whether a text is on the page, so it is
   asked, granted and logged as `vimma_read_page` is, and counts against its own rate.
 - **A crop is a screenshot.** `vimma_screenshot` with `label` is refused in every case in which
@@ -324,9 +433,13 @@ or spent context, with the Vimma behaviour that answers it.
   beside the box.
 - **A batch changes speed, not permission** (P10). A page that misleads an agent gets more steps
   per model turn, so the batch's step limit and the existing rates are what bound it.
-- **Every open question that adds an action** (Q2, Q3, Q4, Q7) needs its own threat review and
+- **Every decision that adds an action** (P15, P16 and P17) needs its own threat review and
   rules in `docs/security/12-agents-mcp.md` before it is built, and a review by a session that
-  did not write the change.
+  did not write the change. So does a file upload or a drag, should P20 or P17 be taken further.
+- **A file on disk is asked every time** (P19): a saved image goes only to the agent download
+  folder, under the question a saved file already asks.
+- **The user's own site list gives no grant** (P24): `[mcp] sites` removes the site question for
+  the sites it names and nothing else, and only the user's `config.toml` can name them.
 
 ## Tests
 
@@ -353,6 +466,14 @@ Written first and seen to fail, by layer.
   (behaviour 14).
 - e2e (`tests/e2e`): the tab mark and `:mcp sites` as screenshots, with the Omarchy theme and a
   stock theme.
+- Deliveries 10 to 17 write theirs first in the same layers, at least:
+  `query_lists_off_screen_matches_capped_at_50` and `plain_list_stays_the_viewport` (P14);
+  `fill_inserts_into_rich_text_without_key_events` and `inserted_text_asks_the_send_question`
+  (P15); `page_keys_refuse_text_and_modifiers` and `enter_in_a_form_field_asks_as_its_submission`
+  (P16); `activate_count_2_double_clicks` (P17); `save_as_asks_every_time` and
+  `save_as_stays_in_the_agent_download_folder` (P19); `inspect_returns_only_the_fixed_facts` and
+  `inspect_never_returns_a_sensitive_value` (P22); `plan_adds_its_sites_and_leaves_checkpoints`
+  (P23); `config_sites_skip_only_the_site_question` (P24).
 
 ## Docs and changelog
 
@@ -360,7 +481,9 @@ Written first and seen to fail, by layer.
   count), "Seeing a page" (`label`), a new "Waiting for a page", "Reading a page's errors" (the
   filters, all requests, redaction), a new "Several steps in one call", "Answering an agent" (the
   tab mark) and "The `:mcp` commands" (`:mcp sites`). "When to use Playwright instead" keeps
-  whatever the open questions leave out.
+  what P17, P20 and P21 leave out: drags, file uploads and viewport sizes. Deliveries 10 to 17
+  each add their own section or paragraph, and delivery 17 adds `[mcp] sites` to `docs/config.md`
+  through `npm run gen-docs`.
 - `docs/security/12-agents-mcp.md`: a rule for each delivery marked security-sensitive below.
 - `docs/limits.md`: the new rates and caps.
 - `INSTRUCTIONS` in `tools/vimma-ctl/src/mcp/instructions.rs` and the tool descriptions, then
@@ -374,168 +497,33 @@ says whether the change adds something an agent can do or read and therefore nee
 `docs/security/` and its own threat review; every delivery touches the MCP surface, so each one
 is reviewed by a fresh session whatever the mark says.
 
-| #   | Delivery                                                                                              | Gain                                      | Effort | Security-sensitive           | Waits for |
-| --- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------ | ---------------------------- | --------- |
-| 1   | One refusal wording, the select refusal with its options, hidden elements refused (behaviours 2 to 5) | Fewer wasted steps, no false successes    | Small  | No: it only refuses more     |           |
-| 2   | The off-screen count of `vimma_elements` (#2580, behaviour 8)                                         | No blind scrolling                        | Small  | No: a count only             |           |
-| 3   | `vimma_screenshot` with `label` (behaviour 9)                                                         | Cheaper looks at one element              | Small  | Yes: a new way to an image   |           |
-| 4   | `vimma_wait` (behaviour 10)                                                                           | No polling on slow pages                  | Small  | Yes: a read                  |           |
-| 5   | `vimma_console`: `pattern`, `limit`, `levels`, and redaction (behaviour 11, P9)                       | Usable for debugging a web app            | Medium | Yes                          |           |
-| 6   | The tab mark and the status bar segment (behaviour 13)                                                | The user sees where an agent acts         | Medium | Yes: the gate's interface    | Q12       |
-| 7   | `:mcp sites` (behaviour 14)                                                                           | The user sees and ends what they allowed  | Medium | Yes: the gate's interface    |           |
-| 8   | `vimma_batch` (#2581, behaviour 12)                                                                   | Fewer round trips on routine pages        | Large  | Yes                          | #2581     |
-| 9   | `vimma_console` with `requests: "all"`                                                                | The calls a page made                     | Small  | Yes                          | Q5        |
-| 10  | Whole-page `query`, and scrolling a label into view                                                   | One call to find a control anywhere       | Medium | Yes: more of the page listed | Q1        |
-| 11  | Text into rich text editors                                                                           | Editors and chat boxes work               | Large  | Yes                          | Q2        |
-| 12  | The bounded element reader                                                                            | Layout and state questions without script | Medium | Yes                          | Q9        |
-| 13  | Plan approval                                                                                         | One question in place of several          | Large  | Yes                          | Q10       |
-| 14  | Double-click and drag; page keys; saving an image; file upload; viewport size                         | Each a narrower case                      | Varies | Yes                          | Q3 to Q8  |
+| #   | Delivery                                                                                              | Gain                                        | Effort | Security-sensitive           | Waits for   |
+| --- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------ | ---------------------------- | ----------- |
+| 1   | One refusal wording, the select refusal with its options, hidden elements refused (behaviours 2 to 5) | Fewer wasted steps, no false successes      | Small  | No: it only refuses more     |             |
+| 2   | The off-screen count of `vimma_elements` (#2580, behaviour 8)                                         | No blind scrolling                          | Small  | No: a count only             |             |
+| 3   | `vimma_screenshot` with `label` (behaviour 9)                                                         | Cheaper looks at one element                | Small  | Yes: a new way to an image   |             |
+| 4   | `vimma_wait` (behaviour 10)                                                                           | No polling on slow pages                    | Small  | Yes: a read                  |             |
+| 5   | `vimma_console`: `pattern`, `limit`, `levels`, and redaction (behaviour 11, P9)                       | Usable for debugging a web app              | Medium | Yes                          |             |
+| 6   | The tab mark and the status bar segment (behaviour 13, P25)                                           | The user sees where an agent acts           | Medium | Yes: the gate's interface    |             |
+| 7   | `:mcp sites` (behaviour 14)                                                                           | The user sees and ends what they allowed    | Medium | Yes: the gate's interface    |             |
+| 8   | `vimma_batch` (#2581, behaviour 12)                                                                   | Fewer round trips on routine pages          | Large  | Yes                          | #2581       |
+| 9   | `vimma_console` with `requests: "all"` (P18)                                                          | The calls a page made                       | Small  | Yes                          | Delivery 5  |
+| 10  | Whole-page `query`, and scrolling a label into view (P14)                                             | One call to find a control anywhere         | Medium | Yes: more of the page listed |             |
+| 11  | Text into rich text editors (P15)                                                                     | Editors and chat boxes work                 | Large  | Yes: a new action            |             |
+| 12  | `vimma_inspect` (P22)                                                                                 | Layout and state questions without script   | Medium | Yes: a read                  |             |
+| 13  | `vimma_plan` (P23)                                                                                    | One question in place of several            | Large  | Yes: the gate's interface    |             |
+| 14  | Page keys to a labelled element (P16)                                                                 | Key-only widgets work                       | Medium | Yes: a new action            | Delivery 11 |
+| 15  | `count: 2` on `vimma_activate` (P17)                                                                  | Double-click                                | Small  | Yes: a new action            |             |
+| 16  | `save_as` on `vimma_screenshot` (P19)                                                                 | An image for a bug report                   | Small  | Yes: a file on disk          |             |
+| 17  | `[mcp] sites` in `config.toml` (P24)                                                                  | No site question for the user's usual sites | Small  | Yes: the site question       |             |
 
 Each delivery updates the guide, the security page and the tool fixture in its own pull request,
-and the last one sets this spec to `implemented`. Deliveries 1 to 5 and 7 need no answer below.
+and the last one sets this spec to `implemented`. No delivery waits for a decision. A delivery
+with nothing in "Waits for" can be built in any order that keeps two changes to the same files
+apart; the numbers give the order of preference. Not delivered with this spec, each with an
+issue of its own when it is taken up: a drag between labels (P17), an upload from a folder the
+user names (P20) and the outline around the element last acted on (P25).
 
 ## Open questions
 
-Each answer moves into Design as a decision with its reason.
-
-**Q1. May `vimma_elements` with a `query` list elements that are off screen?** Today the list is
-the viewport, as the user's own hints are.
-
-- (a) No: the agent scrolls and lists again, helped by #2580's count.
-- (b) Yes, with a `query` only: matches anywhere in the page, each marked `"offscreen": true`, at
-  most 50, and `vimma_activate`, `vimma_fill` and a new scroll-into-view take their labels. A
-  plain list stays the viewport.
-- (c) Yes, always: the whole page, capped.
-- Recommendation: (b), because a query keeps the result small and "find the submit button" then
-  takes one call on a long page; (c) would bring back the large lists that
-  [agent-speed](agent-speed.md) removed. Hidden elements stay unlisted in every option.
-
-**Q2. May an agent put text into a rich text editor?** `vimma_fill` skips them
-([mcp-forms](mcp-forms.md) F13), so mail composers, chat boxes and issue editors cannot be used.
-
-- (a) No: such pages stay the user's to type in.
-- (b) Yes, as an insertion: `vimma_fill` sets the text of a labelled editable element through the
-  editor's own insert-text path, with no key events and no focus kept, and the text counts as
-  typed text for the send question ([agent-typed-sends](agent-typed-sends.md)).
-- (c) Yes, as key presses to the focused element.
-- Recommendation: (b), because it covers the common case while the page still sees no key the
-  user did not press, and the send checkpoint already knows what the agent typed. How Firefox's
-  editor is driven from a background tab was not checked and is the first task of the delivery.
-
-**Q3. May an agent send a fixed set of key presses to a labelled element?** Some widgets react
-only to keys: `Enter` in a search or chat box, `Escape` to close a layer, arrows in a list box.
-
-- (a) No ([mcp-drive](mcp-drive.md) D9 as it stands).
-- (b) A fixed set (`Enter`, `Escape`, `Tab`, the arrows, `Space`), sent to one labelled element,
-  never text and never with a modifier; `Enter` in a form's field is asked as that form's
-  submission.
-- (c) Any key or chord.
-- Recommendation: (b) after Q2 is built, because the set covers the widgets seen in practice and
-  cannot type; (c) would let a page's shortcuts do what a click would be asked about.
-
-**Q4. Double-click and drag.**
-
-- (a) Neither.
-- (b) `count: 2` on `vimma_activate` for a double-click; no drag.
-- (c) Both, the drag from one label to another, never by coordinates.
-- Recommendation: (b) now and (c) when a task needs it, because a double-click is one event more
-  on a path that exists, while a drag needs synthesised pointer events that
-  [mcp-forms](mcp-forms.md) F8 chose not to send for clicks. Right-click and triple-click are
-  left out: the context menu is the browser's own interface, and selection has `vimma_keys`' find.
-
-**Q5. Should `vimma_console` list requests that succeeded?**
-
-- (a) No: failed requests only, as today.
-- (b) Yes, on request (`requests: "all"`): method, status, type and the redacted address of the
-  last 100 requests of the tab, never headers or bodies.
-- Recommendation: (b), because "which calls did this page make" is the first question when
-  debugging a web app, and the addresses are ones the agent could mostly read from the page
-  already; P9's redaction applies.
-
-**Q6. Saving what the agent sees: an image file, or a recording.**
-
-- (a) Neither: the image goes to the agent, whose tool may save it.
-- (b) `save_as` on `vimma_screenshot`: a PNG in the agent download folder, after a question each
-  time, as a file the built-in agent saves asks ([agent-export](agent-export.md)).
-- (c) (b), and a recording of a task as numbered images in that folder.
-- (d) An animated GIF, as Claude in Chrome makes.
-- Recommendation: (b), because a saved image for a bug report is the common need and the
-  question and folder exist; a GIF needs an encoder Vimma does not have, and no new dependency is
-  worth it for this.
-
-**Q7. File upload.** File fields are never filled today.
-
-- (a) Keep refusing; the user chooses the file.
-- (b) Allow a file from one folder the user names in `config.toml` (off by default), each upload
-  a checkpoint that asks every time and names the file, its size and the site.
-- (c) Any path the agent gives, with the same checkpoint.
-- Recommendation: (a) for now and (b) if tasks need it, because an upload sends a local file to
-  a site, the one thing the agent workspace otherwise cannot do, and (c) would make every file
-  the user can read one question away from a page.
-
-**Q8. Viewport size for responsive testing.**
-
-- (a) No: an agent tab has the size of the user's window, and resizing that window is not an
-  agent's to do; testing a layout at several sizes is a case for Playwright (`docs/guide.md`,
-  "When to use Playwright instead").
-- (b) A per-tab viewport through Firefox's Responsive Design Mode. Whether it works in a
-  background tab was not checked.
-- Recommendation: (a), because the need is a developer's test run rather than a task in the
-  user's browser.
-
-**Q9. A bounded reader in place of a JavaScript tool.** Agents use page script mostly to ask
-small questions: is this element visible, what is its size, which class or attribute does it
-have, how many elements match.
-
-- (a) Nothing: `vimma_elements`, `vimma_read_page` and `vimma_screenshot` are the readers.
-- (b) `vimma_inspect` with a label: the element's tag, a fixed list of attributes (`id`, `class`,
-  `role`, `aria-*`, `href`, `type`, `name`, `disabled`), its box, whether it is visible, and a
-  fixed list of computed styles (`display`, `visibility`, `color`, `background-color`,
-  `font-size`); never a value of a sensitive field, and no expression of the agent's.
-- (c) (b), and a count for a CSS selector the agent writes.
-- Recommendation: (b), because it answers the layout and state questions with a fixed, reviewable
-  set of facts and runs no code of the agent's (P8); a selector in (c) is harmless to evaluate
-  but invites using it as an addressing scheme beside labels (P3).
-
-**Q10. Plan approval.** An MCP agent's sites are learned one question at a time
-([agent-task-sites](agent-task-sites.md)), since Vimma does not see the user's message to the
-agent tool.
-
-- (a) As today.
-- (b) `vimma_plan`: the agent states its task in one line and the sites it will use; the question
-  shows them as the agent's claim, and `y` or `a` answers as the first call's question does and
-  adds those sites to the task's sites. Checkpoints are unchanged.
-- (c) (b), and steps outside the plan are refused rather than asked.
-- Recommendation: (b), because one question up front replaces several during the task and the
-  user sees the sites before anything opens; (c) would need Vimma to judge whether a step fits a
-  plan written in prose.
-
-**Q11. A site allowed for good.** Claude in Chrome can allow a site always; Vimma writes no grant
-to disk ([vimma-mcp](vimma-mcp.md) 22).
-
-- (a) No: an allowance ends with the agent's session, and `:mcp sites` shows what is in force.
-- (b) Sites the user lists in `config.toml` (`[mcp] sites`) start every task's site list, so they
-  never raise the site question; they give no grant.
-- (c) A stored "always allow this agent on this site".
-- Recommendation: (b), because the file is the user's own statement and only removes the site
-  question; (c) would let any later program that names itself as that agent act without a
-  question, since the name is the agent's claim (`docs/guide.md`, "What Vimma protects").
-
-**Q12. How the tab shows an agent at work.**
-
-- (a) The mark in the tab line and the status bar segment only (behaviour 13).
-- (b) (a), and an outline around the element last acted on, drawn by Vimma over the content area
-  while the user views the tab, until the next action.
-- (c) (b), with a pointer that moves between elements.
-- Recommendation: (a) first and (b) once it can be drawn where the page cannot reach it, because
-  the user's question is "is something acting here, and who"; a moving pointer is an animation,
-  which Vimma's interface avoids (`docs/guide.md`, "Accessibility").
-
-**Q13. Saved prompts.** Claude in Chrome has shortcuts for prompts the user repeats.
-
-- (a) Nothing in Vimma: the agent tool has its own (skills and slash commands), and Vimma's own
-  agent brings back earlier messages with `ctrl+p`.
-- (b) `vimma-ctl mcp` serves the user's prompts from `config.toml` through MCP's prompts
-  capability.
-- Recommendation: (a), because a prompt belongs to the tool the user types it in, and a second
-  place to keep them would have to be kept in step with the first.
+None.
