@@ -101,7 +101,14 @@ function accentColour() {
 
 add_setup(async function () {
   await IOUtils.makeDirectory(dir);
-  await SpecialPowers.pushPrefEnv({ set: [["vimma.config.path", configFile]] });
+  // Motion as by default, whatever the machine's own setting: the macOS runners ask for reduced
+  // motion, which reduced_motion_has_no_transition turns on itself.
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["vimma.config.path", configFile],
+      ["ui.prefersReducedMotion", 0],
+    ],
+  });
   registerCleanupFunction(async () => {
     while (gBrowser.tabs.length > 1)
       BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
