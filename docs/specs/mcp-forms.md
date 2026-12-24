@@ -344,6 +344,9 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
    user's are; a label whose element is gone or disconnected is refused with
    `that element is gone: call vimma_elements again`, before a follow from that list as before
    a click or a fill, because the page may have replaced the element since it was listed.
+   (Since changed: the refusal names the label and what the page did, in one wording for every
+   element tool, and an element the page hid after the list is refused too;
+   [agent-browser-parity](agent-browser-parity.md) behaviours 2 to 4.)
    (Since changed: the child keeps the agent's collection, and runs its clicks, fills,
    submissions and console reads, in its `AgentPage`, `actors/agent-page.mjs`, issue #1109.)
 5. **What is listed.** Per target: `label`; `kind` (`link`, `button`, `field`, `checkbox`,
@@ -535,7 +538,10 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     not parse for its type (a `date`, `number` or `color` input rejects it). The sensitivity
     check runs again in the child just before each set, and a field that has turned sensitive
     since the question stops the call, as the yes no longer stands for it (vimma-mcp 19); the
-    error says how many fields were filled before it.
+    error says how many fields were filled before it. (Since changed: a field the page hid after
+    the list is refused, also after the question, and a value a select does not have is refused
+    with the select's options; [agent-browser-parity](agent-browser-parity.md) behaviours 4
+    and 5.)
 14. **Limits.** At most 32 fields per call, each value at most 1,024 characters with no control
     characters except a newline in a text area, and no character that draws nothing (format,
     zero-width, bidirectional and tag characters, variation selectors, fillers), because text in

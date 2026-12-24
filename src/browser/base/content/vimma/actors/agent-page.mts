@@ -458,9 +458,11 @@ export class AgentPage {
   #agentFillField(
     el: Element | undefined,
     asked: { gen: number; id: number; value?: unknown; expect?: unknown; until?: unknown },
-  ): "ok" | "gone" | "changed" {
+  ): "ok" | "gone" | "hidden" | "changed" {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    // agent-browser-parity behaviour 4: a field the page hid since the question is not set.
+    if (fillTargetOf(el, undefined).hidden) return "hidden";
     const value = asked.value;
     if (typeof value !== "string" && typeof value !== "boolean") return "changed";
     if (!this.#fillAsAsked(el, asked)) return "changed";
@@ -494,7 +496,9 @@ export class AgentPage {
     const now = fillTargetOf(el, asked.value);
     const expect: { field?: unknown; type?: unknown } =
       asked.expect && typeof asked.expect === "object" ? asked.expect : {};
-    if (!now.alive || now.secret || isSensitiveAutocomplete(now.autocomplete)) return false;
+    if (!now.alive || now.hidden || now.secret || isSensitiveAutocomplete(now.autocomplete)) {
+      return false;
+    }
     if (now.disabled || now.readonly || now.accepts === false) return false;
     if (!["text", "textarea", "select", "checkbox", "radio"].includes(now.field ?? "")) {
       return false;
@@ -583,9 +587,13 @@ export class AgentPage {
       step?: unknown;
       typed?: unknown;
     },
-  ): "ok" | "gone" | "changed" {
-    if (!el || !actTargetOf(el).alive) return "gone";
+  ): "ok" | "gone" | "hidden" | "changed" {
+    const target = actTargetOf(el);
+    if (!el || !target.alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    // agent-browser-parity behaviour 4: an element the page hid since the question is not
+    // clicked, nor anything that now shows in its place.
+    if (target.hidden) return "hidden";
     if (!this.#asAsked(el, asked)) return "changed";
     // docs/specs/agent-typed-sends.md Y4: a click asked about what was typed runs only while no
     // fill came after the question, checked here and again just before the press.
@@ -635,9 +643,10 @@ export class AgentPage {
   #agentHover(
     el: Element | undefined,
     asked: { gen: number; id: number; until?: unknown; step?: unknown },
-  ): "ok" | "gone" {
+  ): "ok" | "gone" | "hidden" {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    if (actTargetOf(el).hidden) return "hidden";
     const step: AgentStep<"clicked"> = {
       gen: asked.gen,
       id: asked.id,
@@ -656,7 +665,11 @@ export class AgentPage {
         // The page's DOM broke the snapshot: the hover goes on without it.
       }
       this.#startStepWatch();
-      const ran = Date.now() <= until && this.#hooks.onPage(el) && this.#hooks.hover(el);
+      const ran =
+        Date.now() <= until &&
+        this.#hooks.onPage(el) &&
+        !actTargetOf(el).hidden &&
+        this.#hooks.hover(el);
       return ran ? "clicked" : "skipped";
     });
     return "ok";
@@ -953,7 +966,7 @@ export class AgentPage {
    */
   #asAsked(el: Element, asked: { submit?: unknown; href?: unknown }) {
     const now = actTargetOf(el);
-    if (!now.alive || now.field || now.disabled) return false;
+    if (!now.alive || now.hidden || now.field || now.disabled) return false;
     const named: { method?: unknown; action?: unknown; check?: unknown } | null =
       asked.submit && typeof asked.submit === "object" ? asked.submit : null;
     if (!now.submit !== !named) return false;

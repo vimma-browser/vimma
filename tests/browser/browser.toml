@@ -379,6 +379,13 @@ support-files = [
   "head_vimma_extension_frames.js",
 ]
 
+["browser_vimma_agent_parity_refusals.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_parity.html",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_mcp_activate.js"]
 support-files = [
   "file_vimma_agent_click.html",

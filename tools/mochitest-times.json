@@ -43,6 +43,7 @@
   "browser_vimma_agent_load_error.js": 1,
   "browser_vimma_agent_notice.js": 4,
   "browser_vimma_agent_outside_opens.js": 12,
+  "browser_vimma_agent_parity_refusals.js": 8,
   "browser_vimma_agent_picker_race.js": 2,
   "browser_vimma_agent_save.js": 4,
   "browser_vimma_agent_store.js": 21,

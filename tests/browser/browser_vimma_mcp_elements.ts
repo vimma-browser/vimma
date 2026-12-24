@@ -380,7 +380,7 @@ addTidyTask(async function test_labels_of_a_gone_element_are_refused() {
   Assert.equal(r.result.steps[0].ok, false, "the label of a removed element is refused (F4)");
   Assert.equal(
     r.result.steps[0].note,
-    "that element is gone: call vimma_elements again",
+    `label "${plans.label}" is gone (the page removed it): call vimma_elements again`,
     "and says so",
   );
   Assert.equal(r.result.url, FORM, "nothing loaded");

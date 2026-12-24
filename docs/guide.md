@@ -4282,6 +4282,11 @@ inside an embedded frame that updates the page around it reads as no change.
   into the page), file fields (a click would open a file chooser), disabled elements, links to
   another site (the agent follows those with `vimma_keys`, which asks as an open of that site)
   and links that are not web pages. These are refused before you are asked.
+- **Only what the page shows.** An element the page has hidden since the agent listed it, or
+  removed, is not clicked, nor anything that now shows in its place, also when the page hides it
+  while you are being asked. The agent is told which label failed and why, in one wording for
+  every tool (`label "sg" is hidden (the page hid it after the list): call vimma_elements
+again`), so that it lists the page again instead of guessing.
 - **A form submission asks**, with only `y` and `n` (and `a` under a grant), naming where the
   form goes and what it sends: every time without a grant, and under a grant when it sends text
   or personal details
@@ -4369,9 +4374,12 @@ soon as its last field is set.
   fields the page draws as dots, one-time codes and payment card fields (by their autocomplete
   name, or because Firefox's form autofill recognises them as card fields) are never filled, and
   neither are file fields: the agent is told to ask you to type or choose those yourself. Hidden,
-  disabled and read-only fields and rich text editors are not filled either. These are refused
-  before you are asked. A field the page turns into a password or card field after you answered
-  stops the fill there.
+  disabled and read-only fields and rich text editors are not filled either, nor a field the
+  page has hidden since the list. These are refused before you are asked. A field the page turns
+  into a password or card field, or hides, after you answered stops the fill there.
+- **A select names its options.** A value a select does not have is refused with its options,
+  each with its value and text (at most 20, then how many more), so that the agent can choose one
+  in its next call without listing the page again.
 - **Sending the form asks every time.** With `submit`, the agent asks to fill the fields and
   then send their form, through one of its submit buttons or as its first submit button would;
   that question comes also under a grant, with only `y` and `n`, naming where the form goes, the

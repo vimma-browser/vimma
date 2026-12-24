@@ -39,6 +39,7 @@ import {
   filterAgentElements,
   fillRefusal,
   labelAgentElements,
+  labelRefusal,
 } from "../core/agent-act.mjs";
 import { isPayStep, pageText, statedTotal } from "../core/agent-checkpoint.mjs";
 import { AGENT_WAITS } from "../core/agent-wait.mjs";
@@ -550,13 +551,16 @@ export const AgentAct = {
   async hoverable(
     browser: MozTabBrowser,
     target: HintTarget,
+    label: string,
   ): Promise<{ element: { kind: string; text: string } } | { refused: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
       return { refused: "elements are hovered only on http and https pages" };
     }
     const element = await bounded(AgentActors.agentInspect(target), null, COLLECT_TIMEOUT_MS);
     if (!element) return { refused: "the page did not answer in time" };
-    if (!element.alive) return { refused: "that element is gone: call vimma_elements again" };
+    if (!element.alive) return { refused: labelRefusal(label, "gone") };
+    // agent-browser-parity behaviour 4: nothing the page does not show is hovered.
+    if (element.hidden) return { refused: labelRefusal(label, "hidden") };
     // The list's kind (hover for what only hovering does something with); its text as now, as
     // the list shows page strings (security.md M31).
     const kind = target.info?.kind ?? element.kind ?? "click";
@@ -581,6 +585,7 @@ export const AgentAct = {
     browser: MozTabBrowser,
     target: HintTarget,
     asked: {
+      label: string;
       submit: { method: string; action: string } | null;
       href: string | null;
       inUse: () => boolean;
@@ -618,6 +623,7 @@ export const AgentAct = {
     browser: MozTabBrowser,
     target: HintTarget,
     {
+      label,
       submit,
       href,
       inUse,
@@ -625,6 +631,7 @@ export const AgentAct = {
       still = () => true,
       typed,
     }: {
+      label: string;
       submit: { method: string; action: string } | null;
       href: string | null;
       inUse: () => boolean;
@@ -661,7 +668,7 @@ export const AgentAct = {
         "gone",
         COLLECT_TIMEOUT_MS,
       );
-      if (reply === "gone") return { refused: "that element is gone: call vimma_elements again" };
+      if (reply === "gone" || reply === "hidden") return { refused: labelRefusal(label, reply) };
       if (reply === "changed") {
         return { refused: "the element changed since it was asked about; nothing was clicked" };
       }
@@ -951,11 +958,14 @@ export const AgentAct = {
     let filled = 0;
     const reset: string[] = [];
     /** The call stops at `label`: what happened, and how far it got. */
-    const stop = (why: string, label?: string) => {
+    /** `refusal`: a whole refusal, whose next step stays last (agent-browser-parity behaviour 2). */
+    const stop = (why: string, label?: string, refusal = false) => {
       const blocked = AgentActors.agentSettle(browser);
       const n = `${filled} of ${steps.length} field${steps.length === 1 ? " was" : "s were"}`;
+      const at = refusal ? why.lastIndexOf(": ") : -1;
+      const [what, next] = at < 0 ? [why, ""] : [why.slice(0, at), why.slice(at)];
       return {
-        refused: `${label ? `field "${label}" ` : ""}${why}; ${n} filled, nothing more was done`,
+        refused: `${label ? `field "${label}" ` : ""}${what}; ${n} filled, nothing more was done${next}`,
         filled,
         changed: true,
         navigated: docOf(browser) !== before.doc,
@@ -980,7 +990,9 @@ export const AgentAct = {
           "gone",
           COLLECT_TIMEOUT_MS,
         );
-        if (reply === "gone") return stop("is gone", step.label);
+        if (reply === "gone" || reply === "hidden") {
+          return stop(labelRefusal(step.label, reply), undefined, true);
+        }
         if (reply === "changed") return stop("changed since the user was asked", step.label);
         let outcome = "pending";
         const start = Date.now();

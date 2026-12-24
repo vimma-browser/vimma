@@ -332,7 +332,7 @@ addTidyTask(async function test_activate_refuses_fields_files_disabled_and_other
       by.upload,
       `label "${by.upload}" is a file field; Vimma never clicks it: ask the user to choose the file`,
     ],
-    [by.Off, `label "${by.Off}" is disabled`],
+    [by.Off, `label "${by.Off}" is disabled: call vimma_elements again once the page enables it`],
     [by["Other site"], "that link goes to another site: follow it with vimma_keys"],
   ];
   for (const [label, message] of refusals) {
@@ -345,7 +345,10 @@ addTidyTask(async function test_activate_refuses_fields_files_disabled_and_other
   Assert.equal(tab.linkedBrowser.currentURI.spec, CLICK, "nothing loaded");
   // A label from no list, and one the agent never got from vimma_elements.
   let r = await c.call("agent-activate", { tab: idOf(tab), label: "kkk" });
-  Assert.equal(r.error?.message, 'no element has the label "kkk": call vimma_elements again');
+  Assert.equal(
+    r.error?.message,
+    'label "kkk" is not in your last vimma_elements list of this page: call vimma_elements again',
+  );
   const keys = c.request("agent-keys", { tab: idOf(tab), keys: "f" });
   AgentGate.answer((await question()).id, { kind: "once" });
   await c.response(keys);
@@ -401,7 +404,10 @@ addTidyTask(async function test_activate_follows_a_same_site_link_as_an_open() {
   Assert.equal(r.result.url, `${PAGE}?clicked`, "the link's page");
   // Its labels are gone with the page.
   const again = await c.call("agent-activate", { tab: idOf(tab), label: by["Add to list"] });
-  Assert.equal(again.error?.message, "stale labels: call vimma_elements again");
+  Assert.equal(
+    again.error?.message,
+    `label "${by["Add to list"]}" is of an earlier page (a new page loaded): call vimma_elements again`,
+  );
   c.close();
   BrowserTestUtils.removeTab(tab);
   await mcp(false);
@@ -422,7 +428,10 @@ addTidyTask(async function test_element_labels_last_while_their_element_is_there
     (content.document.getElementById("ask") as HTMLElement).remove(),
   );
   const gone = await activate(c, tab, by.Remove, null);
-  Assert.equal(gone.error?.message, "that element is gone: call vimma_elements again");
+  Assert.equal(
+    gone.error?.message,
+    `label "${by.Remove}" is gone (the page removed it): call vimma_elements again`,
+  );
   // So is one the page moved into a document of its own frame: still connected, but no longer
   // on the page the label was listed on.
   Services.prefs.setIntPref(ASK_TIMEOUT, 3000);
@@ -439,7 +448,7 @@ addTidyTask(async function test_element_labels_last_while_their_element_is_there
   const moved = await activate(c, tab, by["Add to list"], null);
   Assert.equal(
     moved.error?.message,
-    "that element is gone: call vimma_elements again",
+    `label "${by["Add to list"]}" is gone (the page removed it): call vimma_elements again`,
     "an element adopted into another document is gone",
   );
   c.close();

@@ -1361,6 +1361,7 @@ const COMMANDS = {
     if (inUse(tab.linkedBrowser)) throw refuse("in-use", denied("in-use"), what);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
+        label,
         // agent-typed-sends Y4: the child clicks only while no fill came after the question.
         ...(typedGen !== undefined ? { typed: typedGen } : {}),
         // The child clicks only if the element still submits there, and lets only that through.
@@ -1493,7 +1494,7 @@ const COMMANDS = {
     if ("refused" in found) throw refuse("failed", new AgentError("failed", found.refused));
     let checked;
     try {
-      checked = await AgentAct.hoverable(browser, found.target);
+      checked = await AgentAct.hoverable(browser, found.target, label);
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-hover:", e);
@@ -1528,6 +1529,7 @@ const COMMANDS = {
     const run = HoverOps.agentBegin(tab.linkedBrowser, found.target, conn);
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
       AgentAct.activate(tab.linkedBrowser, found.target, {
+        label,
         submit: null,
         href: null,
         inUse: () => usersTab(tab.linkedBrowser),
