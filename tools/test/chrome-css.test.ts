@@ -62,8 +62,10 @@ function splitSelectors(list: string): string[] {
  */
 function rules(css: string): CssRule[] {
   const text = css
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""')
+    // One pass in source order, so a "/*" inside a string opens no comment.
+    .replace(/\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, (m) =>
+      m.startsWith("/*") ? "" : '""',
+    )
     .replace(/url\([^)]*\)/gi, "url()");
   type Frame = { selectors: string[] | null; media: string[]; at: string[] };
   const stack: Frame[] = [{ selectors: null, media: [], at: [] }];
@@ -143,7 +145,7 @@ function motionProblems(css: string): string[] {
         reduced(r) &&
         r.selector === selector &&
         r.property === family &&
-        /^none\s*!important$/i.test(r.value),
+        /^none\s*!\s*important$/i.test(r.value),
     );
   const problems: string[] = [];
   for (const r of all) {
@@ -155,13 +157,16 @@ function motionProblems(css: string): string[] {
         /^none(\s*!important)?$/i.test(value) ||
         (/-duration$/.test(property) && /^0m?s$/i.test(value));
       if (still) continue;
-      if (reduced(r) || /!important/i.test(value) || !cancels(selector, family)) {
+      if (reduced(r) || /!\s*important/i.test(value) || !cancels(selector, family)) {
         problems.push(`${selector}: ${property}: ${value}`);
       }
     } else if (property === "opacity" && !/^1(\.0*)?$/.test(value)) {
       const rest = all.filter((o) => o.selector === selector && !reduced(o));
+      // The last `transition` of the selector is the one that applies.
+      const last = rest.filter((o) => o.property === "transition").at(-1);
       const fade =
-        rest.some((o) => o.property === "transition" && /\bopacity\b/i.test(o.value)) &&
+        !!last &&
+        /\bopacity\b/i.test(last.value) &&
         !rest.some((o) => o.property === "transition-property");
       if (!isLoadLine(selector) || !fade || !cancels(selector, "transition")) {
         problems.push(`${selector}: opacity: ${value}`);
@@ -318,6 +323,16 @@ describe("chrome CSS", () => {
       [
         "a fade whose transition leaves opacity out",
         `.vimma-sb-progress { opacity: 0.2; transition: all 1s; transition-property: width; }
+          ${cancelled(".vimma-sb-progress")}`,
+      ],
+      [
+        "a comment opened inside a string",
+        '.a { content: "/*"; transition: width 1s; } .b { content: "*/"; }',
+      ],
+      ["motion with ! important", `.a { transition: width 1s ! important; } ${cancelled(".a")}`],
+      [
+        "a fade whose last transition leaves opacity out",
+        `.vimma-sb-progress { opacity: 0; transition: opacity 1s; transition: width 1s; }
           ${cancelled(".vimma-sb-progress")}`,
       ],
       ["smooth scrolling with !important", ".a { scroll-behavior: smooth !important; }"],

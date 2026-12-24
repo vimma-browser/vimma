@@ -159,7 +159,8 @@ export class LoadProgress {
     if (!line) return view;
     if (view.line !== null) {
       // A switch from another tab, the start of a load (also one that replaced the load drawn),
-      // or a line that was not drawing this load: the width is set at once, never slid from the old one (decision 11).
+      // or a line that was not drawing this load: the width is set at once, never slid from the
+      // old one (decision 11).
       const load = this.loads.get(browser) ?? 0;
       if (
         this.shown !== browser ||
