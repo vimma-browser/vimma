@@ -229,7 +229,7 @@ or spent context, with the Vimma behaviour that answers it.
   it. Behaviour 12 keeps every earlier result, and a step waits for its page as it does alone.
 - **A refusal without a cause.** A navigation was refused with
   `Navigation to this domain is not allowed`, which does not say whether a policy, a setting or
-  the user refused. Vimma's refusals name the cause (the user said no, the site is one the task
+  the user refused. Vimma's refusals name the cause (a no from the user, the site is one the task
   has not used, a rate with its seconds), and behaviour 2 keeps that for every new tool.
 - **Frames were missing without a note.** A page of four frames read as one line, and nothing
   said that their contents were left out. Vimma lists frames, and a result that leaves a frame
