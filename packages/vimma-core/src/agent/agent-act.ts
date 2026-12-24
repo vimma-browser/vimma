@@ -12,6 +12,7 @@
 
 import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
+import { wrapUntrusted } from "./agent.ts";
 import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.ts";
 
 // The console read's URLs go through the same stripper as every other URL the agent sees.
@@ -25,7 +26,7 @@ export {
   parseAgentForms,
 } from "./agent-element.ts";
 
-import type { AgentElementInfo } from "./agent-element.ts";
+import type { AgentElementInfo, ElementOption } from "./agent-element.ts";
 
 /**
  * F5: at most `max` targets a list, each text and caption cut at `text`, each value at `value`,
@@ -290,6 +291,8 @@ export type ActSubmit = { method: string; action: string; fields: number };
 export type ActTarget = {
   /** Still in its document (F4). */
   alive: boolean;
+  /** In its document but not rendered (agent-browser-parity behaviour 4). */
+  hidden?: boolean;
   /** One of ELEMENT_KINDS. */
   kind?: string;
   text?: string;
@@ -336,9 +339,10 @@ export function parseActTarget(value: unknown): ActTarget | null {
       if (!isText(v.type, ELEMENT_REPLY_CAPS.type)) return null;
       out.type = v.type;
     }
-    if (v.disabled !== undefined) {
-      if (typeof v.disabled !== "boolean") return null;
-      if (v.disabled) out.disabled = true;
+    for (const key of ["disabled", "hidden"] as const) {
+      if (v[key] === undefined) continue;
+      if (typeof v[key] !== "boolean") return null;
+      if (v[key]) out[key] = true;
     }
     if (v.field !== undefined) {
       if (!isOneOf(ACT_FIELDS, v.field)) return null;
@@ -374,6 +378,33 @@ export function parseActTarget(value: unknown): ActTarget | null {
   }
 }
 
+/** At most this many of a select's options are named when a fill's value is none of them. */
+export const AGENT_SELECT_OPTIONS = 20;
+
+/** The next step for a control the page has disabled for now. */
+const ONCE_ENABLED = "call vimma_elements again once the page enables it";
+
+/**
+ * Why a label of the agent's element list no longer names an element it may act on: the page
+ * removed the element, hid it, or loaded a new page, or the label is in no list of this page.
+ */
+export type LabelCause = "gone" | "hidden" | "new-page" | "unlisted";
+
+const LABEL_CAUSES: Readonly<Record<LabelCause, string>> = Object.freeze({
+  gone: "is gone (the page removed it)",
+  hidden: "is hidden (the page hid it after the list)",
+  "new-page": "is of an earlier page (a new page loaded)",
+  unlisted: "is not in your last vimma_elements list of this page",
+});
+
+/**
+ * The one refusal of a label that no longer works, the same from every tool
+ * (agent-browser-parity behaviours 2 and 3): the label, what the page did, and the next step.
+ */
+export function labelRefusal(label: string, cause: LabelCause): string {
+  return `label "${label}" ${LABEL_CAUSES[cause]}: call vimma_elements again`;
+}
+
 /**
  * Why a click on `t` is refused, before anything is asked (F4, F9, F10; security.md M29), or
  * null when it may be asked. `crossSite`: its link goes to another site than the tab's, which
@@ -385,14 +416,17 @@ export function actRefusal(
   t: ActTarget,
   { crossSite, otherScheme = false }: { crossSite: boolean; otherScheme?: boolean },
 ): string | null {
-  if (!t.alive) return "that element is gone: call vimma_elements again";
+  if (!t.alive) return labelRefusal(label, "gone");
+  if (t.hidden) return labelRefusal(label, "hidden");
   if (t.field === "file") {
     return `label "${label}" is a file field; Vimma never clicks it: ask the user to choose the file`;
   }
   if (t.field === "select") return `label "${label}" is a select: use vimma_fill`;
   if (t.field) return `label "${label}" is a field: use vimma_fill`;
-  if (t.disabled) return `label "${label}" is disabled`;
-  if (otherScheme) return "that link does not go to a web page; Vimma does not click it";
+  if (t.disabled) return `label "${label}" is disabled: ${ONCE_ENABLED}`;
+  if (otherScheme) {
+    return `label "${label}" is a link that does not go to a web page: ask the user to open it`;
+  }
   if (crossSite) return "that link goes to another site: follow it with vimma_keys";
   return null;
 }
@@ -489,6 +523,8 @@ const SECRETS: Record<string, string> = {
 export type FillTarget = {
   /** Still in its document (F4). */
   alive: boolean;
+  /** In its document but not rendered (agent-browser-parity behaviour 4). */
+  hidden?: boolean;
   /** One of ELEMENT_KINDS. */
   kind?: string;
   /** One of FILL_FIELDS. */
@@ -504,6 +540,12 @@ export type FillTarget = {
   checked?: boolean;
   /** The value asked for parses for the field, or names an option. */
   accepts?: boolean;
+  /**
+   * A select that has no option for the value: the first AGENT_SELECT_OPTIONS options that can
+   * be chosen, and how many more there are (agent-browser-parity behaviour 5).
+   */
+  options?: ElementOption[];
+  more?: number;
   /** Where the field's form goes when submitted with its default button (F15). */
   submit?: ActSubmit;
 };
@@ -542,10 +584,27 @@ export function parseFillTarget(value: unknown): FillTarget | null {
       if (typeof v.secret !== "string" || !Object.hasOwn(SECRETS, v.secret)) return null;
       out.secret = v.secret;
     }
-    for (const key of ["disabled", "readonly", "checked", "accepts"]) {
+    for (const key of ["disabled", "hidden", "readonly", "checked", "accepts"]) {
       if (v[key] === undefined) continue;
       if (typeof v[key] !== "boolean") return null;
       if (v[key] || key === "checked" || key === "accepts") out[key] = v[key];
+    }
+    if (v.options !== undefined) {
+      if (!Array.isArray(v.options) || v.options.length > AGENT_SELECT_OPTIONS) return null;
+      const options: ElementOption[] = [];
+      for (const o of [...v.options]) {
+        if (typeof o !== "object" || o === null) return null;
+        const { value: ov, text: ot } = o as Record<string, unknown>;
+        if (!isText(ov, ELEMENT_REPLY_CAPS.text) || !isText(ot, ELEMENT_REPLY_CAPS.text)) {
+          return null;
+        }
+        options.push({ value: ov, text: ot });
+      }
+      out.options = options;
+    }
+    if (v.more !== undefined) {
+      if (!Number.isSafeInteger(v.more) || (v.more as number) < 0) return null;
+      out.more = v.more;
     }
     if (v.submit !== undefined) {
       // Stryker disable next-line StringLiteral: only the submit of this check is read, never its text
@@ -577,7 +636,8 @@ const shownValue = (s: unknown) => cutTo(String(s).replace(/\s+/g, " "), AGENT_E
  * sensitive, whatever the child says.
  */
 export function fillRefusal(label: string, t: FillTarget, value: string | boolean): string | null {
-  if (!t.alive) return "that element is gone: call vimma_elements again";
+  if (!t.alive) return labelRefusal(label, "gone");
+  if (t.hidden) return labelRefusal(label, "hidden");
   const secret =
     t.secret ?? secretOf(t.autocomplete) ?? (t.type === "password" ? "password" : undefined);
   if (secret) {
@@ -588,36 +648,59 @@ export function fillRefusal(label: string, t: FillTarget, value: string | boolea
     case "file":
       return `field "${label}" is a file field; Vimma never fills it: ask the user to choose the file`;
     case "editable":
-      return `label "${label}" is a rich text editor; Vimma does not fill those`;
+      return `label "${label}" is a rich text editor; Vimma does not fill those: ask the user to type the text`;
     case "none":
       return `label "${label}" is a ${t.kind}, not a field: use vimma_activate`;
     case "hidden":
-      return `field "${label}" is hidden`;
+      return `field "${label}" is a hidden input; Vimma does not fill it: fill the fields the page shows`;
   }
-  if (t.disabled) return `field "${label}" is disabled`;
-  if (t.readonly) return `field "${label}" is read-only`;
+  if (t.disabled) return `field "${label}" is disabled: ${ONCE_ENABLED}`;
+  if (t.readonly) {
+    return `field "${label}" is read-only: set it through the page's own control with vimma_activate`;
+  }
   if (t.field === "checkbox") {
     return typeof value === "boolean"
       ? null
-      : `field "${label}" is a checkbox: its value is true or false`;
+      : `field "${label}" is a checkbox: pass true or false as its value`;
   }
   if (t.field === "radio") {
     if (value === true) return null;
     return value === false
-      ? `field "${label}" is a radio button: to unselect it, fill another of its group with true`
-      : `field "${label}" is a radio button: its value is true`;
+      ? `field "${label}" is a radio button, which a fill cannot unselect: fill another of its group with true`
+      : `field "${label}" is a radio button: pass true as its value`;
   }
-  if (typeof value !== "string") return `field "${label}" takes text, not true or false`;
+  if (typeof value !== "string") {
+    return `field "${label}" takes text, not true or false: pass its value as a string`;
+  }
   if (t.field !== "textarea" && value.includes("\n")) {
-    return `field "${label}" is one line: its value must not contain a line break`;
+    return `field "${label}" is one line: pass a value without a line break`;
   }
   if (t.accepts === false) {
     return t.field === "select"
-      ? `select "${label}" has no option with the value or text "${shownValue(value)}"`
-      : `field "${label}" does not take "${shownValue(value)}" as a ${t.type ?? "value"}`;
+      ? selectRefusal(label, value, t)
+      : `field "${label}" does not take "${shownValue(value)}" as a ${t.type ?? "value"}: pass a value in the field's own format`;
   }
   return null;
 }
+
+/**
+ * A select's refusal of a value it has no option for (agent-browser-parity behaviour 5): its
+ * options with their values and texts, so that the next call can name one without listing the
+ * page again; at most AGENT_SELECT_OPTIONS of them, then how many more. The options are the
+ * page's words, so they go inside the untrusted-content delimiters (security.md M7), each on one
+ * line and cut as the element list cuts its texts.
+ */
+function selectRefusal(label: string, value: string, t: FillTarget): string {
+  const refused = `select "${label}" has no option with the value or text "${shownValue(value)}"`;
+  if (!t.options) return `${refused}: call vimma_elements to see its options`;
+  if (!t.options.length && !t.more) return `${refused}: ask the user, it has no option to choose`;
+  const listed = t.options.map((o) => `"${pageWords(o.value)}" (${pageWords(o.text)})`);
+  const more = t.more ? `\nand ${t.more} more` : "";
+  return `${refused}: fill one of its options:\n${wrapUntrusted(listed.join(", "))}${more}`;
+}
+
+/** @param s  a page's string, shown in a refusal on one line, as the element list shows it */
+const pageWords = (s: string) => cutTo(shown(s).replace(/\s+/g, " ").trim(), AGENT_ELEMENTS.text);
 
 /**
  * What a fill is, for `:mcp log` (F14, F28): each field's label, name and value in full (the

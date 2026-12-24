@@ -113,7 +113,7 @@ export const AgentActors = {
       until: number;
       typed?: number;
     },
-  ): Promise<"ok" | "gone" | "changed"> {
+  ): Promise<"ok" | "gone" | "hidden" | "changed"> {
     if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
@@ -127,7 +127,7 @@ export const AgentActors = {
         until,
         ...(typed === undefined ? {} : { typed }),
       });
-      return reply === "ok" || reply === "changed" ? reply : "gone";
+      return reply === "ok" || reply === "hidden" || reply === "changed" ? reply : "gone";
     } catch {
       return "gone";
     }
@@ -141,7 +141,10 @@ export const AgentActors = {
    * (agentClickOutcome).
    * @param asked  `until`: ms since the epoch; the child hovers nothing later
    */
-  async agentHover(target: HintTarget, { until }: { until: number }): Promise<"ok" | "gone"> {
+  async agentHover(
+    target: HintTarget,
+    { until }: { until: number },
+  ): Promise<"ok" | "gone" | "hidden"> {
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -151,7 +154,7 @@ export const AgentActors = {
         step: nextStep(target),
         until,
       });
-      return reply === "ok" ? "ok" : "gone";
+      return reply === "ok" || reply === "hidden" ? reply : "gone";
     } catch {
       return "gone";
     }
@@ -506,7 +509,7 @@ export const AgentActors = {
       expect: { field: string; type: string | null };
       until: number;
     },
-  ): Promise<"ok" | "gone" | "changed"> {
+  ): Promise<"ok" | "gone" | "hidden" | "changed"> {
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -517,7 +520,7 @@ export const AgentActors = {
         expect,
         until,
       });
-      return reply === "ok" || reply === "changed" ? reply : "gone";
+      return reply === "ok" || reply === "hidden" || reply === "changed" ? reply : "gone";
     } catch {
       return "gone";
     }

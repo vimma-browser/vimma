@@ -436,7 +436,9 @@ listeners for `mousemove`, `pointermove` and `mouseover`:
      releases. `label` and `release` are mutually exclusive, and one is required;
    - the element must still be the one listed and on an http or https page (as F8-F10);
      nothing else is refused: hovering a field, a file input, a disabled control or a link to
-     another site does none of what makes clicking them dangerous;
+     another site does none of what makes clicking them dangerous; (Since changed: an element
+     the page hid after the list is refused too, [agent-browser-parity](agent-browser-parity.md)
+     behaviour 4.)
    - the step waits for the page to settle and returns `changed` exactly as `vimma_activate`
      does (mcp-forms F11 and its later notes), and with `elements: true` the new element list,
      so one call reveals and lists;

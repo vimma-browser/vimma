@@ -37,6 +37,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const TEXT = 512;
 const VALUE = 1024;
 const OPTIONS = 50;
+// core AGENT_SELECT_OPTIONS: the options a fill's refusal names.
+const SELECT_OPTIONS = 20;
 const FORMS = 64;
 const ACTION = 8192;
 
@@ -823,6 +825,7 @@ function linkHrefOf(el: Element): string | null {
 /** What actTargetOf answers; the parent checks it again (core parseActTarget). */
 export type ActTargetRaw = {
   alive: boolean;
+  hidden?: true;
   kind?: string;
   text?: string;
   type?: string;
@@ -833,6 +836,42 @@ export type ActTargetRaw = {
 };
 
 /**
+ * Whether the page renders `el` now (agent-browser-parity behaviour 4): its frame's embedding
+ * element is shown, and it, or its first child as for a link around a floated image or one drawn
+ * with `display: contents` (hint-collect's visibleRect), is displayed and visible with a box of
+ * at least one pixel. Off screen counts as rendered; transparency does not hide it, since pages
+ * draw their own controls over a transparent native one.
+ */
+function renderedNow(el: Element): boolean {
+  // Styles of the parent document's <iframe> do not reach this document's checks: each embedder
+  // in this process is checked as the element is (checkVisibility flushes its styles), and one
+  // in another process through the flag Firefox sets on the frame's browsing context, which
+  // follows the embedder's style once that document has flushed it (nsSubDocumentFrame).
+  for (
+    let win: Window | null = el.ownerDocument.defaultView;
+    win;
+    win = win.parent === win ? null : win.parent
+  ) {
+    const embedder = win.frameElement;
+    if (embedder) {
+      if (!embedder.checkVisibility({ visibilityProperty: true })) return false;
+    } else {
+      const bc = win.browsingContext as BrowsingContext & {
+        isUnderHiddenEmbedderElement?: boolean;
+      };
+      if (bc?.isUnderHiddenEmbedderElement) return false;
+      break;
+    }
+  }
+  for (const source of [el, el.firstElementChild]) {
+    // A display: contents element has no box of its own, so checkVisibility is false for it.
+    if (!source?.checkVisibility({ visibilityProperty: true })) continue;
+    for (const r of source.getClientRects()) if (r.width >= 1 && r.height >= 1) return true;
+  }
+  return false;
+}
+
+/**
  * The element now, as a click on it would find it (F4, F9, F10, F15), for core's
  * `parseActTarget`: its kind and text, whether it is disabled, a field the click would reach,
  * the link it would follow, and the form it would submit.
@@ -841,6 +880,7 @@ export function actTargetOf(el: Element | null | undefined): ActTargetRaw {
   if (!el?.isConnected) return { alive: false };
   const kind = kindOf(el);
   const out: ActTargetRaw = { alive: true, kind, text: cap(textOf(el, kind), TEXT) };
+  if (!renderedNow(el)) out.hidden = true;
   if (isHTML(el, "input") || isHTML(el, "button")) out.type = cap(el.type, 32);
   if (el.matches(":disabled")) out.disabled = true;
   const field = fieldOf(el) ?? fieldOf(labelledControl(el));
@@ -898,13 +938,18 @@ function fillFieldOf(el: Element | null | undefined) {
   return isHTMLElement(el) && el.isContentEditable ? "editable" : "none";
 }
 
+/** A select's options that the user can choose. */
+function choosable(select: HTMLSelectElement) {
+  // `:disabled` counts a disabled group too, which the user cannot choose from either.
+  return [...select.options].filter((o) => !o.matches(":disabled"));
+}
+
 /**
  * The option of a select that a fill's value names: by its value, else by its exact text.
  * Disabled options are never chosen, as the user cannot choose them.
  */
 function optionOf(select: HTMLSelectElement, value: string) {
-  // `:disabled` counts a disabled group too, which the user cannot choose from either.
-  const options = [...select.options].filter((o) => !o.matches(":disabled"));
+  const options = choosable(select);
   return options.find((o) => o.value === value) ?? options.find((o) => o.text === value) ?? null;
 }
 
@@ -952,6 +997,7 @@ export function defaultSubmitOf(
 /** What fillTargetOf answers; the parent checks it again (core parseFillTarget). */
 export type FillTargetRaw = {
   alive: boolean;
+  hidden?: true;
   kind?: string;
   field?: string;
   type?: string;
@@ -963,6 +1009,8 @@ export type FillTargetRaw = {
   disabled?: true;
   checked?: boolean;
   accepts?: boolean;
+  options?: { value: string; text: string }[];
+  more?: number;
   submit?: { method: string; action: string; fields: number };
 };
 
@@ -977,6 +1025,7 @@ export function fillTargetOf(el: Element | null | undefined, value: unknown): Fi
   const field = fillFieldOf(el);
   const control = fieldElementOf(el);
   const out: FillTargetRaw = { alive: true, kind, field };
+  if (!renderedNow(el)) out.hidden = true;
   if (isHTML(el, "input")) out.type = cap(el.type, 32);
   else if (el.localName === "textarea") out.type = "textarea";
   if (["input", "select", "textarea"].includes(el.localName)) {
@@ -997,8 +1046,18 @@ export function fillTargetOf(el: Element | null | undefined, value: unknown): Fi
   if (isHTML(el, "input") && (field === "checkbox" || field === "radio")) out.checked = el.checked;
   if (typeof value === "string") {
     if (field === "text" && isHTML(el, "input")) out.accepts = inputTakes(el, value);
-    else if (field === "select" && isHTML(el, "select")) out.accepts = !!optionOf(el, value);
-    else if (field === "textarea") out.accepts = true;
+    else if (field === "select" && isHTML(el, "select")) {
+      out.accepts = !!optionOf(el, value);
+      // agent-browser-parity behaviour 5: the options the refusal names, as a user could pick.
+      if (!out.accepts) {
+        const options = choosable(el);
+        out.options = options.slice(0, SELECT_OPTIONS).map((o) => ({
+          value: cap(o.value, TEXT),
+          text: cap(o.text, TEXT),
+        }));
+        if (options.length > SELECT_OPTIONS) out.more = options.length - SELECT_OPTIONS;
+      }
+    } else if (field === "textarea") out.accepts = true;
   }
   const form = control ? formOf(control) : null;
   const submit = form ? defaultSubmitOf(form) : null;

@@ -733,7 +733,7 @@ describe("what a click refuses (F4, F9, F10)", () => {
 
   test("a gone element, a field, a select, a file field, a disabled control are refused", () => {
     expect(actRefusal("sg", { alive: false }, ok)).toBe(
-      "that element is gone: call vimma_elements again",
+      'label "sg" is gone (the page removed it): call vimma_elements again',
     );
     expect(actRefusal("sd", { alive: true, kind: "field", text: "", field: "text" }, ok)).toBe(
       'label "sd" is a field: use vimma_fill',
@@ -751,13 +751,15 @@ describe("what a click refuses (F4, F9, F10)", () => {
     expect(actRefusal("sd", { alive: true, kind: "click", text: "", field: "file" }, ok)).toBe(
       'label "sd" is a file field; Vimma never clicks it: ask the user to choose the file',
     );
-    expect(actRefusal("sd", { ...button, disabled: true }, ok)).toBe('label "sd" is disabled');
+    expect(actRefusal("sd", { ...button, disabled: true }, ok)).toBe(
+      'label "sd" is disabled: call vimma_elements again once the page enables it',
+    );
   });
 
   test("a link to something other than a web page is refused", () => {
     const mail = { alive: true, kind: "link", text: "Mail", href: "mailto:a@example.com" };
     expect(actRefusal("sg", mail, { crossSite: false, otherScheme: true })).toBe(
-      "that link does not go to a web page; Vimma does not click it",
+      'label "sg" is a link that does not go to a web page: ask the user to open it',
     );
   });
 
@@ -867,7 +869,7 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
 
   test("a gone element is refused", () => {
     expect(fillRefusal("sd", { alive: false }, "x")).toBe(
-      "that element is gone: call vimma_elements again",
+      'label "sd" is gone (the page removed it): call vimma_elements again',
     );
   });
 
@@ -908,13 +910,17 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
       'field "sg" is a file field; Vimma never fills it: ask the user to choose the file',
     );
     expect(fillRefusal("sg", { alive: true, kind: "field", field: "editable" }, "x")).toBe(
-      'label "sg" is a rich text editor; Vimma does not fill those',
+      'label "sg" is a rich text editor; Vimma does not fill those: ask the user to type the text',
     );
     expect(fillRefusal("sg", { alive: true, kind: "field", field: "hidden" }, "x")).toBe(
-      'field "sg" is hidden',
+      'field "sg" is a hidden input; Vimma does not fill it: fill the fields the page shows',
     );
-    expect(fillRefusal("sg", { ...text, disabled: true }, "x")).toBe('field "sg" is disabled');
-    expect(fillRefusal("sg", { ...text, readonly: true }, "x")).toBe('field "sg" is read-only');
+    expect(fillRefusal("sg", { ...text, disabled: true }, "x")).toBe(
+      'field "sg" is disabled: call vimma_elements again once the page enables it',
+    );
+    expect(fillRefusal("sg", { ...text, readonly: true }, "x")).toBe(
+      'field "sg" is read-only: set it through the page\'s own control with vimma_activate',
+    );
   });
 
   test("what is not a field is refused: vimma_activate clicks it", () => {
@@ -928,25 +934,31 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
 
   test("a value of the wrong kind, a line break in one line, a value that does not parse", () => {
     expect(fillRefusal("sd", box, "yes")).toBe(
-      'field "sd" is a checkbox: its value is true or false',
+      'field "sd" is a checkbox: pass true or false as its value',
     );
-    expect(fillRefusal("sd", radio, "on")).toBe('field "sd" is a radio button: its value is true');
+    expect(fillRefusal("sd", radio, "on")).toBe(
+      'field "sd" is a radio button: pass true as its value',
+    );
     expect(fillRefusal("sd", radio, false)).toBe(
-      'field "sd" is a radio button: to unselect it, fill another of its group with true',
+      'field "sd" is a radio button, which a fill cannot unselect: fill another of its group with true',
     );
-    expect(fillRefusal("sd", text, true)).toBe('field "sd" takes text, not true or false');
-    expect(fillRefusal("sd", select, false)).toBe('field "sd" takes text, not true or false');
+    expect(fillRefusal("sd", text, true)).toBe(
+      'field "sd" takes text, not true or false: pass its value as a string',
+    );
+    expect(fillRefusal("sd", select, false)).toBe(
+      'field "sd" takes text, not true or false: pass its value as a string',
+    );
     expect(fillRefusal("sd", text, "a\nb")).toBe(
-      'field "sd" is one line: its value must not contain a line break',
+      'field "sd" is one line: pass a value without a line break',
     );
     expect(fillRefusal("sd", { ...select, accepts: false }, "Norway")).toBe(
-      'select "sd" has no option with the value or text "Norway"',
+      'select "sd" has no option with the value or text "Norway": call vimma_elements to see its options',
     );
     expect(fillRefusal("sd", { ...text, type: "date", accepts: false }, "tomorrow")).toBe(
-      'field "sd" does not take "tomorrow" as a date',
+      'field "sd" does not take "tomorrow" as a date: pass a value in the field\'s own format',
     );
     expect(fillRefusal("sd", { ...select, accepts: false }, "x".repeat(200))).toBe(
-      `select "sd" has no option with the value or text "${"x".repeat(79)}…"`,
+      `select "sd" has no option with the value or text "${"x".repeat(79)}…": call vimma_elements to see its options`,
     );
   });
 });
@@ -2079,7 +2091,7 @@ describe("the child's replies before a click or a fill, at their edges (mutation
       checked: false,
     });
     expect(fillRefusal("sd", t as NonNullable<typeof t>, "not an email")).toBe(
-      'field "sd" does not take "not an email" as a email',
+      'field "sd" does not take "not an email" as a email: pass a value in the field\'s own format',
     );
     expect(parseFillTarget({ ...email, readonly: false })).toEqual(email);
     expect(parseFillTarget({ ...email, submit })?.submit).toEqual(submit);
@@ -2190,10 +2202,12 @@ describe("the element list, clicks, fills and console reads, at their edges (mut
   test("a fill's refusal shows the value on one line; a field without a type takes a value", () => {
     const select = { alive: true, kind: "select", field: "select", accepts: false };
     expect(fillRefusal("sd", select, "a \t\t b")).toBe(
-      'select "sd" has no option with the value or text "a b"',
+      'select "sd" has no option with the value or text "a b": call vimma_elements to see its options',
     );
     const untyped = { alive: true, kind: "field", field: "text", accepts: false };
-    expect(fillRefusal("sd", untyped, "x")).toBe('field "sd" does not take "x" as a value');
+    expect(fillRefusal("sd", untyped, "x")).toBe(
+      'field "sd" does not take "x" as a value: pass a value in the field\'s own format',
+    );
   });
 
   test("a fill's detail: a field without a name, and one field sent", () => {
