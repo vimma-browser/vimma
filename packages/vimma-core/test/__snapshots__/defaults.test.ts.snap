@@ -453,7 +453,8 @@ tabline_mouse = false          # true: a click on a tab line entry selects, a do
 notice_ms = 1500               # notices' base time in ms (500–6000); times scale with it
 
 [statusbar]
-tab = true    # false drops the status bar's tab number and title while the tab line shows them
+tab = true          # false drops the bar's tab number and title while the tab line shows them
+progress = "off"    # page load progress: "off", "line", "percent" or "both" (Firefox's estimate)
 
 [tabs]
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never

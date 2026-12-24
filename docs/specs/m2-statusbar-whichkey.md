@@ -126,7 +126,9 @@ screenshot baselines (the e2e harness).
   shown decoded), none for `about:blank`. (Since changed: in Reader View the URL is the
   article's, `pageUrl` in `core/pageurl.mjs`, as Firefox's address bar shows it; issue #1310.)
   Loading is the tab's `busy` attribute; Firefox exposes
-  no page-load fraction, so the segment reads `loading`.
+  no page-load fraction, so the segment reads `loading`. (Since changed: Firefox does send one, to
+  each tab's progress listener; `[statusbar] progress` shows it as a percentage, a line or both,
+  [statusbar-load-progress](statusbar-load-progress.md).)
 - **Tab labels.** `StatusBar` takes a `labelFor(tab)` option (default: none), which the tab
   rename spec fills from its label store; core's `displayLabel` already prefers it.
 - **Typecheck.** `tools/sync-core.mjs` (Since changed: `sync-core.ts`, ADR-025) now also copies the

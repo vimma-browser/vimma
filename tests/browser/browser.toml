@@ -230,6 +230,9 @@ support-files = ["head_vimma_control.js", "file_vimma_slow.sjs"]
 ["browser_vimma_statusbar.js"]
 support-files = ["file_vimma_title.html"]
 
+["browser_vimma_statusbar_progress.js"]
+support-files = ["file_vimma_progress.sjs", "file_vimma_title.html"]
+
 ["browser_vimma_search.js"]
 support-files = ["file_vimma_search_post.sjs"]
 

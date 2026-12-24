@@ -123,6 +123,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/layouts.mjs": typeof import("../src/browser/base/content/vimma/core/layouts.mjs");
   "chrome://browser/content/vimma/core/link-urls.mjs": typeof import("../src/browser/base/content/vimma/core/link-urls.mjs");
   "chrome://browser/content/vimma/core/load-errors.mjs": typeof import("../src/browser/base/content/vimma/core/load-errors.mjs");
+  "chrome://browser/content/vimma/core/load-progress.mjs": typeof import("../src/browser/base/content/vimma/core/load-progress.mjs");
   "chrome://browser/content/vimma/core/logins.mjs": typeof import("../src/browser/base/content/vimma/core/logins.mjs");
   "chrome://browser/content/vimma/core/modes.mjs": typeof import("../src/browser/base/content/vimma/core/modes.mjs");
   "chrome://browser/content/vimma/core/motions.mjs": typeof import("../src/browser/base/content/vimma/core/motions.mjs");
@@ -312,6 +313,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/grep.mjs": typeof import("../src/browser/base/content/vimma/ui/grep.mts");
   "chrome://browser/content/vimma/ui/help-overlay.mjs": typeof import("../src/browser/base/content/vimma/ui/help-overlay.mts");
   "chrome://browser/content/vimma/ui/hint-overlay.mjs": typeof import("../src/browser/base/content/vimma/ui/hint-overlay.mts");
+  "chrome://browser/content/vimma/ui/load-progress.mjs": typeof import("../src/browser/base/content/vimma/ui/load-progress.mts");
   "chrome://browser/content/vimma/ui/notice.mjs": typeof import("../src/browser/base/content/vimma/ui/notice.mts");
   "chrome://browser/content/vimma/ui/pdf-outline.mjs": typeof import("../src/browser/base/content/vimma/ui/pdf-outline.mts");
   "chrome://browser/content/vimma/ui/picker.mjs": typeof import("../src/browser/base/content/vimma/ui/picker.mts");

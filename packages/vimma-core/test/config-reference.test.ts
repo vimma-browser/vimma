@@ -86,6 +86,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "ui.tabline_mouse",
         "ui.notice_ms",
         "statusbar.tab",
+        "statusbar.progress",
         "tabs.sleep_after",
         "tabs.sleep_on_low_memory",
         "tabs.close_last",

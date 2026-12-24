@@ -20,6 +20,7 @@ import {
 import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
+import { PROGRESS_DEFAULT, PROGRESS_SETTINGS } from "../ui/load-progress.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
@@ -88,6 +89,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { TabLineSetting, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
@@ -206,9 +208,10 @@ export type ResolvedConfig = {
   };
   /**
    * `[statusbar]`: whether the status bar keeps its tab and title while the tab line is drawn
-   * (docs/specs/tab-line.md decision 16)
+   * (docs/specs/tab-line.md decision 16); `progress`, what the bar shows of a page load's
+   * progress (docs/specs/statusbar-load-progress.md behaviour 1)
    */
-  statusbar: { tab: boolean };
+  statusbar: { tab: boolean; progress: ProgressSetting };
   /**
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
@@ -449,8 +452,8 @@ const UI_KEYS = [
   "tabline_mouse",
   "notice_ms",
 ];
-/** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
-const STATUSBAR_KEYS = ["tab"];
+/** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
+const STATUSBAR_KEYS = ["tab", "progress"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
@@ -1103,7 +1106,12 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   if (isTable(raw.statusbar)) {
     for (const [key, v] of Object.entries(raw.statusbar)) {
       const path = ["statusbar", key];
-      if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
+      if (key === "progress") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!PROGRESS_SETTINGS.includes(v as ProgressSetting)) {
+          fail(path, 'must be "off", "line", "percent" or "both"', closest(v, PROGRESS_SETTINGS));
+        }
+      } else if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1826,7 +1834,10 @@ export function mergeWithDefaults(
       tablineMouse: user.ui?.tabline_mouse ?? false,
       noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
-    statusbar: { tab: user.statusbar?.tab ?? true },
+    statusbar: {
+      tab: user.statusbar?.tab ?? true,
+      progress: user.statusbar?.progress ?? PROGRESS_DEFAULT,
+    },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,

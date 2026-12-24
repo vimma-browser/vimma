@@ -235,6 +235,7 @@
   "browser_vimma_start_page.js": 15,
   "browser_vimma_state_waits.js": 9,
   "browser_vimma_statusbar.js": 6,
+  "browser_vimma_statusbar_progress.js": 7,
   "browser_vimma_system_addons.js": 1,
   "browser_vimma_tab_keys.js": 20,
   "browser_vimma_tab_number.js": 5,

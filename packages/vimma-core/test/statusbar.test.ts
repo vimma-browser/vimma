@@ -312,6 +312,38 @@ describe("status bar segments", () => {
     expect(texts(statusSegments({ ...base, pane: { index: 1, count: 2 } })).pane).toBe("pane 1/2");
   });
 
+  // docs/specs/statusbar-load-progress.md behaviours 3 and 5.
+  test("the load percentage reads NN% and keeps the loading segment's place in a narrow bar", () => {
+    expect(texts(statusSegments({ ...base, loading: true, progress: 0.99 })).loading).toBe("99%");
+    const input: StatusInput = {
+      mode: "normal",
+      loading: true,
+      progress: 0.42,
+      tab: {
+        index: 1,
+        count: 2,
+        title: "A rather long page title",
+        url: "https://www.example.com/some/long/path",
+        origin: { host: "www.example.com", base: "example.com" },
+      },
+    };
+    const segs = statusSegments(input);
+    for (let w = 1; w <= statusWidth(segs) + 1; w++) {
+      const fit = fitStatus(segs, w);
+      const ids = fit.map((s) => s.id);
+      const at = `${w}: ${fit.map((s) => s.text).join("|")}`;
+      // The URL gives way before the percentage.
+      if (ids.includes("url")) expect(ids, at).toContain("loading");
+      // The percentage gives way before the title is cut.
+      const title = fit.find((s) => s.id === "title");
+      if (title && title.text !== "A rather long page title") {
+        expect(ids, at).not.toContain("loading");
+      }
+      const loading = fit.find((s) => s.id === "loading");
+      if (loading) expect(loading.text, at).toBe("42%");
+    }
+  });
+
   test("a hidden view (side-panel-unsplit decision 27): split N hidden, dim, cut first", () => {
     const segs = statusSegments({ ...base, pane: { index: 2, count: 3, hidden: true } });
     expect(texts(segs).pane).toBe("split 3 hidden");

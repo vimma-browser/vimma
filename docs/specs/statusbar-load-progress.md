@@ -1,6 +1,6 @@
 # Spec: statusbar-load-progress
 
-Status: accepted · Area: `packages/vimma-core/src/ui/statusbar.ts`, `ui/load-progress.ts` (new),
+Status: implemented · Area: `packages/vimma-core/src/ui/statusbar.ts`, `ui/load-progress.ts` (new),
 `config/config.ts`, `config/defaults.ts`; `src/browser/base/content/vimma/ui/statusbar.mts`,
 `ui/load-progress.mts` (new), `config/ConfigHost.sys.mts`;
 `src/browser/themes/shared/vimma/statusbar.css`; `docs/guide.md`, `docs/config.md` and

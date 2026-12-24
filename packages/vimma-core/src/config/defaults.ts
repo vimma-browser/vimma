@@ -22,6 +22,7 @@ import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
@@ -126,9 +127,10 @@ export type UserConfig = {
   passwords?: { save?: boolean; fill_on_load?: boolean; manager?: string; fill_command?: string };
   /**
    * whether the status bar keeps its tab and title while the tab line is drawn
-   * (docs/specs/tab-line.md decision 16)
+   * (docs/specs/tab-line.md decision 16), and what it shows of a page load's progress
+   * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
-  statusbar?: { tab?: boolean };
+  statusbar?: { tab?: boolean; progress?: ProgressSetting };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -687,7 +689,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
   },
-  statusbar: { tab: true },
+  statusbar: { tab: true, progress: "off" },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -1157,7 +1159,12 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "tab",
             c.statusbar.tab,
-            "false drops the status bar's tab number and title while the tab line shows them",
+            "false drops the bar's tab number and title while the tab line shows them",
+          ),
+          set(
+            "progress",
+            c.statusbar.progress,
+            'page load progress: "off", "line", "percent" or "both" (Firefox\'s estimate)',
           ),
         ]),
       ],

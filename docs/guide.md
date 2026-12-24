@@ -1689,8 +1689,10 @@ with `F11` keeps it. From the left:
   red, stays until you next open the [downloads picker](#downloads) in that window. It never
   shows a file name, and a screen reader hears `downloading 42%` and, once, each file that
   finished, failed or was blocked;
-- `loading` while the page loads, then its **URL** without `https://` (in Reader View the
-  article's own URL, as Firefox's address bar shows it, and `yy`, `gu` and `gU` use that one too);
+- `loading` while the page loads (or how far it has come, as `42%` and a line along the bar's
+  top edge, when you turn that on: "Load progress" below), then its **URL** without `https://`
+  (in Reader View the article's own URL, as Firefox's address bar shows it, and `yy`, `gu` and
+  `gU` use that one too);
 - with the [toolbar hidden](#hiding-the-toolbar), `not secure` in red for a page Firefox's
   address bar would warn about (an `http:` page keeps its `http://`), `using camera, mic` (or
   screen, location, XR, serial) while the page uses them, and `private` in a private window that
@@ -1705,6 +1707,23 @@ With the toolbar hidden the URL is the only place the address shows, so it outla
 a title never takes its place, and in a narrow window it loses its path and then its leftmost
 subdomains, never the site's own domain: `…evil.example…`, not `accounts.google.com…`. A blank
 page another page opened says so: `about:blank from example.com`.
+
+**Load progress.** To see how far a page load has come, set
+`[statusbar] progress` in [config.toml](#configtoml):
+
+```toml
+[statusbar]
+progress = "line"   # "off" (the default), "line", "percent" or "both"
+```
+
+`"line"` draws a thin line in the theme's accent colour along the top edge of the status bar,
+growing as the page arrives; when the page has loaded it fills the bar and fades, and a load you
+stop (`Esc`) or that fails fades where it was. `"percent"` shows `42%` in place of `loading`,
+and `"both"` shows the two. Only the selected tab's load shows, and switching tabs shows the
+new tab's at once. With reduced motion set in your system, the line moves in steps and goes
+without fading. The figure is Firefox's own estimate from the bytes it has received: it starts
+only once the page's size is known, so some pages show just `loading`, and it can pause or jump
+as the page asks for more. That is why it is off by default.
 
 After `ctrl+b` (or any key that starts a longer sequence) only the pending keys show in the bar;
 no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, then

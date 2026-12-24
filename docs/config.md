@@ -136,9 +136,10 @@ its length, an error at least 6 s.
 
 ### `[statusbar]`
 
-| Key   | Default | What it does                                                                    |
-| ----- | ------- | ------------------------------------------------------------------------------- |
-| `tab` | `true`  | false drops the status bar's tab number and title while the tab line shows them |
+| Key        | Default | What it does                                                                |
+| ---------- | ------- | --------------------------------------------------------------------------- |
+| `tab`      | `true`  | false drops the bar's tab number and title while the tab line shows them    |
+| `progress` | `"off"` | page load progress: "off", "line", "percent" or "both" (Firefox's estimate) |
 
 ### `[panel]`
 
