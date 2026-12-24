@@ -89,25 +89,36 @@
   /* settles between two of Firefox's progress notifications, at least 160 ms apart */
   transition: width 250ms linear;
 
+  /* Reduced motion: no transition here or in a state below (docs/specs/m7-a11y.md behaviour 5,
+     checked by tools/test/chrome-css.test.ts), and the module removes the line at the end of a
+     load without the done or stopped state (statusbar-load-progress behaviour 9). */
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+  }
+
   &[state="done"] {
     opacity: 0;
     transition:
       width 300ms linear,
       opacity 300ms linear;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
   }
 
   &[state="stopped"] {
     opacity: 0;
     transition: opacity 300ms linear;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
   }
 
   /* a tab switch or a new load: no slide from the old width */
   &[instant] {
     transition: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none !important;
   }
 }
 
