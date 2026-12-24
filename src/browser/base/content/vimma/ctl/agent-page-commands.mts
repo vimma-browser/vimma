@@ -97,6 +97,7 @@ import { RedirectGuard, siteOfHost, siteOfUrl } from "./agent-sites.mjs";
 import type { ConnId, LogOutcome } from "../core/agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
 import type { AgentArgs } from "../core/control.mjs";
+import type { OffscreenCount } from "../core/hints.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
 import { allowanceKey, isConsequential, mayAllowHere } from "../core/agent-checkpoint.mjs";
@@ -244,7 +245,10 @@ async function pageElements(
   tab: Tab,
   still: () => void,
   { query, kinds, hrefs, full = false }: ListOptions = {},
-): Promise<{ elements: string; dropped: number; repeated?: string[] } | { refused: string }> {
+): Promise<
+  | { elements: string; dropped: number; repeated?: string[]; offscreen?: OffscreenCount }
+  | { refused: string }
+> {
   // Where the page is scrolled before the list is made: labels are drawn on a screenshot only
   // while it has not moved since (F20).
   const scroll = await VimmaActors.scrollPosition(tab.linkedBrowser);
@@ -269,6 +273,7 @@ async function pageElements(
     elements: listed.elements,
     dropped: listed.dropped,
     ...(listed.repeated.length ? { repeated: listed.repeated } : {}),
+    ...(listed.offscreen ? { offscreen: listed.offscreen } : {}),
   };
 }
 
@@ -312,7 +317,7 @@ async function stepList(
   filters: ListOptions,
 ): Promise<
   { url: string; title: string } & (
-    | { elements: string; dropped: number; repeated?: string[] }
+    | { elements: string; dropped: number; repeated?: string[]; offscreen?: OffscreenCount }
     | { unlisted: string; loadError?: string }
   )
 > {

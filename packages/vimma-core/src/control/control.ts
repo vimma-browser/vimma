@@ -1359,8 +1359,14 @@ const isCount = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
  * untrusted-content delimiters, and how many elements were left out (security.md M31).
  */
 function checkElementsResult(result: Obj, errors: string[]) {
-  noExtraFields(result, ["url", "title", "elements", "dropped", "repeated"], errors, "result.");
+  noExtraFields(
+    result,
+    ["url", "title", "elements", "dropped", "repeated", "offscreen"],
+    errors,
+    "result.",
+  );
   checkRepeated(result, errors);
+  checkOffscreen(result, errors);
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
   if (!insideDelimiters(result.elements)) {
     errors.push("result.elements must be inside the untrusted-content delimiters");
@@ -1387,12 +1393,39 @@ function checkRepeated(result: Obj, errors: string[]) {
 }
 
 /**
+ * How many elements of the listed kinds are off screen, above and below
+ * (agent-browser-parity behaviour 8): two counts, at least one above zero (nothing off screen is
+ * said by leaving the field out), `capped` only as true, and only with a list.
+ */
+function checkOffscreen(result: Obj, errors: string[]) {
+  if (!("offscreen" in result)) return;
+  if (!("elements" in result)) {
+    errors.push("result.offscreen comes only with result.elements");
+    return;
+  }
+  const o = result.offscreen as Obj;
+  const counts =
+    typeof o === "object" &&
+    o !== null &&
+    !Array.isArray(o) &&
+    Object.keys(o).every((k) => k === "above" || k === "below" || k === "capped") &&
+    isCount(o.above) &&
+    isCount(o.below) &&
+    (o.above as number) + (o.below as number) > 0 &&
+    (!("capped" in o) || o.capped === true);
+  if (!counts) {
+    errors.push("result.offscreen must be counts above and below, at least one of them above zero");
+  }
+}
+
+/**
  * The element list a step returns when asked with `elements` (issue #584), checked as
  * `agent-elements`' own (security.md M31): inside the untrusted-content delimiters with how many
  * were left out, or why there is none, in fixed words.
  */
 function checkStepList(result: Obj, errors: string[]) {
   checkRepeated(result, errors);
+  checkOffscreen(result, errors);
   const listed = "elements" in result;
   if (listed !== "dropped" in result) {
     errors.push("result.elements and result.dropped come together");
@@ -1481,6 +1514,7 @@ function checkOpenResult(result: Obj, errors: string[]) {
       "elements",
       "dropped",
       "repeated",
+      "offscreen",
       "unlisted",
       "loadError",
       "read",
@@ -1590,6 +1624,7 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
       "elements",
       "dropped",
       "repeated",
+      "offscreen",
       "unlisted",
       "loadError",
       ...extra,

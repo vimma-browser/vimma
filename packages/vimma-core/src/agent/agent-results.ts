@@ -295,7 +295,49 @@ function listItems(tab: string, filtered: boolean, result: AgentResult): ToolCon
       ),
     );
   }
+  if (result.offscreen !== undefined) items.push(item(offscreenNote(result.offscreen, filtered)));
   return items;
+}
+
+/**
+ * The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
+ * #2580): how many are below and above, and how to reach them, so that an agent can tell a long
+ * page from a short one without scrolling to find out. Counted over every kind the list holds,
+ * so a filtered list says they were not matched either (mcp/render.rs, `offscreen_note`).
+ */
+function offscreenNote(value: unknown, filtered: boolean) {
+  const o = value as AgentResult | null;
+  const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0;
+  const counts =
+    typeof o === "object" &&
+    o !== null &&
+    !Array.isArray(o) &&
+    Object.keys(o).every((k) => k === "above" || k === "below" || k === "capped") &&
+    count(o.above) &&
+    count(o.below) &&
+    Number(o.above) + Number(o.below) > 0 &&
+    (!("capped" in o) || o.capped === true);
+  if (!counts) throw new Broken("Vimma's result has an off-screen count that is not one");
+  const above = Number(o.above);
+  const below = Number(o.below);
+  const first = below > 0 ? below : above;
+  const more = `${o.capped ? "at least " : ""}${first} more element${first === 1 ? "" : "s"}`;
+  const where =
+    below > 0 && above > 0
+      ? `below the screen and ${above} above`
+      : below > 0
+        ? "below the screen"
+        : "above the screen";
+  const scroll =
+    below > 0 && above > 0
+      ? "scroll with vimma_keys, d down or u up,"
+      : below > 0
+        ? "scroll down with vimma_keys d"
+        : "scroll up with vimma_keys u";
+  return (
+    `(${more} ${where}, not listed${filtered ? " or matched" : ""}: ${scroll} and call ` +
+    "vimma_elements again)"
+  );
 }
 
 /** A JSON string, as mcp/render.rs prints a title or a query: quoted, its quotes escaped. */

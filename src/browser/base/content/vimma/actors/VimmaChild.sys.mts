@@ -12,7 +12,14 @@ import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
 import { inputIndex } from "../core/pageurl.mjs";
 import { suggestionListOpen } from "../core/suggestions.mjs";
 import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
-import { collectTargets, linkText, parentOf, targetText, viewportSize } from "./hint-collect.mjs";
+import {
+  collectTargets,
+  countOffScreen,
+  linkText,
+  parentOf,
+  targetText,
+  viewportSize,
+} from "./hint-collect.mjs";
 import { describeAgentElements } from "./agent-fields.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
@@ -1456,6 +1463,8 @@ export class VimmaChild extends JSWindowActorChild {
         page: { x: win.scrollX, y: win.scrollY },
       };
     }
+    // agent-browser-parity behaviour 8: how many more there are above and below the list.
+    const offscreen = elements ? countOffScreen(win) : null;
     const described = elements
       ? describeAgentElements(
           targets.map((t) => t.el),
@@ -1479,8 +1488,8 @@ export class VimmaChild extends JSWindowActorChild {
         agent: described?.elements[id],
       })),
       frames: frames.map((f) => ({ id: f.bc.id, rect: f.rect })),
+      ...(described ? { forms: described.forms, offscreen } : {}),
       ms: ChromeUtils.now() - t0,
-      ...(described ? { forms: described.forms } : {}),
     };
   }
 

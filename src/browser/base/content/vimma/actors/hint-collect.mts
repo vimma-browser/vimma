@@ -8,6 +8,7 @@
 // subframes so the parent can ask their own child.
 
 import {
+  OFFSCREEN_MAX_READS,
   HINT_REPLY_MAX_FRAMES,
   HINT_REPLY_MAX_HREF,
   HINT_REPLY_MAX_TARGETS,
@@ -18,7 +19,7 @@ import {
 import { needsBlockText, pickBlocks } from "../core/blocks.mjs";
 
 import type { BlockDescriptor, BlockKind } from "../core/blocks.mjs";
-import type { HoverKind } from "../core/hints.mjs";
+import type { HoverKind, OffscreenCount } from "../core/hints.mjs";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 export type TargetKind = "link" | "input" | "click" | "block" | "hover";
@@ -541,6 +542,62 @@ export function collectTargets(
   const kept = dropped.size ? targets.filter((t) => !dropped.has(t.el)) : targets;
 
   return { targets: kept, frames: visibleFrames(win, frameEls) };
+}
+
+/** What the off-screen count reads: the targets by what they are and by declared behaviour. */
+const NAMED = [STRONG, DECLARED].join(",");
+const COUNTED = [NAMED, FOCUSABLE].join(",");
+
+/**
+ * How many elements of the kinds an agent's list gives are wholly above and wholly below this
+ * frame's viewport (docs/specs/agent-browser-parity.md behaviour 8, issue #2580), so that an
+ * agent can tell a long page from a short one without scrolling to find out. Only the count
+ * leaves the frame, never anything of the elements.
+ *
+ * It is the list's rules where they cost no more than a box read: an element with no box of a
+ * pixel or more (on it or its first child, as `visibleRect`) or that `visibility: hidden` hides
+ * is not counted, nor a target inside another (the list keeps the outer one), a label of a
+ * field (the list keeps the field), an editable region's inner elements, or a frame (its own
+ * elements are counted by its own frame, when the list reaches it). Targets only a listener or
+ * a pointer cursor makes are not counted: finding them reads every element of the page, which
+ * the list does only on screen. Nor are elements in shadow trees. An element in the viewport's
+ * band, but left out of the list (covered, scrolled away sideways or inside a scrolled box) is
+ * neither above nor below. At most OFFSCREEN_MAX_READS candidates are read, so a page of many
+ * elements cannot make the list slow; past that the count is `capped`.
+ * @param win  the frame's content window, its layout flushed by the collection before
+ */
+export function countOffScreen(win: Window): OffscreenCount {
+  const { vh } = viewportSize(win);
+  let above = 0;
+  let below = 0;
+  let reads = 0;
+  for (const el of win.document.querySelectorAll(COUNTED)) {
+    const name = el.localName;
+    if (NEVER.has(name) || FRAMES_SET.has(name)) continue;
+    if (name === "label" && (el as HTMLLabelElement).control) continue;
+    // As the list: a strong target is never inside another, a declared one only inside a strong
+    // or declared one, and one only focusable inside any.
+    if (!el.matches(STRONG)) {
+      const outer = el.matches(DECLARED) ? NAMED : COUNTED;
+      if (parentOf(el)?.closest(outer)) continue;
+    }
+    if (++reads > OFFSCREEN_MAX_READS) return { above, below, capped: true };
+    const box = firstBox(el);
+    const where = !box ? null : box.bottom <= 0 ? "above" : box.top >= vh ? "below" : null;
+    if (!where || !el.checkVisibility({ visibilityProperty: true })) continue;
+    if (where === "above") above++;
+    else below++;
+  }
+  return { above, below };
+}
+
+/** The first box of a pixel or more of `el` or its first child (as `visibleRect`), unclipped. */
+function firstBox(el: Element): DOMRect | null {
+  for (const source of [el, el.firstElementChild]) {
+    if (!source) continue;
+    for (const r of source.getClientRects()) if (r.width >= 1 && r.height >= 1) return r;
+  }
+  return null;
 }
 
 /**

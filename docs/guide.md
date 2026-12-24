@@ -4207,6 +4207,12 @@ focus and hint mode.
   Disabled controls are listed as disabled. Only what is on screen is listed, up
   to 200 elements, as your own hints would show; the agent scrolls with `vimma_keys` for more.
   Everything in it is marked as untrusted web content.
+- **How much more there is.** When the page has elements above or below the screen, the list
+  ends with how many, such as
+  `(48 more elements below the screen and 12 above, not listed: scroll with vimma_keys, d down or u up, and call vimma_elements again)`,
+  so the agent can tell a long page from a short one without scrolling to find out. Only the
+  number leaves the page, nothing of those elements. A page that fits the screen gets no such
+  line.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
   every product card. The list gives such a button its accessible label as a caption (such as
   `Lisää Kaurajuoma 1 l ostoskoriin`), and when several buttons say the same, each one's

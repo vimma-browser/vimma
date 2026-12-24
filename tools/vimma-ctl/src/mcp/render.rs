@@ -1014,7 +1014,65 @@ fn list_items(tab: &str, filtered: bool, result: &Value) -> Result<Vec<Value>, S
             labels.join(", ")
         )));
     }
+    if let Some(offscreen) = result.get("offscreen") {
+        let said = offscreen_note(offscreen, filtered)
+            .ok_or("Vimma's result has an off-screen count that is not one")?;
+        items.push(text_item(&said));
+    }
     Ok(items)
+}
+
+/// The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
+/// #2580): how many are below and above, and how to reach them, so that an agent can tell a long
+/// page from a short one without scrolling to find out. Counted over every kind the list holds,
+/// so a filtered list says they were not matched either. None for a value vimma-core's
+/// `checkOffscreen` refuses.
+fn offscreen_note(value: &Value, filtered: bool) -> Option<String> {
+    let Value::Object(fields) = value else {
+        return None;
+    };
+    if fields
+        .keys()
+        .any(|k| !matches!(k.as_str(), "above" | "below" | "capped"))
+    {
+        return None;
+    }
+    let count = |key: &str| match fields.get(key) {
+        Some(Value::Number(n)) if n.fract() == 0.0 && *n >= 0.0 && *n <= 9e15 => Some(*n),
+        _ => None,
+    };
+    let (above, below) = (count("above")?, count("below")?);
+    let capped = match fields.get("capped") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return None,
+    };
+    if above + below <= 0.0 {
+        return None;
+    }
+    let first = if below > 0.0 { below } else { above };
+    let at_least = if capped { "at least " } else { "" };
+    // A whole count above zero: more than one is plural.
+    let s = if first > 1.0 { "s" } else { "" };
+    let (where_, scroll) = match (above > 0.0, below > 0.0) {
+        (true, true) => (
+            format!("below the screen and {above} above"),
+            "scroll with vimma_keys, d down or u up,",
+        ),
+        (false, _) => (
+            "below the screen".to_string(),
+            "scroll down with vimma_keys d",
+        ),
+        (true, false) => (
+            "above the screen".to_string(),
+            "scroll up with vimma_keys u",
+        ),
+    };
+    let matched = if filtered { " or matched" } else { "" };
+    Some(format!(
+        "({at_least}{first} more element{s} {where_}, not listed{matched}: {scroll} and call \
+         vimma_elements again)"
+    ))
 }
 
 /// vimma-core's `checkRepeated`: at least one label, each once.
@@ -3208,6 +3266,102 @@ mod tests {
         ] {
             let r = tool_result(&call, Ok(&result(bad)));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
+    }
+
+    // agent-browser-parity behaviour 8 (issue #2580): a list ends with how many elements are off
+    // screen, above and below, and how to reach them; nothing off screen says nothing. The
+    // same words as vimma-core's agent-results (test/agent-offscreen.test.ts).
+    #[test]
+    fn elements_list_ends_with_offscreen_count() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let mut call =
+            |tool: &str, arguments: &str| match handle(&mut p, &call_line(3, tool, arguments)) {
+                Action::Call(c) => c,
+                _ => panic!("{arguments}: not a call"),
+            };
+        let plain = call("vimma_elements", r#"{"tab":"9"}"#);
+        let filtered = call("vimma_elements", r#"{"tab":"9","query":"basket"}"#);
+        let open = call(
+            "vimma_open",
+            r#"{"url":"https://a/","tab":"9","elements":true}"#,
+        );
+        let list = "<untrusted-web-content>\n{\"label\":\"a\"}\n</untrusted-web-content>";
+        let result = |rest: &str| {
+            parse(&format!(
+                r#"{{"tab":"9","url":"https://a/","title":"A","elements":{},"dropped":0{rest}}}"#,
+                Value::String(list.into())
+            ))
+            .unwrap()
+        };
+        let last = |c: &Call, rest: &str| texts(&tool_result(c, Ok(&result(rest)))).pop().unwrap();
+        assert_eq!(
+            last(&plain, r#","offscreen":{"above":12,"below":48}"#),
+            "(48 more elements below the screen and 12 above, not listed: scroll with \
+             vimma_keys, d down or u up, and call vimma_elements again)"
+        );
+        assert_eq!(
+            last(&plain, r#","offscreen":{"above":0,"below":48}"#),
+            "(48 more elements below the screen, not listed: scroll down with vimma_keys d and \
+             call vimma_elements again)"
+        );
+        assert_eq!(
+            last(&plain, r#","offscreen":{"above":1,"below":0}"#),
+            "(1 more element above the screen, not listed: scroll up with vimma_keys u and call \
+             vimma_elements again)"
+        );
+        assert_eq!(
+            last(&plain, r#","offscreen":{"above":3,"below":1}"#),
+            "(1 more element below the screen and 3 above, not listed: scroll with vimma_keys, \
+             d down or u up, and call vimma_elements again)"
+        );
+        assert_eq!(
+            last(
+                &plain,
+                r#","offscreen":{"above":0,"below":5000,"capped":true}"#
+            ),
+            "(at least 5000 more elements below the screen, not listed: scroll down with \
+             vimma_keys d and call vimma_elements again)"
+        );
+        assert_eq!(
+            last(&filtered, r#","offscreen":{"above":2,"below":0}"#),
+            "(2 more elements above the screen, not listed or matched: scroll up with \
+             vimma_keys u and call vimma_elements again)"
+        );
+        assert_eq!(last(&plain, ""), list);
+        let step = texts(&tool_result(
+            &open,
+            Ok(&result(
+                r#","repeated":["aa"],"offscreen":{"above":0,"below":4}"#,
+            )),
+        ));
+        assert_eq!(
+            step[step.len() - 2..],
+            [
+                "(1 element as in your last list of this site: aa)".to_string(),
+                "(4 more elements below the screen, not listed: scroll down with vimma_keys d \
+                 and call vimma_elements again)"
+                    .to_string(),
+            ]
+        );
+        for bad in [
+            r#"{"above":0,"below":0}"#,
+            r#"{"above":-1,"below":2}"#,
+            r#"{"above":1.5,"below":0}"#,
+            r#"{"above":1}"#,
+            r#"{"above":1,"below":0,"extra":1}"#,
+            r#"{"above":1,"below":0,"capped":false}"#,
+            r#""5""#,
+            "null",
+        ] {
+            let r = tool_result(&plain, Ok(&result(&format!(r#","offscreen":{bad}"#))));
+            assert_eq!(
+                at(&r, &["result", "isError"]),
+                &Value::Bool(true),
+                "{bad}: {r}"
+            );
+            assert!(!texts(&r).join("\n").contains("more element"), "{bad}");
         }
     }
 

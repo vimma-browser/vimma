@@ -425,7 +425,8 @@ fn elements_tool() -> Value {
          adds them) and with its site when it leaves the page's site. The forms come first; an element in a \
          form names its number. Fields marked sensitive (passwords, payment cards, one-time \
          codes) show no value: ask the user to type them themselves. Only what is on screen is \
-         listed, at most 200 elements; scroll with vimma_keys for more. Follow a link with \
+         listed, at most 200 elements; the list ends with how many more are above and below \
+         the screen, if any, and scrolling with vimma_keys reaches them. Follow a link with \
          vimma_keys and f plus its label, such as fsd, within 2 minutes and before the page \
          changes. A list of a page on a site you listed before in this session leaves out the \
          lines that are as in your last list of this site, label and all, and ends with their \
