@@ -1325,7 +1325,7 @@ function consoleText(tab: string, args: Record<string, unknown>, result: AgentRe
     ? `script errors and console messages of the levels ${andList(levels)}, and ${reqs}`
     : `script errors, console errors and warnings, and ${reqs}`;
   const then = all
-    ? "the requests, failed and succeeded, each with its method, status, type and address"
+    ? "the requests, failed or not, each with its method, status, type and address"
     : "the failed requests";
   const matching = pattern ? " that hold every word of your pattern" : "";
   const clock =

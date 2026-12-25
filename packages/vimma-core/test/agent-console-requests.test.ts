@@ -9,6 +9,7 @@ import {
   logRequestStop,
   newRequestLogs,
   succeededStatus,
+  unfailedFields,
   tabRequests,
 } from "../src/agent/agent-act.ts";
 import { redactUrl } from "../src/agent/agent-redact.ts";
@@ -82,6 +83,25 @@ describe("a tab's request logs (P18)", () => {
     expect(lines(requests).map((r) => r.url)).toEqual(["/3", "/2"]);
     const failed = consoleLists([], tabRequests(logs, false), 0, AGENT_CONSOLE.bytes, {});
     expect(lines(failed.requests).map((r) => r.url)).toEqual(["/bad2", "/bad"]);
+  });
+
+  test("a redirect's leg is not listed; a cancelled or handed-off one says so", () => {
+    // A cross-site redirect's hop is hidden from the page's script, and the target's own channel
+    // is listed anyway.
+    expect(unfailedFields(301, "NS_BINDING_REDIRECTED")).toBe(null);
+    expect(unfailedFields(200, null)).toEqual({ status: 200 });
+    expect(unfailedFields(0, "NS_BINDING_ABORTED")).toEqual({ error: "NS_BINDING_ABORTED" });
+    expect(unfailedFields(200, "NS_BINDING_RETARGETED")).toEqual({
+      status: 200,
+      error: "NS_BINDING_RETARGETED",
+    });
+  });
+
+  test("a channel that stops again fills the status it lacked", () => {
+    const logs = newRequestLogs();
+    logRequestStop(logs, req("/sw", 1, { status: undefined }), 4, false);
+    logRequestStop(logs, req("/sw", 2), 4, false);
+    expect(logs.ok.entries).toEqual([req("/sw", 1)]);
   });
 
   test("a status is kept only when it is one", () => {
@@ -175,8 +195,8 @@ describe("the built-in agent's console result with all requests", () => {
       "The recent script errors, console errors and warnings, and requests of tab 9",
     );
     expect(texts(r)[1]).toContain(
-      "First the errors, then the requests, failed and succeeded, each with its method, status, " +
-        "type and address.",
+      "First the errors, then the requests, failed or not, each with its method, status, type " +
+        "and address.",
     );
     const plain: any = toolResult(
       "vimma_console",

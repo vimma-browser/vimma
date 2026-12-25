@@ -4487,13 +4487,14 @@ The agent can narrow a read to what it is debugging:
 - `levels`: which levels to list, of `error`, `warn`, `info` and `log` (`error` and `warn`
   unless it asks), so `["log"]` gives only what the page logged with `console.log`. Failed
   requests are always listed.
-- `requests: "all"`: the tab's requests that succeeded too, beside the failed ones, the newest
-  100, each with its method, status (such as `200` or `304`), type (`fetch`, `script`, `image`,
-  `document`) and address, so the agent can see which calls a page made and spot one that
-  succeeded with the wrong data. Headers, bodies and cookies are never listed. Vimma keeps the
-  last 100 requests that succeeded per agent tab apart from the last 100 failed ones, in memory
-  while MCP is on, so a page that makes many calls does not push its failures out of a plain
-  read.
+- `requests: "all"`: the tab's other requests too, beside the failed ones, the newest 100, each
+  with its method, status (such as `200` or `304`), type (`fetch`, `script`, `image`, `document`)
+  and address, so the agent can see which calls a page made and spot one that succeeded with the
+  wrong data. A request the page cancelled carries the reason (`NS_BINDING_ABORTED`), and a
+  redirect is listed as the request it led to, not as its hop. Headers, bodies and cookies are
+  never listed. Vimma keeps the last 100 such requests per agent tab apart from the last 100
+  failed ones, in memory while MCP is on, so a page that makes many calls does not push its
+  failures out of a plain read.
 
 A filter that matches nothing is an ordinary result that says so and how to widen it.
 

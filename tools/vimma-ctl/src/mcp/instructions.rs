@@ -57,7 +57,7 @@ true draws the labels of your last vimma_elements on it). To see a page's script
 errors and warnings, and failed requests, call vimma_console; pass the time of its last result as \
 since to see only what came after, pattern with a few words to keep only the entries that hold \
 them, levels with log and info to add the page's console.log and console.info calls, and \
-requests: \"all\" to list the requests that succeeded too. When a page shows something only \
+requests: \"all\" to list the other requests too. When a page shows something only \
 after a while (search \
 results, a message after sending), call vimma_wait with its text or a query rather than reading \
 the page again and again. To run one of the user's bookmarklets on a page, call \
@@ -224,7 +224,7 @@ mod tests {
              call vimma_console; pass the time of its last result as since to see only what came \
              after, pattern with a few words to keep only the entries that hold them, levels \
              with log and info to add the page's console.log and console.info calls, and \
-             requests: \"all\" to list the requests that succeeded too."
+             requests: \"all\" to list the other requests too."
         ));
         // agent-browser-parity behaviour 10: a wait for a text or an element, not a loop of reads.
         assert!(INSTRUCTIONS.contains(

@@ -387,10 +387,11 @@ or spent context, with the Vimma behaviour that answers it.
     redaction applies. Without the argument the result holds failed requests only, so that an
     agent that did not ask pays no context for them. Rejected: failed requests only, because a
     call that succeeded with the wrong data is as much a bug as one that failed. Delivery 9 keeps the
-    requests that succeeded in a log of their own beside the failed ones, the last 100 of each per
+    requests that did not fail in a log of their own beside the failed ones, the last 100 of each per
     tab while MCP is on, and lists the newest 100 of both, because a page that makes many calls
     would otherwise push its failures out of a plain read; each address is redacted as it is
-    logged, so no secret of it is kept (security.md M103).
+    logged, so no secret of it is kept, and leaves out a redirect's hop, which a cross-site
+    redirect hides from the page's own script (security.md M103).
 19. **A screenshot can be saved as a PNG; no recording.** `vimma_screenshot` takes `save_as` and
     writes a PNG to the agent download folder after a question each time, as a file the built-in
     agent saves asks ([agent-export](agent-export.md)), because a saved image for a bug report is

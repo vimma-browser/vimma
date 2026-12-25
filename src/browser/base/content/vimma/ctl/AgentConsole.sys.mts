@@ -14,7 +14,8 @@
 //   request's principal; a frame of an add-on's in the page is not asked or read.
 // - The requests of the agent workspace's tabs are logged by an http-on-stop-request observer,
 //   one entry per channel (logRequestStop): the failed ones (HTTP status 400 and above, or a
-//   channel error) and, apart, those that did not fail (agent-browser-parity P18), the last
+//   channel error) and, apart, those that did not fail but for a redirect's leg
+//   (agent-browser-parity P18), the last
 //   AGENT_CONSOLE.log of each per tab, redacted as they are logged, in memory while MCP is on; a
 //   tab's logs go when the tab closes, and every log goes when MCP turns off. A read lists the
 //   failed ones, and with `requests: "all"` the others too; never a header or a body.
@@ -29,8 +30,8 @@ import {
   newRequestLogs,
   newestConsoleEntries,
   requestFailure,
-  succeededStatus,
   tabRequests,
+  unfailedFields,
   scriptErrorLevel,
   scriptErrorSource,
 } from "../core/agent-act.mjs";
@@ -153,6 +154,8 @@ function onStopRequest(subject: unknown) {
   const code = channel.status;
   const error = Components.isSuccessCode(code) ? null : ChromeUtils.getXPCOMErrorName(code);
   const failed = requestFailure(status, error);
+  const fields = failed ?? unfailedFields(status, error);
+  if (!fields) return;
   let uri: { spec: string } = channel.URI;
   try {
     // Without a user name and password a URL may carry.
@@ -164,7 +167,7 @@ function onStopRequest(subject: unknown) {
     method: String(channel.requestMethod),
     // Redacted as it is logged (agent-browser-parity P9), so no secret of an address is kept.
     url: redactUrl(String(uri.spec), AGENT_CONSOLE.url),
-    ...(failed ?? succeededStatus(status)),
+    ...fields,
     type: TYPES.get(loadInfo.externalContentPolicyType) ?? "other",
     // The parent's copy of the load info keeps the child's internal type
     // (ipc/glue/BackgroundUtils.cpp, LoadInfoToLoadInfoArgs).

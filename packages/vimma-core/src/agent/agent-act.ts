@@ -1164,7 +1164,9 @@ export function logRequestStop(
     logFailedRequest(logs.failed, entry, channel, max);
     return;
   }
-  if (logs.failed.channels.has(channel) || logs.ok.channels.has(channel)) return;
+  if (logs.failed.channels.has(channel)) return;
+  // A second stop of the same channel fills what the first lacked, as a service worker's
+  // interception does: Firefox redirects to its channel under the same id.
   logFailedRequest(logs.ok, entry, channel, max);
 }
 
@@ -1173,6 +1175,20 @@ export function succeededStatus(status: unknown): { status?: number } {
   return Number.isInteger(status) && (status as number) >= 100 && (status as number) <= 999
     ? { status: status as number }
     : {};
+}
+
+/**
+ * What a stop that did not fail lists beside its address (P18): its status, and the channel's
+ * status name when it ended another way (cancelled, handed to a download), so the agent does not
+ * take it for a success; null for a redirect's leg, which is not listed, since a cross-site hop
+ * is hidden from the page's script and the target's own channel is listed anyway.
+ */
+export function unfailedFields(
+  status: unknown,
+  error: string | null,
+): { status?: number; error?: string } | null {
+  if (error === "NS_BINDING_REDIRECTED") return null;
+  return { ...succeededStatus(status), ...(error ? { error } : {}) };
 }
 
 /**

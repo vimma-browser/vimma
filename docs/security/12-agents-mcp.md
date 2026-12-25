@@ -4181,22 +4181,28 @@ agent` when nothing visible is left, a built-in conversation by its program with
   container, never a private window's, an add-on's request or a frame of an add-on's (M30), only
   while MCP is on, in memory, and dropped as the failed ones are. Each entry **must** hold only
   the method, the HTTP status when there is one, Firefox's content type, a preload mark and the
-  time beside the address; a request or response header, a body, a cookie, a timing or a
+  time beside the address, and, for one that ended without failing or succeeding (cancelled,
+  handed to a download), the channel's status name; a redirect's leg **must not** be listed, since
+  a cross-site hop is hidden from the page's own script and the target's channel is listed
+  anyway; a request or response header, a body, a cookie, a timing or a
   response size **must never** be read or returned. The address **must** be stripped of its user
   name and password and redacted (M99) as it is logged, so no secret of it is kept in memory, and
   again as it is listed; `pattern` matches only the redacted line (M99). Each tab keeps at most
   the last 100 requests that did not fail, apart from its last 100 failed ones, one entry per
-  channel across both (a channel that fails after it stopped well counts as failed), so a page
+  channel across both (a channel that fails after it stopped well counts as failed, and one that
+  stops again fills the status it lacked), so a page
   that makes many calls cannot push its failures out of a read without `requests`, and a read
   lists at most the newest 100 of the two together, within M99's caps on count and size. No
   content process is asked for them: the parent's observer is the only source. Not covered, as
   for M99: a secret under another name or of no known shape in an address (a token as a path
-  segment, a webhook's secret path) is returned as the page wrote it; and the addresses show
-  which sites the page called, cross-site ones included, which the agent could mostly read from
-  the page already.
+  segment, a webhook's secret path) is returned as the page wrote it; and the addresses and
+  statuses show which sites the page called, cross-site ones included, also a cross-site
+  subresource's status that the page's own script cannot read.
   [`a request that did not fail is logged apart from the failed ones`](../../packages/vimma-core/test/agent-console-requests.test.ts),
   [`one entry per channel: a channel that fails after it stopped well counts as failed`](../../packages/vimma-core/test/agent-console-requests.test.ts),
   [`at most AGENT_CONSOLE.log of each kind are kept, the newest`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`a redirect's leg is not listed; a cancelled or handed-off one says so`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`a channel that stops again fills the status it lacked`](../../packages/vimma-core/test/agent-console-requests.test.ts),
   [`a page of many requests costs the parent little`](../../packages/vimma-core/test/agent-console-requests.test.ts),
   [`only "all" is taken`](../../packages/vimma-core/test/agent-console-requests.test.ts),
   [`console_calls_become_agent_commands`](../../tools/vimma-ctl/src/mcp/command.rs),

@@ -708,8 +708,8 @@ fn console_tool() -> Value {
          since (the time of an earlier result, ms since the epoch) to see only what came after, \
          such as what a vimma_activate or vimma_fill caused; pattern to keep only entries that \
          hold its words; limit for at most that many entries; levels to choose the levels, adding \
-         the page's console.info and console.log calls; requests: \"all\" to list the requests \
-         that succeeded too, each with its method, status, type and address (never headers or \
+         the page's console.info and console.log calls; requests: \"all\" to list the other \
+         requests too, each with its method, status, type and address (never headers or \
          bodies). A request with preload: true is \
          one Firefox made early for a resource the page names, so its failure is the page's too; \
          the page's own request of the same URL may follow as another entry. Tokens, keys, \
@@ -807,7 +807,7 @@ fn console_requests_property() -> Value {
         (
             "description",
             text(
-                "\"all\" lists the tab's last 100 requests that succeeded beside the failed \
+                "\"all\" lists the tab's last 100 requests that did not fail beside the failed \
                  ones. Without it, failed requests only.",
             ),
         ),

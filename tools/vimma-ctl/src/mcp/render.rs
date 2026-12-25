@@ -1614,7 +1614,7 @@ fn console_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
     let (reqs, then) = if filters.requests_all {
         (
             "requests",
-            "the requests, failed and succeeded, each with its method, status, type and address",
+            "the requests, failed or not, each with its method, status, type and address",
         )
     } else {
         ("failed requests", "the failed requests")
@@ -2799,7 +2799,7 @@ mod tests {
         let all = texts(&tool_result(&call(true), Ok(&result)));
         for says in [
             "The recent script errors, console errors and warnings, and requests of tab 9",
-            "First the errors, then the requests, failed and succeeded, each with its method, \
+            "First the errors, then the requests, failed or not, each with its method, \
              status, type and address.",
         ] {
             assert!(all[1].contains(says), "{says}: {}", all[1]);
