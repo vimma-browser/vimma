@@ -13,7 +13,6 @@ import { isSensitiveAutocomplete } from "../core/agent-element.mjs";
 import {
   AGENT_CONSOLE,
   agentUrl,
-  filterAgentElements,
   consoleArgsText,
   isExtensionError,
   isExtensionScript,
@@ -47,9 +46,7 @@ import {
   sensitiveValueShown,
   sentFieldsOf,
   totalBefore,
-  describeAgentElements,
 } from "./agent-fields.mjs";
-import { collectTargets, viewportSize } from "./hint-collect.mjs";
 
 const lazy = {} as Lazy<"setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -357,37 +354,24 @@ export class AgentPage {
 
   /**
    * An agent's `vimma_wait` (docs/specs/agent-browser-parity.md behaviour 10): whether `text` is
-   * in this frame's rendered text (innerText: hidden text is not), and whether an element on
-   * this frame's screen matches `query` as `vimma_elements`' query would, its label left aside.
-   * Only the two answers leave the page; nothing is kept, so the agent's listed elements and the
-   * user's hints stay as they were. Null when the frame has no document or the check fails.
+   * in this document's rendered text, as the page shows it. innerText gives the text of what is
+   * rendered, but an element that is not rendered at all answers its whole textContent (scripts
+   * and hidden text included), so a root that is not rendered shows no text. Only the answer
+   * leaves the page, and nothing is kept. Null when there is no document or the check fails.
    */
-  waitProbe(data: { text?: unknown; query?: unknown } | undefined): {
-    text: boolean;
-    element: boolean;
-  } | null {
-    const win = this.#actor.contentWindow;
+  waitText(data: { text?: unknown } | undefined): boolean | null {
     const doc = this.#actor.document;
-    if (!win || !doc) return null;
-    const text = typeof data?.text === "string" ? data.text : null;
-    const query = typeof data?.query === "string" ? data.query : null;
+    const text = data?.text;
+    if (!doc || typeof text !== "string") return null;
     try {
+      const root = doc.body ?? doc.documentElement;
       // An SVG or XML document's root has no innerText: such a page shows no text to wait for.
-      const root: { innerText?: unknown } | null = doc.body ?? doc.documentElement;
-      const rendered = typeof root?.innerText === "string" ? root.innerText : "";
-      const shown = text !== null && textOnPage(rendered, text);
-      let element = false;
-      const { vw, vh } = viewportSize(win);
-      // A frame not given its size yet lays nothing out: no element is on its screen yet.
-      if (query !== null && vw > 0 && vh > 0) {
-        const { targets } = collectTargets(win, { linksOnly: false, disabled: true });
-        const { elements } = describeAgentElements(targets.map((t) => t.el));
-        const listed = elements.map((info) => ({ label: "", target: { info } }));
-        element = filterAgentElements(listed, { query }).length > 0;
-      }
-      return { text: shown, element };
+      const shown = root as (Element & { innerText?: unknown }) | null;
+      if (!shown || typeof shown.innerText !== "string") return false;
+      if (!shown.checkVisibility()) return false;
+      return textOnPage(shown.innerText, text);
     } catch (e) {
-      console.error("vimma agent-wait: probe", e);
+      console.error("vimma agent-wait: text", e);
       return null;
     }
   }

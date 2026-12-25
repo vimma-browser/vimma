@@ -241,31 +241,102 @@ addTidyTask(async function wait_has_its_own_rate_and_log() {
   Assert.ok(list.ok, `waits take no list's place: ${list.error?.message}`);
 });
 
-addTidyTask(async function wait_reads_text_of_its_own_site_only() {
+/** Puts a frame of `url` in `tab`'s page, styled `style`, and waits for it to load. */
+const addFrame = (tab: MozTabbrowserTab, url: string, style = "") =>
+  SpecialPowers.spawn(tab.linkedBrowser, [url, style], async (src: string, css: string) => {
+    const f = content.document.createElement("iframe");
+    f.src = src;
+    f.setAttribute("style", css);
+    const loaded = new Promise((resolve) => f.addEventListener("load", resolve, { once: true }));
+    (content.document.getElementById("later") as HTMLElement).append(f);
+    await loaded;
+  });
+
+addTidyTask(async function wait_reads_the_top_documents_text_only() {
   await mcp(true);
   const tab = await openAgentTab();
   const { c } = await granted(tab);
-  /** Puts a frame of `url` in the page and waits for it to load. */
-  const frame = (url: string) =>
-    SpecialPowers.spawn(tab.linkedBrowser, [url], async (src: string) => {
-      const f = content.document.createElement("iframe");
-      f.src = src;
-      const loaded = new Promise((resolve) => f.addEventListener("load", resolve, { once: true }));
-      (content.document.getElementById("later") as HTMLElement).append(f);
-      await loaded;
-    });
-  // A frame of another site: its elements count, its text does not, as a read gives none of it.
-  await frame(OTHER_SITE_FRAME);
+  // A read gives the top document's text only: a frame's text, of another site or of the
+  // page's own, is not looked at.
+  await addFrame(tab, OTHER_SITE_FRAME);
+  await addFrame(tab, FRAME);
   const text = await c.call("agent-wait", { tab: idOf(tab), text: "balance words", timeout: 1 });
-  Assert.equal(text.result.found, null, "another site's frame text is not looked at");
+  Assert.ok(text.ok, `the wait answers: ${text.error?.message}`);
+  Assert.equal(text.result.found, null, "no frame's text is looked at");
+  // A frame's elements on screen are, as vimma_elements lists them.
   const element = await c.call("agent-wait", {
     tab: idOf(tab),
     query: "framed action",
     timeout: 1,
   });
-  Assert.equal(element.result.found, "element", "its elements are, as vimma_elements lists them");
-  // A frame of the page's own site: its text counts.
-  await frame(FRAME);
-  const own = await c.call("agent-wait", { tab: idOf(tab), text: "balance words", timeout: 1 });
-  Assert.equal(own.result.found, "text", "the page's own site's frame text is");
+  Assert.equal(element.result.found, "element", "a shown frame's elements count");
+});
+
+addTidyTask(async function wait_sees_only_what_a_list_or_read_would() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  // A frame the page hides off screen has its own viewport, but a list shows none of it.
+  await addFrame(tab, OTHER_SITE_FRAME, "position: absolute; left: -9999px; top: 0");
+  const hidden = await c.call("agent-wait", {
+    tab: idOf(tab),
+    query: "framed action",
+    timeout: 1,
+  });
+  Assert.ok(hidden.ok, `the wait answers: ${hidden.error?.message}`);
+  Assert.equal(hidden.result.found, null, "an off-screen frame's elements do not count");
+  // A page whose body is not rendered shows no text, though its text is still in it.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document.body.style.display = "none";
+  });
+  const unshown = await c.call("agent-wait", { tab: idOf(tab), text: "Loading", timeout: 1 });
+  Assert.equal(unshown.result.found, null, "text the page does not show does not count");
+});
+
+addTidyTask(async function wait_ends_when_the_page_reloads() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  const id = c.request("agent-wait", { tab: idOf(tab), text: "never shown", timeout: 5 });
+  // Another document at the same address (a reload, a form sent back to itself).
+  await waitUntil(() => AgentGate.log[0]?.tool === "vimma_wait", "the wait runs");
+  await BrowserTestUtils.reloadTab(tab);
+  const r = await c.response(id);
+  Assert.ok(!r.ok, "the wait does not answer for the new document");
+  Assert.equal(r.error?.reason, "changed", "as the tab having changed");
+});
+
+addTidyTask(async function wait_runs_one_at_a_time() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  const id = c.request("agent-wait", { tab: idOf(tab), text: "never shown", timeout: 2 });
+  await waitUntil(() => AgentGate.log[0]?.tool === "vimma_wait", "the first wait runs");
+  const second = await c.call("agent-wait", { tab: idOf(tab), text: "Loading" });
+  Assert.equal(second.error?.reason, "busy", "a second wait meanwhile is refused as busy");
+  const first = await c.response(id);
+  Assert.ok(first.ok, `the first runs to its end: ${first.error?.message}`);
+  const after = await c.call("agent-wait", { tab: idOf(tab), text: "Loading" });
+  Assert.equal(after.result?.found, "text", "and the next one after it runs");
+});
+
+addTidyTask(async function wait_stops_for_a_login() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  const guard = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/login-guard.mjs",
+  ).LoginGuard;
+  const started = Date.now();
+  const id = c.request("agent-wait", { tab: idOf(tab), text: "never shown", timeout: 30 });
+  await waitUntil(() => AgentGate.log[0]?.tool === "vimma_wait", "the wait runs");
+  // The user's login key (M93): the page is theirs while they fill it.
+  guard.arm(tab.linkedBrowser, true);
+  try {
+    const r = await c.response(id);
+    Assert.equal(r.error?.reason, "in-use", "the wait ends as the user using the tab");
+    Assert.less(Date.now() - started, 15_000, "without looking on until its time runs out");
+  } finally {
+    guard.end(tab.linkedBrowser);
+  }
 });

@@ -844,8 +844,8 @@ fn wait_tool() -> Value {
         "vimma_wait",
         "Vimma: wait for a page",
         "Wait in a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open, until \
-         a text is on its page (text: ignoring case and how words are spaced; hidden text does \
-         not count) or an element on screen matches query (as vimma_elements' query), for at \
+         a text is on its page (text: ignoring case and how words are spaced; hidden text and \
+         frames' text do not count) or an element on screen matches query (as vimma_elements' query), for at \
          most timeout seconds (default 10, at most 30 s). Use it after a step whose effect comes \
          later, instead of calling vimma_read_page again and again. Unless the user allowed \
          this session, Vimma asks them first, as for a read. The result says which appeared, or \

@@ -3938,20 +3938,27 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   only on an http or https page of the agent workspace. It takes a text, an element list's
   `query` or both, each 1 to 200 characters of one line with no control or invisible character,
   and a timeout of 1 to 30 s, never a selector or script (P3, P8); the validator and
-  `vimma-ctl mcp` refuse anything else before it reaches the page. Each look **must** run in the
-  frames' own processes through Vimma's actor (an extension's frame has none, M92), at most 100
-  frames and 2 s each, keep nothing (no element list, no labels, no hint state of the user's or
-  the agent's), and send back only two booleans; the result **must** carry only the page's
-  address and title (as M7 and M21 give them), which of the asked things was found or none, and
-  the time waited, never page text, so that a wait tells the agent no more than a read of the
-  page it was allowed would. The text counts only as the page renders it (`innerText`, so
-  hidden text and field values never match), and only in the top document and frames of its site
-  (`siteOrigin`), because a frame of another site (a widget signed in to its own site) is no text a
-  read of the page gives; a query matches an element's text, caption or name in any frame,
-  as `vimma_elements`' does, never its value. The tab **must** still be as asked (M8) before and
-  after each look, so that a page that goes to another address ends the wait as `changed` and
-  nothing of the new page is reported; a wait ends when its connection closes. Not covered: a
-  page that shows a text only between two looks.
+  `vimma-ctl mcp` refuse anything else before it reaches the page. A connection runs one wait at
+  a time; a second meanwhile is refused as `busy`. Each look **must** run in the page's own
+  processes through Vimma's actor, keep nothing (no element list, no labels, no hint state of the
+  user's or the agent's), and answer within 2 s: the text's look sends back only whether it was
+  found, and the query's the elements an element list's walk gets, which the parent filters and
+  drops; the
+  result **must** carry only the page's address and title (as M7 and M21 give them), which of the
+  asked things was found or none, and the time waited, never page text, so that a wait tells the
+  agent no more than a read or an element list of the page it was allowed would. The text
+  **must** be looked for only in the top document's rendered text (`innerText`, and none when its
+  body is not rendered, since `innerText` then gives the whole `textContent`), as a read reads
+  only the top document: hidden text, field values and every frame's text never match. The query
+  **must** be matched only against the elements an element list would show, found by the same
+  walk (visible frames, clipped by their embedders, to the same depth; never an extension's
+  frame, M92) in a mode that keeps nothing, and against their text, caption or name, never a
+  value or a label. The tab **must** still show the document asked about (M8, and the same
+  window global, so a reload or a form sent back to the same address counts as a change) before
+  and after each look: a change ends the wait as `changed`, and nothing of the new document is
+  reported. A wait ends when its connection closes, and stops looking when the user presses the
+  login key on the tab, ending as `in-use` (M93). Not covered: a page that shows a text only
+  between two looks.
   [`something to wait for, and nothing but these`](../../packages/vimma-core/test/agent-wait-for.test.ts),
   [`the result: the page, what was found or null, and the time waited`](../../packages/vimma-core/test/agent-wait-for.test.ts),
   [`agent-wait is the tool vimma_wait`](../../packages/vimma-core/test/agent-wait-for.test.ts),
@@ -3963,7 +3970,11 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`wait_returns_on_element`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
   [`wait_times_out_as_result`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
   [`wait_ends_when_the_page_moves`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
-  [`wait_reads_text_of_its_own_site_only`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
+  [`wait_reads_the_top_documents_text_only`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_sees_only_what_a_list_or_read_would`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_ends_when_the_page_reloads`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_runs_one_at_a_time`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_stops_for_a_login`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

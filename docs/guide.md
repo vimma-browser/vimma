@@ -4479,15 +4479,18 @@ at the page about four times a second, in the background, until the text is on t
 element on screen matches the query. The agent is told which appeared and after how long, or
 that the time ran out, which is a result it can act on and not an error.
 
-- **What counts as on the page.** The text the page shows, in the page and its frames of the
-  same site, ignoring case and how its words are spaced: hidden text does not count, nor what a
-  field holds, nor the text of a frame of another site, such as an embedded widget. An element
-  counts while it is on screen, in any frame, as `vimma_elements` lists it.
+- **What counts as on the page.** The text the page itself shows, as a read of the page gives
+  it, ignoring case and how its words are spaced: hidden text does not count, nor what a field
+  holds, nor a frame's text, such as an embedded widget's. An element counts while it is on
+  screen, in the page or a frame, as `vimma_elements` lists it.
 - **Nothing of the page comes back.** Only which of the two appeared: the agent reads the page,
   or lists the element for its label, with a call of its own. The agent's element list is left
   as it was, so its labels keep working.
-- **The page asked about only.** A page that goes to another address while the agent waits ends
-  the wait, which says that the tab changed, because the question was about the page it named.
+- **The page asked about only.** A page that goes to another address, or loads again, while the
+  agent waits ends the wait, which says that the tab changed, because the question was about the
+  page it named. Pressing the login key on the tab ends it too.
+- **One at a time.** An agent runs one wait at a time; a second while the first runs is refused
+  as busy.
 - **A grant covers waits:** each shows `claude-code waited on "Search · Example" (grant)`. At most
   30 a minute.
 

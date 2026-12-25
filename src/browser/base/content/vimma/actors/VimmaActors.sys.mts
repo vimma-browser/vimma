@@ -121,7 +121,7 @@ const keysSent: WeakMap<WindowGlobalParent, number> = new WeakMap();
  * another window's `f` must not void a window's, and an agent's `f`, keyed by its tab's
  * <browser>, neither voids the user's hint mode in the same window nor is voided by it.
  */
-const liveGen: WeakMap<Window | MozBrowser, number> = new WeakMap();
+const liveGen: WeakMap<object, number> = new WeakMap();
 
 /**
  * Per browser, how its last collection's top frame ended (hintCollectReason), or "threw" when
@@ -604,7 +604,10 @@ export const VimmaActors = {
    *   on a password manager's list (docs/specs/keyboard-logins.md, behaviour 18, decision 24):
    *   the targets of these extension frames only (by browsing context id), each while it shows
    *   the document that was checked, none of the page's; `offscreen`, with `elements`: filled
-   *   with the sum of each listed frame's off-screen count (agent-browser-parity behaviour 8)
+   *   with the sum of each listed frame's off-screen count (agent-browser-parity behaviour 8);
+   *   `probe`, with `elements`: an agent's `vimma_wait` (agent-browser-parity behaviour 10), which
+   *   reaches the frames a list reaches but keeps nothing in them, voids no other collection and
+   *   is voided by none, and counts nothing off screen
    */
   async collectHints(
     browser: MozBrowser,
@@ -616,6 +619,7 @@ export const VimmaActors = {
       extensionFrames,
       filterTexts = false,
       offscreen,
+      probe = false,
     }: {
       agent?: boolean;
       elements?: boolean;
@@ -623,12 +627,19 @@ export const VimmaActors = {
       extensionFrames?: ReadonlyMap<number, WindowGlobalParent>;
       filterTexts?: boolean;
       offscreen?: OffscreenCount;
+      probe?: boolean;
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
     // A <browser>'s document has no view only once its window has closed, where liveGen.set
     // throws: the collection fails, as before the type said so.
-    const key = agent ? browser : (browser.ownerDocument.defaultView as Window);
+    // A probe is its own: a list in progress on the same tab must not lose to it.
+    const key =
+      agent && elements && probe
+        ? {}
+        : agent
+          ? browser
+          : (browser.ownerDocument.defaultView as Window);
     liveGen.set(key, gen);
     const live = () => liveGen.get(key) === gen;
     const frameTimeout = Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT);
@@ -730,6 +741,7 @@ export const VimmaActors = {
           elements: agent && elements,
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
+          ...(agent && elements && probe ? { probe: true } : {}),
           ...(filter ? { filterTexts: true } : {}),
         });
         raw = await Promise.race([query, late]);

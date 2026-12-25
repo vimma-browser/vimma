@@ -30,7 +30,14 @@ import {
   isBuiltinConn,
   wrapUntrusted,
 } from "../core/agent.mjs";
-import { ListedSites, actDetail, fillDetail, labelRefusal } from "../core/agent-act.mjs";
+import {
+  ListedSites,
+  actDetail,
+  fillDetail,
+  filterAgentElements,
+  labelRefusal,
+} from "../core/agent-act.mjs";
+import { LoginGuard } from "../host/login-guard.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -106,10 +113,11 @@ import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
 import { allowanceKey, isConsequential, mayAllowHere } from "../core/agent-checkpoint.mjs";
 import type { AgentConn, PageLent } from "./agent-commands.mjs";
 
-type LazyName = "BrowserWindowTracker" | "setTimeout";
+type LazyName = "BrowserWindowTracker" | "clearTimeout" | "setTimeout";
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
@@ -174,6 +182,45 @@ export const shotCalls = new CallRate(SCREENSHOT_RATE);
 export const consoleCalls = new CallRate(CONSOLE_RATE);
 /** Each connection's `agent-wait`: at most WAIT_RATE a minute, counted when asked (behaviour 10). */
 export const waitCalls = new CallRate(WAIT_RATE);
+/** The connections with a wait running: one at a time each. */
+const waiting = new Set<ConnId>();
+
+/**
+ * One look of a wait (docs/specs/agent-browser-parity.md behaviour 10), bounded by
+ * AGENT_WAIT_FOR.frameMs: the text in the top document's rendered text only, as a read reads
+ * it, and, only when the text has not answered, the query among the elements a list would show,
+ * collected in a mode that keeps nothing (VimmaActors `probe`). A label is never matched, as
+ * the probe gives none.
+ */
+async function lookOnce(
+  browser: MozBrowser,
+  wg: WindowGlobalParent | null,
+  text: string | undefined,
+  query: string | undefined,
+): Promise<"text" | "element" | null> {
+  /** A part of a look, or `fallback` once its time is up. */
+  const bounded = async <T,>(work: Promise<T>, fallback: T): Promise<T> => {
+    let timer: number | undefined;
+    const late = new Promise<T>((resolve) => {
+      timer = lazy.setTimeout(resolve, AGENT_WAIT_FOR.frameMs, fallback);
+    });
+    try {
+      return await Promise.race([work, late]);
+    } finally {
+      lazy.clearTimeout(timer);
+    }
+  };
+  if (text !== undefined && wg && (await bounded(AgentActors.agentWaitText(wg, text), false))) {
+    return "text";
+  }
+  if (query === undefined) return null;
+  const collected = await bounded(
+    VimmaActors.collectHints(browser, "hint.follow", { agent: true, elements: true, probe: true }),
+    [] as HintTarget[],
+  );
+  const items = collected.flatMap((t) => (t.info ? [{ label: "", target: { info: t.info } }] : []));
+  return filterAgentElements(items, { query }).length ? "element" : null;
+}
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -1280,6 +1327,16 @@ const COMMANDS = {
         "a wait runs only on http and https pages: open one with vimma_open",
       );
     }
+    // One wait at a time per connection: the rate alone would let fifteen run at once, each
+    // looking at its page four times a second.
+    if (waiting.has(conn)) {
+      AgentGate.note(conn, "vimma_wait", what, "busy");
+      throw new AgentError(
+        "denied",
+        "a wait is already running for this agent: wait for its result before the next",
+        "busy",
+      );
+    }
     // Counted when asked, before the question, so a refused wait cannot loop.
     if (!waitCalls.take(conn, Date.now())) {
       AgentGate.note(conn, "vimma_wait", what, "busy");
@@ -1300,29 +1357,37 @@ const COMMANDS = {
     if (!tab.linkedPanel || tab.hasAttribute("pending")) {
       await loadedPage(win, tab, what.url, agent.userContextId);
     }
+    const browser = tab.linkedBrowser;
+    // The document asked about: one that replaces it, even at the same address (a reload, a
+    // form sent back to itself, a navigation whose address has not shown yet), ends the wait.
+    const wg = browser.browsingContext?.currentWindowGlobal ?? null;
+    const same = () => {
+      still();
+      if (!wg || browser.browsingContext?.currentWindowGlobal !== wg) {
+        AgentGate.note(conn, "vimma_wait", what, "changed");
+        throw denied("changed");
+      }
+    };
     const started = Date.now();
     const until = started + Math.min(timeout, AGENT_WAIT_FOR.maxS) * 1000;
-    const probe = {
-      ...(text === undefined ? {} : { text }),
-      ...(query === undefined ? {} : { query }),
-    };
     let found: "text" | "element" | null;
-    for (;;) {
-      still();
-      const seen = await AgentActors.agentWaitProbe(
-        tab.linkedBrowser,
-        AGENT_WAIT_FOR.frameMs,
-        probe,
-      );
-      // What the look saw counts only while the tab is still the page asked about.
-      still();
-      found = seen.text ? "text" : seen.element ? "element" : null;
-      if (found || Date.now() >= until) break;
-      // The connection that asked is gone: nobody waits for the answer.
-      if (!AgentGate.isConnected(conn)) throw denied("cancelled");
-      await new Promise((resolve) =>
-        lazy.setTimeout(resolve, Math.min(AGENT_WAIT_FOR.everyMs, until - Date.now())),
-      );
+    waiting.add(conn);
+    try {
+      for (;;) {
+        same();
+        found = await lookOnce(browser, wg, text, query);
+        // What the look saw counts only while the tab still shows the document asked about.
+        same();
+        // The user took the tab for a login (M93): the look stops, and the command's end says so.
+        if (found || Date.now() >= until || LoginGuard.isOn(browser)) break;
+        // The connection that asked is gone: nobody waits for the answer.
+        if (!AgentGate.isConnected(conn)) throw denied("cancelled");
+        await new Promise((resolve) =>
+          lazy.setTimeout(resolve, Math.min(AGENT_WAIT_FOR.everyMs, until - Date.now())),
+        );
+      }
+    } finally {
+      waiting.delete(conn);
     }
     return {
       url: pageUrl(what.url),
