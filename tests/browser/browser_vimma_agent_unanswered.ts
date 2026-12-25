@@ -4,8 +4,10 @@
 
 // Issue #2600 (docs/specs/vimma-mcp.md decision 4): every agent call ends within its time limit,
 // also on a page whose process never answers Vimma's actor (a hung content process, or one that
-// could not load the actor). Here the page's actor is made to leave every query unanswered, and
-// each read of the page must still end: vimma_elements, vimma_read_page and vimma_screenshot.
+// could not load the actor). Here the page's actor leaves its scroll position and selection
+// unanswered, and answers the rest, so that each read reaches those questions: vimma_elements
+// and vimma_read_page end with what they have, and vimma_screenshot, whose scroll checks then
+// fail, is refused, with and without labels.
 
 "use strict";
 
@@ -38,7 +40,7 @@ const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
   "https://example.com",
 );
-const PAGE = `${DIR}file_vimma_agent_page.html`;
+const PAGE = `${DIR}file_vimma_agent_links.html`;
 
 /**
  * How long a read may take here: well past the bounds of the queries it makes (a few seconds
@@ -97,29 +99,55 @@ add_task(async function test_reads_end_when_the_page_never_answers() {
       () => !browser.webProgress?.isLoadingDocument && browser.currentURI.spec === PAGE,
       "the page loaded",
     );
-    // From here the page's Vimma actor takes every query and never answers it.
+    // A list made while the page still answers, for the labelled screenshots below.
+    const listed = await runAgentCommand(conn, state, "agent-elements", { tab: opened.tab });
+    const label = /"label":"([a-z]+)"/.exec(String(listed.elements))?.[1];
+    Assert.ok(label, "the page lists an element");
+    // From here the page's Vimma actor never answers these questions.
     await SpecialPowers.spawn(browser, [], () => {
       const actor = content.windowGlobalChild?.getActor("Vimma") as unknown as {
-        receiveMessage: () => Promise<never>;
+        receiveMessage: (msg: { name: string }) => unknown;
       };
-      actor.receiveMessage = () => new Promise(() => {});
+      const own = actor.receiveMessage.bind(actor);
+      actor.receiveMessage = (msg) =>
+        msg.name === "Vimma:ScrollPosition" || msg.name === "Vimma:Selection"
+          ? new Promise(() => {})
+          : own(msg);
     });
 
-    for (const [command, args] of [
-      ["agent-elements", { tab: opened.tab }],
-      ["agent-read", { tab: opened.tab }],
-      ["agent-screenshot", { tab: opened.tab }],
-    ] as const) {
+    /** The outcome of `command`, which must end although the page never answers. */
+    const run = async (command: string, args: object) => {
       const start = Date.now();
       const outcome = await settled(
-        runAgentCommand(conn, state, command, args as Parameters<typeof runAgentCommand>[3]),
+        runAgentCommand(
+          conn,
+          state,
+          command as Parameters<typeof runAgentCommand>[2],
+          args as Parameters<typeof runAgentCommand>[3],
+        ),
       );
       Assert.ok(
         !("unanswered" in outcome),
-        `${command} ends although the page never answers (${Date.now() - start} ms): ` +
-          JSON.stringify(outcome).slice(0, 200),
+        `${command} ${JSON.stringify(args)} ends although the page never answers ` +
+          `(${Date.now() - start} ms): ${JSON.stringify(outcome).slice(0, 200)}`,
       );
+      return outcome as { result?: Record<string, unknown>; error?: { code?: string } };
+    };
+
+    // The labelled ones first, while the list made above is the connection's last.
+    for (const args of [
+      { tab: opened.tab, label },
+      { tab: opened.tab, labels: true },
+      { tab: opened.tab },
+    ]) {
+      const shot = await run("agent-screenshot", args);
+      Assert.equal(shot.error?.code, "failed", `the screenshot ${JSON.stringify(args)} is refused`);
     }
+    const elements = await run("agent-elements", { tab: opened.tab, full: true });
+    Assert.ok(String(elements.result?.elements).includes('"label"'), "the list is made");
+    const read = await run("agent-read", { tab: opened.tab });
+    Assert.ok(String(read.result?.text).includes("Same site page"), "the page's text is read");
+    Assert.equal(read.result?.selection, null, "with no selection, which the page did not give");
     BrowserTestUtils.removeTab(tab);
   } finally {
     AgentGate.disconnect(conn);
