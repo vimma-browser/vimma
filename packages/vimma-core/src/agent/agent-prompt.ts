@@ -104,6 +104,7 @@ export type What = {
   service?: unknown;
   /** A saved screenshot's site (agent-browser-parity P19). */
   screenshotOf?: unknown;
+  part?: unknown;
   width?: unknown;
   height?: unknown;
   method?: unknown;
@@ -1168,7 +1169,12 @@ function saveParts(w: What): Part[] {
     },
     // Whole, never cut: a name is at most 100 characters (behaviour 6).
     { text: clean(w.name), isolate: "auto" },
-    { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}${pagesOf(w)}, to ` },
+    {
+      text:
+        `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}${pagesOf(w)}` +
+        // A saved screenshot's crop or drawn labels (agent-browser-parity P19).
+        `${shot && typeof w.part === "string" ? `, ${clean(w.part)}` : ""}, to `,
+    },
     { text: clean(w.dir), isolate: "ltr" },
   ];
 }

@@ -95,10 +95,10 @@ describe("agent-screenshot's save_as on the control socket", () => {
       "result.saved comes without result.mimeType and result.data",
     ]);
     expect(response({ ...page, saved: "a\nb" }).errors).toEqual([
-      "result.saved must be one line of at most 400 characters",
+      "result.saved must be one line of at most 4400 characters",
     ]);
     expect(response({ ...page, saved: "" }).errors).toEqual([
-      "result.saved must be one line of at most 400 characters",
+      "result.saved must be one line of at most 4400 characters",
     ]);
   });
 });
@@ -144,6 +144,30 @@ describe("the question and the agent's line of a saved screenshot", () => {
     ).toBe("y save it · n stop");
     expect(agentAlertText(q as never)).toBe("c asks to save a screenshot");
     expect(checkpointAction(q)).toBe('save "bug (1).png" (image/png, 182 kB, 1280 x 800 pixels)');
+  });
+
+  test("a crop or drawn labels are named in the question", () => {
+    const line = (part: string) => {
+      const w = screenshotSaveWhat({
+        name: "b.png",
+        bytes: 2300,
+        width: 146,
+        height: 56,
+        dir: "~/d",
+        screenshotOf: "shop.example",
+        part,
+      });
+      return text(
+        questionLine({ tool: "vimma_save", label: { client: "c" }, what: w } as never, {
+          grantMinutes: 0,
+        }) as { parts: Part[] },
+      );
+    };
+    expect(line("element sd")).toBe(
+      '▲ c wants to save a screenshot: shop.example → "b.png" image/png (.png) 2.3 kB, ' +
+        "146 x 56 pixels, element sd, to ~/d",
+    );
+    expect(line("with labels")).toContain("146 x 56 pixels, with labels, to ~/d");
   });
 
   test("the agent's line names the file Vimma used, its pixels, size and folder", () => {

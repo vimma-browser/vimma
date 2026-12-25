@@ -1692,8 +1692,11 @@ function checkWaitResult(result: Obj, errors: string[]) {
 
 /** The image types a screenshot comes in (mcp-forms F19). */
 const SCREENSHOT_TYPES = Object.freeze(["image/png", "image/jpeg"]);
-/** The longest result line of a saved screenshot: a name of 100 characters, a folder and words. */
-const SCREENSHOT_SAVED_MAX = 400;
+/**
+ * The longest result line of a saved screenshot: a name of 100 characters, words, and the folder
+ * as shown, which `[mcp] download_dir` may set to an absolute path of up to PATH_MAX (4,096).
+ */
+const SCREENSHOT_SAVED_MAX = 4400;
 /** Base64 of at least one byte, padded: what `convertToBlob`'s bytes encode to. */
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 

@@ -767,8 +767,9 @@ fn save_as_arg(value: Option<&Value>) -> Result<Option<String>, String> {
 }
 
 /// Characters a file name must not hold besides controls and whitespace: the format characters
-/// (bidi controls, zero-width characters, the soft hyphen) that make a file manager show a name
-/// other than it is, as vimma-core's `NAME_HIDDEN`.
+/// (general category Cf: bidi controls, zero-width characters, the soft hyphen, tag characters)
+/// that make a file manager show a name other than it is, and the fillers that draw nothing, as
+/// vimma-core's `NAME_HIDDEN`. A first check: Vimma checks the name again with `\p{Cf}`.
 fn hidden_in_name(c: char) -> bool {
     c.is_control()
         || (c.is_whitespace() && c != ' ')
@@ -787,6 +788,18 @@ fn hidden_in_name(c: char) -> bool {
                 | '\u{feff}'
                 | '\u{ffa0}'
                 | '\u{fff9}'..='\u{fffb}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{06dd}'
+                | '\u{070f}'
+                | '\u{0890}'..='\u{0891}'
+                | '\u{08e2}'
+                | '\u{110bd}'
+                | '\u{110cd}'
+                | '\u{13430}'..='\u{1343f}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0001}'
+                | '\u{e0020}'..='\u{e007f}'
         )
 }
 
@@ -804,7 +817,7 @@ fn png_name_arg(value: &Value) -> Result<String, String> {
                     .is_some_and(|e| e == "png")
                 && !name.starts_with(['.', '-', ' '])
                 && !name.contains(['/', '\\'])
-                && !name.ends_with(" .png")
+                && !name.contains("  ")
                 && !name.ends_with(" .png")
                 && !name.chars().any(hidden_in_name) =>
         {
@@ -1933,6 +1946,8 @@ mod tests {
             r#"{"tab":"12","save_as":"bug.png.sh"}"#,
             r#"{"tab":"12","save_as":"bug\u202e.png"}"#,
             r#"{"tab":"12","save_as":"bug\n.png"}"#,
+            r#"{"tab":"12","save_as":"bug  2.png"}"#,
+            r#"{"tab":"12","save_as":"bug\udb40\udc41.png"}"#,
             r#"{"tab":"12","save_as":""}"#,
             r#"{"tab":"12","save_as":7}"#,
         ] {

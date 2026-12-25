@@ -4492,7 +4492,8 @@ refused as above, and then Vimma asks about the file every time, also under your
 - **`y` writes the PNG** as a [file Vimma's own agent saves](#saving-to-a-file) is written: only
   to the agent download folder, under a name the agent gives (never a folder or a path),
   readable by you alone, never over another file (a name in use gets ` (1)`), and listed with
-  `◇ agent`. With `label` or `labels`, the saved image is that element or has the labels drawn.
+  `◇ agent`. With `label` or `labels`, the saved image is that element or has the labels drawn,
+  and the question says so (`element sd`, `with labels`).
 - **The agent gets one line,** such as
   `saved signup-error.png (1280 x 800 pixels, 182 kB) to ~/Downloads/vimma-agent`, and not the
   image.

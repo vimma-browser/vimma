@@ -177,7 +177,7 @@ async function saveScreenshot(
   state: AgentConn,
   rid: number | undefined,
   name: string,
-  shot: { png: Uint8Array; width: number; height: number; site: string },
+  shot: { png: Uint8Array; width: number; height: number; site: string; part?: string },
 ): Promise<string> {
   const folder = await AgentDownloads.saveFolderOrRefuse(conn, name);
   const shownName = await AgentDownloads.freeSaveName(folder.dir, name);
@@ -188,6 +188,7 @@ async function saveScreenshot(
     height: shot.height,
     dir: folder.shown,
     screenshotOf: shot.site,
+    ...(shot.part ? { part: shot.part } : {}),
   });
   try {
     await ask(conn, "agent-save", what, state, rid, { always: true });
@@ -1382,15 +1383,18 @@ const COMMANDS = {
     // Last, once the image is made (M8): a page that moved on meanwhile is not sent.
     still();
     if ("png" in shot) {
+      // Read before the save's question, which may wait a minute: the page as it was drawn.
+      const title = pageTitle(tab, ELEMENTS_TITLE_MAX);
       const saved = await saveScreenshot(conn, state, rid, save_as as string, {
         png: shot.png,
         width: shot.width,
         height: shot.height,
         site: new URL(what.url).host,
+        ...(crop ? { part: `element ${label}` } : drawn ? { part: "with labels" } : {}),
       });
       return {
         url: pageUrl(what.url),
-        title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+        title,
         width: shot.width,
         height: shot.height,
         saved,

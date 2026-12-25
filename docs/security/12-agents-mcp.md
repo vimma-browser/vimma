@@ -4297,8 +4297,8 @@ agent` when nothing visible is left, a built-in conversation by its program with
 - M105. A screenshot saved with `save_as` (`agent-screenshot`, `vimma_screenshot`,
   [agent-browser-parity](../specs/agent-browser-parity.md) P19) is a file of M75, which every
   agent may ask for: its name **must** be a base name under M75's rules that ends in `.png`, in
-  lower case, checked by `vimma-ctl mcp`, by the protocol validator and by the browser before
-  anything is asked, so a path, a separator, a leading dot or dash or a hidden character never
+  lower case, checked by the protocol validator in the browser before anything is asked or
+  counted (`vimma-ctl mcp` checks it first, with a table of the format characters), so a path, a separator, a leading dot or dash or a hidden character never
   reaches the folder, which the agent cannot choose. It counts against M75's save rates before
   anything is asked, whether then answered yes or no, so that a granted agent cannot raise save
   questions at the screenshot rate. The screenshot itself is asked, granted, counted, drawn and
@@ -4306,19 +4306,23 @@ agent` when nothing visible is left, a built-in conversation by its program with
   check or an extension's frame refuses it before the file is asked, and a `label` crop or drawn
   labels are saved as they would be returned. Once the image is made, the save **must** ask every
   time, under any grant, as a checkpoint with `y` and `n` only, as M75's: `▲`, the page's host as
-  the URL parser gives it, the name Vimma will use, `image/png`, the size in bytes and pixels and
-  the folder; `:mcp request` has no text to show for it. The image **must** be a PNG of at most
+  the URL parser gives it, the name Vimma will use, `image/png`, the size in bytes and pixels,
+  `element sd` for a label's crop or `with labels` when labels are drawn, and the folder; `:mcp request` has no text to show for it. The image **must** be a PNG of at most
   16 MiB (a larger one is refused before the question, naming `label` as the next step), written
   after the yes as M75 writes a file: to the quarantine folder of M12 checked again, as a hidden
   `.part` with an exclusive create and mode 0600, through M13's checks of its first bytes and
   ClamAV, then under the first name not in use, never over a file, link or folder, and listed as
   a finished agent download that Vimma never opens. The agent **must** receive only one line
   with the name used, the pixels, the size and the folder, never the image; a no writes nothing
-  and returns `the user declined to save the screenshot`, with the next step. Inside
+  and returns `the user declined to save the screenshot`, with the next step, as a `failed`
+  error rather than `denied`: the screenshot was allowed and taken, and a client that retries a
+  denial after a wait must not take it again for a file the user refused. Inside
   `vimma_batch` a screenshot step with `save_as` is a call of its own (M102), so its file is asked
   as it would be alone. With `save_as`, the tool's annotations say it is neither read-only nor
-  idempotent. Not covered: the image holds what the page showed, which a page can make anything,
-  as any screenshot can; the user opens it with a program of their choosing.
+  idempotent. Not covered: the user approves the file without seeing the image, which holds
+  whatever the page showed (personal details on a signed-in page among it, though never a
+  password or card value); the PNG is Vimma's own encoding of the page's pixels, with no chunk
+  of the page's, and the user opens it with a program of their choosing.
   [`save_as_asks_every_time`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
   [`save_as_stays_in_the_agent_download_folder`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
   [`save_as_is_refused_as_a_screenshot_is`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),

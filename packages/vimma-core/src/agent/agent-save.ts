@@ -144,8 +144,8 @@ export const SCREENSHOT_SAVE_TYPE = "image/png";
 
 /**
  * The largest PNG a saved screenshot may be, in bytes (agent-browser-parity P19): a viewport of
- * at most 1,280 by 16,384 pixels, whose PNG holds far less on any page; a bound on what one
- * question writes to disk.
+ * at most 1,280 by 16,384 pixels, whose PNG may still be larger on a page of noise (a canvas
+ * or video the page draws); a bound on what one question writes to disk.
  */
 export const SCREENSHOT_SAVE_MAX_BYTES = 16 * 1024 * 1024;
 
@@ -166,8 +166,8 @@ const pixelsText = (width: number, height: number) => `${width} x ${height} pixe
 
 /**
  * What a saved screenshot's question, notices and `:mcp log` row show (agent-browser-parity P19):
- * the page's site, the name Vimma will use, the type, the size in bytes and pixels, and the
- * folder as shown. No `whole`: an image has no text for `:mcp request` to show.
+ * the page's site, the name Vimma will use, the type, the size in bytes and pixels, which part of
+ * the page or what is drawn on it, and the folder as shown. No `whole`: an image has no text for `:mcp request` to show.
  */
 export function screenshotSaveWhat({
   name,
@@ -176,6 +176,7 @@ export function screenshotSaveWhat({
   height,
   dir,
   screenshotOf,
+  part,
 }: {
   name: string;
   bytes: number;
@@ -183,6 +184,8 @@ export function screenshotSaveWhat({
   height: number;
   dir: string;
   screenshotOf: string;
+  /** `element sd` for a label's crop, `with labels` for drawn labels */
+  part?: string;
 }) {
   return {
     name,
@@ -193,6 +196,7 @@ export function screenshotSaveWhat({
     height,
     dir,
     screenshotOf,
+    ...(part ? { part } : {}),
     detail: `"${name}" ${SCREENSHOT_SAVE_TYPE} ${formatBytes(bytes)}, ${pixelsText(width, height)}`,
   };
 }
