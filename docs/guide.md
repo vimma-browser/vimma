@@ -4552,7 +4552,8 @@ cannot tell it from a call that came alone:
 - **One tab, one list.** A step that names no tab works in the tab the step before it named or
   opened, and a step can use the labels of a `vimma_elements` step before it while the page
   stays; once the page changes, those labels are refused as they would be in a call of their own.
-- **Limits.** At most 20 steps, and no step starts once the batch has run 60 s. `vimma_show`,
+- **Limits.** At most 20 steps, no step starts once the batch has run 60 s, and none once its
+  results pass 4 MB. `vimma_show`,
   `vimma_bookmarklet`, `vimma_api_propose` and `vimma_api_record` are called alone, since each
   hands you the tab or a decision.
 

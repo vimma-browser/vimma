@@ -10,7 +10,7 @@
 
 use super::server::{check_tool, respond};
 use super::types::{Call, Era, ToolCall};
-use super::{BATCH_TIME, MAX_BATCH_STEPS, object, text};
+use super::{BATCH_TIME, MAX_BATCH_RESULT, MAX_BATCH_STEPS, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -19,6 +19,8 @@ use std::time::Duration;
 /// user, `vimma_bookmarklet` runs the user's own code, `vimma_api_propose` and
 /// `vimma_api_record` ask the user to change their own setup, so each is a decision the agent
 /// makes after reading what came before; a batch in a batch would multiply the step limit.
+/// `vimma_api_call` with `calls` (up to 20 writes under one question, agent-apis behaviour 38) is
+/// one step: its writes are asked and limited as that call's are alone.
 pub(super) const NOT_IN_A_BATCH: [&str; 5] = [
     "vimma_batch",
     "vimma_show",
@@ -83,6 +85,8 @@ pub struct Batch {
     done: Vec<(Vec<Value>, bool)>,
     /// The tab the last step named or opened, for a step that leaves its tab out.
     tab: Option<String>,
+    /// Bytes of results kept so far, as JSON.
+    size: usize,
 }
 
 /// Why a batch ends before its last step's result.
@@ -123,6 +127,7 @@ impl Batch {
             steps,
             done: Vec::new(),
             tab: None,
+            size: 0,
         })
     }
 
@@ -130,7 +135,7 @@ impl Batch {
     /// that cannot be made now (its tab is unknown) is the error text of its result.
     #[must_use]
     pub fn next_call(&self) -> Option<Result<Call, String>> {
-        if self.done.last().is_some_and(|(_, failed)| *failed) {
+        if self.done.last().is_some_and(|(_, failed)| *failed) || self.too_large() {
             return None;
         }
         let step = self.steps.get(self.done.len())?;
@@ -176,8 +181,13 @@ impl Batch {
                 None => self.tab.take(),
             };
         }
+        self.size += content.iter().map(|c| c.to_string().len()).sum::<usize>();
         self.done.push((content, failed));
-        !failed && self.done.len() < self.steps.len()
+        !failed && !self.too_large() && self.done.len() < self.steps.len()
+    }
+
+    fn too_large(&self) -> bool {
+        self.size > MAX_BATCH_RESULT
     }
 
     /// Steps that ran so far.
@@ -237,6 +247,13 @@ impl Batch {
                     not_run()
                 )
             })
+        } else if self.too_large() && !left.is_empty() {
+            Some(format!(
+                "the batch's results passed {} MB after step {ran} of {total}, so {}: call {them} \
+                 again in another batch",
+                MAX_BATCH_RESULT / (1024 * 1024),
+                not_run()
+            ))
         } else if let (Stop::TimeUp(limit), false) = (stop, left.is_empty()) {
             Some(format!(
                 "the batch ran out of its {} s after step {ran} of {total}, so {}: call {them} \
@@ -393,6 +410,49 @@ mod tests {
         ok(&mut b, r#"{"tab":"9"}"#);
         assert_eq!(ok(&mut b, "{}").tab(), Some("9"), "the opened tab");
         assert!(b.next_call().is_none());
+    }
+
+    // Review finding: a batch keeps at most MAX_BATCH_RESULT bytes of results; the step that
+    // passes it is kept whole, and no later step runs.
+    #[test]
+    fn a_batch_stops_once_its_results_pass_their_cap() {
+        let id = Value::Number(3.0);
+        let mut b = Batch::check(
+            &id,
+            Era::Legacy,
+            &args(
+                r#"{"steps":[{"tool":"vimma_read_page","args":{"tab":"7","format":"text"}},{"tool":"vimma_tabs"},{"tool":"vimma_tabs"}]}"#,
+            ),
+        )
+        .unwrap();
+        let call = b.next_call().unwrap().unwrap();
+        let big = "x".repeat(super::super::MAX_BATCH_RESULT + 1);
+        let reply = object([(
+            "result",
+            object([("content", Value::Array(vec![text_item(&big)]))]),
+        )]);
+        assert!(!b.record(Some(&call), &reply, None), "no further step");
+        assert!(b.next_call().is_none());
+        let r = b.response(Stop::Ran);
+        let Some(Value::Array(items)) = r.get("result").and_then(|r| r.get("content")) else {
+            panic!("{r}")
+        };
+        assert_eq!(
+            items[1],
+            text_item(&big),
+            "the step that passed it is kept whole"
+        );
+        assert_eq!(
+            items.last().unwrap(),
+            &text_item(
+                "the batch's results passed 4 MB after step 1 of 3, so steps 2 to 3 (vimma_tabs, \
+                 vimma_tabs) were not run: call them again in another batch"
+            )
+        );
+        assert_eq!(
+            r.get("result").and_then(|r| r.get("isError")),
+            Some(&Value::Bool(true))
+        );
     }
 
     #[test]

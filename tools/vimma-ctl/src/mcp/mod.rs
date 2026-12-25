@@ -70,6 +70,9 @@ pub const MAX_COUNT: u32 = 99;
 /// how long after its start a step may still start.
 pub const MAX_BATCH_STEPS: usize = 20;
 pub const BATCH_TIME: std::time::Duration = std::time::Duration::from_secs(60);
+/// The most bytes of results a batch keeps before it runs no further step: its reply is one line
+/// held here until its last step, where a call alone is written out as it ends.
+pub const MAX_BATCH_RESULT: usize = 4 * 1024 * 1024;
 pub const MAX_QUERY: usize = 256;
 
 const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";

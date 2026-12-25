@@ -4139,8 +4139,13 @@ agent` when nothing visible is left, a built-in conversation by its program with
   batch before any step is sent, and a batch **must** be refused whole when it holds more than 20
   steps, a step with bad arguments, a tool that does not exist, another `vimma_batch`, or a tool
   that hands the tab or a decision to the user or runs the user's code (`vimma_show`,
-  `vimma_bookmarklet`, `vimma_api_propose`, `vimma_api_record`). No step **must** start once the
-  batch has run 60 s; a step already sent runs to its end under its own limits. A step without a
+  `vimma_bookmarklet`, `vimma_api_propose`, `vimma_api_record`); a step that leaves out its tab
+  is checked again with the real tab when it runs, and stops the batch there if refused. A
+  `vimma_api_call` step with `calls` is one step: its up to 20 writes are asked and limited as
+  that call's are alone (agent-apis behaviour 38), so a batch can carry up to 400 writes, each
+  under its service's questions. No step **must** start, or leave `vimma-ctl`'s queue, once the
+  batch has run 60 s; a step already sent runs to its end under its own limits. A batch whose
+  results pass 4 MB runs no further step, since its reply is held until it ends. A step without a
   `tab` works in the tab the step before it named or opened, which names no tab the agent could
   not have named itself; a label is the connection's current element list's, as for any call, so
   a label from a page the tab has left is refused by the step that uses it (M25). Cancelling the
@@ -4156,6 +4161,8 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`a_batch_that_cannot_run_never_reaches_vimma`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_batch_starts_no_step_after_its_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_cancelled_batch_withdraws_its_step_and_runs_no_more`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_held_step_is_not_sent_after_the_batch_s_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_stops_once_its_results_pass_their_cap`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`every_tool_is_either_a_step_or_refused`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`vimma_batch is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,

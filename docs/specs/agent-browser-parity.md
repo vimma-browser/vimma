@@ -308,9 +308,10 @@ or spent context, with the Vimma behaviour that answers it.
       cannot tell from one that came alone, so no part of the gate needs to know about batches.
       Rejected: an `agent-batch` command run in the browser, because the gate would then need a
       batch path of its own to keep exactly as strict as the single path.
-    - **At most 20 steps, and no step starts once the batch has run 60 s**; a step already sent
-      runs to its end under its own limits, because cutting a step off mid-question would leave
-      the user's answer unused. 20 steps cover a form of several pages; a page that misleads an
+    - **At most 20 steps, and no step starts once the batch has run 60 s or its results pass
+      4 MB**; a step already sent runs to its end under its own limits, because cutting a step
+      off mid-question would leave the user's answer unused, and the size cap keeps the reply,
+      held until the batch ends, within what an agent tool takes. 20 steps cover a form of several pages; a page that misleads an
       agent is bounded by the gate and the rates, as for 20 calls in a row. A question's wait
       counts toward the 60 s, so a batch that waited on the user may end early and list the steps
       not run.

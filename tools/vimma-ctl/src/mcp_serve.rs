@@ -379,13 +379,12 @@ impl Server<'_> {
     /// (agent-browser-parity P10), which no step starts after though a step already sent runs to
     /// its end under its own limits.
     fn next_step(&mut self, key: u64) -> io::Result<()> {
+        if self.batch_time_up(key) {
+            return self.end_batch(key, Stop::TimeUp(self.settings.batch_time));
+        }
         let Some(running) = self.batches.get_mut(&key) else {
             return Ok(());
         };
-        let limit = self.settings.batch_time;
-        if running.batch.ran() > 0 && running.started.elapsed() >= limit {
-            return self.end_batch(key, Stop::TimeUp(limit));
-        }
         match running.batch.next_call() {
             None => self.end_batch(key, Stop::Ran),
             Some(Ok(call)) => self.start(call, Some(key)),
@@ -395,6 +394,13 @@ impl Server<'_> {
                 self.end_batch(key, Stop::Ran)
             }
         }
+    }
+
+    /// The batch has run a step and its time is up: no further step starts.
+    fn batch_time_up(&self, key: u64) -> bool {
+        self.batches
+            .get(&key)
+            .is_some_and(|r| r.batch.ran() > 0 && r.started.elapsed() >= self.settings.batch_time)
     }
 
     fn end_batch(&mut self, key: u64, stop: Stop) -> io::Result<()> {
@@ -420,6 +426,11 @@ impl Server<'_> {
             let Some(held) = self.held.pop_front() else {
                 break;
             };
+            // A batch's step held here past the batch's time is not sent (P10).
+            if let Some(key) = held.batch.filter(|key| self.batch_time_up(*key)) {
+                self.end_batch(key, Stop::TimeUp(self.settings.batch_time))?;
+                continue;
+            }
             self.dispatch(held.call, held.deadline, held.batch)?;
         }
         Ok(())

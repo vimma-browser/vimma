@@ -1879,3 +1879,82 @@ fn a_cancelled_batch_withdraws_its_step_and_runs_no_more() {
     );
     mcp.finish();
 }
+
+// Review finding: a step held here behind other calls when the batch's time runs out is not
+// sent; the batch ends as out of time.
+#[test]
+fn a_held_step_is_not_sent_after_the_batch_s_time_runs_out() {
+    let vimma = FakeVimma::start(Box::new(|req| {
+        let id = id_of(req);
+        match str_of(req, "command") {
+            "agent-open" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"tab":"13"}}}}"#
+            )),
+            "agent-read" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{READ_RESULT}}}"#
+            )),
+            // The withdrawn call is answered as cancelled with its withdrawal.
+            "agent-cancel" => {
+                let of = req
+                    .get("args")
+                    .and_then(|a| a.get("id"))
+                    .and_then(Value::as_u64)
+                    .unwrap();
+                Some(format!(
+                    "{{\"type\":\"response\",\"id\":{id},\"ok\":true,\"result\":{{\"cancelled\":true}}}}\n{{\"type\":\"response\",\"id\":{of},\"ok\":false,\"error\":{{\"code\":\"denied\",\"message\":\"the request was cancelled\",\"reason\":\"cancelled\"}}}}"
+                ))
+            }
+            _ => None,
+        }
+    }));
+    let (tx, out) = serve_in_thread(
+        &vimma.profile,
+        Settings {
+            max_in_flight: 1,
+            batch_time: Duration::from_millis(300),
+            ..Settings::default()
+        },
+    );
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    out.wait_lines(1);
+    tx.send(
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}
+"#
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    // A call that holds Vimma's one place: the batch's next step waits here behind it.
+    tx.send(tabs_call(3)).unwrap();
+    vimma.wait_for("the tabs call", |s| {
+        steps_seen(s).iter().any(|c| c == "agent-tabs")
+    });
+    thread::sleep(Duration::from_millis(400));
+    tx.send(
+        br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}
+"#
+        .to_vec(),
+    )
+    .unwrap();
+    let lines = out.wait_lines(2);
+    let r = &lines[1];
+    assert_eq!(id_of(r), 2, "{r}");
+    assert!(is_error(r), "{r}");
+    assert!(
+        content_texts(r)
+            .last()
+            .unwrap()
+            .starts_with("the batch ran out of its 0.3 s after step 1 of 3"),
+        "{r}"
+    );
+    thread::sleep(Duration::from_millis(200));
+    assert!(
+        !steps_seen(&vimma.seen())
+            .iter()
+            .any(|c| c.starts_with("agent-read")),
+        "{:?}",
+        steps_seen(&vimma.seen())
+    );
+    drop(tx);
+}
