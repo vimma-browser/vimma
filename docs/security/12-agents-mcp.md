@@ -201,7 +201,9 @@ for 3 s after, drawn by the browser window outside the page: M100), and `:mcp si
 connected agent's grant, its task's sites and the buttons `a` allowed, one row each, with `d` to
 end one: M101), and `vimma_batch` (several steps in one MCP call, each sent to the browser by
 `vimma-ctl mcp` as a request of its own once the step before is answered, so that the gate asks,
-counts and logs every step as if it came alone: M102), in force.
+counts and logs every step as if it came alone: M102), and `vimma_console`'s `requests: "all"`
+(the tab's last 100 requests that did not fail beside its failed ones, each only its method,
+status, type and redacted address: M103), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -4170,6 +4172,37 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`a_batch_stops_once_its_results_pass_their_cap`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`every_tool_is_either_a_step_or_refused`](../../tools/vimma-ctl/src/mcp/batch.rs),
   [`vimma_batch is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts)
+- M103. A console read's `requests: "all"` (`agent-console`, `vimma_console`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 11, P18) adds the agent
+  tab's requests that did not fail to its failed ones (M30), and nothing else: it is checked by
+  the validator and by `vimma-ctl mcp`, which refuse any other value, and it runs under the same
+  question, grant, rate and log as any console read (M32). The requests are logged by the same
+  `http-on-stop-request` observer as the failed ones, only for a tab of the agent workspace's
+  container, never a private window's, an add-on's request or a frame of an add-on's (M30), only
+  while MCP is on, in memory, and dropped as the failed ones are. Each entry **must** hold only
+  the method, the HTTP status when there is one, Firefox's content type, a preload mark and the
+  time beside the address; a request or response header, a body, a cookie, a timing or a
+  response size **must never** be read or returned. The address **must** be stripped of its user
+  name and password and redacted (M99) as it is logged, so no secret of it is kept in memory, and
+  again as it is listed; `pattern` matches only the redacted line (M99). Each tab keeps at most
+  the last 100 requests that did not fail, apart from its last 100 failed ones, one entry per
+  channel across both (a channel that fails after it stopped well counts as failed), so a page
+  that makes many calls cannot push its failures out of a read without `requests`, and a read
+  lists at most the newest 100 of the two together, within M99's caps on count and size. No
+  content process is asked for them: the parent's observer is the only source. Not covered, as
+  for M99: a secret under another name or of no known shape in an address (a token as a path
+  segment, a webhook's secret path) is returned as the page wrote it; and the addresses show
+  which sites the page called, cross-site ones included, which the agent could mostly read from
+  the page already.
+  [`a request that did not fail is logged apart from the failed ones`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`one entry per channel: a channel that fails after it stopped well counts as failed`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`at most AGENT_CONSOLE.log of each kind are kept, the newest`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`a page of many requests costs the parent little`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`only "all" is taken`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`console_calls_become_agent_commands`](../../tools/vimma-ctl/src/mcp/command.rs),
+  [`console_takes_requests_all`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`console_names_all_requests`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`console_requests_all_redacts`](../../tests/browser/browser_vimma_agent_parity_console.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

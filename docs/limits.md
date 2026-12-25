@@ -229,7 +229,10 @@ the [user guide](guide.md); planned work is on the
   under another name or of another shape (a key inside percent-encoded JSON, the second word of
   an unquoted value) is returned as the page wrote it, and a value that only
   looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn check)
-  is hidden too.
+  is hidden too. With `requests: "all"` it lists at most the newest 100 of a tab's last 100
+  requests that succeeded and last 100 failed ones, logged only while MCP is on, so a request
+  made before MCP was turned on, or one a service worker makes for the page, is not listed; a
+  secret in an address's path rather than in a named parameter is returned as the page wrote it.
 - The agent's name in a question (`claude-code`) is what the agent says it is; Vimma cannot check
   it. Grants belong to the connection, and `:mcp` shows the program that started it.
 - A grant covers every agent tool until it ends (by default, when the agent quits), but for

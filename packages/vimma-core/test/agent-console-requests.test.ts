@@ -60,7 +60,8 @@ describe("a tab's request logs (P18)", () => {
 
   test("at most AGENT_CONSOLE.log of each kind are kept, the newest", () => {
     const logs = newRequestLogs();
-    for (let i = 0; i < AGENT_CONSOLE.log + 30; i++) logRequestStop(logs, req(`/${i}`, i), i, false);
+    for (let i = 0; i < AGENT_CONSOLE.log + 30; i++)
+      logRequestStop(logs, req(`/${i}`, i), i, false);
     expect(logs.ok.entries).toHaveLength(AGENT_CONSOLE.log);
     expect(logs.ok.entries[0]?.url).toBe("/30");
     expect(logs.ok.channels.size).toBe(AGENT_CONSOLE.log);
