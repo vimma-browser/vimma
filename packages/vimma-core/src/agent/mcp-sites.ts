@@ -27,7 +27,8 @@ const NAME_COLUMNS = 60;
  * for the whole connection; `allowed`: the keys its grant holds (AgentQueue.allowances);
  * `answered`: the sites of addresses the user answered yes, which last as long as the connection
  * (agent-task-sites T3); `named`: the sites the user named in a conversation or gave it a tab of
- * (T2).
+ * (T2); `everyTask`: whether a site is every task's (the default search engine's, a service's),
+ * which `d` cannot take away and which is therefore not listed.
  */
 export type SitesAgent = {
   conn: ConnId;
@@ -36,6 +37,7 @@ export type SitesAgent = {
   allowed: readonly { key: string; left?: number }[];
   answered: readonly string[];
   named: readonly string[];
+  everyTask?: (site: string) => boolean;
 };
 
 /** A row of `:mcp sites`: `what` is its first cell, `display` the allowance, `detail` its end. */
@@ -77,13 +79,22 @@ function buttonOf(key: string) {
 const shown = (s: string) => truncate(pageText(s), NAME_COLUMNS, "end");
 
 /**
- * A form's destination: its host is never cut, since a short address is where a look-alike host
- * hides; a long path is cut in the middle, and the row's cell cuts what the window cannot show.
+ * A form's destination: its scheme and host whole, since a short address is where a look-alike
+ * host hides, and a long path cut in the middle; the row's cell cuts what the window cannot show.
  */
-const destination = (s: string) => truncate(pageText(s), 4 * NAME_COLUMNS, "middle");
+function destination(to: string) {
+  const text = pageText(to);
+  const at = text.indexOf("/", text.indexOf("//") + 2);
+  if (text.indexOf("//") < 0 || at < 0) return text;
+  return text.slice(0, at) + truncate(text.slice(at), 2 * NAME_COLUMNS, "middle");
+}
 
-/** A button as the list and the notice name it: its text in quotes and its site. */
-const buttonName = (b: { site: string; text: string }) => `"${shown(b.text)}" on ${shown(b.site)}`;
+/**
+ * A button as the list and the notice name it: its text in quotes, cut, and its site whole, so
+ * that a long name keeps the suffix that says whose it is.
+ */
+const buttonName = (b: { site: string; text: string }) =>
+  `"${shown(b.text)}" on ${pageText(b.site)}`;
 
 function grantDetail(a: SitesAgent, now: number) {
   if (!(a.grant > now)) return "";
@@ -127,7 +138,8 @@ export function sitesItems(agents: readonly SitesAgent[], now: number): Allowanc
     for (const site of a.answered) sites.set(site, "allowed until the agent quits");
     for (const site of a.named) sites.set(site, "named in the conversation");
     for (const site of [...sites.keys()].sort()) {
-      if (site) row("site", ["site", a.conn, site], shown(site), sites.get(site) as string);
+      if (!site || a.everyTask?.(site)) continue;
+      row("site", ["site", a.conn, site], pageText(site), sites.get(site) as string);
     }
     for (const { key, left } of keys) {
       const b = isSiteKey(key) ? null : buttonOf(key);
@@ -176,7 +188,7 @@ export function sitesEndText(row: SitesRow, name: string, ended: boolean): strin
   }
   if (!ended) return "mcp: that allowance had already ended";
   if (row.what === "site") {
-    return `mcp: ${shown(row.site)} is no longer a site of ${name}'s task; writing there asks again`;
+    return `mcp: ${pageText(row.site)} is no longer a site of ${name}'s task; writing there asks again`;
   }
   const b = buttonOf(row.key);
   return `mcp: ${name} asks again before ${b ? buttonName(b) : "that button"}`;

@@ -49,9 +49,16 @@ ChromeUtils.defineESModuleGetters(lazy, {
  */
 type TaskSitesApi = {
   of(conn: ConnId): { answered: string[]; named: string[] };
+  everyTask(conn: ConnId, site: string): boolean;
   end(conn: ConnId, site: string): boolean;
 };
-let taskSites: TaskSitesApi = { of: () => ({ answered: [], named: [] }), end: () => false };
+let taskSites: TaskSitesApi = {
+  of: () => ({ answered: [], named: [] }),
+  everyTask: () => false,
+  end: () => false,
+};
+/** Told by ctl/agent-sites.mts when a task's sites change, so an open `:mcp sites` relists. */
+export const TASK_SITES_TOPIC = "vimma-task-sites-changed";
 
 /** config.toml's `[mcp]`, once read; until then the defaults apply. */
 let config: McpConfig | null = null;
@@ -223,19 +230,26 @@ export const McpHost = {
     const agents = lazy.AgentGate.allowanceList().map((a) => ({
       ...a,
       ...taskSites.of(a.conn),
+      everyTask: (site: string) => taskSites.everyTask(a.conn, site),
     }));
     return sitesItems(agents, Date.now());
   },
 
   /**
-   * Calls `changed` whenever the gate changes (a grant made or ended, an agent gone), while
+   * Calls `changed` whenever the gate or a task's sites change (a grant made or ended, an agent
+   * gone, a site answered or named), while
    * `:mcp sites` is open; returns what stops it.
    */
   watchSites(changed: () => void): () => void {
     const gate = lazy.AgentGate;
     const listener = () => changed();
     gate.addListener(listener);
-    return () => gate.removeListener(listener);
+    // A task's sites change outside the gate: a yes's site, a site named in a conversation.
+    Services.obs.addObserver(listener, TASK_SITES_TOPIC);
+    return () => {
+      gate.removeListener(listener);
+      Services.obs.removeObserver(listener, TASK_SITES_TOPIC);
+    };
   },
 
   /**

@@ -872,7 +872,10 @@ export const AgentChat = {
       c.asking = ask;
       // docs/specs/agent-task-sites.md T2: the hosts the user names in the conversation, a
       // message restored from an earlier session included, are sites of its tasks.
-      for (const m of c.stored) if (m.kind === "user") noteUserText(c.conn, m.text);
+      // A site `d` ended in `:mcp sites` stays ended until a new message names it.
+      for (const m of c.stored) {
+        if (m.kind === "user") noteUserText(c.conn, m.text, { restored: true });
+      }
       noteUserText(c.conn, text);
       return ask ? AgentGate.endGrant(c.conn) : AgentGate.grantConnection(c.conn);
     };

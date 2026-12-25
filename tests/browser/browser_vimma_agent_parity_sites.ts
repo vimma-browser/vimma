@@ -26,6 +26,9 @@ const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
+const { noteUserText } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/agent-sites.mjs",
+);
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
@@ -215,5 +218,39 @@ addTidyTask(async function mcp_sites_without_agents_says_so() {
     sitesPicker()?.querySelector(".vimma-picker-empty")?.textContent,
     "No agent is connected.",
   );
+  EventUtils.synthesizeKey("KEY_Escape");
+});
+
+addTidyTask(async function mcp_sites_named_site_stays_ended() {
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  const c = await connectAgent("example-agent", { track: clients });
+  await labels(c, tab);
+  const conn = AgentGate.allowanceList()[0]?.conn as string | number;
+
+  await runCommandLine("mcp sites");
+  await waitUntil(() => sitesPicker()?.open, ":mcp sites opens");
+  // A site named in a conversation (T2) shows in a list already open.
+  noteUserText(conn, "the weekly shop at shop.example.net");
+  await waitUntil(
+    () => rows().includes("site | example.net | named in the conversation"),
+    "the named site is listed while the list is open",
+  );
+  await endRow(
+    "example.net",
+    "mcp: example.net is no longer a site of example-agent's task; writing there asks again",
+  );
+  // The conversation's earlier messages are read again at its next send: the site stays ended.
+  noteUserText(conn, "the weekly shop at shop.example.net", { restored: true });
+  EventUtils.synthesizeKey("KEY_Escape");
+  await runCommandLine("mcp sites");
+  await waitUntil(() => sitesPicker()?.open, ":mcp sites opens again");
+  Assert.ok(
+    !rows().some((r) => r.includes("example.net")),
+    "an earlier message does not add it back",
+  );
+  // Named again in a new message, it is the task's again.
+  noteUserText(conn, "and shop.example.net again");
+  await waitUntil(() => rows().some((r) => r.includes("example.net")), "a new message adds it");
   EventUtils.synthesizeKey("KEY_Escape");
 });

@@ -4094,22 +4094,35 @@ agent` when nothing visible is left, a built-in conversation by its program with
   to the grant), and the buttons `a always here` allowed with their sends left. `d` on a row ends
   that one allowance: the grant's row ends the grant and every allowance it held, a site's row
   removes the site from the task by every source that held it, so writing there asks again, and
-  a button's row ends that button's allowance, so its next send asks again. The list **must** be the browser window's own, opened only by the user's
-  `:mcp sites` in that window, and **must not** be reachable over the control socket or MCP, so
-  an agent can neither read nor change it; its only action **must** take allowances away, never
-  give one. Every row is read from the gate and the task's sites when the list opens and again
-  whenever the gate changes, and `d` acts on what the row's id names at the moment of the key,
-  for that one connection, so a row left on screen after its allowance ended ends nothing else.
-  Agent names are shown as their questions show them (a claim, decision 4), and a button's text
-  and a destination are page text made one line without control, bidirectional or invisible
-  characters, so a page cannot reorder the row or hide what it allows; a destination keeps its
-  host whole. The search engine's site and the sites of the services in force are every task's
-  and are not listed; a token service's cover (agent-apis behaviour 16) and the standing write
-  allowances `m` makes are not listed here either, and end with the grant.
+  a button's row ends that button's allowance, so its next send asks again. A site `d` ended
+  **must not** come back from a conversation's earlier messages, which are read again at each
+  send; only a new message that names it, or a new yes, adds it again. The list **must** be the
+  browser window's own, opened by `:mcp sites` in that window, and **must not** be reachable
+  through the agent role or any MCP tool, so an agent can neither read nor change it; its only
+  action **must** take allowances away, never give one. Every row is read from the gate and the
+  task's sites when the list opens and again whenever either changes, and `d` acts on what the
+  row's id names at the moment of the key, for that one connection: a grant that already ran out
+  is reported as none to end, and a row left on screen after its allowance ended can at most end
+  a later allowance of the same connection under the same key, which only takes away. Agent
+  names are shown as their questions show them (a claim, decision 4, so two agents may show the
+  same name), and a button's text and a destination are page text made one line without
+  control, bidirectional or invisible characters, so a page cannot reorder the row or hide what
+  it allows; a site and a destination's scheme and host are shown whole, so a long name keeps
+  the suffix that says whose it is, and only a destination's path and a button's text are cut.
+  The search engine's site and the sites of the services in force are every task's: `d` cannot
+  take them away, so they are not listed, whatever else also holds them. A token service's cover
+  (agent-apis behaviour 16) and the standing write allowances `m` makes are not listed either,
+  and end with the grant. The grant of a connection that closed and waits for its session to
+  reconnect (mcp-session-grants S3) is not listed, since its agent is gone; `:mcp revoke` ends it.
   [`ending one allowance leaves the grant and the others; the next send asks again`](../../packages/vimma-core/test/mcp-sites.test.ts),
   [`page text in a button is one line, without characters that reorder it`](../../packages/vimma-core/test/mcp-sites.test.ts),
   [`a long destination keeps its host and is cut in its path`](../../packages/vimma-core/test/mcp-sites.test.ts),
-  [`mcp_sites_lists_and_ends`](../../tests/browser/browser_vimma_agent_parity_sites.ts)
+  [`mcp_sites_lists_and_ends`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`mcp_sites_named_site_stays_ended`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`a site every task has (the search engine's, a service's) is not listed, whatever else holds it`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`a site is shown whole, so a long name keeps its suffix`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`a destination's long host is never cut; only its path is`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`a grant already run out is no grant to end`](../../packages/vimma-core/test/mcp-sites.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

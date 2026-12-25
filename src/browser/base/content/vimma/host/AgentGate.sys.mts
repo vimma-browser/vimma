@@ -753,7 +753,7 @@ export const AgentGate = {
    * @returns whether it had one
    */
   endGrant(conn: ConnId): boolean {
-    const ended = queue.endGrant(conn);
+    const ended = queue.endGrant(conn, Date.now());
     if (ended) changed();
     return ended;
   },

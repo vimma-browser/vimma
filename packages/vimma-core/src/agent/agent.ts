@@ -1169,14 +1169,17 @@ export class AgentQueue {
   }
 
   /**
-   * End `conn`'s grant only (`ctrl+Enter`, stopping a conversation: builtin-agent B18).
-   * @returns whether there was one
+   * End `conn`'s grant only (`ctrl+Enter`, stopping a conversation: builtin-agent B18; `d` in
+   * `:mcp sites`).
+   * @param now  a grant that ran out before it was no grant to end
+   * @returns whether there was one in force
    */
-  endGrant(conn: ConnId): boolean {
+  endGrant(conn: ConnId, now = 0): boolean {
     const c = this.conns.get(conn);
     if (!c || !c.grant) return false;
+    const was = c.grant > now;
     setGrant(c, 0);
-    return true;
+    return was;
   }
 
   /**

@@ -190,4 +190,43 @@ describe(":mcp sites", () => {
       "mcp: that allowance had already ended",
     );
   });
+
+  test("a site every task has (the search engine's, a service's) is not listed, whatever else holds it", () => {
+    const items = sitesItems(
+      [
+        agent({
+          allowed: [{ key: "site:duckduckgo.com" }, { key: "site:example.org" }],
+          answered: ["duckduckgo.com"],
+          named: ["shop.example"],
+          everyTask: (site) => site === "duckduckgo.com" || site === "shop.example",
+        }),
+      ],
+      MIN,
+    );
+    expect(items.filter((i) => i.what === "site").map((i) => i.display)).toEqual(["example.org"]);
+  });
+
+  test("a site is shown whole, so a long name keeps its suffix", () => {
+    const site = `${"a".repeat(63)}-login.example`;
+    const key = JSON.stringify([site, "post", `https://${site}/send`, "Send"]);
+    const items = sitesItems([agent({ answered: [site], allowed: [{ key, left: 1 }] })], MIN);
+    expect(items[1]?.display).toBe(site);
+    expect(items[2]?.display).toBe(`"Send" on ${site}`);
+  });
+
+  test("a destination's long host is never cut; only its path is", () => {
+    const host = `${"b".repeat(200)}.example`;
+    const key = JSON.stringify(["example", "post", `https://${host}/${"p/".repeat(100)}x`, "Send"]);
+    const [, button] = sitesItems([agent({ allowed: [{ key, left: 1 }] })], MIN);
+    expect(button?.detail.startsWith(`post https://${host}/p/`)).toBe(true);
+    expect(button?.detail).toContain("…");
+  });
+
+  test("a grant already run out is no grant to end", () => {
+    const q = allowed();
+    expect(q.endGrant(1, 10 * MIN)).toBe(false);
+    const r = allowed();
+    expect(r.endGrant(1, MIN)).toBe(true);
+    expect(r.endGrant(1, MIN)).toBe(false);
+  });
 });

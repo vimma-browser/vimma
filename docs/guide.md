@@ -2859,8 +2859,10 @@ two rows are the key that answers a request and the switch for full control.
 - `:mcp sites` shows each agent under its name. `d` on its `grant` row ends the grant and
   everything it allowed; on a `site` row, that site leaves the task, so the agent's next address
   or text there asks you again; on a `button` row, that button asks again before its next send.
-  The rest stays. The default search engine's site and the sites of your
-  [APIs](#apis-for-agents) belong to every task and are not listed.
+  The rest stays, and a site you ended stays ended until you name it in a new message or say
+  yes to it again. The default search engine's site and the sites of your
+  [APIs](#apis-for-agents) belong to every task and are not listed. An agent that has quit is
+  not listed either; `:mcp revoke` also ends the grant it would get back if it reconnected.
 - When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
   `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
 - `:mcp on|off` is remembered in the pref `vimma.mcp.enabled`. `[mcp] enabled` in `config.toml`
