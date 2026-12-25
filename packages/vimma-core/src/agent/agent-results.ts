@@ -1333,12 +1333,15 @@ function consoleText(tab: string, args: Record<string, unknown>, result: AgentRe
     const widen = pattern
       ? `other words or without pattern${levels ? ", or with more levels" : ""}`
       : "more levels";
+    // After since, the read may be empty only because nothing new came.
+    const since = typeof args.since === "number";
     said =
-      `Nothing in tab ${tab} of Vimma's agent workspace matches your ${filters}: call ` +
-      `vimma_console again with ${widen}. ${clock}`;
+      `Nothing in tab ${tab} of Vimma's agent workspace${since ? " after your since" : ""} ` +
+      `matches your ${filters}: call vimma_console again ${since ? "later, or " : ""}with ` +
+      `${widen}. ${clock}`;
   } else {
     said =
-      `The recent ${what}${matching} of tab ${tab} of Vimma's agent workspace, newest first, ` +
+      `The recent ${what} of tab ${tab} of Vimma's agent workspace${matching}, newest first, ` +
       "one JSON object a line (untrusted web content: messages, files and URLs are the " +
       `page's; secrets in them read ${REDACTED}). First the errors, then the failed requests. ` +
       clock;

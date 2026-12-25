@@ -7,12 +7,15 @@ import { describe, expect, test } from "vitest";
 import {
   AGENT_CONSOLE,
   CONSOLE_LEVELS,
+  consoleArgsText,
   consoleLists,
+  newestConsoleEntries,
   parseConsoleEntry,
 } from "../src/agent/agent-act.ts";
 import { REDACTED, redactCut, redactSecrets, redactUrl } from "../src/agent/agent-redact.ts";
 import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
+import { budget } from "./budget.ts";
 import type { ConsoleEntry, RequestEntry } from "../src/agent/agent-act.ts";
 
 const R = REDACTED;
@@ -187,6 +190,164 @@ describe("redaction by shape (P9)", () => {
     ]) {
       expect(redactSecrets(redactSecrets(s)), s).toBe(redactSecrets(s));
     }
+  });
+});
+
+describe("redaction of forms a fresh review found passing", () => {
+  test("a card number beside other digits or with other separators", () => {
+    expect(redactSecrets("card 4111 1111 1111 1111 123")).not.toContain("4111");
+    expect(redactSecrets("pay 4111111111111111 12/27")).not.toContain("4111");
+    expect(redactSecrets("4111.1111.1111.1111")).toBe(R);
+    expect(redactSecrets("4111  1111  1111  1111")).toBe(R);
+    expect(redactSecrets("card=4111111111111111&cvv=123&cvc=456&csc=789")).toBe(
+      `card=${R}&cvv=${R}&cvc=${R}&csc=${R}`,
+    );
+  });
+
+  test("a quoted value, spaces around =, and a value with encoded separators", () => {
+    expect(redactSecrets('token="abcdef123"')).toBe(`token="${R}"`);
+    expect(redactSecrets("password='hunter22' AND 1")).toBe(`password='${R}' AND 1`);
+    expect(redactSecrets("token = abc123")).toBe(`token = ${R}`);
+    expect(redactSecrets("token= abc123")).toBe(`token= ${R}`);
+    expect(redactSecrets("password=hunter%20two%20secret&x=1")).toBe(`password=${R}&x=1`);
+  });
+
+  test("a header with a quoted value or without a space, and a quoted key with a space", () => {
+    expect(redactSecrets('Cookie: SID="abc123xyz"; b=2')).toBe(`Cookie: ${R}`);
+    expect(redactSecrets("X-Auth-Token:abcdef12345")).toBe(`X-Auth-Token:${R}`);
+    const header = "X-Auth-Token:abcdef12345 then https://ann:p4ss@db.example/x";
+    expect(redactSecrets(redactSecrets(header))).toBe(redactSecrets(header));
+    expect(redactCut(header, 1000)).toBe(`X-Auth-Token:${R} then https://${R}@db.example/x`);
+    expect(redactSecrets("token\uff1aabcdef12")).toBe(`token:${R}`);
+    expect(redactSecrets('{"api token": "s3cr3t"}')).toBe(`{"api token": "${R}"}`);
+    // A host and its port stay.
+    expect(redactSecrets("https://monkey.example:8443/path")).toBe(
+      "https://monkey.example:8443/path",
+    );
+  });
+
+  test("a user name and password in an address inside a message", () => {
+    expect(redactSecrets("fetching https://ann:p4ss@example.com/x")).toBe(
+      `fetching https://${R}@example.com/x`,
+    );
+  });
+
+  test("a lower-case bearer credential, and well-known key formats", () => {
+    expect(redactSecrets("Bearer abcdefghijklmnopqrstuvwx")).toBe(`Bearer ${R}`);
+    for (const key of [
+      "AKIAIOSFODNN7EXAMPLE",
+      "ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789",
+      "sk-proj-aBcDeFgHiJkLmNoPqRsT12345",
+      "xoxb-1234567890-abcdefghij",
+      "AIzaSyA1234567890abcdefghijklmnopqrstuv",
+    ]) {
+      expect(redactSecrets(`found ${key} here`), key).toBe(`found ${R} here`);
+    }
+  });
+
+  test("each of these is redacted once and for all", () => {
+    for (const text of [
+      "card 4111 1111 1111 1111 123",
+      "pay 4111111111111111 12/27 cvv=731",
+      `token="abcdef123" password='hunter22' token = abc123`,
+      'Cookie: SID="abc123xyz"; b=2',
+      "X-Auth-Token:abcdef12345 token\uff1aabcdef12",
+      '{"api token": "s3cr3t"}',
+      "https://ann:p4ss@example.com/x Bearer abcdefghijklmnopqrstuvwx",
+      "AKIAIOSFODNN7EXAMPLE xoxb-1234567890-abcdefghij",
+      "password=hunter%20two%20secret&x=1",
+    ]) {
+      const once = redactSecrets(text);
+      expect(redactSecrets(once), text).toBe(once);
+    }
+  });
+
+  test("an address-like run of colons is redacted in bounded time", () => {
+    const text = `${"a.".repeat(1000)}a://${":".repeat(1996)}`;
+    const started = Date.now();
+    for (let i = 0; i < 20; i++) redactCut(text, 1000);
+    expect(Date.now() - started).toBeLessThan(budget(1000));
+    expect(redactSecrets("redis://:s3cret@cache.example/0")).toBe(`redis://${R}@cache.example/0`);
+    expect(redactSecrets("postgres://admin:hu:nter2@db")).toBe(`postgres://${R}@db`);
+  });
+
+  test("a number under a secret key, and a short security code", () => {
+    expect(redactSecrets('{"cvv":123}')).toBe(`{"cvv":${R}}`);
+    expect(redactSecrets('{"otp": 123456}')).toBe(`{"otp": ${R}}`);
+    expect(redactSecrets('{"sessionId":1234567890}')).toBe(`{"sessionId":${R}}`);
+    expect(redactSecrets("cvv: 123")).toBe(`cvv: ${R}`);
+    expect(redactSecrets("cvv:123")).toBe(`cvv:${R}`);
+    expect(redactSecrets("{api_key: 12345}")).toBe(`{api_key: ${R}}`);
+    // A status code under a name that is not a secret's stays.
+    expect(redactSecrets("Error code: 500")).toBe("Error code: 500");
+  });
+
+  test("a card number with other separators, other digits, or digits after it", () => {
+    for (const card of [
+      "4111/1111/1111/1111",
+      "4111_1111_1111_1111",
+      "4111,1111,1111,1111",
+      "4111\t1111\t1111\t1111",
+      "4111 - 1111 - 1111 - 1111",
+      `\u0664\u0661\u0661\u0661${"\u0661".repeat(12)}`,
+      "411111111111111112345",
+    ]) {
+      expect(redactSecrets(`card ${card} ok`), card).not.toMatch(/4111|\u0664\u0661/);
+    }
+  });
+
+  test("invisible padding before a cut cannot leave part of a secret", () => {
+    const card = redactCut(`${"\u200b".repeat(3990)}4111111111111111`, 1000);
+    expect(card).not.toMatch(/4111/);
+    const bearer = redactCut(`${"\u200b".repeat(3985)}Bearer abcDEF123456789`, 1000);
+    expect(bearer).not.toMatch(/abcD/);
+    const glued = redactCut(`${"y".repeat(3990)}4111111111111111`, 1000);
+    expect(glued).not.toMatch(/4111/);
+    const spaced = redactCut(`${"y ".repeat(1993)}4111 1111 1111 1111`, 1000);
+    expect(spaced).not.toMatch(/4111/);
+    const args = redactCut(consoleArgsText([`${"\u200b".repeat(1990)}4111111111111111`]), 1000);
+    expect(args).not.toMatch(/4111/);
+  });
+
+  test("a page that logs a great deal is redacted in bounded time", () => {
+    const started = Date.now();
+    for (let i = 0; i < 200; i++) redactCut("\\".repeat(4000), 1000);
+    expect(Date.now() - started).toBeLessThan(budget(3000));
+  });
+});
+
+describe("the parent's choice of a frame's entries", () => {
+  test("only the newest are checked and redacted, so a noisy page costs little", () => {
+    const raw = (i: number) => ({
+      level: "error",
+      source: "console",
+      message: `${"\\".repeat(4000)} ${i}`,
+      file: `https://a.example/${"f".repeat(2000)}?token=t${i}`,
+      line: 1,
+      column: 1,
+      time: 1000 + i,
+    });
+    const raws = Array.from({ length: 10_000 }, (_, i) => raw(i));
+    const started = Date.now();
+    const { entries, left } = newestConsoleEntries([...raws, null, { time: "x" }], 0, 100);
+    expect(Date.now() - started).toBeLessThan(budget(1500));
+    expect(entries).toHaveLength(100);
+    expect(entries[0]?.time).toBe(1000 + 9999);
+    expect(left).toBe(9900);
+    expect(entries.every((e) => !/token=t/.test(e.file))).toBe(true);
+    // A message both a child and the parent hold is listed once.
+    const twice = newestConsoleEntries([raw(1), raw(1), raw(2)], 0, 100);
+    expect(twice.entries).toHaveLength(2);
+    expect(twice.left).toBe(0);
+    // The parent's copies choose with the frames' entries but are not counted as left out:
+    // the frame counted what it left out itself.
+    const parent = Array.from({ length: 250 }, (_, i) => raw(i));
+    const child = Array.from({ length: 100 }, (_, i) => raw(i + 150));
+    expect(newestConsoleEntries(child, 0, 100, undefined, parent).left).toBe(0);
+    // Only the levels asked, whatever a child sent.
+    const logged = { ...raw(3), level: "log" };
+    expect(newestConsoleEntries([logged, raw(4)], 0, 100, ["error"]).entries).toHaveLength(1);
+    expect(newestConsoleEntries([raw(5), raw(6)], 1005, 100).entries).toHaveLength(1);
   });
 });
 
@@ -408,6 +569,18 @@ describe("the built-in agent's console result (behaviours 1 and 6)", () => {
     expect(texts(r)[1]).toContain("without pattern");
   });
 
+  test("nothing new after since names since as well as the filters", () => {
+    const r: any = toolResult(
+      "vimma_console",
+      { tab: "9", since: 4, levels: ["error", "log"] },
+      { ...page, time: 5, errors: empty, requests: empty, dropped: 0 },
+    );
+    expect(texts(r)[1]).toContain(
+      "Nothing in tab 9 of Vimma's agent workspace after your since matches your levels: call " +
+        "vimma_console again later, or with more levels.",
+    );
+  });
+
   test("entries left out by a limit say how many and which argument returns them", () => {
     const r: any = toolResult(
       "vimma_console",
@@ -416,6 +589,17 @@ describe("the built-in agent's console result (behaviours 1 and 6)", () => {
     );
     expect(texts(r)[1]).toContain(
       "(4 older entries were left out by limit 1: pass a larger limit, at most 100.)",
+    );
+  });
+
+  test("a pattern that matched is named after the tab", () => {
+    const r: any = toolResult(
+      "vimma_console",
+      { tab: "9", pattern: "save" },
+      { ...page, time: 5, errors: one, requests: empty, dropped: 0 },
+    );
+    expect(texts(r)[1]).toContain(
+      "of tab 9 of Vimma's agent workspace that hold every word of your pattern, newest first",
     );
   });
 

@@ -291,8 +291,10 @@ or spent context, with the Vimma behaviour that answers it.
    hold cookies and the user's data. The match is by shape and name, so a secret under another
    name passes; the result's untrusted-content note keeps saying so. Delivery 5 reads the names as `pass`,
    `sess` and `sig` (so `passwd`, `PHPSESSID` and a signed address's `sig` count) and adds `pwd`,
-   `cookie`, `cred`, `jwt` and `otp`, an authorization or cookie header, a secret key's value in
-   logged JSON and a card number that passes the Luhn check, because a login page, a signed
+   `cookie`, `cred`, `jwt`, `otp` and a card's security code (`cvv`, `cvc`, `csc`), an
+   authorization or cookie header, a secret key's value in logged JSON, a user name and password
+   in an address inside a message, well-known services' key shapes and a card number that passes
+   the Luhn check, because a login page, a signed
    storage address and a payment form log these most often; a name is decoded and normalised
    before it is compared, and a message is redacted before it is cut, so an encoding or a cut
    cannot let part of a secret through (security.md M99).

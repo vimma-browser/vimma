@@ -3989,27 +3989,52 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   Redacted are the value of a parameter or a key whose name, decoded (percent-escapes, nested
   ones included, JavaScript and JSON escapes, HTML character references), made NFKC, stripped of
   invisible characters and kept to its letters and digits, holds `token`, `key`, `secret`,
-  `pass`, `pwd`, `auth`, `sess`, `sig`, `code`, `cookie`, `cred`, `jwt` or `otp`, in a query, a
-  fragment, a form body, a cookie string, an address inside another one's parameter (encoded once
-  or more), quoted logged JSON or an object literal; an `Authorization`, `Proxy-Authorization`,
-  `Cookie` or `Set-Cookie` header to the end of its line; an authorization scheme's credential
-  (`Bearer`, `Basic`, `Digest`, `Token`, `Negotiate`); a JSON Web Token, whole or cut short; and
-  13 to 19 digits that pass the Luhn check, as a payment card number does. The text is made NFKC
-  and stripped of invisible characters first, so a fullwidth or zero-width spelling cannot slip
-  past. A message **must** be redacted before it is cut, in the child before it answers and again
-  in the parent, so a secret the cut splits is hidden whole; an address is redacted after the
-  user name and password are stripped (M30) and again after its cut, and a run of digits at the
-  end of what was read or cut is dropped. A failed request's address **must** be logged redacted,
+  `pass`, `pwd`, `auth`, `sess`, `sig`, `code`, `cookie`, `cred`, `jwt`, `otp`, `cvv`, `cvc` or
+  `csc`, in a query, a fragment, a form body, a cookie string, a log line (spaces around `=`, a
+  quoted value, a value with encoded separators), an address inside another one's parameter
+  (encoded once or more), quoted logged JSON (any key) or an object literal, or after a colon
+  without a space (but a host's port); an `Authorization`, `Proxy-Authorization`, `Cookie` or
+  `Set-Cookie` header to the end of its line, quotes included; a user name and password in an
+  address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
+  `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
+  their own shape (AWS access keys, GitHub tokens, `sk-` secret keys, Slack tokens, Google API
+  keys); and 13 to 19 digits of any script, with up to three spaces, dots, dashes, slashes,
+  underscores or commas between them, that pass the Luhn check as a payment card number does,
+  also beside other digits. A quoted key's value is hidden whatever its length (a number in
+  logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
+  `sess` or `sig`; under those, an unquoted value needs six characters, so `code: 500` stays. The text is made NFKC and
+  stripped of invisible characters first, so a fullwidth or zero-width spelling cannot slip past.
+  A message **must** be redacted before it is cut, in the child before it answers and again in
+  the parent, so a secret the cut splits is hidden whole; a text cut before it is redacted (at
+  four times the kept length, or a console call's joined arguments) **must** lose its last word
+  and the card-like digit groups before it, invisible characters not counting, so padding cannot
+  move the cut into a secret and leave a part too short for its shape; an address is redacted
+  after the user name and password are stripped (M30) and again after its cut, and a run of
+  digits at the end of what was read or cut is dropped. The parent and each frame **must** choose
+  the newest entries before they redact them, so a page that logs a great deal from many frames
+  costs a bounded number of redactions and cannot hold the parent process up, and every pattern
+  **must** run in time linear in the text's length. A failed request's address **must** be logged redacted,
   so no secret of it is kept in memory. `pattern` **must** be matched only against the redacted
   text a line shows, so it cannot tell whether a hidden value holds its words. Request and
   response headers and bodies are never read (M30). Not covered, because the match is by name and
   shape: a secret under another name or of no known shape (a cookie named `sid`, an unlabelled
-  token in a path), which is returned as the page wrote it; and a value that only looks like a
-  secret, which is hidden too.
+  token in a path, a key inside percent-encoded or HTML-escaped JSON, the second word of an
+  unquoted value, credentials in an address without a scheme, a short lower-case bearer
+  credential of letters only), which is returned as the page wrote it; and a value that only
+  looks like a secret (a long number that passes the Luhn check, the rest of a line after
+  `cookie:`), which is hidden too. `log` and `info` reach the calls where apps most often write user
+  data, so the agent gets them only when it asks for those levels.
   [`redaction by a parameter's name (P9)`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a name or separator written in another encoding is still read`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`an address inside a parameter, encoded once or twice, loses its secrets`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a JSON Web Token, whole, in an address or cut short`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number beside other digits or with other separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a quoted value, spaces around =, and a value with encoded separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`invisible padding before a cut cannot leave part of a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`an address-like run of colons is redacted in bounded time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a number under a secret key, and a short security code`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number with other separators, other digits, or digits after it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`only the newest are checked and redacted, so a noisy page costs little`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a payment card number that passes the Luhn check`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`a secret that the cut splits is not shown in part`](../../packages/vimma-core/test/agent-console-filters.test.ts),
   [`pattern never matches a redacted value, so it cannot probe a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),

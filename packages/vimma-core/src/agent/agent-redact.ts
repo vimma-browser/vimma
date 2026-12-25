@@ -19,7 +19,8 @@ export const REDACTED = "[redacted]";
  * names a secret (P9: token, key, secret, password, auth, session, signature, code, and names that
  * contain them). `pass`, `sess` and `sig` stand for password, session and signature and the short
  * forms sites use for them (`passwd`, `PHPSESSID`, `sig` of a signed storage address); `pwd`,
- * `cookie`, `cred`, `jwt` and `otp` are the other names a login or a signed address carries.
+ * `cookie`, `cred`, `jwt` and `otp` are the other names a login or a signed address carries, and
+ * `cvv`, `cvc` and `csc` the security code beside a card number.
  */
 export const SECRET_NAMES = Object.freeze([
   "token",
@@ -35,6 +36,9 @@ export const SECRET_NAMES = Object.freeze([
   "cred",
   "jwt",
   "otp",
+  "cvv",
+  "cvc",
+  "csc",
 ]);
 
 /** Headers whose whole value is a credential: hidden to the end of their line. */
@@ -76,16 +80,20 @@ export function isSecretName(name: string): boolean {
   return SECRET_NAMES.some((w) => plain.includes(w));
 }
 
-// A `name=value` pair of a query, a fragment, a form body or a cookie string. `=` and the
-// separators may come percent-encoded (once or more), as JavaScript or JSON escapes, or as HTML
-// character references, so that an address inside another one's parameter is read too. A value
-// ends at any separator, raw or encoded, so a nested pair is matched on its own.
+// A `name=value` pair of a query, a fragment, a form body, a cookie string or a log line. `=` and
+// the separators may come percent-encoded (once or more), as JavaScript or JSON escapes, or as
+// HTML character references, so that an address inside another one's parameter is read too.
 const EQUALS = String.raw`=|%(?:25)*3d|\\(?:u00|x)3d|&#0*61;|&#x0*3d;|&equals;`;
 const ENCODED_STOP = String.raw`%(?:25)*(?:26|23|3f|3b|20|22|27|3c|3e|09|0a|0d)|\\(?:u00|x)(?:26|23|3f|3b|20|22|27|3c|3e)|\\["']`;
 const PARAM = new RegExp(
-  String.raw`([^\s=&?#;"'<>\x60\\/,(){}:|!]{1,128}?)(${EQUALS})((?:(?!${ENCODED_STOP})[^\s&#?;"'<>\x60])+)`,
+  // A name starts after a separator, so each run of name characters is tried once.
+  String.raw`(?<![^\s=&?#;"'<>\x60\\/,(){}:|!])([^\s=&?#;"'<>\x60\\/,(){}:|!]{1,256}?)([ \t]*(?:${EQUALS})[ \t]*)`,
   "gi",
 );
+/** A value after a raw `=`: to the next raw separator, encoded ones included in it. */
+const RAW_VALUE = /^[^\s&#;"'<>\x60]+/;
+/** A value after an encoded `=`, inside another value: to the next separator, raw or encoded. */
+const NESTED_VALUE = new RegExp(String.raw`^(?:(?!${ENCODED_STOP})[^\s&#?;"'<>\x60])+`, "i");
 
 /** An authorization scheme and its credential (RFC 9110 token68), as headers and logs write it. */
 const SCHEME = /\b(Bearer|Basic|Digest|Token|Negotiate)(\s+)([A-Za-z0-9\-._~+/%]+=*)/gi;
@@ -96,11 +104,33 @@ const SCHEME = /\b(Bearer|Basic|Digest|Token|Negotiate)(\s+)([A-Za-z0-9\-._~+/%]
  */
 const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*)*/g;
 
-/** A key, quoted or not, and its colon: logged JSON, an object literal, a header line. */
-const KEY = /(\\*["'])?([A-Za-z0-9_\-.$[\]%+]{1,128})\1[ \t]*:/g;
+/**
+ * A key and its colon: quoted (logged JSON, any characters up to its quote) or not (an object
+ * literal, a header line).
+ */
+const KEY =
+  /(?:(?<!\\)(\\*["'])([^"'\\\r\n]{1,128}?)\1|(?<![A-Za-z0-9_\-.$[\]%+])([A-Za-z0-9_\-.$[\]%+]{1,128}))[ \t]*:/g;
 
-/** 13 to 19 digits, single spaces or dashes between them, of a payment card's first digit. */
-const CARD = /(?<![0-9])[2-6](?:[ -]?[0-9]){12,18}(?![0-9])/g;
+/**
+ * 13 digits or more, of any script, with up to three spaces, dots, dashes, slashes, underscores
+ * or commas between them; luhnCard decides whether a card number is among them.
+ */
+const CARD = /(?<!\p{Nd})\p{Nd}(?:[\s.\-/_,]{0,3}\p{Nd}){12,}(?!\p{Nd})/gu;
+/** Name parts that also name what is not a secret (a status code, an author, a signature line). */
+const WEAK_PARTS = new Set(["code", "auth", "sess", "sig"]);
+const CARD_SEPARATORS = /[^\p{Nd}]+/u;
+
+/** A user name and password in an address inside a message (M30 strips them from addresses). */
+// A scheme starts only where no scheme character comes before it, and the user name holds no
+// colon, so each colon is tried once: the match is linear in the text's length.
+const USERINFO = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s/@"'<>?#:]*:[^\s/@"'<>?#]*)@/gi;
+
+/**
+ * Keys of well-known services by their own shape: AWS access keys, GitHub tokens, API secret
+ * keys written `sk-`, Slack tokens and Google API keys.
+ */
+const KNOWN_KEYS =
+  /\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})\b/g;
 
 /** Whether `digits` pass the Luhn check every payment card number passes. */
 function luhn(digits: string): boolean {
@@ -114,6 +144,52 @@ function luhn(digits: string): boolean {
     sum += d;
   }
   return sum % 10 === 0;
+}
+
+/**
+ * The ASCII digit of `c`, a decimal digit of any script (\p{Nd}): Unicode lays each script's
+ * digits out as a run of ten from its zero, and NFKC already made the runs it folds ASCII.
+ */
+function asciiDigit(c: string): string {
+  let cp = c.codePointAt(0) ?? 48;
+  let k = 0;
+  while (/\p{Nd}/u.test(String.fromCodePoint(cp - 1))) {
+    cp--;
+    k++;
+  }
+  return String(k % 10);
+}
+
+/**
+ * Whether a CARD match holds a card number: 13 to 19 of its digits, beginning with a payment
+ * card's first digit (2 to 6), pass the Luhn check, read from the start of a group (as written
+ * between separators) to the end of a group, or anywhere in a group of more than 19 digits; so a
+ * card written beside other digits (an expiry date, a security code, an id) is still found.
+ */
+function luhnCard(match: string): boolean {
+  const groups = match
+    .split(CARD_SEPARATORS)
+    .map((g) => Array.from(g, (c) => (c >= "0" && c <= "9" ? c : asciiDigit(c))).join(""));
+  const digits = groups.join("");
+  const starts = new Set<number>();
+  const ends = new Set<number>();
+  let at = 0;
+  for (const g of groups) {
+    for (let k = 0; k <= g.length; k++) {
+      if (k === 0 || g.length > 19) starts.add(at + k);
+      if (k === g.length || g.length > 19) ends.add(at + k);
+    }
+    at += g.length;
+  }
+  for (const from of starts) {
+    if (!/[2-6]/.test(digits[from] ?? "")) continue;
+    for (let n = 13; n <= 19; n++) {
+      if (ends.has(from + n) && from + n <= digits.length && luhn(digits.slice(from, from + n))) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -143,7 +219,8 @@ function redactKeyed(s: string): string {
   KEY.lastIndex = 0;
   for (let m = KEY.exec(s); m; m = KEY.exec(s)) {
     const end = m.index + m[0].length;
-    if (!isSecretName(m[2] ?? "")) continue;
+    const name = m[2] ?? m[3] ?? "";
+    if (!isSecretName(name)) continue;
     const rest = s.slice(end);
     const quoted = /^[ \t]*(\\*)(["'])/.exec(rest);
     let from: number;
@@ -151,21 +228,66 @@ function redactKeyed(s: string): string {
     if (quoted) {
       from = end + quoted[0].length;
       to = quotedEnd(s, from, quoted[2] ?? "", (quoted[1] ?? "").length);
-    } else if (HEADER_NAMES.has(plainName(m[2] ?? ""))) {
-      const value = /^[ \t]*([^\r\n"']*?)\\*(?=["'\r\n]|$)/.exec(rest);
-      if (!value?.[1]) continue;
-      from = end + value[0].indexOf(value[1]);
-      to = from + value[1].length;
-    } else {
-      const value = /^[ \t]+([^\s,;}\]"'<>]{6,})/.exec(rest);
+    } else if (HEADER_NAMES.has(plainName(name))) {
+      // Quotes included: a cookie's value may be quoted (RFC 6265).
+      const value = /^[ \t]*([^\r\n]+)/.exec(rest);
       if (!value?.[1]) continue;
       from = end + value[0].length - value[1].length;
       to = from + value[1].length;
+    } else {
+      const value = /^([ \t]*)([^\s,;}\]"'<>]+)/.exec(rest);
+      // A value already redacted stays as it is, so redacting twice gives what once gave.
+      if (!value?.[2] || rest.startsWith(REDACTED, value[1]?.length)) continue;
+      // A quoted key's value is a secret whatever its length (a number in logged JSON); so is
+      // that of a name with a strong part (`key`, `cvv`, `otp`…); under a name only a weak part
+      // makes secret, an unquoted value needs at least six characters, so `code: 500` stays.
+      const quotedKey = m[3] === undefined;
+      const plain = plainName(name);
+      const strong = SECRET_NAMES.some((w) => !WEAK_PARTS.has(w) && plain.includes(w));
+      if (!quotedKey && !strong && value[2].length < 6) continue;
+      // Without a space after the colon, an unquoted key is not a host and its port
+      // (`keys.example:8443`) nor a scheme's authority (`ws://keyserver:9000`).
+      if (!value[1] && !quotedKey && (name.includes(".") || s[m.index - 1] === "/")) continue;
+      from = end + value[0].length - value[2].length;
+      to = from + value[2].length;
     }
     if (to <= from) continue;
     out += s.slice(at, from) + REDACTED;
     at = to;
     KEY.lastIndex = Math.max(to, end);
+  }
+  return out + s.slice(at);
+}
+
+/**
+ * The values of secret parameters hidden: a quoted value whole; after a raw `=`, to the next raw
+ * separator, so a value with encoded spaces or quotes is hidden whole; after an encoded `=`,
+ * inside another value, to the next separator raw or encoded, so the outer value's other
+ * parameters stay.
+ */
+function redactParams(s: string): string {
+  let out = "";
+  let at = 0;
+  PARAM.lastIndex = 0;
+  for (let m = PARAM.exec(s); m; m = PARAM.exec(s)) {
+    const end = m.index + m[0].length;
+    if (!isSecretName(m[1] ?? "")) continue;
+    const rest = s.slice(end);
+    const quoted = /^(\\*)(["'])/.exec(rest);
+    let from = end;
+    let to: number;
+    if (quoted) {
+      from = end + quoted[0].length;
+      to = quotedEnd(s, from, quoted[2] ?? "", (quoted[1] ?? "").length);
+    } else {
+      const raw = (m[2] ?? "").trim() === "=";
+      const value = (raw ? RAW_VALUE : NESTED_VALUE).exec(rest);
+      to = end + (value?.[0].length ?? 0);
+    }
+    if (to <= from) continue;
+    out += s.slice(at, from) + REDACTED;
+    at = to;
+    PARAM.lastIndex = to;
   }
   return out + s.slice(at);
 }
@@ -179,15 +301,17 @@ function redactKeyed(s: string): string {
  */
 export function redactSecrets(text: string): string {
   let s = shown(String(text ?? ""));
+  s = s.replace(USERINFO, (_, scheme: string) => `${scheme}${REDACTED}@`);
+  // A credential of a letter or more of each case, a digit or a sign; or a long one of any.
   s = s.replace(SCHEME, (all, scheme: string, space: string, cred: string) =>
-    cred.length >= 8 && /[0-9A-Z._~+/=%-]/.test(cred) ? `${scheme}${space}${REDACTED}` : all,
+    cred.length >= 8 && (/[0-9A-Z._~+/=%-]/.test(cred) || cred.length >= 20)
+      ? `${scheme}${space}${REDACTED}`
+      : all,
   );
-  s = s.replace(JWT, REDACTED);
+  s = s.replace(JWT, REDACTED).replace(KNOWN_KEYS, REDACTED);
   s = redactKeyed(s);
-  s = s.replace(PARAM, (all, name: string, eq: string) =>
-    isSecretName(name) ? `${name}${eq}${REDACTED}` : all,
-  );
-  s = s.replace(CARD, (all) => (luhn(all.replace(/[ -]/g, "")) ? REDACTED : all));
+  s = redactParams(s);
+  s = s.replace(CARD, (all) => (luhnCard(all) ? REDACTED : all));
   return s;
 }
 
@@ -200,6 +324,41 @@ function redactAgain(cut: string): string {
   return redactSecrets(mark ? cut.slice(0, -1) : cut) + (mark ? "…" : "");
 }
 
+/** A character a secret's value is written with, or an invisible one a page may pad it with. */
+const SECRET_CHAR = /^(?:[\p{L}\p{N}\p{M}_.~+/=%-]|\p{Default_Ignorable_Code_Point})$/u;
+/** A character between a card number's groups, or an invisible one. */
+const CARD_CHAR = /^(?:[0-9 .-]|\p{Default_Ignorable_Code_Point})$/u;
+
+/** The most visible characters dropCutTail drops from a word, and from card-like groups. */
+const CUT_TAIL_WORD = 256;
+const CUT_TAIL_CARD = 64;
+const INVISIBLE = /^\p{Default_Ignorable_Code_Point}$/u;
+
+/**
+ * `cut`, a text cut short before it was made NFKC and stripped of invisible characters, without
+ * the end of its last word (up to 256 visible characters) and the card-like digit groups before
+ * it: a page can pad a secret with invisible characters so that the cut leaves only a part of
+ * it, too short for its shape (a card's first digits, a bearer credential's first letters), at
+ * what becomes the end. Invisible characters are dropped without counting, so padding cannot use
+ * up the bound; a longer secret's part keeps its shape (a JWT's `eyJ`, a credential after its
+ * scheme, a parameter's name) and is redacted by it. Scanned from the end, so the work is the
+ * length of what is dropped.
+ */
+export function dropCutTail(cut: string): string {
+  let i = cut.length;
+  for (const [chars, most] of [
+    [SECRET_CHAR, CUT_TAIL_WORD],
+    [CARD_CHAR, CUT_TAIL_CARD],
+  ] as const) {
+    let seen = 0;
+    while (i > 0 && chars.test(cut[i - 1] ?? "")) {
+      if (!INVISIBLE.test(cut[i - 1] ?? "") && ++seen > most) break;
+      i--;
+    }
+  }
+  return cut.slice(0, i);
+}
+
 /**
  * `raw` redacted, then cut to `max` code points. Redacted before the cut, so a secret the cut
  * would split is hidden whole and no part of it stays; at most 4 × `max` code units are read,
@@ -207,7 +366,8 @@ function redactAgain(cut: string): string {
  */
 export function redactCut(raw: unknown, max: number): string {
   const s = String(raw ?? "");
-  const once = cutTo(redactSecrets(s.slice(0, 4 * max)), max);
+  const read = s.length > 4 * max ? dropCutTail(s.slice(0, 4 * max)) : s;
+  const once = cutTo(redactSecrets(read), max);
   const twice = redactAgain(once);
   return twice === once ? once : cutTo(twice, max);
 }

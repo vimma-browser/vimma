@@ -1054,8 +1054,8 @@ export class AgentPage {
       out.push({
         level,
         source: scriptErrorSource(m.category),
-        message: redactCut(m.errorMessage, AGENT_CONSOLE.message),
-        file: redactUrl(m.sourceName, AGENT_CONSOLE.url),
+        text: () => String(m.errorMessage),
+        file: String(m.sourceName),
         line: m.lineNumber,
         column: m.columnNumber,
         time: m.timeStamp,
@@ -1081,16 +1081,21 @@ export class AgentPage {
       out.push({
         level,
         source: "console",
-        message: redactCut(consoleArgsText(event.arguments), AGENT_CONSOLE.message),
-        file:
-          typeof event.filename === "string" ? redactUrl(event.filename, AGENT_CONSOLE.url) : "",
+        text: () => consoleArgsText(event.arguments),
+        file: typeof event.filename === "string" ? event.filename : "",
         line: n(event.lineNumber),
         column: n(event.columnNumber),
         time: n(event.timeStamp),
       });
     }
     const after = out.filter((e) => e.time > since);
-    const entries = newestEntries(after, since, max);
+    // Strings are made and redacted only for the entries answered, so a page that logs without
+    // end costs at most `max` redactions.
+    const entries = newestEntries(after, since, max).map(({ text, ...e }) => ({
+      ...e,
+      message: redactCut(text(), AGENT_CONSOLE.message),
+      file: redactUrl(e.file, AGENT_CONSOLE.url),
+    }));
     return { entries, omitted: after.length - entries.length };
   }
 }

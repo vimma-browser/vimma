@@ -11,7 +11,7 @@
  */
 
 import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
-import { redactCut, redactUrl } from "./agent-redact.ts";
+import { dropCutTail, redactCut, redactUrl } from "./agent-redact.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { wrapUntrusted } from "./agent.ts";
 import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.ts";
@@ -1000,19 +1000,22 @@ export function consoleArgsText(args: unknown): string {
   // joining stops, once there is more than a message's worth (the caller cuts it to size).
   const room = 2 * AGENT_CONSOLE.message;
   let out = "";
+  let cut = false;
   for (let i = 0; i < args.length && out.length < room; i++) {
     const v = args[i];
     const type = typeof v;
     let text: string;
-    // Stryker disable next-line MethodExpression: bounds the work only; the joined text is cut to room below
-    if (type === "string") text = (v as string).slice(0, room);
-    else if (v === null) text = "null";
+    if (type === "string") {
+      cut ||= (v as string).length > room;
+      text = (v as string).slice(0, room);
+    } else if (v === null) text = "null";
     else if (type === "number" || type === "boolean" || type === "bigint" || type === "undefined") {
       text = String(v);
     } else text = `[${type}]`;
     out = out ? `${out} ${text}` : text;
   }
-  return out.slice(0, room);
+  // A text cut here loses its last run of word characters (P9): it may be part of a secret.
+  return out.length > room || cut ? dropCutTail(out.slice(0, room)) : out;
 }
 
 /**
@@ -1150,6 +1153,55 @@ export function parseConsoleEntry(raw: unknown): ConsoleEntry | null {
     column: r.column,
     time: r.time,
   };
+}
+
+/**
+ * The newest `max` error entries after `since` of the raw entries the frames and the parent's
+ * console service gave (F24; agent-browser-parity P9): only entries with a valid time are
+ * considered, and of those only the newest 2 × `max` are checked and redacted (parseConsoleEntry),
+ * so a page of many frames that log without end costs the parent at most that many redactions.
+ * Only the `levels` asked are kept: a child's answer is checked, never trusted. A message both a
+ * child and the parent hold is listed once, the newest. `left` counts the frames' entries
+ * (`raws`) after `since` that are not listed: those not checked, and those checked, valid and not
+ * a repeat. The parent's own (`parents`) choose with them but are not counted as left out, since
+ * a frame counts what it left out itself and the parent holds copies of a frame's script errors.
+ */
+export function newestConsoleEntries(
+  raws: readonly unknown[],
+  since: number,
+  max: number,
+  levels: readonly string[] = CONSOLE_LEVELS,
+  parents: readonly unknown[] = [],
+): { entries: ConsoleEntry[]; left: number } {
+  const own = new Set(parents);
+  const after = [...raws, ...parents]
+    .filter((r): r is { time: number; level: unknown } => {
+      if (!r || typeof r !== "object") return false;
+      const { time, level } = r as { time?: unknown; level?: unknown };
+      return isCountOf(time) && time > since && levels.includes(level as string);
+    })
+    .sort((a, b) => b.time - a.time);
+  const checked = after.slice(0, 2 * max);
+  const seen = new Set<string>();
+  const unique: ConsoleEntry[] = [];
+  const uniqueRaws: unknown[] = [];
+  for (const raw of checked) {
+    const entry = parseConsoleEntry(raw);
+    if (!entry) continue;
+    const key = JSON.stringify(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(entry);
+    uniqueRaws.push(raw);
+  }
+  const entries = unique.slice(0, max);
+  const listed = new Set(entries);
+  const counted = (list: readonly { time: number }[]) => list.filter((r) => !own.has(r));
+  const left =
+    counted(after).length -
+    counted(checked).length +
+    unique.filter((e, i) => !listed.has(e) && !own.has(uniqueRaws[i])).length;
+  return { entries, left };
 }
 
 /**

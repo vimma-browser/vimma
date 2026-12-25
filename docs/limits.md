@@ -219,8 +219,10 @@ the [user guide](guide.md); planned work is on the
   in the parent process. Each frame answers its newest 100 entries of the asked levels, so a page
   that logs a great deal with `console.log` can push its older logs out of a read with
   `levels`. Its redaction of secrets goes by the parameter's or key's name and the value's shape
-  (a bearer credential, a JSON Web Token, a card number that passes the Luhn check): a secret
-  under another name or of another shape is returned as the page wrote it, and a value that only
+  (a bearer credential, a JSON Web Token, a well-known service's key, a card number that passes
+  the Luhn check): a secret
+  under another name or of another shape (a key inside percent-encoded JSON, the second word of
+  an unquoted value) is returned as the page wrote it, and a value that only
   looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn check)
   is hidden too.
 - The agent's name in a question (`claude-code`) is what the agent says it is; Vimma cannot check

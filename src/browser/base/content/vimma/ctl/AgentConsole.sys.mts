@@ -25,8 +25,7 @@ import {
   isExtensionError,
   logFailedRequest,
   newRequestLog,
-  newestEntries,
-  parseConsoleEntry,
+  newestConsoleEntries,
   requestFailure,
   scriptErrorLevel,
   scriptErrorSource,
@@ -218,7 +217,10 @@ async function pageErrors(
     .filter((bc) => !inExtensionFrame(bc))
     .slice(0, AGENT_CONSOLE.frames);
   const ids = new Set(frames.map((bc) => bc.currentWindowGlobal?.innerWindowId).filter(Boolean));
-  const out: ConsoleEntry[] = [];
+  // Raw entries, checked and redacted only once the newest are chosen (newestConsoleEntries), so
+  // a page of many frames that log without end costs the parent a bounded number of redactions.
+  const out: unknown[] = [];
+  const parents: unknown[] = [];
   let omitted = 0;
   const answers = await AgentActors.agentConsole(browser, FRAME_TIMEOUT_MS, {
     since,
@@ -229,10 +231,7 @@ async function pageErrors(
   });
   for (const answer of answers) {
     omitted += answer.omitted;
-    for (const item of answer.entries) {
-      const entry = parseConsoleEntry(item);
-      if (entry) out.push(entry);
-    }
+    out.push(...answer.entries);
   }
   for (const m of Services.console.getMessageArray() ?? []) {
     if (!(m instanceof Ci.nsIScriptError) || !ids.has(m.innerWindowID)) continue;
@@ -240,7 +239,7 @@ async function pageErrors(
     if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
     const level = scriptErrorLevel(m.flags);
     if (!level || !levels.includes(level)) continue;
-    const entry = parseConsoleEntry({
+    parents.push({
       level,
       source: scriptErrorSource(m.category),
       message: String(m.errorMessage),
@@ -249,20 +248,9 @@ async function pageErrors(
       column: m.columnNumber,
       time: m.timeStamp,
     });
-    if (entry) out.push(entry);
   }
-  // A message both a child and the parent hold is listed once; the newest, as the reply keeps.
-  // Only the levels asked: a child's answer is checked, never trusted.
-  const seen = new Set();
-  const unique = out.filter((e) => {
-    if (!levels.includes(e.level)) return false;
-    const key = JSON.stringify(e);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const errors = newestEntries(unique, since, AGENT_CONSOLE.errors);
-  return { errors, omitted: omitted + unique.filter((e) => e.time > since).length - errors.length };
+  const { entries, left } = newestConsoleEntries(out, since, AGENT_CONSOLE.errors, levels, parents);
+  return { errors: entries, omitted: omitted + left };
 }
 
 /**

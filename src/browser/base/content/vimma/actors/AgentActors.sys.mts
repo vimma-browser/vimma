@@ -33,6 +33,12 @@ import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 import type { HintTarget } from "./VimmaActors.sys.mjs";
 
+/**
+ * The most entries a frame may say it left out of a console read: more than its console service
+ * and console calls hold, and small enough that the sum over AGENT_CONSOLE.frames stays exact.
+ */
+const OMITTED_MAX = 1_000_000;
+
 // System modules have no timer globals; Firefox's actors import them the same way.
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
@@ -379,7 +385,11 @@ export const AgentActors = {
             if (!Array.isArray(entries)) return none;
             const more = "omitted" in r ? r.omitted : undefined;
             const omitted = typeof more === "number" && Number.isSafeInteger(more) && more > 0;
-            return { entries: entries.slice(0, max), omitted: omitted ? more : 0 };
+            // At most what a frame's console holds, so the frames' sum stays a safe integer.
+            return {
+              entries: entries.slice(0, max),
+              omitted: omitted ? Math.min(more, OMITTED_MAX) : 0,
+            };
           } catch {
             return none; // the frame navigated or its process went away
           }

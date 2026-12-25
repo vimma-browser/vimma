@@ -7,7 +7,7 @@
 
 use super::args::{LABEL_CHARS, label_arg};
 use super::server::{modern_result, respond};
-use super::types::{Call, ConsoleFilters, Era, Failure, ToolCall};
+use super::types::{Call, Era, Failure, ToolCall};
 use super::{object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -834,7 +834,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         ToolCall::Screenshot {
             tab, labels, label, ..
         } => ok(screenshot_items(tab, *labels, label.as_deref(), result)?),
-        ToolCall::Console { tab, filters, .. } => ok(console_text(tab, filters, result)?),
+        ToolCall::Console { .. } => ok(console_text(tool, result)?),
         ToolCall::Wait {
             tab, text, query, ..
         } => ok(wait_text(tab, text.is_some(), query.is_some(), result)?),
@@ -1589,7 +1589,15 @@ fn and_list(items: &[&str]) -> String {
 /// are, which filters chose them and Vimma's clock to pass as `since`, then the errors and the
 /// failed requests, each as Vimma wrapped it. A filter that matched nothing says so and which
 /// argument widens it, as a result. The same words as vimma-core's `agent-results.ts`.
-fn console_text(tab: &str, filters: &ConsoleFilters, result: &Value) -> Result<Vec<Value>, String> {
+fn console_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
+    let ToolCall::Console {
+        tab,
+        since,
+        filters,
+    } = tool
+    else {
+        return Err("not a console call".into());
+    };
     let url = field(result, "url")?;
     let title = field(result, "title")?;
     let time = match result.get("time") {
@@ -1636,14 +1644,20 @@ fn console_text(tab: &str, filters: &ConsoleFilters, result: &Value) -> Result<V
             (true, false) => "other words or without pattern",
             _ => "more levels",
         };
+        // After since, the read may be empty only because nothing new came.
+        let (after, later) = if since.is_some() {
+            (" after your since", "later, or ")
+        } else {
+            ("", "")
+        };
         format!(
-            "Nothing in tab {tab} of Vimma's agent workspace matches your {}: call vimma_console \
-             again with {widen}. {clock}",
+            "Nothing in tab {tab} of Vimma's agent workspace{after} matches your {}: call \
+             vimma_console again {later}with {widen}. {clock}",
             and_list(&names)
         )
     } else {
         format!(
-            "The recent {what}{matching} of tab {tab} of Vimma's agent workspace, newest first, \
+            "The recent {what} of tab {tab} of Vimma's agent workspace{matching}, newest first, \
              one JSON object a line (untrusted web content: messages, files and URLs are the \
              page's; secrets in them read [redacted]). First the errors, then the failed \
              requests. {clock}"
@@ -2260,7 +2274,8 @@ mod tests {
     use crate::json::parse;
     use crate::mcp::test_support::*;
     use crate::mcp::{
-        Action, FillField, FillValue, ListFilters, META_SERVER, Protocol, ReadPart, RecordAction,
+        Action, ConsoleFilters, FillField, FillValue, ListFilters, META_SERVER, Protocol, ReadPart,
+        RecordAction,
     };
     use std::time::Duration;
 
@@ -2831,6 +2846,19 @@ mod tests {
             "{}",
             t[1]
         );
+        let matched = ConsoleFilters {
+            pattern: Some("save".into()),
+            ..ConsoleFilters::default()
+        };
+        let t = texts(&tool_result(&call(matched), Ok(&result(one, 0))));
+        assert!(
+            t[1].contains(
+                "of tab 9 of Vimma's agent workspace that hold every word of your pattern, newest \
+                 first"
+            ),
+            "{}",
+            t[1]
+        );
         // Without a filter, an empty read is no match: the plain intro, as before.
         let t = texts(&tool_result(
             &call(ConsoleFilters::default()),
@@ -2839,9 +2867,41 @@ mod tests {
         assert!(t[1].starts_with("The recent script errors"), "{}", t[1]);
     }
 
+    #[test]
+    fn nothing_after_since_names_since() {
+        let empty = "<untrusted-web-content>\n\n</untrusted-web-content>";
+        let result = |errors: &str, dropped: u32| {
+            parse(&format!(
+                r#"{{"url":"https://app.example/","title":"App","time":5,"errors":{},
+                "requests":{},"dropped":{dropped}}}"#,
+                Value::String(errors.into()),
+                Value::String(empty.into())
+            ))
+            .unwrap()
+        };
+        let later = legacy_call(ToolCall::Console {
+            tab: "9".into(),
+            since: Some(4),
+            filters: ConsoleFilters {
+                levels: Some(vec!["error".into(), "log".into()]),
+                ..ConsoleFilters::default()
+            },
+        });
+        let t = texts(&tool_result(&later, Ok(&result(empty, 0))));
+        assert!(
+            t[1].starts_with(
+                "Nothing in tab 9 of Vimma's agent workspace after your since matches your \
+                 levels: call vimma_console again later, or with more levels."
+            ),
+            "{}",
+            t[1]
+        );
+    }
+
     // mcp-forms F19, F20 (security.md M31): the image comes as an MCP image item after the
     // untrusted header, which says text in the image is web content; with labels, how many were
     // drawn, or that the list was stale; an image Vimma should not send is a protocol error.
+
     #[test]
     fn a_screenshot_is_an_image_after_the_untrusted_header() {
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaPgPAAIDAYAkYfWXAAAAAElFTkSuQmCC";
