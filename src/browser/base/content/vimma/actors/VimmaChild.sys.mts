@@ -1880,7 +1880,7 @@ export class VimmaChild extends JSWindowActorChild {
   }
 
   /**
-   * The dblclick that ends an agent's double-click (agent-browser-parity P17; security.md M107),
+   * The dblclick that ends an agent's double-click (agent-browser-parity P17; security.md M108),
    * after its two presses: untrusted, as the press's own mouse events are, so that it gives the
    * page no user activation and no default action of the browser's (a dblclick has none but
    * the text selection a trusted one makes, which this does not).

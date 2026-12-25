@@ -670,7 +670,7 @@ export class AgentPage {
     if (!el || !target.alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     const double = asked.count === 2;
-    // P17, M107: the parent refuses a double-click on a submission before asking; one named
+    // P17, M108: the parent refuses a double-click on a submission before asking; one named
     // with a submission all the same clicks nothing, so that one yes never sends a form twice.
     if (double && asked.submit) return "changed";
     // agent-browser-parity behaviour 4: an element the page hid since the question is not
@@ -725,7 +725,7 @@ export class AgentPage {
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
         return this.#hooks.press(el, () => this.#asAsked(el, asked) && reaches(), detail);
       };
-      // P17, M107: what would make a click ask every time (its words, mcp-checkpoints C6, and
+      // P17, M108: what would make a click ask every time (its words, mcp-checkpoints C6, and
       // the page's card fields) as the first press found it; the second runs only while so.
       const looks = () =>
         JSON.stringify([actTargetOf(el).kind, payInfoOf(el, "click")?.texts ?? [], this.cards()]);

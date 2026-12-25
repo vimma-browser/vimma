@@ -116,6 +116,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "mcp.record_max_requests",
         "mcp.recorded_reads_per_day",
         "mcp.recorded_writes_per_day",
+        "mcp.sites",
         "agent.default",
         "agent.local_only",
         "agent.max_running",

@@ -288,6 +288,7 @@ AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent wo
 | `record_max_requests`     | `1000`                      | :api record stops after this many requests (10–5000)                            |
 | `recorded_reads_per_day`  | `1000`                      | reads a recorded service may make a day (1–5000)                                |
 | `recorded_writes_per_day` | `200`                       | its writes a day; 0 allows none (0–1000)                                        |
+| `sites`                   | `[]`                        | hosts that skip the new-site question; checkpoints ask                          |
 
 ### `[agent]`
 
