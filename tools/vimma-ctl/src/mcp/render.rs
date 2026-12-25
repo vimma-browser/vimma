@@ -3299,29 +3299,29 @@ mod tests {
             ))
             .unwrap()
         };
-        let last = |c: &Call, rest: &str| texts(&tool_result(c, Ok(&result(rest)))).pop().unwrap();
+        let ends = |c: &Call, rest: &str| texts(&tool_result(c, Ok(&result(rest)))).pop().unwrap();
         assert_eq!(
-            last(&plain, r#","offscreen":{"above":12,"below":48}"#),
+            ends(&plain, r#","offscreen":{"above":12,"below":48}"#),
             "(48 more elements below the screen and 12 above, not listed: scroll with \
              vimma_keys, d down or u up, and call vimma_elements again)"
         );
         assert_eq!(
-            last(&plain, r#","offscreen":{"above":0,"below":48}"#),
+            ends(&plain, r#","offscreen":{"above":0,"below":48}"#),
             "(48 more elements below the screen, not listed: scroll down with vimma_keys d and \
              call vimma_elements again)"
         );
         assert_eq!(
-            last(&plain, r#","offscreen":{"above":1,"below":0}"#),
+            ends(&plain, r#","offscreen":{"above":1,"below":0}"#),
             "(1 more element above the screen, not listed: scroll up with vimma_keys u and call \
              vimma_elements again)"
         );
         assert_eq!(
-            last(&plain, r#","offscreen":{"above":3,"below":1}"#),
+            ends(&plain, r#","offscreen":{"above":3,"below":1}"#),
             "(1 more element below the screen and 3 above, not listed: scroll with vimma_keys, \
              d down or u up, and call vimma_elements again)"
         );
         assert_eq!(
-            last(
+            ends(
                 &plain,
                 r#","offscreen":{"above":0,"below":5000,"capped":true}"#
             ),
@@ -3329,11 +3329,11 @@ mod tests {
              vimma_keys d and call vimma_elements again)"
         );
         assert_eq!(
-            last(&filtered, r#","offscreen":{"above":2,"below":0}"#),
+            ends(&filtered, r#","offscreen":{"above":2,"below":0}"#),
             "(2 more elements above the screen, not listed or matched: scroll up with \
              vimma_keys u and call vimma_elements again)"
         );
-        assert_eq!(last(&plain, ""), list);
+        assert_eq!(ends(&plain, ""), list);
         let step = texts(&tool_result(
             &open,
             Ok(&result(
