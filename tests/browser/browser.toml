@@ -408,6 +408,12 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_parity_mark.js"]
+support-files = [
+  "file_vimma_agent_wait.html",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_parity_refusals.js"]
 support-files = [
   "file_vimma_agent_page.html",

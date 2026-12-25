@@ -49,7 +49,7 @@ import { closeTabById, openOrSay, selectableTabs } from "./tab-ops.mjs";
 import { workspaceHoldsPage } from "./whats-new-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { PINNED_TEXT } from "../core/sidepanel.mjs";
-import { selectedTabId, tabById } from "./goto.mjs";
+import { selectedTabId, tabById, tabIdOf } from "./goto.mjs";
 import { DEFAULT_FIREFOX_KEYS, FirefoxKeys } from "./firefox-keys.mjs";
 import { boundChords, firefoxShortcuts, pageFirst } from "../core/firefox-keys.mjs";
 import { focusedChromeField, runChromeEdit } from "./edit-keys.mjs";
@@ -61,6 +61,7 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { privateStatus, privateTabCount } from "./private-ops.mjs";
 import { restartAsking, restartOrSay, tabsKeptBy } from "./restart.mjs";
 import { AgentUi } from "./agent-ui.mjs";
+import { AgentTabMarks } from "./agent-marks.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
 import { logCells, logMatches } from "../core/agent-prompt.mjs";
 import { PromptKeys } from "./prompt-keys.mjs";
@@ -1158,6 +1159,13 @@ export const VimmaHost = {
       const tabLine = new TabLine(win, {
         rows: () => state.panel.snapshot(),
         labels: () => state.tabLabels,
+        // docs/specs/agent-browser-parity.md behaviour 13: the tabs an agent acts in.
+        agents: () =>
+          new Set(
+            AgentTabMarks.tabs().flatMap((t) =>
+              t.ownerDocument === win.document ? [tabIdOf(t)] : [],
+            ),
+          ),
         subscribe: (fn) => this.onStateChange(win, fn),
         changed: () => this._emit(state),
         // docs/specs/tab-line-mouse.md decision 15: a prompt typing over a panel holds the keys
@@ -1409,6 +1417,7 @@ export const VimmaHost = {
     workspace?: { name: string; index: number; color?: string; private?: boolean } | null;
     temporary?: number | null;
     agent?: { waiting: number; minutes: number | null; ran: boolean } | null;
+    agentHere?: string | null;
     update?: UpdateNotice | null;
     element?: ElementStatus | null;
     hint?: HintStatus | null;
@@ -1441,6 +1450,8 @@ export const VimmaHost = {
       alerts: WorkspaceStore.alerts,
       // docs/specs/vimma-mcp.md decision 24: `◇ agent`, `◇ agent 2?`, `◇ agent 14m`.
       agent: AgentUi.status(),
+      // docs/specs/agent-browser-parity.md behaviour 13: `◇ claude-code working here`.
+      agentHere: AgentTabMarks.who(win.gBrowser?.selectedTab),
       // docs/specs/m6a-updater.md §5: `⇡ 0.3.1 available`, or an update problem.
       update: VimmaUpdates.notice(),
       // docs/specs/element-focus.md decision 5: `paragraph · 412 chars`.

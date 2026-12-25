@@ -1,0 +1,241 @@
+{
+  "name": "m0-agent-tab-mark-omarchy",
+  "description": "docs/specs/agent-browser-parity.md, delivery 6 (behaviour 13, P11, P25): the real vimma-ctl mcp over stdio opens two pages of the agent workspace under a grant, shows the first after y, and runs a vimma_wait on it for a text the page never shows. While the wait acts, past the ran dot and the notices, the tab line (always drawn) marks the shown tab's entry with the agent mark and the status bar says `◇ claude-code working here`; the other agent tab's entry has no mark. Both are drawn by the window, outside the page. In a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme), so the mark's cyan is the theme's.",
+  "timeoutSeconds": 120,
+  "prefs": {
+    "vimma.ui.tabline": "always",
+    "vimma.theme.source": "omarchy",
+    "vimma.theme.omarchyPath": "checkout:tests/e2e/fixtures/omarchy-theme"
+  },
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:long.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "hold": true
+    },
+    {
+      "mcp": {
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "claude-code",
+            "version": "2.1.0"
+          }
+        },
+        "as": "init"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "init",
+        "expect": {
+          "result": {
+            "protocolVersion": "2025-11-25"
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "notifications/initialized"
+      }
+    },
+    {
+      "keys": ": m c p space o n enter"
+    },
+    {
+      "sleep": 0.5
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "fixture:drive.html",
+            "elements": true
+          }
+        },
+        "as": "open1"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "mcp-result": {
+        "of": "open1",
+        "expect": {
+          "result": {}
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "fixture:long.html"
+          }
+        },
+        "as": "open2"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "open2",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_show",
+          "arguments": {
+            "tab": "$open1.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace"
+          }
+        },
+        "as": "show1"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "mcp-result": {
+        "of": "show1",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "wait-for-state": {
+        "workspace": "agent",
+        "tabs": [
+          {
+            "selected": true,
+            "title": "Drive fixture"
+          },
+          {
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_wait",
+          "arguments": {
+            "tab": "$open1.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace",
+            "text": "never on this page",
+            "timeout": 12
+          }
+        },
+        "as": "wait1"
+      }
+    },
+    {
+      "sleep": 3
+    },
+    {
+      "wait-for-state": {
+        "notice": false,
+        "agent": {
+          "ran": false
+        }
+      }
+    },
+    {
+      "screenshot": "m0-agent-tab-mark-omarchy-working"
+    },
+    {
+      "mcp-result": {
+        "of": "wait1",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "keys": "ctrl+^"
+    },
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      }
+    },
+    {
+      "keys": ": m c p space o f f enter"
+    }
+  ]
+}

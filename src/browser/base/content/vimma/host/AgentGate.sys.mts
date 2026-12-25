@@ -874,6 +874,14 @@ export const AgentGate = {
   },
 
   /**
+   * A connection's label, frozen, or null: the agent tab mark names its agent by it
+   * (docs/specs/agent-browser-parity.md behaviour 13).
+   */
+  labelOf(conn: ConnId): AgentLabel | null {
+    return labels.get(conn) ?? null;
+  },
+
+  /**
    * A connection's new name (a conversation titled by its first message, Behaviour 19, 31).
    */
   relabel(conn: ConnId, client: string) {

@@ -14,6 +14,7 @@ import { displayLabel } from "../workspaces/tablabels.ts";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
 import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.ts";
 import { AGENT_GLYPH } from "../agent/agent.ts";
+import { agentHereText } from "../agent/agent-marks.ts";
 import {
   TEMPORARY_COLOR_TOKEN,
   TEMPORARY_GLYPH,
@@ -131,6 +132,11 @@ export type StatusInput = {
     builtin?: string | null;
     allowance?: string | null;
   } | null;
+  /**
+   * the agent that acts in the selected tab, or did in the last 3 s (agent-marks.ts actingName,
+   * docs/specs/agent-browser-parity.md behaviour 13)
+   */
+  agentHere?: string | null;
   /**
    * Firefox's toolbar is hidden (docs/specs/toolbar-toggle.md): the bar then carries its
    * security and private-browsing cues; shown, those are left out
@@ -479,6 +485,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     alerts = [],
     find = null,
     agent = null,
+    agentHere = null,
     toolbarHidden = false,
     // Stryker disable next-line StringLiteral: only "insecure" is ever compared with
     security = "neutral",
@@ -732,6 +739,23 @@ export function statusSegments(input: StatusInput): Segment[] {
         side: "right",
         priority: 3,
         min: 8,
+        cut: "end",
+      }),
+    );
+  }
+  if (agentHere) {
+    // docs/specs/agent-browser-parity.md behaviour 13, P25: static, in the agent segment's colour,
+    // and in words, so it reads the same without colour and under reduced motion. The name is
+    // the agent's own, so it is what is cut.
+    right.push(
+      seg({
+        id: "agent-here",
+        text: agentHereText(agentHere),
+        fg: "--vimma-text-cyan",
+        side: "right",
+        // After the agent segment, whose question waiting matters more; before the title.
+        priority: 3.6,
+        min: 12,
         cut: "end",
       }),
     );

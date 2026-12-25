@@ -78,6 +78,13 @@
   color: var(--vimma-text-bright-green);
 }
 
+/* The agent mark (docs/specs/agent-browser-parity.md behaviour 13, P25): the status bar agent
+   segment's colour, on the current tab too; static, so nothing here needs a rule under
+   prefers-reduced-motion. The words beside it say it without colour. */
+.vimma-tabline-agent {
+  color: var(--vimma-text-cyan);
+}
+
 .vimma-tabline-more {
   flex: none;
   color: var(--vimma-fg-dim);

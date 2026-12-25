@@ -659,6 +659,8 @@ class Connection {
   declare protocol: number;
   declare agentState: AgentConn;
   declare inflight: number;
+  /** The ids of this connection's agent requests in flight (agentRequest). */
+  declare agentIds: Set<unknown>;
   declare cancelAsk: (() => void) | null;
   declare ticket: Ticket | null;
   declare reconnect: boolean;
@@ -701,6 +703,7 @@ class Connection {
     this.agentState = {};
     /** Agent requests waiting for an answer or running: they do not wait for each other. */
     this.inflight = 0;
+    this.agentIds = new Set();
     /** Withdraws a full-control question still waiting (decision 29 C). */
     this.cancelAsk = null;
     /** The ticket its hello named: it then acts as that ticket's conversation. */
@@ -1159,7 +1162,19 @@ class Connection {
       this.respond(id, { error: { code: "denied", message, reason: "busy" } });
       return;
     }
-    if (counted) this.inflight++;
+    // One request per id at a time, as for a ticket (ticketCommand): a second would share the
+    // first's withdrawal and its agent tab mark, whose end would end the other's
+    // (docs/specs/agent-browser-parity.md behaviour 13).
+    if (counted && this.agentIds.has(id)) {
+      this.respond(id, {
+        error: { code: "bad-request", message: `request id ${String(id)} is in flight` },
+      });
+      return;
+    }
+    if (counted) {
+      this.inflight++;
+      this.agentIds.add(id);
+    }
     try {
       const rid = id as number;
       const result = this.ticket
@@ -1180,7 +1195,10 @@ class Connection {
         this.respond(id, { error: { code: "internal", message: "internal error" } });
       }
     } finally {
-      if (counted) this.inflight--;
+      if (counted) {
+        this.inflight--;
+        this.agentIds.delete(id);
+      }
     }
   }
 

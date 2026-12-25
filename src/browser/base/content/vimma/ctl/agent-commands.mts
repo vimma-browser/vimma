@@ -26,6 +26,8 @@ import { HoverOps } from "../host/hover-ops.mjs";
 import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentTabMarks } from "../host/agent-marks.mjs";
+import { actingName } from "../core/agent-prompt.mjs";
 import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
 import { LoginGuard } from "../host/login-guard.mjs";
 import {
@@ -207,6 +209,9 @@ async function ask(
       throw loginWaits();
     }
     if (outcome.answered) answeredSites(conn, command, what);
+    // docs/specs/agent-browser-parity.md behaviour 13: allowed, the call acts in the tab it
+    // named, which is marked until 3 s after the call ends (runAgentCommand).
+    if (asked) AgentTabMarks.acting(state, rid, asked, actingName(AgentGate.labelOf(conn), conn));
     return outcome;
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);
@@ -649,6 +654,7 @@ export async function runAgentCommand(
     return withApiHint(conn, request, result);
   } finally {
     release?.();
+    AgentTabMarks.ended(state, rid);
     if (rid !== undefined) {
       state.running?.delete(rid);
       state.withdrawn?.delete(rid);

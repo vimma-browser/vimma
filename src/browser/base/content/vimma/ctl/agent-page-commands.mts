@@ -47,7 +47,7 @@ import {
   shownKeys,
 } from "../core/agent-keys.mjs";
 import { redactCut, redactUrl } from "../core/agent-redact.mjs";
-import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
+import { actingName, fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { MAX_LINE_LENGTH, MAX_READ_CHARS } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
 import { PAGE_PARTS, readPart } from "../core/page-parts.mjs";
@@ -72,6 +72,7 @@ import { AgentConsole } from "./AgentConsole.sys.mjs";
 import { AgentDownloads } from "./AgentDownloads.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
 import type { ShotCrop } from "./AgentShot.sys.mjs";
 import { AgentError, denied } from "./agent-errors.mjs";
@@ -838,6 +839,8 @@ const COMMANDS = {
       AgentTabOwners.give(tab, conn);
       usedTab(tab, conn);
     }
+    // agent-browser-parity behaviour 13: the call acts in the tab it opened.
+    AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
     AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
     if (!elements && !read) return opened(win, tab, 0);
     // The page it waits for loads at foreground priority, as on a tab the command names.

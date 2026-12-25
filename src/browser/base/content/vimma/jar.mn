@@ -55,6 +55,7 @@ browser.jar:
         content/browser/vimma/host/mcp-ops.mjs            (erased/host/mcp-ops.mjs)
         content/browser/vimma/host/control-ops.mjs        (erased/host/control-ops.mjs)
         content/browser/vimma/host/agent-ui.mjs           (erased/host/agent-ui.mjs)
+        content/browser/vimma/host/agent-marks.mjs        (erased/host/agent-marks.mjs)
         content/browser/vimma/host/agent-chat-ops.mjs     (erased/host/agent-chat-ops.mjs)
         content/browser/vimma/host/update-ui.mjs          (erased/host/update-ui.mjs)
         content/browser/vimma/host/restart.mjs            (erased/host/restart.mjs)

@@ -150,6 +150,26 @@ describe("tabLineEntries", () => {
     expect(lineWidth(fit)).toBeLessThanOrEqual(14);
   });
 
+  // docs/specs/agent-browser-parity.md behaviour 13: an agent acts in the tab, or did in the
+  // last 3 s.
+  test("a tab an agent acts in carries ◇ in its fixed columns", () => {
+    const entries = tabLineEntries(
+      [row(1, "mail"), row(2, "checkout at the shop", { active: true }), row(3, "docs")],
+      [],
+      new Set(["t2", "t9"]),
+    );
+    expect(entries.map((e) => e.agent)).toEqual([undefined, true, undefined]);
+    expect(tabLineEntries([row(1, "mail")], []).map((e) => e.agent)).toEqual([undefined]);
+    // "◇" and a space, kept when the name is cut, so the mark survives a narrow line.
+    const plain = { number: 2, name: "", pane: false, playing: false };
+    expect(itemWidth({ ...plain, agent: true })).toBe(itemWidth(plain) + 2);
+    const fit = fitTabLine(entries, { width: 22, nameWidth: 14 });
+    const marked = fit.items.find((i) => i.tabId === "t2");
+    expect(marked?.agent).toBe(true);
+    expect(marked?.name.endsWith("…")).toBe(true);
+    expect(lineWidth(fit)).toBeLessThanOrEqual(22);
+  });
+
   test("tabs shown in a pane of the shown split are marked (decision 11)", () => {
     const entries = tabLineEntries([row(1, "a"), row(2, "b"), row(3, "c")], ["t1", "t3"]);
     expect(entries.map((e) => e.pane)).toEqual([true, false, true]);

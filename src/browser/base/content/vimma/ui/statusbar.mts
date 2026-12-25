@@ -82,6 +82,7 @@ interface StatusBarHost {
       ran: boolean;
       builtin?: string | null;
     } | null;
+    agentHere?: string | null;
     update?: UpdateNotice | null;
     element?: ElementStatus | null;
     hint?: HintStatus | null;
@@ -345,6 +346,7 @@ export class StatusBar {
       configFile: status.configFile ?? "config.toml",
       alerts: status.alerts ?? [],
       agent: status.agent ?? null,
+      agentHere: status.agentHere ?? null,
       update: status.update ?? null,
       element: status.element ?? null,
       hint: status.hint ?? null,

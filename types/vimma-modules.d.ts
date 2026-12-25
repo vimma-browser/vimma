@@ -60,6 +60,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/agent-list.mjs": typeof import("../src/browser/base/content/vimma/core/agent-list.mjs");
   "chrome://browser/content/vimma/core/agent-loop.mjs": typeof import("../src/browser/base/content/vimma/core/agent-loop.mjs");
   "chrome://browser/content/vimma/core/agent-markdown.mjs": typeof import("../src/browser/base/content/vimma/core/agent-markdown.mjs");
+  "chrome://browser/content/vimma/core/agent-marks.mjs": typeof import("../src/browser/base/content/vimma/core/agent-marks.mjs");
   "chrome://browser/content/vimma/core/agent-notices.mjs": typeof import("../src/browser/base/content/vimma/core/agent-notices.mjs");
   "chrome://browser/content/vimma/core/agent-owners.mjs": typeof import("../src/browser/base/content/vimma/core/agent-owners.mjs");
   "chrome://browser/content/vimma/core/agent-pages.mjs": typeof import("../src/browser/base/content/vimma/core/agent-pages.mjs");
@@ -219,6 +220,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/VimmaParent.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaParent.sys.mts");
   "chrome://browser/content/vimma/host/addon-ops.mjs": typeof import("../src/browser/base/content/vimma/host/addon-ops.mts");
   "chrome://browser/content/vimma/host/agent-chat-ops.mjs": typeof import("../src/browser/base/content/vimma/host/agent-chat-ops.mts");
+  "chrome://browser/content/vimma/host/agent-marks.mjs": typeof import("../src/browser/base/content/vimma/host/agent-marks.mts");
   "chrome://browser/content/vimma/host/agent-ui.mjs": typeof import("../src/browser/base/content/vimma/host/agent-ui.mts");
   "chrome://browser/content/vimma/host/api-ops.mjs": typeof import("../src/browser/base/content/vimma/host/api-ops.mts");
   "chrome://browser/content/vimma/host/bookmark-actions.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-actions.mts");
