@@ -1253,7 +1253,7 @@ export function fillField(el: Element, value: string | boolean): boolean {
 }
 
 // ---------------------------------------------------------------------------------------------
-// `vimma_press` (docs/specs/agent-browser-parity.md P16; security.md M107).
+// `vimma_press` (docs/specs/agent-browser-parity.md P16; security.md M108).
 
 /**
  * The input types Firefox submits the form of on Enter (HTMLInputElement::PostHandleEvent,

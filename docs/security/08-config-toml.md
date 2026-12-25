@@ -1003,3 +1003,20 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
     [`route_add_and_the_bookmarks_write_back_never_write_an_imported_file`](../../tests/browser/browser_vimma_config_imports.ts),
     [`a_bookmarks_write_back_that_would_break_the_merged_config_writes_nothing`](../../tests/browser/browser_vimma_config_imports.ts),
     [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)
+- F17. `[mcp] sites` (spec: [agent-browser-parity](../specs/agent-browser-parity.md) P24) is a
+  list of host names whose sites start every agent task's sites, so the question for a site the
+  task has not used (12-agents-mcp.md M95) is not asked there; it removes that question only and
+  gives no grant (M107). It is a key Vimma never writes: no setup step, command or agent
+  writes it, so only the user's edit of config.toml or of a file it imports lists a site. A
+  value that is not a list of strings is an error (F2). An entry that is not a bare host name as
+  written (a wildcard, a scheme or path, a port, a user name, a `%`, a leading or trailing dot,
+  an empty label, whitespace, a control character, or a name the URL parser would rewrite, label
+  by label) **must** be left out with a warning that quotes it with quotes, marks and invisible
+  characters escaped, since a list that grants less
+  than written is safe and one typo should not undo the rest of the file; the entries kept are
+  lower case and in ASCII (punycode) form. Accepted risk, as F2 says for every newer key: an
+  older build without the key drops it with a warning, and then asks for every new site, which
+  only asks more.
+  [`an entry that is not a host name is reported and left out; the rest apply`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a value that is not a list of strings is an error, and the file is not applied`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`none by default, and the reference file shows the key`](../../packages/vimma-core/test/config-mcp-sites.test.ts)

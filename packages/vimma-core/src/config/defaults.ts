@@ -152,6 +152,7 @@ export type UserConfig = {
     record_max_requests?: number;
     recorded_reads_per_day?: number;
     recorded_writes_per_day?: number;
+    sites?: string[];
   };
   /** the default search engine and `@alias` keywords (docs/specs/search-engines.md) */
   search?: { default?: string; aliases?: Record<string, string> };
@@ -719,6 +720,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     record_max_requests: 1000,
     recorded_reads_per_day: 1000,
     recorded_writes_per_day: 200,
+    // docs/specs/agent-browser-parity.md P24: none, so every new site asks until the user lists it.
+    sites: [],
   },
 });
 
@@ -1342,6 +1345,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             m.recorded_writes_per_day,
             "its writes a day; 0 allows none (0–1000)",
           ),
+          set("sites", m.sites, "hosts that skip the new-site question; checkpoints ask"),
         ]),
       ],
     },

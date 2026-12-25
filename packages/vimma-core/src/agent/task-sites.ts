@@ -61,3 +61,57 @@ export function secretWords(
   if (card) return "asks for a payment card";
   return "";
 }
+
+/**
+ * An entry's characters that would hide, reorder or fake its quotes in a warning, written as
+ * `\uXXXX`: a quote, marks that sit on the next character, spaces other than the plain one, and
+ * every control, format, private, unassigned or surrogate code unit.
+ */
+const UNSEEN = /["\p{C}\p{M}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu;
+
+/** An entry of `[mcp] sites` as a warning quotes it, on one line and in reading order. */
+export const quotedEntry = (entry: string) =>
+  `"${entry.replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`;
+
+/** A label as a host name has one: letters, digits and inner hyphens. */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+
+/**
+ * An entry of `[mcp] sites` (docs/specs/agent-browser-parity.md P24; security.md M107): a host
+ * name as written, in its ASCII form, which the host side turns into its site; or why it is not
+ * one. Strict, because the list removes a question: only a bare host is taken, never a pattern,
+ * an address, a port or a user name, which could be read as more or other than the user meant,
+ * and a name the URL parser would rewrite (`1.2`, `0x7f.0.0.1`) is refused rather than guessed.
+ */
+export function configSiteHost(entry: string): { host: string } | { problem: string } {
+  const not = (problem: string) => ({ problem });
+  if (!entry || /[\s\p{C}\p{Z}[\]%]/u.test(entry)) return not("it is not a host name");
+  if (entry.includes("*")) return not("a host covers its whole site, so no wildcard is needed");
+  if (/[/\\]/.test(entry)) return not("write the host alone, without https:// or a path");
+  if (entry.includes("@")) return not("write the host alone, without a user name");
+  if (entry.includes(":")) return not("write the host alone, without a port");
+  if (entry.startsWith(".") || entry.endsWith(".")) {
+    return not("write the host alone, without a leading or trailing dot");
+  }
+  let host: string;
+  try {
+    host = new URL(`http://${entry}/`).hostname;
+  } catch {
+    return not("it is not a host name");
+  }
+  if (!host.split(".").every((l) => LABEL.test(l))) return not("it is not a host name");
+  // Label by label as written: an ASCII label must come out as written (case aside), and an
+  // international one as its own `xn--` label, so that no character the parser folds into ASCII,
+  // drops or turns into a dot (a fullwidth letter or dot, a joiner, a variation selector) gives a
+  // site other than the one written.
+  const written = entry.split(".");
+  const parsed = host.split(".");
+  const asWritten =
+    written.length === parsed.length &&
+    written.every((label, i) => {
+      const ascii = [...label].every((c) => c.charCodeAt(0) < 0x80);
+      return ascii ? parsed[i] === label.toLowerCase() : parsed[i]!.startsWith("xn--");
+    });
+  if (!asWritten) return not("it is not a host name as written; write it as the browser shows it");
+  return { host };
+}

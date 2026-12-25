@@ -1,4 +1,4 @@
-// Spec: docs/specs/agent-browser-parity.md P16 (delivery 14); security.md M107.
+// Spec: docs/specs/agent-browser-parity.md P16 (delivery 14); security.md M108.
 // `vimma_press` sends one key of a fixed set to one labelled element: never text, never a
 // modifier, never to a password, one-time-code, payment card or file field.
 
@@ -155,7 +155,7 @@ describe("the child's account of an element before a key (P16)", () => {
   });
 });
 
-describe("what a key refuses (P16; security.md M107)", () => {
+describe("what a key refuses (P16; security.md M108)", () => {
   const base = { alive: true, kind: "field", text: "x" } as const;
 
   test("never a password, one-time-code, payment card or file field", () => {

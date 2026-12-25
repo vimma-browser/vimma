@@ -1928,7 +1928,7 @@ const COMMANDS = {
 
   /**
    * One key of a fixed set to one element of an agent tab, by its label from the connection's
-   * last `vimma_elements` there (docs/specs/agent-browser-parity.md P16; security.md M107):
+   * last `vimma_elements` there (docs/specs/agent-browser-parity.md P16; security.md M108):
    * refused before the question for a secret, file, hidden or disabled element; asked, granted,
    * rate-limited with clicks and logged as a click is; asked every time as a form's submission
    * when Enter in a field submits its form, as a payment on a page that may pay, and, for Enter

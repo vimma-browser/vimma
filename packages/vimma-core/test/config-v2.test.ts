@@ -847,6 +847,7 @@ describe("[mcp]", () => {
       recordMaxRequests: 1000,
       recordedReadsPerDay: 1000,
       recordedWritesPerDay: 200,
+      sites: [],
     });
     expect(ok(toml()).mcp.workspace).toBe("agent");
     expect(DEFAULT_CONFIG.mcp).toEqual({
@@ -870,6 +871,8 @@ describe("[mcp]", () => {
       record_max_requests: 1000,
       recorded_reads_per_day: 1000,
       recorded_writes_per_day: 200,
+      // docs/specs/agent-browser-parity.md P24.
+      sites: [],
     });
     const text = formatDefaultsToml();
     expect(text).toMatch(
@@ -910,6 +913,7 @@ describe("[mcp]", () => {
         "record_max_requests = 10",
         "recorded_reads_per_day = 5000",
         "recorded_writes_per_day = 0",
+        'sites = ["shop.example"]',
       ),
     ).mcp;
     expect(mcp).toEqual({
@@ -932,6 +936,7 @@ describe("[mcp]", () => {
       recordMaxRequests: 10,
       recordedReadsPerDay: 5000,
       recordedWritesPerDay: 0,
+      sites: ["shop.example"],
     });
     expect(ok(cfg("[mcp]", "enabled = false")).mcp.enabled).toBe(false);
     expect("enabled" in ok(cfg("[mcp]", "notify = true")).mcp).toBe(false);

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/agent-browser-parity.md, delivery 14 (P16; security.md M107, M28, M33, M97).
+// Spec: docs/specs/agent-browser-parity.md, delivery 14 (P16; security.md M108, M28, M33, M97).
 // `vimma_press` sends one key of a fixed set (Enter, Escape, Tab, Space, the arrows) to one
 // labelled element, as the page's own untrusted keydown, keypress and keyup: widgets that react
 // only to keys work, nothing is typed or focused, and Firefox does nothing of its own with the

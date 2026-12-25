@@ -589,7 +589,7 @@ export const AgentAct = {
 
   /**
    * The element a label names, as it is now, if an agent may send it `key` (docs/specs/
-   * agent-browser-parity.md P16; security.md M107): only on an http or https page, never to a
+   * agent-browser-parity.md P16; security.md M108): only on an http or https page, never to a
    * password, one-time-code, payment card or file field, nor to an element the page removed,
    * hid or disabled; what the question shows, with Enter's submission, or why it is refused.
    * Nothing on the page changes.

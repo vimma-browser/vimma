@@ -1776,7 +1776,7 @@ export class VimmaChild extends JSWindowActorChild {
 
   /**
    * One event of an agent's key (`vimma_press`, docs/specs/agent-browser-parity.md P16;
-   * security.md M107), built with the page's own KeyboardEvent and dispatched as the page's
+   * security.md M108), built with the page's own KeyboardEvent and dispatched as the page's
    * script would (page-events.mts), so the page sees it untrusted: Firefox runs none of its
    * default actions (EditorBase and HTMLInputElement act only on a trusted key, so no text is
    * typed, no caret or focus moves and no form is submitted), the page's listeners do not run

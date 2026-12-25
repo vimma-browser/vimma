@@ -2860,8 +2860,9 @@ two rows are the key that answers a request and the switch for full control.
   everything it allowed; on a `site` row, that site leaves the task, so the agent's next address
   or text there asks you again; on a `button` row, that button asks again before its next send.
   The rest stays, and a site you ended stays ended until you name it in a new message or say
-  yes to it again. The default search engine's site and the sites of your
-  [APIs](#apis-for-agents) belong to every task and are not listed. An agent that has quit is
+  yes to it again. The [sites you list in `config.toml`](#sites-every-task-starts-with) are
+  `config` rows, which `d` does not end: remove them from the file. The default search engine's
+  site and the sites of your [APIs](#apis-for-agents) belong to every task and are not listed. An agent that has quit is
   not listed either; `:mcp revoke` also ends the grant it would get back if it reconnected.
 - When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
   `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
@@ -6191,9 +6192,10 @@ ending the one in force:
   text, so it could carry what the agent has read; a link the page offers carries none, and the
   agent follows links without asking. A task starts with the sites you named in your message or
   gave it a tab of, the addresses you answered yes to, the sites of your
-  [APIs](#apis-for-agents) and your default search engine, so a shop you name asks nothing more.
-  A redirect of the agent's own page load to another site is stopped; the agent may open that
-  address, which asks.
+  [APIs](#apis-for-agents), your default search engine and the
+  [sites you list in `config.toml`](#sites-every-task-starts-with), so a shop you name asks
+  nothing more. A redirect of the agent's own page load to another site is stopped; the agent may
+  open that address, which asks.
 - **Showing you a page** ([Showing you a page](#showing-you-a-page)): it changes what you see.
   The question also says when the page is on a site the task has not used and when it asks for
   a password or a payment card; so does the question before paying.
@@ -6214,6 +6216,34 @@ ending the one in force:
 A grant belongs to one agent session, the one `vimma-ctl mcp` process your agent tool started:
 another agent asks again. If that agent's connection drops (a suspended laptop, Vimma closing an
 idle link) and it reconnects within two minutes, it keeps its grant; later, it asks again.
+
+##### Sites every task starts with
+
+When you send agents to the same few sites every day, list them in `config.toml`, and the first
+address or text an agent writes there under a grant asks nothing:
+
+```toml
+[mcp]
+sites = ["k-ruoka.fi", "library.example"]
+```
+
+- **It removes the site question, and nothing else.** Without a grant every request still asks,
+  and under one, paying, sending a form with text or personal details, showing you a page and
+  the downloads that ask still ask on these sites. A listed site gives no grant. As a site of the
+  task, it is not called new in those questions, and a redirect to it is not stopped.
+- **A host stands for its site.** `shop.example.com` lists `example.com` and every host under it,
+  on every port, as a host you name in a message does: `localhost` would list every service on
+  your machine. No wildcard is needed or taken. A page's site must be the
+  listed one exactly: `evil-example.com` and `example.com.other.example` are other sites. An
+  international name is compared in its ASCII form (`xn--…`), so a look-alike written in another
+  alphabet is another site.
+- **Only a host name.** An entry with `https://`, a path, a port, a user name or a `*` is left
+  out with a warning in the status bar and about:vimma, and the rest of the file applies. Vimma
+  never writes this list: only your own edit of the file adds a site, and the next read of the
+  file applies the change.
+- **`:mcp sites` shows them** under each agent as `config` rows; `d` on one ends the site's other
+  sources (a yes, a name in a message) and says to remove the site from the file, after which
+  writing there asks again.
 
 #### Checkpoints: sending a form and paying
 

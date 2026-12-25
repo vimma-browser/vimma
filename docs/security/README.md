@@ -38,11 +38,11 @@ S9 or M62), so a citation that gives only those ("security.md M62", "§12") find
 | §5      | [Add-ons and the extension layer](05-add-ons.md)                                | A1 to A7                                |
 | §6      | [Chrome UI rendering](06-chrome-ui-rendering.md)                                | C1 to C6                                |
 | §7      | [Omarchy hook and the `vimma-open` launcher](07-omarchy-hook-and-vimma-open.md) | O1 to O12                               |
-| §8      | [config.toml](08-config-toml.md)                                                | F1 to F16                               |
+| §8      | [config.toml](08-config-toml.md)                                                | F1 to F17                               |
 | §9      | [Privacy defaults](09-privacy-defaults.md)                                      | P1 to P14                               |
 | §10     | [Firefox updates](10-firefox-updates.md)                                        | G1 to G15                               |
 | §11     | [Out of scope and trust boundaries](11-out-of-scope-and-trust-boundaries.md)    | none                                    |
-| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M107 |
+| §12     | [Agents (MCP)](12-agents-mcp.md)                                                | M1 to M34, M62 to M73, M75, M81 to M108 |
 | §12     | [Agents (MCP): the built-in agent](12-agents-mcp-built-in-agent.md)             | M35 to M61, M74, M76 to M80             |
 | §13     | [Page modes](13-page-modes.md)                                                  | K1 to K20                               |
 | §14     | [Build and release supply chain](14-build-and-release-supply-chain.md)          | B1 to B28                               |

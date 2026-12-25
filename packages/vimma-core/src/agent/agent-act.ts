@@ -783,7 +783,7 @@ export function fillDetail(
 }
 
 // ---------------------------------------------------------------------------------------------
-// `vimma_press` (docs/specs/agent-browser-parity.md P16; security.md M107).
+// `vimma_press` (docs/specs/agent-browser-parity.md P16; security.md M108).
 
 /**
  * The keys an agent may send to one labelled element, and no other: none types text and none
@@ -813,7 +813,7 @@ type KeyFields = { key: string; code: string; keyCode: number };
  * The fields of each key's `keydown` and `keyup`, as a US keyboard's press with no modifier
  * gives them, and of its `keypress` for the two keys Firefox sends one to a page for (Enter and
  * a printable key: Space). The events are the page's own, untrusted, so Firefox runs none of
- * their default actions: a Space types nothing and an arrow moves no caret (security.md M107).
+ * their default actions: a Space types nothing and an arrow moves no caret (security.md M108).
  */
 export const PRESS_KEY_EVENTS: Readonly<
   Record<PressKey, KeyFields & { keypress?: { keyCode: number; charCode: number } }>
@@ -850,7 +850,7 @@ export function parsePressTarget(value: unknown): PressTarget | null {
 }
 
 /**
- * Why `key` to `t` is refused, before anything is asked (P16; security.md M107), or null when it
+ * Why `key` to `t` is refused, before anything is asked (P16; security.md M108), or null when it
  * may be asked: never to a password, one-time-code, payment card or file field, nor to an element
  * the page removed, hid or disabled, and never `Enter` to an element in a link, which Firefox
  * follows on an Enter keypress even when the page dispatched it (Element::PostHandleEventForLinks)

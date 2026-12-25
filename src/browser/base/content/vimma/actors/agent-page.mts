@@ -108,7 +108,7 @@ export type AgentPageHooks = {
   /** Ends an agent's hover in this document, never the user's; whether there was one. */
   releaseHover: () => boolean;
   /**
-   * One event of an agent's key (agent-browser-parity P16; security.md M107), built with the
+   * One event of an agent's key (agent-browser-parity P16; security.md M108), built with the
    * page's own KeyboardEvent and dispatched as the page's script would, so untrusted: whether
    * the page prevented its default, or null when it was not sent.
    */
@@ -785,7 +785,7 @@ export class AgentPage {
 
   /**
    * An agent's key to its listed element (docs/specs/agent-browser-parity.md P16; security.md
-   * M107): the element must still be what the user was asked about and reach no secret, then
+   * M108): the element must still be what the user was asked about and reach no secret, then
    * the key's keydown, keypress (for Enter and Space, unless the keydown was prevented) and
    * keyup are dispatched at it as the page's own, untrusted, after this reply, as a click runs,
    * so that a dialog the page opens never holds the parent's call. Firefox runs none of their

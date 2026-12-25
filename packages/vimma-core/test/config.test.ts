@@ -445,6 +445,7 @@ describe("mergeWithDefaults", () => {
         recordMaxRequests: 1000,
         recordedReadsPerDay: 1000,
         recordedWritesPerDay: 200,
+        sites: [],
       },
       ui: {
         toolbar: "hidden",

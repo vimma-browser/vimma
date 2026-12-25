@@ -163,7 +163,7 @@ export const AgentActors = {
 
   /**
    * What the element of a target from an agent's `vimma_elements` is now, just before a key to
-   * it (agent-browser-parity P16; security.md M107): a click's account of it, the secret it
+   * it (agent-browser-parity P16; security.md M108): a click's account of it, the secret it
    * reaches, and for Enter the submission it makes; checked like any reply from a content
    * process. `{ alive: false }` when it is gone, its frame shows another document or did not
    * answer.
@@ -186,7 +186,7 @@ export const AgentActors = {
 
   /**
    * Sends one key to the element of a target from an agent's `vimma_elements` (agent-browser-
-   * parity P16; security.md M107): the `press` op of `Vimma:AgentElement`, whose events the
+   * parity P16; security.md M108): the `press` op of `Vimma:AgentElement`, whose events the
    * child dispatches as the page's own, once it has seen the element is still what the user
    * was asked about: for Enter, a submission only when `submit`, to the method and destination
    * it names. The child answers before it sends the key, as for a click, so a dialog the page

@@ -297,7 +297,7 @@ export const ELEMENTS_RATE = Object.freeze({ max: 30, ms: 60_000 });
 /**
  * `agent-activate` requests per connection in any window of `ms` (mcp-forms F26, security.md
  * M32), counted when asked, and shared with `agent-fill`, `agent-hover` (docs/specs/hover.md
- * decision 9, M67) and `agent-press` (agent-browser-parity P16, M107): a grant runs clicks unasked and must
+ * decision 9, M67) and `agent-press` (agent-browser-parity P16, M108): a grant runs clicks unasked and must
  * not flood a page, and a refused call must not loop.
  */
 export const ACT_RATE = Object.freeze({ max: 30, ms: 60_000 });

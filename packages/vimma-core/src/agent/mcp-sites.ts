@@ -28,7 +28,9 @@ const NAME_COLUMNS = 60;
  * `answered`: the sites of addresses the user answered yes, which last as long as the connection
  * (agent-task-sites T3); `named`: the sites the user named in a conversation or gave it a tab of
  * (T2); `everyTask`: whether a site is every task's (the default search engine's, a service's),
- * which `d` cannot take away and which is therefore not listed.
+ * which `d` cannot take away and which is therefore not listed; `config`: the sites of
+ * config.toml's `[mcp] sites` (P24), every task's too, but listed apart, since the user put them
+ * there and may want to see them.
  */
 export type SitesAgent = {
   conn: ConnId;
@@ -38,6 +40,7 @@ export type SitesAgent = {
   answered: readonly string[];
   named: readonly string[];
   everyTask?: (site: string) => boolean;
+  config?: readonly string[];
 };
 
 /** A row of `:mcp sites`: `what` is its first cell, `display` the allowance, `detail` its end. */
@@ -48,7 +51,7 @@ export type AllowanceItem = {
   section: string;
   /** the section's heading: the agent as its questions name it */
   heading: string;
-  what: "grant" | "site" | "button";
+  what: "grant" | "site" | "config" | "button";
   display: string;
   detail: string;
   /** never */
@@ -59,7 +62,11 @@ export type AllowanceItem = {
 export type SitesRow =
   | { what: "grant"; conn: ConnId }
   | { what: "site"; conn: ConnId; site: string }
+  | { what: "config"; conn: ConnId; site: string }
   | { what: "button"; conn: ConnId; key: string };
+
+/** Where a site of `[mcp] sites` comes from, as its row says. */
+const CONFIG_DETAIL = "[mcp] sites in config.toml";
 
 /** A form allowance's key (agent-checkpoint allowanceKey) as its parts, or null for another. */
 function buttonOf(key: string) {
@@ -106,8 +113,9 @@ function grantDetail(a: SitesAgent, now: number) {
 
 /**
  * The rows of `:mcp sites`, an agent at a time in the order given: its grant, then the sites
- * its task may use by name, each once with the longest of its ends, then the buttons allowed in
- * the order allowed. A token service's cover is neither a site nor a button and is not listed
+ * its task may use by name, each once with the longest of its ends (a site of `[mcp] sites` as
+ * that, whatever else holds it, since `d` cannot end it), then the buttons allowed in the order
+ * allowed. A token service's cover is neither a site nor a button and is not listed
  * here; it ends with the grant.
  * @param now  the time, for the grant's minutes left
  */
@@ -137,9 +145,12 @@ export function sitesItems(agents: readonly SitesAgent[], now: number): Allowanc
     }
     for (const site of a.answered) sites.set(site, "allowed until the agent quits");
     for (const site of a.named) sites.set(site, "named in the conversation");
+    const config = new Set(a.config ?? []);
+    for (const site of config) sites.set(site, CONFIG_DETAIL);
     for (const site of [...sites.keys()].sort()) {
       if (!site || a.everyTask?.(site)) continue;
-      row("site", ["site", a.conn, site], pageText(site), sites.get(site) as string);
+      if (config.has(site)) row("config", ["config", a.conn, site], pageText(site), CONFIG_DETAIL);
+      else row("site", ["site", a.conn, site], pageText(site), sites.get(site) as string);
     }
     for (const { key, left } of keys) {
       const b = isSiteKey(key) ? null : buttonOf(key);
@@ -171,7 +182,7 @@ export function sitesRow(id: string): SitesRow | null {
   const [what, conn, value] = parts as [unknown, ConnId, unknown];
   if (what === "grant" && parts.length === 2) return { what, conn };
   if (typeof value !== "string" || !value || parts.length !== 3) return null;
-  if (what === "site") return { what, conn, site: value };
+  if (what === "site" || what === "config") return { what, conn, site: value };
   if (what === "button") return { what, conn, key: value };
   return null;
 }
@@ -187,6 +198,10 @@ export function sitesEndText(row: SitesRow, name: string, ended: boolean): strin
       : `mcp: ${name} has no grant to end`;
   }
   if (!ended) return "mcp: that allowance had already ended";
+  // P24: only the user's file lists it, so only an edit of the file takes it away.
+  if (row.what === "config") {
+    return `mcp: ${pageText(row.site)} is in ${CONFIG_DETAIL}; remove it there for writing there to ask`;
+  }
   if (row.what === "site") {
     return `mcp: ${pageText(row.site)} is no longer a site of ${name}'s task; writing there asks again`;
   }
