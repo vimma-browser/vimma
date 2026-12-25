@@ -398,6 +398,35 @@ export function sensitiveValueShown(win: Window): boolean {
 }
 
 /**
+ * A field's caption; for a button, link or other target, its accessible label when the text does
+ * not say it.
+ */
+function captionFor(el: Element, kind: string, text: string): string | undefined {
+  if (["input", "select", "textarea"].includes(el.localName)) {
+    const caption = captionOf(el);
+    return caption ? cap(caption, TEXT) : undefined;
+  }
+  const caption = ((kind === "checkbox" || kind === "radio") && captionOf(el)) || ariaLabelOf(el);
+  return caption && caption !== text ? cap(caption, TEXT) : undefined;
+}
+
+/**
+ * What a list's query and kinds match an element by (agentElementMatches): its kind, text,
+ * caption and name as describeAgentElements gives them, and nothing else, so that a query's
+ * search off screen (agent-browser-parity P14) reads no value, no option and no form, and costs
+ * no card-field heuristics, for each element it looks at.
+ */
+export function matchInfoOf(el: Element): AgentElementInfo {
+  const kind = kindOf(el);
+  const info: AgentElementInfo = { kind, text: cap(textOf(el, kind), TEXT) };
+  const control = fieldElementOf(el) ?? (isHTML(el, "button") ? el : null);
+  if (control?.name) info.name = cap(control.name, TEXT);
+  const caption = captionFor(el, kind, info.text);
+  if (caption) info.caption = caption;
+  return info;
+}
+
+/**
  * Each element as `vimma_elements` lists it, in the same order, and the forms they belong to,
  * each once, by index (F5). A sensitive field's value and selected option are never read.
  * @param hoverOnly  those listed as kind hover (docs/specs/hover.md decision 10)
@@ -430,15 +459,13 @@ export function describeAgentElements(
         // an element without autocomplete info: none
       }
       if (auto) info.autocomplete = cap(auto, 64);
-      const caption = captionOf(el);
-      if (caption) info.caption = cap(caption, TEXT);
+      const caption = captionFor(el, kind, info.text);
+      if (caption) info.caption = caption;
       if (field?.required) info.required = true;
       if (field && !isHTML(field, "select") && field.readOnly) info.readonly = true;
     } else {
-      // A button, link or other target: its accessible label when the text does not say it.
-      const caption =
-        ((kind === "checkbox" || kind === "radio") && captionOf(el)) || ariaLabelOf(el);
-      if (caption && caption !== info.text) info.caption = cap(caption, TEXT);
+      const caption = captionFor(el, kind, info.text);
+      if (caption) info.caption = caption;
     }
     if (el.matches(":disabled")) info.disabled = true;
     if (isHTML(el, "input") && (el.type === "checkbox" || el.type === "radio")) {

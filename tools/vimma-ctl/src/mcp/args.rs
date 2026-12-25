@@ -1187,10 +1187,22 @@ fn keys_control(c: char) -> bool {
 /// `vimma_keys`'s arguments (mcp-drive D15): the size and characters of the keys, each find
 /// query (`/` or `?` up to `<CR>`) and each run of count digits. Which keys run is the browser's
 /// parse (vimma-core's agent-keys.ts), which checks all of this again with the whitelist and
-/// the 32 actions a call; this only fails early.
+/// the 32 actions a call; this only fails early. A `label` of the agent's element list is
+/// scrolled into view first (agent-browser-parity P14), and the keys may then be left out.
 pub(super) fn keys_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "keys"])?;
+    only(arguments, &["tab", "keys", "label"])?;
     let tab = tab_arg(arguments.get("tab"))?;
+    let label = match arguments.get("label") {
+        None => None,
+        given => Some(label_arg(given)?),
+    };
+    if label.is_some() && !arguments.contains_key("keys") {
+        return Ok(ToolCall::Keys {
+            tab,
+            keys: String::new(),
+            label,
+        });
+    }
     let Some(Value::String(keys)) = arguments.get("keys") else {
         return Err(format!(
             "keys must be a string of 1 to {MAX_KEYS} characters"
@@ -1255,6 +1267,7 @@ pub(super) fn keys_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     Ok(ToolCall::Keys {
         tab,
         keys: keys.clone(),
+        label,
     })
 }
 
@@ -1263,6 +1276,43 @@ mod tests {
     use super::*;
     use crate::mcp::test_support::*;
     use crate::mcp::{Action, Protocol};
+
+    // agent-browser-parity P14: vimma_keys takes a label of the agent's element list, alone or
+    // before keys, and sends it to Vimma as the label; a label that is no label, or neither a
+    // label nor keys, is a tool error.
+    #[test]
+    fn keys_take_a_label_to_scroll_into_view() {
+        use crate::json::parse;
+        let args = |json: &str| match parse(json).unwrap() {
+            Value::Object(map) => map,
+            _ => panic!("{json}"),
+        };
+        let call = keys_args(&args(r#"{"tab":"3","label":"sd"}"#)).unwrap();
+        assert_eq!(
+            call,
+            ToolCall::Keys {
+                tab: "3".into(),
+                keys: String::new(),
+                label: Some("sd".into()),
+            }
+        );
+        let (command, sent) = call.command();
+        assert_eq!(command, "agent-keys");
+        assert_eq!(sent, parse(r#"{"tab":"3","label":"sd"}"#).unwrap());
+        let both = keys_args(&args(r#"{"tab":"3","label":"sd","keys":"j"}"#)).unwrap();
+        assert_eq!(
+            both.command().1,
+            parse(r#"{"tab":"3","keys":"j","label":"sd"}"#).unwrap()
+        );
+        for (bad, says) in [
+            (r#"{"tab":"3"}"#, "keys must be"),
+            (r#"{"tab":"3","label":"SD"}"#, "label must be"),
+            (r#"{"tab":"3","label":"sd","keys":""}"#, "1 to 512"),
+        ] {
+            let err = keys_args(&args(bad)).unwrap_err();
+            assert!(err.contains(says), "{bad}: {err}");
+        }
+    }
 
     // Inputs are size-limited and checked before anything reaches Vimma: a bad argument is a
     // tool error the model can correct, and nothing is asked.

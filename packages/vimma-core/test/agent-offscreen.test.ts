@@ -40,7 +40,8 @@ describe("the off-screen note of an element list", () => {
       "(at least 5000 more elements below the screen, not listed: scroll down with vimma_keys d " +
         "and call vimma_elements again)",
     );
-    expect(note({ above: 2, below: 0 }, { tab: "9", query: "basket" }).at(-1)).toBe(
+    // Kinds alone keep to the screen; a query's note is agent-page-query.test.ts'.
+    expect(note({ above: 2, below: 0 }, { tab: "9", kinds: ["button"] }).at(-1)).toBe(
       "(2 more elements above the screen, not listed or matched: scroll up with vimma_keys u " +
         "and call vimma_elements again)",
     );
@@ -126,7 +127,8 @@ describe("the control protocol's off-screen count", () => {
         [1, 2],
       ]) {
         expect(errorsOf({ ...r, offscreen }, command), JSON.stringify(offscreen)).toEqual([
-          "result.offscreen must be counts above and below, at least one of them above zero",
+          "result.offscreen must be counts above and below, at least one of them above zero, " +
+            "or capped",
         ]);
       }
       if (command !== "agent-elements") {

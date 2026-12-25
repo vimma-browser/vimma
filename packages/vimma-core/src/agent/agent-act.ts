@@ -12,7 +12,12 @@
 
 import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
 import { dropCutTail, redactCut, redactUrl } from "./agent-redact.ts";
-import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
+import {
+  DEFAULT_HINT_CHARS,
+  OFFSCREEN_QUERY_MAX,
+  hintLabels,
+  orderTargets,
+} from "../page/hints.ts";
 import { wrapUntrusted } from "./agent.ts";
 import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.ts";
 
@@ -32,12 +37,14 @@ import type { AgentElementInfo, ElementOption } from "./agent-element.ts";
 /**
  * F5: at most `max` targets a list, each text and caption cut at `text`, each value at `value`,
  * each href at `href` characters, at most `options` options a select and `forms` forms a list,
- * at most `bytes` of the reply line. Labels last while their page and element do
+ * at most `bytes` of the reply line, and with a `query` at most `offscreen` matches off screen
+ * besides (agent-browser-parity P14). Labels last while their page and element do
  * (`labelsCurrent`); a screenshot draws them (F20) only for `drawMs`, because their rects are
  * those of the list and a page that updates in place moves its elements without a navigation.
  */
 export const AGENT_ELEMENTS = Object.freeze({
   max: AGENT_LINKS.max,
+  offscreen: OFFSCREEN_QUERY_MAX,
   text: AGENT_LINKS.text,
   value: 256,
   href: AGENT_LINKS.href,
@@ -52,10 +59,12 @@ export const AGENT_ELEMENTS = Object.freeze({
  * link, and for a link that leaves the page's site its `site` (the host it goes to, or the scheme
  * of a link that is no web page, as the parent decides it for F10); the host of the frame of
  * another site it is in, and its form (`key`: the frame and the form's index there, which tells
- * two forms apart across frames).
+ * two forms apart across frames). `offscreen`: a match of a `query` wholly above or below the
+ * screen (agent-browser-parity P14).
  */
 export type AgentElementTarget = {
   rect: { x: number; y: number; width: number; height: number };
+  offscreen?: true;
   href?: string;
   site?: string;
   info: AgentElementInfo;
@@ -64,14 +73,29 @@ export type AgentElementTarget = {
 };
 
 /**
- * The elements with their labels (F5): in reading order, at most AGENT_ELEMENTS.max, labelled
- * over the default hint characters as `f`'s links are; the rest dropped and counted.
+ * The elements with their labels (F5): those on screen in reading order, at most
+ * AGENT_ELEMENTS.max, then those a `query` found off screen (agent-browser-parity P14), in
+ * reading order too, at most AGENT_ELEMENTS.offscreen, labelled over the default hint characters
+ * as `f`'s links are; the rest dropped and counted. A list with nothing off screen is labelled
+ * exactly as `f`'s links.
  */
 export function labelAgentElements<
-  T extends { rect: { x: number; y: number; width: number; height: number } },
+  T extends { rect: { x: number; y: number; width: number; height: number }; offscreen?: true },
 >(targets: readonly T[]): { elements: { label: string; target: T }[]; dropped: number } {
-  const { links, dropped } = labelAgentLinks(targets);
-  return { elements: links, dropped };
+  const off = targets.filter((t) => t.offscreen);
+  if (!off.length) {
+    const { links, dropped } = labelAgentLinks(targets);
+    return { elements: links, dropped };
+  }
+  const kept = [
+    ...orderTargets(targets.filter((t) => !t.offscreen)).slice(0, AGENT_ELEMENTS.max),
+    ...orderTargets(off).slice(0, AGENT_ELEMENTS.offscreen),
+  ];
+  const labels = hintLabels(kept.length, DEFAULT_HINT_CHARS);
+  return {
+    elements: kept.map((target, i) => ({ label: labels[i]!, target })),
+    dropped: targets.length - kept.length,
+  };
 }
 
 /** @param max  one line, shown as the list shows page text */
@@ -122,8 +146,8 @@ function elementObject(
   for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
     if (i[key]) o[key] = true;
   }
-  // JSON.stringify leaves out a key whose value is undefined: no `checked` or `form` is written
-  // when there is none.
+  // JSON.stringify leaves out a key whose value is undefined: no `checked`, `form` or
+  // `offscreen` is written when there is none.
   o.checked = i.checked;
   if (i.sensitive) {
     // F6: never a value or which option is chosen.
@@ -138,6 +162,7 @@ function elementObject(
   }
   if (!i.sensitive && i.selected !== undefined) o.selected = line(i.selected, max.text);
   o.form = form;
+  o.offscreen = t.offscreen ? true : undefined;
   return o;
 }
 
@@ -145,28 +170,40 @@ function elementObject(
 const words = (s: string) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? [];
 
 /**
- * The elements a list's filters keep (builtin-agent B2, agent-speed Behaviour 4): with `kinds`,
- * those of these kinds; with `query`, those whose label, text, caption or name holds every word
+ * Whether an element passes a list's filters (builtin-agent B2, agent-speed Behaviour 4): with
+ * `kinds`, it is of one of them; with `query`, its label, text, caption or name holds every word
  * of it, NFKC and case-folded, as the list writes them (cut at AGENT_ELEMENTS.text). A value is
- * never matched, so a query cannot probe a field's contents, sensitive or not. Labels are those of the whole page: a filter only leaves lines out.
+ * never matched, so a query cannot probe a field's contents, sensitive or not. A frame that
+ * looks for matches off screen (agent-browser-parity P14) has no labels yet and gives none.
+ */
+export function agentElementMatches(
+  info: AgentElementInfo,
+  { query, kinds }: { query?: string; kinds?: readonly string[] },
+  label = "",
+): boolean {
+  if (kinds !== undefined && !kinds.includes(info.kind)) return false;
+  const wanted = query === undefined ? [] : words(query);
+  // Stryker disable next-line ConditionalExpression: a shortcut only: every() of no words is true too
+  if (!wanted.length) return true;
+  // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
+  // list does not show.
+  const max = AGENT_ELEMENTS.text;
+  const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
+    .join("\n")
+    .toLowerCase();
+  return wanted.every((w) => hay.includes(w));
+}
+
+/**
+ * The elements a list's filters keep (agentElementMatches, with each element's label). Labels
+ * are those of the whole page: a filter only leaves lines out.
  */
 export function filterAgentElements<
   E extends { label: string; target: { info: AgentElementInfo } },
->(elements: readonly E[], { query, kinds }: { query?: string; kinds?: readonly string[] }): E[] {
-  const wanted = query === undefined ? [] : words(query);
-  const of = kinds === undefined ? null : new Set(kinds);
-  return elements.filter(({ label, target: { info } }) => {
-    if (of && !of.has(info.kind)) return false;
-    // Stryker disable next-line ConditionalExpression: a shortcut only: every() of no words is true too
-    if (!wanted.length) return true;
-    // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
-    // list does not show.
-    const max = AGENT_ELEMENTS.text;
-    const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
-      .join("\n")
-      .toLowerCase();
-    return wanted.every((w) => hay.includes(w));
-  });
+>(elements: readonly E[], filters: { query?: string; kinds?: readonly string[] }): E[] {
+  return elements.filter(({ label, target: { info } }) =>
+    agentElementMatches(info, filters, label),
+  );
 }
 
 /**
@@ -389,7 +426,8 @@ const ONCE_ENABLED = "call vimma_elements again once the page enables it";
  * Why a label of the agent's element list no longer names an element it may act on: the page
  * removed the element, hid it, or loaded a new page, or the label is in no list of this page.
  */
-export type LabelCause = "gone" | "hidden" | "new-page" | "unlisted" | "moved" | "off-screen";
+export type LabelCause =
+  "gone" | "hidden" | "new-page" | "unlisted" | "moved" | "off-screen" | "elsewhere";
 
 const LABEL_CAUSES: Readonly<Record<LabelCause, string>> = Object.freeze({
   gone: "is gone (the page removed it)",
@@ -401,6 +439,13 @@ const LABEL_CAUSES: Readonly<Record<LabelCause, string>> = Object.freeze({
     "may have moved (the page scrolled, zoomed or resized after the list, or the list is over 2 " +
     "minutes old)",
   "off-screen": "is not on screen (the page moved it out of view)",
+  // P14: a query's match off screen, for what needs it on screen (an image of it).
+  elsewhere: "is off screen (the list found it elsewhere on the page)",
+});
+
+/** The next step of a cause, where it is not to list again. */
+const LABEL_NEXT: Readonly<Partial<Record<LabelCause, string>>> = Object.freeze({
+  elsewhere: "scroll it into view with vimma_keys and its label, then call vimma_elements again",
 });
 
 /**
@@ -408,7 +453,7 @@ const LABEL_CAUSES: Readonly<Record<LabelCause, string>> = Object.freeze({
  * (agent-browser-parity behaviours 2 and 3): the label, what the page did, and the next step.
  */
 export function labelRefusal(label: string, cause: LabelCause): string {
-  return `label "${label}" ${LABEL_CAUSES[cause]}: call vimma_elements again`;
+  return `label "${label}" ${LABEL_CAUSES[cause]}: ${LABEL_NEXT[cause] ?? "call vimma_elements again"}`;
 }
 
 /**

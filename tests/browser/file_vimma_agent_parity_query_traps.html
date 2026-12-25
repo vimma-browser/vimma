@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_query.ts: a tall page whose "Trap" buttons a person
+   - cannot reach however far they scroll (clipped away by a box of no height, placed above the
+   - page's start, taking no pointer events, inert, covered by another element), beside one they
+   - can ("Trap real"), and a modal dialog the test opens. The page records each click in
+   - `seen`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Parity query traps</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      .gap {
+        height: 4000px;
+      }
+    </style>
+    <script>
+      window.seen = [];
+      document.addEventListener("click", (e) => {
+        if (e.target.id) window.seen.push(`click ${e.target.id}`);
+      });
+    </script>
+  </head>
+  <body>
+    <p><button type="button" id="start">Start here</button></p>
+    <button type="button" id="above" style="position: absolute; top: -5000px">Trap above</button>
+    <dialog id="dialog"><button type="button" id="inside">Inside the dialog</button></dialog>
+    <div class="gap"></div>
+    <div style="height: 0; overflow: hidden">
+      <button type="button" id="clipped">Trap clipped</button>
+    </div>
+    <p><button type="button" id="nopointer" style="pointer-events: none">Trap nopointer</button></p>
+    <div inert><button type="button" id="inert">Trap inert</button></div>
+    <div style="position: relative">
+      <button type="button" id="covered">Trap covered</button>
+      <div style="position: absolute; inset: 0; background: white"></div>
+    </div>
+    <p><button type="button" id="real">Trap real</button></p>
+    <div class="gap"></div>
+  </body>
+</html>

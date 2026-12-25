@@ -1,0 +1,13 @@
+{
+  "description": "A label that is no label: only the hint characters name an element of the list",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 3,
+    "command": "agent-keys",
+    "args": {
+      "tab": "12",
+      "label": "../sd"
+    }
+  }
+}

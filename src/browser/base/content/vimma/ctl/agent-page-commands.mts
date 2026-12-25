@@ -44,6 +44,7 @@ import {
   markdownInPageLinks,
   markdownWithoutUserinfo,
   parseAgentKeys,
+  scrollToLabelStep,
   shownKeys,
 } from "../core/agent-keys.mjs";
 import { redactCut, redactUrl } from "../core/agent-redact.mjs";
@@ -282,6 +283,8 @@ async function labelCrop(
   if (!was || was.zoom !== view.zoom || was.width !== view.width || was.height !== view.height) {
     return labelRefusal(label, "moved");
   }
+  // agent-browser-parity P14: a query's match off screen is on no image until it is scrolled in.
+  if (found.target.offscreen) return labelRefusal(label, "elsewhere");
   const refused = await AgentAct.shown(found.target, label);
   return refused ?? { label, rect: found.target.rect, scroll: now };
 }
@@ -903,14 +906,17 @@ const COMMANDS = {
   async "agent-keys"(
     conn: ConnId,
     state: AgentConn,
-    { tab: id, keys }: AgentArgs["agent-keys"],
+    { tab: id, keys, label }: AgentArgs["agent-keys"],
     rid: number | undefined,
   ) {
     const agent = agentWorkspace(conn);
-    const parsed = parseAgentKeys(keys);
+    const parsed = keys === undefined ? { ok: true as const, steps: [] } : parseAgentKeys(keys);
     if (!parsed.ok) throw new AgentError("invalid-args", parsed.error);
+    // agent-browser-parity P14: a label's element is scrolled into view first, shown in the
+    // question as a step of its own.
+    const steps = label === undefined ? parsed.steps : [scrollToLabelStep(label), ...parsed.steps];
     const asked = findAgentTab(agent, id, conn);
-    const what = { ...describeTab(asked.tab), index: asked.index, keys: shownKeys(parsed.steps) };
+    const what = { ...describeTab(asked.tab), index: asked.index, keys: shownKeys(steps) };
     /** A denial outside the gate goes into `:mcp log` too (D14, M23). */
     const refuse = (outcome: LogOutcome & string, error: unknown = denied(outcome)) => {
       AgentGate.note(conn, "vimma_keys", what, outcome);
@@ -925,7 +931,7 @@ const COMMANDS = {
     // mcp-checkpoints C6: a key that acts (a follow, gu, gU, H, L) on a page where it may pay
     // asks as a payment. The first such step, on the page as it is now, is asked in the call's
     // own question, so one step never asks twice; later ones ask when they come (`askPay`).
-    const first = firstActing(parsed.steps);
+    const first = firstActing(steps);
     const firstPay = first ? await payStep(asked.tab.linkedBrowser, conn, first.step) : null;
     // The link the question named: a list made while it waits may give its label to another.
     const firstLink =
@@ -960,7 +966,7 @@ const COMMANDS = {
       return true;
     };
     const result = await AgentShot.acting(tab.linkedBrowser, () =>
-      AgentDrive.run(tab, parsed.steps, {
+      AgentDrive.run(tab, steps, {
         conn,
         // D18: a follow to another site is a vimma_open of its URL, asked unless the connection's
         // grant is in force; the tab and the page it replaces are shown as for any open.

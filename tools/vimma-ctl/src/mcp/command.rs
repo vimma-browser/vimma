@@ -6,8 +6,8 @@
 
 use super::args::exact_f64;
 use super::types::{
-    ConsoleFilters, FillField, FillSubmit, FillValue, Format, ListFilters, ReadPart, RecordAction,
-    ToolCall,
+    ConsoleFilters, FillField, FillSubmit, FillValue, Filter, Format, ListFilters, ReadPart,
+    RecordAction, ToolCall,
 };
 use super::{object, text};
 use crate::json::Value;
@@ -216,6 +216,19 @@ fn read_command(
     Value::Object(args)
 }
 
+/// `agent-keys`' arguments: the keys when there are any, and a label to scroll into view first
+/// (agent-browser-parity P14).
+fn keys_command(tab: &str, keys: &str, label: Option<&str>) -> Value {
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    if !keys.is_empty() {
+        args.insert("keys".into(), text(keys));
+    }
+    if let Some(label) = label {
+        args.insert("label".into(), text(label));
+    }
+    Value::Object(args)
+}
+
 impl ToolCall {
     /// The MCP tool's name.
     #[must_use]
@@ -269,15 +282,24 @@ impl ToolCall {
         }
     }
 
-    /// Whether the element list asked for is filtered (builtin-agent B2), which its intro says.
-    pub(super) fn filtered(&self) -> bool {
+    /// Whether the element list asked for is filtered (builtin-agent B2), which its intro says,
+    /// and whether by a query, which reaches the whole page (agent-browser-parity P14).
+    pub(super) fn filtered(&self) -> Filter {
         match self {
             ToolCall::Open { filters, .. }
             | ToolCall::Elements { filters, .. }
             | ToolCall::Activate { filters, .. }
             | ToolCall::Fill { filters, .. }
-            | ToolCall::Hover { filters, .. } => filters.any(),
-            _ => false,
+            | ToolCall::Hover { filters, .. } => {
+                if filters.query.is_some() {
+                    Filter::Query
+                } else if filters.any() {
+                    Filter::Kinds
+                } else {
+                    Filter::None
+                }
+            }
+            _ => Filter::None,
         }
     }
 
@@ -357,10 +379,9 @@ impl ToolCall {
                 "agent-fill",
                 fill_command(tab, fields, submit.as_ref(), *elements, filters, *read),
             ),
-            ToolCall::Keys { tab, keys } => (
-                "agent-keys",
-                object([("tab", text(tab)), ("keys", text(keys))]),
-            ),
+            ToolCall::Keys { tab, keys, label } => {
+                ("agent-keys", keys_command(tab, keys, label.as_deref()))
+            }
             ToolCall::Screenshot {
                 tab,
                 labels,
@@ -530,6 +551,7 @@ mod tests {
                 ToolCall::Keys {
                     tab: tab(),
                     keys: "3j".into(),
+                    label: None,
                 },
                 "vimma_keys",
                 "agent-keys",
@@ -718,6 +740,7 @@ mod tests {
                 ToolCall::Keys {
                     tab: "3".into(),
                     keys: "3j /pricing<CR> gg".into(),
+                    label: None,
                 },
             ),
             (
@@ -748,6 +771,12 @@ mod tests {
                 "{name} {arguments}"
             );
         }
+    }
+
+    #[test]
+    fn calls_without_arguments_and_in_the_modern_era_are_calls() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
         // Without arguments at all: vimma_tabs takes none.
         assert!(matches!(
             handle(

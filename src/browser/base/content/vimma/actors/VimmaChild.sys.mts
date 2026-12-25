@@ -15,12 +15,14 @@ import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
 import {
   collectTargets,
   countOffScreen,
+  findOffScreen,
   linkText,
   parentOf,
   targetText,
   viewportSize,
 } from "./hint-collect.mjs";
-import { describeAgentElements } from "./agent-fields.mjs";
+import { describeAgentElements, matchInfoOf } from "./agent-fields.mjs";
+import { agentElementMatches } from "../core/agent-act.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
 import { BlockFocus } from "./block.mjs";
@@ -1406,7 +1408,10 @@ export class VimmaChild extends JSWindowActorChild {
    * @param data  `hoverToo`: an agent's list asked with the kind hover also lists what only hovering does
    *   something with (docs/specs/hover.md decision 10); `filterTexts`: the user's collection
    *   with `hint_filter = "text"` gets each target's text for the filter, never a field's value
-   *   (docs/specs/hint-text-filter.md decision 6)
+   *   (docs/specs/hint-text-filter.md decision 6); `query` and `kinds`: an agent's list asked
+   *   with a query reaches the whole page, its matches off screen after what is on screen, each
+   *   marked, and its off-screen count is of the matches past them
+   *   (docs/specs/agent-browser-parity.md P14)
    */
   async #collectHints(data: {
     gen: number;
@@ -1418,6 +1423,8 @@ export class VimmaChild extends JSWindowActorChild {
     hoverToo?: boolean;
     filterTexts?: boolean;
     probe?: boolean;
+    query?: unknown;
+    kinds?: unknown;
   }) {
     const gen = data?.gen;
     const win = this.contentWindow;
@@ -1446,17 +1453,39 @@ export class VimmaChild extends JSWindowActorChild {
       if (overtaken() || !this.contentWindow) return null;
     }
     const t0 = ChromeUtils.now();
-    const { targets, frames } = collectTargets(win, {
+    const { targets: shown, frames } = collectTargets(win, {
       linksOnly: data.linksOnly === true && !elements,
       blocks: data.blocks === true && !elements,
       disabled: elements,
       hover: data.hover === true && !elements && !texts,
       hoverToo: data.hoverToo === true && elements,
     });
-    // An agent's collection is never followed through the user's targets: the user's targets of
-    // this frame stay as they were, and an agent's elements are kept apart.
     // An agent's wait (agent-browser-parity behaviour 10) looks and keeps nothing.
     const probe = elements && data.probe === true;
+    // agent-browser-parity P14: a query reaches the whole page; a wait's stays on screen.
+    const kinds =
+      Array.isArray(data.kinds) && data.kinds.every((k) => typeof k === "string")
+        ? (data.kinds as string[])
+        : undefined;
+    const whole =
+      elements && !probe && typeof data.query === "string"
+        ? findOffScreen(
+            win,
+            (el) => {
+              try {
+                return agentElementMatches(matchInfoOf(el), { query: data.query as string, kinds });
+              } catch {
+                // An element the description cannot read is not matched, as a list leaves it out.
+                return false;
+              }
+            },
+            undefined,
+            shown.length,
+          )
+        : null;
+    const targets = whole ? [...shown, ...whole.found] : shown;
+    // An agent's collection is never followed through the user's targets: the user's targets of
+    // this frame stay as they were, and an agent's elements are kept apart.
     if (elements) {
       if (!probe) this.#agent.listed = { gen, els: targets.map((t) => new WeakRef(t.el)) };
     } else if (!texts) {
@@ -1470,8 +1499,9 @@ export class VimmaChild extends JSWindowActorChild {
         page: { x: win.scrollX, y: win.scrollY },
       };
     }
-    // agent-browser-parity behaviour 8: how many more there are above and below the list.
-    const offscreen = elements && !probe ? countOffScreen(win) : null;
+    // agent-browser-parity behaviour 8: how many more there are above and below the list; with a
+    // query, how many more matches (P14).
+    const offscreen = whole ? whole.more : elements && !probe ? countOffScreen(win) : null;
     const described = elements
       ? describeAgentElements(
           targets.map((t) => t.el),
@@ -1493,6 +1523,7 @@ export class VimmaChild extends JSWindowActorChild {
         box: t.box,
         hoverKind: t.hoverKind,
         agent: described?.elements[id],
+        ...(t.offscreen ? { offscreen: true } : {}),
       })),
       frames: frames.map((f) => ({ id: f.bc.id, rect: f.rect })),
       ...(described ? { forms: described.forms, ...(offscreen ? { offscreen } : {}) } : {}),

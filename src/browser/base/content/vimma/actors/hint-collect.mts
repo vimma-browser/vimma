@@ -8,7 +8,9 @@
 // subframes so the parent can ask their own child.
 
 import {
+  HINT_MAX_COORD,
   OFFSCREEN_MAX_READS,
+  OFFSCREEN_QUERY_MAX,
   HINT_REPLY_MAX_FRAMES,
   HINT_REPLY_MAX_HREF,
   HINT_REPLY_MAX_TARGETS,
@@ -41,6 +43,11 @@ export interface Found {
    * (docs/specs/hover.md decision 10), listed as kind hover.
    */
   hoverOnly?: true;
+  /**
+   * An agent's list asked with a `query`: a match wholly above or below the viewport
+   * (findOffScreen), its `rect` its first box, not clipped.
+   */
+  offscreen?: true;
 }
 export type FoundFrame = { bc: BrowsingContext; el: Element; rect: Rect };
 
@@ -580,15 +587,133 @@ export function countOffScreen(
   win: Window,
   limits: { reads: number; ms: number } = { reads: OFFSCREEN_MAX_READS, ms: OFFSCREEN_MAX_MS },
 ): OffscreenCount {
+  const count = { above: 0, below: 0 };
+  const capped = walkOffScreen(win, limits, (_el, where) => {
+    count[where]++;
+  });
+  return capped ? { ...count, capped: true } : count;
+}
+
+/**
+ * The longest one frame looks for a query's matches off screen, in ms: each element is described
+ * to be matched, which costs more than the count's box read, and still well inside the list's
+ * own time limit.
+ */
+const OFFSCREEN_QUERY_MAX_MS = 200;
+
+/**
+ * The elements of the kinds an agent's list gives that are wholly above or below this frame's
+ * viewport and that `matches` takes (docs/specs/agent-browser-parity.md P14): a list asked with a
+ * `query` reaches the whole page, by the off-screen count's rules (countOffScreen), so that what
+ * it lists off screen is what the count would count. At most `limits.max` are given, each with
+ * its first box, in this frame's CSS pixels and not clipped, as a target marked `offscreen`; the
+ * matches past them are counted
+ * above and below. One further than HINT_MAX_COORD from the viewport is left out, as a reply
+ * that holds it is refused. The walk reads at most `limits.reads` elements for at most
+ * `limits.ms`, matching included, so that a page of many elements cannot make the list slow;
+ * past either it is `capped`, and its counts are a floor. Beyond the count's rules, only what a
+ * person could reach by scrolling is given (reachable): nothing behind a modal dialog, inert,
+ * taking no pointer events, clipped away by a box that does not scroll, or placed before the
+ * page's start.
+ * @param win  the frame's content window, its layout flushed by the collection before
+ * @param matches  whether an element passes the list's query and kinds, by its description
+ * @param limits  only a test gives other ones, to check each limit apart from the other
+ * @param taken  the targets this frame gives on screen, so that the reply stays within
+ *   HINT_REPLY_MAX_TARGETS, which a reply past it would be refused for
+ */
+export function findOffScreen(
+  win: Window,
+  matches: (el: Element) => boolean,
+  limits: { reads: number; ms: number; max: number } = {
+    reads: OFFSCREEN_MAX_READS,
+    ms: OFFSCREEN_QUERY_MAX_MS,
+    max: OFFSCREEN_QUERY_MAX,
+  },
+  taken = 0,
+): { found: Found[]; more: OffscreenCount } {
+  const found: Found[] = [];
+  const more = { above: 0, below: 0 };
+  const max = Math.min(limits.max, MAX_TARGETS - taken);
+  // The page's modal dialog, if any: what is outside it is inert (HTML, "blocked by a modal
+  // dialog"), which no `inert` attribute shows.
+  const modals = win.document.querySelectorAll(":modal");
+  const modal = modals[modals.length - 1] ?? null;
+  const capped = walkOffScreen(win, limits, (el, where, box) => {
+    const far = [box.left, box.top, box.right, box.bottom].some(
+      (n) => Math.abs(n) >= HINT_MAX_COORD,
+    );
+    if (far || !matches(el) || !reachable(win, el, box, modal)) return;
+    if (found.length >= max) {
+      more[where]++;
+      return;
+    }
+    const rect = { x: box.left, y: box.top, width: box.width, height: box.height };
+    const t: Found = { el, rect, kind: kindOf(el), offscreen: true };
+    // As the list's own links (collectTargets).
+    const href = (el as HTMLAnchorElement).href;
+    if (t.kind === "link" && typeof href === "string" && href.length <= HINT_REPLY_MAX_HREF) {
+      t.href = href;
+    }
+    found.push(t);
+  });
+  return { found, more: capped ? { ...more, capped: true } : more };
+}
+
+/** How many ancestors `reachable` reads at most, so that a deep nesting cannot make it slow. */
+const REACH_MAX_DEPTH = 256;
+
+/**
+ * Whether a person could scroll `el`, off screen with its first box `box`, into view and click
+ * it: the on-screen list's hit test (onScreenElements, unoccluded) cannot run on what is off
+ * screen, so what it rules out is ruled out from the style and boxes: an element outside the
+ * page's modal dialog, inert or taking no pointer events, wholly outside an ancestor that clips
+ * its overflow without scrolling (a collapsed menu, a box of no height), or before the page's
+ * start where no scroll reaches (a trap for bots). Whether something covers it there is known
+ * only once it is in view, where a step checks it (bringIntoView).
+ */
+function reachable(win: Window, el: Element, box: DOMRect, modal: Element | null): boolean {
+  if (modal && !modal.contains(el)) return false;
+  if (el.closest("[inert]")) return false;
+  if (win.getComputedStyle(el)?.pointerEvents === "none") return false;
+  const doc = win.document;
+  let scrolls = false;
+  let depth = 0;
+  for (let p = parentOf(el); p && p !== doc.body && p !== doc.documentElement; p = parentOf(p)) {
+    if (++depth > REACH_MAX_DEPTH) break;
+    const style = win.getComputedStyle(p);
+    if (!style) continue;
+    const { overflowX: x, overflowY: y } = style;
+    const scrolling = (o: string) => o === "auto" || o === "scroll";
+    if (scrolling(x) || scrolling(y)) {
+      scrolls = true;
+      continue;
+    }
+    if (x === "visible" && y === "visible") continue;
+    const r = p.getBoundingClientRect();
+    const outY = y !== "visible" && (box.bottom <= r.top || box.top >= r.bottom);
+    const outX = x !== "visible" && (box.right <= r.left || box.left >= r.right);
+    if (outY || outX) return false;
+  }
+  // Before the page's start (above its top or left of its left edge), only a box that scrolls
+  // on its own can bring it into view.
+  return scrolls || (box.bottom + win.scrollY > 0 && box.right + win.scrollX > 0);
+}
+
+/**
+ * Calls `visit` with each element of the kinds an agent's list gives that is wholly above or
+ * below this frame's viewport, by the rules countOffScreen states, and its first box; true when
+ * it stopped at `limits`.
+ */
+function walkOffScreen(
+  win: Window,
+  limits: { reads: number; ms: number },
+  visit: (el: Element, where: "above" | "below", box: DOMRect) => void,
+): boolean {
   const { vh } = viewportSize(win);
   const until = ChromeUtils.now() + limits.ms;
-  let above = 0;
-  let below = 0;
   let reads = 0;
   for (const el of win.document.querySelectorAll(COUNTED)) {
-    if (++reads > limits.reads || ChromeUtils.now() > until) {
-      return { above, below, capped: true };
-    }
+    if (++reads > limits.reads || ChromeUtils.now() > until) return true;
     const name = el.localName;
     if (NEVER.has(name) || FRAMES_SET.has(name)) continue;
     if (name === "label" && (el as HTMLLabelElement).control) continue;
@@ -603,10 +728,41 @@ export function countOffScreen(
     const box = firstBox(el);
     const where = !box ? null : box.bottom <= 0 ? "above" : box.top >= vh ? "below" : null;
     if (!where || !el.checkVisibility({ visibilityProperty: true })) continue;
-    if (where === "above") above++;
-    else below++;
+    visit(el, where, box as DOMRect);
   }
-  return { above, below };
+  return false;
+}
+
+/**
+ * Scrolls `el` into the middle of its frame's viewport, at once, when none of it is in the
+ * viewport (agent-browser-parity P14): an agent's step on an element a query found off screen
+ * acts on it where a person would see it, and its press's mouse events carry a point on screen.
+ * One with any part on screen is left where it is. Its ancestors' scrolling boxes and frames
+ * move with it, as for any scrollIntoView. Once there, a click must reach it (reachableNow): one
+ * still off screen, or covered there by something else, is `unreachable`, and a step on it is
+ * refused as hidden.
+ * @returns "on" when it was left where it was, "shown" when it scrolled into view, else
+ *   "unreachable"
+ */
+export function bringIntoView(el: Element): "on" | "shown" | "unreachable" {
+  const win = el.ownerDocument.defaultView;
+  if (!win) return "on";
+  const { vw, vh } = viewportSize(win);
+  if (visibleRect(el, vw, vh) || !firstBox(el)) return "on";
+  el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  return reachableNow(el) ? "shown" : "unreachable";
+}
+
+/**
+ * Whether a click on `el` lands on it now: part of it in its frame's viewport, and a hit test
+ * there finding it or what it holds (unoccluded), as the list's own targets are found.
+ */
+export function reachableNow(el: Element): boolean {
+  const win = el.ownerDocument.defaultView;
+  if (!win) return false;
+  const { vw, vh } = viewportSize(win);
+  const rect = visibleRect(el, vw, vh);
+  return !!rect && unoccluded(el, rect);
 }
 
 /** The first box of a pixel or more of `el` or its first child (as `visibleRect`), unclipped. */
