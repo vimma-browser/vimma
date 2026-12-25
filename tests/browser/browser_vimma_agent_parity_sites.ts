@@ -221,6 +221,9 @@ addTidyTask(async function mcp_sites_without_agents_says_so() {
   EventUtils.synthesizeKey("KEY_Escape");
 });
 
+/** The row of a site named in the conversation, compared whole. */
+const NAMED_ROW = "site | example.net | named in the conversation";
+
 addTidyTask(async function mcp_sites_named_site_stays_ended() {
   await mcp(true);
   const tab = await openAgentTab(BASKET);
@@ -233,7 +236,7 @@ addTidyTask(async function mcp_sites_named_site_stays_ended() {
   // A site named in a conversation (T2) shows in a list already open.
   noteUserText(conn, "the weekly shop at shop.example.net");
   await waitUntil(
-    () => rows().includes("site | example.net | named in the conversation"),
+    () => rows().includes(NAMED_ROW),
     "the named site is listed while the list is open",
   );
   await endRow(
@@ -246,11 +249,11 @@ addTidyTask(async function mcp_sites_named_site_stays_ended() {
   await runCommandLine("mcp sites");
   await waitUntil(() => sitesPicker()?.open, ":mcp sites opens again");
   Assert.ok(
-    !rows().some((r) => r.includes("example.net")),
+    !rows().some((r) => r.split(" | ")[1] === "example.net"),
     "an earlier message does not add it back",
   );
   // Named again in a new message, it is the task's again.
   noteUserText(conn, "and shop.example.net again");
-  await waitUntil(() => rows().some((r) => r.includes("example.net")), "a new message adds it");
+  await waitUntil(() => rows().includes(NAMED_ROW), "a new message adds it");
   EventUtils.synthesizeKey("KEY_Escape");
 });

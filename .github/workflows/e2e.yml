@@ -136,7 +136,7 @@ jobs:
             name: e2e scenarios (artifact build, Linux)
     # About 1.5 times a shard's run on the slowest measured runner (3 min of setup and a third of
     # 38.2 min of mochitests, issue #2005), so a hung run still fails here with its own log. The
-    # e2e job takes about 10 min, its scenarios held to 7.5 by tools/e2e/runner.ts.
+    # e2e job takes about 11 min, its scenarios held to 10 by tools/e2e/runner.ts.
     timeout-minutes: 25
     # For the aggregate job: the same in every job of the matrix.
     outputs:
