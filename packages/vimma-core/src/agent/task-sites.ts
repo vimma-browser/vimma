@@ -62,12 +62,19 @@ export function secretWords(
   return "";
 }
 
-/** An entry's characters that would hide or reorder it in a warning, written as `\uXXXX`. */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+/**
+ * An entry's characters that would hide, reorder or fake its quotes in a warning, written as
+ * `\uXXXX`: a quote, marks that sit on the next character, spaces other than the plain one, and
+ * every control, format, private, unassigned or surrogate code unit.
+ */
+const UNSEEN = /["\p{C}\p{M}\p{Zl}\p{Zp}]|(?! )\p{Zs}/gu;
 
 /** An entry of `[mcp] sites` as a warning quotes it, on one line and in reading order. */
 export const quotedEntry = (entry: string) =>
   `"${entry.replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`;
+
+/** A label as a host name has one: letters, digits and inner hyphens. */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 /**
  * An entry of `[mcp] sites` (docs/specs/agent-browser-parity.md P24; security.md M105): a host
@@ -78,7 +85,7 @@ export const quotedEntry = (entry: string) =>
  */
 export function configSiteHost(entry: string): { host: string } | { problem: string } {
   const not = (problem: string) => ({ problem });
-  if (!entry || /[\s\p{C}\p{Z}[\]]/u.test(entry)) return not("it is not a host name");
+  if (!entry || /[\s\p{C}\p{Z}[\]%]/u.test(entry)) return not("it is not a host name");
   if (entry.includes("*")) return not("a host covers its whole site, so no wildcard is needed");
   if (/[/\\]/.test(entry)) return not("write the host alone, without https:// or a path");
   if (entry.includes("@")) return not("write the host alone, without a user name");
@@ -92,12 +99,19 @@ export function configSiteHost(entry: string): { host: string } | { problem: str
   } catch {
     return not("it is not a host name");
   }
-  if (!/^[a-z0-9.-]+$/.test(host)) return not("it is not a host name");
-  // An ASCII entry must come out as written (case aside); an international one comes out in its
-  // ASCII form, which is how the browser compares it.
-  const ascii = [...entry].every((c) => c.charCodeAt(0) < 0x80);
-  if (ascii && host !== entry.toLowerCase()) {
-    return not("it is not a host name as written; write it as the browser shows it");
-  }
+  if (!host.split(".").every((l) => LABEL.test(l))) return not("it is not a host name");
+  // Label by label as written: an ASCII label must come out as written (case aside), and an
+  // international one as its own `xn--` label, so that no character the parser folds into ASCII,
+  // drops or turns into a dot (a fullwidth letter or dot, a joiner, a variation selector) gives a
+  // site other than the one written.
+  const written = entry.split(".");
+  const parsed = host.split(".");
+  const asWritten =
+    written.length === parsed.length &&
+    written.every((label, i) => {
+      const ascii = [...label].every((c) => c.charCodeAt(0) < 0x80);
+      return ascii ? parsed[i] === label.toLowerCase() : parsed[i]!.startsWith("xn--");
+    });
+  if (!asWritten) return not("it is not a host name as written; write it as the browser shows it");
   return { host };
 }

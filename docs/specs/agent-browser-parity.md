@@ -478,8 +478,10 @@ or spent context, with the Vimma behaviour that answers it.
     question must allow no more than it says: no wildcard (a host already covers its site), and
     an entry with a scheme, path, port or user name is left out with a warning rather than
     guessed at, while the rest of the file applies, because one typo should not undo the user's
-    other settings. `:mcp sites` lists the entries as `config` rows, and `d` there takes nothing
-    away, because only an edit of the file can.
+    other settings. As a task site, a listed site is not called new in the show and pay
+    questions and a redirect to it is not stopped, because the agent could open it unasked anyway.
+    `:mcp sites` lists the entries as `config` rows, and `d` there ends only the site's other
+    sources, because only an edit of the file can take the entry away.
 25. **The tab mark and the status bar segment first; an outline later; no pointer.** Behaviour 13
     is what Vimma builds now, because the user's question is "is something acting here, and
     who". Both are static, so their CSS needs no rule under `prefers-reduced-motion`

@@ -1009,9 +1009,10 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
   gives no grant (M105). It is a key Vimma never writes: no setup step, command or agent
   writes it, so only the user's edit of config.toml or of a file it imports lists a site. A
   value that is not a list of strings is an error (F2). An entry that is not a bare host name as
-  written (a wildcard, a scheme or path, a port, a user name, a leading or trailing dot,
-  whitespace, a control character, or a name the URL parser would rewrite) **must** be left out
-  with a warning that quotes it with invisible characters escaped, since a list that grants less
+  written (a wildcard, a scheme or path, a port, a user name, a `%`, a leading or trailing dot,
+  an empty label, whitespace, a control character, or a name the URL parser would rewrite, label
+  by label) **must** be left out with a warning that quotes it with quotes, marks and invisible
+  characters escaped, since a list that grants less
   than written is safe and one typo should not undo the rest of the file; the entries kept are
   lower case and in ASCII (punycode) form. Accepted risk, as F2 says for every newer key: an
   older build without the key drops it with a warning, and then asks for every new site, which

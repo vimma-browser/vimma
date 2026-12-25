@@ -5,7 +5,7 @@
 import { describe, expect, test } from "vitest";
 import { parseConfig } from "../src/config/config.ts";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
-import { configSiteHost } from "../src/agent/task-sites.ts";
+import { configSiteHost, quotedEntry } from "../src/agent/task-sites.ts";
 
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
 
@@ -58,6 +58,18 @@ describe("[mcp] sites (agent-browser-parity P24)", () => {
       ["1.2", "it is not a host name as written; write it as the browser shows it"],
       ["0x7f.0.0.1", "it is not a host name as written; write it as the browser shows it"],
       ["[::1]", "it is not a host name"],
+      ["a..b.com", "it is not a host name"],
+      ["-a.com", "it is not a host name"],
+      ["a-.com", "it is not a host name"],
+      ["é%2Eexample.com", "it is not a host name"],
+      ["ex%41mple.com", "it is not a host name"],
+      // A character the parser folds into ASCII or drops: the site would be other than written.
+      ["example\uFF0Ecom", "it is not a host name as written; write it as the browser shows it"],
+      ["example\u3002com", "it is not a host name as written; write it as the browser shows it"],
+      ["ｅｘａｍｐｌｅ.com", "it is not a host name as written; write it as the browser shows it"],
+      ["exam\u034Fple.com", "it is not a host name as written; write it as the browser shows it"],
+      ["exam\uFE0Fple.com", "it is not a host name as written; write it as the browser shows it"],
+      ["Ⅷ.com", "it is not a host name as written; write it as the browser shows it"],
     ];
     for (const [entry, why] of bad) expect(configSiteHost(entry), entry).toEqual({ problem: why });
     const r = parseConfig(cfg("[mcp]", 'sites = ["*.example.com", "example.org"]'));
@@ -76,5 +88,12 @@ describe("[mcp] sites (agent-browser-parity P24)", () => {
   test("a warning shows an entry's control characters escaped", () => {
     const r = parseConfig(cfg("[mcp]", 'sites = ["a\\u202eb.com"]'));
     expect(r.warnings[0]?.message).toContain('"a\\u202eb.com"');
+  });
+
+  test("a warning escapes what could fake its quotes or hide in them", () => {
+    expect(quotedEntry('a.com" is fine; "b')).toBe('"a.com\\u0022 is fine; \\u0022b"');
+    expect(quotedEntry("a\u0301\u3000\u00a0\ue000\ud800 b")).toBe(
+      '"a\\u0301\\u3000\\u00a0\\ue000\\ud800 b"',
+    );
   });
 });

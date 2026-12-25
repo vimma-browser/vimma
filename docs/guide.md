@@ -6154,14 +6154,16 @@ address or text an agent writes there under a grant asks nothing:
 
 ```toml
 [mcp]
-sites = ["k-ruoka.fi", "library.example", "localhost"]
+sites = ["k-ruoka.fi", "library.example"]
 ```
 
 - **It removes the site question, and nothing else.** Without a grant every request still asks,
   and under one, paying, sending a form with text or personal details, showing you a page and
-  the downloads that ask still ask on these sites. A listed site gives no grant.
+  the downloads that ask still ask on these sites. A listed site gives no grant. As a site of the
+  task, it is not called new in those questions, and a redirect to it is not stopped.
 - **A host stands for its site.** `shop.example.com` lists `example.com` and every host under it,
-  as a host you name in a message does. No wildcard is needed or taken. A page's site must be the
+  on every port, as a host you name in a message does: `localhost` would list every service on
+  your machine. No wildcard is needed or taken. A page's site must be the
   listed one exactly: `evil-example.com` and `example.com.other.example` are other sites. An
   international name is compared in its ASCII form (`xn--…`), so a look-alike written in another
   alphabet is another site.
@@ -6169,8 +6171,9 @@ sites = ["k-ruoka.fi", "library.example", "localhost"]
   out with a warning in the status bar and about:vimma, and the rest of the file applies. Vimma
   never writes this list: only your own edit of the file adds a site, and the next read of the
   file applies the change.
-- **`:mcp sites` shows them** under each agent as `config` rows; `d` on one takes nothing away
-  and says to remove the site from the file.
+- **`:mcp sites` shows them** under each agent as `config` rows; `d` on one ends the site's other
+  sources (a yes, a name in a message) and says to remove the site from the file, after which
+  writing there asks again.
 
 #### Checkpoints: sending a form and paying
 

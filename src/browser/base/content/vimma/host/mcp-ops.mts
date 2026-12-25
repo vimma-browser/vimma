@@ -273,9 +273,14 @@ export const McpHost = {
     let ended: boolean;
     if (row.what === "grant") ended = gate.endGrant(row.conn);
     // P24: config.toml lists it, and only the user's edit of the file takes it away; `ended`
-    // says whether the file still lists it.
-    else if (row.what === "config") ended = taskSites.inConfig(row.site);
-    else if (row.what === "button") ended = gate.endAllowance(row.conn, row.key);
+    // says whether the file still lists it. The row stands for the site's other sources too (an
+    // answer, a name, the grant's `y`), so those end here, which only takes away: once the file
+    // no longer lists it, writing there asks, as the notice says.
+    else if (row.what === "config") {
+      gate.endAllowance(row.conn, siteKey(row.site));
+      taskSites.end(row.conn, row.site);
+      ended = taskSites.inConfig(row.site);
+    } else if (row.what === "button") ended = gate.endAllowance(row.conn, row.key);
     else {
       // Both, not the first that held it: a site held twice must not stay by its other source.
       const byGrant = gate.endAllowance(row.conn, siteKey(row.site));

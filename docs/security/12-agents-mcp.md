@@ -4300,21 +4300,28 @@ agent` when nothing visible is left, a built-in conversation by its program with
   its site (M95). It **must** remove that question and nothing else: without a grant every call
   asks as before (M1), it gives no grant and no allowance of a grant, and the pay and send-form
   checkpoints (M28, M33), the show question (M19), the downloads that ask and every refusal
-  apply on a listed site unchanged. Only the user's config.toml, or a file it imports, **may**
+  apply on a listed site unchanged. Since a listed site is one of the task's, the show and pay
+  questions do not add M96's ` · a site this task has not used` for it, and a redirect of an
+  agent's own load to it is not stopped (T6), as for any task site; the agent could open it
+  without the question anyway. Only the user's config.toml, or a file it imports, **may**
   list a site: no agent command, MCP tool, page or control command writes `[mcp]`. Each entry
   **must** be a host name as written, kept lower case and, for an international name, in its
   ASCII form, so a look-alike written in another script is another site; it stands for its
   registrable domain (eTLD+1, as a host named in a message does, T2), and a page's site **must**
   equal it whole, never by suffix or prefix, so `evil-example.com` and
   `example.com.attacker.example` are not `example.com`. An entry with a wildcard, a scheme or
-  path, a port, a user name, a leading or trailing dot, whitespace or a control character, or
-  one the URL parser would rewrite (`1.2`, `0x7f.0.0.1`), **must** be left out with a warning
-  that quotes it with its invisible characters escaped, and the rest of the file applies; a
+  path, a port, a user name, a `%`, an empty label, a label that starts or ends with a hyphen,
+  whitespace or a control character, or one the URL parser would rewrite (`1.2`, `0x7f.0.0.1`, a
+  fullwidth letter or dot, a joiner or a variation selector, checked label by label: an ASCII
+  label must come out as written and an international one as its own `xn--` label), **must** be
+  left out with a warning that quotes it with its quotes, marks and invisible characters escaped, and the rest of the file applies; a
   value that is not a list of strings is an error, so the config last loaded stays in force
-  (F2). A name that is itself a public suffix (`github.io`) matches no page's site and so allows
-  nothing. A new read of the file applies at the next call, and `:mcp sites` (M101) lists each
+  (F2). A name that is itself a public suffix (`github.io`) matches only a page at that exact
+  name, never a host under it. A host covers every port of its site, so `localhost` covers every
+  local service. A new read of the file applies at the next call, and `:mcp sites` (M101) lists each
   listed site under every connected agent as `config`, apart from the sites the user named or
-  answered; `d` on such a row **must** take nothing away and says to remove it from the file.
+  answered; `d` on such a row **must** give nothing: it ends the site's other sources (an answer,
+  a name, the grant's `y`), which only takes away, and says to remove the site from the file.
   Not covered: a site the user lists is a site every agent may write to under its grant for as
   long as it is listed, which is the user's own statement; an attacker who can edit config.toml
   can already change far more (F1).
@@ -4323,6 +4330,7 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`an international name is kept in its ASCII form, so a look-alike is another site`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`a value that is not a list of strings is an error, and the file is not applied`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`a warning shows an entry's control characters escaped`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a warning escapes what could fake its quotes or hide in them`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`a site of [mcp] sites is listed apart, whatever else holds it, and d explains it (P24)`](../../packages/vimma-core/test/mcp-sites.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves

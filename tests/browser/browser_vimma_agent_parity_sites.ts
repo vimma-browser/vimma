@@ -319,6 +319,9 @@ addTidyTask(async function config_sites_skip_only_the_site_question() {
     () => rows().includes("config | example.org | [mcp] sites in config.toml"),
     `the listed site's row: ${JSON.stringify(rows())}`,
   );
+  // Named in a conversation too: the config row stands for both, and d ends the other sources,
+  // so once the file no longer lists it, writing there asks.
+  noteUserText(conn, "and shop.example.org");
   await selectRow("example.org");
   EventUtils.synthesizeKey("d");
   await waitForNotice(
