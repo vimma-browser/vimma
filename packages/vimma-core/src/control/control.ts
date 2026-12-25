@@ -23,6 +23,7 @@ import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
+import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
@@ -55,7 +56,8 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * in an agent tab (docs/specs/bookmarklets.md B12). `agent-hover` hovers one element by its label,
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-wait` waits until a
  * text is on an agent tab's page or an element there matches a query, for at most 30 s
- * (docs/specs/agent-browser-parity.md behaviour 10). `agent-api-find` lists the
+ * (docs/specs/agent-browser-parity.md behaviour 10). `agent-inspect` reads fixed facts about one
+ * element by its label (agent-browser-parity P22). `agent-api-find` lists the
  * services of `apis/`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
  * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22).
@@ -83,6 +85,7 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-bookmarklet",
   "agent-hover",
   "agent-wait",
+  "agent-inspect",
   "agent-api-find",
   "agent-api-call",
   "agent-api-propose",
@@ -1005,6 +1008,14 @@ function checkRequest(m: Obj, errors: string[]) {
       errors.push('levels must be a list of "error", "warn", "info" and "log", each once');
     }
     if ("requests" in args && args.requests !== "all") errors.push('requests must be "all"');
+  } else if (command === "agent-inspect") {
+    // One element by its label, never a selector or an expression (agent-browser-parity P22,
+    // P3, P8): the facts it reads are fixed.
+    noExtraFields(args, ["tab", "label"], errors, "args.");
+    checkTabArg(args, errors);
+    if (!isAgentLabel(args.label)) {
+      errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+    }
   } else if (command === "agent-wait") {
     // A text, a list's query or both, never a selector or a script (agent-browser-parity
     // behaviour 10, P3, P8), and a time within the wait's bound.
@@ -1100,6 +1111,7 @@ export type AgentArgs = {
     requests?: "all";
   };
   "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
+  "agent-inspect": TabArgs & { label: string };
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
     StepListArgs &
@@ -1399,6 +1411,9 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
       },
     };
   }
+  if (command === "agent-inspect") {
+    return typeof args.label === "string" ? { command, args: { tab, label: args.label } } : null;
+  }
   if (command === "agent-wait") {
     const { text, timeout } = args;
     return {
@@ -1673,6 +1688,39 @@ function checkConsoleResult(result: Obj, errors: string[]) {
 
 /** The longest a wait's result may say it took: twice its bound, for a probe that ran late. */
 const MAX_WAITED_MS = 2 * AGENT_WAIT_FOR.maxS * 1000;
+
+/**
+ * `agent-inspect`'s result (agent-browser-parity P22): the page, the element's tag, attributes
+ * and styles inside the untrusted-content delimiters, its box and whether it is visible, and
+ * Vimma's own words: in a frame, what kind of secret it is, how many aria- attributes were left
+ * out. Never a value.
+ */
+function checkInspectResult(result: Obj, errors: string[]) {
+  noExtraFields(
+    result,
+    ["url", "title", "element", "box", "visible", "frame", "secret", "left"],
+    errors,
+    "result.",
+  );
+  checkFields(result, "result", { strings: ["url", "title"] }, errors);
+  if (!insideDelimiters(result.element)) {
+    errors.push("result.element must be inside the untrusted-content delimiters");
+  }
+  if (!parseInspectBox(result.box)) {
+    errors.push("result.box must be whole numbers x, y, width and height");
+  }
+  if (typeof result.visible !== "boolean") errors.push("result.visible must be a boolean");
+  if ("frame" in result && result.frame !== true) {
+    errors.push("result.frame must be true when present");
+  }
+  if ("secret" in result && !INSPECT_SECRETS.includes(result.secret as string)) {
+    errors.push('result.secret must be "password", "card" or "code"');
+  }
+  const left = result.left as number;
+  if ("left" in result && !(isCount(left) && left > 0 && left <= INSPECT_LEFT_MAX)) {
+    errors.push(`result.left must be an integer from 1 to ${INSPECT_LEFT_MAX}`);
+  }
+}
 
 /**
  * `agent-wait`'s result (agent-browser-parity behaviour 10): the page, which of the asked things
@@ -2363,6 +2411,8 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkConsoleResult(result, errors);
   } else if (command === "agent-wait") {
     checkWaitResult(result, errors);
+  } else if (command === "agent-inspect") {
+    checkInspectResult(result, errors);
   } else if (command === "agent-api-find") {
     checkApiFindResult(result, errors);
   } else if (command === "agent-api-call") {

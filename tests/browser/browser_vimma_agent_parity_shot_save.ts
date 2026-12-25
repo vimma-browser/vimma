@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/agent-browser-parity.md, delivery 16 (P19); docs/security/12-agents-mcp.md
-// M105. `vimma_screenshot` with `save_as` writes the image as a PNG to the agent download folder
+// M106. `vimma_screenshot` with `save_as` writes the image as a PNG to the agent download folder
 // in place of returning it. The screenshot is asked, granted and refused as any screenshot is;
 // the file is asked every time, under any grant, as a vimma_save file is, and written as one: a
 // base name of Vimma's rules, never a path, mode 0600, never over a file that is there, listed as

@@ -152,6 +152,11 @@ pub enum ToolCall {
         query: Option<String>,
         timeout: Option<u8>,
     },
+    /// agent-browser-parity P22: fixed facts about the element a label of `Elements` names.
+    Inspect {
+        tab: String,
+        label: String,
+    },
     /// docs/specs/hover.md decision 9: one element of the tab hovered by its label from
     /// `Elements`, held until released; or, with no label, the connection's hover there released.
     Hover {

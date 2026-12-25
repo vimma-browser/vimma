@@ -27,6 +27,7 @@ import {
   SCREENSHOT_RATE,
   SHOW_RATE,
   WAIT_RATE,
+  INSPECT_RATE,
   isBuiltinConn,
   wrapUntrusted,
 } from "../core/agent.mjs";
@@ -37,6 +38,7 @@ import {
   filterAgentElements,
   labelRefusal,
 } from "../core/agent-act.mjs";
+import { inspectElementText } from "../core/agent-inspect.mjs";
 import { LoginGuard } from "../host/login-guard.mjs";
 import {
   AGENT_PAGE_URL_MAX,
@@ -163,7 +165,7 @@ export function lendPageCommands(lent: PageLent) {
 }
 
 /**
- * A screenshot saved with `save_as` (agent-browser-parity P19; security.md M105), once the image
+ * A screenshot saved with `save_as` (agent-browser-parity P19; security.md M106), once the image
  * is made: written as a vimma_save file is (AgentDownloads.writeSave) to the agent download
  * folder, checked now (M12), after a question every time, under any grant, with y and n only,
  * showing the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
@@ -276,6 +278,8 @@ export const shotCalls = new CallRate(SCREENSHOT_RATE);
 export const consoleCalls = new CallRate(CONSOLE_RATE);
 /** Each connection's `agent-wait`: at most WAIT_RATE a minute, counted when asked (behaviour 10). */
 export const waitCalls = new CallRate(WAIT_RATE);
+/** Each connection's `agent-inspect`: at most INSPECT_RATE a minute, counted when asked (P22). */
+export const inspectCalls = new CallRate(INSPECT_RATE);
 /** The connections with a wait running: one at a time each. */
 const waiting = new Set<ConnId>();
 
@@ -1569,6 +1573,87 @@ const COMMANDS = {
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       found,
       waited: Math.min(Date.now() - started, 2 * AGENT_WAIT_FOR.maxS * 1000),
+    };
+  },
+
+  /**
+   * Fixed facts about one element of an agent tab, by its label from the connection's last
+   * `vimma_elements` there (docs/specs/agent-browser-parity.md P22; security.md M105): its tag,
+   * fixed attributes, box, whether it is visible and fixed computed styles, read by Vimma's actor
+   * in the element's frame; no code or selector of the agent's runs. Asked, granted and logged as
+   * a read, read-only so it runs while the user uses the tab (F27), with its own rate. The label
+   * is checked before the question, so one that names nothing asks nothing, and again after it;
+   * the tab must still be as asked before the facts are read and once they are (M8). The page's
+   * words go only inside the untrusted-content delimiters.
+   */
+  async "agent-inspect"(
+    conn: ConnId,
+    state: AgentConn,
+    { tab: id, label }: AgentArgs["agent-inspect"],
+    rid: number | undefined,
+  ) {
+    const agent = agentWorkspace(conn);
+    const asked = findAgentTab(agent, id, conn);
+    const what = { ...describeTab(asked.tab), index: asked.index, label };
+    // Only a web page's (as F2): refused before anything is asked or counted.
+    if (!/^https?:/i.test(what.url)) {
+      throw new AgentError(
+        "failed",
+        "elements are inspected only on http and https pages: open one with vimma_open",
+      );
+    }
+    // Counted when asked, before the question, so a refused inspect cannot loop.
+    if (!inspectCalls.take(conn, Date.now())) {
+      AgentGate.note(conn, "vimma_inspect", what, "busy");
+      throw rateDenied(inspectCalls, conn, "vimma_inspect calls");
+    }
+    /** The label's element in `browser` now, or the refusal in the one form (behaviour 2). */
+    const element = (browser: MozTabBrowser) => {
+      const found = AgentDrive.element(conn, browser, label);
+      if ("refused" in found) {
+        AgentGate.note(conn, "vimma_inspect", what, "failed");
+        throw new AgentError("failed", found.refused);
+      }
+      return found.target;
+    };
+    element(asked.tab.linkedBrowser);
+    await ask(conn, "agent-inspect", what, state, rid);
+    /** After the yes, and once the facts are read, the tab must still be as asked (M8). */
+    const still = () => {
+      try {
+        return stillAsAsked(agent, id, what.url, conn);
+      } catch (e) {
+        AgentGate.note(conn, "vimma_inspect", what, "changed");
+        throw e;
+      }
+    };
+    const { tab } = still();
+    // Checked again after the question: the page may have loaded anew or removed it meanwhile.
+    const target = element(tab.linkedBrowser);
+    let read;
+    try {
+      read = await AgentAct.inspect(tab.linkedBrowser, target, label);
+    } catch (e) {
+      // Fixed text: an error's message could carry the page's words past the untrusted header.
+      console.error("vimma agent-inspect:", e);
+      read = { refused: "Vimma could not read this element: call vimma_elements again" };
+    }
+    if ("refused" in read) {
+      AgentGate.note(conn, "vimma_inspect", what, "failed");
+      throw new AgentError("failed", read.refused);
+    }
+    still();
+    const { facts } = read;
+    return {
+      url: pageUrl(what.url),
+      title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+      element: wrapUntrusted(inspectElementText(facts)),
+      box: facts.box,
+      visible: facts.visible,
+      // The box is in its own frame's viewport: a frame's is not the page's.
+      ...(target.bc.parent ? { frame: true } : {}),
+      ...(facts.secret ? { secret: facts.secret } : {}),
+      ...(facts.left ? { left: facts.left } : {}),
     };
   },
 

@@ -490,6 +490,16 @@ pub(super) fn wait_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     })
 }
 
+/// agent-browser-parity P22: a tab and a label of the agent's last `vimma_elements` list; never a
+/// selector, an expression or a list of facts to read (P3, P8).
+pub(super) fn inspect_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["tab", "label"])?;
+    Ok(ToolCall::Inspect {
+        tab: tab_arg(arguments.get("tab"))?,
+        label: label_arg(arguments.get("label"))?,
+    })
+}
+
 /// The longest bookmark title `vimma_bookmarklet` takes, in characters (vimma-core's
 /// `MAX_BOOKMARKLET_NAME`).
 pub(super) const MAX_BOOKMARKLET_NAME: usize = 1024;
@@ -2038,6 +2048,57 @@ mod tests {
             ),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_wait", &arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity P22: vimma_inspect takes a tab and a label of the agent's list, and
+    // nothing that could run in the page or name what to read: a selector, an expression or a
+    // list of attributes never reaches Vimma.
+    #[test]
+    fn inspect_takes_a_tab_and_a_label() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(5, "vimma_inspect", r#"{"tab":"12","label":"sd"}"#),
+        ) else {
+            panic!("not a call");
+        };
+        assert_eq!(call.tool.name(), "vimma_inspect");
+        assert_eq!(call.tool.command().0, "agent-inspect");
+        assert_eq!(
+            call.tool.command().1.to_string(),
+            r#"{"label":"sd","tab":"12"}"#
+        );
+        for (arguments, says) in [
+            (r#"{"tab":"12"}"#, "label must be 1 to 3 of the characters"),
+            (r#"{"label":"sd"}"#, "tab must be"),
+            (
+                r##"{"tab":"12","label":"#buy"}"##,
+                "label must be 1 to 3 of the characters",
+            ),
+            (
+                r#"{"tab":"12","label":"sdfg"}"#,
+                "label must be 1 to 3 of the characters",
+            ),
+            (
+                r##"{"tab":"12","label":"sd","selector":"#buy"}"##,
+                "unknown argument \"selector\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","expression":"document.cookie"}"#,
+                "unknown argument \"expression\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","attributes":["value"]}"#,
+                "unknown argument \"attributes\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_inspect", arguments)) else {
                 panic!("{arguments}: reached Vimma");
             };
             let t = tool_error_text(&r);

@@ -411,6 +411,14 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_parity_inspect.js"]
+support-files = [
+  "file_vimma_agent_inspect.html",
+  "file_vimma_agent_inspect_frame.html",
+  "file_vimma_agent_parity.html",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_parity_wait.js"]
 support-files = [
   "file_vimma_agent_parity.html",

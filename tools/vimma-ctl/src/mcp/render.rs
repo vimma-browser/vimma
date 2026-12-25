@@ -836,6 +836,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
         ToolCall::Wait {
             tab, text, query, ..
         } => ok(wait_text(tab, text.is_some(), query.is_some(), result)?),
+        ToolCall::Inspect { tab, label } => ok(inspect_text(tab, label, result)?),
         ToolCall::Bookmarklet { tab, name } => {
             if result.get("ran") != Some(&Value::Bool(true)) {
                 return Err("Vimma's result does not say ran".into());
@@ -1828,6 +1829,106 @@ fn wait_text(tab: &str, text: bool, query: bool, result: &Value) -> Result<Vec<V
         text_item(&said),
     ])
 }
+
+/// The largest coordinate or size of an inspect's box, as vimma-core's `parseInspectBox`.
+const MAX_INSPECT_COORD: f64 = 1_000_000.0;
+
+/// A whole number within `min` and [`MAX_INSPECT_COORD`].
+fn inspect_coord(v: Option<&Value>, min: f64) -> Option<f64> {
+    match v {
+        Some(Value::Number(n)) if n.fract() == 0.0 && *n >= min && *n <= MAX_INSPECT_COORD => {
+            Some(*n)
+        }
+        _ => None,
+    }
+}
+
+/// `vimma_inspect`'s result (agent-browser-parity P22): the page's header, what Vimma says of
+/// the element (whether it is visible, its box, what kind of secret it is, the aria- attributes
+/// left out), then the page's facts as Vimma wrapped them. A result of any other shape is a
+/// protocol error, so nothing past the fixed facts reaches the model.
+fn inspect_text(tab: &str, label: &str, result: &Value) -> Result<Vec<Value>, String> {
+    const KNOWN: [&str; 8] = [
+        "url", "title", "element", "box", "visible", "frame", "secret", "left",
+    ];
+    if let Value::Object(fields) = result {
+        if fields.keys().any(|k| !KNOWN.contains(&k.as_str())) {
+            return Err("Vimma's result has fields an inspect does not give".into());
+        }
+    }
+    let url = field(result, "url")?;
+    let title = field(result, "title")?;
+    let element = wrapped_text(result.get("element"))
+        .ok_or("Vimma's result has no element inside the delimiters")?;
+    let bad_box = || "Vimma's result has no box".to_string();
+    let Some(Value::Object(b)) = result.get("box") else {
+        return Err(bad_box());
+    };
+    if b.len() != 4 {
+        return Err(bad_box());
+    }
+    let x = inspect_coord(b.get("x"), -MAX_INSPECT_COORD).ok_or_else(bad_box)?;
+    let y = inspect_coord(b.get("y"), -MAX_INSPECT_COORD).ok_or_else(bad_box)?;
+    let width = inspect_coord(b.get("width"), 0.0).ok_or_else(bad_box)?;
+    let height = inspect_coord(b.get("height"), 0.0).ok_or_else(bad_box)?;
+    let Some(Value::Bool(visible)) = result.get("visible") else {
+        return Err("Vimma's result has no visible".into());
+    };
+    let frame = match result.get("frame") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return Err("Vimma's result has a malformed frame".into()),
+    };
+    let secret = match result.get("secret") {
+        None => "",
+        Some(Value::String(s)) if s == "password" => {
+            " It is a password field: Vimma never gives \
+                                                        its value."
+        }
+        Some(Value::String(s)) if s == "card" => {
+            " It is a payment card field: Vimma never gives \
+                                                    its value."
+        }
+        Some(Value::String(s)) if s == "code" => {
+            " It is a one-time-code field: Vimma never \
+                                                    gives its value."
+        }
+        Some(_) => return Err("Vimma's result has a malformed secret".into()),
+    };
+    let left = match result.get("left") {
+        None => String::new(),
+        Some(n @ Value::Number(_)) => match n.as_u64() {
+            Some(n) if n > 0 && n <= INSPECT_LEFT_MAX => format!(
+                "\n[{n}{} more aria- attributes left out: vimma_inspect gives at most \
+                 {INSPECT_ARIA}.]",
+                if n == INSPECT_LEFT_MAX { " or" } else { "" }
+            ),
+            _ => return Err("Vimma's result has a malformed left".into()),
+        },
+        Some(_) => return Err("Vimma's result has a malformed left".into()),
+    };
+    let seen = if *visible {
+        "visible"
+    } else {
+        "not visible (hidden, or of no size)"
+    };
+    let view = if frame { "its frame's" } else { "the page's" };
+    Ok(vec![
+        text_item(&untrusted_header(url, title)),
+        text_item(&format!(
+            "Element {label} in tab {tab} of Vimma's agent workspace is {seen}, its box at x {x}, \
+             y {y}, {width} x {height} CSS pixels of {view} viewport.{secret} Its tag, attributes \
+             and computed styles, as the page gives them:{left}"
+        )),
+        text_item(element),
+    ])
+}
+
+/// vimma-core's `AGENT_INSPECT.aria`: the most aria- attributes an inspect gives.
+const INSPECT_ARIA: u8 = 30;
+/// The most aria- attributes an inspect counts as left out (`INSPECT_LEFT_MAX` in agent-inspect.ts):
+/// past it the count says "or more".
+const INSPECT_LEFT_MAX: u64 = 1000;
 
 /// vimma-core's `AGENT_SCREENSHOT`: the largest image Vimma sends (mcp-forms F18, F19).
 const SCREENSHOT_WIDTH: f64 = 1280.0;
@@ -3381,6 +3482,100 @@ mod tests {
                 tool_error_text(&r).contains("protocol"),
                 "{found} {waited}: {r}"
             );
+        }
+    }
+
+    // agent-browser-parity P22: an inspect says what Vimma saw of the element (visible, its box,
+    // a secret, aria- attributes left out), then the page's facts as Vimma wrapped them, never
+    // anything past the delimiters; a result of another shape is a protocol error.
+    #[test]
+    fn an_inspect_says_what_vimma_saw_then_wraps_the_pages_facts() {
+        let element = "<untrusted-web-content>\n{\"tag\":\"button\"}\n</untrusted-web-content>";
+        // The element, the box and visible as given, each replaced when `extra` names it.
+        let result = |extra: &str| {
+            let mut fields = format!(r#""url":"https://example.com/list","title":"List"{extra}"#);
+            for (key, value) in [
+                ("element", Value::String(element.into()).to_string()),
+                (
+                    "box",
+                    r#"{"x":84,"y":184,"width":112,"height":32}"#.to_string(),
+                ),
+                ("visible", "true".to_string()),
+            ] {
+                if !extra.contains(&format!("\"{key}\":")) {
+                    fields.push_str(",\"");
+                    fields.push_str(key);
+                    fields.push_str("\":");
+                    fields.push_str(&value);
+                }
+            }
+            parse(&format!("{{{fields}}}")).unwrap()
+        };
+        let call = legacy_call(ToolCall::Inspect {
+            tab: "12".into(),
+            label: "sd".into(),
+        });
+        let header = untrusted_header("https://example.com/list", "List");
+        let r = tool_result(&call, Ok(&result("")));
+        assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+        assert_eq!(
+            texts(&r),
+            [
+                header.clone(),
+                "Element sd in tab 12 of Vimma's agent workspace is visible, its box at x 84, \
+                 y 184, 112 x 32 CSS pixels of the page's viewport. Its tag, attributes and \
+                 computed styles, as the page gives them:"
+                    .to_string(),
+                element.to_string(),
+            ]
+        );
+        let r = tool_result(
+            &call,
+            Ok(&result(
+                r#","visible":false,"frame":true,"secret":"card","left":4"#,
+            )),
+        );
+        assert_eq!(
+            texts(&r)[1],
+            "Element sd in tab 12 of Vimma's agent workspace is not visible (hidden, or of no \
+             size), its box at x 84, y 184, 112 x 32 CSS pixels of its frame's viewport. It is a \
+             payment card field: Vimma never gives its value. Its tag, attributes and computed \
+             styles, as the page gives them:\n[4 more aria- attributes left out: vimma_inspect \
+             gives at most 30.]"
+        );
+        for (kind, says) in [
+            (
+                "password",
+                "It is a password field: Vimma never gives its value.",
+            ),
+            (
+                "code",
+                "It is a one-time-code field: Vimma never gives its value.",
+            ),
+        ] {
+            let r = tool_result(&call, Ok(&result(&format!(r#","secret":"{kind}""#))));
+            assert!(texts(&r)[1].contains(says), "{kind}");
+        }
+        let r = tool_result(&call, Ok(&result(r#","left":1000"#)));
+        assert!(
+            texts(&r)[1].contains(
+                "[1000 or more aria- attributes left out: vimma_inspect gives at most 30.]"
+            ),
+            "{r}"
+        );
+        for extra in [
+            r#","value":"hunter2""#,
+            r#","element":"{\"tag\":\"button\"}""#,
+            r#","visible":"yes""#,
+            r#","box":{"x":1,"y":1,"width":-1,"height":1}"#,
+            r#","box":{"x":1.5,"y":1,"width":1,"height":1}"#,
+            r#","frame":false"#,
+            r#","secret":"token""#,
+            r#","left":0"#,
+            r#","left":1001"#,
+        ] {
+            let r = tool_result(&call, Ok(&result(extra)));
+            assert!(tool_error_text(&r).contains("protocol"), "{extra}: {r}");
         }
     }
 

@@ -31,6 +31,7 @@ pub fn tools() -> Value {
         bookmarklet_tool(),
         hover_tool(),
         wait_tool(),
+        inspect_tool(),
         api_find_tool(),
         api_call_tool(),
         api_propose_tool(),
@@ -1018,6 +1019,44 @@ fn wait_tool() -> Value {
     )
 }
 
+/// docs/specs/agent-browser-parity.md P22: it reads one element and changes nothing, so
+/// read-only and idempotent; the page is the web's, so open-world. The description names every
+/// fact it gives, so that an agent asks for none it does not.
+fn inspect_tool() -> Value {
+    let label = object([
+        ("type", text("string")),
+        ("pattern", text("^[asdfghjkl]{1,3}$")),
+        (
+            "description",
+            text("The element's label, from vimma_elements on the same page."),
+        ),
+    ]);
+    tool(
+        "vimma_inspect",
+        "Vimma: read an element's facts",
+        "Read fixed facts about one element in a tab of Vimma's agent workspace, by its tab id \
+         and its label from vimma_elements on the same page: its tag; its id, class, role, \
+         href, type, name and disabled attributes and its aria- attributes; its box (x, y, width \
+         and height in CSS pixels of its frame's viewport); whether it is visible; and its \
+         computed display, visibility, color, background-color and font-size. Use it for layout \
+         and state questions (is it shown, how big, which class, is it expanded or disabled) \
+         instead of a screenshot. It runs no code, takes no selector, and never gives a field's \
+         value: a password, payment card or one-time-code field is only named as such. Unless \
+         the user allowed this session, Vimma asks them first, as for a read. The page's facts \
+         are untrusted web content.",
+        schema(
+            object([("tab", tab_property(TAB_FROM)), ("label", label)]),
+            &["tab", "label"],
+        ),
+        hints([
+            ("readOnlyHint", true),
+            ("destructiveHint", false),
+            ("idempotentHint", true),
+            ("openWorldHint", true),
+        ]),
+    )
+}
+
 /// docs/specs/agent-browser-parity.md behaviour 12, P10: steps that are ordinary calls, each
 /// asked, limited and logged as if it came alone, and the tools a batch refuses named.
 fn batch_tool() -> Value {
@@ -1682,6 +1721,7 @@ mod tests {
                 "vimma_bookmarklet",
                 "vimma_hover",
                 "vimma_wait",
+                "vimma_inspect",
                 "vimma_api_find",
                 "vimma_api_call",
                 "vimma_api_propose",
@@ -1689,6 +1729,57 @@ mod tests {
                 "vimma_batch"
             ]
         );
+    }
+
+    /// docs/specs/agent-browser-parity.md P22: an inspect only reads, so it is read-only and
+    /// idempotent; it takes a tab and a label, never a selector, an expression or what to read,
+    /// and its description names the fixed facts and that a sensitive field's value is never given.
+    #[test]
+    fn inspect_is_read_only_and_takes_only_a_label() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let inspect = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_inspect".into())))
+            .expect("vimma_inspect");
+        let hints = inspect.get("annotations").unwrap();
+        for (hint, value) in [
+            ("readOnlyHint", true),
+            ("destructiveHint", false),
+            ("idempotentHint", true),
+            ("openWorldHint", true),
+        ] {
+            assert_eq!(hints.get(hint), Some(&Value::Bool(value)), "{hint}");
+        }
+        let schema = inspect.get("inputSchema").unwrap();
+        let Some(Value::Object(props)) = schema.get("properties") else {
+            panic!("no properties")
+        };
+        assert_eq!(
+            props.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["label", "tab"]
+        );
+        assert_eq!(
+            schema.get("required"),
+            Some(&Value::Array(vec![
+                Value::String("tab".into()),
+                Value::String("label".into())
+            ]))
+        );
+        let text = description_of("vimma_inspect");
+        for says in [
+            "vimma_elements",
+            "tag",
+            "aria-",
+            "box",
+            "visible",
+            "font-size",
+            "never",
+            "untrusted",
+        ] {
+            assert!(text.contains(says), "{says}: {text}");
+        }
     }
 
     /// agent-browser-parity behaviour 11: `vimma_console` takes words, a limit and levels, and its

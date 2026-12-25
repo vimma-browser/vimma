@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 11 and 16 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P19, and behaviour 2 for
+Status: accepted (deliveries 1 to 12 and 16 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P19, P22, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
@@ -437,7 +437,7 @@ or spent context, with the Vimma behaviour that answers it.
     a declined save then gives the agent nothing of the page either; it is always a PNG of the
     image the call would return (`label` and `labels` included), up to 16 MiB, and its question
     names the page's host and the image's pixels, because an image has no text for
-    `:mcp request` to show (security.md M105).
+    `:mcp request` to show (security.md M106).
 20. **File fields stay refused.** `vimma_fill` keeps refusing a file field and the user chooses
     the file, because an upload sends a local file to a site, the one thing the agent workspace
     otherwise cannot do. Should tasks need it, the next step is a file from one folder the user
