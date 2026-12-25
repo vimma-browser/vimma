@@ -810,7 +810,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "setup.open": (s: WindowState) => openOrSay(s, "about:vimma-setup", "tab"),
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
     "config.edit": (s: WindowState) => Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
-    // `:mcp [on|off|forget|log [<text>]|request]` (docs/specs/vimma-mcp.md): agents and the agent
+    // `:mcp [on|off|forget|log [<text>]|request|sites]` (docs/specs/vimma-mcp.md): agents and the agent
     // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
@@ -824,6 +824,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
             s.notice.show("mcp: that question is no longer waiting"),
           ),
         s.private,
+        () => s.mcpSites.open(),
       );
       if (said) s.notice.show(said);
     },

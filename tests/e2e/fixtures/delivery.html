@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- m0-mcp-sites: a shop's delivery check, one small GET form with a postal code and a "Check
+     delivery" button, the kind of step an agent repeats and the user allows with `a always
+     here`; it goes to drive.html, so the address after a send says what was sent. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Delivery check</title>
+    <style>
+      body {
+        margin: 0 auto;
+        max-width: 720px;
+        padding: 24px;
+        font: 16px/1.5 sans-serif;
+        color: #222;
+        background: #fafafa;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Delivery check</h1>
+    <form method="get" action="drive.html">
+      <label>Postal code <input name="zip" autocomplete="postal-code" value="00100" /></label>
+      <button type="submit">Check delivery</button>
+    </form>
+  </body>
+</html>

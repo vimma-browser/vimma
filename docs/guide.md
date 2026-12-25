@@ -2850,11 +2850,19 @@ two rows are the key that answers a request and the switch for full control.
 | `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins), each conversation's included. The workspace stays.                                                                                                 |
 | `:mcp log`       | Lists the last 100 agent requests, and the last 500 of the API tools beside them, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                   |
 | `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save or the address and body of a [write through an API](#apis-for-agents); `q` closes it and the question comes back. |
+| `:mcp sites`     | Lists each connected agent's grant and how long it lasts, the sites its task may use and the buttons you allowed with `a always here`; `d` on a row ends that one, and what it allowed asks again.                              |
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
 | `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                                                                                  |
 
 - `:mcp log github` lists only the rows whose service, agent or host contains `github`, in any
   case; `:api log github` lists the calls of that one service.
+- `:mcp sites` shows each agent under its name. `d` on its `grant` row ends the grant and
+  everything it allowed; on a `site` row, that site leaves the task, so the agent's next address
+  or text there asks you again; on a `button` row, that button asks again before its next send.
+  The rest stays, and a site you ended stays ended until you name it in a new message or say
+  yes to it again. The default search engine's site and the sites of your
+  [APIs](#apis-for-agents) belong to every task and are not listed. An agent that has quit is
+  not listed either; `:mcp revoke` also ends the grant it would get back if it reconnected.
 - When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
   `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
 - `:mcp on|off` is remembered in the pref `vimma.mcp.enabled`. `[mcp] enabled` in `config.toml`
@@ -6012,7 +6020,8 @@ of agent tabs for the tab list.
   (`claude-code read "Pull requests · vimma-browser/vimma" (grant)`, or `(grant, 12m left)` under
   a grant of minutes). `ctrl+b shift+a` with
   nothing waiting, or `:mcp revoke`, ends them all at once. A grant also ends when the agent
-  quits or `:mcp off` runs, and is never written to disk.
+  quits or `:mcp off` runs, and is never written to disk. `:mcp sites` lists each agent's grant,
+  the sites its task may use and the buttons you allowed, and ends one of them with `d`.
 - **You see where it works.** While an agent's request acts in an agent tab, and for 3 s after,
   that tab's entry in the [tab line](#tab-line) carries `◇`, and the status bar of a window
   that shows the tab names the agent: `◇ claude-code working here`. A request still waiting for

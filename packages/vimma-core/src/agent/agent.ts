@@ -31,13 +31,15 @@ export type McpCommand =
   | { kind: "revoke" }
   | { kind: "log"; filter?: string }
   | { kind: "request" }
+  | { kind: "sites" }
   | { kind: "refuse"; text: string };
 
 /**
- * `:mcp [on|off|revoke|forget|log [<text>]|request]` (`log`: docs/specs/mcp-drive.md D14, its
+ * `:mcp [on|off|revoke|forget|log [<text>]|request|sites]` (`log`: docs/specs/mcp-drive.md D14, its
  * filter docs/specs/agent-apis.md behaviour 62; `request`:
  * the waiting question's whole text, such as a save's file, docs/specs/agent-export.md
- * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8).
+ * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8; `sites`: what
+ * each agent is allowed, docs/specs/agent-browser-parity.md behaviour 14).
  */
 export function parseMcpCommand(text: string | undefined): McpCommand {
   const [
@@ -50,10 +52,13 @@ export function parseMcpCommand(text: string | undefined): McpCommand {
   if (!word) return { kind: "status" };
   // docs/specs/agent-apis.md behaviour 62: the rest of the line is the filter, as typed.
   if (word === "log" && rest.length) return { kind: "log", filter: rest.join(" ") };
-  if (!rest.length && ["on", "off", "forget", "revoke", "log", "request"].includes(word)) {
-    return { kind: word as "on" | "off" | "forget" | "revoke" | "log" | "request" };
+  if (!rest.length && ["on", "off", "forget", "revoke", "log", "request", "sites"].includes(word)) {
+    return { kind: word as "on" | "off" | "forget" | "revoke" | "log" | "request" | "sites" };
   }
-  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget, log [<text>] or request" };
+  return {
+    kind: "refuse",
+    text: ":mcp takes on, off, revoke, forget, log [<text>], request or sites",
+  };
 }
 
 export type McpSwitchState = {
@@ -1164,14 +1169,17 @@ export class AgentQueue {
   }
 
   /**
-   * End `conn`'s grant only (`ctrl+Enter`, stopping a conversation: builtin-agent B18).
-   * @returns whether there was one
+   * End `conn`'s grant only (`ctrl+Enter`, stopping a conversation: builtin-agent B18; `d` in
+   * `:mcp sites`).
+   * @param now  a grant that ran out before it was no grant to end
+   * @returns whether there was one in force
    */
-  endGrant(conn: ConnId): boolean {
+  endGrant(conn: ConnId, now = 0): boolean {
     const c = this.conns.get(conn);
     if (!c || !c.grant) return false;
+    const was = c.grant > now;
     setGrant(c, 0);
-    return true;
+    return was;
   }
 
   /**
@@ -1290,6 +1298,34 @@ export class AgentQueue {
       if (had) n++;
     }
     return n;
+  }
+
+  /**
+   * The allowances `conn`'s grant in force at `now` holds (`:mcp sites`,
+   * docs/specs/agent-browser-parity.md behaviour 14): each key `a` or a site's `y` made, in the
+   * order made, with the sends a form's allowance has left (mcp-form-count FC1).
+   */
+  allowances(conn: ConnId, now: number): { key: string; left?: number }[] {
+    const c = this.conns.get(conn);
+    if (!c || !(c.grant > now)) return [];
+    // Stryker disable next-line ArrayDeclaration: no key in place of a missing set
+    return [...(c.allowed ?? [])].map((key) => {
+      const left = c.sends?.get(key);
+      return left === undefined ? { key } : { key, left };
+    });
+  }
+
+  /**
+   * Ends one allowance of `conn`'s grant (`d` in `:mcp sites`, behaviour 14): what it allowed
+   * asks again; the grant and its other allowances stay.
+   * @returns whether it held one under `key`
+   */
+  endAllowance(conn: ConnId, key: string): boolean {
+    const c = this.conns.get(conn);
+    if (!c?.allowed?.has(key)) return false;
+    c.allowed.delete(key);
+    c.sends?.delete(key);
+    return true;
   }
 
   /**

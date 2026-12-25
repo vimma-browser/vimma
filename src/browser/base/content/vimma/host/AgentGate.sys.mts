@@ -753,7 +753,7 @@ export const AgentGate = {
    * @returns whether it had one
    */
   endGrant(conn: ConnId): boolean {
-    const ended = queue.endGrant(conn);
+    const ended = queue.endGrant(conn, Date.now());
     if (ended) changed();
     return ended;
   },
@@ -1001,6 +1001,40 @@ export const AgentGate = {
         .grants(Date.now())
         .map((g) => Object.freeze({ ...g, label: labels.get(g.conn) ?? null })),
     );
+  },
+
+  /**
+   * `:mcp sites` (docs/specs/agent-browser-parity.md behaviour 14): each agent connection in the
+   * order it connected, with its label, when its grant ends (0 for none) and the allowances that
+   * grant holds; never a full-control question's or a page's own downloads': all frozen.
+   */
+  allowanceList(): readonly Readonly<{
+    conn: ConnId;
+    label: AgentLabel;
+    grant: number;
+    allowed: readonly Readonly<{ key: string; left?: number }>[];
+  }>[] {
+    const now = Date.now();
+    return Object.freeze(
+      [...labels.entries()]
+        .filter(([conn]) => !NOT_AGENTS.has(conn))
+        .map(([conn, label]) => {
+          const until = queue.grants(now).find((g) => g.conn === conn)?.until ?? 0;
+          const allowed = queue.allowances(conn, now).map((a) => Object.freeze(a));
+          return Object.freeze({ conn, label, grant: until, allowed: Object.freeze(allowed) });
+        }),
+    );
+  },
+
+  /**
+   * Ends one allowance of `conn`'s grant (`d` in `:mcp sites`, behaviour 14): a site of its task
+   * or a button `a` allowed asks again; the grant and its other allowances stay.
+   * @returns whether there was one under `key`
+   */
+  endAllowance(conn: ConnId, key: string): boolean {
+    const ended = queue.endAllowance(conn, key);
+    if (ended) changed();
+    return ended;
   },
 
   /**
