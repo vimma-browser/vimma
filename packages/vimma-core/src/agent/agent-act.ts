@@ -1175,9 +1175,16 @@ export function succeededStatus(status: unknown): { status?: number } {
     : {};
 }
 
-/** The requests a read lists: the failed ones, and with `all` those that did not fail too (P18). */
+/**
+ * The requests a read lists, newest first: the failed ones, and with `all` those that did not
+ * fail too (P18). Each log is in the order its requests stopped, so a request of the same
+ * millisecond as another comes before it when it stopped later; consoleLists' sort by time keeps
+ * that order. Between the two logs, a tie lists the request that did not fail first.
+ */
 export function tabRequests(logs: RequestLogs, all: boolean): RequestEntry[] {
-  return all ? [...logs.failed.entries, ...logs.ok.entries] : [...logs.failed.entries];
+  const failed = [...logs.failed.entries].reverse();
+  if (!all) return failed;
+  return [...[...logs.ok.entries].reverse(), ...failed].sort((a, b) => b.time - a.time);
 }
 
 const isCountOf = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;

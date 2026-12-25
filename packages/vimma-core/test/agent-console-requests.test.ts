@@ -71,6 +71,19 @@ describe("a tab's request logs (P18)", () => {
     expect(tabRequests(logs, false).map((e) => e.url)).toEqual(["/bad"]);
   });
 
+  test("requests of the same millisecond are listed newest first", () => {
+    const logs = newRequestLogs();
+    for (let i = 0; i < 4; i++) logRequestStop(logs, req(`/${i}`, 5), i, false);
+    logRequestStop(logs, req("/bad", 5, { status: 500 }), 9, true);
+    logRequestStop(logs, req("/bad2", 5, { status: 500 }), 10, true);
+    const { requests } = consoleLists([], tabRequests(logs, true), 0, AGENT_CONSOLE.bytes, {
+      limit: 2,
+    });
+    expect(lines(requests).map((r) => r.url)).toEqual(["/3", "/2"]);
+    const failed = consoleLists([], tabRequests(logs, false), 0, AGENT_CONSOLE.bytes, {});
+    expect(lines(failed.requests).map((r) => r.url)).toEqual(["/bad2", "/bad"]);
+  });
+
   test("a status is kept only when it is one", () => {
     expect(succeededStatus(200)).toEqual({ status: 200 });
     expect(succeededStatus(304)).toEqual({ status: 304 });
