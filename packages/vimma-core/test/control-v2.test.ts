@@ -92,6 +92,7 @@ describe("protocol 2 constants", () => {
       "agent-bookmarklet",
       "agent-hover",
       "agent-wait",
+      "agent-inspect",
       "agent-api-find",
       "agent-api-call",
       "agent-api-propose",

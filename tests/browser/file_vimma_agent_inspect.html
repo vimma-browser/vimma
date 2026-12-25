@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_inspect.ts: elements whose fixed facts an agent's
+   - vimma_inspect reads. The button carries attributes outside the fixed list (a handler, a
+   - data attribute, a title, an inline style) that must never come back; the password and card
+   - fields have values, and the password field an aria-valuetext, that must never come back
+   - either; the menu has more aria- attributes than an inspect gives. Everything fits the test
+   - window. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inspect agent fixture</title>
+    <style>
+      #buy {
+        color: rgb(255, 255, 255);
+        background-color: rgb(0, 96, 223);
+        font-size: 16px;
+        display: inline-block;
+      }
+    </style>
+  </head>
+  <body>
+    <button
+      id="buy"
+      class="btn primary"
+      type="submit"
+      name="buy-now"
+      aria-expanded="false"
+      aria-label="Buy now"
+      onclick="document.title = 'clicked'"
+      data-token="fixture-token-not-a-fact"
+      title="title-not-a-fact"
+      style="width: 120px"
+    >
+      Buy now text-not-a-fact
+    </button>
+    <a id="cart" href="cart.html" role="button">Cart</a>
+    <label>Password <input id="pw" type="password" aria-valuetext="valuetext-not-a-fact" /></label>
+    <label>Card number <input id="card" autocomplete="cc-number" /></label>
+    <button id="later" type="button">Later</button>
+    <button id="gone" type="button">Gone</button>
+    <div id="menu" role="menu" tabindex="0" onclick="void 0">Menu</div>
+    <div id="frames"></div>
+  </body>
+</html>

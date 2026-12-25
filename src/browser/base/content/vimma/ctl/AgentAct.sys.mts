@@ -52,6 +52,7 @@ import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { InspectFacts } from "../core/agent-inspect.mjs";
 import type { OffscreenCount } from "../core/hints.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 
@@ -595,6 +596,32 @@ export const AgentAct = {
     if (!element) return "the page did not answer in time: try again";
     if (!element.alive) return labelRefusal(label, goneOf(target));
     return element.hidden ? labelRefusal(label, "hidden") : null;
+  },
+
+  /**
+   * The fixed facts about the element a label names, for an agent's `vimma_inspect`
+   * (docs/specs/agent-browser-parity.md P22; security.md M105): only on an http or https page,
+   * as a click's, and only while it is still the element listed; a hidden one is read, since
+   * whether it shows is one of the facts. Its frame is given COLLECT_TIMEOUT_MS to answer, so a
+   * page's process that never answers cannot hold the call. Nothing on the page changes.
+   */
+  async inspect(
+    browser: MozTabBrowser,
+    target: HintTarget,
+    label: string,
+  ): Promise<{ facts: InspectFacts } | { refused: string }> {
+    if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
+      return {
+        refused: "elements are inspected only on http and https pages: open one with vimma_open",
+      };
+    }
+    const facts = await bounded(AgentActors.agentFacts(target), undefined, COLLECT_TIMEOUT_MS);
+    if (facts === undefined) return { refused: "the page did not answer in time: try again" };
+    if (facts === null) {
+      return { refused: "Vimma could not read this element: call vimma_elements again" };
+    }
+    if (!facts.alive) return { refused: labelRefusal(label, goneOf(target)) };
+    return { facts };
   },
 
   /**

@@ -214,6 +214,11 @@ the [user guide](guide.md); planned work is on the
   reaches, as `vimma_elements` does, and each look is given 2 s to answer. A page that changes
   its address (a new page, or a script's `history.pushState`) or loads again while it waits ends
   the wait as changed.
+- `vimma_inspect` gives an element's box in CSS pixels of its own frame's viewport, so the box of
+  an element in a frame is not where it is on the page; the result says when it is in a frame. It
+  gives at most 30 `aria-` attributes, saying how many it left out, each value cut at 200
+  characters and a link's address at 2,048. It knows a sensitive field as `vimma_fill` does
+  (below), so it withholds `aria-value` attributes only from those.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.

@@ -25,6 +25,13 @@ import {
   isSensitiveAutocomplete,
   isSubmitControl,
 } from "../core/agent-element.mjs";
+import {
+  AGENT_INSPECT,
+  ARIA_ATTRIBUTE,
+  ARIA_VALUE,
+  INSPECT_ATTRIBUTES,
+  INSPECT_STYLES,
+} from "../core/agent-inspect.mjs";
 import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
 
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
@@ -929,6 +936,82 @@ export function actTargetOf(el: Element | null | undefined): ActTargetRaw {
     };
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// `vimma_inspect` (docs/specs/agent-browser-parity.md P22; security.md M105).
+
+/** `s` in at most `max` code points, `…` the last when cut: core's AGENT_INSPECT counts them. */
+function capPoints(s: string, max: number) {
+  const chars = [...s];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : s;
+}
+
+/**
+ * The fixed facts about `el` an agent's `vimma_inspect` reads, for core's `parseInspectReply`:
+ * its tag; INSPECT_ATTRIBUTES and its `aria-*` attributes (at most AGENT_INSPECT.aria, the rest
+ * counted); its box in this frame's viewport; whether it is rendered now (renderedNow); and
+ * INSPECT_STYLES as computed. Never a value, text or anything the agent names: the lists are
+ * fixed here. A sensitive field (secretOf, or a rich text editor that says it is one) is named
+ * as such and gives no `aria-value*`, the ARIA attributes that hold a control's current value.
+ */
+export function inspectFactsOf(el: Element | null | undefined) {
+  const caps = AGENT_INSPECT;
+  if (!el?.isConnected) return { alive: false as const };
+  const secret =
+    secretOf(el) ?? (isEditingHost(el) ? editorSecretOfElement(el) : null) ?? undefined;
+  const attributes: Record<string, string> = {};
+  for (const name of INSPECT_ATTRIBUTES) {
+    const raw = el.getAttribute(name);
+    if (raw === null) continue;
+    if (name === "href") {
+      let href = raw;
+      try {
+        href = new URL(raw, el.baseURI).href;
+      } catch {
+        // not a URL: given as written, which the parent shows as an address
+      }
+      attributes.href = capPoints(href, caps.href);
+    } else {
+      attributes[name] = capPoints(raw, caps.value);
+    }
+  }
+  let aria = 0;
+  let left = 0;
+  for (const attr of el.attributes) {
+    const name = attr.name;
+    if (!ARIA_ATTRIBUTE.test(name)) continue;
+    if (secret && ARIA_VALUE.test(name)) continue;
+    if (aria >= caps.aria) {
+      left++;
+      continue;
+    }
+    aria++;
+    attributes[name] = capPoints(attr.value, caps.value);
+  }
+  const styles: Record<string, string> = {};
+  const computed = el.ownerDocument.defaultView?.getComputedStyle(el);
+  for (const name of INSPECT_STYLES) {
+    styles[name] = capPoints(computed?.getPropertyValue(name) ?? "", caps.style);
+  }
+  const r = el.getBoundingClientRect();
+  const whole = (n: number, min: number) =>
+    Number.isFinite(n) ? Math.max(min, Math.min(1_000_000, Math.round(n))) : 0;
+  return {
+    alive: true as const,
+    tag: capPoints(el.localName, caps.tag),
+    attributes,
+    styles,
+    box: {
+      x: whole(r.x, -1_000_000),
+      y: whole(r.y, -1_000_000),
+      width: whole(r.width, 0),
+      height: whole(r.height, 0),
+    },
+    visible: renderedNow(el),
+    ...(secret ? { secret } : {}),
+    ...(left ? { left } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

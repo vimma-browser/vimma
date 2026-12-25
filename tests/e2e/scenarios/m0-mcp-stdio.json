@@ -53,6 +53,7 @@
               { "name": "vimma_bookmarklet", "annotations": { "destructiveHint": true } },
               { "name": "vimma_hover", "annotations": { "destructiveHint": false } },
               { "name": "vimma_wait", "annotations": { "readOnlyHint": true } },
+              { "name": "vimma_inspect", "annotations": { "readOnlyHint": true } },
               { "name": "vimma_api_find", "annotations": { "readOnlyHint": true } },
               { "name": "vimma_api_call", "annotations": { "destructiveHint": true } },
               { "name": "vimma_api_propose", "annotations": { "destructiveHint": false } },
