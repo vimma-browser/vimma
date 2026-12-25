@@ -3433,7 +3433,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_activate`    | Click a button, link or checkbox from that list; paying and forms with text or personal details ask.     |
 | `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                      |
 | `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.             |
-| `vimma_console`     | Read one of its tabs' script errors, console messages and failed requests, with secrets redacted.        |
+| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.               |
 | `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.     |
 | `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                   |
 | `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                         |
@@ -4473,8 +4473,8 @@ agent gets, newest first:
   An image picked from `srcset` or `<picture>` is preloaded without the mark, because Firefox
   gives that preload the image's own type.
 
-Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs failed
-requests of agent tabs only while MCP is on, the last 100 per tab, in memory; a tab's log goes
+Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs the
+requests of agent tabs only while MCP is on, the last 100 failed and 100 others per tab, in memory; a tab's log goes
 when it closes, and every log goes with `:mcp off`. A console call's text arguments are passed on,
 any other argument only as its type (`[object]`). The result gives Vimma's clock, which the agent
 can pass back as `since` to see only what a later click or fill caused.
@@ -4487,6 +4487,14 @@ The agent can narrow a read to what it is debugging:
 - `levels`: which levels to list, of `error`, `warn`, `info` and `log` (`error` and `warn`
   unless it asks), so `["log"]` gives only what the page logged with `console.log`. Failed
   requests are always listed.
+- `requests: "all"`: the tab's other requests too, beside the failed ones, the newest 100, each
+  with its method, status (such as `200` or `304`), type (`fetch`, `script`, `image`, `document`)
+  and address, so the agent can see which calls a page made and spot one that succeeded with the
+  wrong data. A request the page cancelled carries the reason (`NS_BINDING_ABORTED`), and a
+  redirect is listed as the request it led to, not as its hop. Headers, bodies and cookies are
+  never listed. Vimma keeps the last 100 such requests per agent tab apart from the last 100
+  failed ones, in memory while MCP is on, so a page that makes many calls does not push its
+  failures out of a plain read.
 
 A filter that matches nothing is an ordinary result that says so and how to widen it.
 

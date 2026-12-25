@@ -56,7 +56,9 @@ of the agent workspace shows, call vimma_screenshot (labels: \
 true draws the labels of your last vimma_elements on it). To see a page's script errors, console \
 errors and warnings, and failed requests, call vimma_console; pass the time of its last result as \
 since to see only what came after, pattern with a few words to keep only the entries that hold \
-them, and levels with log and info to add the page's console.log and console.info calls. When a page shows something only after a while (search \
+them, levels with log and info to add the page's console.log and console.info calls, and \
+requests: \"all\" to list the other requests too. When a page shows something only \
+after a while (search \
 results, a message after sending), call vimma_wait with its text or a query rather than reading \
 the page again and again. To run one of the user's bookmarklets on a page, call \
 vimma_bookmarklet with the title they gave you; it works only if they allowed it, and asks them \
@@ -220,8 +222,9 @@ mod tests {
         assert!(INSTRUCTIONS.contains(
             "To see a page's script errors, console errors and warnings, and failed requests, \
              call vimma_console; pass the time of its last result as since to see only what came \
-             after, pattern with a few words to keep only the entries that hold them, and levels \
-             with log and info to add the page's console.log and console.info calls."
+             after, pattern with a few words to keep only the entries that hold them, levels \
+             with log and info to add the page's console.log and console.info calls, and \
+             requests: \"all\" to list the other requests too."
         ));
         // agent-browser-parity behaviour 10: a wait for a text or an element, not a loop of reads.
         assert!(INSTRUCTIONS.contains(

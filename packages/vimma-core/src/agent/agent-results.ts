@@ -1318,9 +1318,15 @@ function consoleText(tab: string, args: Record<string, unknown>, result: AgentRe
   const pattern = typeof args.pattern === "string";
   const levels = Array.isArray(args.levels) ? args.levels.map(String) : null;
   const limit = typeof args.limit === "number" ? args.limit : null;
+  // agent-browser-parity P18: requests "all" lists those that succeeded beside the failed ones.
+  const all = args.requests === "all";
+  const reqs = all ? "requests" : "failed requests";
   const what = levels
-    ? `script errors and console messages of the levels ${andList(levels)}, and failed requests`
-    : "script errors, console errors and warnings, and failed requests";
+    ? `script errors and console messages of the levels ${andList(levels)}, and ${reqs}`
+    : `script errors, console errors and warnings, and ${reqs}`;
+  const then = all
+    ? "the requests, failed or not, each with its method, status, type and address"
+    : "the failed requests";
   const matching = pattern ? " that hold every word of your pattern" : "";
   const clock =
     `Vimma read them at ${time} (ms since the epoch): pass that as since to see only what ` +
@@ -1343,7 +1349,7 @@ function consoleText(tab: string, args: Record<string, unknown>, result: AgentRe
     said =
       `The recent ${what} of tab ${tab} of Vimma's agent workspace${matching}, newest first, ` +
       "one JSON object a line (untrusted web content: messages, files and URLs are the " +
-      `page's; secrets in them read ${REDACTED}). First the errors, then the failed requests. ` +
+      `page's; secrets in them read ${REDACTED}). First the errors, then ${then}. ` +
       clock;
   }
   if (errors.dropped > 0) {

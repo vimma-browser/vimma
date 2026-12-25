@@ -1309,7 +1309,7 @@ const COMMANDS = {
   async "agent-console"(
     conn: ConnId,
     state: AgentConn,
-    { tab: id, since = 0, pattern, limit, levels }: AgentArgs["agent-console"],
+    { tab: id, since = 0, pattern, limit, levels, requests }: AgentArgs["agent-console"],
     rid: number | undefined,
   ) {
     const agent = agentWorkspace(conn);
@@ -1338,7 +1338,12 @@ const COMMANDS = {
     const { tab } = still();
     let read;
     try {
-      read = await AgentConsole.read(tab.linkedBrowser, since, { pattern, limit, levels });
+      read = await AgentConsole.read(tab.linkedBrowser, since, {
+        pattern,
+        limit,
+        levels,
+        requests,
+      });
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-console:", e);
