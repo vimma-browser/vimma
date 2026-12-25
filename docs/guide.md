@@ -2426,8 +2426,7 @@ under "Commands", one row each. A command in it that does not exist is an error 
 
 Option types characters on a Mac (Option+1 is `¡`) and moves the caret by word (Option+left),
 so the default keys that are `alt` chords on Linux would never run there. On macOS they are
-Firefox's own macOS keys instead, the ones a Mac user already knows (written `meta` in
-config.toml):
+Firefox's own macOS keys instead, the ones a Mac user already knows:
 
 | Action                                      | Linux                    | macOS                                       |
 | ------------------------------------------- | ------------------------ | ------------------------------------------- |
@@ -2442,6 +2441,11 @@ Linux, the page and a text field have these keys first: `cmd+left` in a text fie
 address bar moves to the start of the line, and `cmd+[` goes back from there.
 [bindings.md](bindings.md#on-macos) lists them, `ctrl+b ?` shows the ones in force, and a
 `[keys]` list in config.toml replaces them as it does any default.
+
+On macOS, Vimma names Command `cmd` and Option `opt` wherever it shows a key: `ctrl+b ?`, the
+tutorial, the status bar and the setup. In config.toml, write either name: `cmd+l` and `meta+l`
+are the same key, as are `opt+home` and `alt+home`, on every platform, so a config written on
+a Mac also loads on Linux.
 
 The same holds for an `alt` chord of your own on a letter, digit or symbol key: Option+j types `∆`, and Vimma matches the
 character ([Keyboard layouts](#keyboard-layouts)), so an `alt+j` binding never runs on a Mac, as

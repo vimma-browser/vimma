@@ -1109,7 +1109,8 @@ export function fillTutorText(
       }
       if (one !== undefined && binding !== undefined) {
         const mode = lesson.keys.find((x) => x.action === one)?.mode ?? "normal";
-        const shown = displayBinding(binding, defaults());
+        const { prefix, leader } = defaults();
+        const shown = displayBinding(binding, { prefix, leader, mac: keymap.mac });
         if (!modeKeys(keymap, one, mode).includes(shown)) hidden = true;
         return `<kbd>${shown}</kbd>`;
       }
@@ -1121,7 +1122,7 @@ export function fillTutorText(
         if (when !== (options.newPane ?? "dwindle")) hidden = true;
         return "";
       }
-      return `<kbd>${displayKey(keymap.prefix)}</kbd>`;
+      return `<kbd>${displayKey(keymap.prefix, keymap)}</kbd>`;
     },
   );
   return hidden ? null : filled;

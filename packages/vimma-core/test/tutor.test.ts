@@ -695,18 +695,18 @@ describe("the lesson text (decision 15)", () => {
     expect(LESSONS.map((l) => ({ n: l.n, ...lessonText(l, keymap) }))).toMatchSnapshot();
   });
 
-  test("macOS's text is Linux's but for Firefox's address bar key, meta+l there (#2561)", () => {
+  test("macOS's text is Linux's but for Firefox's address bar key, cmd+l there (#2561, #2565)", () => {
     const strip = (km: Keymap) => JSON.stringify(LESSONS.map((l) => lessonText(l, km)));
-    expect(strip(mac)).toBe(strip(linux).replace("<kbd>ctrl+l</kbd>", "<kbd>meta+l</kbd>"));
+    expect(strip(mac)).toBe(strip(linux).replace("<kbd>ctrl+l</kbd>", "<kbd>cmd+l</kbd>"));
     expect(kbds(lessonText(lesson(4), linux).steps[0]?.text ?? "")).toEqual(["I", "ctrl+l"]);
-    expect(kbds(lessonText(lesson(4), mac).steps[0]?.text ?? "")).toEqual(["I", "meta+l"]);
+    expect(kbds(lessonText(lesson(4), mac).steps[0]?.text ?? "")).toEqual(["I", "cmd+l"]);
   });
 
-  test("on macOS a taught modifier key of an action MAC_KEYS changes is its meta key", () => {
+  test("on macOS a taught modifier key of an action MAC_KEYS changes is its cmd key", () => {
     for (const l of LESSONS) {
       for (const k of l.keys.filter((x) => x.action in MAC_KEYS)) {
         const chords = taughtKeys(mac, k).filter((s) => !s.includes(" ") && s.includes("+"));
-        for (const c of chords) expect(c, `lesson ${l.n} ${k.action}`).toMatch(/^meta\+/);
+        for (const c of chords) expect(c, `lesson ${l.n} ${k.action}`).toMatch(/^cmd\+/);
       }
     }
   });

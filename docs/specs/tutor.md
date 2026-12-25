@@ -322,7 +322,7 @@ the checks observe (behaviour 11).
   `history_back`, `history_forward` and `focus_urlbar`, whose `alt` chords are `meta` chords
   there (`MAC_KEYS`, `defaults.ts`). The prefix, every key after it, `H`, `L`, `I` and `ctrl+l`
   are the same on both. (Since changed: lesson 4 names `meta+l` in place of `ctrl+l` on macOS,
-  decision 15's note.)
+  decision 15's note, shown as `cmd+l` since #2565.)
 
 ### tmux 3.8
 
@@ -437,7 +437,10 @@ the checks observe (behaviour 11).
     list, because a Mac reader knows `cmd+l` as the address bar's key, and `ctrl+l`, which
     Vimma also binds there, reads as a Linux key
     ([#2561](https://github.com/vimma-browser/vimma/issues/2561)). The key is written `meta+l`
-    as the key list writes it. The snapshot test now holds that this is the only difference.)
+    as the key list writes it. The snapshot test now holds that this is the only difference.
+    Since changed again: the key list and the tutor show it as `cmd+l` on macOS, as every key
+    Vimma shows there names Command `cmd` and Option `opt`
+    ([#2565](https://github.com/vimma-browser/vimma/issues/2565)).)
 16. **Existing profiles learn of it from the release notes.** The release that turns the
     tutorial on carries one hand-written changelog line, so `:whatsnew` shows it and the update
     message names the page ([whats-new](whats-new.md), decision 10), because existing users

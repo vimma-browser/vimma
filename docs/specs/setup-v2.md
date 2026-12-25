@@ -480,7 +480,10 @@ Firefox paths are in Vimma's engine tree at Firefox 160.0.1 (`surfer.json`,
     - **a character Option composes** (macOS; AltGr elsewhere): `chordFromEvent` reads
       option+w as `∑`, the character it types, so the keymap would see `∑` (or `alt+∑`), never
       `alt+w`. The page says so and asks for a key with ctrl or meta, because recording `alt+w`
-      from the physical key would save a prefix that never fires, and saving `∑` would surprise;
+      from the physical key would save a prefix that never fires, and saving `∑` would surprise
+      (Since changed: on macOS the page names the keys `opt+w` and `cmd`, and every refusal
+      and note names a chord with `cmd` and `opt`, as every key Vimma shows there does, #2565;
+      the line it writes keeps `meta+` and `alt+`);
     - **`esc`, `enter` and `tab`, with any modifier**, because `esc` is the way back to normal
       mode and out of a pending key (site-unbind decision 3), and `enter` and `tab` are what
       forms, fields and focus need;

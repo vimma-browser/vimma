@@ -440,7 +440,7 @@ describe("a prefix the user presses (decision 21)", () => {
       );
     }
     expect(prefixRefusal("meta+q", mac)).toBe(
-      "meta+q is quit (macOS's own key), which Vimma leaves to Firefox and the system.",
+      "cmd+q is quit (macOS's own key), which Vimma leaves to Firefox and the system.",
     );
     // Select all stays takeable, with its note, on both.
     expect(refused("ctrl+a")).toBeNull();
@@ -459,8 +459,9 @@ describe("a prefix the user presses (decision 21)", () => {
       getModifierState: () => false,
     };
     const chord = formatKey(chordFromEvent(e)!);
+    expect(chord).toBe("alt+∑");
     expect(composedRefusal(e, chord, { mac: true })).toBe(
-      `alt+w types ∑ on this keyboard, so Vimma sees ${chord}, not alt+w. Choose a key with ctrl or meta.`,
+      "opt+w types ∑ on this keyboard, so Vimma sees opt+∑, not opt+w. Choose a key with ctrl or cmd.",
     );
     // Linux: alt+w is alt+w.
     expect(composedRefusal({ ...e, key: "w" }, "alt+w")).toBeNull();
@@ -507,7 +508,7 @@ describe("a prefix the user presses (decision 21)", () => {
     // macOS's inventory: select all is cmd+a there, so ctrl+a gives nothing up.
     const mac = prefixRules(compileKeymap({}, { mac: true }));
     expect(prefixNote("meta+a", mac)).toBe(
-      "meta+a is also Firefox's select all; as the prefix, it no longer does that.",
+      "cmd+a is also Firefox's select all; as the prefix, it no longer does that.",
     );
   });
 
@@ -1360,7 +1361,7 @@ describe("the step rules at their edges", () => {
     expect(
       composedRefusal({ key: "Dead", code: "KeyE", altKey: true }, "alt+e", { mac: true }),
     ).toBe(
-      "alt+e types Dead on this keyboard, so Vimma sees alt+e, not alt+e. Choose a key with ctrl or meta.",
+      "opt+e types Dead on this keyboard, so Vimma sees opt+e, not opt+e. Choose a key with ctrl or cmd.",
     );
   });
 

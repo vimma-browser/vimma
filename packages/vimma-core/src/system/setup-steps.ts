@@ -12,7 +12,13 @@
 
 import { COMMANDS } from "../keys/cmdline.ts";
 import { getAction } from "../keys/actions.ts";
-import { displayBinding, formatKey, parseBinding, parseKey } from "../keys/keys.ts";
+import {
+  displayBinding,
+  displayChordText,
+  formatKey,
+  parseBinding,
+  parseKey,
+} from "../keys/keys.ts";
 import { firefoxShortcuts } from "../keys/firefox-keys.ts";
 import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.ts";
 import { tomlLiteral } from "../config/toml.ts";
@@ -550,7 +556,7 @@ export function prefixHints(
     return keymap
       .bindingsFor(name)
       .filter(fromPage)
-      .map((text) => displayBinding(text, { prefix, leader: keymap.leader }));
+      .map((text) => displayBinding(text, { prefix, leader: keymap.leader, mac: keymap.mac }));
   });
 }
 
@@ -727,6 +733,7 @@ function colourChoices(
 function prefixChoices(
   step: SetupStep,
   inForce: InForce,
+  mac: boolean,
 ): { choices: SetupChoice[]; selected: number } {
   // Stryker disable next-line StringLiteral: inForceOf always sets keys.prefix
   const now = String(inForce["keys.prefix"] ?? "");
@@ -737,7 +744,12 @@ function prefixChoices(
   const own: SetupChoice =
     at >= 0
       ? { label: "Choose your own", edits: [], record: true }
-      : { label: `Your own: ${now}`, edits: [], keep: true, record: true };
+      : {
+          label: `Your own: ${displayChordText(now, { mac })}`,
+          edits: [],
+          keep: true,
+          record: true,
+        };
   return { choices: [...builtIn, own], selected: at >= 0 ? at : builtIn.length };
 }
 
@@ -784,7 +796,7 @@ export type PrefixRules = {
    * take, with a note
    */
   native: Record<string, string>;
-  /** macOS, where Option composes a character with alt held */
+  /** macOS, where Option composes a character with alt held, and keys show `cmd` and `opt` */
   mac: boolean;
 };
 
@@ -842,35 +854,38 @@ const NEVER_PREFIX = new Set(["esc", "enter", "tab"]);
  */
 export function prefixRefusal(chord: string, rules: PrefixRules): string | null {
   if (chord === rules.inForce) return null;
+  // The messages name keys as the platform shows them; `chord` stays canonical for the lookups.
+  const shown = displayChordText(chord, rules);
+  const mods = rules.mac ? "ctrl, opt or cmd" : "ctrl, alt or meta";
   let c: Chord;
   try {
     c = parseKey(chord);
   } catch {
-    return `${chord} is no key Vimma can bind.`;
+    return `${shown} is no key Vimma can bind.`;
   }
   if (NEVER_PREFIX.has(c.key)) {
-    return `${chord}: esc, enter and tab stay with Vimma, pages and forms, so none of them can be the prefix.`;
+    return `${shown}: esc, enter and tab stay with Vimma, pages and forms, so none of them can be the prefix.`;
   }
   // ctrl, alt or meta, function keys included: one rule a user can remember (decision 21).
   if (!c.ctrl && !c.alt && !c.meta) {
     if ([...c.key].length === 1 || c.key === "space") {
-      return `${chord} alone is a key you type: the prefix needs ctrl, alt or meta with it, such as ctrl+a.`;
+      return `${shown} alone is a key you type: the prefix needs ${mods} with it, such as ctrl+a.`;
     }
-    return `${chord}: the prefix works in every mode, so it needs ctrl, alt or meta with it, such as ctrl+a.`;
+    return `${shown}: the prefix works in every mode, so it needs ${mods} with it, such as ctrl+a.`;
   }
-  if (chord === rules.leader) return `${chord} is the leader key ([modal] leader).`;
+  if (chord === rules.leader) return `${shown} is the leader key ([modal] leader).`;
   if (rules.firefox.includes(chord)) {
-    return `${chord} is Firefox's own: [firefox] enable in config.toml gives it back to Firefox.`;
+    return `${shown} is Firefox's own: [firefox] enable in config.toml gives it back to Firefox.`;
   }
   const kept = rules.kept[chord];
-  if (kept) return `${chord} is ${kept}, which Vimma leaves to Firefox and the system.`;
+  if (kept) return `${shown} is ${kept}, which Vimma leaves to Firefox and the system.`;
   const field = rules.fields[chord];
   if (field) {
-    return `${chord} ${field} in text fields, where the prefix would not work. Choose another key.`;
+    return `${shown} ${field} in text fields, where the prefix would not work. Choose another key.`;
   }
   const action = rules.taken[chord];
   if (action) {
-    return `${chord} already runs ${action}; as the prefix it no longer would. Choose another key, or unbind it in config.toml first.`;
+    return `${shown} already runs ${action}; as the prefix it no longer would. Choose another key, or unbind it in config.toml first.`;
   }
   return null;
 }
@@ -882,11 +897,12 @@ export function prefixRefusal(chord: string, rules: PrefixRules): string | null 
  */
 export function prefixNote(chord: string, rules: PrefixRules): string | null {
   if (chord === rules.inForce) return null;
+  const shown = displayChordText(chord, rules);
   const does = rules.shared[chord];
-  if (does) return `${chord} is also Firefox's ${does}; as the prefix, it no longer does that.`;
+  if (does) return `${shown} is also Firefox's ${does}; as the prefix, it no longer does that.`;
   const edits = rules.native[chord];
   return edits
-    ? `${chord} also ${edits} in text fields; as the prefix, it no longer does that.`
+    ? `${shown} also ${edits} in text fields; as the prefix, it no longer does that.`
     : null;
 }
 
@@ -897,7 +913,7 @@ export function prefixNote(chord: string, rules: PrefixRules): string | null {
 export function prefixListKeys(chord: string, rules: PrefixRules): string[] {
   const prefix = parseKey(chord);
   const leader = parseKey(rules.leader);
-  return rules.lists.map((text) => displayBinding(text, { prefix, leader }));
+  return rules.lists.map((text) => displayBinding(text, { prefix, leader, mac: rules.mac }));
 }
 
 /**
@@ -920,7 +936,9 @@ export function composedRefusal(
   // Elsewhere alt held with AltGraph up is a real alt chord: a non-Latin layout's alt+w is
   // alt+ц every time, and that works as a prefix (#1410).
   if (!mac && /(^|\+)alt\+/.test(chord)) return null;
-  return `alt+${letter} types ${e.key} on this keyboard, so Vimma sees ${chord}, not alt+${letter}. Choose a key with ctrl or meta.`;
+  const alt = `${mac ? "opt" : "alt"}+${letter}`;
+  const shown = displayChordText(chord, { mac });
+  return `${alt} types ${e.key} on this keyboard, so Vimma sees ${shown}, not ${alt}. Choose a key with ctrl or ${mac ? "cmd" : "meta"}.`;
 }
 
 /**
@@ -951,15 +969,20 @@ export function planPrefix(chord: string, inForce: InForce): TomlEdit[] {
  * A step's choices with the one in force selected (behaviour 9). When the value in force is
  * none of them, **Keep** comes first, with that value, and is selected. The search engine's
  * choices are `engines`, the installed engines the host lists; the colours step's follow the
- * effect in force, with Omarchy only where `omarchy` says a theme is found.
+ * effect in force, with Omarchy only where `omarchy` says a theme is found. `mac`: a prefix of the
+ * user's own shows with macOS's key names.
  */
 export function stepChoices(
   step: SetupStep,
   inForce: InForce,
-  { engines = [], omarchy = false }: { engines?: readonly string[]; omarchy?: boolean } = {},
+  {
+    engines = [],
+    omarchy = false,
+    mac = false,
+  }: { engines?: readonly string[]; omarchy?: boolean; mac?: boolean } = {},
 ): { choices: SetupChoice[]; selected: number } {
   if (step.id === "colours") return colourChoices(step, inForce, omarchy);
-  if (step.id === "prefix_key") return prefixChoices(step, inForce);
+  if (step.id === "prefix_key") return prefixChoices(step, inForce, mac);
   const choices: SetupChoice[] =
     step.id === "search_engine"
       ? engines.map((name) => ({

@@ -317,6 +317,8 @@ support-files = ["file_vimma_extension_signin.sjs"]
 
 ["browser_vimma_workspace_ops.js"]
 
+["browser_vimma_mac_key_names.js"]
+
 ["browser_vimma_mcp.js"]
 
 ["browser_vimma_mcp_agent.js"]
