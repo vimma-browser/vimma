@@ -44,6 +44,7 @@
   "browser_vimma_agent_notice.js": 4,
   "browser_vimma_agent_outside_opens.js": 12,
   "browser_vimma_agent_parity_console.js": 4,
+  "browser_vimma_agent_parity_editor.js": 10,
   "browser_vimma_agent_parity_offscreen.js": 4,
   "browser_vimma_agent_parity_query.js": 5,
   "browser_vimma_agent_parity_refusals.js": 8,

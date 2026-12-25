@@ -61,7 +61,7 @@ describe("one refusal form for a label that no longer works (behaviours 2 and 3)
       fillRefusal("sd", { ...text, hidden: true }, "x"),
       fillRefusal("sd", { ...text, secret: "password" }, "x"),
       fillRefusal("sd", { ...text, field: "file" }, "x"),
-      fillRefusal("sd", { ...text, field: "editable" }, "x"),
+      fillRefusal("sd", { ...text, field: "editable", caption: "Password" }, "x"),
       fillRefusal("sd", { alive: true, kind: "button", field: "none" }, "x"),
       fillRefusal("sd", { ...text, field: "hidden" }, "x"),
       fillRefusal("sd", { ...text, disabled: true }, "x"),

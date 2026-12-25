@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 10 implemented: behaviours 3 to 5 and 8 to 14, P14, and behaviour 2 for
+Status: accepted (deliveries 1 to 11 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
@@ -375,6 +375,27 @@ or spent context, with the Vimma behaviour that answers it.
     pages to the user, because much of what a web app lets a person write goes through such an
     editor. Rejected: key presses to the focused element, because a key goes wherever the page
     has moved the focus, not to the element the question named (P3).
+    Delivery 11 settled the details. Firefox's editor is driven from a background tab without
+    focus: the editor's contents are selected and the document's own editor inserts the value
+    over them (`nsIEditor.insertText`, the path a typed key takes once it is handled), so the
+    page gets a trusted `beforeinput` and `input` of type `insertText`, can take the insertion
+    over in `beforeinput` as editors with their own model do, and can undo it, while the text
+    goes in as text, never as markup. The value replaces the editor's text, as a fill replaces a
+    field's value, because an agent that fills states what the field should hold. A selection the
+    Selection API puts in an editor focuses it in Firefox, so the focus and the page's own selection
+    are put back at once, and a tab the user watches sees the focus come and go without a key.
+    An editor named as a password, one-time code or card field, marked with such an
+    `autocomplete`, or drawn as dots is refused as such a field is, because a page can draw a
+    secret field with a region as easily as with an input; the names are read in English, as
+    form autofill's own patterns mostly are. Only an editor's root is filled, never an element
+    inside it, because the root's name is what says whether the editor is a secret. Text
+    inserted in an editor counts as free text that any form of its document sends, and that a
+    click in another frame of the tab sends, because a page's script sends an editor's text,
+    usually through a hidden field it fills on submit, wherever the editor sits: outside the
+    form, in a shadow root, or in a frame. Rejected: `document.execCommand("insertText")`, because Firefox handles it
+    as the page's own script command, not as input. Rejected: setting the editor's
+    content, because no event would tell the page's editor, whose model would then disagree
+    with what it shows.
 16. **A fixed set of page keys, to one labelled element.** An agent may send `Enter`, `Escape`,
     `Tab`, the arrows and `Space` to one labelled element, never text and never with a modifier,
     because some widgets react only to keys (`Enter` in a search or chat box, `Escape` to close a

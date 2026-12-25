@@ -541,7 +541,9 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     error says how many fields were filled before it. (Since changed: a field the page hid after
     the list is refused, also after the question, and a value a select does not have is refused
     with the select's options; [agent-browser-parity](agent-browser-parity.md) behaviours 4
-    and 5.)
+    and 5.) (Since changed: an editable root is filled, as an insertion through Firefox's editor
+    that counts as typed text, unless its name, `autocomplete` or dots say it is a password,
+    one-time-code or card field; [agent-browser-parity](agent-browser-parity.md) P15.)
 14. **Limits.** At most 32 fields per call, each value at most 1,024 characters with no control
     characters except a newline in a text area, and no character that draws nothing (format,
     zero-width, bidirectional and tag characters, variation selectors, fillers), because text in

@@ -28,6 +28,7 @@ import {
   actDetail,
   actRefusal,
   fillDetail,
+  editorSecretOf,
   fillRefusal,
   parseFillTarget,
   agentElementList,
@@ -905,12 +906,9 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
     expect(fillRefusal("sf", { ...select, secret: "card" }, "12")).toMatch(/payment card field/);
   });
 
-  test("file fields, rich text editors, hidden, disabled and read-only fields are refused", () => {
+  test("file fields, hidden, disabled and read-only fields are refused", () => {
     expect(fillRefusal("sg", { alive: true, kind: "field", field: "file" }, "/etc/passwd")).toBe(
       'field "sg" is a file field; Vimma never fills it: ask the user to choose the file',
-    );
-    expect(fillRefusal("sg", { alive: true, kind: "field", field: "editable" }, "x")).toBe(
-      'label "sg" is a rich text editor; Vimma does not fill those: ask the user to type the text',
     );
     expect(fillRefusal("sg", { alive: true, kind: "field", field: "hidden" }, "x")).toBe(
       'field "sg" is a hidden input; Vimma does not fill it: fill the fields the page shows',
@@ -921,6 +919,47 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
     expect(fillRefusal("sg", { ...text, readonly: true }, "x")).toBe(
       'field "sg" is read-only: set it through the page\'s own control with vimma_activate',
     );
+  });
+
+  // agent-browser-parity P15: a rich text editor takes text, a line break included.
+  test("fill_inserts_into_rich_text: an editor takes text, lines included", () => {
+    const editor = { alive: true, kind: "field", field: "editable", accepts: true };
+    expect(fillRefusal("sg", editor, "x")).toBe(null);
+    expect(fillRefusal("sg", { ...editor, caption: "Message" }, "first\nsecond")).toBe(null);
+    expect(fillRefusal("sg", editor, true)).toBe(
+      'field "sg" takes text, not true or false: pass its value as a string',
+    );
+    expect(fillRefusal("sg", { ...editor, readonly: true }, "x")).toMatch(/is read-only/);
+    expect(fillRefusal("sg", { ...editor, disabled: true }, "x")).toMatch(/is disabled/);
+  });
+
+  test("an editor named or marked as a secret is never filled, by the caption the child reports", () => {
+    const editor = { alive: true, kind: "field", field: "editable", accepts: true };
+    for (const [caption, what] of [
+      ["Password", "password"],
+      ["Enter your passcode", "password"],
+      ["PIN", "password"],
+      ["Verification code", "one-time-code"],
+      ["One-time code", "one-time-code"],
+      ["2FA code", "one-time-code"],
+      ["Card number", "payment card"],
+      ["CVC", "payment card"],
+      ["cvv2", "payment card"],
+      ["Expiry date", "payment card"],
+    ]) {
+      expect(fillRefusal("sg", { ...editor, caption }, "1234"), caption).toBe(
+        `field "sg" is a ${what} field; Vimma never fills it: ask the user to type it`,
+      );
+    }
+    // An autocomplete attribute on the region counts as on a field.
+    expect(fillRefusal("sg", { ...editor, autocomplete: "one-time-code" }, "1")).toMatch(
+      /one-time-code field/,
+    );
+    for (const caption of ["Message", "Pinned notes", "Comment", "Write a reply", "Spinner"]) {
+      expect(fillRefusal("sg", { ...editor, caption }, "hello"), caption).toBe(null);
+    }
+    expect(editorSecretOf("Password")).toBe("password");
+    expect(editorSecretOf("Your message")).toBe(undefined);
   });
 
   test("what is not a field is refused: vimma_activate clicks it", () => {

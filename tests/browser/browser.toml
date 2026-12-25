@@ -389,6 +389,13 @@ support-files = [
   "head_vimma_control.js",
 ]
 
+["browser_vimma_agent_parity_editor.js"]
+support-files = [
+  "file_vimma_agent_parity_editor.html",
+  "file_vimma_agent_parity_editor_frame.html",
+  "head_vimma_control.js",
+]
+
 ["browser_vimma_agent_parity_offscreen.js"]
 support-files = [
   "file_vimma_agent_parity.html",

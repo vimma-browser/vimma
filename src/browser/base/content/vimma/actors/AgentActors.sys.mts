@@ -772,6 +772,40 @@ export const AgentActors = {
   },
 
   /**
+   * The text the agent's fills inserted in rich text editors of the frames `frames`
+   * (agent-browser-parity P15; security.md M28, M97), one reply a frame, each checked like any
+   * reply from a content process: null for a frame that did not answer within `ms`, answered
+   * malformed, or went away, so that a doubt asks. A frame with no document now has nothing.
+   */
+  async agentTypedEditors(
+    frames: CanonicalBrowsingContext[],
+    ms: number,
+  ): Promise<(SentFields | null)[]> {
+    let timer: number | undefined;
+    const late: Promise<null> = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    try {
+      return await Promise.all(
+        frames.map(async (bc) => {
+          if (!bc.currentWindowGlobal) return { fields: [], hidden: 0, more: 0 };
+          try {
+            const raw = await Promise.race([
+              actorFor(bc)?.sendQuery("Vimma:AgentTypedEditors"),
+              late,
+            ]);
+            return parseSentFields(raw);
+          } catch {
+            return null; // the frame navigated or its process went away
+          }
+        }),
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  /**
    * What a payment's question needs of the control an agent's step presses (docs/specs/
    * mcp-checkpoints.md C6, C7): its words and the total the page states before it, checked like
    * any reply from a content process; null when it is gone or the reply is malformed.

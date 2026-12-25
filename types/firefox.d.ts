@@ -156,6 +156,14 @@ interface nsIFocusManager {
   readonly focusedContentBrowsingContext: CanonicalBrowsingContext | null;
   readonly activeWindow: Window | null;
   clearFocus(window: Window): void;
+  /** The element with focus in `window`, which keeps one while it is not the active window. */
+  getFocusedElementForWindow(
+    window: Window,
+    deep: boolean,
+    focusedWindow: { value?: Window | null },
+  ): Element | null;
+  setFocus(element: Element, flags: number): void;
+  readonly FLAG_NOSCROLL: number;
   /** Whether `element` (or a descendant it delegates to) can take focus; flushes frames. */
   elementIsFocusable(element: Element, flags: number): boolean;
 }
@@ -527,6 +535,8 @@ interface nsIDocShell extends nsISupports {
    * a top-level window's. */
   readonly chromeEventHandler: EventTarget | null;
   doCommand(command: string): void;
+  /** The HTMLEditor of a document with an editable region or in design mode, else null. */
+  readonly editor: nsIEditor | null;
 }
 
 // engine/dom/base/nsISelectionController.idl (the members copy mode uses)
@@ -1651,6 +1661,10 @@ interface nsIEditor {
   readonly selection: Selection;
   readonly rootElement: Element;
   endOfDocument(): void;
+  /** Replaces the selection with the text, as typing does (EditorBase::InsertTextAsAction). */
+  insertText(text: string): void;
+  /** Deletes the selection; `action` and `stripWrappers` are nsIEditor's constants. */
+  deleteSelection(action: number, stripWrappers: number): void;
 }
 // engine/dom/base/nsISelectionController.idl
 interface nsISelectionController {
@@ -2721,6 +2735,10 @@ interface XPCOMClasses {
 
 // The interface ids Vimma names, with the constants it and its tests read.
 interface XPCOMInterfaces {
+  nsIEditor: nsIJSIID<nsIEditor> & {
+    readonly eNone: number;
+    readonly eStrip: number;
+  };
   nsIAboutModule: nsIJSIID<nsIAboutModule> & {
     readonly ALLOW_SCRIPT: number;
     readonly IS_SECURE_CHROME_UI: number;

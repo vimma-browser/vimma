@@ -122,9 +122,10 @@ interface WindowGlobalChild {
   readonly innerWindowId: number;
 }
 
-// engine/editor/nsIEditor.idl: whether the editor's transactions have one to undo.
+// engine/editor/nsIEditor.idl: whether the editor's transactions have one to undo, and undoing it.
 interface nsIEditor {
   readonly canUndo: boolean;
+  undo(): void;
 }
 
 /**
