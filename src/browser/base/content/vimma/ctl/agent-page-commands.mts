@@ -105,6 +105,7 @@ import {
 } from "./agent-steps.mjs";
 import {
   LOAD_TIMEOUT_MS,
+  answered,
   docOf,
   notLoading,
   raisePriority,
@@ -272,7 +273,7 @@ async function labelCrop(
   const found = AgentDrive.element(conn, browser, label);
   if ("refused" in found) return found.refused;
   const list = AgentDrive.elementLabels(conn, browser);
-  const now = list?.scroll ? await VimmaActors.scrollPosition(browser) : null;
+  const now = list?.scroll ? await answered(VimmaActors.scrollPosition(browser), null) : null;
   if (!list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y) {
     return labelRefusal(label, "moved");
   }
@@ -342,7 +343,7 @@ async function pageElements(
 > {
   // Where the page is scrolled before the list is made: labels are drawn on a screenshot only
   // while it has not moved since (F20).
-  const scroll = await VimmaActors.scrollPosition(tab.linkedBrowser);
+  const scroll = await answered(VimmaActors.scrollPosition(tab.linkedBrowser), null);
   const view = AgentDrive.viewOf(tab.linkedBrowser);
   let listed;
   try {
@@ -660,14 +661,17 @@ const COMMANDS = {
       truncated ||= capped.truncated;
       part = got.part;
     }
-    const picked = await VimmaActors.selection(
-      tab.linkedBrowser,
-      overview === true ? Math.min(limit, PAGE_PARTS.opening) : limit,
+    const picked = await answered(
+      VimmaActors.selection(
+        tab.linkedBrowser,
+        overview === true ? Math.min(limit, PAGE_PARTS.opening) : limit,
+      ),
+      null,
     );
     let selection: string | null = picked === null ? null : wf(picked);
     let language = null;
     try {
-      const meta = fieldOf(await extractor.getPageMetadata(), "language");
+      const meta = fieldOf(await answered(extractor.getPageMetadata(), null), "language");
       language = typeof meta === "string" && meta ? wf(meta) : null;
     } catch {
       // metadata is a nicety; the text stands without it
@@ -1258,7 +1262,7 @@ const COMMANDS = {
     let stale = false;
     if (labels) {
       const list = AgentDrive.elementLabels(conn, browser);
-      const now = list ? await VimmaActors.scrollPosition(browser) : null;
+      const now = list ? await answered(VimmaActors.scrollPosition(browser), null) : null;
       const moved = !list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y;
       if (list && !moved) drawn = list.byLabel;
       else stale = true;

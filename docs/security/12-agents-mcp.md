@@ -951,13 +951,18 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   unanswered (Vimma's idle limit does not close a connection with a request in flight), and
   `agent-cancel` is not counted (issue #693); a withdrawal that cannot be sent ends the connection, and every call waiting on it fails as on any dropped connection, so no call waits on an id a new connection numbers again. Its 16 is a bound on the calls the client waits
   for; a withdrawn call Vimma never answers holds its place in flight, and the held calls then
-  end at their own deadlines.
+  end at their own deadlines. So that a read does not sit in flight that long, each question
+  `vimma_elements`, `vimma_read_page` and `vimma_screenshot` put to a page's process has a time
+  limit in Vimma (5 s; `answered` in `ctl/agent-waits.mts`): on a page whose process never
+  answers (a hung content process, or one without Vimma's actor) a list or read ends with what
+  it has, and a screenshot, whose scroll checks then fail, is refused (issue #2600).
   [`a_withdrawn_call_counts_in_flight_until_vimma_answers_it`](../../tools/vimma-ctl/tests/mcp.rs),
   [`an_expired_call_counts_in_flight_until_vimma_answers_it`](../../tools/vimma-ctl/tests/mcp.rs),
   [`an_unanswered_ping_counts_in_flight`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_cancelled_held_call_never_reaches_vimma`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_held_call_ends_at_its_deadline`](../../tools/vimma-ctl/tests/mcp.rs),
   [`sixteen_calls_wait_at_most_sent_and_held_together`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`test_reads_end_when_the_page_never_answers`](../../tests/browser/browser_vimma_agent_unanswered.ts),
   [`a count of 100, 33 actions, 513 characters and a 257-character query are refused`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`agent-keys: a tab and 1 to 512 characters of keys, no control characters`](../../packages/vimma-core/test/control-v2.test.ts),
   [`at most 30 agent-keys per connection a minute, in OpenRate's class`](../../packages/vimma-core/test/agent-gate.test.ts),

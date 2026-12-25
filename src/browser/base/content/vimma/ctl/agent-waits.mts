@@ -40,6 +40,30 @@ export function within<T>(ms: number, promise: Promise<T>): Promise<T> {
   ]);
 }
 
+/** How long one question to a page's process may take in an agent call. */
+export const PAGE_ANSWER_MS = 5000;
+
+/**
+ * `promise`, or `fallback` after `ms`: a page's process that never answers (hung, or unable to
+ * load Vimma's actor) must not hold an agent call, which vimma-ctl's own deadline of 390 s would
+ * end only after keeping one of the connection's four places taken all that time.
+ */
+export async function answered<T>(
+  promise: Promise<T>,
+  fallback: T,
+  ms: number = PAGE_ANSWER_MS,
+): Promise<T> {
+  let timer: number | undefined;
+  const late: Promise<T> = new Promise((resolve) => {
+    timer = lazy.setTimeout(resolve, ms, fallback);
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    lazy.clearTimeout(timer);
+  }
+}
+
 interface Raise {
   count: number;
   ours: Set<{ priorityHint: boolean }>;
