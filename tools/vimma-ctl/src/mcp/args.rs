@@ -151,7 +151,7 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     only(
         arguments,
         &[
-            "tab", "label", "elements", "query", "kinds", "hrefs", "read",
+            "tab", "label", "elements", "query", "kinds", "hrefs", "read", "count",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
@@ -159,12 +159,21 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;
+    // agent-browser-parity P17: a double-click, and no other number of clicks.
+    let double = match arguments.get("count").map(Value::as_u64) {
+        None | Some(Some(1)) => false,
+        Some(Some(2)) => true,
+        Some(_) => {
+            return Err("count must be 1 or 2: pass 2 for a double-click, or leave it out".into());
+        }
+    };
     Ok(ToolCall::Activate {
         tab,
         label,
         elements,
         filters,
         read,
+        double,
     })
 }
 
@@ -1286,6 +1295,51 @@ mod tests {
     use super::*;
     use crate::mcp::test_support::*;
     use crate::mcp::{Action, Protocol};
+
+    // agent-browser-parity P17: vimma_activate takes count 2 for a double-click and sends it to
+    // Vimma as such; count 1 is a plain click, sent as one; any other count is a tool error that
+    // says what to pass.
+    #[test]
+    fn activate_takes_count_2_for_a_double_click() {
+        use crate::json::parse;
+        let args = |json: &str| match parse(json).unwrap() {
+            Value::Object(map) => map,
+            _ => panic!("{json}"),
+        };
+        let call = activate_args(&args(r#"{"tab":"3","label":"sd","count":2}"#)).unwrap();
+        assert_eq!(
+            call,
+            ToolCall::Activate {
+                tab: "3".into(),
+                label: "sd".into(),
+                elements: false,
+                filters: ListFilters::default(),
+                read: false,
+                double: true,
+            }
+        );
+        let (command, sent) = call.command();
+        assert_eq!(command, "agent-activate");
+        assert_eq!(
+            sent,
+            parse(r#"{"count":2,"label":"sd","tab":"3"}"#).unwrap()
+        );
+        let once = activate_args(&args(r#"{"tab":"3","label":"sd","count":1}"#)).unwrap();
+        assert_eq!(
+            once.command().1,
+            parse(r#"{"label":"sd","tab":"3"}"#).unwrap()
+        );
+        for bad in ["0", "3", "-1", "1.5", "\"2\"", "true", "null", "[2]"] {
+            let err = activate_args(&args(&format!(
+                r#"{{"tab":"3","label":"sd","count":{bad}}}"#
+            )))
+            .unwrap_err();
+            assert_eq!(
+                err, "count must be 1 or 2: pass 2 for a double-click, or leave it out",
+                "{bad}"
+            );
+        }
+    }
 
     // agent-browser-parity P14: vimma_keys takes a label of the agent's element list, alone or
     // before keys, and sends it to Vimma as the label; a label that is no label, or neither a

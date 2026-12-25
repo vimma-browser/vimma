@@ -208,7 +208,10 @@ status, type and redacted address: M103), and `vimma_elements`' `query` over the
 reaches, each scrolled into view and checked again, a click reaching it included, before an
 agent's step acts on it: M104), and `vimma_inspect` (a fixed set of facts about one element a
 label of the agent's current list names, read by the browser's own code in that element's frame,
-never a value, and the page's words inside the untrusted-content delimiters: M105), in force.
+never a value, and the page's words inside the untrusted-content delimiters: M105), and
+`vimma_activate`'s `count: 2` (a double-click: the click's press twice and an untrusted
+`dblclick`, asked as one click and refused on a link to another page, a submission or a payment:
+M106), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -4351,6 +4354,40 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`inspect_reads_a_frame_as_the_list_shows_it`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
   [`inspect_gives_at_most_30_aria_attributes`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
   [`inspect_ends_when_the_page_never_answers`](../../tests/browser/browser_vimma_agent_parity_inspect.ts)
+- M106. An agent's double-click (`agent-activate` with `count: 2`, `vimma_activate`'s `count`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P17) is one click step: it **must**
+  be refused, checked, asked, granted, counted (one of the 30 clicks a minute, M32), logged and
+  noticed as a single click of the same element is (M25 to M29, M33), with the question, the
+  notice and the `:mcp log` row naming it a double-click, so that what the user allows is what
+  runs. The validator and `vimma-ctl mcp` **must** take a count of 1 or 2 and nothing else, so
+  that no call asks for more clicks than one yes shows. A double-click on an element whose second
+  click would repeat what one yes allowed **must** be refused before the question, in behaviour
+  2's form: a button that may pay (mcp-checkpoints C6), a button that submits a form (F15), and a
+  link to another document (a link that leads only to this page's fragment or runs the page's
+  script is not one); the child **must** refuse one sent with a submission all the same and click
+  nothing. A click that asks every time for another reason (a script's button after the agent
+  typed, agent-typed-sends Y2) asks every time as a double-click too, and both presses run only
+  while no fill came after the question (Y4). The second press **must** run in a task of its own
+  after the first and be checked again as the first was (the element still on its page, still
+  what the question showed, a click still reaching it, the call's time not up), and it **must
+  not** run when any check fails; the result then says that only the first click ran. The
+  `dblclick` **must** be dispatched as the page's own script would (untrusted, M26), after the
+  second press and only while the element is on its page, so that the double-click gives the
+  page no user activation and no browser default action such as a text selection. The allowance
+  for a submission (M28) is never opened for a double-click, so a form the page submits after
+  either press is stopped as the page's own. Not covered: a page's script may do on a
+  double-click what a click on a submit button would (send data with `fetch`), which no
+  question names unless the agent typed into the page first (Y2), as for a single click.
+  [`activate_count_2_double_clicks`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_2_refuses_what_a_second_click_repeats`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_2_says_when_the_second_click_did_not_run`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_1_is_a_single_click`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`is 1 or 2, nothing else`](../../packages/vimma-core/test/agent-double.test.ts),
+  [`a submission, a payment and a link to another page, each with its next step`](../../packages/vimma-core/test/agent-double.test.ts),
+  [`the question, the notice and the transcript say double-click`](../../packages/vimma-core/test/agent-double.test.ts),
+  [`activate_takes_count_2_for_a_double_click`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_double_click_says_so_and_when_only_one_click_ran`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`activate_takes_count_for_a_double_click`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

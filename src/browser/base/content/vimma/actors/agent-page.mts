@@ -85,7 +85,12 @@ export type AgentPageHooks = {
    * The child's click, as the user's hints make it (M26); `still` is checked after the mouse
    * events, and when false nothing is clicked.
    */
-  press: (el: Element, still?: () => boolean) => boolean;
+  press: (el: Element, still?: () => boolean, detail?: 1 | 2) => boolean;
+  /**
+   * The dblclick after an agent's double-click's two presses, dispatched as the page's own
+   * (agent-browser-parity P17); whether it was sent.
+   */
+  dblclick: (el: Element) => boolean;
   /**
    * Runs `fn` as the agent's step: a focus the page makes in listeners it runs as "handling user
    * input" (a checkbox's click()) is not the user's.
@@ -119,6 +124,7 @@ type ElementAsk = {
   skip?: unknown;
   step?: unknown;
   typed?: unknown;
+  count?: unknown;
 };
 
 type StepWatch = {
@@ -144,7 +150,7 @@ export class AgentPage {
    * element and whether it ran or was skipped because the page changed the element before it,
    * or went away.
    */
-  #agentClick: AgentStep<"clicked"> | null = null;
+  #agentClick: AgentStep<"clicked" | "once"> | null = null;
   /**
    * The page as it was just before the agent's last click here (#510), for `changes`: what
    * changed in place when the click loaded no page.
@@ -644,7 +650,8 @@ export class AgentPage {
    * whose time is up (`until`, ms since the epoch) clicks nothing: the parent stopped waiting.
    * @param asked  `submit`: the method and destination the question named, or null; `step`: the
    *   parent's number for this step, said back if it is skipped; `typed`: the generation of the
-   *   typed fields the click was judged with
+   *   typed fields the click was judged with; `count`: 2 for a double-click
+   *   (agent-browser-parity P17), which never submits
    */
   #agentActivate(
     el: Element | undefined,
@@ -656,11 +663,16 @@ export class AgentPage {
       until?: unknown;
       step?: unknown;
       typed?: unknown;
+      count?: unknown;
     },
   ): "ok" | "gone" | "hidden" | "changed" {
     const target = actTargetOf(el);
     if (!el || !target.alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    const double = asked.count === 2;
+    // P17, M106: the parent refuses a double-click on a submission before asking; one named
+    // with a submission all the same clicks nothing, so that one yes never sends a form twice.
+    if (double && asked.submit) return "changed";
     // agent-browser-parity behaviour 4: an element the page hid since the question is not
     // clicked, nor anything that now shows in its place.
     if (target.hidden) return "hidden";
@@ -682,7 +694,7 @@ export class AgentPage {
     // and may cover it in answer before the press.
     const reaches = () => moved !== "shown" || reachableNow(el);
     const typedStill = () => typed === null || typed === this.#typedGen;
-    const click: AgentStep<"clicked"> = {
+    const click: AgentStep<"clicked" | "once"> = {
       gen: asked.gen,
       id: asked.id,
       step: stepOf(asked),
@@ -691,7 +703,7 @@ export class AgentPage {
     this.#agentClick = click;
     this.#agentWatch = null;
     const until = asked.until;
-    this.#afterReply(click, true, () => {
+    this.#afterReply(click, true, (): "clicked" | "once" | "skipped" | "pending" => {
       try {
         if (Date.now() <= until && this.#hooks.onPage(el)) {
           this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
@@ -701,18 +713,39 @@ export class AgentPage {
       }
       this.#startStepWatch();
       // A busy page can delay this past the parent's wait: then nothing is clicked.
-      const press = () => {
+      const may = () => {
         if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
         // Checked before the press's mouse events too, not only before its click().
-        if (!this.#asAsked(el, asked) || !reaches()) return false;
+        return this.#asAsked(el, asked) && reaches();
+      };
+      const press = (detail?: 1 | 2) => {
+        if (!may()) return false;
         // Y4: the values the question showed are sent now; a field that keeps its value is not
         // asked about again, and a new value is.
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
-        return this.#hooks.press(el, () => this.#asAsked(el, asked) && reaches());
+        return this.#hooks.press(el, () => this.#asAsked(el, asked) && reaches(), detail);
       };
       // Only a click the question named as a submission has one to name (M28).
-      const ran = asked.submit ? this.#claimSubmission(click.step, press) : press();
-      return ran ? "clicked" : "skipped";
+      const ran = asked.submit
+        ? this.#claimSubmission(click.step, press)
+        : press(double ? 1 : undefined);
+      if (!ran) return "skipped";
+      if (!double) return "clicked";
+      // P17: the second press in a task of its own, as a person's comes after the page has
+      // handled the first, checked again as the first was; the dblclick after it, while the
+      // element is still on the page. The step stays pending until then, so the parent's wait
+      // starts after the last event; `once` says the second press did not run.
+      Services.tm.dispatchToMainThread(() => {
+        let second = false;
+        try {
+          second = press(2);
+          if (second) this.#hooks.dblclick(el);
+        } catch {
+          // The page broke the second press or its dblclick: what ran is said.
+        }
+        click.outcome = second ? "clicked" : "once";
+      });
+      return "pending";
     });
     return "ok";
   }
@@ -784,9 +817,14 @@ export class AgentPage {
    * page is no longer the frame's; the skip is decided on the old page's `pagehide`, while this
    * actor can still message the parent, so a skipped click or submission (`tell`) reaches it
    * ahead of the next document (#skipped).
-   * @param run  the step; returns its outcome
+   * @param run  the step; returns its outcome, or pending for a step that sets it itself from a
+   *   task it dispatched (a double-click's second press), which always sets it
    */
-  #afterReply<T extends string>(step: AgentStep<T>, tell: boolean, run: () => T | "skipped"): void {
+  #afterReply<T extends string>(
+    step: AgentStep<T>,
+    tell: boolean,
+    run: () => T | "skipped" | "pending",
+  ): void {
     const skipped = () => {
       step.outcome = "skipped";
       if (tell) this.#skipped(step);

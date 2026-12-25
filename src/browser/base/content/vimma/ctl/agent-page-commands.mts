@@ -34,6 +34,7 @@ import {
 import {
   ListedSites,
   actDetail,
+  doubleRefusal,
   fillDetail,
   filterAgentElements,
   labelRefusal,
@@ -1570,9 +1571,12 @@ const COMMANDS = {
       kinds,
       hrefs,
       read = false,
+      count,
     }: AgentArgs["agent-activate"],
     rid: number | undefined,
   ) {
+    // agent-browser-parity P17: the validator lets only 2 through, for a double-click.
+    const double = count === 2;
     // The call's end for a read after the step (lean-page-reading Design 13).
     const readBy = Date.now() + STEP_READ_MS;
     const agent = agentWorkspace(conn);
@@ -1626,6 +1630,19 @@ const COMMANDS = {
     }
     // mcp-checkpoints C6: a click that may pay; Behaviour 4: what a submission sends.
     const pay = await AgentAct.payment(browser, { target: found.target, text: element.text });
+    // P17, security.md M106: a double-click whose second click would pay, send a form or load a
+    // page again is refused before the question, so that one yes never stands for two of them.
+    // Y5: a button, or a link that leads to no other document (`javascript:`, or this page with
+    // another fragment), as a page's script sends from; not an option, tab or other clickable.
+    const scriptLink =
+      !!element.href &&
+      (/^javascript:/i.test(element.href) ||
+        element.href.replace(/#.*$/s, "") === tabUrl(asked.tab).replace(/#.*$/s, ""));
+    const leaves = !!element.href && !scriptLink;
+    const once = double
+      ? doubleRefusal(label, { submit: !!element.submit, pay: !!pay, leaves })
+      : null;
+    if (once) throw refuse("failed", new AgentError("failed", once));
     // agent-browser-parity P15: text the agent inserted in an editor of another frame of the tab
     // is sent text too, as a script of the page may send it with this click.
     // Asked only for a click that may send: a submission, or a script's button.
@@ -1661,12 +1678,6 @@ const COMMANDS = {
       null;
     /** The generation of the typed fields the question shows, which the click names (Y4). */
     let typedGen = undefined as number | undefined;
-    // Y5: a button, or a link that leads to no other document (`javascript:`, or this page with
-    // another fragment), as a page's script sends from; not an option, tab or other clickable.
-    const scriptLink =
-      !!element.href &&
-      (/^javascript:/i.test(element.href) ||
-        element.href.replace(/#.*$/s, "") === tabUrl(asked.tab).replace(/#.*$/s, ""));
     const sends = element.kind === "button" ? !element.href : scriptLink;
     if (!element.submit && !pay && sends) {
       const own = await AgentAct.typed(found.target);
@@ -1699,7 +1710,8 @@ const COMMANDS = {
       ...base,
       kind: element.kind,
       text: wf(element.text ?? ""),
-      detail: wf(actDetail(label, element)),
+      detail: wf(actDetail(label, element, double ? 2 : 1)),
+      ...(double ? { count: 2 } : {}),
       ...(submit ? { submit } : {}),
       // The marks of K2 decided whether it asks; the question and the log show what it sends.
       ...(sent ? { sent: unmarked(sent) } : {}),
@@ -1739,6 +1751,7 @@ const COMMANDS = {
           : null,
         href: element.href ?? null,
         inUse: () => inUse(tab.linkedBrowser),
+        double,
       }),
     );
     if ("refused" in result) {
@@ -1799,6 +1812,7 @@ const COMMANDS = {
       ...(result.blocked ? { blocked: result.blocked } : {}),
       ...(result.stopped ? { stopped: result.stopped } : {}),
       ...(result.changed ? { changed: result.changed } : {}),
+      ...(result.once ? { once: true } : {}),
     };
   },
 

@@ -1059,9 +1059,12 @@ function elementParts(w: What): Part[] {
   return [
     { text: `  ${clean(w.label)} ${clean(w.kind)} "` },
     { text: cutTitle(w.text), isolate: "auto" },
-    { text: '"' },
+    { text: `"${doubleNote(w)}` },
   ];
 }
+
+/** agent-browser-parity P17: a double-click says so wherever its element is named. */
+const doubleNote = (w: What) => (w.count === 2 ? " (double-click)" : "");
 
 /** A fill's question cuts each value, each field's name and the whole list at these columns. */
 const FILL_VALUE_COLUMNS = 40;
@@ -1603,7 +1606,10 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
   ];
   if (typed) {
     parts.push({ text: '"' }, { text: cutTitle(pageText(typed.text)), isolate: "auto" });
-    parts.push({ text: '" on ' }, { text: clean(typed.site), strong: true, isolate: "ltr" });
+    parts.push(
+      { text: `"${doubleNote(w)} on ` },
+      { text: clean(typed.site), strong: true, isolate: "ltr" },
+    );
     parts.push(...sentParts(typed, "  "));
     if (w.elements === true) parts.push({ text: ", then vimma_elements" });
     return { parts, hint: w.here ? "y send it · a always here · n stop" : "y send it · n stop" };
@@ -2160,7 +2166,7 @@ export function stepText(q: { tool: string; what: What }): string {
                 : q.tool === "vimma_elements"
                   ? `listed the buttons and fields of "${cutTitle(w.title)}"`
                   : q.tool === "vimma_activate"
-                    ? `clicked ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"${sentTo(w)}`
+                    ? `${w.count === 2 ? "double-clicked" : "clicked"} ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"${sentTo(w)}`
                     : q.tool === "vimma_hover"
                       ? `hovered ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"`
                       : q.tool === "vimma_fill"

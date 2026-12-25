@@ -834,7 +834,7 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
     }
     case "vimma_activate":
       return afterStep(tab, { elements, read }, filtered, result, [
-        `Clicked ${args.label} in tab ${tab} of Vimma's agent workspace, in the background.`,
+        activateLine(tab, String(args.label ?? ""), args.count === 2, result),
       ]);
     case "vimma_hover":
       // Stryker disable next-line StringLiteral: agent-hover's validator refuses a hover with neither a label nor release, and a release's result carries `released`, so only a hover, which has a label, reads it
@@ -1736,6 +1736,24 @@ const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
  * overview asked for (issue #584; lean-page-reading Design 13).
  * @param hover  a hover's words for what changed in place
  */
+/**
+ * The first line of `vimma_activate`'s result (mcp/render.rs, `activate_text`): a double-click
+ * the page let only the first click of run says so, since the page saw one click, no dblclick
+ * (agent-browser-parity P17).
+ */
+function activateLine(tab: string, label: string, double: boolean, result: AgentResult): string {
+  const where = `in tab ${tab} of Vimma's agent workspace`;
+  if (result.once !== undefined) {
+    if (result.once !== true || !double) throw new Broken("Vimma's result has a bad once");
+    return (
+      `Clicked ${label} ${where} once, in the background: the page changed the element after ` +
+      "the first click, so the second click and the dblclick did not run. Call vimma_elements " +
+      "to see the page now."
+    );
+  }
+  return `${double ? "Double-clicked" : "Clicked"} ${label} ${where}, in the background.`;
+}
+
 function afterStep(
   tab: string,
   { elements, read }: StepAsked,

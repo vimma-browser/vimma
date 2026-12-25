@@ -432,7 +432,8 @@ export class VimmaChild extends JSWindowActorChild {
   /** The agent's page work in this frame (docs/specs/mcp-forms.md, mcp-checkpoints.md). */
   #agent = new AgentPage(this, {
     onPage: (el) => this.#onPage(el),
-    press: (el, still) => this.#press(el, still, { agent: true }),
+    press: (el, still, detail) => this.#press(el, still, { agent: true, detail }),
+    dblclick: (el) => this.#agentDblclick(el),
     asAgent: (fn) => this.#asAgent(fn),
     beforeSubmitCheck: () => this.#beforeSubmitCheck(),
     hover: (el) => this.#agentHover(el),
@@ -1827,28 +1828,21 @@ export class VimmaChild extends JSWindowActorChild {
    * page runs their listeners without "handling user input". click() is called by this actor
    * in both cases, so the page sees a trusted click (mcp-forms F8). Neither gives transient
    * user activation itself: the user's hint wraps the press in asUserGesture, an agent's never.
-   * `still`: checked after the mouse events; when false, no click.
+   * `still`: checked after the mouse events; when false, no click. `detail`: the click count
+   * the mouse events carry, 1 and 2 for the presses of an agent's double-click
+   * (agent-browser-parity P17); click() sets its own.
    * @returns whether it clicked
    */
   #press(
     el: Element,
     still: () => boolean = () => true,
-    { agent = false }: { agent?: boolean } = {},
+    { agent = false, detail }: { agent?: boolean; detail?: 1 | 2 } = {},
   ): boolean {
     // A page this process has replaced since (#onPage): nothing to press.
     const win = this.contentWindow;
     if (!win || !this.#onPage(el)) return false;
     const html = el as HTMLElement;
-    const r = el.getBoundingClientRect();
-    const init = {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      view: win,
-      clientX: r.left + r.width / 2,
-      clientY: r.top + r.height / 2,
-      button: 0,
-    };
+    const init = { ...this.#pointAt(el, win), ...(detail ? { detail } : {}) };
     const events = ["mouseover", "mousedown", "mouseup"].map(
       (type) => new win.MouseEvent(type, { ...init, buttons: type === "mousedown" ? 1 : 0 }),
     );
@@ -1868,6 +1862,34 @@ export class VimmaChild extends JSWindowActorChild {
         : el.dispatchEvent(new win.MouseEvent("click", init));
     if (agent) this.#asAgent(click);
     else click();
+    return true;
+  }
+
+  /** A left button's mouse event at the middle of `el`, as #press sends them. */
+  #pointAt(el: Element, win: Window) {
+    const r = el.getBoundingClientRect();
+    return {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2,
+      button: 0,
+    };
+  }
+
+  /**
+   * The dblclick that ends an agent's double-click (agent-browser-parity P17; security.md M106),
+   * after its two presses: untrusted, as the press's own mouse events are, so that it gives the
+   * page no user activation and no default action of the browser's (a dblclick has none but
+   * the text selection a trusted one makes, which this does not).
+   * @returns whether it was sent
+   */
+  #agentDblclick(el: Element): boolean {
+    const win = this.contentWindow;
+    if (!win || !this.#onPage(el)) return false;
+    dispatchAsPage(el, [new win.MouseEvent("dblclick", { ...this.#pointAt(el, win), detail: 2 })]);
     return true;
   }
 

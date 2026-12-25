@@ -216,6 +216,32 @@ fn read_command(
     Value::Object(args)
 }
 
+/// `agent-activate`'s args: the label, the list and read after the click, and `count: 2` for a
+/// double-click (agent-browser-parity P17), left out for a single click.
+fn activate_command(tool: &ToolCall) -> Value {
+    let ToolCall::Activate {
+        tab,
+        label,
+        elements,
+        filters,
+        read,
+        double,
+    } = tool
+    else {
+        return Value::Null;
+    };
+    let mut args = BTreeMap::from([
+        ("tab".to_string(), text(tab)),
+        ("label".into(), text(label)),
+    ]);
+    list_into(&mut args, *elements, filters);
+    flag_into(&mut args, "read", *read);
+    if *double {
+        args.insert("count".into(), Value::Number(2.0));
+    }
+    Value::Object(args)
+}
+
 /// `agent-keys`' arguments: the keys when there are any, and a label to scroll into view first
 /// (agent-browser-parity P14).
 fn keys_command(tab: &str, keys: &str, label: Option<&str>) -> Value {
@@ -355,21 +381,7 @@ impl ToolCall {
                 flag_into(&mut args, "full", *full);
                 ("agent-elements", Value::Object(args))
             }
-            ToolCall::Activate {
-                tab,
-                label,
-                elements,
-                filters,
-                read,
-            } => {
-                let mut args = BTreeMap::from([
-                    ("tab".to_string(), text(tab)),
-                    ("label".into(), text(label)),
-                ]);
-                list_into(&mut args, *elements, filters);
-                flag_into(&mut args, "read", *read);
-                ("agent-activate", Value::Object(args))
-            }
+            ToolCall::Activate { .. } => ("agent-activate", activate_command(self)),
             ToolCall::Fill {
                 tab,
                 fields,
@@ -571,6 +583,7 @@ mod tests {
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
+                    double: false,
                 },
                 "vimma_activate",
                 "agent-activate",
@@ -764,6 +777,7 @@ mod tests {
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
+                    double: false,
                 },
             ),
         ] {

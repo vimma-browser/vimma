@@ -551,6 +551,24 @@ fn activate_tool() -> Value {
                 ("kinds", step_filter_property("kinds", "array")),
                 ("hrefs", step_filter_property("hrefs", "boolean")),
                 ("read", read_property()),
+                (
+                    "count",
+                    object([
+                        ("type", text("integer")),
+                        (
+                            "enum",
+                            Value::Array(vec![Value::Number(1.0), Value::Number(2.0)]),
+                        ),
+                        (
+                            "description",
+                            text(
+                                "2 for a double-click: two clicks, then a dblclick event, asked \
+                                 as one click is. Refused on a button that submits a form or may \
+                                 pay and on a link to another page. Default 1.",
+                            ),
+                        ),
+                    ]),
+                ),
             ]),
             &["tab", "label"],
         ),
@@ -1708,6 +1726,41 @@ mod tests {
                 "vimma_batch"
             ]
         );
+    }
+
+    /// docs/specs/agent-browser-parity.md P17: `vimma_activate` takes `count`, 1 or 2, for a
+    /// double-click, and its description says what a double-click is refused on.
+    #[test]
+    fn activate_takes_count_for_a_double_click() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let activate = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_activate".into())))
+            .expect("vimma_activate");
+        let schema = activate.get("inputSchema").unwrap();
+        let count = schema
+            .get("properties")
+            .and_then(|p| p.get("count"))
+            .expect("count");
+        assert_eq!(count.get("type"), Some(&Value::String("integer".into())));
+        assert_eq!(
+            count.get("enum"),
+            Some(&Value::Array(vec![Value::Number(1.0), Value::Number(2.0)]))
+        );
+        let Some(Value::String(said)) = count.get("description") else {
+            panic!("no description")
+        };
+        for words in [
+            "double-click",
+            "dblclick",
+            "submits a form",
+            "may pay",
+            "another page",
+        ] {
+            assert!(said.contains(words), "{words}: {said}");
+        }
     }
 
     /// docs/specs/agent-browser-parity.md P22: an inspect only reads, so it is read-only and
