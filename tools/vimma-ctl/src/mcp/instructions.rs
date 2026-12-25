@@ -62,7 +62,9 @@ them, levels with log and info to add the page's console.log and console.info ca
 requests: \"all\" to list the other requests too. When a page shows something only \
 after a while (search \
 results, a message after sending), call vimma_wait with its text or a query rather than reading \
-the page again and again. To run one of the user's bookmarklets on a page, call \
+the page again and again. To answer a question about one element's layout or state (is it \
+shown, how big, which class, is it expanded or disabled), call vimma_inspect with its label rather \
+than taking a screenshot. To run one of the user's bookmarklets on a page, call \
 vimma_bookmarklet with the title they gave you; it works only if they allowed it, and asks them \
 every time. If the user has set up APIs (vimma_api_find with no arguments lists them), prefer \
 them for reading or changing a service's data: vimma_api_find with the service and a few words, \
@@ -235,6 +237,12 @@ mod tests {
             "When a page shows something only after a while (search results, a message after \
              sending), call vimma_wait with its text or a query rather than reading the page \
              again and again."
+        ));
+        // agent-browser-parity P22: a fixed read of one element, not a screenshot.
+        assert!(INSTRUCTIONS.contains(
+            "To answer a question about one element's layout or state (is it shown, how big, \
+             which class, is it expanded or disabled), call vimma_inspect with its label rather \
+             than taking a screenshot."
         ));
         // mcp-forms F31: vimma_screenshot shows the result of a click or a fill.
         assert!(INSTRUCTIONS.contains(

@@ -3420,7 +3420,7 @@ so they are not set up by endpoint: see
 #### Connecting an agent's tool
 
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
-and output, connects to Vimma as an agent (never with full control), and offers nineteen tools:
+and output, connects to Vimma as an agent (never with full control), and offers twenty tools:
 
 | Tool                | What the agent can do                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -3438,6 +3438,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.     |
 | `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                   |
 | `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                         |
+| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.       |
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
@@ -4567,6 +4568,31 @@ that the time ran out, which is a result it can act on and not an error.
   as busy.
 - **A grant covers waits:** each shows `claude-code waited on "Search · Example" (grant)`. At most
   30 a minute.
+
+#### Reading one element's facts
+
+`vimma_inspect` lets an agent answer a question about one element's layout or state (is it
+shown, how big is it, which class does it have, is the menu expanded, is the button disabled)
+without a screenshot and without running code in the page. It names a tab and a label from its
+last [`vimma_elements`](#listing-a-pages-buttons-and-fields) list there, and gets a fixed set of
+facts about that element: its tag; its `id`, `class`, `role`, `href`, `type`, `name` and
+`disabled` attributes and its `aria-` ones; its box (where it is and how big, in the page's
+pixels); whether it is visible; and its computed `display`, `visibility`, `color`,
+`background-color` and `font-size`.
+
+- **Nothing more.** Not the element's text, not its other attributes, and never what a field
+  holds: a password, payment card or one-time-code field is only named as one, with only the
+  `aria-` attributes that state its state, such as `aria-required`, never those that could
+  repeat its value. The agent gives a label, never a selector
+  or code, and cannot ask for other facts.
+- **The page's words are marked.** Attribute values and the tag are the page's, so they reach
+  the agent marked as untrusted web content, as a read of the page does.
+- **Labels of the current list only.** A label of an earlier page, or of an element the page has
+  removed, is refused with `call vimma_elements again`; an element the page hid since the list
+  is read, and said not to be visible. An element in a frame, of the page's own site or another
+  one, is read as the list shows it, its box in the frame's own view.
+- **A grant covers inspects:** each shows `claude-code inspected element sd of "Checkout · Example"
+(grant)`. At most 30 a minute.
 
 #### Several steps in one call
 

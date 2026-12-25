@@ -14,6 +14,12 @@ import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.ts";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
 import { saveResultLine } from "./agent-save.ts";
 import { waitSeconds } from "./agent-wait.ts";
+import {
+  INSPECT_LEFT_MAX,
+  INSPECT_SECRETS,
+  inspectSaid,
+  parseInspectBox,
+} from "./agent-inspect.ts";
 import { REDACTED } from "./agent-redact.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
@@ -54,6 +60,7 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_bookmarklet: "agent-bookmarklet",
   vimma_hover: "agent-hover",
   vimma_wait: "agent-wait",
+  vimma_inspect: "agent-inspect",
   vimma_api_find: "agent-api-find",
   vimma_api_call: "agent-api-call",
   vimma_api_propose: "agent-api-propose",
@@ -851,6 +858,8 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       return consoleText(tab, args, result);
     case "vimma_wait":
       return waitText(tab, args, result);
+    case "vimma_inspect":
+      return inspectText(tab, String(args.label), result);
     case "vimma_show":
       if (result?.shown !== true) throw new Broken("Vimma's result does not say shown");
       return [
@@ -1484,6 +1493,45 @@ function waitText(tab: string, args: Record<string, unknown>, result: AgentResul
       "vimma_read_page or vimma_screenshot.";
   }
   return [item(untrustedHeader(url, title)), item(said)];
+}
+
+/**
+ * `vimma_inspect`'s result (mcp/render.rs, `inspect_text`; agent-browser-parity P22): the page's
+ * header, what Vimma says of the element (visibility, box, a secret, attributes left out), then
+ * the page's facts as Vimma wrapped them. A result of any other shape is a broken protocol.
+ */
+function inspectText(tab: string, label: string, result: AgentResult) {
+  const known = ["url", "title", "element", "box", "visible", "frame", "secret", "left"];
+  if (Object.keys(result ?? {}).some((k) => !known.includes(k))) {
+    throw new Broken("Vimma's result has fields an inspect does not give");
+  }
+  const url = field(result, "url");
+  const title = field(result, "title");
+  const { element, box, visible, frame, secret, left } = result;
+  if (wrappedText(element) === null)
+    throw new Broken("Vimma's result has no element inside the delimiters");
+  const parsed = parseInspectBox(box);
+  if (!parsed) throw new Broken("Vimma's result has no box");
+  if (typeof visible !== "boolean") throw new Broken("Vimma's result has no visible");
+  if (frame !== undefined && frame !== true)
+    throw new Broken("Vimma's result has a malformed frame");
+  if (secret !== undefined && !INSPECT_SECRETS.includes(secret as string)) {
+    throw new Broken("Vimma's result has a malformed secret");
+  }
+  if (
+    left !== undefined &&
+    !(Number.isSafeInteger(left) && (left as number) > 0 && (left as number) <= INSPECT_LEFT_MAX)
+  ) {
+    throw new Broken("Vimma's result has a malformed left");
+  }
+  const said = inspectSaid(tab, label, {
+    box: parsed,
+    visible,
+    frame: frame === true,
+    secret: (secret as string | undefined) ?? null,
+    left: (left as number | undefined) ?? 0,
+  });
+  return [item(untrustedHeader(url, title)), item(said), item(element as string)];
 }
 
 /** vimma-core's AGENT_SCREENSHOT bounds, as mcp/render.rs checks them (mcp-forms F18, F19). */

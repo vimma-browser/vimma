@@ -206,8 +206,11 @@ counts and logs every step as if it came alone: M102), and `vimma_console`'s `re
 status, type and redacted address: M103), and `vimma_elements`' `query` over the whole page
 (its matches off screen, at most 50, by the off-screen count's rules and only what scrolling
 reaches, each scrolled into view and checked again, a click reaching it included, before an
-agent's step acts on it: M104), and `[mcp] sites` in config.toml (hosts whose sites start every
-task's sites, removing the new-site question there and nothing else: M105), in force.
+agent's step acts on it: M104), and `vimma_inspect` (a fixed set of facts about one element a
+label of the agent's current list names, read by the browser's own code in that element's frame,
+never a value, and the page's words inside the untrusted-content delimiters: M105), and
+`[mcp] sites` in config.toml (hosts whose sites start every task's sites, removing the new-site
+question there and nothing else: M106), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -1915,7 +1918,7 @@ the page's own and can carry tokens it put there; they come only from the agent'
 [`console_lists_as_untrusted_content`](../../tools/vimma-ctl/src/mcp/render.rs)
 
 - M32. More than 30 `agent-elements` calls, 30 `agent-activate`, `agent-fill` and `agent-hover`
-  calls together (M67), 12 `agent-screenshot` calls, 30 `agent-console` calls, or 30 `agent-wait` calls (M98), of one connection a minute (mcp-forms F21, F26), counted when asked and before the
+  calls together (M67), 12 `agent-screenshot` calls, 30 `agent-console` calls, 30 `agent-wait` calls (M98), or 30 `agent-inspect` calls (M105), of one connection a minute (mcp-forms F21, F26), counted when asked and before the
   question, **must** be denied as `busy`, so a grant cannot flood a page and a refused call
   cannot loop; an `agent-open`, `agent-activate` or `agent-fill` asked with `elements` counts
   as an `agent-elements` call as well (issue #584), and with those used up it is denied as
@@ -1941,7 +1944,9 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`test_console_under_a_grant_notice_log_and_rate`](../../tests/browser/browser_vimma_mcp_console.ts),
   [`vimma_console: the tab in the question, the page in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts),
   [`its own rate: 30 calls a minute per connection`](../../packages/vimma-core/test/agent-wait-for.test.ts),
-  [`wait_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
+  [`wait_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`its own rate: 30 calls a minute per connection`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`inspect_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_inspect.ts)
 - M33. A payment step (mcp-checkpoints C6) **must** ask under any grant, with only `y` and `n`
   (`x` is a plain no; `a` is no answer there and an allowance of M28 **never** covers it), and
   its yes **never** makes, lengthens or ends a grant; its no denies that step only. The pay
@@ -3925,7 +3930,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   the user answered yes showed, before or during a grant, for as long as the connection lasts
   (not a show or a checkpoint);
   the sites of the services in force for the connection in `apis/`; the default search
-  engine's; and those of `[mcp] sites` in config.toml (M105). An agent's reply, page text, a followed link and the other tabs a connection sees
+  engine's; and those of `[mcp] sites` in config.toml (M106). An agent's reply, page text, a followed link and the other tabs a connection sees
   when its grant is made **never** add one. A call that a grant let run without its
   own question (a grant made or released while it waited) asks for its site before it runs.
   Without a grant nothing changes (M1). Following a link the page offers (M18, M29), back,
@@ -4294,7 +4299,61 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`kept, marked, only for an element collection asked with a query`](../../packages/vimma-core/test/agent-page-query.test.ts),
   [`keys_take_a_label_to_scroll_into_view`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`query_list_reaches_the_whole_page`](../../tools/vimma-ctl/src/mcp/render.rs)
-- M105. `[mcp] sites` in config.toml ([agent-browser-parity](../specs/agent-browser-parity.md)
+- M105. An agent's inspect (`agent-inspect`, `vimma_inspect`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P22) is a read: it **must** be asked,
+  granted, logged and noticed as `vimma_read_page` is, under its own rate (M32), and only on an
+  http or https page of the agent workspace and an element whose document is one. It takes a tab
+  and a label of the connection's current `vimma_elements` list of that page (M25), never a
+  selector, an expression or a list of facts to read (P3, P8); the validator and `vimma-ctl mcp`
+  refuse anything else before it reaches the browser. The label **must** be checked before the
+  question, so that a label that names nothing asks nothing, and again after it, and refused in
+  the one refusal form when it is of an earlier page or list or its element left the page; an
+  element the page hid since the list is read and said not to be visible. The facts **must** be
+  read by Vimma's actor in the element's own frame (a frame of another site as the list reaches
+  it, never an extension's, M92), from fixed lists in Vimma's code: the tag; the `id`, `class`,
+  `role`, `href`, `type`, `name` and `disabled` attributes and at most 30 `aria-*` ones, each
+  value cut at 200 characters and a link's address at 2,048 after its user name and password
+  are removed (the frame sends up to 8,193, so that an `@` past the cut is still seen); the box in its frame's CSS pixels;
+  whether it is rendered (behaviour 4's test); and the computed `display`, `visibility`,
+  `color`, `background-color` and `font-size`, each cut at 64. Never a value, a text, another
+  attribute or style, or anything the agent names, so that no page code runs and nothing the
+  page holds for the user is read. A sensitive field (a password, payment card or one-time-code
+  field, or a rich text editor that says it is one, as `vimma_fill` knows them, M27) **must** be
+  named as such and **must** give only the aria- attributes that state its state
+  (`aria-disabled`, `aria-hidden`, `aria-invalid`, `aria-readonly`, `aria-required`): never an
+  `aria-value*` attribute, which holds a control's current value, nor an aria- text such as a
+  label, which a masked field may fill with its last digits. The parent **must** check the frame's reply against those lists and
+  bounds and refuse the whole reply that holds anything else, and the frame is given 5 s to
+  answer, so a page's process that never answers ends the call with a refusal. The tag and the
+  attribute and style values are the page's: they **must** reach the agent only inside the
+  untrusted-content delimiters, shown as page strings are (M31: NFKC, no invisible characters,
+  no literal `<` or line separator, a link without its user name and password, M21), and both
+  renderers refuse a result with any other field or a box, visibility or secret of another
+  shape. The tab **must** still show the page asked about before the facts are read and once
+  they are (M8). Not covered: an attribute value the page itself fills with something secret,
+  such as a token in an `id` or a link's address, reaches the agent as a list's would; and a
+  custom widget that is no form field (a `div` with `role="textbox"`) is no sensitive field, so
+  its aria- attributes are given.
+  [`these attributes and aria-* ones, these styles, and bounds on each`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`any other attribute, style or field is a malformed reply, never passed on`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`carries no aria-value* attribute, which holds a control's current value`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`carries only the aria- attributes that state its state, never a text of the page's`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`a link's user name is dropped even when its @ is past what is shown (M21)`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`inspect_drops_a_long_links_user_name`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`no page string can spell a delimiter or a line of its own (M31)`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`a tab and a label of the agent's list, nothing else`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`nothing else, and the page's words only inside the delimiters`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`the question names the tab, and the notice the element and the page`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`inspect_takes_a_tab_and_a_label`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`an_inspect_says_what_vimma_saw_then_wraps_the_pages_facts`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`inspect_is_read_only_and_takes_only_a_label`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`inspect_returns_only_the_fixed_facts`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_never_returns_a_sensitive_value`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_refuses_a_label_that_no_longer_names_its_element`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_reads_a_frame_as_the_list_shows_it`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_gives_at_most_30_aria_attributes`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_ends_when_the_page_never_answers`](../../tests/browser/browser_vimma_agent_parity_inspect.ts)
+- M106. `[mcp] sites` in config.toml ([agent-browser-parity](../specs/agent-browser-parity.md)
   P24; [08-config-toml](08-config-toml.md) F17) names hosts whose sites start every agent task's
   sites, so that under a grant an address or text an agent writes there raises no question for
   its site (M95). It **must** remove that question and nothing else: without a grant every call

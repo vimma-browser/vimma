@@ -7,6 +7,7 @@
 // The actor pair itself is registered by VimmaActors.sys.mts, which sends the host's requests.
 
 import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
+import { parseInspectReply } from "../core/agent-inspect.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { FRAME_CHANGES } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
@@ -30,6 +31,7 @@ import {
 } from "./submit-marks.mjs";
 
 import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { InspectFacts } from "../core/agent-inspect.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 import type { HintTarget } from "./VimmaActors.sys.mjs";
 
@@ -91,6 +93,26 @@ export const AgentActors = {
         id: target.id,
       });
       return raw === undefined ? { alive: false } : parseActTarget(raw);
+    } catch {
+      return { alive: false }; // the frame navigated or its process went away
+    }
+  },
+
+  /**
+   * The fixed facts about the element of a target from an agent's `vimma_elements`, for its
+   * `vimma_inspect` (docs/specs/agent-browser-parity.md P22; security.md M105), checked like any
+   * reply from a content process: a reply with anything past them is malformed (null).
+   * `{ alive: false }` when it is gone, or its frame shows another document or went away.
+   */
+  async agentFacts(target: HintTarget): Promise<InspectFacts | { alive: false } | null> {
+    if (target.bc.currentWindowGlobal !== target.wg) return { alive: false };
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "facts",
+        gen: target.gen,
+        id: target.id,
+      });
+      return raw === undefined ? { alive: false } : parseInspectReply(raw);
     } catch {
       return { alive: false }; // the frame navigated or its process went away
     }

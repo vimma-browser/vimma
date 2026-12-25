@@ -1,0 +1,17 @@
+{
+  "description": "A button's tag, attributes and styles inside the untrusted-content delimiters, its box and that it is visible",
+  "kind": "response",
+  "command": "agent-inspect",
+  "message": {
+    "type": "response",
+    "id": 16,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/checkout",
+      "title": "Checkout · Example",
+      "element": "<untrusted-web-content>\n{\"tag\":\"button\",\"attributes\":{\"id\":\"buy\",\"class\":\"btn primary\",\"type\":\"submit\",\"aria-expanded\":\"false\"},\"styles\":{\"display\":\"inline-block\",\"visibility\":\"visible\",\"color\":\"rgb(255, 255, 255)\",\"background-color\":\"rgb(0, 96, 223)\",\"font-size\":\"16px\"}}\n</untrusted-web-content>",
+      "box": { "x": 84, "y": 184, "width": 112, "height": 32 },
+      "visible": true
+    }
+  }
+}

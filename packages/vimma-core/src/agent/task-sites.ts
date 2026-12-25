@@ -77,7 +77,7 @@ export const quotedEntry = (entry: string) =>
 const LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 /**
- * An entry of `[mcp] sites` (docs/specs/agent-browser-parity.md P24; security.md M105): a host
+ * An entry of `[mcp] sites` (docs/specs/agent-browser-parity.md P24; security.md M106): a host
  * name as written, in its ASCII form, which the host side turns into its site; or why it is not
  * one. Strict, because the list removes a question: only a bare host is taken, never a pattern,
  * an address, a port or a user name, which could be read as more or other than the user meant,

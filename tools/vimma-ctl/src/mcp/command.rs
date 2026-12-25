@@ -246,6 +246,7 @@ impl ToolCall {
             ToolCall::Screenshot { .. } => "vimma_screenshot",
             ToolCall::Console { .. } => "vimma_console",
             ToolCall::Wait { .. } => "vimma_wait",
+            ToolCall::Inspect { .. } => "vimma_inspect",
             ToolCall::Bookmarklet { .. } => "vimma_bookmarklet",
             ToolCall::Hover { .. } => "vimma_hover",
             ToolCall::ApiFind { .. } => "vimma_api_find",
@@ -269,6 +270,7 @@ impl ToolCall {
             | ToolCall::Screenshot { tab, .. }
             | ToolCall::Console { tab, .. }
             | ToolCall::Wait { tab, .. }
+            | ToolCall::Inspect { tab, .. }
             | ToolCall::Hover { tab, .. }
             | ToolCall::Bookmarklet { tab, .. }
             | ToolCall::ApiRecord(RecordAction::Start { tab, .. }) => Some(tab),
@@ -394,6 +396,10 @@ impl ToolCall {
                 filters,
             } => console_command(tab, *since, filters),
             ToolCall::Wait { .. } => wait_command(self),
+            ToolCall::Inspect { tab, label } => (
+                "agent-inspect",
+                object([("tab", text(tab)), ("label", text(label))]),
+            ),
             ToolCall::Bookmarklet { tab, name } => (
                 "agent-bookmarklet",
                 object([("tab", text(tab)), ("name", text(name))]),
@@ -1131,6 +1137,8 @@ mod tests {
             ("agent-hover", "vimma_hover"),
             // docs/specs/agent-browser-parity.md behaviour 10.
             ("agent-wait", "vimma_wait"),
+            // docs/specs/agent-browser-parity.md P22.
+            ("agent-inspect", "vimma_inspect"),
             // docs/specs/agent-apis.md behaviours 10, 11 and 22.
             ("agent-api-find", "vimma_api_find"),
             ("agent-api-call", "vimma_api_call"),
@@ -1223,6 +1231,7 @@ mod tests {
             ("agent-hover", "agent-hover", "vimma_hover"),
             ("agent-hover-release", "agent-hover-release", "vimma_hover"),
             ("agent-wait", "agent-wait", "vimma_wait"),
+            ("agent-inspect", "agent-inspect", "vimma_inspect"),
             ("agent-api-find", "agent-api-find", "vimma_api_find"),
             (
                 "agent-api-find-list",

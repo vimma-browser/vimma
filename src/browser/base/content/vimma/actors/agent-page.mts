@@ -32,6 +32,7 @@ import {
 } from "../core/recorded-derive.mjs";
 import {
   actTargetOf,
+  inspectFactsOf,
   cardFieldShown,
   passwordFieldShown,
   typedEditorsOf,
@@ -427,6 +428,9 @@ export class AgentPage {
         return this.#hooks.onPage(el);
       case "inspect":
         return actTargetOf(el);
+      case "facts":
+        // agent-browser-parity P22: the fixed facts of an agent's vimma_inspect, nothing more.
+        return inspectFactsOf(el);
       case "activate":
         return this.#agentActivate(el, data);
       case "hover":
