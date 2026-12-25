@@ -193,6 +193,16 @@ addTidyTask(async function screenshot_of_label_is_cropped() {
   const small = await shot(c, tab, { label: go });
   Assert.ok(small.ok && small.result.crop, "without full too");
   Assert.lessOrEqual(Math.abs(small.result.width - wide), 2, "at the same size");
+  // A zoomed page: the element is larger on screen, and so is its image.
+  tab.linkedBrowser.fullZoom = 2;
+  await listed(tab, c);
+  const zoomed = await shot(c, tab, { label: go, full: true });
+  tab.linkedBrowser.fullZoom = 1;
+  Assert.ok(zoomed.ok && zoomed.result.crop, `a zoomed page's element: ${zoomed.error?.message}`);
+  const big = await decode(zoomed.result);
+  Assert.lessOrEqual(Math.abs(big.width - 2 * wide), 3, `twice as wide zoomed: ${big.width}`);
+  Assert.ok(near(big.at(big.width / 2, big.height / 2), [255, 0, 0]), "the button, zoomed");
+  await listed(tab, c);
   // A label with labels is refused before it reaches the browser's handler.
   const both = await shot(c, tab, { label: go, labels: true });
   Assert.equal(both.error?.code, "invalid-args", "label and labels together are refused");
