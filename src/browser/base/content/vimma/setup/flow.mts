@@ -40,7 +40,7 @@ const {
   prefixRefusal,
   rememberKey,
 } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/setup-steps.mjs");
-const { chordFromEvent, formatKey } = ChromeUtils.importESModule(
+const { chordFromEvent, displayChordText, formatKey } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/keys.mjs",
 );
 
@@ -508,14 +508,16 @@ function drawRecording(v: StepView) {
   $("v2-choices").hidden = true;
   $("v2-record").hidden = false;
   const chord = r.chord;
+  const rules = v.prefixRules;
+  // Option composes a character on macOS, so opt+w would be refused there.
   $("v2-record-ask").textContent = !chord
-    ? "Press the key combination you want, such as ctrl+a or alt+w."
+    ? `Press the key combination you want, such as ctrl+a or ${rules?.mac ? "cmd+e" : "alt+w"}.`
     : r.refused
       ? "Press another key combination."
       : "Press enter to save it, or another key combination instead.";
   $("v2-record-chord").hidden = !chord;
-  $("v2-record-key").textContent = chord ?? "";
-  const rules = v.prefixRules;
+  // The line it writes keeps config.toml's notation; the key shows as the platform names it.
+  $("v2-record-key").textContent = chord ? displayChordText(chord, { mac: rules?.mac }) : "";
   const lists = chord && !r.refused && rules ? prefixListKeys(chord, rules) : [];
   $("v2-record-lists").replaceChildren(
     ...(lists.length

@@ -872,7 +872,7 @@ What the steps do:
   comes over with Firefox Sync ([Moving over](#moving-over-from-firefox-or-chrome)).
 - **Address bar.** Shown or hidden. The step names the keys that reach the address bar while it
   is hidden (`ctrl+l`, `alt+d`, `I` and `ctrl+b u` with the default keys; `cmd+l` instead of
-  `alt+d` on macOS, written `meta+l` in config.toml).
+  `alt+d` on macOS, written `cmd+l` or `meta+l` in config.toml).
 - **Tab line.** Off, always, or only with two or more tabs, the default ([Tab line](#tab-line)).
 - **Prefix key.** `ctrl+b`, or **Choose your own**: press `enter` on it, then the key
   combination you want (`ctrl+a` as in tmux, `alt+w`, …). The step shows the line it will write
@@ -2426,8 +2426,7 @@ under "Commands", one row each. A command in it that does not exist is an error 
 
 Option types characters on a Mac (Option+1 is `¡`) and moves the caret by word (Option+left),
 so the default keys that are `alt` chords on Linux would never run there. On macOS they are
-Firefox's own macOS keys instead, the ones a Mac user already knows (written `meta` in
-config.toml):
+Firefox's own macOS keys instead, the ones a Mac user already knows:
 
 | Action                                      | Linux                    | macOS                                       |
 | ------------------------------------------- | ------------------------ | ------------------------------------------- |
@@ -2443,12 +2442,17 @@ address bar moves to the start of the line, and `cmd+[` goes back from there.
 [bindings.md](bindings.md#on-macos) lists them, `ctrl+b ?` shows the ones in force, and a
 `[keys]` list in config.toml replaces them as it does any default.
 
+On macOS, Vimma names Command `cmd` and Option `opt` wherever it shows a key: `ctrl+b ?`, the
+tutorial, the status bar, the setup and about:vimma. In config.toml, write either name: `cmd+l` and `meta+l`
+are the same key, as are `opt+home` and `alt+home`, on every platform, so a config written on
+a Mac also loads on Linux.
+
 The same holds for an `alt` chord of your own on a letter, digit or symbol key: Option+j types `∆`, and Vimma matches the
 character ([Keyboard layouts](#keyboard-layouts)), so an `alt+j` binding never runs on a Mac, as
 in a Mac terminal by default. Bind such an action to a `ctrl` or `meta` (`cmd`) chord there.
 
 **Firefox's other macOS keys** use `cmd` where Linux has `ctrl` (`cmd+t`, `cmd+w`, written
-`meta+t` in config.toml), and it has tab keys of its own: `meta+{` and `meta+}` (cmd+shift+[ and
+`cmd+t` or `meta+t` in config.toml), and it has tab keys of its own: `meta+{` and `meta+}` (cmd+shift+[ and
 cmd+shift+]), also with `ctrl` (`ctrl+meta+{`, `ctrl+meta+}`), and `alt+meta+left`,
 `alt+meta+right`, `alt+meta+up` and `alt+meta+down`. Its sidebar keys use `ctrl`: `ctrl+x` (AI
 chatbot), `ctrl+z` (show or hide the sidebar) and `ctrl+u` (open tabs, which stays Vimma's

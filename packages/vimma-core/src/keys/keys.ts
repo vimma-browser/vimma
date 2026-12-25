@@ -106,6 +106,16 @@ const VIM_MODIFIERS: Record<string, Modifier> = {
 const MOD_ORDER: readonly Modifier[] = ["ctrl", "alt", "shift", "meta"];
 
 /**
+ * How keys are shown to the user. `mac`: macOS, whose keyboards and menus name meta Command and
+ * alt Option, so Vimma writes them `cmd` and `opt` there; parseKey reads both spellings on every
+ * platform, so what a Mac shows can be typed into config.toml anywhere (#2565).
+ */
+export type KeyDisplay = { mac?: boolean };
+
+/** macOS's names for the modifiers whose canonical name a Mac user does not know. */
+const MAC_NAMES: Partial<Record<Modifier, string>> = { alt: "opt", meta: "cmd" };
+
+/**
  * Normalise a key name and fold shift into it where the character already carries it.
  */
 function normaliseKey(raw: string, shift: boolean): { key: string; shift: boolean } | null {
@@ -174,11 +184,17 @@ export function parseKey(text: string): Chord {
  * Canonical text for a chord. Non-canonical input (e.g. shift on "?") is canonicalised.
  */
 export function formatKey(chord: Chord): string {
+  return chordText(chord, false);
+}
+
+/** formatKey's text, with macOS's modifier names when `mac`. */
+function chordText(chord: Chord, mac: boolean): string {
   // Stryker disable next-line ObjectLiteral: the fallback repeats chord's own key and shift, which the spread below already copies
   const norm = normaliseKey(chord.key, chord.shift) ?? { key: chord.key, shift: chord.shift };
   const c = { ...chord, ...norm };
   const mods = MOD_ORDER.filter((m) => c[m]);
-  return [...mods, own(FORMAT_NAMES, c.key) ?? c.key].join("+");
+  const names = mac ? mods.map((m) => MAC_NAMES[m] ?? m) : mods;
+  return [...names, own(FORMAT_NAMES, c.key) ?? c.key].join("+");
 }
 
 /**
@@ -248,8 +264,8 @@ export function parseBinding(text: string): BindingElement[] {
 /**
  * A chord as a user reads it: canonical, except that a bare `-` or `+` shows as itself.
  */
-export function displayKey(chord: Chord): string {
-  const text = formatKey(chord);
+export function displayKey(chord: Chord, { mac = false }: KeyDisplay = {}): string {
+  const text = chordText(chord, mac);
   return text === "minus" ? "-" : text === "plus" ? "+" : text;
 }
 
@@ -261,17 +277,18 @@ export function displayKey(chord: Chord): string {
  */
 export function displayBinding(
   text: string,
-  { prefix, leader }: { prefix: Chord; leader: Chord },
+  { prefix, leader, mac = false }: { prefix: Chord; leader: Chord } & KeyDisplay,
 ): string {
+  const show = (chord: Chord) => displayKey(chord, { mac });
   const words: string[] = [];
   // Stryker disable next-line MethodExpression: an empty segment adds no word, so leaving the empty strings in changes nothing
   for (const seg of text.trim().split(/\s+/).filter(Boolean)) {
     if (seg.toLowerCase().startsWith("prefix+")) {
-      words.push(displayKey(prefix), displayKey(parseKey(seg.slice("prefix+".length))));
+      words.push(show(prefix), show(parseKey(seg.slice("prefix+".length))));
       continue;
     }
     if (!seg.startsWith("<") && seg.length > 1 && (seg.includes("+") || normaliseKey(seg, false))) {
-      words.push(displayKey(parseKey(seg)));
+      words.push(show(parseKey(seg)));
       continue;
     }
     let run = "";
@@ -285,12 +302,26 @@ export function displayBinding(
       if (!el) throw new KeyNotationError(`unknown key "${seg.slice(i, close + 1)}"`);
       if (run) words.push(run);
       run = "";
-      words.push(displayKey("special" in el ? leader : el));
+      words.push(show("special" in el ? leader : el));
       i = close;
     }
     if (run) words.push(run);
   }
   return words.join(" ");
+}
+
+/**
+ * A canonical chord's text (formatKey's) as a user reads it on the platform: the same text but
+ * for the modifiers' names on macOS. Text that is no chord, such as a pending `prefix`, stays
+ * as it is.
+ */
+export function displayChordText(text: string, { mac = false }: KeyDisplay = {}): string {
+  if (!mac) return text;
+  try {
+    return chordText(parseKey(text), true);
+  } catch {
+    return text;
+  }
 }
 
 /**
