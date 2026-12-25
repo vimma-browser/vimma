@@ -134,8 +134,14 @@ describe("the question and the agent's line of a saved screenshot", () => {
     const parts = (questionLine(q as never, { grantMinutes: 0 }) as { parts: Part[] }).parts;
     expect(parts).toContainEqual({ text: "wants to save a screenshot", warn: true });
     expect(parts).toContainEqual({ text: "bug (1).png", isolate: "auto" });
-    // No text to show whole: `:mcp request` has nothing for it.
+    // No text to show whole: `:mcp request` has nothing for it, and the hint does not offer it.
     expect(requestView(q as never)).toBeNull();
+    expect((questionLine(q as never, { grantMinutes: 0 }) as { hint: string }).hint).toBe(
+      "y save it · n stop",
+    );
+    expect(
+      (questionLine(q as never, { grantMinutes: 0, slot: true }) as { hint: string }).hint,
+    ).toBe("y save it · n stop");
     expect(agentAlertText(q as never)).toBe("c asks to save a screenshot");
     expect(checkpointAction(q)).toBe('save "bug (1).png" (image/png, 182 kB, 1280 x 800 pixels)');
   });

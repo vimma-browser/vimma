@@ -1485,6 +1485,8 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
       parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
       return { parts, hint: "y keep it unscanned · n delete" };
     }
+    // A saved screenshot (agent-browser-parity P19) has no text for `:mcp request` to show.
+    if (typeof w.whole !== "string") return { parts, hint: "y save it · n stop" };
     // The slot takes every key while its window has focus, so `:` there opens the text itself
     // (host/agent-ui.mts) and `:mcp request` cannot be typed (issue #1788).
     const show = slot ? ": shows the text" : ":mcp request shows the text";
