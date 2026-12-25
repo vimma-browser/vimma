@@ -396,7 +396,9 @@ const LABEL_CAUSES: Readonly<Record<LabelCause, string>> = Object.freeze({
   "new-page": "is of an earlier page (a new page loaded)",
   unlisted: "is not in your last vimma_elements list of this page",
   // agent-browser-parity behaviour 9: an image of one element is cut at the box its list gave.
-  moved: "may have moved (the page scrolled after the list, or the list is over 2 minutes old)",
+  moved:
+    "may have moved (the page scrolled, zoomed or resized after the list, or the list is over 2 " +
+    "minutes old)",
   "off-screen": "is not on screen (the page moved it out of view)",
 });
 
@@ -837,6 +839,27 @@ export function screenshotCrop(
   const width = Math.min(viewport.width, Math.ceil(right + margin)) - x;
   const height = Math.min(viewport.height, Math.ceil(bottom + margin)) - y;
   return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+/**
+ * The scale an image of one element is drawn at (behaviour 9): the part's own, as screenshotScale
+ * gives it for the part's size in the chrome's pixels, so that a small element is drawn at the
+ * device's pixels; but the whole viewport is drawn at that scale before it is cut, so never
+ * more than keeps that drawing within AGENT_SCREENSHOT's largest image, width times height
+ * pixels. Null when there is nothing to draw.
+ * @param part  the part's size in the chrome's CSS pixels (the page's times its zoom)
+ * @param viewport  the viewport's, in the same pixels
+ */
+export function screenshotCropScale(
+  part: { width: number; height: number },
+  viewport: { width: number; height: number },
+  dpr: number,
+  maxWidth: number,
+): number | null {
+  const fit = screenshotScale(part.width, dpr, part.height, maxWidth);
+  const area = viewport.width * viewport.height;
+  if (fit === null || !(area > 0)) return null;
+  return Math.min(fit, Math.sqrt((AGENT_SCREENSHOT.width * AGENT_SCREENSHOT.height) / area));
 }
 
 // ---------------------------------------------------------------------------------------------

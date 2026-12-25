@@ -1797,13 +1797,18 @@ navigation; else none is drawn and the result says the list is stale. An image o
 (`label`, [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 9) **must** come
 only from a label of the connection's current `vimma_elements` list of that page, never from a
 selector or coordinates the agent writes, and only while the top frame has not scrolled since
-the list and for 120 s after it, while the element is still in its document and rendered:
-checked before the question, again after it, and the scroll once more just before the drawing.
-It **must** be the list's box with a 16-pixel margin cut to the viewport, so that it never
-shows what is off screen, where the checks below do not look; the whole viewport is drawn and
-cut in the parent, and every refusal below applies to it as to a whole screenshot, a sensitive
-value beside the box as well as inside it, because a crop of a page that holds a secret is
-still a capture of that page. `label` and `labels: true` together are refused by the validator
+the list, its zoom and viewport size are those of the list, and for 120 s after it, while the
+element is still in its document and rendered: checked before the question, again after it,
+and the scroll once more just before and again just after the drawing. The check before the
+question asks the element's frame whether it is still there and rendered, without a question,
+as `vimma_activate`'s refusals do; it tells the agent nothing its own list did not. It **must**
+be the list's box with a 16-pixel margin cut to the viewport, so that it never shows what is
+off screen, where the checks below do not look; the whole viewport is drawn and cut in the
+parent, and every refusal below applies to it as to a whole screenshot, a sensitive value
+beside the box as well as inside it, because a crop of a page that holds a secret is still a
+capture of that page. The part is drawn at up to the device's pixel ratio, so it may show finer
+detail than the default whole image, never anything outside the viewport; the viewport drawn
+before the cut is kept within 1,280 by 16,384 pixels' worth. `label` and `labels: true` together are refused by the validator
 and by `vimma-ctl mcp`, and the result carries `crop: true` only for a label. A screenshot **must** be refused (F21) while a sensitive field as above, with a value,
 meets the viewport of any frame of the tab: each frame's child checks, just before and again
 just after the drawing, every form control of its document and its open and closed shadow
@@ -1832,6 +1837,7 @@ within the moment of the drawing, between the two checks, is not seen by either.
 [`screenshot_of_label_refuses_a_label_that_moved`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
 [`screenshot_of_label_checks_again_after_the_question`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
 [`cut to the viewport: nothing beyond the screen is drawn`](../../packages/vimma-core/test/agent-shot-label.test.ts),
+[`the whole viewport drawn first stays within the largest image`](../../packages/vimma-core/test/agent-shot-label.test.ts),
 [`never a selector, an area, or a label with labels`](../../packages/vimma-core/test/agent-shot-label.test.ts),
 [`screenshot_takes_a_label_of_the_list`](../../tools/vimma-ctl/src/mcp/args.rs),
 [`a_screenshot_of_a_label_says_it_is_of_that_element`](../../tools/vimma-ctl/src/mcp/render.rs),

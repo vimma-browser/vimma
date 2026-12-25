@@ -198,7 +198,8 @@ const STEP_READ_MS = 330000;
 /**
  * The element `label` names for an image of it (agent-browser-parity behaviour 9): its box as
  * the connection's current `vimma_elements` list of the page gave it, while the page has not
- * scrolled since and the list is younger than AGENT_ELEMENTS.drawMs (as F20's drawn labels),
+ * scrolled since, its zoom and viewport size are as they were (either moves its elements
+ * without a scroll), and the list is younger than AGENT_ELEMENTS.drawMs (as F20's drawn labels),
  * and while the element is in its document and rendered; else the refusal, in the one form of a
  * label that no longer works (behaviours 2 and 3).
  */
@@ -212,6 +213,11 @@ async function labelCrop(
   const list = AgentDrive.elementLabels(conn, browser);
   const now = list?.scroll ? await VimmaActors.scrollPosition(browser) : null;
   if (!list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y) {
+    return labelRefusal(label, "moved");
+  }
+  const view = AgentDrive.viewOf(browser);
+  const was = list.view;
+  if (!was || was.zoom !== view.zoom || was.width !== view.width || was.height !== view.height) {
     return labelRefusal(label, "moved");
   }
   const refused = await AgentAct.shown(found.target, label);
@@ -276,6 +282,7 @@ async function pageElements(
   // Where the page is scrolled before the list is made: labels are drawn on a screenshot only
   // while it has not moved since (F20).
   const scroll = await VimmaActors.scrollPosition(tab.linkedBrowser);
+  const view = AgentDrive.viewOf(tab.linkedBrowser);
   let listed;
   try {
     listed = await AgentAct.elements(tab, {
@@ -291,7 +298,7 @@ async function pageElements(
   }
   if ("refused" in listed) return listed;
   still();
-  AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll);
+  AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll, view);
   if (listed.site) listedSites.set(conn, listed.site, listed.lines);
   return {
     elements: listed.elements,

@@ -4418,7 +4418,8 @@ and a PNG when that fits. With `labels`, the labels of the agent's last
 has not scrolled since. With `label`, one label of that list, the image shows only that element
 with a 16-pixel margin around it, a smaller image for a closer look at one button, field or
 picture; it is refused, with the reason and `call vimma_elements again`, when the page has
-scrolled since the list, the list is over 2 minutes old, or the page hid or removed the element.
+scrolled, zoomed or resized since the list, the list is over 2 minutes old, or the page hid or
+removed the element.
 
 - **Not while a secret shows.** While a password field or payment card field on screen, in the
   page or any of its frames, has a value, the screenshot is refused, because a card number shows

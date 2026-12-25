@@ -1365,6 +1365,9 @@ function screenshotItems(
       "corner of their elements.";
   } else throw new Broken("Vimma's result has labels other than asked");
   // agent-browser-parity behaviour 9: the box of the element asked for, exactly when asked.
+  if (result.crop !== undefined && result.crop !== true) {
+    throw new Broken("Vimma's result has a malformed crop flag");
+  }
   if ((label !== null) !== (result.crop === true)) {
     throw new Broken("Vimma's result is of another part of the page than asked");
   }

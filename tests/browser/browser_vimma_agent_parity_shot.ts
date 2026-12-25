@@ -255,8 +255,8 @@ addTidyTask(async function screenshot_of_label_refuses_a_label_that_moved() {
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => content.scrollTo(0, 40));
   r = await shot(c, tab, { label: go });
   const moved =
-    `label "${go}" may have moved (the page scrolled after the list, or the list is over 2 ` +
-    "minutes old): call vimma_elements again";
+    `label "${go}" may have moved (the page scrolled, zoomed or resized after the list, or the ` +
+    "list is over 2 minutes old): call vimma_elements again";
   Assert.equal(r.error?.message, moved, "a label of a list from before a scroll");
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => content.scrollTo(0, 0));
   // A list past the time its boxes are trusted.
@@ -264,6 +264,12 @@ addTidyTask(async function screenshot_of_label_refuses_a_label_that_moved() {
   r = await shot(c, tab, { label: go });
   AgentDrive._drawMs = null;
   Assert.equal(r.error?.message, moved, "a label of an old list");
+  // The page zoomed since the list: it reflows without a scroll.
+  await listed(tab, c);
+  tab.linkedBrowser.fullZoom = 1.5;
+  r = await shot(c, tab, { label: go });
+  tab.linkedBrowser.fullZoom = 1;
+  Assert.equal(r.error?.message, moved, "a label of a list from before a zoom");
   // The page hid the element after the list.
   await listed(tab, c);
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {

@@ -3,7 +3,12 @@
 // refusals as a whole screenshot; a label whose element moved since the list is refused in the
 // one refusal form (behaviour 2).
 import { describe, expect, test } from "vitest";
-import { AGENT_SCREENSHOT_CROP, labelRefusal, screenshotCrop } from "../src/agent/agent-act.ts";
+import {
+  AGENT_SCREENSHOT_CROP,
+  labelRefusal,
+  screenshotCrop,
+  screenshotCropScale,
+} from "../src/agent/agent-act.ts";
 import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 
@@ -64,11 +69,33 @@ describe("the part of the viewport an image of one element shows", () => {
   });
 });
 
+describe("the scale of an image of one element", () => {
+  test("the device's pixels for a small part, within the width asked", () => {
+    const view = { width: 1280, height: 800 };
+    expect(screenshotCropScale({ width: 112, height: 62 }, view, 2, 1024)).toBe(2);
+    expect(
+      screenshotCropScale({ width: 2000, height: 62 }, { width: 2000, height: 800 }, 1, 1024),
+    ).toBe(1024 / 2000);
+  });
+
+  test("the whole viewport drawn first stays within the largest image", () => {
+    // A 5,120 by 2,880 viewport at 2: 59 million pixels drawn, more than 1,280 x 16,384.
+    const huge = { width: 5120, height: 2880 };
+    const scale = screenshotCropScale({ width: 100, height: 40 }, huge, 2, 1024) as number;
+    expect(scale).toBeCloseTo(Math.sqrt((1280 * 16384) / (5120 * 2880)), 9);
+    expect(huge.width * huge.height * scale * scale).toBeLessThanOrEqual(1280 * 16384 + 1);
+    expect(
+      screenshotCropScale({ width: 100, height: 40 }, { width: 0, height: 800 }, 1, 1024),
+    ).toBe(null);
+    expect(screenshotCropScale({ width: 0, height: 40 }, huge, 1, 1024)).toBe(null);
+  });
+});
+
 describe("a label whose element moved since the list", () => {
   test("is refused in the one refusal form, with vimma_elements as the next step", () => {
     expect(labelRefusal("sd", "moved")).toBe(
-      'label "sd" may have moved (the page scrolled after the list, or the list is over 2 ' +
-        "minutes old): call vimma_elements again",
+      'label "sd" may have moved (the page scrolled, zoomed or resized after the list, or the ' +
+        "list is over 2 minutes old): call vimma_elements again",
     );
     expect(labelRefusal("sd", "off-screen")).toBe(
       'label "sd" is not on screen (the page moved it out of view): call vimma_elements again',
@@ -163,5 +190,14 @@ describe("the built-in agent's vimma_screenshot with label", () => {
     };
     expect(shot({ label: "sd" })).toEqual(broke);
     expect(shot({}, { crop: true })).toEqual(broke);
+    expect(shot({ label: "sd" }, { crop: "yes" })).toEqual({
+      ...broke,
+      content: [
+        {
+          type: "text",
+          text: "Vimma's answer broke the control protocol: Vimma's result has a malformed crop flag.",
+        },
+      ],
+    });
   });
 });

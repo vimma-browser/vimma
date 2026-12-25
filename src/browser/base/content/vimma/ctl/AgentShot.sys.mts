@@ -23,6 +23,7 @@ import {
   AGENT_SCREENSHOT_SMALL,
   labelRefusal,
   screenshotCrop,
+  screenshotCropScale,
   screenshotEncodings,
   screenshotLabels,
   screenshotScale,
@@ -260,13 +261,18 @@ export const AgentShot = {
     // agent-browser-parity behaviour 9: one element's box with a margin, cut to the viewport
     // (in the page's CSS pixels), so that nothing the checks below do not cover is drawn. The
     // part is scaled to fit as a whole viewport is, so a small element is drawn at the device's
-    // pixels rather than shrunk with the page.
+    // pixels rather than shrunk with the page, within a bound on the whole drawing.
     const area = crop
       ? screenshotCrop(crop.rect, { width: box.width / zoom, height: box.height / zoom })
       : null;
     if (crop && !area) return { refused: labelRefusal(crop.label, "off-screen") };
     const fit = area
-      ? screenshotScale(area.width * zoom, win.devicePixelRatio, area.height * zoom, wide)
+      ? screenshotCropScale(
+          { width: area.width * zoom, height: area.height * zoom },
+          box,
+          win.devicePixelRatio,
+          wide,
+        )
       : screenshotScale(box.width, win.devicePixelRatio, box.height, wide);
     const wg = browser.browsingContext?.currentWindowGlobal;
     if (fit === null || !wg) return { refused: SHOT_REFUSALS.unpainted };
