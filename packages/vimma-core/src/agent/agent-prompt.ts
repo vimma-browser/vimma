@@ -102,6 +102,11 @@ export type What = {
   unscanned?: unknown;
   bookmarklet?: unknown;
   service?: unknown;
+  /** A saved screenshot's site (agent-browser-parity P19). */
+  screenshotOf?: unknown;
+  part?: unknown;
+  width?: unknown;
+  height?: unknown;
   method?: unknown;
   detail?: unknown;
   body?: unknown;
@@ -1146,14 +1151,30 @@ function saveParts(w: What): Part[] {
   const ext = clean(w.ext);
   // `save_as` on vimma_api_call (agent-export behaviour 14): the reply of the service named.
   const reply = typeof w.service === "string";
+  // `save_as` on vimma_screenshot (agent-browser-parity P19): an image of the site's page.
+  const shot = !reply && typeof w.screenshotOf === "string";
   return [
     { text: " " },
     // The verb in the warning colour, as every checkpoint's (mcp-checkpoints C3; issue #1789).
-    { text: reply ? "wants to save an API reply" : "wants to save a file", warn: true },
-    { text: reply ? `: ${clean(w.service)} → "` : ': "' },
+    {
+      text: reply
+        ? "wants to save an API reply"
+        : shot
+          ? "wants to save a screenshot"
+          : "wants to save a file",
+      warn: true,
+    },
+    {
+      text: reply ? `: ${clean(w.service)} → "` : shot ? `: ${clean(w.screenshotOf)} → "` : ': "',
+    },
     // Whole, never cut: a name is at most 100 characters (behaviour 6).
     { text: clean(w.name), isolate: "auto" },
-    { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}${pagesOf(w)}, to ` },
+    {
+      text:
+        `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}${pagesOf(w)}` +
+        // A saved screenshot's crop or drawn labels (agent-browser-parity P19).
+        `${shot && typeof w.part === "string" ? `, ${clean(w.part)}` : ""}, to `,
+    },
     { text: clean(w.dir), isolate: "ltr" },
   ];
 }
@@ -1470,6 +1491,8 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
       parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
       return { parts, hint: "y keep it unscanned · n delete" };
     }
+    // A saved screenshot (agent-browser-parity P19) has no text for `:mcp request` to show.
+    if (typeof w.whole !== "string") return { parts, hint: "y save it · n stop" };
     // The slot takes every key while its window has focus, so `:` there opens the text itself
     // (host/agent-ui.mts) and `:mcp request` cannot be typed (issue #1788).
     const show = slot ? ": shows the text" : ":mcp request shows the text";
@@ -2405,7 +2428,9 @@ export function askedText(q: Pick<Asked, "tool" | "what">): string {
   if (q.tool === SAVE_TOOL) {
     return typeof q.what?.service === "string"
       ? "asks to save an API reply"
-      : "asks to save a file";
+      : typeof q.what?.screenshotOf === "string"
+        ? "asks to save a screenshot"
+        : "asks to save a file";
   }
   const asks = ASKS as Record<string, string>;
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";

@@ -28,6 +28,7 @@ import {
   screenshotLabels,
   screenshotScale,
 } from "../core/agent-act.mjs";
+import { SCREENSHOT_SAVE_MAX_BYTES } from "../core/agent-save.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { isEmbeddedExtensionFrame } from "../host/extension-frames.mjs";
@@ -56,6 +57,9 @@ export const SHOT_REFUSALS = Object.freeze({
   acting: "the agent is acting on this tab; try again when that call is done",
   unpainted: "the tab is not painted in the background: call vimma_show first",
   tooLarge: "the screenshot is too large",
+  // agent-browser-parity P19: a saved PNG over SCREENSHOT_SAVE_MAX_BYTES.
+  fileTooLarge:
+    "the PNG file would be over 16 MiB: call vimma_screenshot with label for one element of the page",
   failed: "Vimma could not take a screenshot of this page",
 });
 
@@ -70,9 +74,13 @@ export type ShotCrop = {
   scroll: { x: number; y: number };
 };
 
-/** A screenshot, or why there is none. */
+/**
+ * A screenshot, or why there is none: an image in base64 to return, or with `save`, its PNG's
+ * bytes to write to a file (agent-browser-parity P19).
+ */
 type Shot =
   | { mimeType: string; data: string; width: number; height: number; drawn: number }
+  | { png: Uint8Array; width: number; height: number; drawn: number }
   | { refused: string };
 
 /**
@@ -189,13 +197,16 @@ const acting: WeakMap<MozBrowser, number> = new WeakMap();
 export const AgentShot = {
   /** Test-only: the longest base64 in place of AGENT_SCREENSHOT.base64. */
   _base64Max: null as number | null,
+  /** Test-only: the largest saved PNG in place of SCREENSHOT_SAVE_MAX_BYTES. */
+  _saveMax: null as number | null,
   /** Test-only: runs between the check and the drawing. */
   _beforeDraw: null as (() => unknown) | null,
 
   /**
    * A screenshot of `tab`'s viewport, in the background (F18-F21), with `labels` drawn on it;
    * or why there is none. At most AGENT_SCREENSHOT_SMALL.width pixels wide unless `full`
-   * (issue #584). With `crop`, only that part of the viewport, under the same checks.
+   * (issue #584). With `crop`, only that part of the viewport, under the same checks. With
+   * `save`, the same image as a PNG's bytes, to be written to a file (agent-browser-parity P19).
    * @param win the browser window that holds the tab
    * @param labels the labels to draw, or none
    */
@@ -205,13 +216,14 @@ export const AgentShot = {
     labels: Map<string, HintTarget> | null,
     full: boolean = false,
     crop: ShotCrop | null = null,
+    save: boolean = false,
   ): Promise<Shot> {
     const browser = tab.linkedBrowser;
     if (!onTheWeb(browser.contentPrincipal)) return { refused: SHOT_REFUSALS.notWeb };
     if (acting.get(browser) || capturing.has(browser)) return { refused: SHOT_REFUSALS.acting };
     capturing.add(browser);
     try {
-      return await this.draw(win, browser, labels, full, crop);
+      return await this.draw(win, browser, labels, full, crop, save);
     } finally {
       capturing.delete(browser);
     }
@@ -247,6 +259,7 @@ export const AgentShot = {
     labels: Map<string, HintTarget> | null,
     full: boolean,
     crop: ShotCrop | null,
+    save: boolean,
   ): Promise<Shot> {
     const web = () => onTheWeb(browser.contentPrincipal);
     // The <browser>'s box is the viewport's size in the chrome's CSS pixels; a hidden tab
@@ -345,6 +358,15 @@ export const AgentShot = {
       const placed = screenshotLabels(labels, scale, { width, height });
       drawLabels(ctx, placed, scale, hintColours(win));
       drawn = placed.length;
+    }
+    if (save) {
+      // A file is a PNG whatever its size (P19): it never passes the reply line, so the base64
+      // bound and the JPEG fallback do not apply; its own bound keeps one question's write small.
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      if (blob.size > (this._saveMax ?? SCREENSHOT_SAVE_MAX_BYTES)) {
+        return { refused: SHOT_REFUSALS.fileTooLarge };
+      }
+      return { png: new Uint8Array(await blob.arrayBuffer()), width, height, drawn };
     }
     const image = await encode(canvas, this._base64Max ?? AGENT_SCREENSHOT.base64, full);
     if (!image) return { refused: SHOT_REFUSALS.tooLarge };

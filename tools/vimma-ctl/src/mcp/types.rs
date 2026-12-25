@@ -133,6 +133,9 @@ pub enum ToolCall {
         labels: bool,
         full: bool,
         label: Option<String>,
+        /// agent-browser-parity P19: a base name ending in `.png` to save the image as, in the
+        /// agent download folder after a question, in place of returning it.
+        save_as: Option<String>,
     },
     /// mcp-forms F22: the tab's script errors and failed requests, only those after `since`
     /// (ms since the epoch) when given, chosen by `filters` (agent-browser-parity behaviour 11).

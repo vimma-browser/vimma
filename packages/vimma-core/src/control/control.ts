@@ -20,7 +20,7 @@ import {
   isConsoleLevel,
 } from "../agent/agent-act.ts";
 import { isCtlVersion } from "./ctl-version.ts";
-import { saveAsProblem, saveNameProblem } from "../agent/agent-save.ts";
+import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
 import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
@@ -965,8 +965,14 @@ function checkRequest(m: Obj, errors: string[]) {
     // The viewport of one tab, never an area of the page or another tab (mcp-forms F18); or the
     // box of one element of its last element list, named by its label, never by a selector or
     // coordinates (agent-browser-parity behaviour 9, P3).
-    noExtraFields(args, ["tab", "labels", "full", "label"], errors, "args.");
+    noExtraFields(args, ["tab", "labels", "full", "label", "save_as"], errors, "args.");
     checkTabArg(args, errors);
+    // agent-browser-parity P19: the image saved as a PNG in the agent download folder, under a
+    // base name of vimma_save's rules, never a path the agent writes.
+    if ("save_as" in args) {
+      const problem = screenshotSaveAsProblem(args.save_as);
+      if (problem) errors.push(problem);
+    }
     if ("labels" in args && typeof args.labels !== "boolean") {
       errors.push("labels must be a boolean");
     }
@@ -1091,7 +1097,12 @@ export type AgentArgs = {
   "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean };
   "agent-fill": TabArgs &
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
-  "agent-screenshot": TabArgs & { labels?: boolean; full?: boolean; label?: string };
+  "agent-screenshot": TabArgs & {
+    labels?: boolean;
+    full?: boolean;
+    label?: string;
+    save_as?: string;
+  };
   "agent-console": TabArgs & {
     since?: number;
     pattern?: string;
@@ -1386,7 +1397,9 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-screenshot") {
-    const { labels, label } = args;
+    const { labels, label, save_as } = args;
+    // Stryker disable next-line ConditionalExpression: checkRequest refused a bad name with the same screenshotSaveAsProblem
+    if ("save_as" in args && screenshotSaveAsProblem(save_as) !== null) return null;
     return {
       command,
       args: {
@@ -1394,6 +1407,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
         ...(typeof labels === "boolean" ? { labels } : {}),
         ...(typeof full === "boolean" ? { full } : {}),
         ...(typeof label === "string" ? { label } : {}),
+        ...(typeof save_as === "string" ? { save_as } : {}),
       },
     };
   }
@@ -1726,6 +1740,11 @@ function checkWaitResult(result: Obj, errors: string[]) {
 
 /** The image types a screenshot comes in (mcp-forms F19). */
 const SCREENSHOT_TYPES = Object.freeze(["image/png", "image/jpeg"]);
+/**
+ * The longest result line of a saved screenshot: a name of 100 characters, words, and the folder
+ * as shown, which `[mcp] download_dir` may set to an absolute path of up to PATH_MAX (4,096).
+ */
+const SCREENSHOT_SAVED_MAX = 4400;
 /** Base64 of at least one byte, padded: what `convertToBlob`'s bytes encode to. */
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
@@ -1738,20 +1757,37 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 function checkScreenshotResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale", "crop"],
+    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale", "crop", "saved"],
     errors,
     "result.",
   );
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
-  if (!(SCREENSHOT_TYPES as readonly unknown[]).includes(result.mimeType)) {
+  // agent-browser-parity P19: a screenshot saved with save_as is a file, and the result one line
+  // that names it, in place of the image.
+  const saved = "saved" in result;
+  if (saved) {
+    const line = result.saved;
+    if (
+      typeof line !== "string" ||
+      !line ||
+      line.length > SCREENSHOT_SAVED_MAX ||
+      /[\r\n\u2028\u2029]/.test(line)
+    ) {
+      errors.push(`result.saved must be one line of at most ${SCREENSHOT_SAVED_MAX} characters`);
+    }
+    if ("mimeType" in result || "data" in result) {
+      errors.push("result.saved comes without result.mimeType and result.data");
+    }
+  } else if (!(SCREENSHOT_TYPES as readonly unknown[]).includes(result.mimeType)) {
     errors.push(`result.mimeType must be one of ${SCREENSHOT_TYPES.join(", ")}`);
   }
   const data = result.data;
   if (
-    typeof data !== "string" ||
-    !data ||
-    data.length > AGENT_SCREENSHOT.base64 ||
-    !BASE64.test(data)
+    !saved &&
+    (typeof data !== "string" ||
+      !data ||
+      data.length > AGENT_SCREENSHOT.base64 ||
+      !BASE64.test(data))
   ) {
     errors.push(`result.data must be base64 of at most ${AGENT_SCREENSHOT.base64} characters`);
   }
