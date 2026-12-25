@@ -13,6 +13,7 @@ import { isSensitiveAutocomplete } from "../core/agent-element.mjs";
 import {
   AGENT_CONSOLE,
   agentUrl,
+  filterAgentElements,
   consoleArgsText,
   isExtensionError,
   isExtensionScript,
@@ -22,7 +23,7 @@ import {
 } from "../core/agent-act.mjs";
 import { cutTo } from "../core/agent-keys.mjs";
 import { isConsequential, mayAllowHere, parseSentFields } from "../core/agent-checkpoint.mjs";
-import { quietVerdict } from "../core/agent-wait.mjs";
+import { quietVerdict, textOnPage } from "../core/agent-wait.mjs";
 import {
   MAX_STORAGE_ENTRIES,
   MAX_STORAGE_ITEM_CHARS,
@@ -46,7 +47,9 @@ import {
   sensitiveValueShown,
   sentFieldsOf,
   totalBefore,
+  describeAgentElements,
 } from "./agent-fields.mjs";
+import { collectTargets, viewportSize } from "./hint-collect.mjs";
 
 const lazy = {} as Lazy<"setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -348,6 +351,43 @@ export class AgentPage {
       return textOf(await extractor().getText({ ...options, useSimpleText: true }));
     } catch (e) {
       console.error("vimma agent-read: text", e);
+      return null;
+    }
+  }
+
+  /**
+   * An agent's `vimma_wait` (docs/specs/agent-browser-parity.md behaviour 10): whether `text` is
+   * in this frame's rendered text (innerText: hidden text is not), and whether an element on
+   * this frame's screen matches `query` as `vimma_elements`' query would, its label left aside.
+   * Only the two answers leave the page; nothing is kept, so the agent's listed elements and the
+   * user's hints stay as they were. Null when the frame has no document or the check fails.
+   */
+  waitProbe(data: { text?: unknown; query?: unknown } | undefined): {
+    text: boolean;
+    element: boolean;
+  } | null {
+    const win = this.#actor.contentWindow;
+    const doc = this.#actor.document;
+    if (!win || !doc) return null;
+    const text = typeof data?.text === "string" ? data.text : null;
+    const query = typeof data?.query === "string" ? data.query : null;
+    try {
+      // An SVG or XML document's root has no innerText: such a page shows no text to wait for.
+      const root: { innerText?: unknown } | null = doc.body ?? doc.documentElement;
+      const rendered = typeof root?.innerText === "string" ? root.innerText : "";
+      const shown = text !== null && textOnPage(rendered, text);
+      let element = false;
+      const { vw, vh } = viewportSize(win);
+      // A frame not given its size yet lays nothing out: no element is on its screen yet.
+      if (query !== null && vw > 0 && vh > 0) {
+        const { targets } = collectTargets(win, { linksOnly: false, disabled: true });
+        const { elements } = describeAgentElements(targets.map((t) => t.el));
+        const listed = elements.map((info) => ({ label: "", target: { info } }));
+        element = filterAgentElements(listed, { query }).length > 0;
+      }
+      return { text: shown, element };
+    } catch (e) {
+      console.error("vimma agent-wait: probe", e);
       return null;
     }
   }

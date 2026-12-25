@@ -231,6 +231,7 @@ impl ToolCall {
             ToolCall::Fill { .. } => "vimma_fill",
             ToolCall::Screenshot { .. } => "vimma_screenshot",
             ToolCall::Console { .. } => "vimma_console",
+            ToolCall::Wait { .. } => "vimma_wait",
             ToolCall::Bookmarklet { .. } => "vimma_bookmarklet",
             ToolCall::Hover { .. } => "vimma_hover",
             ToolCall::ApiFind { .. } => "vimma_api_find",
@@ -345,6 +346,7 @@ impl ToolCall {
                 }
                 ("agent-console", Value::Object(args))
             }
+            ToolCall::Wait { .. } => wait_command(self),
             ToolCall::Bookmarklet { tab, name } => (
                 "agent-bookmarklet",
                 object([("tab", text(tab)), ("name", text(name))]),
@@ -390,6 +392,31 @@ fn list_into(args: &mut BTreeMap<String, Value>, elements: bool, filters: &ListF
         flag_into(args, "elements", true);
         filters.insert_into(args);
     }
+}
+
+/// `agent-wait`'s arguments (agent-browser-parity behaviour 10): each one only when given, so
+/// that Vimma applies its own default timeout.
+fn wait_command(call: &ToolCall) -> (&'static str, Value) {
+    let ToolCall::Wait {
+        tab,
+        text: wanted,
+        query,
+        timeout,
+    } = call
+    else {
+        unreachable!("wait_command takes a wait")
+    };
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    if let Some(t) = wanted {
+        args.insert("text".into(), text(t));
+    }
+    if let Some(q) = query {
+        args.insert("query".into(), text(q));
+    }
+    if let Some(t) = timeout {
+        args.insert("timeout".into(), Value::Number(f64::from(*t)));
+    }
+    ("agent-wait", Value::Object(args))
 }
 
 /// `agent-screenshot`: its tab, the flags that are true, and a label of the last element list
@@ -996,6 +1023,8 @@ mod tests {
             ("agent-screenshot", "vimma_screenshot"),
             ("agent-console", "vimma_console"),
             ("agent-hover", "vimma_hover"),
+            // docs/specs/agent-browser-parity.md behaviour 10.
+            ("agent-wait", "vimma_wait"),
             // docs/specs/agent-apis.md behaviours 10, 11 and 22.
             ("agent-api-find", "vimma_api_find"),
             ("agent-api-call", "vimma_api_call"),
@@ -1087,6 +1116,7 @@ mod tests {
             ),
             ("agent-hover", "agent-hover", "vimma_hover"),
             ("agent-hover-release", "agent-hover-release", "vimma_hover"),
+            ("agent-wait", "agent-wait", "vimma_wait"),
             ("agent-api-find", "agent-api-find", "vimma_api_find"),
             (
                 "agent-api-find-list",

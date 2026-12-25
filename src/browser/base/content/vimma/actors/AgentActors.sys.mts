@@ -50,6 +50,9 @@ async function afterCancelledSubmissions(target: HintTarget, until: number): Pro
   }
 }
 
+/** The most frames one look of an agent's wait asks (agentWaitProbe). */
+const WAIT_FRAMES = 100;
+
 export const AgentActors = {
   /**
    * Whether the element of a target from an agent's `vimma_elements` is still in its document
@@ -372,6 +375,66 @@ export const AgentActors = {
           }
         }),
       );
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  /**
+   * Whether `text` is on the page in `browser`, and whether an element on screen there matches
+   * `query`, for an agent's `vimma_wait` (docs/specs/agent-browser-parity.md behaviour 10): each
+   * frame with Vimma's actor is asked in its own process, as `vimma_elements` asks them; an
+   * extension's frame has none and is never asked (security.md M92). The text is asked only of
+   * frames of the top document's site. Only booleans are read back.
+   * A frame that fails, goes away or does not answer within `ms` found nothing.
+   */
+  async agentWaitProbe(
+    browser: MozBrowser,
+    ms: number,
+    { text, query }: { text?: string; query?: string },
+  ): Promise<{ text: boolean; element: boolean }> {
+    // At most WAIT_FRAMES frames, as a console read asks: a page of many frames cannot make
+    // each look of a wait as long as it likes.
+    const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? []).slice(
+      0,
+      WAIT_FRAMES,
+    );
+    let timer: number | undefined;
+    const late: Promise<null> = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    // The text is looked for only in frames of the top document's site, as a read reads the
+    // page's own text: a frame of another site (a widget signed in elsewhere) answers for its
+    // elements only, as vimma_elements lists them.
+    const site = (bc: CanonicalBrowsingContext) => {
+      try {
+        return bc.currentWindowGlobal?.documentPrincipal?.siteOrigin ?? null;
+      } catch {
+        return null;
+      }
+    };
+    const topSite = browser.browsingContext ? site(browser.browsingContext) : null;
+    try {
+      const answers = await Promise.all(
+        frames.map(async (bc) => {
+          const actor = actorFor(bc);
+          if (!actor) return null;
+          const ownText = text !== undefined && topSite !== null && site(bc) === topSite;
+          const asked = { ...(ownText ? { text } : {}), ...(query === undefined ? {} : { query }) };
+          if (!("text" in asked) && !("query" in asked)) return null;
+          try {
+            return await Promise.race([actor.sendQuery("Vimma:AgentWait", asked), late]);
+          } catch {
+            return null; // the frame navigated or its process went away
+          }
+        }),
+      );
+      const said = (r: unknown, key: "text" | "element") =>
+        !!r && typeof r === "object" && key in r && (r as Record<string, unknown>)[key] === true;
+      return {
+        text: text !== undefined && answers.some((r) => said(r, "text")),
+        element: query !== undefined && answers.some((r) => said(r, "element")),
+      };
     } finally {
       clearTimeout(timer);
     }

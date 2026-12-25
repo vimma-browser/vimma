@@ -26,6 +26,7 @@ import {
   OpenRate,
   SCREENSHOT_RATE,
   SHOW_RATE,
+  WAIT_RATE,
   isBuiltinConn,
   wrapUntrusted,
 } from "../core/agent.mjs";
@@ -94,6 +95,7 @@ import {
   wf,
 } from "./agent-steps.mjs";
 import { LOAD_TIMEOUT_MS, docOf, notLoading, raisePriority, within } from "./agent-waits.mjs";
+import { AGENT_WAIT_FOR } from "../core/agent-wait.mjs";
 import { RedirectGuard, siteOfHost, siteOfUrl } from "./agent-sites.mjs";
 import type { ConnId, LogOutcome } from "../core/agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
@@ -104,10 +106,11 @@ import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
 import { allowanceKey, isConsequential, mayAllowHere } from "../core/agent-checkpoint.mjs";
 import type { AgentConn, PageLent } from "./agent-commands.mjs";
 
-type LazyName = "BrowserWindowTracker";
+type LazyName = "BrowserWindowTracker" | "setTimeout";
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
 // What agent-commands.mts lends these commands: its question, `ask`, and the helpers around
@@ -169,6 +172,8 @@ const ACT_CALLS = "vimma_activate, vimma_fill and vimma_hover calls";
 export const shotCalls = new CallRate(SCREENSHOT_RATE);
 /** Each connection's `agent-console`: at most CONSOLE_RATE a minute, counted when asked (F26). */
 export const consoleCalls = new CallRate(CONSOLE_RATE);
+/** Each connection's `agent-wait`: at most WAIT_RATE a minute, counted when asked (behaviour 10). */
+export const waitCalls = new CallRate(WAIT_RATE);
 /**
  * Each connection's last element list of each site (agent-speed S4): what its next list of the
  * site leaves out. A connection is one conversation, so a new one gets every list in full.
@@ -1246,6 +1251,84 @@ const COMMANDS = {
       url: pageUrl(what.url),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),
       ...read,
+    };
+  },
+
+  /**
+   * A wait until `text` is on an agent tab's page, or an element on its screen matches `query`,
+   * for `timeout` seconds at most (docs/specs/agent-browser-parity.md behaviour 10): asked,
+   * granted and logged as a read, read-only so it runs while the user uses the tab (F27), with
+   * its own rate. The page is looked at every AGENT_WAIT_FOR.everyMs in its own processes, and
+   * only whether each was found comes back. The tab must stay as asked before and after each
+   * look (M8): a page that moves to another address ends the wait as `changed`, so the agent
+   * never learns about a page it was not allowed to read. The time running out is a result.
+   */
+  async "agent-wait"(
+    conn: ConnId,
+    state: AgentConn,
+    { tab: id, text, query, timeout = AGENT_WAIT_FOR.defaultS }: AgentArgs["agent-wait"],
+    rid: number | undefined,
+  ) {
+    const agent = agentWorkspace(conn);
+    const asked = findAgentTab(agent, id, conn);
+    const what = { ...describeTab(asked.tab), index: asked.index };
+    // Only a web page's (as F2): a privileged about: page, the start page or a local file moved
+    // into the agent workspace is not the agent's to read. Refused before anything is asked.
+    if (!/^https?:/i.test(what.url)) {
+      throw new AgentError(
+        "failed",
+        "a wait runs only on http and https pages: open one with vimma_open",
+      );
+    }
+    // Counted when asked, before the question, so a refused wait cannot loop.
+    if (!waitCalls.take(conn, Date.now())) {
+      AgentGate.note(conn, "vimma_wait", what, "busy");
+      throw rateDenied(waitCalls, conn, "vimma_wait calls");
+    }
+    await ask(conn, "agent-wait", what, state, rid);
+    /** After the yes, and around every look, the tab must still be as asked (M8). */
+    const still = () => {
+      try {
+        return stillAsAsked(agent, id, what.url, conn);
+      } catch (e) {
+        AgentGate.note(conn, "vimma_wait", what, "changed");
+        throw e;
+      }
+    };
+    const { win, tab } = still();
+    // A lazy tab (restored, or unloaded under memory pressure) loads first, in the background.
+    if (!tab.linkedPanel || tab.hasAttribute("pending")) {
+      await loadedPage(win, tab, what.url, agent.userContextId);
+    }
+    const started = Date.now();
+    const until = started + Math.min(timeout, AGENT_WAIT_FOR.maxS) * 1000;
+    const probe = {
+      ...(text === undefined ? {} : { text }),
+      ...(query === undefined ? {} : { query }),
+    };
+    let found: "text" | "element" | null;
+    for (;;) {
+      still();
+      const seen = await AgentActors.agentWaitProbe(
+        tab.linkedBrowser,
+        AGENT_WAIT_FOR.frameMs,
+        probe,
+      );
+      // What the look saw counts only while the tab is still the page asked about.
+      still();
+      found = seen.text ? "text" : seen.element ? "element" : null;
+      if (found || Date.now() >= until) break;
+      // The connection that asked is gone: nobody waits for the answer.
+      if (!AgentGate.isConnected(conn)) throw denied("cancelled");
+      await new Promise((resolve) =>
+        lazy.setTimeout(resolve, Math.min(AGENT_WAIT_FOR.everyMs, until - Date.now())),
+      );
+    }
+    return {
+      url: pageUrl(what.url),
+      title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+      found,
+      waited: Math.min(Date.now() - started, 2 * AGENT_WAIT_FOR.maxS * 1000),
     };
   },
 

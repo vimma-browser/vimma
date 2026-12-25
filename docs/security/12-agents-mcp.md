@@ -190,7 +190,10 @@ it at full size (M31). [hover](../specs/hover.md) adds `vimma_hover` (an element
 hovered as a mouse resting on it would, with untrusted events and a `:hover` lock, asked and
 limited as a click, so that a control the page shows only under the mouse can be listed and
 clicked: M67), in force, and `vimma_elements` lists what only hovering does something with when
-its `kinds` ask for `hover`.
+its `kinds` ask for `hover`. [agent-browser-parity](../specs/agent-browser-parity.md) adds
+`vimma_wait` (a wait of at most 30 s until a text is on an agent tab's page or an element on its
+screen matches a query, asked, granted and logged as a read, with its own rate, and returning
+only which appeared: M32, M98), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -1861,7 +1864,7 @@ the page's own and can carry tokens it put there; they come only from the agent'
 [`console_lists_as_untrusted_content`](../../tools/vimma-ctl/src/mcp/render.rs)
 
 - M32. More than 30 `agent-elements` calls, 30 `agent-activate`, `agent-fill` and `agent-hover`
-  calls together (M67), 12 `agent-screenshot` calls, or 30 `agent-console` calls, of one connection a minute (mcp-forms F21, F26), counted when asked and before the
+  calls together (M67), 12 `agent-screenshot` calls, 30 `agent-console` calls, or 30 `agent-wait` calls (M98), of one connection a minute (mcp-forms F21, F26), counted when asked and before the
   question, **must** be denied as `busy`, so a grant cannot flood a page and a refused call
   cannot loop; an `agent-open`, `agent-activate` or `agent-fill` asked with `elements` counts
   as an `agent-elements` call as well (issue #584), and with those used up it is denied as
@@ -1885,7 +1888,9 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`at most 30 agent-console per connection a minute`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`vimma_console can be granted, and its grant covers the other tools`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`test_console_under_a_grant_notice_log_and_rate`](../../tests/browser/browser_vimma_mcp_console.ts),
-  [`vimma_console: the tab in the question, the page in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  [`vimma_console: the tab in the question, the page in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`its own rate: 30 calls a minute per connection`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`wait_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
 - M33. A payment step (mcp-checkpoints C6) **must** ask under any grant, with only `y` and `n`
   (`x` is a plain no; `a` is no answer there and an allowance of M28 **never** covers it), and
   its yes **never** makes, lengthens or ends a grant; its no denies that step only. The pay
@@ -3927,6 +3932,38 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`which typed values are consequential (Y1): the form rule of K2`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`test_a_click_after_typing_asks_as_a_form_and_a_allows_it_here`](../../tests/browser/browser_vimma_agent_typed_sends.ts),
   [`test_vimma_s_own_agent_asks_the_same`](../../tests/browser/browser_vimma_agent_typed_sends.ts)
+- M98. An agent's wait (`agent-wait`, `vimma_wait`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 10) is a read: it **must**
+  be asked, granted, logged and noticed as `vimma_read_page` is, under its own rate (M32), and
+  only on an http or https page of the agent workspace. It takes a text, an element list's
+  `query` or both, each 1 to 200 characters of one line with no control or invisible character,
+  and a timeout of 1 to 30 s, never a selector or script (P3, P8); the validator and
+  `vimma-ctl mcp` refuse anything else before it reaches the page. Each look **must** run in the
+  frames' own processes through Vimma's actor (an extension's frame has none, M92), at most 100
+  frames and 2 s each, keep nothing (no element list, no labels, no hint state of the user's or
+  the agent's), and send back only two booleans; the result **must** carry only the page's
+  address and title (as M7 and M21 give them), which of the asked things was found or none, and
+  the time waited, never page text, so that a wait tells the agent no more than a read of the
+  page it was allowed would. The text counts only as the page renders it (`innerText`, so
+  hidden text and field values never match), and only in the top document and frames of its site
+  (`siteOrigin`), because a frame of another site (a widget signed in to its own site) is no text a
+  read of the page gives; a query matches an element's text, caption or name in any frame,
+  as `vimma_elements`' does, never its value. The tab **must** still be as asked (M8) before and
+  after each look, so that a page that goes to another address ends the wait as `changed` and
+  nothing of the new page is reported; a wait ends when its connection closes. Not covered: a
+  page that shows a text only between two looks.
+  [`something to wait for, and nothing but these`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`the result: the page, what was found or null, and the time waited`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`agent-wait is the tool vimma_wait`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`the question names the tab, and the notice the page`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`wait_takes_a_text_a_query_and_a_timeout`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_wait_says_what_appeared_or_that_the_time_ran_out`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`wait_is_read_only_and_bounded`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`wait_returns_on_text`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_returns_on_element`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_times_out_as_result`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_ends_when_the_page_moves`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_reads_text_of_its_own_site_only`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

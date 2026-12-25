@@ -21,17 +21,19 @@ pub(super) const ELEMENT_KINDS: [&str; 8] = [
 /// The longest `query` of an element list, in code points (builtin-agent B2).
 const MAX_LIST_QUERY: u16 = 200;
 
+/// Text of one line for Vimma to match (a list's `query`, a wait's `text`), as vimma-core's
+/// `isMatchText`: 1 to 200 characters, not blank, no tab, control or invisible character.
+fn match_text(q: &str) -> bool {
+    !q.trim().is_empty()
+        && q.chars().count() <= usize::from(MAX_LIST_QUERY)
+        && !q.chars().any(|c| c == '\t' || keys_control(c))
+}
+
 /// `query` and `kinds`, checked as vimma-core checks them; the browser checks again.
 fn list_filters(arguments: &BTreeMap<String, Value>) -> Result<ListFilters, String> {
     let query = match arguments.get("query") {
         None => None,
-        Some(Value::String(q))
-            if !q.trim().is_empty()
-                && q.chars().count() <= usize::from(MAX_LIST_QUERY)
-                && !q.chars().any(|c| c == '\t' || keys_control(c)) =>
-        {
-            Some(q.clone())
-        }
+        Some(Value::String(q)) if match_text(q) => Some(q.clone()),
         Some(_) => {
             return Err(format!(
                 "query must be 1 to {MAX_LIST_QUERY} characters of one line"
@@ -364,6 +366,54 @@ pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCa
         ),
     };
     Ok(ToolCall::Console { tab, since })
+}
+
+/// vimma-core's `AGENT_WAIT_FOR.maxS`: the longest a wait lasts, in seconds.
+pub(super) const MAX_WAIT_S: u8 = 30;
+
+/// agent-browser-parity behaviour 10: a tab, a text, a list's query or both, and a timeout of 1
+/// to 30 s; never a selector or a script (P3, P8).
+pub(super) fn wait_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["tab", "text", "query", "timeout"])?;
+    let tab = tab_arg(arguments.get("tab"))?;
+    let text = match arguments.get("text") {
+        None => None,
+        Some(Value::String(t)) if match_text(t) => Some(t.clone()),
+        Some(_) => {
+            return Err(format!(
+                "text must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    };
+    let query = match arguments.get("query") {
+        None => None,
+        Some(Value::String(q)) if match_text(q) => Some(q.clone()),
+        Some(_) => {
+            return Err(format!(
+                "query must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    };
+    if text.is_none() && query.is_none() {
+        return Err("vimma_wait takes text, query or both".into());
+    }
+    let timeout = match arguments.get("timeout") {
+        None => None,
+        Some(n) => Some(
+            n.as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=MAX_WAIT_S).contains(n))
+                .ok_or(format!(
+                    "timeout must be a whole number of seconds from 1 to {MAX_WAIT_S}"
+                ))?,
+        ),
+    };
+    Ok(ToolCall::Wait {
+        tab,
+        text,
+        query,
+        timeout,
+    })
 }
 
 /// The longest bookmark title `vimma_bookmarklet` takes, in characters (vimma-core's
@@ -1665,6 +1715,86 @@ mod tests {
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_screenshot", arguments))
             else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity behaviour 10: vimma_wait takes a text, a query or both, and a timeout
+    // of 1 to 30 s; a selector, a script, a longer wait or nothing to wait for never reaches
+    // Vimma.
+    #[test]
+    fn wait_takes_a_text_a_query_and_a_timeout() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (arguments, sent) in [
+            (
+                r#"{"tab":"12","text":"Order placed"}"#,
+                r#"{"tab":"12","text":"Order placed"}"#,
+            ),
+            (
+                r#"{"tab":"12","query":"download receipt","timeout":30}"#,
+                r#"{"query":"download receipt","tab":"12","timeout":30}"#,
+            ),
+            (
+                r#"{"tab":"12","text":"Done","query":"next","timeout":1}"#,
+                r#"{"query":"next","tab":"12","text":"Done","timeout":1}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_wait", arguments)) else {
+                panic!("{arguments}: not a call");
+            };
+            assert_eq!(call.tool.name(), "vimma_wait");
+            assert_eq!(call.tool.command().0, "agent-wait");
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let long = "x".repeat(201);
+        for (arguments, says) in [
+            (
+                r#"{"tab":"12"}"#.to_string(),
+                "vimma_wait takes text, query or both",
+            ),
+            (r#"{"text":"Done"}"#.to_string(), "tab must be"),
+            (
+                format!(r#"{{"tab":"12","text":"{long}"}}"#),
+                "text must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","text":"a\nb"}"#.to_string(),
+                "text must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","text":"  "}"#.to_string(),
+                "text must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","query":""}"#.to_string(),
+                "query must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","timeout":31}"#.to_string(),
+                "timeout must be a whole number of seconds from 1 to 30",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","timeout":0}"#.to_string(),
+                "timeout must be a whole number of seconds from 1 to 30",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","timeout":2.5}"#.to_string(),
+                "timeout must be a whole number of seconds from 1 to 30",
+            ),
+            (
+                r##"{"tab":"12","selector":"#done"}"##.to_string(),
+                "unknown argument \"selector\"",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","kinds":["button"]}"#.to_string(),
+                "unknown argument \"kinds\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_wait", &arguments)) else {
                 panic!("{arguments}: reached Vimma");
             };
             let t = tool_error_text(&r);

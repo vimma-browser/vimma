@@ -2156,31 +2156,33 @@ export function stepText(q: { tool: string; what: What }): string {
                           ? `took a screenshot of "${cutTitle(w.title)}"`
                           : q.tool === "vimma_console"
                             ? `read the errors of "${cutTitle(w.title)}"`
-                            : q.tool === "vimma_api_call"
-                              ? `called the ${clean(w.service)} API at ${clean(w.host)}`
-                              : q.tool === API_PROPOSE
-                                ? w.proposal === true
-                                  ? w.widen === true
-                                    ? `proposed to widen the API "${clean(w.name)}"`
-                                    : `proposed the API "${clean(w.name)}"`
-                                  : `read the description of the API "${clean(w.name)}"`
-                                : q.tool === API_RECORD
-                                  ? w.record === true
-                                    ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
-                                    : w.stop === true
-                                      ? `stopped the recording ${JSON.stringify(clean(w.name))}`
-                                      : "asked about a recording"
-                                  : q.tool === SAVE_TOOL
-                                    ? `saved "${cutTitle(w.name)}"`
-                                    : q.tool === "vimma_api_find"
-                                      ? w.service === undefined
-                                        ? "listed the APIs"
-                                        : `searched the ${clean(w.service)} API`
-                                      : q.tool === DOWNLOAD_TOOL
-                                        ? `downloads "${cutTitle(w.name)}"`
-                                        : q.tool === BOOKMARKLET_TOOL
-                                          ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                          : `used ${q.tool}`;
+                            : q.tool === "vimma_wait"
+                              ? `waited on "${cutTitle(w.title)}"`
+                              : q.tool === "vimma_api_call"
+                                ? `called the ${clean(w.service)} API at ${clean(w.host)}`
+                                : q.tool === API_PROPOSE
+                                  ? w.proposal === true
+                                    ? w.widen === true
+                                      ? `proposed to widen the API "${clean(w.name)}"`
+                                      : `proposed the API "${clean(w.name)}"`
+                                    : `read the description of the API "${clean(w.name)}"`
+                                  : q.tool === API_RECORD
+                                    ? w.record === true
+                                      ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
+                                      : w.stop === true
+                                        ? `stopped the recording ${JSON.stringify(clean(w.name))}`
+                                        : "asked about a recording"
+                                    : q.tool === SAVE_TOOL
+                                      ? `saved "${cutTitle(w.name)}"`
+                                      : q.tool === "vimma_api_find"
+                                        ? w.service === undefined
+                                          ? "listed the APIs"
+                                          : `searched the ${clean(w.service)} API`
+                                        : q.tool === DOWNLOAD_TOOL
+                                          ? `downloads "${cutTitle(w.name)}"`
+                                          : q.tool === BOOKMARKLET_TOOL
+                                            ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                            : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -2355,6 +2357,7 @@ const ASKS = Object.freeze({
   vimma_fill: "fill in a form",
   vimma_screenshot: "take a screenshot of a page",
   vimma_console: "read a page's errors and failed requests",
+  vimma_wait: "wait for something on a page",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
   // A proposal's own question has its own words (askedText); this one reads its description first

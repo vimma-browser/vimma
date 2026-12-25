@@ -4,7 +4,7 @@
 
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
-use super::args::{ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_SINCE, exact_f64};
+use super::args::{ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_SINCE, MAX_WAIT_S, exact_f64};
 use super::{MAX_URL, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -26,6 +26,7 @@ pub fn tools() -> Value {
         console_tool(),
         bookmarklet_tool(),
         hover_tool(),
+        wait_tool(),
         api_find_tool(),
         api_call_tool(),
         api_propose_tool(),
@@ -835,6 +836,50 @@ fn hover_tool() -> Value {
     )
 }
 
+/// agent-browser-parity behaviour 10: it reads the page and changes nothing, so read-only and
+/// idempotent; the page is the web's, so open-world. The time ran out is a result, so the
+/// description says so, and how to get the label of an element that appeared.
+fn wait_tool() -> Value {
+    tool(
+        "vimma_wait",
+        "Vimma: wait for a page",
+        "Wait in a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open, until \
+         a text is on its page (text: ignoring case and how words are spaced; hidden text does \
+         not count) or an element on screen matches query (as vimma_elements' query), for at \
+         most timeout seconds (default 10, at most 30 s). Use it after a step whose effect comes \
+         later, instead of calling vimma_read_page again and again. Unless the user allowed \
+         this session, Vimma asks them first, as for a read. The result says which appeared, or \
+         that the time ran out, which is not an error. Then read the page, or call \
+         vimma_elements with the same query for the element's label.",
+        schema(
+            object([
+                ("tab", tab_property(TAB_FROM)),
+                (
+                    "text",
+                    string_property("Words that must appear on the page, as written there."),
+                ),
+                ("query", query_property()),
+                (
+                    "timeout",
+                    object([
+                        ("type", text("integer")),
+                        ("minimum", Value::Number(1.0)),
+                        ("maximum", Value::Number(f64::from(MAX_WAIT_S))),
+                        ("description", text("Seconds to wait at most. Default 10.")),
+                    ]),
+                ),
+            ]),
+            &["tab"],
+        ),
+        hints([
+            ("readOnlyHint", true),
+            ("destructiveHint", false),
+            ("idempotentHint", true),
+            ("openWorldHint", true),
+        ]),
+    )
+}
+
 fn string_property(description: &str) -> Value {
     object([("type", text("string")), ("description", text(description))])
 }
@@ -1396,6 +1441,7 @@ mod tests {
                 "vimma_console",
                 "vimma_bookmarklet",
                 "vimma_hover",
+                "vimma_wait",
                 "vimma_api_find",
                 "vimma_api_call",
                 "vimma_api_propose",
@@ -1495,6 +1541,45 @@ mod tests {
             schema.get("required"),
             Some(&Value::Array(vec![Value::String("service".into())]))
         );
+    }
+
+    /// docs/specs/agent-browser-parity.md behaviour 10: a wait only reads, so it is read-only
+    /// and idempotent; it takes a text, a query and a timeout of at most 30 s, never a selector.
+    #[test]
+    fn wait_is_read_only_and_bounded() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let wait = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_wait".into())))
+            .expect("vimma_wait");
+        let hints = wait.get("annotations").unwrap();
+        for (hint, value) in [
+            ("readOnlyHint", true),
+            ("destructiveHint", false),
+            ("idempotentHint", true),
+            ("openWorldHint", true),
+        ] {
+            assert_eq!(hints.get(hint), Some(&Value::Bool(value)), "{hint}");
+        }
+        let schema = wait.get("inputSchema").unwrap();
+        let props = schema.get("properties").unwrap();
+        for name in ["tab", "text", "query", "timeout"] {
+            assert!(props.get(name).is_some(), "{name}");
+        }
+        assert_eq!(
+            props.get("timeout").and_then(|t| t.get("maximum")),
+            Some(&Value::Number(30.0))
+        );
+        assert_eq!(
+            schema.get("required"),
+            Some(&Value::Array(vec![Value::String("tab".into())]))
+        );
+        let text = description_of("vimma_wait");
+        for says in ["30 s", "not an error", "vimma_elements", "query"] {
+            assert!(text.contains(says), "{says}: {text}");
+        }
     }
 
     /// docs/specs/hover.md decision 9: a hover changes what the page shows but sends nothing a

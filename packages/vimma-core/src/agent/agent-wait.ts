@@ -44,3 +44,42 @@ export function quietVerdict(
   if (sinceChange === null) return elapsed >= still ? "quiet" : null;
   return sinceChange >= quiet ? "quiet" : null;
 }
+
+/**
+ * An agent's `vimma_wait` (docs/specs/agent-browser-parity.md behaviour 10): at most `maxS`
+ * seconds, `defaultS` unless the call asks; the page is looked at every `everyMs`, each frame
+ * given `frameMs` to answer; a text of at most `maxText` characters, as an element list's
+ * `query`. The wait is bounded so that it never holds a call past vimma-ctl's own deadline, and
+ * the probe's period keeps a page's process from working for the wait more than for itself.
+ */
+export const AGENT_WAIT_FOR = Object.freeze({
+  maxS: 30,
+  defaultS: 10,
+  everyMs: 250,
+  frameMs: 2000,
+  maxText: 200,
+});
+
+/** NFKC, case-folded, every run of white space one space, trimmed: how a wait's text compares. */
+const folded = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Whether `text` is in a page's rendered text `page` (behaviour 10): as a run of characters,
+ * ignoring case, NFKC forms and how much white space separates the words, because a page breaks
+ * and spaces its text as its layout needs and the agent writes it as it reads it. A text of only
+ * white space is on no page.
+ */
+export function textOnPage(page: string, text: string): boolean {
+  const wanted = folded(text);
+  return wanted !== "" && folded(page).includes(wanted);
+}
+
+/**
+ * `ms` as seconds to one decimal, rounded half up by whole numbers, so that vimma-ctl
+ * (mcp/render.rs, `wait_seconds`) writes the same digits; a float's own rounding differs between
+ * the two languages at a half.
+ */
+export function waitSeconds(ms: number): string {
+  const tenths = Math.floor((ms + 50) / 100);
+  return `${Math.floor(tenths / 10)}.${tenths % 10}`;
+}

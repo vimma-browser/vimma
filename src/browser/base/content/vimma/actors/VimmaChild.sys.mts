@@ -104,6 +104,7 @@ export type ChildMessage =
   | { name: "Vimma:AgentElement"; data: Parameters<AgentPage["element"]>[0] }
   | { name: "Vimma:AgentQuiet"; data: Parameters<AgentPage["quiet"]>[0] }
   | { name: "Vimma:AgentConsole"; data: Parameters<AgentPage["consoleEntries"]>[0] }
+  | { name: "Vimma:AgentWait"; data: Parameters<AgentPage["waitProbe"]>[0] }
   | { name: "Vimma:AgentStorage"; data: Parameters<AgentPage["pageStorage"]>[0] }
   | { name: "Vimma:Caret"; data: unknown }
   | { name: "Vimma:LinkUrls"; data: { from?: unknown } | null | undefined }
@@ -1270,6 +1271,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.quiet(msg.data);
       case "Vimma:AgentConsole":
         return this.#agent.consoleEntries(msg.data);
+      case "Vimma:AgentWait":
+        return this.#agent.waitProbe(msg.data);
       case "Vimma:AgentCards":
         return this.#agent.cards();
       case "Vimma:AgentSecretFields":

@@ -835,6 +835,9 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
             tab, labels, label, ..
         } => ok(screenshot_items(tab, *labels, label.as_deref(), result)?),
         ToolCall::Console { tab, .. } => ok(console_text(tab, result)?),
+        ToolCall::Wait {
+            tab, text, query, ..
+        } => ok(wait_text(tab, text.is_some(), query.is_some(), result)?),
         ToolCall::Bookmarklet { tab, name } => {
             if result.get("ran") != Some(&Value::Bool(true)) {
                 return Err("Vimma's result does not say ran".into());
@@ -1604,6 +1607,70 @@ fn console_text(tab: &str, result: &Value) -> Result<Vec<Value>, String> {
         text_item(&said),
         text_item(errors),
         text_item(requests),
+    ])
+}
+
+/// `ms` as seconds to one decimal, rounded half up by whole numbers, as vimma-core's
+/// `waitSeconds`: a float's own rounding differs between the two languages at a half.
+fn wait_seconds(ms: u64) -> String {
+    let tenths = (ms + 50) / 100;
+    format!("{}.{}", tenths / 10, tenths % 10)
+}
+
+/// `vimma_wait`'s result (agent-browser-parity behaviour 10): the page's header, then what was
+/// found and after how long, or that the time ran out, which is a result with the next step and
+/// never an error. Nothing of the page's text comes with it, and nothing of the agent's own
+/// text is repeated.
+fn wait_text(tab: &str, text: bool, query: bool, result: &Value) -> Result<Vec<Value>, String> {
+    if let Value::Object(fields) = result {
+        if fields
+            .keys()
+            .any(|k| !["url", "title", "found", "waited"].contains(&k.as_str()))
+        {
+            return Err("Vimma's result has fields a wait does not give".into());
+        }
+    }
+    let url = field(result, "url")?;
+    let title = field(result, "title")?;
+    let found = match result.get("found") {
+        Some(Value::String(f)) if f == "text" || f == "element" => Some(f.as_str()),
+        Some(Value::Null) => None,
+        _ => return Err("Vimma's result has no found".into()),
+    };
+    let waited = match result.get("waited") {
+        Some(n @ Value::Number(_)) => n.as_u64().ok_or("Vimma's result has no waited")?,
+        _ => return Err("Vimma's result has no waited".into()),
+    };
+    if (found == Some("text") && !text) || (found == Some("element") && !query) {
+        return Err("Vimma's result found what was not asked for".into());
+    }
+    let s = wait_seconds(waited);
+    let place = format!("in tab {tab} of Vimma's agent workspace");
+    let said = match found {
+        Some("text") => format!("The text you asked for is on the page {place} (after {s} s)."),
+        Some(_) => format!(
+            "An element on screen {place} matches your query (after {s} s): call vimma_elements \
+             with the same query for its label."
+        ),
+        None => {
+            let what = match (text, query) {
+                (true, true) => format!(
+                    "neither the text you asked for nor an element that matches your query is on \
+                     the page {place}"
+                ),
+                (true, false) => format!("the text you asked for is not on the page {place}"),
+                _ => format!("no element on screen {place} matches your query"),
+            };
+            format!(
+                "After {s} s {what}. The page may still be loading, or may not show it: call \
+                 vimma_wait again with a longer timeout (at most 30 s), or see what the page \
+                 shows with vimma_read_page or vimma_screenshot."
+            )
+        }
+    };
+    Ok(vec![
+        text_item(&untrusted_header(url, title)),
+        text_item(&said),
     ])
 }
 
@@ -2773,6 +2840,100 @@ mod tests {
         ] {
             let r = tool_result(call, Ok(&result(extra)));
             assert!(tool_error_text(&r).contains("protocol"), "{extra}: {r}");
+        }
+    }
+
+    // agent-browser-parity behaviour 10: a wait says what appeared and after how long, or that
+    // the time ran out, as a result with the next step and never an error; a find of what was
+    // not asked for, or a result of another shape, is a protocol error.
+    #[test]
+    fn a_wait_says_what_appeared_or_that_the_time_ran_out() {
+        let result = |found: &str, waited: &str| {
+            parse(&format!(
+                r#"{{"url":"https://example.com/list","title":"List","found":{found},"waited":{waited}}}"#
+            ))
+            .unwrap()
+        };
+        let call = |text: bool, query: bool| {
+            legacy_call(ToolCall::Wait {
+                tab: "12".into(),
+                text: text.then(|| "Done".to_string()),
+                query: query.then(|| "next".to_string()),
+                timeout: None,
+            })
+        };
+        let header = untrusted_header("https://example.com/list", "List");
+        let r = tool_result(&call(true, false), Ok(&result(r#""text""#, "1250")));
+        assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+        assert_eq!(
+            texts(&r),
+            [
+                header.clone(),
+                "The text you asked for is on the page in tab 12 of Vimma's agent workspace \
+                 (after 1.3 s)."
+                    .to_string()
+            ]
+        );
+        let r = tool_result(&call(false, true), Ok(&result(r#""element""#, "400")));
+        assert_eq!(
+            texts(&r)[1],
+            "An element on screen in tab 12 of Vimma's agent workspace matches your query \
+             (after 0.4 s): call vimma_elements with the same query for its label."
+        );
+        let next = " The page may still be loading, or may not show it: call vimma_wait again \
+                    with a longer timeout (at most 30 s), or see what the page shows with \
+                    vimma_read_page or vimma_screenshot.";
+        for (text, query, says) in [
+            (
+                true,
+                false,
+                "After 10.0 s the text you asked for is not on the page in tab 12 of Vimma's \
+                 agent workspace.",
+            ),
+            (
+                false,
+                true,
+                "After 10.0 s no element on screen in tab 12 of Vimma's agent workspace matches \
+                 your query.",
+            ),
+            (
+                true,
+                true,
+                "After 10.0 s neither the text you asked for nor an element that matches your \
+                 query is on the page in tab 12 of Vimma's agent workspace.",
+            ),
+        ] {
+            let r = tool_result(&call(text, query), Ok(&result("null", "10000")));
+            assert!(r.get("result").unwrap().get("isError").is_none(), "{r}");
+            assert_eq!(texts(&r), [header.clone(), format!("{says}{next}")]);
+        }
+        for (call, found, waited) in [
+            (call(true, false), r#""element""#, "1"),
+            (call(false, true), r#""text""#, "1"),
+            (call(true, true), r#""both""#, "1"),
+            (call(true, true), "null", "-1"),
+            (call(true, true), "null", "1.5"),
+            (call(true, true), "null", r#""1""#),
+        ] {
+            let r = tool_result(&call, Ok(&result(found, waited)));
+            assert!(
+                tool_error_text(&r).contains("protocol"),
+                "{found} {waited}: {r}"
+            );
+        }
+    }
+
+    #[test]
+    fn wait_seconds_round_half_up_by_whole_numbers() {
+        for (ms, says) in [
+            (0, "0.0"),
+            (49, "0.0"),
+            (50, "0.1"),
+            (1250, "1.3"),
+            (10_004, "10.0"),
+            (30_000, "30.0"),
+        ] {
+            assert_eq!(wait_seconds(ms), says, "{ms}");
         }
     }
 
