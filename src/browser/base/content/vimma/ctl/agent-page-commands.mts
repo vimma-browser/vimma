@@ -103,7 +103,14 @@ import {
   unmarked,
   wf,
 } from "./agent-steps.mjs";
-import { LOAD_TIMEOUT_MS, docOf, notLoading, raisePriority, within } from "./agent-waits.mjs";
+import {
+  LOAD_TIMEOUT_MS,
+  docOf,
+  notLoading,
+  raisePriority,
+  watchLoads,
+  within,
+} from "./agent-waits.mjs";
 import { AGENT_WAIT_FOR } from "../core/agent-wait.mjs";
 import { RedirectGuard, siteOfHost, siteOfUrl } from "./agent-sites.mjs";
 import type { ConnId, LogOutcome } from "../core/agent.mjs";
@@ -730,11 +737,19 @@ const COMMANDS = {
       throw rateDenied(rate, conn, calls);
     }
     /**
-     * The open's result: with `elements`, once the page it loaded is ready, its list too; with
-     * `read`, then its overview (lean-page-reading Design 13).
+     * The open's result, once the tab shows the page it loaded (or the load ended with none, as
+     * a download does): with `elements`, once that page is ready, its list too; with `read`,
+     * then its overview (lean-page-reading Design 13).
+     * @param watch  the window's loads, watched from before this one started
      * @param before  the top document it replaces
      */
-    const opened = async (win: Win, tab: Tab, before: number, from = "") => {
+    const openedIn = async (
+      watch: ReturnType<typeof watchLoads>,
+      win: Win,
+      tab: Tab,
+      before: number,
+      from = "",
+    ) => {
       const browser = tab.linkedBrowser;
       // agent-task-sites T6: under a grant, a redirect of this load to a site outside the task's
       // is stopped before it is sent; the agent may open that address, which asks.
@@ -751,7 +766,6 @@ const COMMANDS = {
             ),
         });
       }
-      if (!elements && !read) return { tab: tabId(tab) };
       /** The host of a redirect the guard stopped, which ends the wait. */
       let stopped = "";
       const guard = RedirectGuard.stopped(browser).then((host) => {
@@ -770,19 +784,22 @@ const COMMANDS = {
         tab.addEventListener("TabClose", onClose, { once: true });
         unlisten = () => tab.removeEventListener("TabClose", onClose);
       });
+      // The page this open loaded, once the tab's address has changed to it: a document current
+      // before its location change still has the old address (issue #2593).
+      const landed = (wg: WindowGlobalParent) =>
+        !wg.isInitialDocument &&
+        (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)) &&
+        watch.located(browser, wg);
       const ready = () =>
         Promise.race([
-          AgentAct.ready(
-            browser,
-            (wg) =>
-              !wg.isInitialDocument &&
-              (wg.innerWindowId !== before || (sameDocument && tabUrl(tab) === uri.spec)),
-            until,
-          ),
+          AgentAct.ready(browser, landed, until),
           closed as Promise<boolean>,
           guard as Promise<boolean>,
         ]);
       try {
+        if (!elements && !read) {
+          await Promise.race([watch.shown(browser, landed, until), closed, guard]);
+        }
         const list = elements
           ? await stepList(conn, "vimma_open", what, agent, win, tab, ready, {
               query,
@@ -806,13 +823,33 @@ const COMMANDS = {
         unlisten();
       }
     };
+    /** openedIn, and the load watch ended however it ends. */
+    const opened = async (
+      watch: ReturnType<typeof watchLoads>,
+      win: Win,
+      tab: Tab,
+      before: number,
+      from = "",
+    ) => {
+      try {
+        return await openedIn(watch, win, tab, before, from);
+      } finally {
+        watch.end();
+      }
+    };
     if (current) {
       const { win, tab } = stillAsAsked(agent, current.tab, current.url, conn);
       const before = docOf(tab.linkedBrowser);
       // A download of this load is this connection's (decision 31): its grant covers it.
       AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-      tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
-      return opened(win, tab, before, current.url);
+      const watch = watchLoads(win, uri);
+      try {
+        tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
+      } catch (e) {
+        watch.end();
+        throw e;
+      }
+      return opened(watch, win, tab, before, current.url);
     }
     if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
     // A conversation deleted while the open was asked gets no tab, and no container made for it.
@@ -827,25 +864,32 @@ const COMMANDS = {
       normalWindows()[0];
     const ww = win && WindowWorkspaces.get(win);
     if (!win || !ww?.model) throw new AgentError("failed", "no normal browser window to open in");
-    const tab = ww.quietly(() =>
-      win.gBrowser.addTab(uri.spec, {
-        triggeringPrincipal: principal,
-        userContextId: agent.userContextId,
-        inBackground: true,
-        skipAnimation: true,
-      }),
-    );
-    if (isBuiltinConn(conn)) {
-      AgentTabOwners.give(tab, conn);
-      usedTab(tab, conn);
+    const watch = watchLoads(win, uri);
+    let tab: Tab;
+    let release: () => void;
+    try {
+      tab = ww.quietly(() =>
+        win.gBrowser.addTab(uri.spec, {
+          triggeringPrincipal: principal,
+          userContextId: agent.userContextId,
+          inBackground: true,
+          skipAnimation: true,
+        }),
+      );
+      if (isBuiltinConn(conn)) {
+        AgentTabOwners.give(tab, conn);
+        usedTab(tab, conn);
+      }
+      // agent-browser-parity behaviour 13: the call acts in the tab it opened.
+      AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
+      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+      // The page it waits for loads at foreground priority, as on a tab the command names.
+      release = raisePriority(tab.linkedBrowser);
+    } catch (e) {
+      watch.end();
+      throw e;
     }
-    // agent-browser-parity behaviour 13: the call acts in the tab it opened.
-    AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
-    AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
-    if (!elements && !read) return opened(win, tab, 0);
-    // The page it waits for loads at foreground priority, as on a tab the command names.
-    const release = raisePriority(tab.linkedBrowser);
-    return opened(win, tab, 0).finally(release);
+    return opened(watch, win, tab, 0).finally(release);
   },
 
   /**

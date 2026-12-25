@@ -593,10 +593,17 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`a part of another shape is a broken protocol, never text for the model`](../../packages/vimma-core/test/agent-results.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded
-  or closed; a read checks again after collecting everything, just before it replies.
+  or closed; a read checks again after collecting everything, just before it replies. A
+  `vimma_open` returns once its tab shows the page it loaded (that document current and the tab's
+  address changed to it), or once its load ended with no new document, within the load time
+  limit, so the agent's next call is asked about the page it opened, not the one before.
   [`test_the_yes_stands_for_what_was_asked`](../../tests/browser/browser_vimma_mcp_agent.ts),
   [`test_the_read_checks_last`](../../tests/browser/browser_vimma_mcp_agent.ts),
-  [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.ts)
+  [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`open_into_a_tab_returns_on_the_new_page`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`open_in_a_new_tab_returns_on_its_page`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`open_that_loads_no_page_returns_when_the_load_ends`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`open_of_another_site_into_a_tab_returns_on_its_page`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
 - M10. Pages in the agent container, and in every conversation's container (M80), **must** get
   no permission prompt and no permission given
   elsewhere: site permissions are kept per container (`permissions.isolateBy.userContext`,
