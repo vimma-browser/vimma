@@ -199,7 +199,9 @@ string a console read returns (M99), and the agent tab mark (`◇` on the tab li
 `◇ claude-code working here` in the status bar while an allowed call acts in an agent tab and
 for 3 s after, drawn by the browser window outside the page: M100), and `:mcp sites` (each
 connected agent's grant, its task's sites and the buttons `a` allowed, one row each, with `d` to
-end one: M101), in force.
+end one: M101), and `vimma_batch` (several steps in one MCP call, each sent to the browser by
+`vimma-ctl mcp` as a request of its own once the step before is answered, so that the gate asks,
+counts and logs every step as if it came alone: M102), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -4123,6 +4125,46 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`a site is shown whole, so a long name keeps its suffix`](../../packages/vimma-core/test/mcp-sites.test.ts),
   [`a destination's long host is never cut; only its path is`](../../packages/vimma-core/test/mcp-sites.test.ts),
   [`a grant already run out is no grant to end`](../../packages/vimma-core/test/mcp-sites.test.ts)
+- M102. A batch (`vimma_batch`, [agent-browser-parity](../specs/agent-browser-parity.md)
+  behaviour 12, P10) **must** change only how many steps an agent sends in one MCP call, never
+  what any step may do. `vimma-ctl mcp` runs it and **must** send each step to the browser as an
+  ordinary agent request of its own, on the agent connection, only after the step before it was
+  answered, so that the browser cannot tell a step from a call that came alone: the gate asks,
+  grants, counts against the rates (M32), logs and marks (M100) every step, and the pay and
+  send-form checkpoints (M28, M33), the question for a site the task has not used (M95), the
+  tab's document check (M8) and every refusal of the step's tool apply to it unchanged. The browser has
+  no batch command. A batch **must** stop at the first step that fails, is denied or is refused,
+  and send no later step; a step waiting on a question waits for its answer, and its yes covers
+  that step only. Every step's arguments **must** be checked as its tool's call is, the whole
+  batch before any step is sent, and a batch **must** be refused whole when it holds more than 20
+  steps, a step with bad arguments, a tool that does not exist, another `vimma_batch`, or a tool
+  that hands the tab or a decision to the user or runs the user's code (`vimma_show`,
+  `vimma_bookmarklet`, `vimma_api_propose`, `vimma_api_record`); a step that leaves out its tab
+  is checked again with the real tab when it runs, and stops the batch there if refused. A
+  `vimma_api_call` step with `calls` is one step: its up to 20 writes are asked and limited as
+  that call's are alone (agent-apis behaviour 38), so a batch can carry up to 400 writes, each
+  under its service's questions. No step **must** start, or leave `vimma-ctl`'s queue, once the
+  batch has run 60 s; a step already sent runs to its end under its own limits. A batch whose
+  results pass 4 MB runs no further step, since its reply is held until it ends. A step without a
+  `tab` works in the tab the step before it named or opened, which names no tab the agent could
+  not have named itself; a label is the connection's current element list's, as for any call, so
+  a label from a page the tab has left is refused by the step that uses it (M25). Cancelling the
+  batch withdraws the question of the step it waits on and sends no further step. The result
+  keeps every result that ran whole, each under a line naming its step, and says which step
+  stopped the batch and which were not run. Not covered: a page that misleads an agent now gets
+  up to 20 steps per model turn, so what bounds it is the per-call gate, the checkpoints and the
+  rates, as it was for 20 calls sent one after another.
+  [`a_batch_runs_each_step_as_its_own_call_in_order`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_step_is_sent_only_once_the_one_before_is_answered`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`batch_keeps_earlier_results_on_denial`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`an_error_midway_stops_the_batch`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_that_cannot_run_never_reaches_vimma`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_starts_no_step_after_its_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_cancelled_batch_withdraws_its_step_and_runs_no_more`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_held_step_is_not_sent_after_the_batch_s_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_stops_once_its_results_pass_their_cap`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`every_tool_is_either_a_step_or_refused`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`vimma_batch is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

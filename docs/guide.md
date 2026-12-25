@@ -3419,7 +3419,7 @@ so they are not set up by endpoint: see
 #### Connecting an agent's tool
 
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
-and output, connects to Vimma as an agent (never with full control), and offers eighteen tools:
+and output, connects to Vimma as an agent (never with full control), and offers nineteen tools:
 
 | Tool                | What the agent can do                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -3441,6 +3441,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
 | `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.           |
+| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.    |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -4023,6 +4024,11 @@ load and for `vimma_keys` to run). The agent tool has its own limit on a call:
 When the agent tool gives up first, Vimma's question may still be on the line; answering it then
 does nothing the agent sees.
 
+A [`vimma_batch`](#several-steps-in-one-call) is one call to the agent tool however many steps
+it holds, and each of its steps that asks waits for your answer within that call, so a batch can
+take longer than any single call. When the agent tool gives up on it first, the question it waits
+on is withdrawn and no later step runs.
+
 **In Vimma's chat window** a checkpoint waits for your answer with no time limit
 ([Vimma's own agent](#vimmas-own-agent)), so Vimma gives an agent CLI it runs a limit of about 23
 days on each call to Vimma (`timeout` for Claude Code and Gemini CLI, which otherwise give up
@@ -4527,6 +4533,29 @@ that the time ran out, which is a result it can act on and not an error.
   as busy.
 - **A grant covers waits:** each shows `claude-code waited on "Search · Example" (grant)`. At most
   30 a minute.
+
+#### Several steps in one call
+
+`vimma_batch` lets an agent send several steps of routine page work in one call, such as opening
+a page, listing its fields, filling two of them and clicking, so it waits for its model once
+instead of once per step. Each step is one of the tools above with its own arguments, and Vimma
+cannot tell it from a call that came alone:
+
+- **Every step is asked as if it came alone.** A step that needs your answer asks, and the batch
+  waits for it; your yes covers that step only. Paying, sending a form with text or personal
+  details and an address on a site the task has not used ask in a batch exactly as they do
+  outside one, and each step counts against the same per-minute limits and shows in the log as
+  its own row.
+- **The first step that fails stops it.** A no, a refusal or an error ends the batch at that
+  step, and no later step runs. The agent gets every earlier step's result whole, the step that
+  stopped it and the steps that were not run.
+- **One tab, one list.** A step that names no tab works in the tab the step before it named or
+  opened, and a step can use the labels of a `vimma_elements` step before it while the page
+  stays; once the page changes, those labels are refused as they would be in a call of their own.
+- **Limits.** At most 20 steps, no step starts once the batch has run 60 s, and none once its
+  results pass 4 MB. `vimma_show`,
+  `vimma_bookmarklet`, `vimma_api_propose` and `vimma_api_record` are called alone, since each
+  hands you the tab or a decision.
 
 #### Showing you a page
 

@@ -721,6 +721,60 @@
         "openWorldHint": true,
         "readOnlyHint": false
       }
+    },
+    {
+      "name": "vimma_batch",
+      "title": "Vimma: run several steps in one call",
+      "description": "Run several steps in one call, in order: each a tool of this server with its arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill and vimma_activate on one page. Each step is asked, limited and logged as if it came alone, and a step that asks the user waits for their answer. The batch stops at the first step that fails or is denied: the result keeps every earlier step's result, names the step that stopped it and lists the steps not run. A step that leaves out tab works in the tab the step before it named or opened, and labels from a vimma_elements step serve later steps while the page stays. Use it for steps that need only the one before to succeed, not its text: at most 20 steps, and no step starts once the batch has run 60 s. vimma_show, vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "The steps, run in this order.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "vimma_tabs",
+                    "vimma_read_page",
+                    "vimma_open",
+                    "vimma_close_tab",
+                    "vimma_keys",
+                    "vimma_elements",
+                    "vimma_activate",
+                    "vimma_fill",
+                    "vimma_screenshot",
+                    "vimma_console",
+                    "vimma_hover",
+                    "vimma_wait",
+                    "vimma_api_find",
+                    "vimma_api_call"
+                  ]
+                },
+                "args": {
+                  "type": "object",
+                  "description": "The tool's arguments, as it takes them alone. Leave out tab to use the tab of the step before."
+                }
+              },
+              "required": ["tool"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["steps"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
     }
   ]
 }

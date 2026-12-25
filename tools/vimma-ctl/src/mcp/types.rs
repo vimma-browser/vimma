@@ -332,6 +332,9 @@ pub enum Action {
     Reply(Value),
     /// Ask Vimma, then answer with [`tool_result`](super::tool_result).
     Call(Call),
+    /// Ask Vimma for each step of a `vimma_batch` in turn, then answer with
+    /// [`Batch::response`](super::Batch::response) (agent-browser-parity behaviour 12).
+    Batch(super::Batch),
     /// `notifications/cancelled` for this request id.
     Cancel(Value),
 }

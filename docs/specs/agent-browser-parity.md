@@ -1,11 +1,11 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 7 implemented: behaviours 3 to 5, 8 to 10, 13 and 14, behaviour 11
+Status: accepted (deliveries 1 to 8 implemented: behaviours 3 to 5, 8 to 10 and 12 to 14, behaviour 11
 but for `requests: "all"`, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
-`agent-tools-data.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,
+`agent-tools.ts`, `agent-tools-data.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,
 `ctl/AgentAct.sys.mts`, `ctl/AgentShot.sys.mts`, `ctl/AgentConsole.sys.mts`,
 `actors/agent-page.mts`, `actors/agent-fields.mts`, `host/AgentGate.sys.mts`, `host/agent-ui.mts`, `host/agent-marks.mts`,
 `host/mcp-ops.mts`, `ctl/agent-sites.mts`, `ui/` for the tab marker and `:mcp sites`); `packages/vimma-core/src/config/` (`[mcp] sites`); `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
@@ -302,7 +302,32 @@ or spent context, with the Vimma behaviour that answers it.
     a call of its own, counts it against the same rates and logs it as its own row, because a
     batch that asked once for all its steps would be a way around every question. It stops at the
     first step that fails, is denied or would ask a checkpoint the user refuses, and returns all
-    earlier results. Its limits and the tools it refuses are settled with #2581.
+    earlier results. Settled with #2581:
+    - **`vimma-ctl mcp` runs it, and the browser has no batch command**, because a step it sends
+      as a request of its own, only once the step before is answered, is a call the browser
+      cannot tell from one that came alone, so no part of the gate needs to know about batches.
+      Rejected: an `agent-batch` command run in the browser, because the gate would then need a
+      batch path of its own to keep exactly as strict as the single path.
+    - **At most 20 steps, and no step starts once the batch has run 60 s or its results pass
+      4 MB**; a step already sent runs to its end under its own limits, because cutting a step
+      off mid-question would leave the user's answer unused, and the size cap keeps the reply,
+      held until the batch ends, within what an agent tool takes. 20 steps cover a form of several pages; a page that misleads an
+      agent is bounded by the gate and the rates, as for 20 calls in a row. A question's wait
+      counts toward the 60 s, so a batch that waited on the user may end early and list the steps
+      not run.
+    - **Refused as steps: `vimma_batch`, `vimma_show`, `vimma_bookmarklet`, `vimma_api_propose`
+      and `vimma_api_record`**, each called alone, because a batch in a batch would multiply the
+      step limit, and the others hand the tab or a decision to the user or run the user's own
+      code, which the agent should plan only after reading what came before. The whole batch is
+      refused, before any step is sent, when a step is one of these, names no tool, or has
+      arguments its tool would refuse.
+    - **A step that leaves out `tab` works in the tab the step before it named or opened**, so a
+      batch can open a page and work in it; this names no tab the agent could not have named.
+    - **The result** keeps each step's result whole under a line `[step N of M: tool]`, and a
+      last line in behaviour 2's form names the step that stopped it and the steps not run; it is
+      an error when a step failed or did not run.
+    - **Vimma's own agent does not get it**, because its loop already runs one turn's tool calls
+      one after another, each through the gate, which is what a batch gives an MCP client.
 11. **What shows an agent at work is drawn outside the page.** The tab mark and the status bar
     segment of behaviour 13 are Vimma's own interface, because a mark inside the page can be
     hidden, covered or imitated by the page, and it would change the page that the agent reads
@@ -464,14 +489,17 @@ Written first and seen to fail, by layer.
 - vitest in `packages/vimma-core`: `agent-act` gives one refusal text for a label of an old page,
   an old list and a removed element (behaviours 2 and 3); the select refusal lists at most 20
   options (behaviour 5); the redaction of query values and token shapes, with the names of P9 and
-  cases that must pass through unchanged (behaviour 11); the batch's stop rules (behaviour 12).
+  cases that must pass through unchanged (behaviour 11). The batch's stop rules (behaviour 12)
+  are `cargo test`s of `vimma-ctl mcp` against a fake Vimma, since vimma-ctl runs the batch
+  (`tools/vimma-ctl/tests/mcp.rs`).
 - mochitest (`tests/browser/browser_vimma_agent_parity_*.ts`): `activate_refuses_hidden_element`,
   `hover_refuses_hidden_element` and `fill_refuses_hidden_field`, on a page that hides the
   element after the list (behaviour 4); `elements_counts_off_screen` (behaviour 8);
   `screenshot_of_label_is_cropped` and `screenshot_of_label_refused_beside_password`
   (behaviour 9); `wait_returns_on_text`, `wait_returns_on_element` and `wait_times_out_as_result`
   (behaviour 10); `console_pattern_limit_levels` and `console_requests_all_redacts`
-  (behaviour 11); `batch_keeps_earlier_results_on_denial` (behaviour 12);
+  (behaviour 11); `batch_keeps_earlier_results_on_denial` (behaviour 12, a `cargo test`, and
+  the e2e scenario `m0-mcp-batch`, which runs it on a real build with the real gate);
   `tab_marks_agent_at_work` and `mark_is_outside_the_page` (behaviour 13); `mcp_sites_lists_and_ends`
   (behaviour 14).
 - e2e (`tests/e2e`): the tab mark and `:mcp sites` as screenshots, with the Omarchy theme and a

@@ -102,7 +102,10 @@ describe("agent tools", () => {
     const names = (vision: boolean) =>
       agentTools({ vision, apis: true, record: true }).map((t) => t.name);
     // vimma_save is the built-in agent's own (docs/specs/agent-export.md decision 13).
-    expect(names(true)).toEqual([...fixture.tools.map((t: any) => t.name), "vimma_save"]);
+    expect(names(true)).toEqual([
+      ...fixture.tools.map((t: any) => t.name).filter((n: string) => n !== "vimma_batch"),
+      "vimma_save",
+    ]);
     expect(names(true)).toContain("vimma_screenshot");
     expect(names(false)).toEqual(names(true).filter((n) => n !== "vimma_screenshot"));
   });
@@ -128,6 +131,15 @@ describe("agent tools", () => {
     expect(names(true, false)).not.toContain("vimma_api_record");
     expect(names(true, false)).toContain("vimma_api_propose");
     expect(agentTools({ vision: true }).map((t) => t.name)).not.toContain("vimma_api_record");
+  });
+
+  // docs/specs/agent-browser-parity.md P10: vimma_batch is vimma-ctl's alone, since the built-in
+  // agent's loop already runs one turn's tool calls one after another, each through the gate.
+  test("vimma_batch is offered to MCP agents only", () => {
+    expect(fixture.tools.map((t: any) => t.name)).toContain("vimma_batch");
+    for (const opts of [{ vision: true, apis: true, record: true }, { vision: false }]) {
+      expect(agentTools(opts).map((t) => t.name)).not.toContain("vimma_batch");
+    }
   });
 
   test("each tool carries only what a provider takes: name, description, input schema", () => {

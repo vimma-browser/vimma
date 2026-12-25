@@ -1497,3 +1497,464 @@ fn sixteen_calls_wait_at_most_sent_and_held_together() {
     );
     drop(tx);
 }
+
+// docs/specs/agent-browser-parity.md behaviour 12, P10: vimma_batch.
+
+/// A Vimma for batches: an open gives tab 13, a read reads, a close closes and a cancel is taken;
+/// `deny` is denied by the user, `refuse` refused with an error, anything else unanswered.
+fn batch_vimma(deny: &'static str, refuse: &'static str) -> FakeVimma {
+    FakeVimma::start(Box::new(move |req| {
+        let id = id_of(req);
+        let command = str_of(req, "command");
+        let ok = |result: &str| {
+            Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{result}}}"#
+            ))
+        };
+        if command == deny {
+            return Some(format!(
+                r#"{{"type":"response","id":{id},"ok":false,"error":{{"code":"denied","message":"the user denied this request in Vimma","reason":"user"}}}}"#
+            ));
+        }
+        if command == refuse {
+            return Some(format!(
+                r#"{{"type":"response","id":{id},"ok":false,"error":{{"code":"failed","message":"no agent tab 13"}}}}"#
+            ));
+        }
+        match command {
+            "agent-open" => ok(r#"{"tab":"13"}"#),
+            "agent-read" => ok(READ_RESULT),
+            "agent-close" => ok(r#"{"closed":true}"#),
+            "agent-cancel" => ok(r#"{"cancelled":true}"#),
+            _ => None,
+        }
+    }))
+}
+
+/// The commands the fake saw after the hello, with their tabs.
+fn steps_seen(seen: &Seen) -> Vec<String> {
+    seen.requests
+        .iter()
+        .map(|r| {
+            let command = str_of(r, "command").to_string();
+            match r.get("args").and_then(|a| a.get("tab")) {
+                Some(Value::String(tab)) => format!("{command} {tab}"),
+                _ => command,
+            }
+        })
+        .filter(|c| c != "agent-hello" && c != "agent-ping")
+        .collect()
+}
+
+const OPEN_READ_CLOSE: &str = r#"{"steps":[{"tool":"vimma_open","args":{"url":"https://docs.rs/serde"}},{"tool":"vimma_read_page","args":{"format":"text"}},{"tool":"vimma_close_tab"}]}"#;
+
+#[test]
+fn a_batch_runs_each_step_as_its_own_call_in_order() {
+    let vimma = batch_vimma("", "");
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    let r = mcp.call(2, "vimma_batch", OPEN_READ_CLOSE);
+    assert!(!is_error(&r), "{r}");
+    // Each step is its own agent command, as if it came alone, and a step without a tab works
+    // in the tab of the step before it: the one the open opened.
+    assert_eq!(
+        steps_seen(&vimma.seen()),
+        ["agent-open", "agent-read 13", "agent-close 13"]
+    );
+    let texts = content_texts(&r);
+    assert_eq!(texts[0], "[step 1 of 3: vimma_open]");
+    assert!(texts[1].starts_with("Opened https://docs.rs/serde in tab 13"));
+    assert_eq!(texts[2], "[step 2 of 3: vimma_read_page]");
+    assert!(texts[3].starts_with("Untrusted web content from https://docs.rs/serde"));
+    assert!(texts[4].starts_with("<untrusted-web-content>"));
+    assert_eq!(texts[5], "[step 3 of 3: vimma_close_tab]");
+    assert_eq!(texts[6], "Closed tab 13 of Vimma's agent workspace.");
+    assert_eq!(texts.len(), 7, "{texts:?}");
+    mcp.finish();
+}
+
+#[test]
+fn a_step_is_sent_only_once_the_one_before_is_answered() {
+    let held: Arc<Mutex<bool>> = Arc::new(Mutex::new(true));
+    let gate = held.clone();
+    let vimma = FakeVimma::start(Box::new(move |req| {
+        let id = id_of(req);
+        match str_of(req, "command") {
+            "agent-open" if *gate.lock().unwrap() => None,
+            "agent-read" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{READ_RESULT}}}"#
+            )),
+            "agent-close" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"closed":true}}}}"#
+            )),
+            _ => None,
+        }
+    }));
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    mcp.send(&format!(
+        r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}"#
+    ));
+    let seen = vimma.wait_for("the open", |s| !steps_seen(s).is_empty());
+    let open_id = id_of(seen.requests.last().unwrap());
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        steps_seen(&vimma.seen()),
+        ["agent-open"],
+        "nothing else yet"
+    );
+    *held.lock().unwrap() = false;
+    vimma.push(&format!(
+        r#"{{"type":"response","id":{open_id},"ok":true,"result":{{"tab":"13"}}}}"#
+    ));
+    let r = mcp.next();
+    assert_eq!(id_of(&r), 2);
+    assert!(!is_error(&r), "{r}");
+    assert_eq!(
+        steps_seen(&vimma.seen()),
+        ["agent-open", "agent-read 13", "agent-close 13"]
+    );
+    mcp.finish();
+}
+
+// Behaviour 12: a denied step stops the batch; every earlier result is kept whole, the step
+// that stopped it is named and the steps not run are listed, in behaviour 2's form.
+#[test]
+fn batch_keeps_earlier_results_on_denial() {
+    let vimma = batch_vimma("agent-activate", "");
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    let r = mcp.call(
+        2,
+        "vimma_batch",
+        r#"{"steps":[{"tool":"vimma_open","args":{"url":"https://docs.rs/serde"}},{"tool":"vimma_read_page","args":{"format":"text"}},{"tool":"vimma_activate","args":{"label":"a"}},{"tool":"vimma_close_tab"},{"tool":"vimma_tabs"}]}"#,
+    );
+    assert!(is_error(&r), "{r}");
+    assert_eq!(
+        steps_seen(&vimma.seen()),
+        ["agent-open", "agent-read 13", "agent-activate 13"],
+        "nothing after the denied step reached Vimma"
+    );
+    let texts = content_texts(&r);
+    assert_eq!(texts[0], "[step 1 of 5: vimma_open]");
+    assert!(texts[1].starts_with("Opened https://docs.rs/serde in tab 13"));
+    assert_eq!(texts[2], "[step 2 of 5: vimma_read_page]");
+    assert!(texts[4].contains("Serde is a framework."), "kept whole");
+    assert_eq!(
+        texts[5],
+        "[step 3 of 5: vimma_activate, which stopped the batch]"
+    );
+    assert_eq!(texts[6], "The user denied this request in Vimma.");
+    assert_eq!(
+        texts[7],
+        "step 3 of 5 (vimma_activate) did not succeed, so steps 4 to 5 (vimma_close_tab, \
+         vimma_tabs) were not run: act on step 3's result above before you call them again"
+    );
+    assert_eq!(texts.len(), 8, "{texts:?}");
+    mcp.finish();
+}
+
+#[test]
+fn an_error_midway_stops_the_batch() {
+    let vimma = batch_vimma("", "agent-read");
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    let r = mcp.call(2, "vimma_batch", OPEN_READ_CLOSE);
+    assert!(is_error(&r), "{r}");
+    assert_eq!(steps_seen(&vimma.seen()), ["agent-open", "agent-read 13"]);
+    let texts = content_texts(&r);
+    assert_eq!(
+        texts[2],
+        "[step 2 of 3: vimma_read_page, which stopped the batch]"
+    );
+    assert!(texts[3].contains("no agent tab 13"), "{}", texts[3]);
+    assert_eq!(
+        texts.last().unwrap(),
+        "step 2 of 3 (vimma_read_page) did not succeed, so step 3 (vimma_close_tab) was not \
+         run: act on step 2's result above before you call it again"
+    );
+    mcp.finish();
+}
+
+#[test]
+fn a_last_step_that_fails_says_every_step_ran() {
+    let vimma = batch_vimma("agent-close", "");
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    let r = mcp.call(2, "vimma_batch", OPEN_READ_CLOSE);
+    assert!(is_error(&r), "{r}");
+    assert_eq!(
+        content_texts(&r).last().unwrap(),
+        "step 3 of 3 (vimma_close_tab), the last, did not succeed: act on its result above"
+    );
+    mcp.finish();
+}
+
+// P10: a step that cannot go in a batch, a nested batch, too many steps or a step with bad
+// arguments refuses the whole batch before anything reaches Vimma.
+#[test]
+fn a_batch_that_cannot_run_never_reaches_vimma() {
+    let vimma = batch_vimma("", "");
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    let open = r#"{"tool":"vimma_open","args":{"url":"https://docs.rs/serde"}}"#;
+    let one = |step: &str| format!(r#"{{"steps":[{open},{step}]}}"#);
+    let cases = [
+        (
+            one(&format!(
+                r#"{{"tool":"vimma_batch","args":{{"steps":[{open}]}}}}"#
+            )),
+            "step 2: vimma_batch cannot run inside a batch: call it alone",
+        ),
+        (
+            one(r#"{"tool":"vimma_show","args":{"tab":"13"}}"#),
+            "step 2: vimma_show cannot run inside a batch: call it alone",
+        ),
+        (
+            one(r#"{"tool":"vimma_bookmarklet","args":{"tab":"13","name":"x"}}"#),
+            "step 2: vimma_bookmarklet cannot run inside a batch: call it alone",
+        ),
+        (
+            one(r#"{"tool":"vimma_api_propose","args":{}}"#),
+            "step 2: vimma_api_propose cannot run inside a batch: call it alone",
+        ),
+        (
+            one(r#"{"tool":"vimma_api_record","args":{"action":"stop"}}"#),
+            "step 2: vimma_api_record cannot run inside a batch: call it alone",
+        ),
+        (
+            one(r#"{"tool":"vimma_send_keys"}"#),
+            "step 2: there is no tool vimma_send_keys",
+        ),
+        (
+            one(r#"{"tool":"vimma_open","args":{"url":"file:///etc/passwd"}}"#),
+            "step 2 (vimma_open): url must be http or https",
+        ),
+        (
+            one(r#"{"tool":"vimma_tabs","label":"a"}"#),
+            "step 2: unknown field \"label\"",
+        ),
+        (
+            r#"{"steps":[{"tool":"vimma_read_page"}]}"#.to_string(),
+            "step 1 (vimma_read_page): tab must be given",
+        ),
+        (
+            r#"{"steps":[]}"#.to_string(),
+            "steps must hold 1 to 20 steps",
+        ),
+        (
+            format!(r#"{{"steps":[{}]}}"#, vec![open; 21].join(",")),
+            "steps must hold 1 to 20 steps",
+        ),
+        ("{}".to_string(), "steps must hold 1 to 20 steps"),
+        (
+            format!(r#"{{"steps":[{open}],"tab":"13"}}"#),
+            "unknown argument \"tab\"",
+        ),
+    ];
+    for (n, (arguments, says)) in cases.iter().enumerate() {
+        let id = u32::try_from(n).unwrap() + 2;
+        let r = mcp.call(id, "vimma_batch", arguments);
+        assert!(is_error(&r), "{arguments}: {r}");
+        let text = &content_texts(&r)[0];
+        assert!(
+            text.starts_with("Invalid arguments for vimma_batch: ") && text.contains(says),
+            "{arguments}: {text}"
+        );
+    }
+    assert_eq!(
+        vimma.seen().hellos,
+        Vec::<Value>::new(),
+        "no connection was made"
+    );
+    mcp.finish();
+}
+
+// P10: the batch's time limit: no step starts once it has run that long; the steps not run are
+// listed.
+#[test]
+fn a_batch_starts_no_step_after_its_time_runs_out() {
+    let vimma = FakeVimma::start(Box::new(|req| {
+        let id = id_of(req);
+        match str_of(req, "command") {
+            "agent-open" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"tab":"13"}}}}"#
+            )),
+            "agent-read" => {
+                thread::sleep(Duration::from_millis(400));
+                Some(format!(
+                    r#"{{"type":"response","id":{id},"ok":true,"result":{READ_RESULT}}}"#
+                ))
+            }
+            "agent-close" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"closed":true}}}}"#
+            )),
+            _ => None,
+        }
+    }));
+    let (tx, out) = serve_in_thread(
+        &vimma.profile,
+        Settings {
+            batch_time: Duration::from_millis(300),
+            ..Settings::default()
+        },
+    );
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    tx.send(
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}
+"#
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    let lines = out.wait_lines(2);
+    let r = &lines[1];
+    assert!(is_error(r), "{r}");
+    assert_eq!(steps_seen(&vimma.seen()), ["agent-open", "agent-read 13"]);
+    assert_eq!(
+        content_texts(r).last().unwrap(),
+        "the batch ran out of its 0.3 s after step 2 of 3, so step 3 (vimma_close_tab) was not \
+         run: call it again"
+    );
+    drop(tx);
+}
+
+// A cancelled batch withdraws the question of the step it waits on, sends no response and runs
+// no further step.
+#[test]
+fn a_cancelled_batch_withdraws_its_step_and_runs_no_more() {
+    let vimma = FakeVimma::start(Box::new(|req| {
+        let id = id_of(req);
+        match str_of(req, "command") {
+            "agent-open" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"tab":"13"}}}}"#
+            )),
+            "agent-cancel" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"cancelled":true}}}}"#
+            )),
+            "agent-tabs" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"tabs":[]}}}}"#
+            )),
+            _ => None,
+        }
+    }));
+    let mut mcp = Mcp::start(&vimma.profile);
+    mcp.send(INIT);
+    mcp.next();
+    mcp.send(&format!(
+        r#"{{"jsonrpc":"2.0","id":"b-1","method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}"#
+    ));
+    let seen = vimma.wait_for("the read", |s| steps_seen(s).len() == 2);
+    let read_id = id_of(seen.requests.last().unwrap());
+    mcp.send(
+        r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"b-1"}}"#,
+    );
+    let seen = vimma.wait_for("the cancel", |s| steps_seen(s).len() == 3);
+    let cancel = seen.requests.last().unwrap();
+    assert_eq!(str_of(cancel, "command"), "agent-cancel");
+    assert_eq!(
+        cancel
+            .get("args")
+            .unwrap()
+            .get("id")
+            .and_then(Value::as_u64),
+        Some(read_id)
+    );
+    vimma.push(&format!(
+        r#"{{"type":"response","id":{read_id},"ok":true,"result":{READ_RESULT}}}"#
+    ));
+    let r = mcp.call(5, "vimma_tabs", "{}");
+    assert_eq!(id_of(&r), 5, "no response for the cancelled batch");
+    assert_eq!(
+        steps_seen(&vimma.seen()),
+        ["agent-open", "agent-read 13", "agent-cancel", "agent-tabs"],
+        "no step after the cancel"
+    );
+    mcp.finish();
+}
+
+// Review finding: a step held here behind other calls when the batch's time runs out is not
+// sent; the batch ends as out of time.
+#[test]
+fn a_held_step_is_not_sent_after_the_batch_s_time_runs_out() {
+    let vimma = FakeVimma::start(Box::new(|req| {
+        let id = id_of(req);
+        match str_of(req, "command") {
+            "agent-open" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{{"tab":"13"}}}}"#
+            )),
+            "agent-read" => Some(format!(
+                r#"{{"type":"response","id":{id},"ok":true,"result":{READ_RESULT}}}"#
+            )),
+            // The withdrawn call is answered as cancelled with its withdrawal.
+            "agent-cancel" => {
+                let of = req
+                    .get("args")
+                    .and_then(|a| a.get("id"))
+                    .and_then(Value::as_u64)
+                    .unwrap();
+                Some(format!(
+                    "{{\"type\":\"response\",\"id\":{id},\"ok\":true,\"result\":{{\"cancelled\":true}}}}\n{{\"type\":\"response\",\"id\":{of},\"ok\":false,\"error\":{{\"code\":\"denied\",\"message\":\"the request was cancelled\",\"reason\":\"cancelled\"}}}}"
+                ))
+            }
+            _ => None,
+        }
+    }));
+    let (tx, out) = serve_in_thread(
+        &vimma.profile,
+        Settings {
+            max_in_flight: 1,
+            batch_time: Duration::from_millis(300),
+            ..Settings::default()
+        },
+    );
+    tx.send(format!("{INIT}\n").into_bytes()).unwrap();
+    out.wait_lines(1);
+    tx.send(
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"vimma_batch","arguments":{OPEN_READ_CLOSE}}}}}
+"#
+        )
+        .into_bytes(),
+    )
+    .unwrap();
+    // A call that holds Vimma's one place: the batch's next step waits here behind it.
+    tx.send(tabs_call(3)).unwrap();
+    vimma.wait_for("the tabs call", |s| {
+        steps_seen(s).iter().any(|c| c == "agent-tabs")
+    });
+    thread::sleep(Duration::from_millis(400));
+    tx.send(
+        br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}
+"#
+        .to_vec(),
+    )
+    .unwrap();
+    let lines = out.wait_lines(2);
+    let r = &lines[1];
+    assert_eq!(id_of(r), 2, "{r}");
+    assert!(is_error(r), "{r}");
+    assert!(
+        content_texts(r)
+            .last()
+            .unwrap()
+            .starts_with("the batch ran out of its 0.3 s after step 1 of 3"),
+        "{r}"
+    );
+    thread::sleep(Duration::from_millis(200));
+    assert!(
+        !steps_seen(&vimma.seen())
+            .iter()
+            .any(|c| c.starts_with("agent-read")),
+        "{:?}",
+        steps_seen(&vimma.seen())
+    );
+    drop(tx);
+}
