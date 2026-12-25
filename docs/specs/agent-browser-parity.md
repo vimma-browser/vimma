@@ -1,7 +1,6 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 8 implemented: behaviours 3 to 5, 8 to 10 and 12 to 14, behaviour 11
-but for `requests: "all"`, and behaviour 2 for
+Status: accepted (deliveries 1 to 9 implemented: behaviours 3 to 5 and 8 to 14, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
@@ -387,7 +386,12 @@ or spent context, with the Vimma behaviour that answers it.
     web app, and the addresses are ones the agent could mostly read from the page already; P9's
     redaction applies. Without the argument the result holds failed requests only, so that an
     agent that did not ask pays no context for them. Rejected: failed requests only, because a
-    call that succeeded with the wrong data is as much a bug as one that failed.
+    call that succeeded with the wrong data is as much a bug as one that failed. Delivery 9 keeps the
+    requests that did not fail in a log of their own beside the failed ones, the last 100 of each per
+    tab while MCP is on, and lists the newest 100 of both, because a page that makes many calls
+    would otherwise push its failures out of a plain read; each address is redacted as it is
+    logged, so no secret of it is kept, and leaves out a redirect's hop, which a cross-site
+    redirect hides from the page's own script (security.md M103).
 19. **A screenshot can be saved as a PNG; no recording.** `vimma_screenshot` takes `save_as` and
     writes a PNG to the agent download folder after a question each time, as a file the built-in
     agent saves asks ([agent-export](agent-export.md)), because a saved image for a bug report is

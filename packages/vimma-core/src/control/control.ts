@@ -973,8 +973,13 @@ function checkRequest(m: Obj, errors: string[]) {
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
   } else if (command === "agent-console") {
     // A tab, a time and filters, never an expression: nothing runs in the page (mcp-forms F23;
-    // agent-browser-parity behaviour 11).
-    noExtraFields(args, ["tab", "since", "pattern", "limit", "levels"], errors, "args.");
+    // agent-browser-parity behaviour 11, P18).
+    noExtraFields(
+      args,
+      ["tab", "since", "pattern", "limit", "levels", "requests"],
+      errors,
+      "args.",
+    );
     checkTabArg(args, errors);
     if ("since" in args && !isCount(args.since)) {
       errors.push("since must be a non-negative integer (ms since the epoch)");
@@ -988,6 +993,7 @@ function checkRequest(m: Obj, errors: string[]) {
     if ("levels" in args && !isLevelList(args.levels)) {
       errors.push('levels must be a list of "error", "warn", "info" and "log", each once');
     }
+    if ("requests" in args && args.requests !== "all") errors.push('requests must be "all"');
   } else if (command === "agent-wait") {
     // A text, a list's query or both, never a selector or a script (agent-browser-parity
     // behaviour 10, P3, P8), and a time within the wait's bound.
@@ -1075,6 +1081,7 @@ export type AgentArgs = {
     pattern?: string;
     limit?: number;
     levels?: ConsoleLevel[];
+    requests?: "all";
   };
   "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
   "agent-bookmarklet": TabArgs & { name: string };
@@ -1380,7 +1387,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   }
   // Stryker disable next-line ConditionalExpression: agent-console is the only command left by this line
   if (command === "agent-console") {
-    const { since, pattern, limit, levels } = args;
+    const { since, pattern, limit, levels, requests } = args;
     return {
       command,
       args: {
@@ -1389,6 +1396,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
         ...(typeof pattern === "string" ? { pattern } : {}),
         ...(typeof limit === "number" ? { limit } : {}),
         ...(Array.isArray(levels) ? { levels: levels.filter(isConsoleLevel) } : {}),
+        ...(requests === "all" ? { requests } : {}),
       },
     };
   }

@@ -7,7 +7,9 @@
 // console.log and console.info), and every message, file and address it returns has its secrets
 // redacted: token and key parameters, bearer credentials, JSON Web Tokens, keyed JSON, cookies,
 // card numbers, in any encoding and across the cut of a long message. A pattern matches only the
-// redacted text, so it cannot probe a hidden value.
+// redacted text, so it cannot probe a hidden value. Delivery 9 (P18): with `requests: "all"` it
+// lists the tab's requests that succeeded too, each with its method, status, type and redacted
+// address, never a header, a body or a cookie, at most 100.
 
 "use strict";
 
@@ -247,4 +249,107 @@ addTidyTask(async function console_redacts_secrets() {
       `pattern ${pattern} matches nothing`,
     );
   }
+});
+
+const REQUESTS = `${DIR}file_vimma_agent_parity_requests.html`;
+
+/** Every secret the requests fixture sends, in an address, a header, a body or a cookie. */
+const REQUEST_SECRETS = [
+  "OKSECRET1",
+  "HEADERSECRET1",
+  "BODYSECRET1",
+  "CREDSECRET1",
+  "SIGSECRET1",
+  "FAILSECRET1",
+  "HASHSECRET1",
+  "COOKIESECRET2",
+];
+
+type Request = { method: string; url: string; status?: number; type: string };
+
+addTidyTask(async function console_requests_all_redacts() {
+  await mcp(true);
+  const tab = gBrowser.addTab(REQUESTS, {
+    userContextId: agent().userContextId,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, REQUESTS);
+  await waitUntil(() => tab.label === "requests sent", "the fixture's requests are done");
+  const c = await granted(tab);
+
+  const plain = await read(c, tab);
+  const failed: Request[] = lines(plain.result.requests);
+  Assert.deepEqual(
+    failed.map((r) => r.status),
+    [404],
+    "without requests, the failed request only",
+  );
+
+  const all = await read(c, tab, { requests: "all" });
+  Assert.ok(all.ok, `requests all: ${all.error?.message}`);
+  const text = [all.result.url, all.result.title, all.result.errors, all.result.requests].join(
+    "\n",
+  );
+  for (const secret of REQUEST_SECRETS) {
+    Assert.ok(!text.includes(secret), `no part of ${secret} reaches the agent`);
+  }
+  const listed: Request[] = lines(all.result.requests);
+  for (const r of listed) {
+    Assert.deepEqual(
+      Object.keys(r).filter((k) => !["method", "url", "status", "type", "time"].includes(k)),
+      [],
+      `only method, status, type, address and time: ${JSON.stringify(r)}`,
+    );
+  }
+  const find = (part: string) => listed.find((r) => r.url.includes(part));
+  Assert.deepEqual(
+    [find("api_key=")?.method, find("api_key=")?.status, find("api_key=")?.type],
+    ["GET", 200, "fetch"],
+    "a request that succeeded, with its method, status and type",
+  );
+  Assert.ok(
+    find("api_key=")?.url.endsWith("?status=200&api_key=[redacted]&page=1"),
+    `its address, redacted: ${find("api_key=")?.url}`,
+  );
+  Assert.deepEqual(
+    [find("status=201")?.method, find("status=201")?.status],
+    ["POST", 201],
+    "a POST, without its body",
+  );
+  const cross = find("example.org");
+  Assert.ok(
+    cross?.url.includes("X-Amz-Credential=[redacted]&X-Amz-Signature=[redacted]"),
+    `a cross-site request's signed address, redacted: ${cross?.url}`,
+  );
+  Assert.equal(find("session=")?.status, 404, "the failed request is among them");
+  Assert.ok(
+    listed.some((r) => r.type === "document" && r.status === 200),
+    "the page's own load is a request",
+  );
+
+  const pattern = await read(c, tab, { requests: "all", pattern: "POST" });
+  Assert.deepEqual(
+    lines(pattern.result.requests).map((r: Request) => r.status),
+    [201],
+    "a pattern matches what a request's line shows",
+  );
+  const probe = await read(c, tab, { requests: "all", pattern: "OKSECRET1" });
+  Assert.deepEqual(lines(probe.result.requests), [], "a pattern cannot probe a hidden value");
+
+  // A page of many requests: the newest 100 are listed, the rest counted as left out.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => content.wrappedJSObject.burst(120));
+  await waitUntil(() => tab.label === "burst sent", "the burst is done");
+  const many = await read(c, tab, { requests: "all" });
+  const newest: Request[] = lines(many.result.requests);
+  Assert.equal(newest.length, 100, "at most 100 requests");
+  Assert.ok(newest[0]?.url.endsWith("&n=119"), `newest first: ${newest[0]?.url}`);
+  Assert.ok(many.result.dropped > 0, "the rest counted as left out");
+  Assert.deepEqual(
+    lines((await read(c, tab)).result.requests).map((r: Request) => r.status),
+    [404],
+    "many successes never push the failed request out",
+  );
+
+  const bad = await read(c, tab, { requests: "succeeded" });
+  Assert.ok(!bad.ok, "requests takes only all");
 });

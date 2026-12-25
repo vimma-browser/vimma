@@ -867,9 +867,9 @@ export function screenshotCropScale(
 // `vimma_console` (F22-F24; security.md M30, M31).
 
 /**
- * F24: at most `errors` errors and `requests` failed requests a reply, each message cut at
- * `message` and each URL or file at `url` characters, the two lists at most `bytes` of the
- * reply line; at most `log` failed requests kept per agent tab.
+ * F24: at most `errors` errors and `requests` requests a reply, each message cut at `message`
+ * and each URL or file at `url` characters, the two lists at most `bytes` of the reply line; at
+ * most `log` failed requests and `log` requests that did not fail kept per agent tab (P18).
  */
 export const AGENT_CONSOLE = Object.freeze({
   errors: 100,
@@ -1059,7 +1059,7 @@ export type ConsoleEntry = {
 };
 
 /**
- * One failed request: method, URL, status or error, Firefox's content type of the request, whether
+ * One request: method, URL, status or error, Firefox's content type of the request, whether
  * Firefox made it as a preload (#1798), time. A preload is `<link rel=preload>` or the HTML
  * parser's speculative load of a resource the markup names; when it fails before its element
  * asks for it, the element requests the URL again, which is another entry without the mark.
@@ -1124,6 +1124,83 @@ export function logFailedRequest(
   for (const gone of log.entries.splice(0, log.entries.length - max)) {
     for (const [id, e] of log.channels) if (e === gone) log.channels.delete(id);
   }
+}
+
+/**
+ * A tab's requests as two logs (agent-browser-parity P18): `failed` (F22) and `ok`, the requests
+ * that did not fail, each kept to its own last AGENT_CONSOLE.log entries, so that a page of many
+ * successful requests never pushes its failures out of a plain read.
+ */
+export type RequestLogs = { failed: RequestLog; ok: RequestLog };
+
+export function newRequestLogs(): RequestLogs {
+  return { failed: newRequestLog(), ok: newRequestLog() };
+}
+
+/** Drops a channel's entry from a log. */
+function forgetChannel(log: RequestLog, channel: number) {
+  const entry = log.channels.get(channel);
+  if (!entry) return;
+  log.channels.delete(channel);
+  const at = log.entries.indexOf(entry);
+  if (at >= 0) log.entries.splice(at, 1);
+}
+
+/**
+ * Logs one stop of a request in its tab's logs, one entry per channel across both (P18): a
+ * failed stop as logFailedRequest does, taking the channel out of `ok` should it have stopped
+ * well before (a cancel after the stop); a stop that did not fail in `ok`, unless the channel
+ * already failed, keeping its first time.
+ */
+export function logRequestStop(
+  logs: RequestLogs,
+  entry: RequestEntry,
+  channel: number,
+  failed: boolean,
+  max: number = AGENT_CONSOLE.log,
+): void {
+  if (failed) {
+    forgetChannel(logs.ok, channel);
+    logFailedRequest(logs.failed, entry, channel, max);
+    return;
+  }
+  if (logs.failed.channels.has(channel)) return;
+  // A second stop of the same channel fills what the first lacked, as a service worker's
+  // interception does: Firefox redirects to its channel under the same id.
+  logFailedRequest(logs.ok, entry, channel, max);
+}
+
+/** The status of a request that did not fail, when it has one (P18). */
+export function succeededStatus(status: unknown): { status?: number } {
+  return Number.isInteger(status) && (status as number) >= 100 && (status as number) <= 999
+    ? { status: status as number }
+    : {};
+}
+
+/**
+ * What a stop that did not fail lists beside its address (P18): its status, and the channel's
+ * status name when it ended another way (cancelled, handed to a download), so the agent does not
+ * take it for a success; null for a redirect's leg, which is not listed, since a cross-site hop
+ * is hidden from the page's script and the target's own channel is listed anyway.
+ */
+export function unfailedFields(
+  status: unknown,
+  error: string | null,
+): { status?: number; error?: string } | null {
+  if (error === "NS_BINDING_REDIRECTED") return null;
+  return { ...succeededStatus(status), ...(error ? { error } : {}) };
+}
+
+/**
+ * The requests a read lists, newest first: the failed ones, and with `all` those that did not
+ * fail too (P18). Each log is in the order its requests stopped, so a request of the same
+ * millisecond as another comes before it when it stopped later; consoleLists' sort by time keeps
+ * that order. Between the two logs, a tie lists the request that did not fail first.
+ */
+export function tabRequests(logs: RequestLogs, all: boolean): RequestEntry[] {
+  const failed = [...logs.failed.entries].reverse();
+  if (!all) return failed;
+  return [...[...logs.ok.entries].reverse(), ...failed].sort((a, b) => b.time - a.time);
 }
 
 const isCountOf = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -1263,6 +1340,8 @@ export type ConsoleFilters = {
   pattern?: string;
   limit?: number;
   levels?: readonly string[];
+  /** `"all"` adds the requests that did not fail (P18). */
+  requests?: "all";
 };
 
 /**

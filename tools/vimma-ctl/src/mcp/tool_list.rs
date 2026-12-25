@@ -708,7 +708,9 @@ fn console_tool() -> Value {
          since (the time of an earlier result, ms since the epoch) to see only what came after, \
          such as what a vimma_activate or vimma_fill caused; pattern to keep only entries that \
          hold its words; limit for at most that many entries; levels to choose the levels, adding \
-         the page's console.info and console.log calls. A request with preload: true is \
+         the page's console.info and console.log calls; requests: \"all\" to list the other \
+         requests too, each with its method, status, type and address (never headers or \
+         bodies). A request with preload: true is \
          one Firefox made early for a resource the page names, so its failure is the page's too; \
          the page's own request of the same URL may follow as another entry. Tokens, keys, \
          passwords, session ids, card numbers and other secrets in messages and URLs read \
@@ -758,30 +760,8 @@ fn console_tool() -> Value {
                         ),
                     ]),
                 ),
-                (
-                    "levels",
-                    object([
-                        ("type", text("array")),
-                        (
-                            "items",
-                            object([
-                                ("type", text("string")),
-                                (
-                                    "enum",
-                                    Value::Array(CONSOLE_LEVELS.iter().map(|l| text(l)).collect()),
-                                ),
-                            ]),
-                        ),
-                        (
-                            "description",
-                            text(
-                                "The levels of the errors and console messages to list. Default \
-                                 error and warn; add info and log for the page's console.info \
-                                 and console.log calls. Failed requests are always listed.",
-                            ),
-                        ),
-                    ]),
-                ),
+                ("levels", console_levels_property()),
+                ("requests", console_requests_property()),
             ]),
             &["tab"],
         ),
@@ -792,6 +772,46 @@ fn console_tool() -> Value {
             ("openWorldHint", true),
         ]),
     )
+}
+
+/// `vimma_console`'s `levels` (agent-browser-parity behaviour 11).
+fn console_levels_property() -> Value {
+    object([
+        ("type", text("array")),
+        (
+            "items",
+            object([
+                ("type", text("string")),
+                (
+                    "enum",
+                    Value::Array(CONSOLE_LEVELS.iter().map(|l| text(l)).collect()),
+                ),
+            ]),
+        ),
+        (
+            "description",
+            text(
+                "The levels of the errors and console messages to list. Default error and warn; \
+                 add info and log for the page's console.info and console.log calls. Failed \
+                 requests are always listed.",
+            ),
+        ),
+    ])
+}
+
+/// `vimma_console`'s `requests` (agent-browser-parity P18): "all" or nothing.
+fn console_requests_property() -> Value {
+    object([
+        ("type", text("string")),
+        ("enum", Value::Array(vec![text("all")])),
+        (
+            "description",
+            text(
+                "\"all\" lists the tab's last 100 requests that did not fail beside the failed \
+                 ones. Without it, failed requests only.",
+            ),
+        ),
+    ])
 }
 
 /// bookmarklets B12-B16: the bookmarklet's code can change the page and send requests as it, so
@@ -1620,6 +1640,30 @@ mod tests {
         );
         let said = description_of("vimma_console");
         for says in ["[redacted]", "pattern", "levels", "console.log"] {
+            assert!(said.contains(says), "{says}: {said}");
+        }
+    }
+
+    /// agent-browser-parity P18: `vimma_console` takes `requests: "all"` and says that the
+    /// listed requests carry no header or body.
+    #[test]
+    fn console_takes_requests_all() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let console = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_console".into())))
+            .expect("vimma_console");
+        let requests = console
+            .get("inputSchema")
+            .and_then(|s| s.get("properties"))
+            .and_then(|p| p.get("requests"))
+            .expect("requests");
+        assert_eq!(requests.get("type"), Some(&text("string")));
+        assert_eq!(requests.get("enum"), Some(&Value::Array(vec![text("all")])));
+        let said = description_of("vimma_console");
+        for says in ["requests: \"all\"", "method, status, type and address"] {
             assert!(said.contains(says), "{says}: {said}");
         }
     }

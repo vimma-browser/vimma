@@ -220,15 +220,19 @@ fn tool() -> impl Strategy<Value = ToolCall> {
                 vec!["error", "warn", "info", "log"],
                 1..=4
             )),
+            any::<bool>(),
         )
-            .prop_map(|(tab, since, pattern, limit, levels)| ToolCall::Console {
-                tab,
-                since,
-                filters: ConsoleFilters {
-                    pattern,
-                    limit,
-                    levels: levels.map(|l| l.into_iter().map(String::from).collect()),
-                },
+            .prop_map(|(tab, since, pattern, limit, levels, requests_all)| {
+                ToolCall::Console {
+                    tab,
+                    since,
+                    filters: ConsoleFilters {
+                        pattern,
+                        limit,
+                        levels: levels.map(|l| l.into_iter().map(String::from).collect()),
+                        requests_all,
+                    },
+                }
             }),
         ("[0-9]{1,20}", "[asdfghjkl]{1,3}", any::<String>()).prop_map(|(tab, label, value)| {
             ToolCall::Fill {
