@@ -187,10 +187,14 @@ the [user guide](guide.md); planned work is on the
 - `vimma_elements` with a `query` finds off screen what the count above counts, by the same
   rules, so it also leaves out elements that only a script's listener or a pointer cursor makes
   clickable, elements in shadow trees, a frame that is itself off screen, and what only hovering
-  does something with. It matches an element off screen by its text, caption and name, not by a
+  does something with, and what a person could not reach by scrolling: elements behind the
+  page's modal dialog, inert, taking no pointer events, clipped away by a box that does not
+  scroll (a collapsed menu or carousel slide), or placed before the page's start. One covered by
+  something else is listed, since that shows only once it is in view, where a step on it is
+  refused. It matches an element off screen by its text, caption and name, not by a
   label, which it gets only once listed. It lists at most 50 matches off screen, of all frames
   together, and counts the rest; each frame reads at most 5,000 elements for at most 200 ms,
-  matching included, and then says it stopped. An element more than 1,000,000 pixels from the
+  matching included and checked between elements, and then says it stopped. An element more than 1,000,000 pixels from the
   screen is not listed. A match in a frame is placed above or below by where its box is on the
   page's screen, which for a frame's own scroll may not say which way to scroll the page.
 - `vimma_screenshot` with `label` cuts the image at the element's box as `vimma_elements` listed

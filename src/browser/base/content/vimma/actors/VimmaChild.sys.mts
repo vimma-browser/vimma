@@ -21,7 +21,7 @@ import {
   targetText,
   viewportSize,
 } from "./hint-collect.mjs";
-import { describeAgentElements } from "./agent-fields.mjs";
+import { describeAgentElements, matchInfoOf } from "./agent-fields.mjs";
 import { agentElementMatches } from "../core/agent-act.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
@@ -1469,15 +1469,19 @@ export class VimmaChild extends JSWindowActorChild {
         : undefined;
     const whole =
       elements && !probe && typeof data.query === "string"
-        ? findOffScreen(win, (el) => {
-            try {
-              const info = describeAgentElements([el]).elements[0];
-              return !!info && agentElementMatches(info, { query: data.query as string, kinds });
-            } catch {
-              // An element the description cannot read is not matched, as a list leaves it out.
-              return false;
-            }
-          })
+        ? findOffScreen(
+            win,
+            (el) => {
+              try {
+                return agentElementMatches(matchInfoOf(el), { query: data.query as string, kinds });
+              } catch {
+                // An element the description cannot read is not matched, as a list leaves it out.
+                return false;
+              }
+            },
+            undefined,
+            shown.length,
+          )
         : null;
     const targets = whole ? [...shown, ...whole.found] : shown;
     // An agent's collection is never followed through the user's targets: the user's targets of

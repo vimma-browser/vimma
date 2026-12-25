@@ -4284,9 +4284,11 @@ focus and hint mode.
   them, and the list ends with how many more matches it left out, such as
   `(12 more matching elements below the screen, past the 50 listed off screen: add words to the query to narrow it)`.
   It finds what the count of elements above and below finds (below), in the frames the list
-  reaches, and never an element the page hides. `vimma_activate`, `vimma_fill` and
+  reaches, and only what you could reach by scrolling: never an element the page hides, one
+  behind a modal dialog, or one clipped away or placed where no scroll gets to. `vimma_activate`, `vimma_fill` and
   `vimma_hover` scroll such an element to the middle of the screen before they act on it, as you
-  would, and check again there that it is still shown and still what you were asked about;
+  would, and check again there that a click reaches it, that it is still shown and that it is
+  still what you were asked about;
   `vimma_keys` with its `label` scrolls to it without acting. A list without a query stays the
   screen, so an agent that did not ask pays no context for the rest of the page.
 - **Links without their addresses.** An agent follows a link by its label, so the list gives a

@@ -359,7 +359,10 @@ or spent context, with the Vimma behaviour that answers it.
     same rules and in the same frames, so the count and the reach never disagree; with a query
     the count then means the matches past the 50. `vimma_activate`, `vimma_fill` and
     `vimma_hover` scroll a match into view only when none of it is on screen, and check it again
-    there, because the refusals of behaviour 2 must hold where the step acts. `kinds` alone keeps
+    there, a click reaching it included, because the refusals of behaviour 2 must hold where the
+    step acts. Off screen, a query gives only what scrolling could reach (not behind a modal
+    dialog, inert, without pointer events, clipped away or before the page's start), because the
+    list's hit test cannot run there and a list must not show what a person could not. `kinds` alone keeps
     to the screen, because a query is what keeps a whole-page list small.
 15. **A rich text editor takes text as an insertion.** `vimma_fill` sets the text of a labelled
     editable element through the editor's own insert-text path, with no key events and no focus

@@ -48,7 +48,7 @@ import {
   sentFieldsOf,
   totalBefore,
 } from "./agent-fields.mjs";
-import { bringIntoView } from "./hint-collect.mjs";
+import { bringIntoView, reachableNow } from "./hint-collect.mjs";
 
 const lazy = {} as Lazy<"setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -496,7 +496,9 @@ export class AgentPage {
     if (!this.#fillAsAsked(el, asked)) return "changed";
     // agent-browser-parity P14: a field a query found off screen is filled where a person would
     // see it, and checked again once it is there.
-    if (bringIntoView(el)) {
+    const moved = bringIntoView(el);
+    if (moved === "unreachable") return "hidden";
+    if (moved === "shown") {
       if (fillTargetOf(el, undefined).hidden) return "hidden";
       if (!this.#fillAsAsked(el, asked)) return "changed";
     }
@@ -635,11 +637,16 @@ export class AgentPage {
     if (typed !== null && typed !== this.#typedGen) return "changed";
     // agent-browser-parity P14: an element a query found off screen is clicked where a person
     // would see it, so that the press's mouse events carry a point on screen, and checked again
-    // once it is there; the press checks it once more.
-    if (bringIntoView(el)) {
+    // once it is there, a click reaching it included; the press checks it once more.
+    const moved = bringIntoView(el);
+    if (moved === "unreachable") return "hidden";
+    if (moved === "shown") {
       if (actTargetOf(el).hidden) return "hidden";
       if (!this.#asAsked(el, asked)) return "changed";
     }
+    // One it scrolled to is pressed only while a click still reaches it: the page saw the scroll
+    // and may cover it in answer before the press.
+    const reaches = () => moved !== "shown" || reachableNow(el);
     const typedStill = () => typed === null || typed === this.#typedGen;
     const click: AgentStep<"clicked"> = {
       gen: asked.gen,
@@ -663,11 +670,11 @@ export class AgentPage {
       const press = () => {
         if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
         // Checked before the press's mouse events too, not only before its click().
-        if (!this.#asAsked(el, asked)) return false;
+        if (!this.#asAsked(el, asked) || !reaches()) return false;
         // Y4: the values the question showed are sent now; a field that keeps its value is not
         // asked about again, and a new value is.
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
-        return this.#hooks.press(el, () => this.#asAsked(el, asked));
+        return this.#hooks.press(el, () => this.#asAsked(el, asked) && reaches());
       };
       // Only a click the question named as a submission has one to name (M28).
       const ran = asked.submit ? this.#claimSubmission(click.step, press) : press();
@@ -691,7 +698,8 @@ export class AgentPage {
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     if (actTargetOf(el).hidden) return "hidden";
     // P14: hovered where a person would see it, as a click is.
-    if (bringIntoView(el) && actTargetOf(el).hidden) return "hidden";
+    const moved = bringIntoView(el);
+    if (moved === "unreachable" || (moved === "shown" && actTargetOf(el).hidden)) return "hidden";
     const step: AgentStep<"clicked"> = {
       gen: asked.gen,
       id: asked.id,
@@ -714,6 +722,7 @@ export class AgentPage {
         Date.now() <= until &&
         this.#hooks.onPage(el) &&
         !actTargetOf(el).hidden &&
+        (moved !== "shown" || reachableNow(el)) &&
         this.#hooks.hover(el);
       return ran ? "clicked" : "skipped";
     });
@@ -728,8 +737,8 @@ export class AgentPage {
   #agentScroll(el: Element | undefined): "ok" | "gone" | "hidden" {
     if (!el || !this.#hooks.onPage(el)) return "gone";
     if (actTargetOf(el).hidden) return "hidden";
-    bringIntoView(el);
-    return actTargetOf(el).hidden ? "hidden" : "ok";
+    const moved = bringIntoView(el);
+    return moved === "unreachable" || actTargetOf(el).hidden ? "hidden" : "ok";
   }
 
   /**

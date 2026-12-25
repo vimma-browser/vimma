@@ -41,6 +41,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_parity_query.html`;
 const SHORT = `${DIR}file_vimma_agent_parity.html`;
+const TRAPS = `${DIR}file_vimma_agent_parity_query_traps.html`;
 
 const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
@@ -333,4 +334,57 @@ addTidyTask(async function query_list_says_when_its_search_stopped() {
   const off = entriesOf(r.result.elements).filter((e) => e.offscreen);
   Assert.ok(off.length <= OFFSCREEN_QUERY_MAX, `at most 50 off screen: ${off.length}`);
   Assert.equal(r.result.offscreen?.capped, true, "the list says the search stopped");
+});
+
+// A query reaches only what a person could reach by scrolling: not a button clipped away by a box
+// of no height, placed above the page's start, taking no pointer events, or inert. One covered by
+// another element cannot be told off screen; a step on it is refused once it is scrolled into
+// view, and nothing is clicked.
+addTidyTask(async function query_skips_what_scrolling_cannot_reach() {
+  await mcp(true);
+  const tab = await openAgentTab(TRAPS);
+  const { c, r } = await granted(tab, { query: "trap" });
+  Assert.deepEqual(
+    entriesOf(r.result.elements).map((e) => e.text),
+    ["Trap covered", "Trap real"],
+    "only the buttons scrolling may reach are listed",
+  );
+  const covered = byText(r.result.elements, "Trap covered")?.label as string;
+  const a = await c.call("agent-activate", { tab: idOf(tab), label: covered });
+  Assert.equal(
+    a.error?.message,
+    `label "${covered}" is hidden (the page hid it after the list): call vimma_elements again`,
+    "a covered button is refused once it is in view",
+  );
+  Assert.deepEqual(await seen(tab), [], "and nothing is clicked");
+  const real = byText(r.result.elements, "Trap real")?.label as string;
+  const b = await c.call("agent-activate", { tab: idOf(tab), label: real });
+  Assert.ok(b.ok, `the reachable one is clicked: ${b.error?.message}`);
+  await waitUntil(async () => (await seen(tab)).length > 0, "the click lands");
+  Assert.deepEqual(await seen(tab), ["click real"], "on it alone");
+});
+
+addTidyTask(async function keys_label_refuses_a_covered_match() {
+  await mcp(true);
+  const tab = await openAgentTab(TRAPS);
+  const { c, r } = await granted(tab, { query: "trap covered" });
+  const label = byText(r.result.elements, "Trap covered")?.label as string;
+  const k = await c.call("agent-keys", { tab: idOf(tab), label });
+  Assert.ok(k.ok, `the keys run: ${k.error?.message}`);
+  Assert.equal(
+    k.result?.steps?.[0]?.note,
+    `label "${label}" is hidden (the page hid it after the list): call vimma_elements again`,
+    "the label step says it is hidden once in view",
+  );
+});
+
+// Behind a modal dialog the rest of the page is inert: a query finds nothing there.
+addTidyTask(async function query_skips_what_a_modal_dialog_covers() {
+  await mcp(true);
+  const tab = await openAgentTab(TRAPS);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    (content.document.getElementById("dialog") as HTMLDialogElement).showModal();
+  });
+  const { r } = await granted(tab, { query: "trap real" });
+  Assert.deepEqual(entriesOf(r.result.elements), [], "nothing behind the dialog is listed");
 });
