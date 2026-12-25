@@ -232,15 +232,20 @@ describe("redaction of forms a fresh review found passing", () => {
     );
   });
 
+  // Fabricated keys, joined at run time because secret scanners flag literal key shapes.
+  const AWS_KEY = "AKIA" + "IOSFODNN7EXAMPLE";
+  const SLACK_TOKEN = "xoxb" + "-1234567890-abcdefghij";
+  const KEYS = [
+    AWS_KEY,
+    "ghp" + "_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789",
+    "sk" + "-proj-aBcDeFgHiJkLmNoPqRsT12345",
+    SLACK_TOKEN,
+    "AIza" + "SyA" + "1234567890" + "abcdefghijklmnopqrstuv",
+  ];
+
   test("a lower-case bearer credential, and well-known key formats", () => {
     expect(redactSecrets("Bearer abcdefghijklmnopqrstuvwx")).toBe(`Bearer ${R}`);
-    for (const key of [
-      "AKIAIOSFODNN7EXAMPLE",
-      "ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789",
-      "sk-proj-aBcDeFgHiJkLmNoPqRsT12345",
-      "xoxb-1234567890-abcdefghij",
-      "AIzaSyA1234567890abcdefghijklmnopqrstuv",
-    ]) {
+    for (const key of KEYS) {
       expect(redactSecrets(`found ${key} here`), key).toBe(`found ${R} here`);
     }
   });
@@ -254,7 +259,7 @@ describe("redaction of forms a fresh review found passing", () => {
       "X-Auth-Token:abcdef12345 token\uff1aabcdef12",
       '{"api token": "s3cr3t"}',
       "https://ann:p4ss@example.com/x Bearer abcdefghijklmnopqrstuvwx",
-      "AKIAIOSFODNN7EXAMPLE xoxb-1234567890-abcdefghij",
+      `${AWS_KEY} ${SLACK_TOKEN}`,
       "password=hunter%20two%20secret&x=1",
     ]) {
       const once = redactSecrets(text);
