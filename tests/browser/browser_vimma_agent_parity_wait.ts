@@ -7,7 +7,8 @@
 // and says which happened or that the time ran out, as a result rather than an error. Hidden
 // text and a field's value never count. The wait keeps nothing: the agent's own element list
 // stays usable after it. A page that moves to another address while it waits ends the wait as
-// changed, so nothing is learnt of a page the user did not allow.
+// changed, so nothing is learnt of a page the user did not allow. A vimma_open returns once its
+// tab shows the page it loaded (issue #2593), so a wait sent right after it runs on that page.
 
 "use strict";
 
@@ -339,4 +340,79 @@ addTidyTask(async function wait_stops_for_a_login() {
   } finally {
     guard.end(tab.linkedBrowser);
   }
+});
+
+/** The slow fixture: an HTML page, or a 204 with no page, that answers after `ms`. */
+const LATE = (ms: number, n = 0) => `${DIR}file_vimma_agent_slow.sjs?late=${ms}&n=${n}`;
+const NONE = (ms: number) => `${DIR}file_vimma_agent_slow.sjs?none=${ms}`;
+
+addTidyTask(async function open_into_a_tab_returns_on_the_new_page() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  // A page that answers late: the open returns once the tab shows it, not while it still shows
+  // the page before, so the next call is asked about, and runs on, the page the agent opened.
+  const late = LATE(1500);
+  const open = await c.call("agent-open", { url: late, tab: idOf(tab) });
+  Assert.ok(open.ok, `the open answers: ${open.error?.message}`);
+  Assert.equal(open.result.tab, idOf(tab), "in the same tab");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, late, "the tab shows the new page on return");
+  const r = await c.call("agent-wait", { tab: idOf(tab), text: "answered late", timeout: 10 });
+  Assert.ok(r.ok, `a wait right after runs: ${r.error?.message}`);
+  Assert.equal(r.result.url, late, "on the page opened");
+  Assert.equal(r.result.found, "text", "and finds its text");
+
+  // With its list, the list is the new page's.
+  const next = LATE(1500, 1);
+  const listed = await c.call("agent-open", { url: next, tab: idOf(tab), elements: true });
+  Assert.ok(listed.ok, `the open answers: ${listed.error?.message}`);
+  Assert.equal(tab.linkedBrowser.currentURI.spec, next, "the tab shows the next page");
+  const list = listed.result as { elements?: string };
+  Assert.ok(labelOf(String(list.elements), "Late action"), "the list is the new page's");
+});
+
+addTidyTask(async function open_in_a_new_tab_returns_on_its_page() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  const late = LATE(1500);
+  const open = await c.call("agent-open", { url: late });
+  Assert.ok(open.ok, `the open answers: ${open.error?.message}`);
+  const opened = agentTabs().find((t) => idOf(t) === open.result.tab) as MozTabbrowserTab;
+  Assert.ok(opened, "a new agent tab");
+  Assert.equal(opened.linkedBrowser.currentURI.spec, late, "it shows the page on return");
+  const r = await c.call("agent-wait", { tab: open.result.tab, text: "answered late" });
+  Assert.equal(r.result?.found, "text", `a wait right after runs on it: ${r.error?.message}`);
+});
+
+addTidyTask(async function open_that_loads_no_page_returns_when_the_load_ends() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  // An address that answers with no document (as a download does): the open does not wait for
+  // a page that never comes, and the tab keeps the one it had.
+  const started = Date.now();
+  const open = await c.call("agent-open", { url: NONE(500), tab: idOf(tab) });
+  Assert.ok(open.ok, `the open answers: ${open.error?.message}`);
+  Assert.greaterOrEqual(Date.now() - started, 500, "once the address answered");
+  Assert.less(Date.now() - started, 10_000, "not at the open's time limit");
+  Assert.equal(tab.linkedBrowser.currentURI.spec, PAGE, "the tab keeps its page");
+  const r = await c.call("agent-wait", { tab: idOf(tab), text: "Loading" });
+  Assert.equal(r.result?.found, "text", `a wait right after runs: ${r.error?.message}`);
+});
+
+addTidyTask(async function open_of_another_site_into_a_tab_returns_on_its_page() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c } = await granted(tab);
+  // Another site loads in another process: the open still returns on its page.
+  const late = LATE(1500).replace("https://example.com", "https://example.org");
+  const id = c.request("agent-open", { url: late, tab: idOf(tab) });
+  // An address on a site the task has not used asks once, also under the grant.
+  AgentGate.answer((await question()).id, { kind: "once" });
+  const open = await c.response(id);
+  Assert.ok(open.ok, `the open answers: ${open.error?.message}`);
+  Assert.equal(tab.linkedBrowser.currentURI.spec, late, "the tab shows the new page on return");
+  const r = await c.call("agent-wait", { tab: idOf(tab), text: "answered late", timeout: 10 });
+  Assert.equal(r.result?.found, "text", `a wait right after runs on it: ${r.error?.message}`);
 });

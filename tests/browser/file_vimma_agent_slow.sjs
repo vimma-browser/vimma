@@ -4,7 +4,11 @@
 
 // Fixture for browser_vimma_mcp_waits.ts: `?page` is a page whose DOMContentLoaded comes at once
 // and whose load event waits for an image that answers after 5 s; `?wait=<ms>` answers after
-// that many milliseconds (at most 5 s), for a fetch the page starts.
+// that many milliseconds (at most 5 s), for a fetch the page starts. For
+// browser_vimma_agent_parity_wait.ts: `?late=<ms>` answers with LATE_PAGE after that many
+// milliseconds (any other parameter after it keeps two such
+// addresses apart), so a load into a tab commits late; `?none=<ms>` answers 204 No Content after
+// them, a load that ends with no new document.
 const PAGE = `<!doctype html>
 <html>
   <head>
@@ -15,6 +19,18 @@ const PAGE = `<!doctype html>
     <h1>A page whose image takes 5 s</h1>
     <img src="file_vimma_agent_slow.sjs?wait=5000" alt="" />
     <button type="button" onclick="document.title = 'clicked'">Ready</button>
+  </body>
+</html>`;
+
+const LATE_PAGE = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Late page</title>
+  </head>
+  <body>
+    <h1>A page that answered late</h1>
+    <button type="button">Late action</button>
   </body>
 </html>`;
 
@@ -30,15 +46,23 @@ function handleRequest(request, response) {
     response.write(PAGE);
     return;
   }
-  const ms = Math.min(Number(/^wait=(\d+)$/.exec(query)?.[1]) || 0, 5000);
+  const [, kind = "wait", n = "0"] = /^(wait|late|none)=(\d+)(?:&|$)/.exec(query) ?? [];
+  const ms = Math.min(Number(n) || 0, 5000);
   response.processAsync();
   const timer = Cc["@mozilla.org/timer;1"].createInstance(Ci.nsITimer);
   timers.add(timer);
   timer.init(
     () => {
       timers.delete(timer);
-      response.setHeader("Content-Type", "text/plain", false);
-      response.write("done");
+      if (kind === "none") {
+        response.setStatusLine(request.httpVersion, 204, "No Content");
+      } else if (kind === "late") {
+        response.setHeader("Content-Type", "text/html;charset=utf-8", false);
+        response.write(LATE_PAGE);
+      } else {
+        response.setHeader("Content-Type", "text/plain", false);
+        response.write("done");
+      }
       response.finish();
     },
     ms,
