@@ -7,7 +7,7 @@
  * compiled keymap the dispatcher uses, so help cannot drift from behaviour.
  */
 import { ACTIONS, isRunnable } from "../keys/actions.ts";
-import { displayKey } from "../keys/keys.ts";
+import { displayChordText, displayKey } from "../keys/keys.ts";
 import { MODES, isMode } from "../keys/modes.ts";
 import { ADDONS_GROUP } from "../keys/keymap.ts";
 
@@ -52,7 +52,7 @@ export function bindingTable(
     name: k.id,
     group: FIREFOX_ON_GROUP,
     description: k.label,
-    bindings: [k.chord],
+    bindings: [displayChordText(k.chord, keymap)],
     overridden: false,
     runnable: true,
   }));

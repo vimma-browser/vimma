@@ -44,8 +44,8 @@ add_task(async function address_bar_step_names_the_keys_in_force() {
   const { tab, doc } = await openFlow();
   await toAddressBar(doc);
   Assert.ok(found(doc.getElementById("v2-progress")).textContent.includes("The window"));
-  // macOS binds meta+l where Linux binds alt+d (defaults.mjs, the mac keymap).
-  const second = AppConstants.platform === "macosx" ? "meta+l" : "alt+d";
+  // macOS binds meta+l where Linux binds alt+d (defaults.mjs, the mac keymap), shown as cmd+l.
+  const second = AppConstants.platform === "macosx" ? "cmd+l" : "alt+d";
   Assert.deepEqual(textKeys(doc), ["ctrl+l", second, "I", "ctrl+b u"], "the default keymap");
   Assert.deepEqual(drawnToolbars(doc), ["shown", "hidden"], "a drawing of the window per choice");
   // focus_urlbar rebound without alt+d, toggle_toolbar left without a key: the step, open, draws

@@ -872,7 +872,7 @@ What the steps do:
   comes over with Firefox Sync ([Moving over](#moving-over-from-firefox-or-chrome)).
 - **Address bar.** Shown or hidden. The step names the keys that reach the address bar while it
   is hidden (`ctrl+l`, `alt+d`, `I` and `ctrl+b u` with the default keys; `cmd+l` instead of
-  `alt+d` on macOS, written `meta+l` in config.toml).
+  `alt+d` on macOS, written `cmd+l` or `meta+l` in config.toml).
 - **Tab line.** Off, always, or only with two or more tabs, the default ([Tab line](#tab-line)).
 - **Prefix key.** `ctrl+b`, or **Choose your own**: press `enter` on it, then the key
   combination you want (`ctrl+a` as in tmux, `alt+w`, …). The step shows the line it will write
@@ -2443,7 +2443,7 @@ address bar moves to the start of the line, and `cmd+[` goes back from there.
 `[keys]` list in config.toml replaces them as it does any default.
 
 On macOS, Vimma names Command `cmd` and Option `opt` wherever it shows a key: `ctrl+b ?`, the
-tutorial, the status bar and the setup. In config.toml, write either name: `cmd+l` and `meta+l`
+tutorial, the status bar, the setup and about:vimma. In config.toml, write either name: `cmd+l` and `meta+l`
 are the same key, as are `opt+home` and `alt+home`, on every platform, so a config written on
 a Mac also loads on Linux.
 
@@ -2452,7 +2452,7 @@ character ([Keyboard layouts](#keyboard-layouts)), so an `alt+j` binding never r
 in a Mac terminal by default. Bind such an action to a `ctrl` or `meta` (`cmd`) chord there.
 
 **Firefox's other macOS keys** use `cmd` where Linux has `ctrl` (`cmd+t`, `cmd+w`, written
-`meta+t` in config.toml), and it has tab keys of its own: `meta+{` and `meta+}` (cmd+shift+[ and
+`cmd+t` or `meta+t` in config.toml), and it has tab keys of its own: `meta+{` and `meta+}` (cmd+shift+[ and
 cmd+shift+]), also with `ctrl` (`ctrl+meta+{`, `ctrl+meta+}`), and `alt+meta+left`,
 `alt+meta+right`, `alt+meta+up` and `alt+meta+down`. Its sidebar keys use `ctrl`: `ctrl+x` (AI
 chatbot), `ctrl+z` (show or hide the sidebar) and `ctrl+u` (open tabs, which stays Vimma's

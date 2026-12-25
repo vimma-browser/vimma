@@ -44,12 +44,12 @@ exactly the bindings the dispatcher uses.
 - `formatBinding(parseBinding(s))` is canonical and `parseBinding(formatBinding(b))` round-trips
   (property test).
 - (Since changed: on macOS every key Vimma shows (the key list, the tutor, the status bar's
-  pending keys, the setup's prefix step) names meta `cmd` and alt `opt`, as plain text
+  pending keys, the setup's prefix step, about:vimma) names meta `cmd` and alt `opt`, as plain text
   (`cmd+l`, `ctrl+opt+r`), because Mac keyboards and menus call them Command and Option, and the
   guide already writes `cmd+l`. Plain text rather than Apple's symbols (`⌘L`), because it is
   the notation users type into `config.toml`. Canonical text and the config notation are
   unchanged: `displayKey`, `displayBinding` and `displayChordText` take the platform, and the
-  parser reads `cmd+` and `opt+` (with `option+`) as aliases of `meta+` and `alt+` on every
+  parser already read `cmd+` and `opt+` (with `option+`) as aliases of `meta+` and `alt+` on every
   platform, so what a Mac shows can be typed into a config that also loads on Linux.
   Linux shows `meta` and `alt` as before;
   [#2565](https://github.com/vimma-browser/vimma/issues/2565).)

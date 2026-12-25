@@ -10,6 +10,7 @@ import { compileKeymap } from "../src/keys/keymap.ts";
 import { createDispatcher } from "../src/keys/dispatcher.ts";
 import { parseConfig } from "../src/config/config.ts";
 import { taughtKeys, LESSONS } from "../src/system/tutor.ts";
+import { bindingTable } from "../src/ui/help.ts";
 import {
   prefixRules,
   prefixRefusal,
@@ -113,6 +114,16 @@ describe("the keymap shows macOS's keys with the Mac names", () => {
     const linux = createDispatcher(compileKeymap(user, { mac: false }));
     linux.dispatch("normal", parseKey("meta+k"));
     expect(linux.pending()).toEqual(["meta+k"]);
+  });
+});
+
+describe("the key list's Firefox keys on macOS", () => {
+  test("a Firefox key [firefox] enable keeps on shows with the Mac names", () => {
+    const firefox = [{ chord: "alt+meta+f", id: "key_search2", label: "Search" }];
+    const row = (mac: boolean) =>
+      bindingTable(compileKeymap({}, { mac }), { firefox }).find((r) => r.id === "key_search2");
+    expect(row(true)?.bindings).toEqual(["opt+cmd+f"]);
+    expect(row(false)?.bindings).toEqual(["alt+meta+f"]);
   });
 });
 
