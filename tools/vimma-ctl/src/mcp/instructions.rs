@@ -33,7 +33,9 @@ click a button or a link on a page, call vimma_elements, then vimma_activate wit
 page with payment card fields, or a button that says pay, buy, place order or the like) and \
 sending a form with text or personal details are asked every time, also under a grant. To type into a page's fields and rich text editors (a mail, chat or comment box), call vimma_elements, then \
 vimma_fill with their labels; it never fills passwords, payment card or one-time-code fields, \
-or file fields. A button or menu that shows only under the mouse is revealed with vimma_hover and \
+or file fields. To press Enter, Escape, Tab, Space or an arrow on an element that reacts only to \
+keys (a search or chat box, a list box, a menu, a slider), call vimma_press with its label; it \
+types nothing, and Enter that sends a form is asked as that form. A button or menu that shows only under the mouse is revealed with vimma_hover and \
 its label, then listed with vimma_elements and clicked with vimma_activate; pass kinds with hover \
 to vimma_elements to list rows and other elements that only react to hovering. Pass elements: \
 true to vimma_open, vimma_activate or vimma_fill to get the page's \
@@ -91,6 +93,19 @@ send-keys: they reach every workspace and tab, far beyond the agent workspace.";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// agent-browser-parity P16: the model learns which keys `vimma_press` sends and that it types
+    /// nothing.
+    #[test]
+    fn the_instructions_say_what_vimma_press_is_for() {
+        for says in [
+            "call vimma_press with its label",
+            "Enter, Escape, Tab, Space or an arrow",
+            "types nothing",
+        ] {
+            assert!(INSTRUCTIONS.contains(says), "{says}");
+        }
+    }
 
     /// docs/specs/agent-browser-parity.md behaviour 12, P10: the model learns when a batch
     /// fits, and that it changes nothing that is asked.

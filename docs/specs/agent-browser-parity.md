@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 12 and 16 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P19, P22, and behaviour 2 for
+Status: accepted (deliveries 1 to 12, 14 and 16 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P16, P19, P22, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
@@ -406,6 +406,34 @@ or spent context, with the Vimma behaviour that answers it.
     changed" note with the delivery. Rejected: no page keys, because key-only widgets would stay
     out of an agent's reach. Rejected: any key or chord, because a page's shortcuts could then do
     what a click would be asked about.
+    Delivery 14 settled the details. The keys are a tool of their own, `vimma_press` (agent
+    command `agent-press`), with a tab, a label and one key, because its question, its log line
+    and its notice then name the key, and `vimma_keys`, whose keys never reach the page and
+    whose result describes scrolling, would have mixed two kinds of key in one tool. One key per
+    call, because `vimma_batch` already sends a sequence as steps that are each asked and
+    counted. It is checked, asked, granted, counted and logged as a click on the same element
+    is, under the click rate, because a key to an element is as much an action as a click on
+    it. The browser dispatches the key's `keydown`, `keypress` (for `Enter` and `Space` only, and
+    only when the `keydown` was not prevented) and `keyup` at the element as the page's own,
+    untrusted events, with the page's own `KeyboardEvent`, and focuses nothing: Firefox runs no
+    default action of an untrusted key, so no text is typed, no link is followed, no button is
+    pressed and no focus or caret moves, while the page's own key handlers, which are what
+    key-only widgets are made of, run. The one default action Vimma runs itself is `Enter`'s
+    submission of a field's form, as Firefox makes it (the form's default button, or the form
+    when its only single-line field is this one), and only when the page prevented neither
+    event and the question named that submission, because that is what a person's `Enter` in
+    the field would do and the form checkpoint has already asked about it. A key never reaches
+    an element that is a password, one-time-code, payment card or file field, nor the control
+    a `<label>` names, nor any part of a rich text editor that says it is one, because a page's
+    key handler could act on such a field as on typed text. On a page that may pay, every key
+    is asked as a payment, because the page's script decides what a key does there; `Enter`
+    and `Space` after the agent typed in the document ask as a script's send
+    ([agent-typed-sends](agent-typed-sends.md) Y1 to Y3), since those are the keys a page sends
+    from, as from a button. A submission a page's own key handler starts without a question is
+    stopped and reported as a click's is (M28). Rejected: a `key` argument of `vimma_activate`,
+    because a click and a key differ in what they reach and the question must say which.
+    Rejected: trusted key events, because they would type into the focused field wherever the
+    page moved the focus, which is the problem P3 rules out.
 17. **A double-click now; a drag when a task needs it.** `vimma_activate` takes `count: 2` for a
     double-click, because it is one event more on a path that exists. A drag is not built with
     this spec: it needs synthesised pointer events that [mcp-forms](mcp-forms.md) F8 chose not to

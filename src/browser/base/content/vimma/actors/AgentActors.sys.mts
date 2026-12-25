@@ -6,7 +6,7 @@
 // the agent commands of ctl/ (docs/specs/mcp-forms.md, mcp-checkpoints.md; security.md M26-M28).
 // The actor pair itself is registered by VimmaActors.sys.mts, which sends the host's requests.
 
-import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
+import { parseActTarget, parseFillTarget, parsePressTarget } from "../core/agent-act.mjs";
 import { parseInspectReply } from "../core/agent-inspect.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { FRAME_CHANGES } from "../core/control.mjs";
@@ -30,7 +30,7 @@ import {
   whereOf,
 } from "./submit-marks.mjs";
 
-import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { ActTarget, FillTarget, PressKey, PressTarget } from "../core/agent-act.mjs";
 import type { InspectFacts } from "../core/agent-inspect.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 import type { HintTarget } from "./VimmaActors.sys.mjs";
@@ -152,6 +152,72 @@ export const AgentActors = {
         step: nextStep(target),
         submit,
         href,
+        until,
+        ...(typed === undefined ? {} : { typed }),
+      });
+      return reply === "ok" || reply === "hidden" || reply === "changed" ? reply : "gone";
+    } catch {
+      return "gone";
+    }
+  },
+
+  /**
+   * What the element of a target from an agent's `vimma_elements` is now, just before a key to
+   * it (agent-browser-parity P16; security.md M107): a click's account of it, the secret it
+   * reaches, and for Enter the submission it makes; checked like any reply from a content
+   * process. `{ alive: false }` when it is gone, its frame shows another document or did not
+   * answer.
+   * @returns null: a malformed reply
+   */
+  async agentPressTarget(target: HintTarget, key: PressKey): Promise<PressTarget | null> {
+    if (target.bc.currentWindowGlobal !== target.wg) return { alive: false };
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "inspect-press",
+        gen: target.gen,
+        id: target.id,
+        key,
+      });
+      return raw === undefined ? { alive: false } : parsePressTarget(raw);
+    } catch {
+      return { alive: false }; // the frame navigated or its process went away
+    }
+  },
+
+  /**
+   * Sends one key to the element of a target from an agent's `vimma_elements` (agent-browser-
+   * parity P16; security.md M107): the `press` op of `Vimma:AgentElement`, whose events the
+   * child dispatches as the page's own, once it has seen the element is still what the user
+   * was asked about: for Enter, a submission only when `submit`, to the method and destination
+   * it names. The child answers before it sends the key, as for a click, so a dialog the page
+   * opens never holds the reply; whether it ran is the step's outcome (agentClickOutcome).
+   * @param asked  `until`: ms since the epoch; the child sends nothing later; `typed`: the
+   *   generation of the document's typed fields the question showed
+   */
+  async agentPress(
+    target: HintTarget,
+    {
+      key,
+      submit,
+      until,
+      typed,
+    }: {
+      key: PressKey;
+      submit: { method: string; action: string } | null;
+      until: number;
+      typed?: number;
+    },
+  ): Promise<"ok" | "gone" | "hidden" | "changed"> {
+    if (submit) await afterCancelledSubmissions(target, until);
+    if (target.bc.currentWindowGlobal !== target.wg) return "gone";
+    try {
+      const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "press",
+        gen: target.gen,
+        id: target.id,
+        step: nextStep(target),
+        key,
+        submit,
         until,
         ...(typed === undefined ? {} : { typed }),
       });

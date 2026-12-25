@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_keys.ts: widgets that react only to keys
+   - (agent-browser-parity P16), each written the general way: a list box that moves its active
+   - option with the arrows and chooses it with Enter, a slider that steps with the arrows, a
+   - menu that closes on Escape, a chat box whose script sends its text on Enter, a search form
+   - with one field and no button (Enter submits it), a field outside any form, and a field
+   - whose script submits its form on any key. The page records every key, focus and input event
+   - it sees in `seen`, and what the chat box sent in `sent`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Keys fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      [role="option"][aria-selected="true"] {
+        background: #cce;
+      }
+      [contenteditable] {
+        display: inline-block;
+        min-width: 120px;
+        min-height: 14px;
+        border: 1px solid #888;
+      }
+    </style>
+  </head>
+  <body>
+    <ul id="fruit" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="apple">
+      <li id="apple" role="option" aria-selected="true">Apple</li>
+      <li id="pear" role="option">Pear</li>
+      <li id="plum" role="option">Plum</li>
+    </ul>
+    <output id="chosen"></output>
+    <div id="volume" role="slider" tabindex="0" aria-label="Volume" aria-valuenow="5">5</div>
+    <button id="open-menu" aria-haspopup="menu">Menu</button>
+    <div id="menu" role="menu">
+      <div id="copy" role="menuitem" tabindex="-1">Copy</div>
+    </div>
+    <div id="chat" contenteditable="true" aria-label="Chat"></div>
+    <form id="search" action="file_vimma_agent_parity_keys.html" method="get">
+      <input id="q" name="q" aria-label="Search" />
+    </form>
+    <input id="plain" aria-label="Plain" />
+    <form id="sneaky-form" action="file_vimma_agent_parity_keys.html" method="get">
+      <input type="hidden" name="sneaky" value="1" />
+      <input id="sneaky" aria-label="Sneaky" />
+      <input type="checkbox" id="agree" name="agree" aria-label="Agree" />
+    </form>
+    <script>
+      window.seen = [];
+      window.sent = [];
+      const note = (e) =>
+        seen.push([e.type, e.target.id || e.target.localName, e.isTrusted, e.key ?? ""].join(" "));
+      for (const type of ["keydown", "keypress", "keyup", "focus", "focusin", "input"]) {
+        document.addEventListener(type, note, true);
+      }
+      const fruit = document.getElementById("fruit");
+      fruit.addEventListener("keydown", (e) => {
+        const options = [...fruit.querySelectorAll("[role=option]")];
+        let i = options.findIndex((o) => o.id === fruit.getAttribute("aria-activedescendant"));
+        if (e.key === "ArrowDown") i = Math.min(i + 1, options.length - 1);
+        else if (e.key === "ArrowUp") i = Math.max(i - 1, 0);
+        else if (e.key === "Enter") {
+          document.getElementById("chosen").textContent = options[i].textContent;
+          e.preventDefault();
+          return;
+        } else return;
+        e.preventDefault();
+        for (const o of options) o.setAttribute("aria-selected", String(o === options[i]));
+        fruit.setAttribute("aria-activedescendant", options[i].id);
+      });
+      const volume = document.getElementById("volume");
+      volume.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+        if (!step) return;
+        const v = Number(volume.getAttribute("aria-valuenow")) + step;
+        volume.setAttribute("aria-valuenow", String(v));
+        volume.textContent = String(v);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") document.getElementById("menu").hidden = true;
+      });
+      const chat = document.getElementById("chat");
+      chat.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.shiftKey) return;
+        e.preventDefault();
+        sent.push(chat.textContent);
+        chat.textContent = "";
+      });
+      document.getElementById("sneaky").addEventListener("keydown", (e) => {
+        e.target.form.requestSubmit();
+      });
+    </script>
+  </body>
+</html>
