@@ -5,8 +5,8 @@
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
 use super::types::{
-    ApiItem, FillField, FillSubmit, FillValue, Format, JsonBody, JsonObject, ListFilters, ReadPart,
-    RecordAction, ToolCall,
+    ApiItem, ConsoleFilters, FillField, FillSubmit, FillValue, Format, JsonBody, JsonObject,
+    ListFilters, ReadPart, RecordAction, ToolCall,
 };
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
@@ -353,9 +353,18 @@ pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<Too
 /// The largest time `since` takes: what a double holds exactly, as vimma-core's check.
 pub(super) const MAX_SINCE: u64 = 9_007_199_254_740_991;
 
-/// mcp-forms F22, F23: a tab, and only entries after a time; never an expression.
+/// vimma-core's `CONSOLE_LEVELS`: the levels a console read may list (agent-browser-parity
+/// behaviour 11).
+pub(super) const CONSOLE_LEVELS: [&str; 4] = ["error", "warn", "info", "log"];
+
+/// vimma-core's `CONSOLE_LIMIT_MAX`: the most entries a console read's `limit` asks for.
+pub(super) const MAX_CONSOLE_LIMIT: u8 = 100;
+
+/// mcp-forms F22, F23: a tab, and only entries after a time; never an expression. With the
+/// filters of agent-browser-parity behaviour 11: words the entries must hold, at most how many,
+/// and which levels, checked as vimma-core checks them; the browser checks again.
 pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "since"])?;
+    only(arguments, &["tab", "since", "pattern", "limit", "levels"])?;
     let tab = tab_arg(arguments.get("tab"))?;
     let since = match arguments.get("since") {
         None => None,
@@ -365,7 +374,56 @@ pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCa
                 .ok_or("since must be a whole number of milliseconds since the epoch")?,
         ),
     };
-    Ok(ToolCall::Console { tab, since })
+    let pattern = match arguments.get("pattern") {
+        None => None,
+        Some(Value::String(p)) if match_text(p) => Some(p.clone()),
+        Some(_) => {
+            return Err(format!(
+                "pattern must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    };
+    let limit = match arguments.get("limit") {
+        None => None,
+        Some(n) => Some(
+            n.as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=MAX_CONSOLE_LIMIT).contains(n))
+                .ok_or(format!(
+                    "limit must be a whole number from 1 to {MAX_CONSOLE_LIMIT}"
+                ))?,
+        ),
+    };
+    let levels_error = || {
+        "levels must be a list of \"error\", \"warn\", \"info\" and \"log\", each once".to_string()
+    };
+    let levels = match arguments.get("levels") {
+        None => None,
+        Some(Value::Array(items)) if !items.is_empty() => {
+            let mut levels: Vec<String> = Vec::new();
+            for item in items {
+                match item {
+                    Value::String(l)
+                        if CONSOLE_LEVELS.contains(&l.as_str()) && !levels.contains(l) =>
+                    {
+                        levels.push(l.clone());
+                    }
+                    _ => return Err(levels_error()),
+                }
+            }
+            Some(levels)
+        }
+        Some(_) => return Err(levels_error()),
+    };
+    Ok(ToolCall::Console {
+        tab,
+        since,
+        filters: ConsoleFilters {
+            pattern,
+            limit,
+            levels,
+        },
+    })
 }
 
 /// vimma-core's `AGENT_WAIT_FOR.maxS`: the longest a wait lasts, in seconds.

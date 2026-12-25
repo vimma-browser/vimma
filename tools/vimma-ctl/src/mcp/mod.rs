@@ -31,8 +31,8 @@ pub use render::{failure_text, tool_result, with_note};
 pub use server::{Protocol, clean_label, parse_error, too_long};
 pub use tool_list::tools;
 pub use types::{
-    Action, Call, ClientLabel, Era, Failure, FillField, FillSubmit, FillValue, Format, ListFilters,
-    ReadPart, RecordAction, ToolCall,
+    Action, Call, ClientLabel, ConsoleFilters, Era, Failure, FillField, FillSubmit, FillValue,
+    Format, ListFilters, ReadPart, RecordAction, ToolCall,
 };
 
 /// The modern revision (per-request `_meta`, `server/discover`).

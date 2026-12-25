@@ -216,7 +216,15 @@ the [user guide](guide.md); planned work is on the
   reported as a script error, not as a failed request; request and response bodies and headers
   are never read. A page can empty its own console calls with `console.clear()`, and a frame
   Vimma's actor does not cover (a data: or blob: document) adds only what Firefox logged for it
-  in the parent process.
+  in the parent process. Each frame answers its newest 100 entries of the asked levels, so a page
+  that logs a great deal with `console.log` can push its older logs out of a read with
+  `levels`. Its redaction of secrets goes by the parameter's or key's name and the value's shape
+  (a bearer credential, a JSON Web Token, a well-known service's key, a card number that passes
+  the Luhn check): a secret
+  under another name or of another shape (a key inside percent-encoded JSON, the second word of
+  an unquoted value) is returned as the page wrote it, and a value that only
+  looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn check)
+  is hidden too.
 - The agent's name in a question (`claude-code`) is what the agent says it is; Vimma cannot check
   it. Grants belong to the connection, and `:mcp` shows the program that started it.
 - A grant covers every agent tool until it ends (by default, when the agent quits), but for

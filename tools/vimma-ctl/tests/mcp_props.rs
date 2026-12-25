@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 use vimma_ctl::json::{self, Value};
 use vimma_ctl::mcp::{
-    Action, Call, Era, Failure, FillField, FillValue, ListFilters, Protocol, ReadPart, ToolCall,
-    tool_result,
+    Action, Call, ConsoleFilters, Era, Failure, FillField, FillValue, ListFilters, Protocol,
+    ReadPart, ToolCall, tool_result,
 };
 
 const FIXED_SEED: u64 = 20_261_014;
@@ -208,9 +208,23 @@ fn tool() -> impl Strategy<Value = ToolCall> {
         }),
         (
             "[0-9]{1,20}",
-            proptest::option::of(0u64..=9_007_199_254_740_991)
+            proptest::option::of(0u64..=9_007_199_254_740_991),
+            proptest::option::of("[a-z]{1,10}"),
+            proptest::option::of(1u8..=100),
+            proptest::option::of(proptest::sample::subsequence(
+                vec!["error", "warn", "info", "log"],
+                1..=4
+            )),
         )
-            .prop_map(|(tab, since)| ToolCall::Console { tab, since }),
+            .prop_map(|(tab, since, pattern, limit, levels)| ToolCall::Console {
+                tab,
+                since,
+                filters: ConsoleFilters {
+                    pattern,
+                    limit,
+                    levels: levels.map(|l| l.into_iter().map(String::from).collect()),
+                },
+            }),
         ("[0-9]{1,20}", "[asdfghjkl]{1,3}", any::<String>()).prop_map(|(tab, label, value)| {
             ToolCall::Fill {
                 tab,

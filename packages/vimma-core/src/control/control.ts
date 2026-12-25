@@ -16,6 +16,8 @@ import {
   ELEMENT_KINDS,
   hasInvisible,
   isAgentLabel,
+  CONSOLE_LIMIT_MAX,
+  isConsoleLevel,
 } from "../agent/agent-act.ts";
 import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.ts";
@@ -25,6 +27,7 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
 import { MODES } from "../keys/modes.ts";
+import type { ConsoleLevel } from "../agent/agent-act.ts";
 import { STEPS } from "../system/setup-steps.ts";
 import { LESSONS } from "../system/tutor.ts";
 
@@ -524,6 +527,10 @@ const MAX_LIST_QUERY = 200;
  * `text`): 1 to MAX_LIST_QUERY characters, not blank, with no control or invisible character, so
  * that what the user sees in the log is what is matched.
  */
+/** A read's `levels` (agent-browser-parity behaviour 11): some of CONSOLE_LEVELS, each once. */
+const isLevelList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length > 0 && v.every(isConsoleLevel) && new Set(v).size === v.length;
+
 const isMatchText = (q: unknown): q is string =>
   typeof q === "string" &&
   q.trim() !== "" &&
@@ -965,11 +972,21 @@ function checkRequest(m: Obj, errors: string[]) {
     // Full size (issue #584): the default image is smaller.
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
   } else if (command === "agent-console") {
-    // A tab and a time, never an expression: nothing runs in the page (mcp-forms F23).
-    noExtraFields(args, ["tab", "since"], errors, "args.");
+    // A tab, a time and filters, never an expression: nothing runs in the page (mcp-forms F23;
+    // agent-browser-parity behaviour 11).
+    noExtraFields(args, ["tab", "since", "pattern", "limit", "levels"], errors, "args.");
     checkTabArg(args, errors);
     if ("since" in args && !isCount(args.since)) {
       errors.push("since must be a non-negative integer (ms since the epoch)");
+    }
+    if ("pattern" in args && !isMatchText(args.pattern)) {
+      errors.push(`pattern must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    }
+    if ("limit" in args && !isInt(args.limit, 1, CONSOLE_LIMIT_MAX)) {
+      errors.push(`limit must be a whole number from 1 to ${CONSOLE_LIMIT_MAX}`);
+    }
+    if ("levels" in args && !isLevelList(args.levels)) {
+      errors.push('levels must be a list of "error", "warn", "info" and "log", each once');
     }
   } else if (command === "agent-wait") {
     // A text, a list's query or both, never a selector or a script (agent-browser-parity
@@ -1053,7 +1070,12 @@ export type AgentArgs = {
   "agent-fill": TabArgs &
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
   "agent-screenshot": TabArgs & { labels?: boolean; full?: boolean; label?: string };
-  "agent-console": TabArgs & { since?: number };
+  "agent-console": TabArgs & {
+    since?: number;
+    pattern?: string;
+    limit?: number;
+    levels?: ConsoleLevel[];
+  };
   "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
@@ -1358,8 +1380,17 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   }
   // Stryker disable next-line ConditionalExpression: agent-console is the only command left by this line
   if (command === "agent-console") {
-    const { since } = args;
-    return { command, args: { tab, ...(typeof since === "number" ? { since } : {}) } };
+    const { since, pattern, limit, levels } = args;
+    return {
+      command,
+      args: {
+        tab,
+        ...(typeof since === "number" ? { since } : {}),
+        ...(typeof pattern === "string" ? { pattern } : {}),
+        ...(typeof limit === "number" ? { limit } : {}),
+        ...(Array.isArray(levels) ? { levels: levels.filter(isConsoleLevel) } : {}),
+      },
+    };
   }
   return null;
 }

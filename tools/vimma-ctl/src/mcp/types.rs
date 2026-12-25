@@ -117,10 +117,11 @@ pub enum ToolCall {
         label: Option<String>,
     },
     /// mcp-forms F22: the tab's script errors and failed requests, only those after `since`
-    /// (ms since the epoch) when given.
+    /// (ms since the epoch) when given, chosen by `filters` (agent-browser-parity behaviour 11).
     Console {
         tab: String,
         since: Option<u64>,
+        filters: ConsoleFilters,
     },
     /// agent-browser-parity behaviour 10: a wait until `text` is on the tab's page or an
     /// element there matches `query`, for `timeout` seconds (Vimma's default when none).
@@ -258,6 +259,33 @@ impl ListFilters {
             args.insert(
                 "kinds".into(),
                 Value::Array(kinds.iter().map(|k| text(k)).collect()),
+            );
+        }
+    }
+}
+
+/// A console read's filters (agent-browser-parity behaviour 11): words its entries must hold,
+/// at most how many, and which levels; vimma-core's `agent-console` check.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ConsoleFilters {
+    pub pattern: Option<String>,
+    pub limit: Option<u8>,
+    pub levels: Option<Vec<String>>,
+}
+
+impl ConsoleFilters {
+    /// The filters' arguments, those given only.
+    pub(super) fn insert_into(&self, args: &mut BTreeMap<String, Value>) {
+        if let Some(pattern) = &self.pattern {
+            args.insert("pattern".into(), text(pattern));
+        }
+        if let Some(limit) = self.limit {
+            args.insert("limit".into(), Value::Number(f64::from(limit)));
+        }
+        if let Some(levels) = &self.levels {
+            args.insert(
+                "levels".into(),
+                Value::Array(levels.iter().map(|l| text(l)).collect()),
             );
         }
     }

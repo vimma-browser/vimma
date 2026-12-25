@@ -1,0 +1,16 @@
+{
+  "description": "An agent tab's errors and console messages that hold some words, of the levels asked, at most a limit (agent-browser-parity behaviour 11)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 15,
+    "command": "agent-console",
+    "args": {
+      "tab": "12",
+      "since": 1761000000000,
+      "pattern": "save failed",
+      "limit": 20,
+      "levels": ["error", "warn", "log"]
+    }
+  }
+}

@@ -1331,7 +1331,7 @@ describe("console reads (F22-F24)", () => {
     for (const bad of [
       null,
       "x",
-      { ...entry, level: "info" },
+      { ...entry, level: "debug" },
       { ...entry, source: "devtools" },
       { ...entry, message: 1 },
       { ...entry, file: null },
@@ -2241,7 +2241,10 @@ describe("the element list, clicks, fills and console reads, at their edges (mut
   });
 
   test("a console call's arguments are cut to two messages' worth after they are joined", () => {
-    expect(consoleArgsText(["a", "x".repeat(5000)])).toHaveLength(2 * AGENT_CONSOLE.message);
+    // Joined, then cut at two messages' worth; the cut drops its last run of word characters,
+    // which may be part of a secret (agent-browser-parity P9), and keeps what comes before it.
+    expect(consoleArgsText(["a", "x".repeat(5000)])).toHaveLength(2 * AGENT_CONSOLE.message - 256);
+    expect(consoleArgsText(["a b ".repeat(600)])).toBe("a b ".repeat(500).trimEnd());
   });
 
   test("a request fails from status 400 to 999", () => {

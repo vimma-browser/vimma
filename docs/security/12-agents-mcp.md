@@ -193,7 +193,9 @@ clicked: M67), in force, and `vimma_elements` lists what only hovering does some
 its `kinds` ask for `hover`. [agent-browser-parity](../specs/agent-browser-parity.md) adds
 `vimma_wait` (a wait of at most 30 s until a text is on an agent tab's page or an element on its
 screen matches a query, asked, granted and logged as a read, with its own rate, and returning
-only which appeared: M32, M98), in force.
+only which appeared: M32, M98), and `vimma_console`'s `pattern`, `limit` and `levels` (the last
+adding the page's `console.info` and `console.log` calls) with the redaction of secrets in every
+string a console read returns (M99), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -3975,6 +3977,73 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`wait_ends_when_the_page_reloads`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
   [`wait_runs_one_at_a_time`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
   [`wait_stops_for_a_login`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
+- M99. A console read's filters and redaction (`agent-console`, `vimma_console`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 11, P9). `pattern` (1 to 200
+  characters of one line, no control or invisible character), `limit` (1 to 100) and `levels`
+  (some of `error`, `warn`, `info` and `log`, each once; `error` and `warn` without it) are
+  checked by the validator and by `vimma-ctl mcp`, and only choose among the entries M30 already
+  allows: `info` and `log` add only the page's own `console.info` and `console.log` calls, read
+  as M30 reads its `console.error` calls, and each frame answers only the levels asked, which the
+  parent checks again. Every string of a result **must** be redacted before it leaves Vimma: each
+  entry's message and file, each failed request's address, and the page's own address and title.
+  Redacted are the value of a parameter or a key whose name, decoded (percent-escapes, nested
+  ones included, JavaScript and JSON escapes, HTML character references), made NFKC, stripped of
+  invisible characters and kept to its letters and digits, holds `token`, `key`, `secret`,
+  `pass`, `pwd`, `auth`, `sess`, `sig`, `code`, `cookie`, `cred`, `jwt`, `otp`, `cvv`, `cvc` or
+  `csc`, in a query, a fragment, a form body, a cookie string, a log line (spaces around `=`, a
+  quoted value, a value with encoded separators), an address inside another one's parameter
+  (encoded once or more), quoted logged JSON (any key) or an object literal, or after a colon
+  without a space (but a host's port); an `Authorization`, `Proxy-Authorization`, `Cookie` or
+  `Set-Cookie` header to the end of its line, quotes included; a user name and password in an
+  address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
+  `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
+  their own shape (AWS access keys, GitHub tokens, `sk-` secret keys, Slack tokens, Google API
+  keys); and 13 to 19 digits of any script, with up to three spaces, dots, dashes, slashes,
+  underscores or commas between them, that pass the Luhn check as a payment card number does,
+  also beside other digits. A quoted key's value is hidden whatever its length (a number in
+  logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
+  `sess` or `sig`; under those, an unquoted value needs six characters, so `code: 500` stays. The text is made NFKC and
+  stripped of invisible characters first, so a fullwidth or zero-width spelling cannot slip past.
+  A message **must** be redacted before it is cut, in the child before it answers and again in
+  the parent, so a secret the cut splits is hidden whole; a text cut before it is redacted (at
+  four times the kept length, or a console call's joined arguments) **must** lose its last word
+  and the card-like digit groups before it, invisible characters not counting, so padding cannot
+  move the cut into a secret and leave a part too short for its shape; an address is redacted
+  after the user name and password are stripped (M30) and again after its cut, and a run of
+  digits at the end of what was read or cut is dropped. The parent and each frame **must** choose
+  the newest entries before they redact them, so a page that logs a great deal from many frames
+  costs a bounded number of redactions and cannot hold the parent process up, and every pattern
+  **must** run in time linear in the text's length. A failed request's address **must** be logged redacted,
+  so no secret of it is kept in memory. `pattern` **must** be matched only against the redacted
+  text a line shows, so it cannot tell whether a hidden value holds its words. Request and
+  response headers and bodies are never read (M30). Not covered, because the match is by name and
+  shape: a secret under another name or of no known shape (a cookie named `sid`, an unlabelled
+  token in a path, a key inside percent-encoded or HTML-escaped JSON, the second word of an
+  unquoted value, credentials in an address without a scheme, a short lower-case bearer
+  credential of letters only), which is returned as the page wrote it; and a value that only
+  looks like a secret (a long number that passes the Luhn check, the rest of a line after
+  `cookie:`), which is hidden too. `log` and `info` reach the calls where apps most often write user
+  data, so the agent gets them only when it asks for those levels.
+  [`redaction by a parameter's name (P9)`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a name or separator written in another encoding is still read`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`an address inside a parameter, encoded once or twice, loses its secrets`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a JSON Web Token, whole, in an address or cut short`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number beside other digits or with other separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a quoted value, spaces around =, and a value with encoded separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`invisible padding before a cut cannot leave part of a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`an address-like run of colons is redacted in bounded time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a number under a secret key, and a short security code`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number with other separators, other digits, or digits after it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`only the newest are checked and redacted, so a noisy page costs little`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a payment card number that passes the Luhn check`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret that the cut splits is not shown in part`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`pattern never matches a redacted value, so it cannot probe a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`pattern, limit and levels, checked`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`console_calls_become_agent_commands`](../../tools/vimma-ctl/src/mcp/command.rs),
+  [`no_match_is_a_result_not_an_error`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`console_takes_pattern_limit_and_levels`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`console_pattern_limit_levels`](../../tests/browser/browser_vimma_agent_parity_console.ts),
+  [`console_redacts_secrets`](../../tests/browser/browser_vimma_agent_parity_console.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

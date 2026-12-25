@@ -6,7 +6,8 @@
 
 use super::args::exact_f64;
 use super::types::{
-    FillField, FillSubmit, FillValue, Format, ListFilters, ReadPart, RecordAction, ToolCall,
+    ConsoleFilters, FillField, FillSubmit, FillValue, Format, ListFilters, ReadPart, RecordAction,
+    ToolCall,
 };
 use super::{object, text};
 use crate::json::Value;
@@ -339,13 +340,11 @@ impl ToolCall {
                 full,
                 label,
             } => screenshot_command(tab, *labels, *full, label.as_deref()),
-            ToolCall::Console { tab, since } => {
-                let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
-                if let Some(since) = since {
-                    args.insert("since".into(), Value::Number(exact_f64(*since)));
-                }
-                ("agent-console", Value::Object(args))
-            }
+            ToolCall::Console {
+                tab,
+                since,
+                filters,
+            } => console_command(tab, *since, filters),
             ToolCall::Wait { .. } => wait_command(self),
             ToolCall::Bookmarklet { tab, name } => (
                 "agent-bookmarklet",
@@ -417,6 +416,21 @@ fn wait_command(call: &ToolCall) -> (&'static str, Value) {
         args.insert("timeout".into(), Value::Number(f64::from(*t)));
     }
     ("agent-wait", Value::Object(args))
+}
+
+/// `agent-console`: its tab, the time after which entries count, and the filters given
+/// (agent-browser-parity behaviour 11).
+fn console_command(
+    tab: &str,
+    since: Option<u64>,
+    filters: &ConsoleFilters,
+) -> (&'static str, Value) {
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    if let Some(since) = since {
+        args.insert("since".into(), Value::Number(exact_f64(since)));
+    }
+    filters.insert_into(&mut args);
+    ("agent-console", Value::Object(args))
 }
 
 /// `agent-screenshot`: its tab, the flags that are true, and a label of the last element list
@@ -520,6 +534,7 @@ mod tests {
                 ToolCall::Console {
                     tab: tab(),
                     since: None,
+                    filters: ConsoleFilters::default(),
                 },
                 "vimma_console",
                 "agent-console",
@@ -744,6 +759,16 @@ mod tests {
                 r#"{"tab":"12","since":1761000000000}"#,
                 r#"{"since":1761000000000,"tab":"12"}"#,
             ),
+            // agent-browser-parity behaviour 11: the words, how many, and which levels.
+            (
+                r#"{"tab":"12","pattern":"save failed","limit":5,"levels":["error","log"]}"#,
+                r#"{"levels":["error","log"],"limit":5,"pattern":"save failed","tab":"12"}"#,
+            ),
+            (r#"{"tab":"12","limit":100}"#, r#"{"limit":100,"tab":"12"}"#),
+            (
+                r#"{"tab":"12","levels":["info"]}"#,
+                r#"{"levels":["info"],"tab":"12"}"#,
+            ),
         ] {
             let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_console", arguments))
             else {
@@ -753,6 +778,10 @@ mod tests {
             assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
         }
         let since = "since must be a whole number of milliseconds since the epoch";
+        let limit = "limit must be a whole number from 1 to 100";
+        let levels =
+            "levels must be a list of \"error\", \"warn\", \"info\" and \"log\", each once";
+        let pattern = "pattern must be 1 to 200 characters of one line";
         for (arguments, says) in [
             ("{}", "tab must be a tab id"),
             (r#"{"tab":"12","since":-1}"#, since),
@@ -763,6 +792,17 @@ mod tests {
                 r#"{"tab":"12","expression":"document.cookie"}"#,
                 "unknown argument \"expression\"",
             ),
+            (r#"{"tab":"12","limit":0}"#, limit),
+            (r#"{"tab":"12","limit":101}"#, limit),
+            (r#"{"tab":"12","limit":1.5}"#, limit),
+            (r#"{"tab":"12","limit":"5"}"#, limit),
+            (r#"{"tab":"12","levels":[]}"#, levels),
+            (r#"{"tab":"12","levels":["debug"]}"#, levels),
+            (r#"{"tab":"12","levels":["log","log"]}"#, levels),
+            (r#"{"tab":"12","levels":"error"}"#, levels),
+            (r#"{"tab":"12","pattern":""}"#, pattern),
+            (r#"{"tab":"12","pattern":"a\tb"}"#, pattern),
+            (r#"{"tab":"12","pattern":5}"#, pattern),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_console", arguments)) else {
                 panic!("{arguments}: reached Vimma");

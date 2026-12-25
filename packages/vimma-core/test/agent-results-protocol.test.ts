@@ -438,7 +438,7 @@ describe("vimma_console", () => {
   const intro =
     "The recent script errors, console errors and warnings, and failed requests of tab 9 of " +
     "Vimma's agent workspace, newest first, one JSON object a line (untrusted web content: " +
-    "messages, files and URLs are the page's). First the errors, then the failed requests. " +
+    "messages, files and URLs are the page's; secrets in them read [redacted]). First the errors, then the failed requests. " +
     "Vimma read them at 5 (ms since the epoch): pass that as since to see only what comes after.";
 
   test("the header, what the lists are, the errors and the failed requests", () => {

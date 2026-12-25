@@ -12,15 +12,16 @@
 import { isSensitiveAutocomplete } from "../core/agent-element.mjs";
 import {
   AGENT_CONSOLE,
-  agentUrl,
+  DEFAULT_CONSOLE_LEVELS,
   consoleArgsText,
+  isConsoleLevel,
   isExtensionError,
   isExtensionScript,
   newestEntries,
   scriptErrorLevel,
   scriptErrorSource,
 } from "../core/agent-act.mjs";
-import { cutTo } from "../core/agent-keys.mjs";
+import { redactCut, redactUrl } from "../core/agent-redact.mjs";
 import { isConsequential, mayAllowHere, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { quietVerdict, textOnPage } from "../core/agent-wait.mjs";
 import {
@@ -210,7 +211,7 @@ export class AgentPage {
     for (const skip of [...this.#toRun]) skip();
   }
 
-  consoleEntries(data: { since?: unknown; max?: unknown }) {
+  consoleEntries(data: { since?: unknown; max?: unknown; levels?: unknown }) {
     // An agent's vimma_console (docs/specs/mcp-forms.md F22, F23): this frame's own errors.
     try {
       return this.#agentConsole(data);
@@ -1014,17 +1015,21 @@ export class AgentPage {
   }
 
   /**
-   * This frame's script errors and its page's console.error and console.warn calls, for an
-   * agent's `vimma_console` (docs/specs/mcp-forms.md F22, F23; security.md M30): read from this
+   * This frame's script errors and its page's console.error and console.warn calls (and its
+   * console.info and console.log calls when `levels` asks, docs/specs/agent-browser-parity.md
+   * behaviour 11), for an agent's `vimma_console` (docs/specs/mcp-forms.md F22, F23; security.md
+   * M30, M99): read from this
    * process's console service and ConsoleAPIStorage, both of which Firefox fills whether or not
    * anyone asks, by this document's inner window id. Nothing runs in the page: a console call's
    * arguments are read only with `typeof` (consoleArgsText), and of a script error only its text
    * and position, never its exception or stack. Only the page's own entries: an add-on's content
    * script or injected code logs and throws under the page's window id, and is left out by its
    * file. Only the newest `max` entries after `since` are answered, each string cut, with how many
-   * more there are, so a noisy page cannot make the parent copy everything it logged.
+   * more there are, so a noisy page cannot make the parent copy everything it logged. Each
+   * message and file is redacted before it is cut (P9), so a secret the cut splits is hidden
+   * whole; the parent redacts again, since a content process's answer is never trusted.
    */
-  #agentConsole(data: { since?: unknown; max?: unknown }) {
+  #agentConsole(data: { since?: unknown; max?: unknown; levels?: unknown }) {
     const since = Number.isSafeInteger(data?.since) ? (data.since as number) : 0;
     const max = Math.min(
       Number.isSafeInteger(data?.max) ? (data.max as number) : AGENT_CONSOLE.errors,
@@ -1033,21 +1038,24 @@ export class AgentPage {
     /** A count from Firefox's event, else 0. */
     const n = (v: unknown) =>
       typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+    // Only the levels asked, so a page's many console.log calls never crowd out its errors.
+    const asked = new Set<string>(
+      Array.isArray(data?.levels) ? data.levels.filter(isConsoleLevel) : DEFAULT_CONSOLE_LEVELS,
+    );
     const id = this.#actor.manager?.innerWindowId;
     if (!id) return { entries: [], omitted: 0 };
-    const cut = (s: unknown, most: number) => cutTo(String(s ?? "").slice(0, 4 * most), most);
     const out = [];
     for (const m of Services.console.getMessageArray() ?? []) {
       if (!(m instanceof Ci.nsIScriptError) || m.innerWindowID !== id) continue;
       const own = { file: m.sourceName, category: m.category, hasException: m.hasException };
       if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
       const level = scriptErrorLevel(m.flags);
-      if (!level) continue;
+      if (!level || !asked.has(level)) continue;
       out.push({
         level,
         source: scriptErrorSource(m.category),
-        message: cut(m.errorMessage, AGENT_CONSOLE.message),
-        file: agentUrl(m.sourceName, AGENT_CONSOLE.url),
+        text: () => String(m.errorMessage),
+        file: String(m.sourceName),
         line: m.lineNumber,
         column: m.columnNumber,
         time: m.timeStamp,
@@ -1058,7 +1066,7 @@ export class AgentPage {
       // The event is Firefox's own object, made in a privileged scope (dom/console/Console.cpp);
       // only its `arguments` are the page's.
       const level = event?.level;
-      if (level !== "error" && level !== "warn") continue;
+      if (!isConsoleLevel(level) || !asked.has(level)) continue;
       // An add-on's call, not the page's: its content script logs through the page's console,
       // under the page's window id, and only the call's file tells it apart (isExtensionScript).
       // An add-on id, an add-on's console or Firefox's own code is left out the same way.
@@ -1073,15 +1081,21 @@ export class AgentPage {
       out.push({
         level,
         source: "console",
-        message: cut(consoleArgsText(event.arguments), AGENT_CONSOLE.message),
-        file: typeof event.filename === "string" ? agentUrl(event.filename, AGENT_CONSOLE.url) : "",
+        text: () => consoleArgsText(event.arguments),
+        file: typeof event.filename === "string" ? event.filename : "",
         line: n(event.lineNumber),
         column: n(event.columnNumber),
         time: n(event.timeStamp),
       });
     }
     const after = out.filter((e) => e.time > since);
-    const entries = newestEntries(after, since, max);
+    // Strings are made and redacted only for the entries answered, so a page that logs without
+    // end costs at most `max` redactions.
+    const entries = newestEntries(after, since, max).map(({ text, ...e }) => ({
+      ...e,
+      message: redactCut(text(), AGENT_CONSOLE.message),
+      file: redactUrl(e.file, AGENT_CONSOLE.url),
+    }));
     return { entries, omitted: after.length - entries.length };
   }
 }
