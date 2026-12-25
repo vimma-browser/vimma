@@ -271,6 +271,9 @@ addTidyTask(async function mcp_sites_named_site_stays_ended() {
 /** The site a question names as new to the task, if it does. */
 const newSite = (q: { what: unknown }) => (q.what as { newSite?: { site?: string } }).newSite?.site;
 
+/** The row of the listed site, compared whole. */
+const CONFIG_ROW = "config | example.org | [mcp] sites in config.toml";
+
 addTidyTask(async function config_sites_skip_only_the_site_question() {
   await mcp(true);
   configSites(["shop.example.org"]);
@@ -316,7 +319,7 @@ addTidyTask(async function config_sites_skip_only_the_site_question() {
   await runCommandLine("mcp sites");
   await waitUntil(() => sitesPicker()?.open, ":mcp sites opens the list");
   await waitUntil(
-    () => rows().includes("config | example.org | [mcp] sites in config.toml"),
+    () => rows().includes(CONFIG_ROW),
     `the listed site's row: ${JSON.stringify(rows())}`,
   );
   // Named in a conversation too: the config row stands for both, and d ends the other sources,
@@ -327,15 +330,12 @@ addTidyTask(async function config_sites_skip_only_the_site_question() {
   await waitForNotice(
     "mcp: example.org is in [mcp] sites in config.toml; remove it there for writing there to ask",
   );
-  Assert.ok(
-    rows().some((row) => row.includes("example.org")),
-    "the row stays",
-  );
+  Assert.ok(rows().includes(CONFIG_ROW), "the config row stays");
 
   // A new read of the file without the line: the site asks again, and the list follows.
   configSites([]);
   await waitUntil(
-    () => !rows().some((row) => row.includes("example.org")),
+    () => !rows().some((row) => row.split(" | ")[1] === "example.org"),
     "the list drops the site once the file no longer lists it",
   );
   EventUtils.synthesizeKey("KEY_Escape");
