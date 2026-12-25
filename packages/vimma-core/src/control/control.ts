@@ -940,11 +940,20 @@ function checkRequest(m: Obj, errors: string[]) {
     if (problem) errors.push(problem);
     if (!("content" in args)) errors.push("content is required");
   } else if (command === "agent-screenshot") {
-    // The viewport of one tab, never an area of the page or another tab (mcp-forms F18).
-    noExtraFields(args, ["tab", "labels", "full"], errors, "args.");
+    // The viewport of one tab, never an area of the page or another tab (mcp-forms F18); or the
+    // box of one element of its last element list, named by its label, never by a selector or
+    // coordinates (agent-browser-parity behaviour 9, P3).
+    noExtraFields(args, ["tab", "labels", "full", "label"], errors, "args.");
     checkTabArg(args, errors);
     if ("labels" in args && typeof args.labels !== "boolean") {
       errors.push("labels must be a boolean");
+    }
+    if ("label" in args) {
+      if (!isAgentLabel(args.label)) {
+        errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+      } else if (args.labels === true) {
+        errors.push("agent-screenshot takes label or labels: true, not both");
+      }
     }
     // Full size (issue #584): the default image is smaller.
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
@@ -1019,7 +1028,7 @@ export type AgentArgs = {
   "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean };
   "agent-fill": TabArgs &
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
-  "agent-screenshot": TabArgs & { labels?: boolean; full?: boolean };
+  "agent-screenshot": TabArgs & { labels?: boolean; full?: boolean; label?: string };
   "agent-console": TabArgs & { since?: number };
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
@@ -1299,13 +1308,14 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-screenshot") {
-    const { labels } = args;
+    const { labels, label } = args;
     return {
       command,
       args: {
         tab,
         ...(typeof labels === "boolean" ? { labels } : {}),
         ...(typeof full === "boolean" ? { full } : {}),
+        ...(typeof label === "string" ? { label } : {}),
       },
     };
   }
@@ -1563,12 +1573,13 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 /**
  * `agent-screenshot`'s result (mcp-forms F19, F20; security.md M31): the page, a PNG or JPEG in
  * base64 that fits the reply line, its size in pixels, and with labels asked how many were drawn
- * and whether the element list was stale.
+ * and whether the element list was stale; `crop` when it is the box of one element
+ * (agent-browser-parity behaviour 9), which draws no labels.
  */
 function checkScreenshotResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale"],
+    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale", "crop"],
     errors,
     "result.",
   );
@@ -1597,6 +1608,10 @@ function checkScreenshotResult(result: Obj, errors: string[]) {
   if ("stale" in result) {
     if (!("labels" in result)) errors.push("result.stale comes only with result.labels");
     else if (result.stale !== true) errors.push("result.stale must be true when present");
+  }
+  if ("crop" in result) {
+    if (result.crop !== true) errors.push("result.crop must be true when present");
+    else if ("labels" in result) errors.push("result.crop comes without result.labels");
   }
 }
 

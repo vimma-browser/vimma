@@ -21,6 +21,8 @@
 import {
   AGENT_SCREENSHOT,
   AGENT_SCREENSHOT_SMALL,
+  labelRefusal,
+  screenshotCrop,
   screenshotEncodings,
   screenshotLabels,
   screenshotScale,
@@ -55,6 +57,17 @@ export const SHOT_REFUSALS = Object.freeze({
   tooLarge: "the screenshot is too large",
   failed: "Vimma could not take a screenshot of this page",
 });
+
+/**
+ * An image of one element (agent-browser-parity behaviour 9): its label, its box as the agent's
+ * list gave it in the top frame's CSS pixels, and the top frame's scroll position then. The box
+ * is trusted only while the page has not scrolled since.
+ */
+export type ShotCrop = {
+  label: string;
+  rect: { x: number; y: number; width: number; height: number };
+  scroll: { x: number; y: number };
+};
 
 /** A screenshot, or why there is none. */
 type Shot =
@@ -181,7 +194,7 @@ export const AgentShot = {
   /**
    * A screenshot of `tab`'s viewport, in the background (F18-F21), with `labels` drawn on it;
    * or why there is none. At most AGENT_SCREENSHOT_SMALL.width pixels wide unless `full`
-   * (issue #584).
+   * (issue #584). With `crop`, only that part of the viewport, under the same checks.
    * @param win the browser window that holds the tab
    * @param labels the labels to draw, or none
    */
@@ -190,13 +203,14 @@ export const AgentShot = {
     tab: MozTabbrowserTab,
     labels: Map<string, HintTarget> | null,
     full: boolean = false,
+    crop: ShotCrop | null = null,
   ): Promise<Shot> {
     const browser = tab.linkedBrowser;
     if (!onTheWeb(browser.contentPrincipal)) return { refused: SHOT_REFUSALS.notWeb };
     if (acting.get(browser) || capturing.has(browser)) return { refused: SHOT_REFUSALS.acting };
     capturing.add(browser);
     try {
-      return await this.draw(win, browser, labels, full);
+      return await this.draw(win, browser, labels, full, crop);
     } finally {
       capturing.delete(browser);
     }
@@ -231,6 +245,7 @@ export const AgentShot = {
     browser: MozTabBrowser,
     labels: Map<string, HintTarget> | null,
     full: boolean,
+    crop: ShotCrop | null,
   ): Promise<Shot> {
     const web = () => onTheWeb(browser.contentPrincipal);
     // The <browser>'s box is the viewport's size in the chrome's CSS pixels; a hidden tab
@@ -239,12 +254,22 @@ export const AgentShot = {
     // nothing.
     const box = browser.getBoundingClientRect();
     const wide = full ? AGENT_SCREENSHOT.width : AGENT_SCREENSHOT_SMALL.width;
-    const fit = screenshotScale(box.width, win.devicePixelRatio, box.height, wide);
-    const wg = browser.browsingContext?.currentWindowGlobal;
-    if (fit === null || !wg) return { refused: SHOT_REFUSALS.unpainted };
     // The page's CSS pixels are the chrome's times its zoom, as `tabs.captureTab` scales: the
     // image shows the zoomed page at the viewport's size, and labels' rects scale the same way.
     const zoom = browser.fullZoom > 0 ? browser.fullZoom : 1;
+    // agent-browser-parity behaviour 9: one element's box with a margin, cut to the viewport
+    // (in the page's CSS pixels), so that nothing the checks below do not cover is drawn. The
+    // part is scaled to fit as a whole viewport is, so a small element is drawn at the device's
+    // pixels rather than shrunk with the page.
+    const area = crop
+      ? screenshotCrop(crop.rect, { width: box.width / zoom, height: box.height / zoom })
+      : null;
+    if (crop && !area) return { refused: labelRefusal(crop.label, "off-screen") };
+    const fit = area
+      ? screenshotScale(area.width * zoom, win.devicePixelRatio, area.height * zoom, wide)
+      : screenshotScale(box.width, win.devicePixelRatio, box.height, wide);
+    const wg = browser.browsingContext?.currentWindowGlobal;
+    if (fit === null || !wg) return { refused: SHOT_REFUSALS.unpainted };
     const scale = fit * zoom;
     /** Checked before and again after the drawing: a value typed meanwhile is not sent. */
     const secret = async () => {
@@ -258,6 +283,10 @@ export const AgentShot = {
     const before = await secret();
     if (before) return { refused: before };
     const scrolled = await VimmaActors.scrollPosition(browser);
+    // The box is the list's: drawn only while the page is where it was when listed.
+    if (crop && (!scrolled || scrolled.x !== crop.scroll.x || scrolled.y !== crop.scroll.y)) {
+      return { refused: labelRefusal(crop.label, "moved") };
+    }
     await this._beforeDraw?.();
     const bitmap = await within(
       wg.drawSnapshot(null, scale, "white").catch(() => null),
@@ -282,8 +311,20 @@ export const AgentShot = {
       bitmap.close();
       return { refused };
     }
-    const width = Math.min(bitmap.width, wide);
-    const height = Math.min(bitmap.height, AGENT_SCREENSHOT.height);
+    // The part's pixels in the drawn viewport, kept inside it: drawSnapshot truncates the
+    // scaled size to whole pixels.
+    const left = area ? Math.min(Math.round(area.x * scale), bitmap.width - 1) : 0;
+    const top = area ? Math.min(Math.round(area.y * scale), bitmap.height - 1) : 0;
+    const width = Math.min(
+      area ? Math.max(1, Math.round(area.width * scale)) : bitmap.width,
+      bitmap.width - left,
+      wide,
+    );
+    const height = Math.min(
+      area ? Math.max(1, Math.round(area.height * scale)) : bitmap.height,
+      bitmap.height - top,
+      AGENT_SCREENSHOT.height,
+    );
     const canvas = new win.OffscreenCanvas(width, height);
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) {
@@ -291,7 +332,7 @@ export const AgentShot = {
       bitmap.close();
       return { refused: SHOT_REFUSALS.failed };
     }
-    ctx.drawImage(bitmap, 0, 0);
+    ctx.drawImage(bitmap, left, top, width, height, 0, 0, width, height);
     bitmap.close();
     let drawn = 0;
     if (labels) {

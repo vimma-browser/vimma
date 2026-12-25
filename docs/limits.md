@@ -184,6 +184,11 @@ the [user guide](guide.md); planned work is on the
   page scrolls is counted by where it is on the screen, and a frame counts against its own
   viewport, so elements below a frame's own scroll are counted as below while scrolling the page
   may not bring them into view, and those of a tall frame partly on screen may be missed.
+- `vimma_screenshot` with `label` cuts the image at the element's box as `vimma_elements` listed
+  it, with a 16-pixel margin. An element the page moved in place since the list, without
+  scrolling (an expanding menu above it, a banner that pushed the page down), is shown where it
+  was; the refusals cover only a scroll of the top frame, a list over 2 minutes old, and an
+  element the page hid or removed. A box partly off screen is cut at the screen's edge.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.

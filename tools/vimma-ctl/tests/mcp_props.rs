@@ -203,7 +203,8 @@ fn tool() -> impl Strategy<Value = ToolCall> {
         ("[0-9]{1,20}", any::<bool>()).prop_map(|(tab, labels)| ToolCall::Screenshot {
             tab,
             labels,
-            full: false
+            full: false,
+            label: None
         }),
         (
             "[0-9]{1,20}",

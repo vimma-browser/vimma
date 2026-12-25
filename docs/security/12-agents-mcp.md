@@ -1793,7 +1793,18 @@ image is web content and not from you. Labels drawn on it (F20) come only from t
 connection's current `vimma_elements` list of that page, and only while its top frame has
 not scrolled since the list was made and for 120 s after it, because they are drawn at the
 places the list recorded and a page that updates in place moves its elements without a
-navigation; else none is drawn and the result says the list is stale. A screenshot **must** be refused (F21) while a sensitive field as above, with a value,
+navigation; else none is drawn and the result says the list is stale. An image of one element
+(`label`, [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 9) **must** come
+only from a label of the connection's current `vimma_elements` list of that page, never from a
+selector or coordinates the agent writes, and only while the top frame has not scrolled since
+the list and for 120 s after it, while the element is still in its document and rendered:
+checked before the question, again after it, and the scroll once more just before the drawing.
+It **must** be the list's box with a 16-pixel margin cut to the viewport, so that it never
+shows what is off screen, where the checks below do not look; the whole viewport is drawn and
+cut in the parent, and every refusal below applies to it as to a whole screenshot, a sensitive
+value beside the box as well as inside it, because a crop of a page that holds a secret is
+still a capture of that page. `label` and `labels: true` together are refused by the validator
+and by `vimma-ctl mcp`, and the result carries `crop: true` only for a label. A screenshot **must** be refused (F21) while a sensitive field as above, with a value,
 meets the viewport of any frame of the tab: each frame's child checks, just before and again
 just after the drawing, every form control of its document and its open and closed shadow
 trees, a number field showing text it cannot parse and an autofill preview counting as a
@@ -1816,6 +1827,14 @@ within the moment of the drawing, between the two checks, is not seen by either.
 [`test_screenshot_is_smaller_unless_asked_full`](../../tests/browser/browser_vimma_mcp_screenshot.ts),
 [`test_screenshot_draws_labels`](../../tests/browser/browser_vimma_mcp_screenshot.ts),
 [`test_screenshot_and_the_agents_own_steps_exclude_each_other`](../../tests/browser/browser_vimma_mcp_screenshot.ts),
+[`screenshot_of_label_is_cropped`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`screenshot_of_label_refused_beside_password`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`screenshot_of_label_refuses_a_label_that_moved`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`screenshot_of_label_checks_again_after_the_question`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`cut to the viewport: nothing beyond the screen is drawn`](../../packages/vimma-core/test/agent-shot-label.test.ts),
+[`never a selector, an area, or a label with labels`](../../packages/vimma-core/test/agent-shot-label.test.ts),
+[`screenshot_takes_a_label_of_the_list`](../../tools/vimma-ctl/src/mcp/args.rs),
+[`a_screenshot_of_a_label_says_it_is_of_that_element`](../../tools/vimma-ctl/src/mcp/render.rs),
 [`the scale: at most 1,280 pixels wide, at most the device pixel ratio`](../../packages/vimma-core/test/agent-act.test.ts),
 [`labels at their element's corner, scaled; those off the image are left out`](../../packages/vimma-core/test/agent-act.test.ts),
 [`agent-screenshot: the image, its size, the page, and the labels drawn`](../../packages/vimma-core/test/control-v2.test.ts),

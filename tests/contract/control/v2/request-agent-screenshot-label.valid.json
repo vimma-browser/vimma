@@ -1,0 +1,13 @@
+{
+  "description": "An image of one element of the tab's last element list, named by its label (agent-browser-parity behaviour 9)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 14,
+    "command": "agent-screenshot",
+    "args": {
+      "tab": "12",
+      "label": "sd"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "description": "An element is named by a label of its list, never by a selector",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 14,
+    "command": "agent-screenshot",
+    "args": {
+      "tab": "12",
+      "label": "#card-number"
+    }
+  }
+}

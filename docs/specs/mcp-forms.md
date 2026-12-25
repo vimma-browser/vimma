@@ -639,7 +639,10 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     draws its current page (Research). If the tab has no size or the drawing fails, the tool
     reports `the tab is not painted in the background: call vimma_show first` rather than
     switching anything itself, because changing what the user sees is `vimma_show`'s, and always
-    asks (mcp-drive D4).
+    asks (mcp-drive D4). (Since changed: with `label`, a label of the agent's current
+    `vimma_elements` list, the image is that element's box as the list placed it with a 16-pixel
+    margin, cut to the viewport, under every check below;
+    [agent-browser-parity](agent-browser-parity.md) behaviour 9.)
 19. **Encoding and size.** The image is encoded in the parent with `OffscreenCanvas.convertToBlob`,
     as `tabs.captureTab` does: PNG when its base64 fits 700 KiB, else JPEG at quality 0.8, then
     0.6, else the tool error `the screenshot is too large`. That keeps the reply within the

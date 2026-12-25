@@ -45,6 +45,7 @@
   "browser_vimma_agent_outside_opens.js": 12,
   "browser_vimma_agent_parity_offscreen.js": 4,
   "browser_vimma_agent_parity_refusals.js": 8,
+  "browser_vimma_agent_parity_shot.js": 4,
   "browser_vimma_agent_picker_race.js": 2,
   "browser_vimma_agent_save.js": 4,
   "browser_vimma_agent_store.js": 21,

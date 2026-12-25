@@ -332,12 +332,12 @@ impl ToolCall {
                 "agent-keys",
                 object([("tab", text(tab)), ("keys", text(keys))]),
             ),
-            ToolCall::Screenshot { tab, labels, full } => {
-                let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
-                flag_into(&mut args, "labels", *labels);
-                flag_into(&mut args, "full", *full);
-                ("agent-screenshot", Value::Object(args))
-            }
+            ToolCall::Screenshot {
+                tab,
+                labels,
+                full,
+                label,
+            } => screenshot_command(tab, *labels, *full, label.as_deref()),
             ToolCall::Console { tab, since } => {
                 let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
                 if let Some(since) = since {
@@ -390,6 +390,23 @@ fn list_into(args: &mut BTreeMap<String, Value>, elements: bool, filters: &ListF
         flag_into(args, "elements", true);
         filters.insert_into(args);
     }
+}
+
+/// `agent-screenshot`: its tab, the flags that are true, and a label of the last element list
+/// whose element alone it shows (agent-browser-parity behaviour 9).
+fn screenshot_command(
+    tab: &str,
+    labels: bool,
+    full: bool,
+    label: Option<&str>,
+) -> (&'static str, Value) {
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    flag_into(&mut args, "labels", labels);
+    flag_into(&mut args, "full", full);
+    if let Some(label) = label {
+        args.insert("label".into(), text(label));
+    }
+    ("agent-screenshot", Value::Object(args))
 }
 
 /// Adds `name: true` to an agent command's `args` when `on`: a false flag is left out.
@@ -467,6 +484,7 @@ mod tests {
                     tab: tab(),
                     labels: false,
                     full: false,
+                    label: None,
                 },
                 "vimma_screenshot",
                 "agent-screenshot",
@@ -993,6 +1011,8 @@ mod tests {
             ("agent-activate-elements", "vimma_activate", true),
             ("agent-open-elements", "vimma_open", true),
             ("agent-screenshot-full", "vimma_screenshot", false),
+            // agent-browser-parity behaviour 9: an image of one element, named by its label.
+            ("agent-screenshot-label", "vimma_screenshot", true),
             // agent-speed S4: the filters, and a compact list naming the labels it left out.
             ("agent-elements-filters", "vimma_elements", true),
             ("agent-open-filters", "vimma_open", false),
