@@ -47,7 +47,9 @@ import {
   zipLocate,
   zipVerdict,
 } from "../core/agent-downloads.mjs";
-import { saveCandidate } from "../core/agent-save.mjs";
+import { SAVES_PER_CONNECTION, SAVE_RATE, SAVE_TOOL, saveCandidate } from "../core/agent-save.mjs";
+import { CallRate } from "../core/agent.mjs";
+import { AgentError } from "./agent-errors.mjs";
 import { DEFAULT_CONFIG } from "../core/defaults.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -56,6 +58,7 @@ import { endProcess } from "../services/end-process.mjs";
 import { keepInHistory } from "../services/SavedFile.sys.mjs";
 import type { Refusal, Danger } from "../core/agent-downloads.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
+import type { ConnId } from "../core/agent.mjs";
 
 // Typed in types/firefox.d.ts, which names the modules: tools/security/test/chrome-source.test.ts
 // pins every mention of the process module in this file.
@@ -1079,11 +1082,20 @@ async function listSaved(path: string, bytes: number, type: string) {
   await keepInHistory(download);
 }
 
+/**
+ * A file to save: a `vimma_save` or `save_as` text, or a saved screenshot's PNG bytes
+ * (agent-browser-parity P19), with its name as checked, its size in bytes and its type.
+ */
+type SaveFile = { name: string; bytes: number; type: string } & (
+  { text: string } | { data: Uint8Array }
+);
+
 /** The temporary name a save is written under until its checks pass: hidden, never a save's. */
 const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().slice(1, 9)}.part`;
 
 /**
- * Write a `vimma_save` file after its yes (docs/specs/agent-export.md behaviours 8, 9 and 11;
+ * Write a `vimma_save` file, or a saved screenshot (agent-browser-parity P19), after its yes
+ * (docs/specs/agent-export.md behaviours 8, 9 and 11;
  * security.md M75): into the quarantine folder asked about, as a hidden `.part` made with an
  * exclusive create and chmod 0600, through M13's checks of its bytes and ClamAV as a download's
  * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
@@ -1094,7 +1106,7 @@ const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().sl
  *   under no grant
  */
 async function writeSave(
-  file: { name: string; text: string; bytes: number; type: string },
+  file: SaveFile,
   { dir, ask }: { dir: string; ask: (more: GateWhat) => Promise<{ allow: boolean }> },
 ): Promise<{ saved: string; scan: Tracked["scan"] }> {
   try {
@@ -1112,7 +1124,7 @@ async function writeSave(
  * writeSave's steps; any error but a SaveRefused is the disk's.
  */
 async function writeChecked(
-  file: { name: string; text: string; bytes: number; type: string },
+  file: SaveFile,
   dir: string,
   ask: (more: GateWhat) => Promise<{ allow: boolean }>,
 ): Promise<{ saved: string; scan: Tracked["scan"] }> {
@@ -1122,7 +1134,7 @@ async function writeChecked(
   const problem = await checkFolder();
   if (problem) refuse(`the agent download folder is not usable: ${problem}`);
   if (quarantineDir() !== dir) refuse("[mcp] download_dir changed while the question waited");
-  const bytes = new TextEncoder().encode(file.text);
+  const bytes = "data" in file ? file.data : new TextEncoder().encode(file.text);
   const part = PathUtils.join(dir, savePart());
   // An exclusive create (O_EXCL): a file already at that name, or a link put there, is never
   // written to.
@@ -1180,6 +1192,61 @@ async function writeChecked(
   } finally {
     await IOUtils.remove(part, { ignoreAbsent: true }).catch(() => {});
   }
+}
+
+/**
+ * Each connection's saves (`agent-save`, `save_as` on `agent-api-call` and on `agent-screenshot`),
+ * at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all, counted before anything is checked
+ * or asked, whether then answered yes or no (docs/specs/agent-export.md behaviour 12): one count
+ * for every kind of agent file, so that none raises save questions at another tool's rate.
+ */
+const saveRate = new CallRate(SAVE_RATE);
+/** each connection's saves so far */
+const saveCounts: Map<ConnId, number> = new Map();
+
+/**
+ * Counts one save of `conn` against SAVE_RATE and SAVES_PER_CONNECTION (agent-export behaviour
+ * 12), before anything is checked, asked or sent, whether then answered yes or no; a `save_as`
+ * counts as a vimma_save does, so that a granted agent cannot raise save questions, each holding
+ * a file's text, at the read rate (the review of Delivery 3), or a screenshot's image at the
+ * screenshot rate (agent-browser-parity P19). Throws `busy` over either.
+ * @param name  the name asked for
+ * @param rateDenied  agent-commands.mts's `busy` refusal of a rate
+ */
+function takeSave(
+  conn: ConnId,
+  name: unknown,
+  rateDenied: (rate: CallRate, conn: ConnId, calls: string) => Error,
+) {
+  const named = { name, detail: `"${name}"` };
+  if (!saveRate.take(conn, Date.now())) {
+    AgentGate.note(conn, SAVE_TOOL, named, "busy");
+    throw rateDenied(saveRate, conn, "saves (vimma_save, save_as)");
+  }
+  const made = saveCounts.get(conn) ?? 0;
+  if (made >= SAVES_PER_CONNECTION) {
+    AgentGate.note(conn, SAVE_TOOL, named, "busy");
+    throw new AgentError(
+      "denied",
+      `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
+      "busy",
+    );
+  }
+  saveCounts.set(conn, made + 1);
+}
+
+/**
+ * The agent download folder a save writes to, checked now (M12), or the refusal M12 gives,
+ * said and logged as a vimma_save's is (docs/specs/agent-export.md behaviour 8).
+ * @param name  the name asked for
+ */
+async function saveFolderOrRefuse(conn: ConnId, name: string) {
+  const folder = await AgentDownloads.saveFolder();
+  if (!folder.problem) return folder;
+  const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
+  AgentGate.note(conn, SAVE_TOOL, { name, detail: `"${name}"` }, "failed");
+  AgentGate.notify(`refused saving "${name}": ${why}`);
+  throw new AgentError("failed", why);
 }
 
 /** A save refused after its yes; the message says why, and the file is gone. */
@@ -1283,6 +1350,16 @@ export const AgentDownloads = {
   writeSave,
 
   SaveRefused,
+
+  takeSave,
+
+  saveFolderOrRefuse,
+
+  /** A connection closed: its save counts go (agent-commands.mts). */
+  forgetSaves(conn: ConnId) {
+    saveRate.forget(conn);
+    saveCounts.delete(conn);
+  },
 
   /**
    * Check (and make) the quarantine folder now, when `[mcp]` changes (startup's call comes

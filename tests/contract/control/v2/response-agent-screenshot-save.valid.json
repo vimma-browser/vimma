@@ -1,0 +1,17 @@
+{
+  "description": "A saved screenshot's result is one line naming the file, and no image (agent-browser-parity P19)",
+  "kind": "response",
+  "command": "agent-screenshot",
+  "message": {
+    "type": "response",
+    "id": 15,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/signup",
+      "title": "Sign up · Example",
+      "width": 1280,
+      "height": 800,
+      "saved": "saved signup-error.png (1280 x 800 pixels, 182 kB) to ~/Downloads/vimma-agent"
+    }
+  }
+}

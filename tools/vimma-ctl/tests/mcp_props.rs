@@ -213,7 +213,8 @@ fn tool() -> impl Strategy<Value = ToolCall> {
             tab,
             labels,
             full: false,
-            label: None
+            label: None,
+            save_as: None
         }),
         (
             "[0-9]{1,20}",

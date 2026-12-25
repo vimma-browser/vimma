@@ -202,6 +202,10 @@ the [user guide](guide.md); planned work is on the
   scrolling (an expanding menu above it, a banner that pushed the page down), is shown where it
   was; the refusals cover only a scroll, zoom or resize of the top frame, a list over 2 minutes
   old, and an element the page hid or removed. A box partly off screen is cut at the screen's edge.
+- `vimma_screenshot` with `save_as` saves a PNG of at most 16 MiB, at most 1,280 pixels wide (1,024
+  without `full`), of the viewport only, as the image the call would return; it counts against the
+  5 saves a minute and 50 a connection of every agent file, and is asked every time. No animated
+  image or recording of a task is made.
 - `vimma_batch` runs its steps one after another, never two at once, and runs no further step
   once its results pass 4 MB: each step's result is as long as that tool's alone, so a batch of
   several whole-page reads can be longer than an agent tool takes in one result, and that tool

@@ -226,9 +226,10 @@ over its own network without Vimma anyway. A step that may pay, a form submissio
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
 through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
 them under one question (M85), a show, a
-file Vimma's own agent saves or an API reply an agent saves with `save_as` (M75), a
+file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75) or a screenshot it
+saves with `save_as` (M105), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
-M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
+M28, M33, M75, M105). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site for 50 sends until the grant
 ends) that shows
@@ -308,7 +309,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M33, M75); another connection's grant **never** covers it. A
+  that always ask (M11, M13, M19, M28, M33, M75, M105); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -4293,6 +4294,38 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`kept, marked, only for an element collection asked with a query`](../../packages/vimma-core/test/agent-page-query.test.ts),
   [`keys_take_a_label_to_scroll_into_view`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`query_list_reaches_the_whole_page`](../../tools/vimma-ctl/src/mcp/render.rs)
+- M105. A screenshot saved with `save_as` (`agent-screenshot`, `vimma_screenshot`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P19) is a file of M75, which every
+  agent may ask for: its name **must** be a base name under M75's rules that ends in `.png`, in
+  lower case, checked by `vimma-ctl mcp`, by the protocol validator and by the browser before
+  anything is asked, so a path, a separator, a leading dot or dash or a hidden character never
+  reaches the folder, which the agent cannot choose. It counts against M75's save rates before
+  anything is asked, whether then answered yes or no, so that a granted agent cannot raise save
+  questions at the screenshot rate. The screenshot itself is asked, granted, counted, drawn and
+  refused as any screenshot is (M31, M32, F21): a sensitive value on screen, a frame Vimma cannot
+  check or an extension's frame refuses it before the file is asked, and a `label` crop or drawn
+  labels are saved as they would be returned. Once the image is made, the save **must** ask every
+  time, under any grant, as a checkpoint with `y` and `n` only, as M75's: `▲`, the page's host as
+  the URL parser gives it, the name Vimma will use, `image/png`, the size in bytes and pixels and
+  the folder; `:mcp request` has no text to show for it. The image **must** be a PNG of at most
+  16 MiB (a larger one is refused before the question, naming `label` as the next step), written
+  after the yes as M75 writes a file: to the quarantine folder of M12 checked again, as a hidden
+  `.part` with an exclusive create and mode 0600, through M13's checks of its first bytes and
+  ClamAV, then under the first name not in use, never over a file, link or folder, and listed as
+  a finished agent download that Vimma never opens. The agent **must** receive only one line
+  with the name used, the pixels, the size and the folder, never the image; a no writes nothing
+  and returns `the user declined to save the screenshot`, with the next step. Inside
+  `vimma_batch` a screenshot step with `save_as` is a call of its own (M102), so its file is asked
+  as it would be alone. With `save_as`, the tool's annotations say it is neither read-only nor
+  idempotent. Not covered: the image holds what the page showed, which a page can make anything,
+  as any screenshot can; the user opens it with a program of their choosing.
+  [`save_as_asks_every_time`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_stays_in_the_agent_download_folder`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_is_refused_as_a_screenshot_is`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`a path, a hidden or dashed name, another type or a control character is refused`](../../packages/vimma-core/test/agent-shot-save.test.ts),
+  [`screenshot_takes_save_as_a_png_name_never_a_path`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_saved_screenshot_is_one_line_and_no_image`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_screenshot_step_saves_as_its_own_call`](../../tools/vimma-ctl/src/mcp/batch.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

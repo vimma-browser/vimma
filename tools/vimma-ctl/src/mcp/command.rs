@@ -387,7 +387,8 @@ impl ToolCall {
                 labels,
                 full,
                 label,
-            } => screenshot_command(tab, *labels, *full, label.as_deref()),
+                save_as,
+            } => screenshot_command(tab, *labels, *full, label.as_deref(), save_as.as_deref()),
             ToolCall::Console {
                 tab,
                 since,
@@ -488,12 +489,16 @@ fn screenshot_command(
     labels: bool,
     full: bool,
     label: Option<&str>,
+    save_as: Option<&str>,
 ) -> (&'static str, Value) {
     let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
     flag_into(&mut args, "labels", labels);
     flag_into(&mut args, "full", full);
     if let Some(label) = label {
         args.insert("label".into(), text(label));
+    }
+    if let Some(name) = save_as {
+        args.insert("save_as".into(), text(name));
     }
     ("agent-screenshot", Value::Object(args))
 }
@@ -575,6 +580,7 @@ mod tests {
                     labels: false,
                     full: false,
                     label: None,
+                    save_as: None,
                 },
                 "vimma_screenshot",
                 "agent-screenshot",

@@ -26,6 +26,7 @@ import { HoverOps } from "../host/hover-ops.mjs";
 import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentDownloads } from "./AgentDownloads.sys.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { actingName } from "../core/agent-prompt.mjs";
 import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
@@ -73,8 +74,6 @@ import {
   recordAsks,
   recordStarts,
   recordToolsOf as apiRecordTools,
-  saveCounts,
-  saves,
   signInTasks,
 } from "./agent-api-commands.mjs";
 import {
@@ -383,8 +382,7 @@ export function forgetAgentConnection(conn: ConnId) {
   // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
   ApiHost.endTriesOf(conn);
   apiHinted.delete(conn);
-  saves.forget(conn);
-  saveCounts.delete(conn);
+  AgentDownloads.forgetSaves(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.

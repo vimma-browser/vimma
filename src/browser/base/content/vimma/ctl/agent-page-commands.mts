@@ -71,6 +71,13 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentAct } from "./AgentAct.sys.mjs";
 import { AgentConsole } from "./AgentConsole.sys.mjs";
 import { AgentDownloads } from "./AgentDownloads.sys.mjs";
+import {
+  SAVE_TOOL,
+  SCREENSHOT_SAVE_TYPE,
+  screenshotSavedLine,
+  screenshotSaveWhat,
+} from "../core/agent-save.mjs";
+import { downloadSavedNotice } from "../core/agent-downloads.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
@@ -153,6 +160,76 @@ export function lendPageCommands(lent: PageLent) {
   if (borrowed) throw new Error("lendPageCommands was called again");
   borrowed = true;
   ({ ask, askAddress, granted, isTaskSite, rateDenied, AgentTabOwners } = lent);
+}
+
+/**
+ * A screenshot saved with `save_as` (agent-browser-parity P19; security.md M105), once the image
+ * is made: written as a vimma_save file is (AgentDownloads.writeSave) to the agent download
+ * folder, checked now (M12), after a question every time, under any grant, with y and n only,
+ * showing the page's site, the name Vimma will use, the size in bytes and pixels and the folder.
+ * `:mcp request` has no text to show for it. The agent gets one line with the name used, or a
+ * refusal; nothing of the image either way. The save was counted (AgentDownloads.takeSave)
+ * before the screenshot was asked.
+ * @param shot  the PNG's bytes, its size in pixels and the site of the page it shows
+ */
+async function saveScreenshot(
+  conn: ConnId,
+  state: AgentConn,
+  rid: number | undefined,
+  name: string,
+  shot: { png: Uint8Array; width: number; height: number; site: string },
+): Promise<string> {
+  const folder = await AgentDownloads.saveFolderOrRefuse(conn, name);
+  const shownName = await AgentDownloads.freeSaveName(folder.dir, name);
+  const what = screenshotSaveWhat({
+    name: shownName,
+    bytes: shot.png.length,
+    width: shot.width,
+    height: shot.height,
+    dir: folder.shown,
+    screenshotOf: shot.site,
+  });
+  try {
+    await ask(conn, "agent-save", what, state, rid, { always: true });
+  } catch (e) {
+    // The screenshot was allowed and taken; the file is what was refused.
+    if (e instanceof AgentError && e.reason === "user") {
+      throw new AgentError(
+        "failed",
+        "the user declined to save the screenshot: save it again only if they ask you to",
+      );
+    }
+    if (e instanceof AgentError && e.code === "denied") {
+      throw new AgentError("failed", `the screenshot was not saved: ${e.message}`);
+    }
+    throw e;
+  }
+  let written;
+  try {
+    written = await AgentDownloads.writeSave(
+      { name, data: shot.png, bytes: shot.png.length, type: SCREENSHOT_SAVE_TYPE },
+      {
+        dir: folder.dir,
+        // M13: keeping a file ClamAV could not scan is asked again, under no grant.
+        ask: (more) => AgentGate.request(conn, SAVE_TOOL, { ...what, ...more }, { always: true }),
+      },
+    );
+  } catch (e) {
+    if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
+    AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
+    AgentGate.notify(`deleted "${shownName}": ${e.message}`);
+    throw new AgentError("failed", `the screenshot was not saved: ${e.message}`);
+  }
+  AgentGate.notify(
+    downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
+  );
+  return screenshotSavedLine({
+    name: written.saved,
+    bytes: shot.png.length,
+    width: shot.width,
+    height: shot.height,
+    dir: folder.shown,
+  });
 }
 
 /** How long the extractor may take on a loaded page: a hostile page must not hold a read. */
@@ -1225,12 +1302,15 @@ const COMMANDS = {
    * connection's current `vimma_elements` list of the page are drawn on it, if it has not
    * scrolled since. With `label`, only that element of the list, with a margin
    * (agent-browser-parity behaviour 9): a label that no longer names an element where the list
-   * put it is refused before the question and again after it.
+   * put it is refused before the question and again after it. With `save_as`, the image is a
+   * PNG file in the agent download folder after a question of its own every time
+   * (agent-browser-parity P19), counted as a save before anything is asked, and the agent gets
+   * one line in place of the image.
    */
   async "agent-screenshot"(
     conn: ConnId,
     state: AgentConn,
-    { tab: id, labels = false, full = false, label }: AgentArgs["agent-screenshot"],
+    { tab: id, labels = false, full = false, label, save_as }: AgentArgs["agent-screenshot"],
     rid: number | undefined,
   ) {
     const agent = agentWorkspace(conn);
@@ -1246,6 +1326,9 @@ const COMMANDS = {
       AgentGate.note(conn, "vimma_screenshot", what, "busy");
       throw rateDenied(shotCalls, conn, "vimma_screenshot calls");
     }
+    // A save counts against the save rates whether then answered yes or no (agent-export
+    // behaviour 12), so that a granted agent cannot raise save questions at the screenshot rate.
+    if (save_as !== undefined) AgentDownloads.takeSave(conn, save_as, rateDenied);
     if (label !== undefined) {
       const refused = await labelCrop(conn, asked.tab.linkedBrowser, label);
       if (typeof refused === "string") {
@@ -1286,7 +1369,7 @@ const COMMANDS = {
     }
     let shot;
     try {
-      shot = await AgentShot.capture(win, tab, drawn, full, crop);
+      shot = await AgentShot.capture(win, tab, drawn, full, crop, save_as !== undefined);
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-screenshot:", e);
@@ -1298,6 +1381,24 @@ const COMMANDS = {
     }
     // Last, once the image is made (M8): a page that moved on meanwhile is not sent.
     still();
+    if ("png" in shot) {
+      const saved = await saveScreenshot(conn, state, rid, save_as as string, {
+        png: shot.png,
+        width: shot.width,
+        height: shot.height,
+        site: new URL(what.url).host,
+      });
+      return {
+        url: pageUrl(what.url),
+        title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+        width: shot.width,
+        height: shot.height,
+        saved,
+        ...(labels ? { labels: shot.drawn } : {}),
+        ...(stale ? { stale: true } : {}),
+        ...(crop ? { crop: true } : {}),
+      };
+    }
     return {
       url: pageUrl(what.url),
       title: pageTitle(tab, ELEMENTS_TITLE_MAX),

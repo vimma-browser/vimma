@@ -49,6 +49,7 @@
   "browser_vimma_agent_parity_query.js": 5,
   "browser_vimma_agent_parity_refusals.js": 8,
   "browser_vimma_agent_parity_shot.js": 4,
+  "browser_vimma_agent_parity_shot_save.js": 6,
   "browser_vimma_agent_parity_sites.js": 4,
   "browser_vimma_agent_parity_wait.js": 9,
   "browser_vimma_agent_picker_race.js": 2,

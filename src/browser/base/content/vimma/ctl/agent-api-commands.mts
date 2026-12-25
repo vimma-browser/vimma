@@ -82,9 +82,7 @@ import {
   staleWhy,
 } from "../core/agent-prompt.mjs";
 import {
-  SAVES_PER_CONNECTION,
   SAVE_MAX_CHARS,
-  SAVE_RATE,
   SAVE_TOOL,
   SaveError,
   prepareSave,
@@ -178,14 +176,6 @@ export const proposalCounts: Map<ConnId, number> = new Map();
  */
 export const recordStarts = new CallRate(RECORD_RATE);
 export const recordAsks = new RecordAsks();
-/**
- * Each connection's `agent-save`, at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all,
- * counted before anything is checked or asked, whether then answered yes or no
- * (docs/specs/agent-export.md behaviour 12).
- */
-export const saves = new CallRate(SAVE_RATE);
-/** each connection's saves so far */
-export const saveCounts: Map<ConnId, number> = new Map();
 /**
  * The entries each connection's own proposal wrote, as `name origin` (agent-apis behaviour 25):
  * that connection is not asked again at their first call. Forgotten with the connection.
@@ -1663,45 +1653,6 @@ const widenedReadsOnly = (name: string, id: string) =>
   "if they are off, if they want this";
 
 /**
- * Counts one save of `conn` against SAVE_RATE and SAVES_PER_CONNECTION (agent-export behaviour
- * 12), before anything is checked, asked or sent, whether then answered yes or no; a `save_as`
- * counts as a vimma_save does, so that a granted agent cannot raise save questions, each holding
- * a file's text, at the read rate (the review of Delivery 3). Throws `busy` over either.
- * @param name  the name asked for
- */
-function takeSave(conn: ConnId, name: unknown) {
-  const named = { name, detail: `"${name}"` };
-  if (!saves.take(conn, Date.now())) {
-    AgentGate.note(conn, SAVE_TOOL, named, "busy");
-    throw rateDenied(saves, conn, "saves (vimma_save, save_as)");
-  }
-  const made = saveCounts.get(conn) ?? 0;
-  if (made >= SAVES_PER_CONNECTION) {
-    AgentGate.note(conn, SAVE_TOOL, named, "busy");
-    throw new AgentError(
-      "denied",
-      `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
-      "busy",
-    );
-  }
-  saveCounts.set(conn, made + 1);
-}
-
-/**
- * The agent download folder a save writes to, checked now (M12), or the refusal M12 gives,
- * said and logged as a vimma_save's is (docs/specs/agent-export.md behaviour 8).
- * @param name  the name asked for
- */
-async function saveFolderOrRefuse(conn: ConnId, name: string) {
-  const folder = await AgentDownloads.saveFolder();
-  if (!folder.problem) return folder;
-  const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
-  AgentGate.note(conn, SAVE_TOOL, { name, detail: `"${name}"` }, "failed");
-  AgentGate.notify(`refused saving "${name}": ${why}`);
-  throw new AgentError("failed", why);
-}
-
-/**
  * A read's reply saved whole with `save_as` (docs/specs/agent-export.md behaviours 14 to 17,
  * decisions 10 and 11; security.md M75), once the reply has arrived: asked every time, under any
  * grant, with y and n only, as a vimma_save is, showing the service, the name Vimma will use, the
@@ -1739,7 +1690,7 @@ async function saveReply(
   const unsaved = (why: string) => AgentGate.note(conn, tool, what, "replied", `${status}, ${why}`);
   let folder;
   try {
-    folder = await saveFolderOrRefuse(conn, file.name);
+    folder = await AgentDownloads.saveFolderOrRefuse(conn, file.name);
   } catch (e) {
     unsaved("not saved");
     throw e;
@@ -2567,7 +2518,7 @@ const COMMANDS = {
         `save_as saves a read's reply, and ${args.operation} changes something: call it without save_as`,
       );
     }
-    if (args.save_as !== undefined) takeSave(conn, args.save_as);
+    if (args.save_as !== undefined) AgentDownloads.takeSave(conn, args.save_as, rateDenied);
     // The question is made from the request that will be sent, and the gate keeps its own
     // frozen copy of it (M62): what is asked is what is sent (decision 16).
     let what: ReturnType<typeof callWhat> & { whole?: string; more?: unknown };
@@ -2679,7 +2630,7 @@ const COMMANDS = {
       // agent-export behaviour 8: a folder M12 refuses costs no request. Checked after the
       // call's question, so that an agent the user has not allowed learns nothing of the folder
       // and makes no notice (M1; the review of Delivery 3).
-      if (args.save_as !== undefined) await saveFolderOrRefuse(conn, args.save_as);
+      if (args.save_as !== undefined) await AgentDownloads.saveFolderOrRefuse(conn, args.save_as);
       // recorded-apis decision 50: counted for the pay question as it is let go.
       if (covered) {
         counted = true;
@@ -2947,7 +2898,7 @@ const COMMANDS = {
     { name, content }: AgentArgs["agent-save"],
     rid: number | undefined,
   ) {
-    takeSave(conn, name);
+    AgentDownloads.takeSave(conn, name, rateDenied);
     let file;
     try {
       file = prepareSave(name, content, {
@@ -2957,7 +2908,7 @@ const COMMANDS = {
       if (e instanceof SaveError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    const folder = await saveFolderOrRefuse(conn, name);
+    const folder = await AgentDownloads.saveFolderOrRefuse(conn, name);
     const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
     const what = saveWhat(file, { name: shownName, dir: folder.shown });
     await ask(conn, "agent-save", what, state, rid, { always: true });
