@@ -4310,14 +4310,17 @@ agent` when nothing visible is left, a built-in conversation by its program with
   read by Vimma's actor in the element's own frame (a frame of another site as the list reaches
   it, never an extension's, M92), from fixed lists in Vimma's code: the tag; the `id`, `class`,
   `role`, `href`, `type`, `name` and `disabled` attributes and at most 30 `aria-*` ones, each
-  value cut at 200 characters and a link's address at 2,048; the box in its frame's CSS pixels;
+  value cut at 200 characters and a link's address at 2,048 after its user name and password
+  are removed (the frame sends up to 8,193, so that an `@` past the cut is still seen); the box in its frame's CSS pixels;
   whether it is rendered (behaviour 4's test); and the computed `display`, `visibility`,
   `color`, `background-color` and `font-size`, each cut at 64. Never a value, a text, another
   attribute or style, or anything the agent names, so that no page code runs and nothing the
   page holds for the user is read. A sensitive field (a password, payment card or one-time-code
   field, or a rich text editor that says it is one, as `vimma_fill` knows them, M27) **must** be
-  named as such and **must not** give an `aria-value*` attribute, the attributes that hold a
-  control's current value. The parent **must** check the frame's reply against those lists and
+  named as such and **must** give only the aria- attributes that state its state
+  (`aria-disabled`, `aria-hidden`, `aria-invalid`, `aria-readonly`, `aria-required`): never an
+  `aria-value*` attribute, which holds a control's current value, nor an aria- text such as a
+  label, which a masked field may fill with its last digits. The parent **must** check the frame's reply against those lists and
   bounds and refuse the whole reply that holds anything else, and the frame is given 5 s to
   answer, so a page's process that never answers ends the call with a refusal. The tag and the
   attribute and style values are the page's: they **must** reach the agent only inside the
@@ -4326,10 +4329,15 @@ agent` when nothing visible is left, a built-in conversation by its program with
   renderers refuse a result with any other field or a box, visibility or secret of another
   shape. The tab **must** still show the page asked about before the facts are read and once
   they are (M8). Not covered: an attribute value the page itself fills with something secret,
-  such as a token in an `id` or a link's address, reaches the agent as a list's would.
+  such as a token in an `id` or a link's address, reaches the agent as a list's would; and a
+  custom widget that is no form field (a `div` with `role="textbox"`) is no sensitive field, so
+  its aria- attributes are given.
   [`these attributes and aria-* ones, these styles, and bounds on each`](../../packages/vimma-core/test/agent-inspect.test.ts),
   [`any other attribute, style or field is a malformed reply, never passed on`](../../packages/vimma-core/test/agent-inspect.test.ts),
   [`carries no aria-value* attribute, which holds a control's current value`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`carries only the aria- attributes that state its state, never a text of the page's`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`a link's user name is dropped even when its @ is past what is shown (M21)`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`inspect_drops_a_long_links_user_name`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
   [`no page string can spell a delimiter or a line of its own (M31)`](../../packages/vimma-core/test/agent-inspect.test.ts),
   [`a tab and a label of the agent's list, nothing else`](../../packages/vimma-core/test/agent-inspect.test.ts),
   [`nothing else, and the page's words only inside the delimiters`](../../packages/vimma-core/test/agent-inspect.test.ts),

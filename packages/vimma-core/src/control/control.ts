@@ -23,7 +23,7 @@ import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
-import { INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
+import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
@@ -1702,8 +1702,9 @@ function checkInspectResult(result: Obj, errors: string[]) {
   if ("secret" in result && !INSPECT_SECRETS.includes(result.secret as string)) {
     errors.push('result.secret must be "password", "card" or "code"');
   }
-  if ("left" in result && !(isCount(result.left) && (result.left as number) > 0)) {
-    errors.push("result.left must be a positive integer");
+  const left = result.left as number;
+  if ("left" in result && !(isCount(left) && left > 0 && left <= INSPECT_LEFT_MAX)) {
+    errors.push(`result.left must be an integer from 1 to ${INSPECT_LEFT_MAX}`);
   }
 }
 

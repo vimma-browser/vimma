@@ -218,7 +218,8 @@ the [user guide](guide.md); planned work is on the
   an element in a frame is not where it is on the page; the result says when it is in a frame. It
   gives at most 30 `aria-` attributes, saying how many it left out, each value cut at 200
   characters and a link's address at 2,048. It knows a sensitive field as `vimma_fill` does
-  (below), so it withholds `aria-value` attributes only from those.
+  (below), so it gives every `aria-` attribute of a custom widget that is no form field, such as
+  a `div` with `role="textbox"`, even one that holds a value the page typed there.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.

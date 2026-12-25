@@ -38,7 +38,15 @@
     </button>
     <a id="cart" href="cart.html" role="button">Cart</a>
     <label>Password <input id="pw" type="password" aria-valuetext="valuetext-not-a-fact" /></label>
-    <label>Card number <input id="card" autocomplete="cc-number" /></label>
+    <label
+      >Card number
+      <input
+        id="card"
+        autocomplete="cc-number"
+        aria-required="true"
+        aria-description="ending-not-a-fact"
+    /></label>
+    <a id="long" href="cart.html">Long link</a>
     <button id="later" type="button">Later</button>
     <button id="gone" type="button">Gone</button>
     <div id="menu" role="menu" tabindex="0" onclick="void 0">Menu</div>

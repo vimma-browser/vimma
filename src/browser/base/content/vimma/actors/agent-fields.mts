@@ -28,8 +28,9 @@ import {
 import {
   AGENT_INSPECT,
   ARIA_ATTRIBUTE,
-  ARIA_VALUE,
+  INSPECT_LEFT_MAX,
   INSPECT_ATTRIBUTES,
+  INSPECT_SECRET_ARIA,
   INSPECT_STYLES,
 } from "../core/agent-inspect.mjs";
 import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
@@ -953,7 +954,7 @@ function capPoints(s: string, max: number) {
  * counted); its box in this frame's viewport; whether it is rendered now (renderedNow); and
  * INSPECT_STYLES as computed. Never a value, text or anything the agent names: the lists are
  * fixed here. A sensitive field (secretOf, or a rich text editor that says it is one) is named
- * as such and gives no `aria-value*`, the ARIA attributes that hold a control's current value.
+ * as such and gives only INSPECT_SECRET_ARIA, never `aria-value*` or an aria- text of the page's.
  */
 export function inspectFactsOf(el: Element | null | undefined) {
   const caps = AGENT_INSPECT;
@@ -971,7 +972,9 @@ export function inspectFactsOf(el: Element | null | undefined) {
       } catch {
         // not a URL: given as written, which the parent shows as an address
       }
-      attributes.href = capPoints(href, caps.href);
+      // Not cut with a mark: core's agentUrl strips the user name and password before it cuts,
+      // and reads one character past four times its shown length as a sign that it was cut.
+      attributes.href = href.slice(0, caps.href);
     } else {
       attributes[name] = capPoints(raw, caps.value);
     }
@@ -981,7 +984,7 @@ export function inspectFactsOf(el: Element | null | undefined) {
   for (const attr of el.attributes) {
     const name = attr.name;
     if (!ARIA_ATTRIBUTE.test(name)) continue;
-    if (secret && ARIA_VALUE.test(name)) continue;
+    if (secret && !INSPECT_SECRET_ARIA.includes(name)) continue;
     if (aria >= caps.aria) {
       left++;
       continue;
@@ -1010,7 +1013,7 @@ export function inspectFactsOf(el: Element | null | undefined) {
     },
     visible: renderedNow(el),
     ...(secret ? { secret } : {}),
-    ...(left ? { left } : {}),
+    ...(left ? { left: Math.min(left, INSPECT_LEFT_MAX) } : {}),
   };
 }
 

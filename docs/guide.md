@@ -4580,8 +4580,9 @@ pixels); whether it is visible; and its computed `display`, `visibility`, `color
 `background-color` and `font-size`.
 
 - **Nothing more.** Not the element's text, not its other attributes, and never what a field
-  holds: a password, payment card or one-time-code field is only named as one, without the
-  `aria-value` attributes that could repeat its value. The agent gives a label, never a selector
+  holds: a password, payment card or one-time-code field is only named as one, with only the
+  `aria-` attributes that state its state, such as `aria-required`, never those that could
+  repeat its value. The agent gives a label, never a selector
   or code, and cannot ask for other facts.
 - **The page's words are marked.** Attribute values and the tag are the page's, so they reach
   the agent marked as untrusted web content, as a read of the page does.

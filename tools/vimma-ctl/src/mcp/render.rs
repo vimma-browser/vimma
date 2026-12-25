@@ -1900,9 +1900,10 @@ fn inspect_text(tab: &str, label: &str, result: &Value) -> Result<Vec<Value>, St
     let left = match result.get("left") {
         None => String::new(),
         Some(n @ Value::Number(_)) => match n.as_u64() {
-            Some(n) if n > 0 => format!(
-                "\n[{n} more aria- attributes left out: vimma_inspect gives at most \
-                 {INSPECT_ARIA}.]"
+            Some(n) if n > 0 && n <= INSPECT_LEFT_MAX => format!(
+                "\n[{n}{} more aria- attributes left out: vimma_inspect gives at most \
+                 {INSPECT_ARIA}.]",
+                if n == INSPECT_LEFT_MAX { " or" } else { "" }
             ),
             _ => return Err("Vimma's result has a malformed left".into()),
         },
@@ -1927,6 +1928,9 @@ fn inspect_text(tab: &str, label: &str, result: &Value) -> Result<Vec<Value>, St
 
 /// vimma-core's `AGENT_INSPECT.aria`: the most aria- attributes an inspect gives.
 const INSPECT_ARIA: u8 = 30;
+/// The most aria- attributes an inspect counts as left out (`INSPECT_LEFT_MAX` in agent-inspect.ts):
+/// past it the count says "or more".
+const INSPECT_LEFT_MAX: u64 = 1000;
 
 /// vimma-core's `AGENT_SCREENSHOT`: the largest image Vimma sends (mcp-forms F18, F19).
 const SCREENSHOT_WIDTH: f64 = 1280.0;
@@ -3423,6 +3427,13 @@ mod tests {
             let r = tool_result(&call, Ok(&result(&format!(r#","secret":"{secret}""#))));
             assert!(texts(&r)[1].contains(says), "{secret}: {r}");
         }
+        let r = tool_result(&call, Ok(&result(r#","left":1000"#)));
+        assert!(
+            texts(&r)[1].contains(
+                "[1000 or more aria- attributes left out: vimma_inspect gives at most 30.]"
+            ),
+            "{r}"
+        );
         for extra in [
             r#","value":"hunter2""#,
             r#","element":"{\"tag\":\"button\"}""#,
@@ -3432,6 +3443,7 @@ mod tests {
             r#","frame":false"#,
             r#","secret":"token""#,
             r#","left":0"#,
+            r#","left":1001"#,
         ] {
             let r = tool_result(&call, Ok(&result(extra)));
             assert!(tool_error_text(&r).contains("protocol"), "{extra}: {r}");

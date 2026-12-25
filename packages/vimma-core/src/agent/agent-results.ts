@@ -14,7 +14,12 @@ import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.ts";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
 import { saveResultLine } from "./agent-save.ts";
 import { waitSeconds } from "./agent-wait.ts";
-import { INSPECT_SECRETS, inspectSaid, parseInspectBox } from "./agent-inspect.ts";
+import {
+  INSPECT_LEFT_MAX,
+  INSPECT_SECRETS,
+  inspectSaid,
+  parseInspectBox,
+} from "./agent-inspect.ts";
 import { REDACTED } from "./agent-redact.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
@@ -1513,7 +1518,10 @@ function inspectText(tab: string, label: string, result: AgentResult) {
   if (secret !== undefined && !INSPECT_SECRETS.includes(secret as string)) {
     throw new Broken("Vimma's result has a malformed secret");
   }
-  if (left !== undefined && !(Number.isSafeInteger(left) && (left as number) > 0)) {
+  if (
+    left !== undefined &&
+    !(Number.isSafeInteger(left) && (left as number) > 0 && (left as number) <= INSPECT_LEFT_MAX)
+  ) {
     throw new Broken("Vimma's result has a malformed left");
   }
   const said = inspectSaid(tab, label, {

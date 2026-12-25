@@ -217,9 +217,34 @@ addTidyTask(async function inspect_never_returns_a_sensitive_value() {
       Object.keys(facts.attributes).every((n) => !n.startsWith("aria-value")),
       `${caption}: no aria-value* of a secret`,
     );
+    Assert.deepEqual(
+      Object.keys(facts.attributes).filter((n) => n.startsWith("aria-")),
+      secret === "card" ? ["aria-required"] : [],
+      `${caption}: only the aria- attributes that state its state`,
+    );
     const all = JSON.stringify(r.result);
     for (const word of NOT_FACTS) Assert.ok(!all.includes(word), `${caption}: no "${word}"`);
   }
+});
+
+addTidyTask(async function inspect_drops_a_long_links_user_name() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  // The @ that ends the user name is past the 2,048 characters of an address shown.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    content.document
+      .getElementById("long")
+      ?.setAttribute("href", `https://${"u".repeat(2100)}:longpw-not-a-fact@example.com/x`);
+  });
+  const { c, r: listed } = await granted(tab);
+  const r = await c.call("agent-inspect", {
+    tab: idOf(tab),
+    label: labelOf(listed.result.elements, "Long link"),
+  });
+  Assert.ok(r.ok, `the inspect answers: ${r.error?.message}`);
+  const href = factsOf(r.result).attributes.href ?? "";
+  Assert.ok(!href.includes("uuuu"), `no user name: ${href.slice(0, 40)}`);
+  Assert.ok(!href.includes("longpw"), "no password");
 });
 
 addTidyTask(async function inspect_refuses_a_label_that_no_longer_names_its_element() {

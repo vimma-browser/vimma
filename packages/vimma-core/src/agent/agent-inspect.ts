@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 // What `vimma_inspect` reads of one element (docs/specs/agent-browser-parity.md P22; security.md
 // M105): a fixed list of facts, checked here as any reply from a content process is, so that a
 // page or a compromised frame can send nothing past them. No expression or selector of the
@@ -8,13 +12,16 @@ import { agentUrl, cutTo, shown } from "./agent-keys.ts";
 
 /**
  * The bounds of an inspect's reply, in code points: the tag, an attribute's value, a link's
- * address (cut again to a page address's length as it is shown), the aria- attributes given,
- * and a computed style's value. Together they keep the result to a few kilobytes.
+ * address, the aria- attributes given, and a computed style's value. A link's address comes as
+ * agentUrl reads one shown at 2,048 (HREF_SHOWN): whole up to four times that, and one character
+ * more when the frame cut it, so that agentUrl strips its user name and password before it is
+ * cut (M21) and knows that it was. The result is at most about 10,000 code points before JSON
+ * escapes them.
  */
 export const AGENT_INSPECT = Object.freeze({
   tag: 64,
   value: 200,
-  href: 2048,
+  href: 4 * 2048 + 1,
   aria: 30,
   style: 64,
 });
@@ -43,10 +50,20 @@ export const INSPECT_STYLES: readonly string[] = Object.freeze([
 export const ARIA_ATTRIBUTE = /^aria-[a-z]{1,30}$/;
 
 /**
- * The ARIA attributes that carry a control's current value (`aria-valuetext`, `aria-valuenow`
- * and their bounds): never given for a sensitive field, whose value is never the agent's.
+ * The only aria- attributes a sensitive field gives: each states a state of the field, and none
+ * holds a text of the page's, which a masked field may fill with its value or its last digits
+ * (`aria-label="Card ending 4242"`).
  */
-export const ARIA_VALUE = /^aria-value/;
+export const INSPECT_SECRET_ARIA: readonly string[] = Object.freeze([
+  "aria-disabled",
+  "aria-hidden",
+  "aria-invalid",
+  "aria-readonly",
+  "aria-required",
+]);
+
+/** The most aria- attributes an inspect counts as left out: past it the count says "or more". */
+export const INSPECT_LEFT_MAX = 1000;
 
 /** What a sensitive field is (mcp-forms F6), as agent-fields' `secretOf` names it. */
 export const INSPECT_SECRETS: readonly string[] = Object.freeze(["password", "card", "code"]);
@@ -121,13 +138,17 @@ export function parseInspectReply(raw: unknown): InspectFacts | { alive: false }
     const isAria = ARIA_ATTRIBUTE.test(name);
     if (!isAria && !INSPECT_ATTRIBUTES.includes(name)) return null;
     if (isAria && ++aria > AGENT_INSPECT.aria) return null;
-    if (isAria && secret && ARIA_VALUE.test(name)) return null;
+    if (isAria && secret && !INSPECT_SECRET_ARIA.includes(name)) return null;
     if (!isText(value, name === "href" ? AGENT_INSPECT.href : AGENT_INSPECT.value)) return null;
   }
   for (const [name, value] of Object.entries(raw.styles)) {
     if (!INSPECT_STYLES.includes(name) || !isText(value, AGENT_INSPECT.style)) return null;
   }
-  if (raw.left !== undefined && !(Number.isSafeInteger(raw.left) && (raw.left as number) > 0)) {
+  const left = raw.left as number;
+  if (
+    raw.left !== undefined &&
+    !(Number.isSafeInteger(left) && left > 0 && left <= INSPECT_LEFT_MAX)
+  ) {
     return null;
   }
   return {
@@ -186,7 +207,8 @@ export function inspectSaid(
   const view = r.frame ? "its frame's" : "the page's";
   const secret = r.secret ? ` It is ${SECRET_NAMES[r.secret]}: Vimma never gives its value.` : "";
   const left = r.left
-    ? `\n[${r.left} more aria- attributes left out: vimma_inspect gives at most ${AGENT_INSPECT.aria}.]`
+    ? `\n[${r.left}${r.left === INSPECT_LEFT_MAX ? " or" : ""} more aria- attributes left out: ` +
+      `vimma_inspect gives at most ${AGENT_INSPECT.aria}.]`
     : "";
   return (
     `Element ${label} in tab ${tab} of Vimma's agent workspace is ${seen}, its box at x ${x}, ` +
