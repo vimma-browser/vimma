@@ -1585,9 +1585,9 @@ fn and_list(items: &[&str]) -> String {
 }
 
 /// `vimma_console`'s result (mcp-forms F22, F24; security.md M31, M99; agent-browser-parity
-/// behaviours 1, 6 and 11): the page's URL and title under the untrusted header, what the lists
-/// are, which filters chose them and Vimma's clock to pass as `since`, then the errors and the
-/// failed requests, each as Vimma wrapped it. A filter that matched nothing says so and which
+/// behaviours 1, 6 and 11, P18): the page's URL and title under the untrusted header, what the
+/// lists are, which filters chose them and Vimma's clock to pass as `since`, then the errors and
+/// the failed requests, or every request when asked, each as Vimma wrapped it. A filter that matched nothing says so and which
 /// argument widens it, as a result. The same words as vimma-core's `agent-results.ts`.
 fn console_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
     let ToolCall::Console {
@@ -1610,15 +1610,24 @@ fn console_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
         .ok_or("Vimma's failed requests are not inside the untrusted-content delimiters")?;
     let pattern = filters.pattern.is_some();
     let levels = filters.levels.as_deref();
+    // agent-browser-parity P18: requests "all" lists those that succeeded beside the failed ones.
+    let (reqs, then) = if filters.requests_all {
+        (
+            "requests",
+            "the requests, failed and succeeded, each with its method, status, type and address",
+        )
+    } else {
+        ("failed requests", "the failed requests")
+    };
     let what = match levels {
         Some(levels) => {
             let names: Vec<&str> = levels.iter().map(String::as_str).collect();
             format!(
-                "script errors and console messages of the levels {}, and failed requests",
+                "script errors and console messages of the levels {}, and {reqs}",
                 and_list(&names)
             )
         }
-        None => "script errors, console errors and warnings, and failed requests".to_string(),
+        None => format!("script errors, console errors and warnings, and {reqs}"),
     };
     let matching = if pattern {
         " that hold every word of your pattern"
@@ -1659,8 +1668,7 @@ fn console_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
         format!(
             "The recent {what} of tab {tab} of Vimma's agent workspace{matching}, newest first, \
              one JSON object a line (untrusted web content: messages, files and URLs are the \
-             page's; secrets in them read [redacted]). First the errors, then the failed \
-             requests. {clock}"
+             page's; secrets in them read [redacted]). First the errors, then {then}. {clock}"
         )
     };
     if dropped > 0.0 {
@@ -2762,6 +2770,46 @@ mod tests {
             .unwrap()),
         );
         assert!(tool_error_text(&r).contains("protocol"), "{r}");
+    }
+
+    // agent-browser-parity P18: with requests "all" the result names every request, failed and
+    // succeeded, with what each line holds; without it, the failed requests only. The same words
+    // as vimma-core's agent-results.ts.
+    #[test]
+    fn console_names_all_requests() {
+        let empty = "<untrusted-web-content>\n\n</untrusted-web-content>";
+        let one = "<untrusted-web-content>\n{\"method\":\"GET\"}\n</untrusted-web-content>";
+        let result = parse(&format!(
+            r#"{{"url":"https://app.example/","title":"App","time":5,"errors":{},
+            "requests":{},"dropped":0}}"#,
+            Value::String(empty.into()),
+            Value::String(one.into())
+        ))
+        .unwrap();
+        let call = |requests_all: bool| {
+            legacy_call(ToolCall::Console {
+                tab: "9".into(),
+                since: None,
+                filters: ConsoleFilters {
+                    requests_all,
+                    ..ConsoleFilters::default()
+                },
+            })
+        };
+        let all = texts(&tool_result(&call(true), Ok(&result)));
+        for says in [
+            "The recent script errors, console errors and warnings, and requests of tab 9",
+            "First the errors, then the requests, failed and succeeded, each with its method, \
+             status, type and address.",
+        ] {
+            assert!(all[1].contains(says), "{says}: {}", all[1]);
+        }
+        let failed = texts(&tool_result(&call(false), Ok(&result)));
+        assert!(
+            failed[1].contains("First the errors, then the failed requests."),
+            "{}",
+            failed[1]
+        );
     }
 
     // agent-browser-parity behaviours 1, 6 and 11: a filter that matches nothing is a result

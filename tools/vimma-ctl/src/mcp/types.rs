@@ -264,13 +264,16 @@ impl ListFilters {
     }
 }
 
-/// A console read's filters (agent-browser-parity behaviour 11): words its entries must hold,
-/// at most how many, and which levels; vimma-core's `agent-console` check.
+/// A console read's filters (agent-browser-parity behaviour 11, P18): words its entries must
+/// hold, at most how many, which levels, and whether to list every request; vimma-core's
+/// `agent-console` check.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ConsoleFilters {
     pub pattern: Option<String>,
     pub limit: Option<u8>,
     pub levels: Option<Vec<String>>,
+    /// `requests: "all"`: the requests that did not fail as well (agent-browser-parity P18).
+    pub requests_all: bool,
 }
 
 impl ConsoleFilters {
@@ -287,6 +290,9 @@ impl ConsoleFilters {
                 "levels".into(),
                 Value::Array(levels.iter().map(|l| text(l)).collect()),
             );
+        }
+        if self.requests_all {
+            args.insert("requests".into(), text("all"));
         }
     }
 }

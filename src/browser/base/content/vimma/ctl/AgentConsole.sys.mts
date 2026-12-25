@@ -12,10 +12,12 @@
 // - Only the page's own: an add-on's content script logs, throws and fetches under the page's
 //   window id and tab, and is left out by its script's file (isExtensionError) and its
 //   request's principal; a frame of an add-on's in the page is not asked or read.
-// - Failed requests (HTTP status 400 and above, or a channel error) of the agent workspace's tabs
-//   are logged by an http-on-stop-request observer, one entry per channel (logFailedRequest), the
-//   last AGENT_CONSOLE.log per tab, in memory while MCP is on; a tab's log goes when the tab
-//   closes, and every log goes when MCP turns off.
+// - The requests of the agent workspace's tabs are logged by an http-on-stop-request observer,
+//   one entry per channel (logRequestStop): the failed ones (HTTP status 400 and above, or a
+//   channel error) and, apart, those that did not fail (agent-browser-parity P18), the last
+//   AGENT_CONSOLE.log of each per tab, redacted as they are logged, in memory while MCP is on; a
+//   tab's logs go when the tab closes, and every log goes when MCP turns off. A read lists the
+//   failed ones, and with `requests: "all"` the others too; never a header or a body.
 // agent-page-commands.mts asked first and checks the tab again afterwards.
 
 import {
@@ -23,10 +25,12 @@ import {
   DEFAULT_CONSOLE_LEVELS,
   consoleLists,
   isExtensionError,
-  logFailedRequest,
-  newRequestLog,
+  logRequestStop,
+  newRequestLogs,
   newestConsoleEntries,
   requestFailure,
+  succeededStatus,
+  tabRequests,
   scriptErrorLevel,
   scriptErrorSource,
 } from "../core/agent-act.mjs";
@@ -37,13 +41,13 @@ import { inExtensionFrame } from "../host/extension-frames.mjs";
 import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
-import type { ConsoleEntry, ConsoleFilters, RequestLog } from "../core/agent-act.mjs";
+import type { ConsoleEntry, ConsoleFilters, RequestLogs } from "../core/agent-act.mjs";
 
 /** How long the frames may take to answer: a hung page must not hold the read. */
 const FRAME_TIMEOUT_MS = 5000;
 
-/** Each agent tab's failed requests, by its browser id. */
-const logs: Map<number, RequestLog> = new Map();
+/** Each agent tab's requests, by its browser id. */
+const logs: Map<number, RequestLogs> = new Map();
 
 let initialised = false;
 
@@ -149,7 +153,6 @@ function onStopRequest(subject: unknown) {
   const code = channel.status;
   const error = Components.isSuccessCode(code) ? null : ChromeUtils.getXPCOMErrorName(code);
   const failed = requestFailure(status, error);
-  if (!failed) return;
   let uri: { spec: string } = channel.URI;
   try {
     // Without a user name and password a URL may carry.
@@ -161,7 +164,7 @@ function onStopRequest(subject: unknown) {
     method: String(channel.requestMethod),
     // Redacted as it is logged (agent-browser-parity P9), so no secret of an address is kept.
     url: redactUrl(String(uri.spec), AGENT_CONSOLE.url),
-    ...failed,
+    ...(failed ?? succeededStatus(status)),
     type: TYPES.get(loadInfo.externalContentPolicyType) ?? "other",
     // The parent's copy of the load info keeps the child's internal type
     // (ipc/glue/BackgroundUtils.cpp, LoadInfoToLoadInfoArgs).
@@ -170,10 +173,10 @@ function onStopRequest(subject: unknown) {
   };
   let log = logs.get(browserId);
   if (!log) {
-    log = newRequestLog();
+    log = newRequestLogs();
     logs.set(browserId, log);
   }
-  logFailedRequest(log, entry, channel.channelId);
+  logRequestStop(log, entry, channel.channelId, !!failed);
 }
 
 /** Drops the log of every tab that is gone or no longer in the agent workspace's container. */
@@ -271,8 +274,9 @@ export const AgentConsole = {
   },
 
   /**
-   * The errors and failed requests of the agent tab `browser` after `since` (F22, F24), chosen
-   * by `filters` (agent-browser-parity behaviour 11) and redacted (P9): Vimma's clock at the
+   * The errors and failed requests of the agent tab `browser` after `since` (F22, F24), with
+   * `requests: "all"` its other requests too (P18), chosen by `filters` (agent-browser-parity
+   * behaviour 11) and redacted (P9): Vimma's clock at the
    * read, each list wrapped in the untrusted-content delimiters, and how many entries were left
    * out, among them a frame's entries past what it answers, which were not matched at all.
    */
@@ -281,7 +285,8 @@ export const AgentConsole = {
     const levels = filters.levels ?? DEFAULT_CONSOLE_LEVELS;
     const { errors, omitted } = await pageErrors(browser, since, levels);
     prune();
-    const requests = logs.get(browser.browserId)?.entries ?? [];
+    const log = logs.get(browser.browserId);
+    const requests = log ? tabRequests(log, filters.requests === "all") : [];
     const lists = consoleLists(errors, requests, since, AGENT_CONSOLE.bytes, {
       ...filters,
       levels,
@@ -296,7 +301,12 @@ export const AgentConsole = {
 
   /** Test-only: the failed requests logged for a tab. */
   _requestsForTests(browserId: number) {
-    return [...(logs.get(browserId)?.entries ?? [])];
+    return [...(logs.get(browserId)?.failed.entries ?? [])];
+  },
+
+  /** Test-only: the requests that did not fail logged for a tab. */
+  _succeededForTests(browserId: number) {
+    return [...(logs.get(browserId)?.ok.entries ?? [])];
   },
 
   /** Test-only: the tabs that have a log. */

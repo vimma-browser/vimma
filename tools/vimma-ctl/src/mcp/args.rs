@@ -362,9 +362,13 @@ pub(super) const MAX_CONSOLE_LIMIT: u8 = 100;
 
 /// mcp-forms F22, F23: a tab, and only entries after a time; never an expression. With the
 /// filters of agent-browser-parity behaviour 11: words the entries must hold, at most how many,
-/// and which levels, checked as vimma-core checks them; the browser checks again.
+/// which levels, and every request rather than the failed ones only (P18), checked as vimma-core
+/// checks them; the browser checks again.
 pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "since", "pattern", "limit", "levels"])?;
+    only(
+        arguments,
+        &["tab", "since", "pattern", "limit", "levels", "requests"],
+    )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let since = match arguments.get("since") {
         None => None,
@@ -415,6 +419,12 @@ pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCa
         }
         Some(_) => return Err(levels_error()),
     };
+    // agent-browser-parity P18: "all" adds the requests that did not fail; there is no other.
+    let requests_all = match arguments.get("requests") {
+        None => false,
+        Some(Value::String(r)) if r == "all" => true,
+        Some(_) => return Err("requests must be \"all\"".to_string()),
+    };
     Ok(ToolCall::Console {
         tab,
         since,
@@ -422,6 +432,7 @@ pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCa
             pattern,
             limit,
             levels,
+            requests_all,
         },
     })
 }

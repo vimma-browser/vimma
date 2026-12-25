@@ -796,6 +796,11 @@ mod tests {
                 r#"{"tab":"12","levels":["info"]}"#,
                 r#"{"levels":["info"],"tab":"12"}"#,
             ),
+            // agent-browser-parity P18: the requests that succeeded too.
+            (
+                r#"{"tab":"12","requests":"all"}"#,
+                r#"{"requests":"all","tab":"12"}"#,
+            ),
         ] {
             let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_console", arguments))
             else {
@@ -809,6 +814,7 @@ mod tests {
         let levels =
             "levels must be a list of \"error\", \"warn\", \"info\" and \"log\", each once";
         let pattern = "pattern must be 1 to 200 characters of one line";
+        let requests = "requests must be \"all\"";
         for (arguments, says) in [
             ("{}", "tab must be a tab id"),
             (r#"{"tab":"12","since":-1}"#, since),
@@ -830,6 +836,10 @@ mod tests {
             (r#"{"tab":"12","pattern":""}"#, pattern),
             (r#"{"tab":"12","pattern":"a\tb"}"#, pattern),
             (r#"{"tab":"12","pattern":5}"#, pattern),
+            (r#"{"tab":"12","requests":"failed"}"#, requests),
+            (r#"{"tab":"12","requests":"ALL"}"#, requests),
+            (r#"{"tab":"12","requests":true}"#, requests),
+            (r#"{"tab":"12","requests":["all"]}"#, requests),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_console", arguments)) else {
                 panic!("{arguments}: reached Vimma");
