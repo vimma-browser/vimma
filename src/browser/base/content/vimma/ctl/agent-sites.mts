@@ -3,8 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The sites a task starts with, on the host side (docs/specs/agent-task-sites.md; security.md
-// M95): those the user named in a conversation or gave it a tab of, the services of `apis/` and
-// the default search engine, worked out here as registrable domains; the sites of the addresses
+// M95): those the user named in a conversation or gave it a tab of, the services of `apis/`, the
+// default search engine and the hosts of config.toml's `[mcp] sites` (agent-browser-parity P24,
+// M107), worked out here as registrable domains; the sites of the addresses
 // the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
 // redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
 // holds are the gate's (T5): this module never imports the gate.
@@ -110,8 +111,15 @@ export function isAnsweredSite(conn: ConnId, site: string) {
 export const TaskSites = {
   /** Those answered yes (T3) and those named in a conversation or given a tab of (T2). */
   of(conn: ConnId) {
-    return { answered: [...(yesSites.get(conn) ?? [])], named: [...(userSites.get(conn) ?? [])] };
+    return {
+      answered: [...(yesSites.get(conn) ?? [])],
+      named: [...(userSites.get(conn) ?? [])],
+      config: [...configSites()],
+    };
   },
+
+  /** Whether `site` is one of `[mcp] sites` in config.toml as last read (P24). */
+  inConfig: (site: string) => configSites().has(site),
 
   /**
    * Whether `site` is every task's (the default search engine's, a service's in force for
@@ -145,14 +153,30 @@ export function forgetUserSites(conn: ConnId) {
 }
 
 /**
+ * The sites of config.toml's `[mcp] sites` as last read (agent-browser-parity P24): each host's
+ * registrable domain, so a host stands for its whole site as a host named in a message does (T2),
+ * and a page's site is compared with it whole, never by suffix. Read at each check, so a new read
+ * of the file applies to the next call; a file with errors leaves `[mcp]` unknown and lists none.
+ */
+function configSites(): Set<string> {
+  const sites: Set<string> = new Set();
+  for (const host of McpHost.config?.sites ?? []) {
+    const site = siteOfHost(host);
+    if (site) sites.add(site);
+  }
+  return sites;
+}
+
+/**
  * Whether `site` is one of the sites every task of `conn` starts with (T2): one the user named in
- * the conversation or gave it a tab of, a site of a service in force for it (a recorded service's
- * site, the host of a service's `base`, its `sites`), or the default search engine's. The gate
- * holds the others (T3).
+ * the conversation or gave it a tab of, one of `[mcp] sites` (P24), a site of a service in force
+ * for it (a recorded service's site, the host of a service's `base`, its `sites`), or the default
+ * search engine's. The gate holds the others (T3). Only the site question reads this: a grant and
+ * every checkpoint are asked as before (M107).
  */
 export function startsWith(conn: ConnId, site: string) {
   if (!site) return false;
-  return !!userSites.get(conn)?.has(site) || everyTask(conn, site);
+  return !!userSites.get(conn)?.has(site) || configSites().has(site) || everyTask(conn, site);
 }
 
 /** Whether `site` is the default search engine's or a service's in force for `conn` (T2). */

@@ -208,7 +208,9 @@ status, type and redacted address: M103), and `vimma_elements`' `query` over the
 reaches, each scrolled into view and checked again, a click reaching it included, before an
 agent's step acts on it: M104), and `vimma_inspect` (a fixed set of facts about one element a
 label of the agent's current list names, read by the browser's own code in that element's frame,
-never a value, and the page's words inside the untrusted-content delimiters: M105), in force.
+never a value, and the page's words inside the untrusted-content delimiters: M105), and
+`[mcp] sites` in config.toml (hosts whose sites start every task's sites, removing the new-site
+question there and nothing else: M107), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -3928,8 +3930,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   sites of the tabs the user gave it; the site of the address each question of the connection
   the user answered yes showed, before or during a grant, for as long as the connection lasts
   (not a show or a checkpoint);
-  the sites of the services in force for the connection in `apis/`; and the default search
-  engine's. An agent's reply, page text, a followed link and the other tabs a connection sees
+  the sites of the services in force for the connection in `apis/`; the default search
+  engine's; and those of `[mcp] sites` in config.toml (M107). An agent's reply, page text, a followed link and the other tabs a connection sees
   when its grant is made **never** add one. A call that a grant let run without its
   own question (a grant made or released while it waited) asks for its site before it runs.
   Without a grant nothing changes (M1). Following a link the page offers (M18, M29), back,
@@ -4388,6 +4390,44 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`screenshot_takes_save_as_a_png_name_never_a_path`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`a_saved_screenshot_is_one_line_and_no_image`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_screenshot_step_saves_as_its_own_call`](../../tools/vimma-ctl/src/mcp/batch.rs)
+- M107. `[mcp] sites` in config.toml ([agent-browser-parity](../specs/agent-browser-parity.md)
+  P24; [08-config-toml](08-config-toml.md) F17) names hosts whose sites start every agent task's
+  sites, so that under a grant an address or text an agent writes there raises no question for
+  its site (M95). It **must** remove that question and nothing else: without a grant every call
+  asks as before (M1), it gives no grant and no allowance of a grant, and the pay and send-form
+  checkpoints (M28, M33), the show question (M19), the downloads that ask and every refusal
+  apply on a listed site unchanged. Since a listed site is one of the task's, the show and pay
+  questions do not add M96's ` · a site this task has not used` for it, and a redirect of an
+  agent's own load to it is not stopped (T6), as for any task site; the agent could open it
+  without the question anyway. Only the user's config.toml, or a file it imports, **may**
+  list a site: no agent command, MCP tool, page or control command writes `[mcp]`. Each entry
+  **must** be a host name as written, kept lower case and, for an international name, in its
+  ASCII form, so a look-alike written in another script is another site; it stands for its
+  registrable domain (eTLD+1, as a host named in a message does, T2), and a page's site **must**
+  equal it whole, never by suffix or prefix, so `evil-example.com` and
+  `example.com.attacker.example` are not `example.com`. An entry with a wildcard, a scheme or
+  path, a port, a user name, a `%`, an empty label, a label that starts or ends with a hyphen,
+  whitespace or a control character, or one the URL parser would rewrite (`1.2`, `0x7f.0.0.1`, a
+  fullwidth letter or dot, a joiner or a variation selector, checked label by label: an ASCII
+  label must come out as written and an international one as its own `xn--` label), **must** be
+  left out with a warning that quotes it with its quotes, marks and invisible characters escaped, and the rest of the file applies; a
+  value that is not a list of strings is an error, so the config last loaded stays in force
+  (F2). A name that is itself a public suffix (`github.io`) matches only a page at that exact
+  name, never a host under it. A host covers every port of its site, so `localhost` covers every
+  local service. A new read of the file applies at the next call, and `:mcp sites` (M101) lists each
+  listed site under every connected agent as `config`, apart from the sites the user named or
+  answered; `d` on such a row **must** give nothing: it ends the site's other sources (an answer,
+  a name, the grant's `y`), which only takes away, and says to remove the site from the file.
+  Not covered: a site the user lists is a site every agent may write to under its grant for as
+  long as it is listed, which is the user's own statement; an attacker who can edit config.toml
+  can already change far more (F1).
+  [`config_sites_skip_only_the_site_question`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`an entry that is not a host name is reported and left out; the rest apply`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`an international name is kept in its ASCII form, so a look-alike is another site`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a value that is not a list of strings is an error, and the file is not applied`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a warning shows an entry's control characters escaped`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a warning escapes what could fake its quotes or hide in them`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a site of [mcp] sites is listed apart, whatever else holds it, and d explains it (P24)`](../../packages/vimma-core/test/mcp-sites.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 12 and 16 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P19, P22, and behaviour 2 for
+Status: accepted (deliveries 1 to 12, 16 and 17 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P19, P22, P24, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
@@ -477,7 +477,16 @@ or spent context, with the Vimma behaviour that answers it.
     stored "always allow this agent on this site", because any later program that names itself
     as that agent would act without a question, since the name is the agent's claim
     (`docs/guide.md`, "What Vimma protects"), and Vimma writes no grant to disk
-    ([vimma-mcp](vimma-mcp.md) 22).
+    ([vimma-mcp](vimma-mcp.md) 22). Each entry is a bare host name that stands for its
+    registrable domain, as a host named in a message does ([agent-task-sites](agent-task-sites.md)
+    T2), compared with a page's site whole and in ASCII form, because a list that removes a
+    question must allow no more than it says: no wildcard (a host already covers its site), and
+    an entry with a scheme, path, port or user name is left out with a warning rather than
+    guessed at, while the rest of the file applies, because one typo should not undo the user's
+    other settings. As a task site, a listed site is not called new in the show and pay
+    questions and a redirect to it is not stopped, because the agent could open it unasked anyway.
+    `:mcp sites` lists the entries as `config` rows, and `d` there ends only the site's other
+    sources, because only an edit of the file can take the entry away.
 25. **The tab mark and the status bar segment first; an outline later; no pointer.** Behaviour 13
     is what Vimma builds now, because the user's question is "is something acting here, and
     who". Both are static, so their CSS needs no rule under `prefers-reduced-motion`
