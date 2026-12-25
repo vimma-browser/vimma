@@ -20,7 +20,7 @@
 
 import {
   AGENT_CONSOLE,
-  agentUrl,
+  DEFAULT_CONSOLE_LEVELS,
   consoleLists,
   isExtensionError,
   logFailedRequest,
@@ -32,12 +32,13 @@ import {
   scriptErrorSource,
 } from "../core/agent-act.mjs";
 import { wrapUntrusted } from "../core/agent.mjs";
+import { redactUrl } from "../core/agent-redact.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { inExtensionFrame } from "../host/extension-frames.mjs";
 import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
-import type { ConsoleEntry, RequestLog } from "../core/agent-act.mjs";
+import type { ConsoleEntry, ConsoleFilters, RequestLog } from "../core/agent-act.mjs";
 
 /** How long the frames may take to answer: a hung page must not hold the read. */
 const FRAME_TIMEOUT_MS = 5000;
@@ -159,7 +160,8 @@ function onStopRequest(subject: unknown) {
   }
   const entry = {
     method: String(channel.requestMethod),
-    url: agentUrl(String(uri.spec), AGENT_CONSOLE.url),
+    // Redacted as it is logged (agent-browser-parity P9), so no secret of an address is kept.
+    url: redactUrl(String(uri.spec), AGENT_CONSOLE.url),
     ...failed,
     type: TYPES.get(loadInfo.externalContentPolicyType) ?? "other",
     // The parent's copy of the load info keeps the child's internal type
@@ -209,6 +211,7 @@ function observe(subject: unknown, topic: string) {
 async function pageErrors(
   browser: MozBrowser,
   since: number,
+  levels: readonly string[],
 ): Promise<{ errors: ConsoleEntry[]; omitted: number }> {
   // An add-on's frame in the page, and any frame inside one, is the add-on's, not the page's.
   const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
@@ -220,6 +223,7 @@ async function pageErrors(
   const answers = await AgentActors.agentConsole(browser, FRAME_TIMEOUT_MS, {
     since,
     max: AGENT_CONSOLE.errors,
+    levels,
     frames: AGENT_CONSOLE.frames,
     skip: inExtensionFrame,
   });
@@ -235,7 +239,7 @@ async function pageErrors(
     const own = { file: m.sourceName, category: m.category, hasException: m.hasException };
     if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
     const level = scriptErrorLevel(m.flags);
-    if (!level) continue;
+    if (!level || !levels.includes(level)) continue;
     const entry = parseConsoleEntry({
       level,
       source: scriptErrorSource(m.category),
@@ -248,8 +252,10 @@ async function pageErrors(
     if (entry) out.push(entry);
   }
   // A message both a child and the parent hold is listed once; the newest, as the reply keeps.
+  // Only the levels asked: a child's answer is checked, never trusted.
   const seen = new Set();
   const unique = out.filter((e) => {
+    if (!levels.includes(e.level)) return false;
     const key = JSON.stringify(e);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -277,16 +283,21 @@ export const AgentConsole = {
   },
 
   /**
-   * The errors and failed requests of the agent tab `browser` after `since` (F22, F24): Vimma's
-   * clock at the read, each list wrapped in the untrusted-content delimiters, and how many
-   * entries were left out.
+   * The errors and failed requests of the agent tab `browser` after `since` (F22, F24), chosen
+   * by `filters` (agent-browser-parity behaviour 11) and redacted (P9): Vimma's clock at the
+   * read, each list wrapped in the untrusted-content delimiters, and how many entries were left
+   * out, among them a frame's entries past what it answers, which were not matched at all.
    */
-  async read(browser: MozBrowser, since: number) {
+  async read(browser: MozBrowser, since: number, filters: ConsoleFilters = {}) {
     const time = Date.now();
-    const { errors, omitted } = await pageErrors(browser, since);
+    const levels = filters.levels ?? DEFAULT_CONSOLE_LEVELS;
+    const { errors, omitted } = await pageErrors(browser, since, levels);
     prune();
     const requests = logs.get(browser.browserId)?.entries ?? [];
-    const lists = consoleLists(errors, requests, since, AGENT_CONSOLE.bytes);
+    const lists = consoleLists(errors, requests, since, AGENT_CONSOLE.bytes, {
+      ...filters,
+      levels,
+    });
     return {
       time,
       errors: wrapUntrusted(wf(lists.errors)),

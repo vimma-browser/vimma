@@ -1331,7 +1331,7 @@ describe("console reads (F22-F24)", () => {
     for (const bad of [
       null,
       "x",
-      { ...entry, level: "info" },
+      { ...entry, level: "debug" },
       { ...entry, source: "devtools" },
       { ...entry, message: 1 },
       { ...entry, file: null },

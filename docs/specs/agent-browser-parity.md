@@ -1,6 +1,7 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 4 implemented: behaviours 3 to 5 and 8 to 10, and behaviour 2 for
+Status: accepted (deliveries 1 to 5 implemented: behaviours 3 to 5 and 8 to 10, behaviour 11 but
+for `requests: "all"`, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`,
@@ -288,7 +289,13 @@ or spent context, with the Vimma behaviour that answers it.
    `[redacted]`, because these results go to the agent's model provider and such a value gives
    access to an account. Request and response headers and bodies are never returned, since they
    hold cookies and the user's data. The match is by shape and name, so a secret under another
-   name passes; the result's untrusted-content note keeps saying so.
+   name passes; the result's untrusted-content note keeps saying so. Delivery 5 reads the names as `pass`,
+   `sess` and `sig` (so `passwd`, `PHPSESSID` and a signed address's `sig` count) and adds `pwd`,
+   `cookie`, `cred`, `jwt` and `otp`, an authorization or cookie header, a secret key's value in
+   logged JSON and a card number that passes the Luhn check, because a login page, a signed
+   storage address and a payment form log these most often; a name is decoded and normalised
+   before it is compared, and a message is redacted before it is cut, so an encoding or a cut
+   cannot let part of a secret through (security.md M99).
 10. **A batch is a list of ordinary calls.** `vimma_batch` gives each step to the gate exactly as
     a call of its own, counts it against the same rates and logs it as its own row, because a
     batch that asked once for all its steps would be a way around every question. It stops at the

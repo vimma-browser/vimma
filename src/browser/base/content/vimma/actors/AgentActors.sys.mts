@@ -326,9 +326,10 @@ export const AgentActors = {
   },
 
   /**
-   * Each frame's own script errors and console errors and warnings, for an agent's
-   * `vimma_console` (docs/specs/mcp-forms.md F22, F24): the first `frames` frames are asked, each
-   * in its own process, for its newest `max` entries after `since` and how many more it holds.
+   * Each frame's own script errors and console messages of `levels`, for an agent's
+   * `vimma_console` (docs/specs/mcp-forms.md F22, F24; agent-browser-parity behaviour 11): the
+   * first `frames` frames are asked, each in its own process, for its newest `max` entries of
+   * those levels after `since` and how many more it holds.
    * The answer is the child's, which the caller checks entry by entry. A frame that has no actor
    * (a data: or blob: document), fails or does not answer within `ms` answers nothing; a frame
    * `skip` names is not asked and does not count.
@@ -339,9 +340,16 @@ export const AgentActors = {
     {
       since,
       max,
+      levels,
       frames: most = 100,
       skip,
-    }: { since: number; max: number; frames?: number; skip?: (bc: BrowsingContext) => boolean },
+    }: {
+      since: number;
+      max: number;
+      levels?: readonly string[];
+      frames?: number;
+      skip?: (bc: BrowsingContext) => boolean;
+    },
   ): Promise<{ entries: unknown[]; omitted: number }[]> {
     const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
       .filter((bc) => !skip?.(bc))
@@ -358,7 +366,12 @@ export const AgentActors = {
           if (!actor) return none;
           try {
             const r = await Promise.race([
-              actor.sendQuery("Vimma:AgentConsole", { since, max }),
+              // Without levels, the child lists errors and warnings (DEFAULT_CONSOLE_LEVELS).
+              actor.sendQuery("Vimma:AgentConsole", {
+                since,
+                max,
+                ...(levels ? { levels: [...levels] } : {}),
+              }),
               late,
             ]);
             if (!r || typeof r !== "object" || !("entries" in r)) return none;

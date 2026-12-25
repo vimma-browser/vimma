@@ -11,6 +11,7 @@
  */
 
 import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
+import { redactCut, redactUrl } from "./agent-redact.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { wrapUntrusted } from "./agent.ts";
 import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.ts";
@@ -881,6 +882,28 @@ export const AGENT_CONSOLE = Object.freeze({
 });
 
 /** Where an error entry comes from: a script error's category, or the page's own console call. */
+/**
+ * The levels of entry a read may ask for (agent-browser-parity behaviour 11): errors and warnings
+ * by default, and the page's console.info and console.log calls when asked, which a page writes
+ * far more of.
+ */
+export const CONSOLE_LEVELS = Object.freeze(["error", "warn", "info", "log"]);
+
+/** What a read lists unless it asks for other levels. */
+export const DEFAULT_CONSOLE_LEVELS = Object.freeze(["error", "warn"]);
+
+export type ConsoleLevel = "error" | "warn" | "info" | "log";
+
+/** CONSOLE_LEVELS, whose `includes` takes any value and tells one of its words. */
+type LevelList = { includes(v: unknown): v is ConsoleLevel } & typeof CONSOLE_LEVELS;
+
+/** Whether `v` is one of CONSOLE_LEVELS. */
+export const isConsoleLevel = (v: unknown): v is ConsoleLevel =>
+  (CONSOLE_LEVELS as LevelList).includes(v);
+
+/** The most entries a read's `limit` may ask for. */
+export const CONSOLE_LIMIT_MAX = 100;
+
 export const CONSOLE_SOURCES = Object.freeze([
   "script",
   "console",
@@ -1023,7 +1046,7 @@ export function requestFailure(
  * when it was logged (ms since the epoch).
  */
 export type ConsoleEntry = {
-  level: "error" | "warn";
+  level: ConsoleLevel;
   source: (typeof CONSOLE_SOURCES)[number];
   message: string;
   file: string;
@@ -1112,17 +1135,17 @@ type SourceList = { includes(v: unknown): v is ConsoleEntry["source"] } & typeof
 export function parseConsoleEntry(raw: unknown): ConsoleEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  if (r.level !== "error" && r.level !== "warn") return null;
+  if (!isConsoleLevel(r.level)) return null;
   if (!(CONSOLE_SOURCES as SourceList).includes(r.source)) return null;
   if (typeof r.message !== "string" || typeof r.file !== "string") return null;
   if (!isCountOf(r.line) || !isCountOf(r.column) || !isCountOf(r.time)) return null;
   return {
     level: r.level,
     source: r.source,
-    // Sliced first: a content process's string of any size is never spread whole.
-    // Stryker disable next-line MethodExpression: bounds the work only; 4,000 code units hold over 1,000 code points, so cutTo cuts the same
-    message: cutTo(r.message.slice(0, 4 * AGENT_CONSOLE.message), AGENT_CONSOLE.message),
-    file: agentUrl(r.file, AGENT_CONSOLE.url),
+    // Redacted before it is cut (P9), so a secret the cut splits is hidden whole; redactCut
+    // reads at most 4,000 code units of a content process's string of any size.
+    message: redactCut(r.message, AGENT_CONSOLE.message),
+    file: redactUrl(r.file, AGENT_CONSOLE.url),
     line: r.line,
     column: r.column,
     time: r.time,
@@ -1144,34 +1167,59 @@ export function newestEntries<T extends { time: number }>(
     .slice(0, max);
 }
 
-const errorLine = (e: ConsoleEntry) =>
-  jsonLine({
-    level: e.level,
-    source: e.source,
-    message: valueText(e.message, AGENT_CONSOLE.message),
-    file: agentUrl(e.file, AGENT_CONSOLE.url),
-    line: e.line,
-    column: e.column,
-    time: e.time,
-  });
+/** What an error entry's line shows, every string redacted (P9). */
+const errorFields = (e: ConsoleEntry) => ({
+  level: e.level,
+  source: e.source,
+  message: valueText(redactCut(e.message, AGENT_CONSOLE.message), AGENT_CONSOLE.message),
+  file: redactUrl(e.file, AGENT_CONSOLE.url),
+  line: e.line,
+  column: e.column,
+  time: e.time,
+});
 
-const requestLine = (r: RequestEntry) =>
-  jsonLine({
-    method: line(r.method, 16),
-    url: agentUrl(r.url, AGENT_CONSOLE.url),
-    // JSON.stringify leaves out an undefined status.
-    status: r.status,
-    ...(r.error !== undefined ? { error: line(r.error, 64) } : {}),
-    type: line(r.type, 32),
-    ...(r.preload === true ? { preload: true } : {}),
-    time: r.time,
-  });
+/** What a request entry's line shows, its address redacted (P9). */
+const requestFields = (r: RequestEntry) => ({
+  method: line(r.method, 16),
+  url: redactUrl(r.url, AGENT_CONSOLE.url),
+  // JSON.stringify leaves out an undefined status.
+  status: r.status,
+  ...(r.error !== undefined ? { error: line(r.error, 64) } : {}),
+  type: line(r.type, 32),
+  ...(r.preload === true ? { preload: true } : {}),
+  time: r.time,
+});
 
 /**
- * The two lists of a reply (F22, F24; security.md M31): the entries newer than `since`, newest
- * first, at most AGENT_CONSOLE.errors and AGENT_CONSOLE.requests, one JSON object a line; past
+ * Whether a line's fields hold every word of `wanted` (behaviour 11), NFKC and case-folded, in
+ * what the line shows, its time left out: the redacted text, so a pattern cannot tell whether a
+ * hidden value holds its words.
+ */
+const holds = (fields: Record<string, unknown>, wanted: readonly string[]) => {
+  if (!wanted.length) return true;
+  const hay = Object.entries(fields)
+    .filter(([k, v]) => k !== "time" && v !== undefined)
+    .map(([, v]) => String(v))
+    .join("\n")
+    .normalize("NFKC")
+    .toLowerCase();
+  return wanted.every((w) => hay.includes(w));
+};
+
+/** A read's filters (behaviour 11): the words its entries must hold, how many, which levels. */
+export type ConsoleFilters = {
+  pattern?: string;
+  limit?: number;
+  levels?: readonly string[];
+};
+
+/**
+ * The two lists of a reply (F22, F24; behaviour 11; security.md M31, M99): the entries newer than
+ * `since` of the asked levels (DEFAULT_CONSOLE_LEVELS unless `levels`) that hold every word of
+ * `pattern`, newest first, at most AGENT_CONSOLE.errors and AGENT_CONSOLE.requests, and at most
+ * `limit` of the two together, one JSON object a line with every string redacted (P9); past
  * `maxBytes` of the two JSON-encoded texts together the oldest entries of either are left out.
- * Every entry left out is counted in `dropped`. The browser wraps each text in the
+ * Every entry left out that matched is counted in `dropped`. The browser wraps each text in the
  * untrusted-content delimiters.
  */
 export function consoleLists(
@@ -1179,23 +1227,36 @@ export function consoleLists(
   requests: readonly RequestEntry[],
   since: number,
   maxBytes: number,
+  { pattern, limit, levels = DEFAULT_CONSOLE_LEVELS }: ConsoleFilters = {},
 ): { errors: string; requests: string; dropped: number } {
   const newest = (a: { time: number }, b: { time: number }) => b.time - a.time;
-  const e = errors.filter((x) => x.time > since).sort(newest);
-  const r = requests.filter((x) => x.time > since).sort(newest);
+  const wanted = pattern === undefined ? [] : words(pattern);
+  const asked = new Set(levels);
+  const e = errors
+    .filter((x) => x.time > since && asked.has(x.level))
+    .map((x) => ({ time: x.time, fields: errorFields(x) }))
+    .filter((x) => holds(x.fields, wanted))
+    .sort(newest);
+  const r = requests
+    .filter((x) => x.time > since)
+    .map((x) => ({ time: x.time, fields: requestFields(x) }))
+    .filter((x) => holds(x.fields, wanted))
+    .sort(newest);
   const total = e.length + r.length;
   const shownE = e
     .slice(0, AGENT_CONSOLE.errors)
-    .map((x) => ({ time: x.time, text: errorLine(x), e: true }));
+    .map((x) => ({ time: x.time, text: jsonLine(x.fields), e: true }));
   const shownR = r
     .slice(0, AGENT_CONSOLE.requests)
-    .map((x) => ({ time: x.time, text: requestLine(x), e: false }));
+    .map((x) => ({ time: x.time, text: jsonLine(x.fields), e: false }));
+  const most = limit === undefined ? Infinity : limit;
   const encoder = new TextEncoder();
   // Each line counts with its \n (2 bytes in JSON); newest first across both lists.
   let bytes = 4;
   const outE: string[] = [];
   const outR: string[] = [];
   for (const x of [...shownE, ...shownR].sort(newest)) {
+    if (outE.length + outR.length >= most) break;
     const cost = encoder.encode(JSON.stringify(x.text)).length - 2 + 2;
     if (bytes + cost > maxBytes) break;
     bytes += cost;

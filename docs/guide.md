@@ -3421,7 +3421,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_activate`    | Click a button, link or checkbox from that list; paying and forms with text or personal details ask.     |
 | `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                      |
 | `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.             |
-| `vimma_console`     | Read one of its tabs' script errors, console errors and warnings, and failed requests.                   |
+| `vimma_console`     | Read one of its tabs' script errors, console messages and failed requests, with secrets redacted.        |
 | `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.     |
 | `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                   |
 | `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                         |
@@ -4445,8 +4445,8 @@ agent gets, newest first:
 
 - the page's script errors and warnings (uncaught exceptions, blocked content, security
   warnings), from the page and each of its frames;
-- what the page itself reported with `console.error` and `console.warn` (never `console.log` or
-  `console.info`, which are mostly noise);
+- what the page itself reported with `console.error` and `console.warn`, and, when the agent asks
+  for them with `levels`, `console.info` and `console.log`, which are mostly noise;
 - the tab's recent failed requests: an HTTP status of 400 or above, or a network error such as
   an unknown host, with the method, address and type of each. A request Firefox made early for a
   resource the page names, such as a script, style sheet or image (a preload), is marked
@@ -4461,9 +4461,31 @@ when it closes, and every log goes with `:mcp off`. A console call's text argume
 any other argument only as its type (`[object]`). The result gives Vimma's clock, which the agent
 can pass back as `since` to see only what a later click or fill caused.
 
+The agent can narrow a read to what it is debugging:
+
+- `pattern`: only the entries that hold every word of it, ignoring case, such as `save failed`
+  or an API's path;
+- `limit`: at most that many entries, the newest, of 1 to 100;
+- `levels`: which levels to list, of `error`, `warn`, `info` and `log` (`error` and `warn`
+  unless it asks), so `["log"]` gives only what the page logged with `console.log`. Failed
+  requests are always listed.
+
+A filter that matches nothing is an ordinary result that says so and how to widen it.
+
+**Secrets read `[redacted]`.** Before a message, a file or an address reaches the agent, Vimma
+hides what would let someone into an account: the value of a parameter or key named like a
+secret (`token`, `key`, `secret`, `password`, `auth`, `session`, `signature`, `code`, `cookie`,
+`otp` and names that hold them, such as `access_token` or `PHPSESSID`), a bearer or other
+authorization credential, an `Authorization` or `Cookie` header, a JSON Web Token, and a payment
+card number. It does so also when the name is percent-encoded, sits in an address inside another
+address, or is written in fullwidth or with invisible characters, and before a long message is
+cut, so no part of a secret is left at the cut. `pattern` matches only the redacted text, so it
+cannot tell what a hidden value was. The match is by name and shape, so a secret under another
+name, such as a cookie called `sid`, still passes: the agent is told the text is untrusted page
+content either way.
+
 - **Untrusted, like page text.** Messages and addresses are the page's own: they may carry
-  instructions, which the agent is told are not yours, or tokens the page put in a URL. Only an
-  http or https page's are read.
+  instructions, which the agent is told are not yours. Only an http or https page's are read.
 - **A grant covers console reads:** each shows
   `claude-code read the errors of "Sign up · Example" (grant)`. At most 30 a minute.
 

@@ -14,6 +14,7 @@ import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.ts";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
 import { saveResultLine } from "./agent-save.ts";
 import { waitSeconds } from "./agent-wait.ts";
+import { REDACTED } from "./agent-redact.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
 import type { ToolContent } from "./agent-providers.ts";
 
@@ -803,7 +804,7 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
         result,
       );
     case "vimma_console":
-      return consoleText(tab, result);
+      return consoleText(tab, args, result);
     case "vimma_wait":
       return waitText(tab, args, result);
     case "vimma_show":
@@ -1292,7 +1293,17 @@ function stepRead(
   throw new Broken("Vimma's result has both a read and a reason for none");
 }
 
-function consoleText(tab: string, result: AgentResult) {
+/** `items` as words: "a", "a and b", "a, b and c". */
+const andList = (items: readonly string[]) =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+/**
+ * `vimma_console`'s result (mcp/render.rs, `console_text`; mcp-forms F22, F24; agent-browser-parity
+ * behaviours 1, 6 and 11): the page's header, what the lists are, which filters chose them and
+ * Vimma's clock to pass as `since`, then the errors and the failed requests as Vimma wrapped
+ * them. A filter that matched nothing says so and which argument widens it, as a result.
+ */
+function consoleText(tab: string, args: Record<string, unknown>, result: AgentResult) {
   const url = field(result, "url");
   const title = field(result, "title");
   const time = result.time;
@@ -1304,16 +1315,41 @@ function consoleText(tab: string, result: AgentResult) {
   if (requests === null) {
     throw new Broken("Vimma's failed requests are not inside the untrusted-content delimiters");
   }
-  let said =
-    `The recent script errors, console errors and warnings, and failed requests of tab ${tab} ` +
-    "of Vimma's agent workspace, newest first, one JSON object a line (untrusted web content: " +
-    "messages, files and URLs are the page's). First the errors, then the failed requests. " +
+  const pattern = typeof args.pattern === "string";
+  const levels = Array.isArray(args.levels) ? args.levels.map(String) : null;
+  const limit = typeof args.limit === "number" ? args.limit : null;
+  const what = levels
+    ? `script errors and console messages of the levels ${andList(levels)}, and failed requests`
+    : "script errors, console errors and warnings, and failed requests";
+  const matching = pattern ? " that hold every word of your pattern" : "";
+  const clock =
     `Vimma read them at ${time} (ms since the epoch): pass that as since to see only what ` +
     "comes after.";
+  const empty = `${UNTRUSTED_OPEN}\n\n${UNTRUSTED_CLOSE}`;
+  const none = errors.wrapped === empty && requests === empty && errors.dropped === 0;
+  let said: string;
+  if (none && (pattern || levels)) {
+    const filters = andList([...(pattern ? ["pattern"] : []), ...(levels ? ["levels"] : [])]);
+    const widen = pattern
+      ? `other words or without pattern${levels ? ", or with more levels" : ""}`
+      : "more levels";
+    said =
+      `Nothing in tab ${tab} of Vimma's agent workspace matches your ${filters}: call ` +
+      `vimma_console again with ${widen}. ${clock}`;
+  } else {
+    said =
+      `The recent ${what}${matching} of tab ${tab} of Vimma's agent workspace, newest first, ` +
+      "one JSON object a line (untrusted web content: messages, files and URLs are the " +
+      `page's; secrets in them read ${REDACTED}). First the errors, then the failed requests. ` +
+      clock;
+  }
   if (errors.dropped > 0) {
     said =
-      `${errors.dropped} older entries were left out (at most 100 errors and 100 requests are ` +
-      `listed). ${said}`;
+      limit === null
+        ? `${errors.dropped} older entries were left out (at most 100 errors and 100 requests ` +
+          `are listed). ${said}`
+        : `(${errors.dropped} older entries were left out by limit ${limit}: pass a larger ` +
+          `limit, at most 100.) ${said}`;
   }
   return [item(untrustedHeader(url, title)), item(said), item(errors.wrapped), item(requests)];
 }

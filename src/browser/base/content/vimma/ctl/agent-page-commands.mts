@@ -46,6 +46,7 @@ import {
   parseAgentKeys,
   shownKeys,
 } from "../core/agent-keys.mjs";
+import { redactCut, redactUrl } from "../core/agent-redact.mjs";
 import { fillFits, shownNotice } from "../core/agent-prompt.mjs";
 import { MAX_LINE_LENGTH, MAX_READ_CHARS } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
@@ -1257,7 +1258,7 @@ const COMMANDS = {
   async "agent-console"(
     conn: ConnId,
     state: AgentConn,
-    { tab: id, since = 0 }: AgentArgs["agent-console"],
+    { tab: id, since = 0, pattern, limit, levels }: AgentArgs["agent-console"],
     rid: number | undefined,
   ) {
     const agent = agentWorkspace(conn);
@@ -1286,7 +1287,7 @@ const COMMANDS = {
     const { tab } = still();
     let read;
     try {
-      read = await AgentConsole.read(tab.linkedBrowser, since);
+      read = await AgentConsole.read(tab.linkedBrowser, since, { pattern, limit, levels });
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-console:", e);
@@ -1295,8 +1296,10 @@ const COMMANDS = {
     }
     still();
     return {
-      url: pageUrl(what.url),
-      title: pageTitle(tab, ELEMENTS_TITLE_MAX),
+      // The page's own address and title are redacted as its entries are (agent-browser-parity
+      // P9): every string of a console result is.
+      url: wf(redactUrl(what.url, AGENT_PAGE_URL_MAX)),
+      title: wf(redactCut(pageTitle(tab, ELEMENTS_TITLE_MAX), ELEMENTS_TITLE_MAX)),
       ...read,
     };
   },

@@ -1,0 +1,432 @@
+// docs/specs/agent-browser-parity.md, delivery 5 (behaviour 11, P9): `vimma_console` takes
+// `pattern`, `limit` and `levels`, and every value it returns is redacted: a query parameter
+// whose name says it is a secret, a bearer or basic credential, a JSON Web Token, a cookie or
+// authorization header, a keyed secret in logged JSON, and a payment card number, also when
+// encoded, nested, split by a cut or looked for with a pattern.
+import { describe, expect, test } from "vitest";
+import {
+  AGENT_CONSOLE,
+  CONSOLE_LEVELS,
+  consoleLists,
+  parseConsoleEntry,
+} from "../src/agent/agent-act.ts";
+import { REDACTED, redactCut, redactSecrets, redactUrl } from "../src/agent/agent-redact.ts";
+import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
+import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
+import type { ConsoleEntry, RequestEntry } from "../src/agent/agent-act.ts";
+
+const R = REDACTED;
+
+describe("redaction by a parameter's name (P9)", () => {
+  // P9's names, and names that contain them.
+  const names = [
+    "token",
+    "access_token",
+    "refresh_token",
+    "key",
+    "api_key",
+    "apiKey",
+    "secret",
+    "client_secret",
+    "password",
+    "passwd",
+    "pwd",
+    "auth",
+    "authorization",
+    "session",
+    "sessionid",
+    "PHPSESSID",
+    "JSESSIONID",
+    "signature",
+    "X-Amz-Signature",
+    "sig",
+    "code",
+    "otp",
+    "jwt",
+    "credential",
+    "TOKEN",
+  ];
+
+  test.each(names)("?%s=… loses its value, other parameters stay", (name) => {
+    expect(redactSecrets(`https://api.example/v1?${name}=s3cr3tValue&page=2`)).toBe(
+      `https://api.example/v1?${name}=${R}&page=2`,
+    );
+    expect(redactSecrets(`https://api.example/v1?page=2&${name}=s3cr3tValue`)).toBe(
+      `https://api.example/v1?page=2&${name}=${R}`,
+    );
+  });
+
+  test("in a fragment, a cookie string, a form body and a message", () => {
+    expect(redactSecrets("https://app.example/cb#access_token=abc123&state=xyz")).toBe(
+      `https://app.example/cb#access_token=${R}&state=xyz`,
+    );
+    expect(redactSecrets("sessionid=abc123; theme=dark")).toBe(`sessionid=${R}; theme=dark`);
+    expect(redactSecrets("user=ann&password=hunter2")).toBe(`user=ann&password=${R}`);
+    expect(redactSecrets("login failed with token=abc123 for ann")).toBe(
+      `login failed with token=${R} for ann`,
+    );
+    expect(redactSecrets("user[password]=hunter2&user[name]=ann")).toBe(
+      `user[password]=${R}&user[name]=ann`,
+    );
+    expect(redactSecrets("https://a.example/;jsessionid=AB12CD")).toBe(
+      `https://a.example/;jsessionid=${R}`,
+    );
+  });
+
+  test("a name or separator written in another encoding is still read", () => {
+    const cases: [string, string][] = [
+      ["?%74oken=abc123", `?%74oken=${R}`],
+      ["?acc%65ss_token=abc123", `?acc%65ss_token=${R}`],
+      ["?%2574oken=abc123", `?%2574oken=${R}`],
+      ["?password%3Dhunter2", `?password%3D${R}`],
+      ["?password%253Dhunter2", `?password%253D${R}`],
+      ["token\\u003dabc123", `token\\u003d${R}`],
+      ["token\\x3dabc123", `token\\x3d${R}`],
+      ["token&#61;abc123", `token&#61;${R}`],
+      ["token&#x3D;abc123", `token&#x3D;${R}`],
+      ["a=1&amp;token=abc123", `a=1&amp;token=${R}`],
+      ["api+key=abc123", `api+key=${R}`],
+      ["auth.token=abc123", `auth.token=${R}`],
+    ];
+    for (const [raw, want] of cases) expect(redactSecrets(raw), raw).toBe(want);
+    // Compatibility and invisible characters are normalised first (NFKC, as every agent text).
+    expect(redactSecrets("ｔｏｋｅｎ=abc123")).toBe(`token=${R}`);
+    expect(redactSecrets("to\u200bken=abc123")).toBe(`token=${R}`);
+    expect(redactSecrets("token\u200b=abc123")).toBe(`token=${R}`);
+  });
+
+  test("an address inside a parameter, encoded once or twice, loses its secrets", () => {
+    const once = "?next=https%3A%2F%2Fa.example%2Fcb%3Fcode%3Dxyz789%26state%3D1";
+    expect(redactSecrets(once)).toBe(
+      `?next=https%3A%2F%2Fa.example%2Fcb%3Fcode%3D${R}%26state%3D1`,
+    );
+    const twice = "?r=https%253A%252F%252Fa.example%252Fcb%253Fcode%253Dxyz789%2526s%253D1";
+    expect(redactSecrets(twice)).not.toContain("xyz789");
+    const plain = "?next=/cb?code=xyz789&state=1";
+    expect(redactSecrets(plain)).toBe(`?next=/cb?code=${R}&state=1`);
+  });
+});
+
+describe("redaction by shape (P9)", () => {
+  test("a bearer or basic credential", () => {
+    expect(redactSecrets("sending Bearer abcDEF123456.x-y_z to the API")).toBe(
+      `sending Bearer ${R} to the API`,
+    );
+    expect(redactSecrets("Basic dXNlcjpwYXNzd29yZA==")).toBe(`Basic ${R}`);
+    expect(redactSecrets("bearer AbC123456789")).toBe(`bearer ${R}`);
+  });
+
+  test("an authorization or cookie header, to the end of its line", () => {
+    expect(redactSecrets("Authorization: Bearer abc.DEF-123_xyz\nnext line")).toBe(
+      `Authorization: ${R}\nnext line`,
+    );
+    expect(redactSecrets("Cookie: a=1; b=2")).toBe(`Cookie: ${R}`);
+    expect(redactSecrets("set-cookie: id=a3fWa; Path=/; Secure")).toBe(`set-cookie: ${R}`);
+    expect(redactSecrets('headers {"Authorization": "Token 9f8e7d6c5b"} sent')).toBe(
+      `headers {"Authorization": "${R}"} sent`,
+    );
+  });
+
+  test("a JSON Web Token, whole, in an address or cut short", () => {
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.SflKxwRJSMeKKF2QT4fwpM";
+    expect(redactSecrets(`token is ${jwt}!`)).toBe(`token is ${R}!`);
+    expect(redactSecrets(`https://x.example/verify/${jwt}/done`)).toBe(
+      `https://x.example/verify/${R}/done`,
+    );
+    expect(redactSecrets("eyJhbGciOiJIUzI1NiJ9.eyJzdW")).toBe(R);
+    expect(redactSecrets("eyJhbGciOiJIUzI1NiJ9")).toBe(R);
+  });
+
+  test("a secret under a secret key in logged JSON or an object literal", () => {
+    expect(redactSecrets('{"password":"hunter2","user":"ann"}')).toBe(
+      `{"password":"${R}","user":"ann"}`,
+    );
+    expect(redactSecrets('{\\"apiKey\\":\\"k-123\\",\\"n\\":1}')).toBe(
+      `{\\"apiKey\\":\\"${R}\\",\\"n\\":1}`,
+    );
+    expect(redactSecrets("{'token': 'abc123'}")).toBe(`{'token': '${R}'}`);
+    expect(redactSecrets('password: "two words"')).toBe(`password: "${R}"`);
+    expect(redactSecrets("secret: abcdef123")).toBe(`secret: ${R}`);
+    // An escaped quote inside the value does not end it early.
+    expect(redactSecrets('{"password":"a\\"b c","n":1}')).not.toContain("b c");
+  });
+
+  test("a payment card number that passes the Luhn check", () => {
+    expect(redactSecrets("card 4111 1111 1111 1111 declined")).toBe(`card ${R} declined`);
+    expect(redactSecrets("4111-1111-1111-1111")).toBe(R);
+    expect(redactSecrets("pan=4111111111111111")).toBe(`pan=${R}`);
+    expect(redactSecrets("amex 378282246310005")).toBe(`amex ${R}`);
+    expect(redactSecrets("５５５５５５５５５５５５４４４４")).toBe(R);
+  });
+
+  test("what is no secret passes unchanged", () => {
+    for (const s of [
+      "https://shop.example/search?q=oat+drink&page=2",
+      "https://cdn.example/app.js?v=3",
+      "TypeError: x is undefined",
+      "Failed to load resource: the server responded with a status of 404",
+      "GET /api/items 500",
+      "Basic authentication required",
+      "Bearer token missing",
+      "order 4111111111111112 is not a card",
+      "id 1234567890123456789",
+      "Error code: 500",
+      "token=",
+    ]) {
+      expect(redactSecrets(s), s).toBe(s);
+    }
+  });
+
+  test("redacting twice changes nothing more", () => {
+    for (const s of [
+      "?access_token=abc&x=1",
+      "Authorization: Bearer abcDEF123456",
+      '{"password":"hunter2"}',
+      "card 4111 1111 1111 1111",
+      "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc",
+    ]) {
+      expect(redactSecrets(redactSecrets(s)), s).toBe(redactSecrets(s));
+    }
+  });
+});
+
+describe("redaction around a cut", () => {
+  const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpM";
+
+  test("a secret that the cut splits is not shown in part", () => {
+    for (const secret of [jwt, "token=supersecretvalue1", "4111 1111 1111 1111"]) {
+      for (let at = 980; at < 1000; at++) {
+        const raw = `${"x".repeat(at)} ${secret} tail`;
+        const out = redactCut(raw, 1000);
+        expect([...out].length, `${secret} at ${at}`).toBeLessThanOrEqual(1000);
+        expect(out, `${secret} at ${at}`).not.toMatch(/eyJ|supers|4111 1111|1111 1111/);
+      }
+    }
+  });
+
+  test("a card number that the read of a long address splits is not shown in part", () => {
+    // An address is read 4 times its cut in code units, then stripped of invisible characters:
+    // a card split where the read stops would otherwise come up inside the cut.
+    const head = "https://a.example/?q=";
+    const raw = `${head}${"\u200b".repeat(2048 - head.length - 3 - 12)}&n=4111111111111111`;
+    expect(redactUrl(raw, 512)).not.toMatch(/4111/);
+  });
+
+  test("an address is redacted, stripped of its user name and password, and cut", () => {
+    expect(redactUrl("https://ann:pw@a.example/x?token=abc123&q=1", 512)).toBe(
+      `https://a.example/x?token=${R}&q=1`,
+    );
+    const long = redactUrl(`https://a.example/?q=${"a".repeat(600)}&token=abc123`, 512);
+    expect([...long]).toHaveLength(512);
+    expect(long).not.toContain("abc123");
+  });
+});
+
+const err = (message: string, time: number, extra: Partial<ConsoleEntry> = {}): ConsoleEntry => ({
+  level: "error",
+  source: "console",
+  message,
+  file: "https://app.example/app.js",
+  line: 1,
+  column: 1,
+  time,
+  ...extra,
+});
+const req = (url: string, time: number, extra: Partial<RequestEntry> = {}): RequestEntry => ({
+  method: "GET",
+  url,
+  status: 500,
+  type: "fetch",
+  time,
+  ...extra,
+});
+const lines = (s: string) => (s ? s.split("\n").map((l) => JSON.parse(l)) : []);
+
+describe("console filters (behaviour 11)", () => {
+  test("the levels a read may ask for, error and warn by default", () => {
+    expect(CONSOLE_LEVELS).toEqual(["error", "warn", "info", "log"]);
+    expect(parseConsoleEntry(err("x", 1, { level: "log" }))?.level).toBe("log");
+    expect(parseConsoleEntry(err("x", 1, { level: "info" }))?.level).toBe("info");
+    expect(parseConsoleEntry(err("x", 1, { level: "debug" as any }))).toBe(null);
+  });
+
+  test("levels: only the asked levels are listed; requests are not levels", () => {
+    const errors = [
+      err("an error", 4),
+      err("a warning", 3, { level: "warn" }),
+      err("a log", 2, { level: "log" }),
+      err("an info", 1, { level: "info" }),
+    ];
+    const requests = [req("https://app.example/api", 5)];
+    const plain = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes);
+    expect(lines(plain.errors).map((e) => e.message)).toEqual(["an error", "a warning"]);
+    const logs = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, { levels: ["log"] });
+    expect(lines(logs.errors).map((e) => e.message)).toEqual(["a log"]);
+    expect(lines(logs.requests)).toHaveLength(1);
+    const all = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, {
+      levels: ["error", "warn", "info", "log"],
+    });
+    expect(lines(all.errors)).toHaveLength(4);
+    expect(all.dropped).toBe(0);
+  });
+
+  test("pattern: every word, ignoring case, in what the line shows", () => {
+    const errors = [err("Failed to SAVE the draft", 3), err("saved", 2), err("load failed", 1)];
+    const requests = [req("https://app.example/api/save", 4), req("https://app.example/x", 5)];
+    const r = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, { pattern: "save FAILED" });
+    expect(lines(r.errors).map((e) => e.message)).toEqual(["Failed to SAVE the draft"]);
+    expect(lines(r.requests)).toEqual([]);
+    const url = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, { pattern: "api/save" });
+    expect(lines(url.requests).map((q) => q.url)).toEqual(["https://app.example/api/save"]);
+    expect(url.dropped).toBe(0);
+  });
+
+  test("pattern never matches a redacted value, so it cannot probe a secret", () => {
+    const errors = [err("login with token=abc123XYZ", 2)];
+    const requests = [req("https://app.example/cb?code=q9w8e7", 1)];
+    for (const pattern of ["abc123XYZ", "abc123", "q9w8e7", "token=abc"]) {
+      const r = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, { pattern });
+      expect(`${r.errors}${r.requests}`, pattern).toBe("");
+      expect(r.dropped, pattern).toBe(0);
+    }
+    const named = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, { pattern: "token" });
+    expect(lines(named.errors)[0].message).toBe(`login with token=${R}`);
+  });
+
+  test("limit: the newest entries of both lists together; the rest counted", () => {
+    const errors = [err("e1", 1), err("e3", 3), err("e5", 5)];
+    const requests = [req("https://a.example/2", 2), req("https://a.example/4", 4)];
+    const r = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, { limit: 3 });
+    expect(lines(r.errors).map((e) => e.message)).toEqual(["e5", "e3"]);
+    expect(lines(r.requests).map((q) => q.url)).toEqual(["https://a.example/4"]);
+    expect(r.dropped).toBe(2);
+    const matched = consoleLists(errors, requests, 0, AGENT_CONSOLE.bytes, {
+      limit: 1,
+      pattern: "e1",
+    });
+    expect(lines(matched.errors).map((e) => e.message)).toEqual(["e1"]);
+    expect(matched.dropped).toBe(0);
+  });
+
+  test("every message, file and address in a list is redacted", () => {
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdef";
+    const r = consoleLists(
+      [
+        err(`Authorization: Bearer ${jwt}`, 2, {
+          file: "https://app.example/app.js?key=k123",
+        }),
+        err("card 4111 1111 1111 1111", 1, { level: "log" }),
+      ],
+      [req("https://app.example/api?access_token=t0k3n&page=2", 3)],
+      0,
+      AGENT_CONSOLE.bytes,
+      { levels: ["error", "log"] },
+    );
+    const text = `${r.errors}\n${r.requests}`;
+    for (const secret of ["eyJ", "k123", "t0k3n", "4111"]) expect(text).not.toContain(secret);
+    expect(lines(r.requests)[0].url).toBe(`https://app.example/api?access_token=${R}&page=2`);
+  });
+
+  test("an entry from a content process is redacted before it is cut", () => {
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpM";
+    const e = parseConsoleEntry(err(`${"m".repeat(990)} ${jwt}`, 1));
+    expect(e?.message).not.toContain("eyJ");
+    expect([...(e?.message ?? "")].length).toBeLessThanOrEqual(1000);
+  });
+});
+
+describe("the agent-console request (behaviour 11)", () => {
+  const request = (args: Record<string, unknown>) => ({
+    type: "request",
+    id: 1,
+    command: "agent-console",
+    args,
+  });
+  const errorsOf = (args: Record<string, unknown>) => validateMessage(request(args)).errors;
+
+  test("pattern, limit and levels, checked", () => {
+    expect(
+      errorsOf({ tab: "12", pattern: "save failed", limit: 5, levels: ["error", "log"] }),
+    ).toEqual([]);
+    expect(errorsOf({ tab: "12", limit: 1 })).toEqual([]);
+    expect(errorsOf({ tab: "12", limit: 100 })).toEqual([]);
+    const limit = "limit must be a whole number from 1 to 100";
+    for (const bad of [0, 101, 1.5, "5", -1]) {
+      expect(errorsOf({ tab: "12", limit: bad }), String(bad)).toEqual([limit]);
+    }
+    const levels = 'levels must be a list of "error", "warn", "info" and "log", each once';
+    for (const bad of [[], ["debug"], ["error", "error"], "error", [1]]) {
+      expect(errorsOf({ tab: "12", levels: bad }), JSON.stringify(bad)).toEqual([levels]);
+    }
+    const pattern = "pattern must be 1 to 200 characters of one line";
+    for (const bad of ["", " ", "a\tb", "a\nb", "x".repeat(201), 5]) {
+      expect(errorsOf({ tab: "12", pattern: bad }), JSON.stringify(bad)).toEqual([pattern]);
+    }
+  });
+
+  test("the parsed request keeps them", () => {
+    expect(
+      parseAgentRequest("agent-console", {
+        tab: "12",
+        since: 5,
+        pattern: "save",
+        limit: 3,
+        levels: ["log"],
+      }),
+    ).toEqual({
+      command: "agent-console",
+      args: { tab: "12", since: 5, pattern: "save", limit: 3, levels: ["log"] },
+    });
+  });
+});
+
+describe("the built-in agent's console result (behaviours 1 and 6)", () => {
+  const page = { url: "https://app.example/", title: "App" };
+  const empty = "<untrusted-web-content>\n\n</untrusted-web-content>";
+  const one = '<untrusted-web-content>\n{"level":"error"}\n</untrusted-web-content>';
+  const texts = (r: any) => r.content.map((c: any) => c.text);
+
+  test("the tool passes its filters to the command", () => {
+    expect(
+      toolCommand("vimma_console", { tab: "9", pattern: "save", limit: 2, levels: ["log"] }),
+    ).toEqual({
+      command: "agent-console",
+      args: { tab: "9", pattern: "save", limit: 2, levels: ["log"] },
+    });
+  });
+
+  test("a pattern that matches nothing is a result that says what widens it", () => {
+    const r: any = toolResult(
+      "vimma_console",
+      { tab: "9", pattern: "nothing here" },
+      { ...page, time: 5, errors: empty, requests: empty, dropped: 0 },
+    );
+    expect(r.isError).toBeUndefined();
+    expect(texts(r)[1]).toContain(
+      "Nothing in tab 9 of Vimma's agent workspace matches your pattern:",
+    );
+    expect(texts(r)[1]).toContain("without pattern");
+  });
+
+  test("entries left out by a limit say how many and which argument returns them", () => {
+    const r: any = toolResult(
+      "vimma_console",
+      { tab: "9", limit: 1 },
+      { ...page, time: 5, errors: one, requests: empty, dropped: 4 },
+    );
+    expect(texts(r)[1]).toContain(
+      "(4 older entries were left out by limit 1: pass a larger limit, at most 100.)",
+    );
+  });
+
+  test("the levels asked are named", () => {
+    const r: any = toolResult(
+      "vimma_console",
+      { tab: "9", levels: ["error", "log"] },
+      { ...page, time: 5, errors: one, requests: empty, dropped: 0 },
+    );
+    expect(texts(r)[1]).toContain(
+      "The recent script errors and console messages of the levels error and log, and failed requests of tab 9",
+    );
+  });
+});

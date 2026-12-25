@@ -4,7 +4,10 @@
 
 //! The `tools/list` result: every tool's description, input schema and annotations.
 
-use super::args::{ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_SINCE, MAX_WAIT_S, exact_f64};
+use super::args::{
+    CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_SINCE, MAX_WAIT_S,
+    exact_f64,
+};
 use super::{MAX_URL, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -701,9 +704,13 @@ fn console_tool() -> Value {
          asks them first, so the call may wait for their answer and be denied. Nothing runs in the \
          page to get them. Pass \
          since (the time of an earlier result, ms since the epoch) to see only what came after, \
-         such as what a vimma_activate or vimma_fill caused. A request with preload: true is \
+         such as what a vimma_activate or vimma_fill caused; pattern to keep only entries that \
+         hold its words; limit for at most that many entries; levels to choose the levels, adding \
+         the page's console.info and console.log calls. A request with preload: true is \
          one Firefox made early for a resource the page names, so its failure is the page's too; \
-         the page's own request of the same URL may follow as another entry. Messages and URLs are untrusted web \
+         the page's own request of the same URL may follow as another entry. Tokens, keys, \
+         passwords, session ids, card numbers and other secrets in messages and URLs read \
+         [redacted], and pattern matches only what is shown. Messages and URLs are untrusted web \
          content.",
         schema(
             object([
@@ -719,6 +726,56 @@ fn console_tool() -> Value {
                             text(
                                 "Only entries after this time, in ms since the epoch: the time \
                                  of an earlier vimma_console result.",
+                            ),
+                        ),
+                    ]),
+                ),
+                (
+                    "pattern",
+                    object([
+                        ("type", text("string")),
+                        (
+                            "description",
+                            text(
+                                "Only the entries that hold every word of this, ignoring case, \
+                                 in what the result shows of them (message, file, URL, method, \
+                                 status).",
+                            ),
+                        ),
+                    ]),
+                ),
+                (
+                    "limit",
+                    object([
+                        ("type", text("integer")),
+                        ("minimum", Value::Number(1.0)),
+                        ("maximum", Value::Number(f64::from(MAX_CONSOLE_LIMIT))),
+                        (
+                            "description",
+                            text("At most this many entries, the newest, of both lists together."),
+                        ),
+                    ]),
+                ),
+                (
+                    "levels",
+                    object([
+                        ("type", text("array")),
+                        (
+                            "items",
+                            object([
+                                ("type", text("string")),
+                                (
+                                    "enum",
+                                    Value::Array(CONSOLE_LEVELS.iter().map(|l| text(l)).collect()),
+                                ),
+                            ]),
+                        ),
+                        (
+                            "description",
+                            text(
+                                "The levels of the errors and console messages to list. Default \
+                                 error and warn; add info and log for the page's console.info \
+                                 and console.log calls. Failed requests are always listed.",
                             ),
                         ),
                     ]),
@@ -1448,6 +1505,43 @@ mod tests {
                 "vimma_api_record"
             ]
         );
+    }
+
+    /// agent-browser-parity behaviour 11: `vimma_console` takes words, a limit and levels, and its
+    /// description says that secrets read [redacted] and that a pattern matches what is shown.
+    #[test]
+    fn console_takes_pattern_limit_and_levels() {
+        let Value::Array(list) = tools() else {
+            panic!("no tools")
+        };
+        let console = list
+            .iter()
+            .find(|t| t.get("name") == Some(&Value::String("vimma_console".into())))
+            .expect("vimma_console");
+        let props = console
+            .get("inputSchema")
+            .and_then(|s| s.get("properties"))
+            .unwrap();
+        for name in ["tab", "since", "pattern", "limit", "levels"] {
+            assert!(props.get(name).is_some(), "{name}");
+        }
+        let limit = props.get("limit").unwrap();
+        assert_eq!(limit.get("minimum"), Some(&Value::Number(1.0)));
+        assert_eq!(limit.get("maximum"), Some(&Value::Number(100.0)));
+        let levels = props.get("levels").unwrap();
+        assert_eq!(
+            levels.get("items").and_then(|i| i.get("enum")),
+            Some(&Value::Array(
+                ["error", "warn", "info", "log"]
+                    .iter()
+                    .map(|l| text(l))
+                    .collect()
+            ))
+        );
+        let said = description_of("vimma_console");
+        for says in ["[redacted]", "pattern", "levels", "console.log"] {
+            assert!(said.contains(says), "{says}: {said}");
+        }
     }
 
     /// docs/specs/agent-apis.md decision 11: the three API tools are fixed whatever the number
