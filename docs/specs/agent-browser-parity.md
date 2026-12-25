@@ -1,6 +1,6 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 9 implemented: behaviours 3 to 5 and 8 to 14, and behaviour 2 for
+Status: accepted (deliveries 1 to 10 implemented: behaviours 3 to 5 and 8 to 14, P14, and behaviour 2 for
 the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
@@ -352,6 +352,15 @@ or spent context, with the Vimma behaviour that answers it.
     again for every control further down, even with #2580's count. Rejected: the whole page in
     every list, because it would bring back the large lists that [agent-speed](agent-speed.md)
     removed.
+    Delivery 10 settled the details. The way to scroll a label into view is a `label` argument of
+    `vimma_keys`, run as the call's first step and shown in its question, because scrolling is
+    what that tool already does and asks for, and a new tool or key would add a grant and a
+    keymap change for one step. A query finds off screen exactly what behaviour 8 counts, by the
+    same rules and in the same frames, so the count and the reach never disagree; with a query
+    the count then means the matches past the 50. `vimma_activate`, `vimma_fill` and
+    `vimma_hover` scroll a match into view only when none of it is on screen, and check it again
+    there, because the refusals of behaviour 2 must hold where the step acts. `kinds` alone keeps
+    to the screen, because a query is what keeps a whole-page list small.
 15. **A rich text editor takes text as an insertion.** `vimma_fill` sets the text of a labelled
     editable element through the editor's own insert-text path, with no key events and no focus
     kept, and that text counts as typed text for the send question

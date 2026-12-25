@@ -203,7 +203,9 @@ end one: M101), and `vimma_batch` (several steps in one MCP call, each sent to t
 `vimma-ctl mcp` as a request of its own once the step before is answered, so that the gate asks,
 counts and logs every step as if it came alone: M102), and `vimma_console`'s `requests: "all"`
 (the tab's last 100 requests that did not fail beside its failed ones, each only its method,
-status, type and redacted address: M103), in force.
+status, type and redacted address: M103), and `vimma_elements`' `query` over the whole page
+(its matches off screen, at most 50, by the off-screen count's rules, each scrolled into view and
+checked again before an agent's step acts on it: M104), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -4209,6 +4211,44 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`console_takes_requests_all`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
   [`console_names_all_requests`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`console_requests_all_redacts`](../../tests/browser/browser_vimma_agent_parity_console.ts)
+- M104. A list asked with a `query` (`agent-elements` and a step's list,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P14) reaches the whole page and
+  nothing more than a list may see: each frame the list reaches (M25; a frame that is itself off
+  screen, hidden or past the list's depth is not asked) **must** give, after what is on screen,
+  only the elements the off-screen count counts (behaviour 8), wholly above or below its
+  viewport, rendered (`checkVisibility` with its `visibility`), and matched by the list's own
+  rule over their text, caption and name, never a value (builtin-agent B2), described by the
+  list's own code, so a sensitive field is marked as such and shows no value (M31). A frame
+  **must** give at most 50, each marked `offscreen`, and only to a list asked with a query; the
+  parent **must** refuse a frame's whole reply that gives more, or gives one marked so to any
+  other collection, and **must** list at most 50 of all frames together, counting the rest. A
+  frame's search **must** stop at 5,000 elements read or 200 ms, matching included, and say so,
+  so that a page cannot make the list slow. The labels are the list's (M25): bound to the page,
+  document and frame that listed them, refused in one wording once the page loaded anew or the
+  element left it. An agent's click, hover or fill of such an element **must** first scroll it
+  into the middle of its frame's viewport, only when none of it is on screen, then check again
+  that it is rendered and still what the question showed, refusing it as `hidden` or `changed`
+  and acting on nothing otherwise; the press then checks it once more (M26-M28). The scroll is
+  the only change it makes before the step: no focus, no event of Vimma's own. `vimma_keys`
+  with `label` (`agent-keys`) scrolls such an element into view the same way and acts on
+  nothing, asked, granted, counted and logged as the call's keys are, its step shown as
+  `label` and the label in the question (M20), and refused while you use the tab (D13). An image
+  of such a label (`vimma_screenshot` with `label`) is refused until it is on screen and listed
+  again (F21). Not covered: a page that watches its own scroll position learns that an agent
+  scrolled it, as it would of a person, and may change what it shows in answer; the check
+  before the press is what holds then.
+  [`query_lists_off_screen_matches_capped_at_50`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`plain_list_stays_the_viewport`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`activate_scrolls_an_off_screen_match_into_view`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`activate_refuses_an_off_screen_match_hidden_after_the_list`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`fill_scrolls_an_off_screen_field_into_view`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`keys_label_scrolls_an_off_screen_match_into_view`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`query_search_stops_at_its_read_cap`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`query_search_stops_at_its_time_limit`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`more than 50 off screen from one frame drops its reply`](../../packages/vimma-core/test/agent-page-query.test.ts),
+  [`kept, marked, only for an element collection asked with a query`](../../packages/vimma-core/test/agent-page-query.test.ts),
+  [`keys_take_a_label_to_scroll_into_view`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`query_list_reaches_the_whole_page`](../../tools/vimma-ctl/src/mcp/render.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

@@ -15,6 +15,7 @@ import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
 import { saveResultLine } from "./agent-save.ts";
 import { waitSeconds } from "./agent-wait.ts";
 import { REDACTED } from "./agent-redact.ts";
+import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
 import type { ToolContent } from "./agent-providers.ts";
 
@@ -268,10 +269,16 @@ function wrappedList(list: unknown, dropped: unknown) {
 }
 
 /**
+ * Whether a list was filtered: by a `query`, which reaches the whole page (agent-browser-parity
+ * P14), or by `kinds` alone, which keep to the screen.
+ */
+type Filter = boolean | "query";
+
+/**
  * An element list as items (agent-speed S3, S4): the intro, the list as Vimma wrapped it, and
  * the labels it left out as in the conversation's last list of the site, which are Vimma's words.
  */
-function listItems(tab: string, filtered: boolean, result: AgentResult): ToolContent[] {
+function listItems(tab: string, filtered: Filter, result: AgentResult): ToolContent[] {
   const list = wrappedList(result.elements, result.dropped);
   if (!list) {
     throw new Broken("Vimma's element list is not inside the untrusted-content delimiters");
@@ -298,17 +305,20 @@ function listItems(tab: string, filtered: boolean, result: AgentResult): ToolCon
       ),
     );
   }
-  if (result.offscreen !== undefined) items.push(item(offscreenNote(result.offscreen, filtered)));
+  if (result.offscreen !== undefined) {
+    items.push(
+      item(
+        filtered === "query"
+          ? queryNote(result.offscreen)
+          : offscreenNote(result.offscreen, filtered),
+      ),
+    );
+  }
   return items;
 }
 
-/**
- * The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
- * #2580): how many are below and above, and how to reach them, so that an agent can tell a long
- * page from a short one without scrolling to find out. Counted over the kinds a list holds by
- * default, so a filtered list says they were not matched either (mcp/render.rs, `offscreen_note`).
- */
-function offscreenNote(value: unknown, filtered: boolean) {
+/** An off-screen count as Vimma sends it, or why it is none. */
+function offscreenCounts(value: unknown, zero: boolean) {
   const o = value as AgentResult | null;
   const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0;
   const counts =
@@ -318,19 +328,52 @@ function offscreenNote(value: unknown, filtered: boolean) {
     Object.keys(o).every((k) => k === "above" || k === "below" || k === "capped") &&
     count(o.above) &&
     count(o.below) &&
-    Number(o.above) + Number(o.below) > 0 &&
+    (Number(o.above) + Number(o.below) > 0 || (zero && o.capped === true)) &&
     (!("capped" in o) || o.capped === true);
   if (!counts) throw new Broken("Vimma's result has an off-screen count that is not one");
-  const above = Number(o.above);
-  const below = Number(o.below);
+  return { above: Number(o.above), below: Number(o.below), capped: o.capped === true };
+}
+
+/** Where the elements a count is of are: below, above, or both. */
+const whereOf = (above: number, below: number) =>
+  below > 0 && above > 0
+    ? `below the screen and ${above} above`
+    : below > 0
+      ? "below the screen"
+      : "above the screen";
+
+/**
+ * The last line of a list asked with a `query` that left matches out (agent-browser-parity P14,
+ * behaviour 6): how many matches past the OFFSCREEN_QUERY_MAX listed off screen are below
+ * and above, or that the search stopped at its limit, and how to narrow it (mcp/render.rs,
+ * `query_note`).
+ */
+function queryNote(value: unknown) {
+  const { above, below, capped } = offscreenCounts(value, true);
+  if (above + below === 0) {
+    return (
+      "(Vimma stopped looking for matches off screen at its limit, so more may be further " +
+      "away: add words to the query, or scroll with vimma_keys and call vimma_elements again)"
+    );
+  }
   const first = below > 0 ? below : above;
-  const more = `${o.capped ? "at least " : ""}${first} more element${first === 1 ? "" : "s"}`;
-  const where =
-    below > 0 && above > 0
-      ? `below the screen and ${above} above`
-      : below > 0
-        ? "below the screen"
-        : "above the screen";
+  const more = `${capped ? "at least " : ""}${first} more matching element${first === 1 ? "" : "s"}`;
+  return (
+    `(${more} ${whereOf(above, below)}, past the ${OFFSCREEN_QUERY_MAX} listed off ` +
+    "screen: add words to the query to narrow it)"
+  );
+}
+
+/**
+ * The last line of a list with elements off screen (agent-browser-parity behaviour 8, issue
+ * #2580): how many are below and above, and how to reach them, so that an agent can tell a long
+ * page from a short one without scrolling to find out. Counted over the kinds a list holds by
+ * default, so a filtered list says they were not matched either (mcp/render.rs, `offscreen_note`).
+ */
+function offscreenNote(value: unknown, filtered: Filter) {
+  const { above, below, capped } = offscreenCounts(value, false);
+  const first = below > 0 ? below : above;
+  const more = `${capped ? "at least " : ""}${first} more element${first === 1 ? "" : "s"}`;
   const scroll =
     below > 0 && above > 0
       ? "scroll with vimma_keys, d down or u up,"
@@ -338,8 +381,8 @@ function offscreenNote(value: unknown, filtered: boolean) {
         ? "scroll down with vimma_keys d"
         : "scroll up with vimma_keys u";
   return (
-    `(${more} ${where}, not listed${filtered ? " or matched" : ""}: ${scroll} and call ` +
-    "vimma_elements again)"
+    `(${more} ${whereOf(above, below)}, not listed${filtered ? " or matched" : ""}: ${scroll} ` +
+    "and call vimma_elements again)"
   );
 }
 
@@ -742,7 +785,8 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
   const elements = args.elements === true;
   // lean-page-reading Design 13: only the steps that change a page take it.
   const read = STEP_READS.has(name) && args.read === true;
-  const filtered = args.query !== undefined || args.kinds !== undefined;
+  // A query reaches the whole page (agent-browser-parity P14); kinds alone, the screen.
+  const filtered: Filter = args.query !== undefined ? "query" : args.kinds !== undefined;
   switch (name) {
     case "vimma_tabs": {
       if (!Array.isArray(result?.tabs)) throw new Broken("Vimma's result has no tabs list");
@@ -1065,7 +1109,8 @@ function keysText(tab: string, result: AgentResult) {
  * sent once; each result still says that its text is the page's. A filtered list that gave no
  * element (`none`) says that nothing on screen matched instead (issue #1328).
  */
-function elementsIntro(tab: string, dropped: number, filtered: boolean, none: boolean) {
+function elementsIntro(tab: string, dropped: number, filtered: Filter, none: boolean) {
+  if (filtered === "query") return queryIntro(tab, dropped, none);
   const again =
     "scroll with vimma_keys, or list again with other words or without a query and kinds.";
   // Elements past the 200 are left out before the filter, so with any left out, a match may be
@@ -1090,6 +1135,37 @@ function elementsIntro(tab: string, dropped: number, filtered: boolean, none: bo
     "names, values and URLs are the page's):";
   return dropped > 0
     ? `${dropped} more elements were left out (at most 200 are listed). ${said}`
+    : said;
+}
+
+/**
+ * elementsIntro of a list asked with a `query`, which reaches the whole page
+ * (agent-browser-parity P14): what is off screen is marked so, and nothing matched means
+ * nothing on the page the list reaches, but for what was left out on screen.
+ */
+function queryIntro(tab: string, dropped: number, none: boolean) {
+  const again = "list again with other words or without a query and kinds.";
+  if (none && dropped > 0) {
+    return (
+      `None of the elements listed in tab ${tab} of Vimma's agent workspace matches your query ` +
+      `and kinds, but ${dropped} more were left out (at most 200 on screen and 50 off it are ` +
+      `listed) and may match: ${again}`
+    );
+  }
+  if (none) {
+    return (
+      `No element in tab ${tab} of Vimma's agent workspace matches your query and kinds, on ` +
+      `screen or off it: ${again}`
+    );
+  }
+  const said =
+    `The elements in tab ${tab} of Vimma's agent workspace that match your query and kinds, on ` +
+    'screen and, marked "offscreen": true, elsewhere on the page, one JSON object a line as ' +
+    "vimma_elements describes (untrusted web content: texts, names, values and URLs are the " +
+    "page's):";
+  return dropped > 0
+    ? `${dropped} more elements were left out (at most 200 on screen and 50 off it are ` +
+        `listed). ${said}`
     : said;
 }
 
@@ -1141,7 +1217,7 @@ const UNLISTED = Object.freeze({
 function stepList(
   tab: string,
   asked: boolean,
-  filtered: boolean,
+  filtered: Filter,
   result: AgentResult,
 ): { list: ToolContent[]; unlisted: string | null } {
   const hasList = result.elements !== undefined || result.dropped !== undefined;
@@ -1179,7 +1255,7 @@ function openItems(
   url: string,
   tab: string,
   { elements, read }: StepAsked,
-  filtered: boolean,
+  filtered: Filter,
   result: AgentResult,
 ) {
   const opened = `Opened ${url} in tab ${tab} of Vimma's agent workspace, in the background.`;
@@ -1489,7 +1565,7 @@ function fillText(
   tab: string,
   asked: number,
   steps: StepAsked,
-  filtered: boolean,
+  filtered: Filter,
   result: AgentResult,
 ) {
   const filled = result?.filled;
@@ -1528,7 +1604,7 @@ function hoverText(
   tab: string,
   label: string,
   elements: boolean,
-  filtered: boolean,
+  filtered: Filter,
   result: AgentResult,
 ): ToolContent[] {
   if (result?.released !== undefined) {
@@ -1615,7 +1691,7 @@ const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
 function afterStep(
   tab: string,
   { elements, read }: StepAsked,
-  filtered: boolean,
+  filtered: Filter,
   result: AgentResult,
   lines: string[],
   hover = false,

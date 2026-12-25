@@ -140,6 +140,25 @@ export const AgentActors = {
   },
 
   /**
+   * Scrolls the element of a target from an agent's `vimma_elements` into view, for
+   * vimma_keys' `label` (docs/specs/agent-browser-parity.md P14), while it is still in its
+   * document and rendered; `gone` when its frame shows another document or did not answer.
+   */
+  async agentScrollIntoView(target: HintTarget): Promise<"ok" | "gone" | "hidden"> {
+    if (target.bc.currentWindowGlobal !== target.wg) return "gone";
+    try {
+      const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "scroll",
+        gen: target.gen,
+        id: target.id,
+      });
+      return reply === "ok" || reply === "hidden" ? reply : "gone";
+    } catch {
+      return "gone";
+    }
+  },
+
+  /**
    * Hovers the element of a target from an agent's `vimma_elements` (docs/specs/hover.md
    * decision 9; security.md M67): the `hover` op of `Vimma:AgentElement`, never the user's
    * `Vimma:Hover`, so the child dispatches its events as the page's own. The child answers

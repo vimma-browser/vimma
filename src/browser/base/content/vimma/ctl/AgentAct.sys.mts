@@ -1110,7 +1110,10 @@ export const AgentAct = {
 
   /**
    * The elements on screen in `tab`, labelled, as the reply's `elements`, `dropped`,
-   * `repeated` and `offscreen` (how many more are above and below, when any are), with the
+   * `repeated` and `offscreen` (how many more are above and below, when any are), and with a
+   * `query` its matches anywhere on the page, those off screen marked and at most
+   * AGENT_ELEMENTS.offscreen, `offscreen` then counting the matches past them
+   * (agent-browser-parity P14), with the
    * labels for AgentDrive.remember once the caller has checked the tab again; or why nothing is
    * listed. `query` and `kinds` keep only the matching elements
    * (builtin-agent B2); `seen` gives the lines of the connection's last list of the page's origin,
@@ -1161,6 +1164,9 @@ export const AgentAct = {
         offscreen,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
         hoverToo: !!kinds?.includes("hover"),
+        // agent-browser-parity P14: a query reaches the whole page; each frame matches what it
+        // finds off screen, and the list matches everything again below.
+        ...(query !== undefined ? { query, ...(kinds ? { kinds } : {}) } : {}),
       }),
       late,
     ]);
@@ -1178,10 +1184,23 @@ export const AgentAct = {
         info: hint.info as NonNullable<HintTarget["info"]>,
         form: hint.form,
         ...(frame ? { frame } : {}),
+        ...(hint.offscreen ? { offscreen: true as const } : {}),
         hint,
       };
     });
     const labelled = labelAgentElements(items);
+    // P14: the matches off screen past the list's room, of all frames together, are counted
+    // with those each frame left out, and not as dropped, which is of the screen's.
+    let pastRoom = 0;
+    if (query !== undefined) {
+      const kept = new Set(labelled.elements.map((e) => e.target));
+      for (const item of items) {
+        if (!item.offscreen || kept.has(item)) continue;
+        pastRoom++;
+        if (item.rect.y < 0) offscreen.above++;
+        else offscreen.below++;
+      }
+    }
     const elements = filterAgentElements(labelled.elements, { query, kinds });
     // Only for the elements the list keeps: a page may have thousands of links.
     if (!hrefs) {
@@ -1202,10 +1221,13 @@ export const AgentAct = {
     // The reply is one line: elements past its room are left out, and their labels too.
     return {
       elements: wrapUntrusted(wf(list.text)),
-      dropped: labelled.dropped + list.omitted,
+      dropped: labelled.dropped - pastRoom + list.omitted,
       repeated: list.repeated,
-      // Nothing off screen is said by saying nothing (behaviour 8).
-      ...(offscreen.above + offscreen.below > 0 ? { offscreen } : {}),
+      // Nothing off screen is said by saying nothing (behaviour 8); a query's search that
+      // stopped at its limit says so (P14).
+      ...(offscreen.above + offscreen.below > 0 || (query !== undefined && offscreen.capped)
+        ? { offscreen }
+        : {}),
       site: listedAs,
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),

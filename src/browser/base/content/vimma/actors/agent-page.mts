@@ -48,6 +48,7 @@ import {
   sentFieldsOf,
   totalBefore,
 } from "./agent-fields.mjs";
+import { bringIntoView } from "./hint-collect.mjs";
 
 const lazy = {} as Lazy<"setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -416,6 +417,8 @@ export class AgentPage {
         return this.#agentActivate(el, data);
       case "hover":
         return this.#agentHover(el, data);
+      case "scroll":
+        return this.#agentScroll(el);
       case "hover-release":
         // docs/specs/hover.md decision 9: only the agent's own hover in this document.
         return this.#hooks.releaseHover();
@@ -491,6 +494,12 @@ export class AgentPage {
     const value = asked.value;
     if (typeof value !== "string" && typeof value !== "boolean") return "changed";
     if (!this.#fillAsAsked(el, asked)) return "changed";
+    // agent-browser-parity P14: a field a query found off screen is filled where a person would
+    // see it, and checked again once it is there.
+    if (bringIntoView(el)) {
+      if (fillTargetOf(el, undefined).hidden) return "hidden";
+      if (!this.#fillAsAsked(el, asked)) return "changed";
+    }
     const fill: AgentStep<"kept" | "reset"> = {
       gen: asked.gen,
       id: asked.id,
@@ -624,6 +633,13 @@ export class AgentPage {
     // fill came after the question, checked here and again just before the press.
     const typed = typeof asked.typed === "number" ? asked.typed : null;
     if (typed !== null && typed !== this.#typedGen) return "changed";
+    // agent-browser-parity P14: an element a query found off screen is clicked where a person
+    // would see it, so that the press's mouse events carry a point on screen, and checked again
+    // once it is there; the press checks it once more.
+    if (bringIntoView(el)) {
+      if (actTargetOf(el).hidden) return "hidden";
+      if (!this.#asAsked(el, asked)) return "changed";
+    }
     const typedStill = () => typed === null || typed === this.#typedGen;
     const click: AgentStep<"clicked"> = {
       gen: asked.gen,
@@ -674,6 +690,8 @@ export class AgentPage {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     if (actTargetOf(el).hidden) return "hidden";
+    // P14: hovered where a person would see it, as a click is.
+    if (bringIntoView(el) && actTargetOf(el).hidden) return "hidden";
     const step: AgentStep<"clicked"> = {
       gen: asked.gen,
       id: asked.id,
@@ -700,6 +718,18 @@ export class AgentPage {
       return ran ? "clicked" : "skipped";
     });
     return "ok";
+  }
+
+  /**
+   * vimma_keys' `label` (docs/specs/agent-browser-parity.md P14): the agent's listed element,
+   * still on this page and rendered, scrolled into view when none of it is on screen. Nothing
+   * else on the page changes: no focus, no event of Vimma's own.
+   */
+  #agentScroll(el: Element | undefined): "ok" | "gone" | "hidden" {
+    if (!el || !this.#hooks.onPage(el)) return "gone";
+    if (actTargetOf(el).hidden) return "hidden";
+    bringIntoView(el);
+    return actTargetOf(el).hidden ? "hidden" : "ok";
   }
 
   /**

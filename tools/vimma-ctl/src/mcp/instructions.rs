@@ -26,8 +26,10 @@ from the outline, find with words, or offset with max_chars for more, and format
 need the whole text. To show the user a page of the agent workspace, call vimma_show. To \
 move around a page (scroll, find text, follow a link, go back or \
 forward), call vimma_keys. To see a page's buttons, fields and links with labels, call \
-vimma_elements; ask the user to type passwords and payment details themselves. To click a \
-button or a link on a page, call vimma_elements, then vimma_activate with its label; paying (a \
+vimma_elements; ask the user to type passwords and payment details themselves. To find a \
+control on a long page, pass query with a few of its words to vimma_elements: it searches the \
+whole page, and vimma_activate and vimma_fill scroll a match off screen into view themselves. To \
+click a button or a link on a page, call vimma_elements, then vimma_activate with its label; paying (a \
 page with payment card fields, or a button that says pay, buy, place order or the like) and \
 sending a form with text or personal details are asked every time, also under a grant. To type into a page's fields, call vimma_elements, then \
 vimma_fill with their labels; it never fills passwords, payment card or one-time-code fields, \
@@ -247,6 +249,12 @@ mod tests {
         assert!(INSTRUCTIONS.contains(
             "To see a page's buttons, fields and links with labels, call vimma_elements; ask the \
              user to type passwords and payment details themselves."
+        ));
+        // agent-browser-parity P14: a query finds a control anywhere on a long page in one call.
+        assert!(INSTRUCTIONS.contains(
+            "To find a control on a long page, pass query with a few of its words to \
+             vimma_elements: it searches the whole page, and vimma_activate and vimma_fill scroll \
+             a match off screen into view themselves."
         ));
     }
 

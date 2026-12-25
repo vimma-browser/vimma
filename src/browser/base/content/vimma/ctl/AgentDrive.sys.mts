@@ -23,6 +23,7 @@
 import {
   AGENT_LINKS,
   AGENT_PAGE_URL_MAX,
+  SCROLL_TO_LABEL,
   agentLinkList,
   agentTabTitle,
   agentUrl,
@@ -506,7 +507,28 @@ export const AgentDrive = {
         // An own key only: core's parse names no other action, and `in` would take an Object
         // prototype's name too.
         const kind = Object.hasOwn(SCROLLS, id) ? SCROLLS[id] : undefined;
-        if (kind) {
+        if (id === SCROLL_TO_LABEL) {
+          // agent-browser-parity P14: the element of a label of the connection's current
+          // element list, a query's match off screen among them, scrolled into view; refused in
+          // the one wording of a label that no longer works (behaviours 2 and 3).
+          const label = step.label as string;
+          const found = this.element(conn, browser, label);
+          if ("refused" in found) {
+            Object.assign(result, { ok: false, note: found.refused });
+          } else {
+            const { target } = found;
+            const reply = await bounded(AgentActors.agentScrollIntoView(target), "gone", deadline);
+            if (reply !== "ok") {
+              const cause =
+                reply === "hidden"
+                  ? "hidden"
+                  : target.bc.currentWindowGlobal !== target.wg
+                    ? "new-page"
+                    : "gone";
+              Object.assign(result, { ok: false, note: labelRefusal(label, cause) });
+            }
+          }
+        } else if (kind) {
           const moved = await bounded(
             VimmaActors.scroll(browser, kind, count, { instant: true, top: true }),
             false,

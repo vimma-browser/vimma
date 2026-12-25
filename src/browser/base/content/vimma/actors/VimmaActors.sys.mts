@@ -74,6 +74,11 @@ export interface HintTarget {
    */
   form?: { key: string; method: string; action: string };
   /**
+   * an agent's `vimma_elements` asked with a `query` only: a match wholly above or below its
+   * frame's viewport (docs/specs/agent-browser-parity.md P14); `rect` is its box, not clipped
+   */
+  offscreen?: true;
+  /**
    * in an extension's frame embedded in the page: collected and pressed through the
    * VimmaFrameHints actor (docs/specs/keyboard-logins.md, decision 9)
    */
@@ -620,6 +625,8 @@ export const VimmaActors = {
       filterTexts = false,
       offscreen,
       probe = false,
+      query: listQuery,
+      kinds,
     }: {
       agent?: boolean;
       elements?: boolean;
@@ -628,6 +635,9 @@ export const VimmaActors = {
       filterTexts?: boolean;
       offscreen?: OffscreenCount;
       probe?: boolean;
+      /** An agent's list: its query, which reaches the whole page, and its kinds (P14). */
+      query?: string;
+      kinds?: readonly string[];
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
@@ -660,6 +670,8 @@ export const VimmaActors = {
     const blocks = !agent && action === "hint.element";
     const hover = !agent && action === "hint.hover";
     const texts = agent && !elements;
+    // agent-browser-parity P14: an agent's list asked with a query, not a wait's look.
+    const whole = agent && elements && !probe && listQuery !== undefined;
     // The user's own collection only: an agent's hints keep their labels (decision 3).
     // The login key's list labels only an extension frame's targets: no page text is wanted.
     const filter = filterTexts && !agent && !extensionFrames;
@@ -742,6 +754,7 @@ export const VimmaActors = {
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
           ...(agent && elements && probe ? { probe: true } : {}),
+          ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),
           ...(filter ? { filterTexts: true } : {}),
         });
         raw = await Promise.race([query, late]);
@@ -758,6 +771,7 @@ export const VimmaActors = {
         elements: agent && elements,
         hover,
         filterTexts: filter,
+        whole,
       });
       if (depth === 0) {
         lastReasons.set(browser, hintCollectReason({ queried, raw, reply, live: live() }));
@@ -773,9 +787,14 @@ export const VimmaActors = {
       // The login key's labels are the list's alone: the page is visited only for its frames.
       for (const t of extensionFrames ? [] : reply.targets) {
         if (out.length >= MAX_HINTS) break;
-        const rect = intersect(offset(t.rect, origin), frame);
+        // A query's match off screen (P14) is outside its frame's viewport by definition: its
+        // box is kept as it is, for its order among the matches.
+        const rect = t.offscreen
+          ? offset(t.rect, origin)
+          : intersect(offset(t.rect, origin), frame);
         if (!rect) continue;
         const target: HintTarget = { gen, bc, wg, id: t.id, kind: t.kind, href: t.href, rect };
+        if (t.offscreen) target.offscreen = true;
         if (texts || filter) target.text = t.text ?? "";
         if (t.agent) {
           target.info = t.agent;

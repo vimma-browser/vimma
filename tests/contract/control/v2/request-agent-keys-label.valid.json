@@ -1,0 +1,14 @@
+{
+  "description": "Scroll an element of the agent's list into view, then down a little (agent-browser-parity P14)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 3,
+    "command": "agent-keys",
+    "args": {
+      "tab": "12",
+      "label": "sd",
+      "keys": "j"
+    }
+  }
+}

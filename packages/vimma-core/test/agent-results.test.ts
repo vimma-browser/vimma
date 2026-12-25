@@ -473,7 +473,8 @@ describe("results as the model reads them", () => {
     ).toEqual([HEADER, intro, list]);
     const compact = toolResult(
       "vimma_elements",
-      { tab: "9", query: "basket" },
+      // Kinds alone keep to the screen; a query reaches the whole page (agent-page-query.test.ts).
+      { tab: "9", kinds: ["button"] },
       { ...page, elements: list, dropped: 2, repeated: ["aa", "as"] },
     );
     expect(texts(compact)).toEqual([
@@ -500,14 +501,14 @@ describe("results as the model reads them", () => {
     const empty = wrapUntrusted("");
     const unchanged = toolResult(
       "vimma_elements",
-      { tab: "9", query: "create channel" },
+      { tab: "9", kinds: ["button"] },
       { ...page, elements: empty, dropped: 0, repeated: ["aa"] },
     );
     expect(texts(unchanged)[1]).toContain("that match your query and kinds, one JSON object");
     expect(texts(unchanged).at(-1)).toBe("(1 element as in your last list of this site: aa)");
     const none = (args: Record<string, unknown>, dropped = 0) =>
       texts(toolResult("vimma_elements", args, { ...page, elements: empty, dropped }));
-    expect(none({ tab: "9", query: "create channel" })).toEqual([
+    expect(none({ tab: "9", kinds: ["button"] })).toEqual([
       HEADER,
       "No element on screen in tab 9 of Vimma's agent workspace matches your query and kinds " +
         "(only what is on screen is listed and matched): scroll with vimma_keys, or list again " +

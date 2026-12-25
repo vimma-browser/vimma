@@ -47,6 +47,22 @@ pub enum ReadPart {
     Offset(u64),
 }
 
+/// How an element list was filtered (builtin-agent B2): not at all, by `kinds` alone, which keep
+/// to the screen, or by a `query`, which reaches the whole page (agent-browser-parity P14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Filter {
+    None,
+    Kinds,
+    Query,
+}
+
+impl Filter {
+    /// Whether the list was filtered at all.
+    pub(super) fn any(self) -> bool {
+        self != Filter::None
+    }
+}
+
 /// A tool call, checked: one agent command (decision 5's table).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolCall {
@@ -72,10 +88,12 @@ pub enum ToolCall {
     Close {
         tab: String,
     },
-    /// mcp-drive D8: Vimma's own page keys in an agent tab.
+    /// mcp-drive D8: Vimma's own page keys in an agent tab; agent-browser-parity P14: first, a
+    /// label's element scrolled into view. `keys` is empty only with a label.
     Keys {
         tab: String,
         keys: String,
+        label: Option<String>,
     },
     /// mcp-drive D2: the agent workspace brought to the front with this tab selected.
     Show {

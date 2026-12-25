@@ -133,9 +133,12 @@ addTidyTask(async function elements_counts_off_screen() {
   Assert.ok(textsOf(m.result.elements).includes("Bottom link one"), "the bottom is listed");
   Assert.deepEqual(m.result.offscreen, { above: 8, below: 0 }, "at the end: all above");
 
-  // A filter keeps the count: it is of every kind the list holds.
-  m = await c.call("agent-elements", { tab: idOf(tab), query: "nothing like this", full: true });
+  // Kinds keep the count: it is of every kind the list holds.
+  m = await c.call("agent-elements", { tab: idOf(tab), kinds: ["field"], full: true });
   Assert.deepEqual(m.result.offscreen, { above: 8, below: 0 }, "a filtered list counts too");
+  // A query reaches the whole page (P14): its count is of the matches it left out, none here.
+  m = await c.call("agent-elements", { tab: idOf(tab), query: "nothing like this", full: true });
+  Assert.ok(!("offscreen" in m.result), "a query's list counts only what it left out");
 });
 
 addTidyTask(async function step_list_counts_off_screen() {

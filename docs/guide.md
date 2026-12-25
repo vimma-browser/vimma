@@ -4186,6 +4186,11 @@ workspace, tab, focus, find bar and hint mode.
   two minutes on the page that listed them: after the page changes the agent has to send `f`
   again. The agent's `f` has hints of its own, so your hint mode in the same window is never
   cancelled by it, and only links are listed, never buttons or fields.
+- **To an element by its label.** With `label`, a label from the agent's last
+  `vimma_elements` list of the page, such as a match its `query` found off screen, the element is
+  scrolled to the middle of the screen before the keys, which may then be left out. The question
+  shows it as a step of its own (`label sd`). A label of an earlier page, or of an element the
+  page has since removed or hidden, is refused in the same words as a click on it.
 - **A follow loads the link's address, it does not click.** The page's own click handlers do
   not run, so a link cannot post a form or start a purchase through `vimma_keys`. Only http and
   https links are followed, only on web pages, and without a referrer. A link to another site (another registrable domain:
@@ -4223,9 +4228,9 @@ focus and hint mode.
 - **What it lists.** Each element's label, kind (link, button, field, checkbox, radio, select or
   other clickable element) and text; a field's type, name, label and current value; a checkbox's
   state; a select's options; and the forms they belong to, with where each sends its data.
-  Disabled controls are listed as disabled. Only what is on screen is listed, up
-  to 200 elements, as your own hints would show; the agent scrolls with `vimma_keys` for more.
-  Everything in it is marked as untrusted web content.
+  Disabled controls are listed as disabled. Without a `query`, only what is on screen is
+  listed, up to 200 elements, as your own hints would show; the agent scrolls with `vimma_keys`
+  for more. Everything in it is marked as untrusted web content.
 - **How much more there is.** When the page has elements above or below the screen, the list
   ends with how many, such as
   `(48 more elements below the screen and 12 above, not listed: scroll with vimma_keys, d down or u up, and call vimma_elements again)`,
@@ -4273,6 +4278,17 @@ focus and hint mode.
   name holds every word of it (`"oat drink"`, ignoring case), and `kinds` only buttons, fields,
   links and the like; both work with `elements` on a step too. A query never matches a field's
   value.
+- **A control anywhere on a long page, in one call.** A `query` searches the whole page, not
+  only the screen, so "find the checkout button" takes one call however far down it is. Its
+  matches off screen come after those on screen, each marked `"offscreen": true`, at most 50 of
+  them, and the list ends with how many more matches it left out, such as
+  `(12 more matching elements below the screen, past the 50 listed off screen: add words to the query to narrow it)`.
+  It finds what the count of elements above and below finds (below), in the frames the list
+  reaches, and never an element the page hides. `vimma_activate`, `vimma_fill` and
+  `vimma_hover` scroll such an element to the middle of the screen before they act on it, as you
+  would, and check again there that it is still shown and still what you were asked about;
+  `vimma_keys` with its `label` scrolls to it without acting. A list without a query stays the
+  screen, so an agent that did not ask pays no context for the rest of the page.
 - **Links without their addresses.** An agent follows a link by its label, so the list gives a
   link without its address, which was the largest part of a list: about half the tokens of a
   list on the pages measured. A link to another site names its host (`"site":"example.org"`),

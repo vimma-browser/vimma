@@ -564,12 +564,17 @@ const KEYS_CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/;
 
 /**
  * `agent-keys` (mcp-drive D15): which keys run is the browser's parse (core agent-keys.ts);
- * this checks only their size and characters.
+ * this checks only their size and characters. A `label` of the connection's element list is
+ * scrolled into view before them, and the keys may then be left out (agent-browser-parity P14).
  */
 function checkAgentKeysArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "keys"], errors, "args.");
+  noExtraFields(args, ["tab", "keys", "label"], errors, "args.");
   checkTabArg(args, errors);
   const { keys } = args;
+  if ("label" in args && !isAgentLabel(args.label)) {
+    errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+  }
+  if (keys === undefined && "label" in args) return;
   if (typeof keys !== "string" || !keys || [...keys].length > MAX_AGENT_KEYS) {
     errors.push(`keys must be a string of 1 to ${MAX_AGENT_KEYS} characters`);
   } else if (KEYS_CONTROL.test(keys)) errors.push("keys must not contain control characters");
@@ -1069,7 +1074,7 @@ export type AgentArgs = {
   "agent-close": TabArgs;
   "agent-ping": Record<string, never>;
   "agent-cancel": { id: number };
-  "agent-keys": TabArgs & { keys: string };
+  "agent-keys": TabArgs & { keys?: string; label?: string };
   "agent-show": TabArgs;
   "agent-elements": TabArgs & { query?: string; kinds?: string[]; hrefs?: boolean; full?: boolean };
   "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean };
@@ -1305,8 +1310,15 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-keys") {
-    // Stryker disable next-line ConditionalExpression: checkRequest refused keys that are no string
-    return typeof args.keys === "string" ? { command, args: { tab, keys: args.keys } } : null;
+    const { keys, label } = args;
+    return {
+      command,
+      args: {
+        tab,
+        ...(typeof keys === "string" ? { keys } : {}),
+        ...(typeof label === "string" ? { label } : {}),
+      },
+    };
   }
   if (command === "agent-elements") {
     const { query: q, kinds: k, hrefs: h } = list;
@@ -1497,10 +1509,14 @@ function checkOffscreen(result: Obj, errors: string[]) {
     Object.keys(o).every((k) => k === "above" || k === "below" || k === "capped") &&
     isCount(o.above) &&
     isCount(o.below) &&
-    (o.above as number) + (o.below as number) > 0 &&
+    // A query's search that stopped at its limit with no match past the cap (P14) is one.
+    ((o.above as number) + (o.below as number) > 0 || o.capped === true) &&
     (!("capped" in o) || o.capped === true);
   if (!counts) {
-    errors.push("result.offscreen must be counts above and below, at least one of them above zero");
+    errors.push(
+      "result.offscreen must be counts above and below, at least one of them above zero, or " +
+        "capped",
+    );
   }
 }
 

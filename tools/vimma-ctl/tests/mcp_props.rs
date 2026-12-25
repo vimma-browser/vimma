@@ -204,7 +204,11 @@ fn tool() -> impl Strategy<Value = ToolCall> {
         }),
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Close { tab }),
         ("[0-9]{1,20}").prop_map(|tab| ToolCall::Show { tab }),
-        ("[0-9]{1,20}", any::<String>()).prop_map(|(tab, keys)| ToolCall::Keys { tab, keys }),
+        ("[0-9]{1,20}", any::<String>()).prop_map(|(tab, keys)| ToolCall::Keys {
+            tab,
+            keys,
+            label: None,
+        }),
         ("[0-9]{1,20}", any::<bool>()).prop_map(|(tab, labels)| ToolCall::Screenshot {
             tab,
             labels,
@@ -297,9 +301,13 @@ proptest! {
                     prop_assert!(command.starts_with("agent-"));
                     prop_assert!(matches!(args, Value::Object(_)));
                     // mcp-drive D15 (security.md M20): keys within their limits, or a tool error.
-                    if let ToolCall::Keys { keys, tab } = &call.tool {
+                    // agent-browser-parity P14: no keys only with a label to scroll into view.
+                    if let ToolCall::Keys { keys, tab, label } = &call.tool {
                         let n = keys.chars().count();
-                        prop_assert!((1..=vimma_ctl::mcp::MAX_KEYS).contains(&n));
+                        prop_assert!(
+                            (1..=vimma_ctl::mcp::MAX_KEYS).contains(&n)
+                                || (n == 0 && label.is_some())
+                        );
                         prop_assert!(!keys.chars().any(|c| c.is_control() && c != '\t'));
                         prop_assert!(!tab.is_empty() && tab.bytes().all(|b| b.is_ascii_digit()));
                     }

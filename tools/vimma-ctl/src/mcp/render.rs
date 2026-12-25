@@ -7,7 +7,7 @@
 
 use super::args::{LABEL_CHARS, label_arg};
 use super::server::{modern_result, respond};
-use super::types::{Call, Era, Failure, ToolCall};
+use super::types::{Call, Era, Failure, Filter, ToolCall};
 use super::{object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
@@ -986,7 +986,7 @@ fn wrapped_list<'a>(list: Option<&'a Value>, dropped: Option<&Value>) -> Option<
 /// `vimma_elements`' result (mcp-forms F5, security.md M31): the page's URL and title under the
 /// untrusted header, what the list is and how to use its labels, then the list as Vimma wrapped
 /// it.
-fn elements_text(tab: &str, filtered: bool, result: &Value) -> Result<Vec<Value>, String> {
+fn elements_text(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>, String> {
     let url = field(result, "url")?;
     let title = field(result, "title")?;
     let mut items = vec![text_item(&untrusted_header(url, title))];
@@ -997,16 +997,20 @@ fn elements_text(tab: &str, filtered: bool, result: &Value) -> Result<Vec<Value>
 /// An element list as items (agent-speed S3, S4): what it is, the list as Vimma wrapped it, and
 /// the labels it left out as in the conversation's last list of the site, which are Vimma's
 /// words; labels that are not labels are a protocol error.
-fn list_items(tab: &str, filtered: bool, result: &Value) -> Result<Vec<Value>, String> {
+fn list_items(tab: &str, filtered: Filter, result: &Value) -> Result<Vec<Value>, String> {
     let (wrapped, dropped) = wrapped_list(result.get("elements"), result.get("dropped"))
         .ok_or("Vimma's element list is not inside the untrusted-content delimiters")?;
     // A filtered list that gave no element, written or left out as unchanged, matched nothing
     // on screen: said so, since an empty list read as matches left out or a broken page (#1328).
-    let none = filtered
+    let none = filtered.any()
         && result.get("repeated").is_none()
         && wrapped.strip_prefix(UNTRUSTED_OPEN) == Some(UNTRUSTED_CLOSE);
     let mut items = vec![
-        text_item(&elements_intro(tab, dropped, filtered, none)),
+        text_item(&if filtered == Filter::Query {
+            query_intro(tab, dropped, none)
+        } else {
+            elements_intro(tab, dropped, filtered.any(), none)
+        }),
         text_item(wrapped),
     ];
     if let Some(repeated) = result.get("repeated") {
@@ -1020,8 +1024,12 @@ fn list_items(tab: &str, filtered: bool, result: &Value) -> Result<Vec<Value>, S
         )));
     }
     if let Some(offscreen) = result.get("offscreen") {
-        let said = offscreen_note(offscreen, filtered)
-            .ok_or("Vimma's result has an off-screen count that is not one")?;
+        let said = if filtered == Filter::Query {
+            query_note(offscreen)
+        } else {
+            offscreen_note(offscreen, filtered.any())
+        }
+        .ok_or("Vimma's result has an off-screen count that is not one")?;
         items.push(text_item(&said));
     }
     Ok(items)
@@ -1033,32 +1041,7 @@ fn list_items(tab: &str, filtered: bool, result: &Value) -> Result<Vec<Value>, S
 /// default, so a filtered list says they were not matched either. None for a value vimma-core's
 /// `checkOffscreen` refuses.
 fn offscreen_note(value: &Value, filtered: bool) -> Option<String> {
-    let Value::Object(fields) = value else {
-        return None;
-    };
-    if fields
-        .keys()
-        .any(|k| !matches!(k.as_str(), "above" | "below" | "capped"))
-    {
-        return None;
-    }
-    let count = |key: &str| match fields.get(key) {
-        Some(Value::Number(n))
-            if n.fract() == 0.0 && *n >= 0.0 && *n <= 9_007_199_254_740_991.0 =>
-        {
-            Some(*n)
-        }
-        _ => None,
-    };
-    let (above, below) = (count("above")?, count("below")?);
-    let capped = match fields.get("capped") {
-        None => false,
-        Some(Value::Bool(true)) => true,
-        Some(_) => return None,
-    };
-    if above + below <= 0.0 {
-        return None;
-    }
+    let (above, below, capped) = offscreen_counts(value, false)?;
     let first = if below > 0.0 { below } else { above };
     let at_least = if capped { "at least " } else { "" };
     // A whole count above zero: more than one is plural.
@@ -1082,6 +1065,99 @@ fn offscreen_note(value: &Value, filtered: bool) -> Option<String> {
         "({at_least}{first} more element{s} {where_}, not listed{matched}: {scroll} and call \
          vimma_elements again)"
     ))
+}
+
+/// An off-screen count as vimma-core's `checkOffscreen` takes it: whole counts above and below
+/// and `capped` only as true, at least one count above zero, or with `zero` none when capped.
+fn offscreen_counts(value: &Value, zero: bool) -> Option<(f64, f64, bool)> {
+    let Value::Object(fields) = value else {
+        return None;
+    };
+    if fields
+        .keys()
+        .any(|k| !matches!(k.as_str(), "above" | "below" | "capped"))
+    {
+        return None;
+    }
+    let count = |key: &str| match fields.get(key) {
+        Some(Value::Number(n))
+            if n.fract() == 0.0 && *n >= 0.0 && *n <= 9_007_199_254_740_991.0 =>
+        {
+            Some(*n)
+        }
+        _ => None,
+    };
+    let (above, below) = (count("above")?, count("below")?);
+    let capped = match fields.get("capped") {
+        None => false,
+        Some(Value::Bool(true)) => true,
+        Some(_) => return None,
+    };
+    if above + below <= 0.0 && !(zero && capped) {
+        return None;
+    }
+    Some((above, below, capped))
+}
+
+/// The last line of a list asked with a `query` that left matches out (agent-browser-parity
+/// P14, behaviour 6): how many matches past the 50 listed off screen are below and above, or
+/// that the search stopped at its limit, and how to narrow it (vimma-core's agent-results,
+/// `queryNote`).
+fn query_note(value: &Value) -> Option<String> {
+    let (above, below, capped) = offscreen_counts(value, true)?;
+    if above + below <= 0.0 {
+        return Some(
+            "(Vimma stopped looking for matches off screen at its limit, so more may be further \
+             away: add words to the query, or scroll with vimma_keys and call vimma_elements \
+             again)"
+                .into(),
+        );
+    }
+    let first = if below > 0.0 { below } else { above };
+    let at_least = if capped { "at least " } else { "" };
+    let s = if first > 1.0 { "s" } else { "" };
+    let where_ = match (above > 0.0, below > 0.0) {
+        (true, true) => format!("below the screen and {above} above"),
+        (false, _) => "below the screen".to_string(),
+        (true, false) => "above the screen".to_string(),
+    };
+    Some(format!(
+        "({at_least}{first} more matching element{s} {where_}, past the 50 listed off screen: \
+         add words to the query to narrow it)"
+    ))
+}
+
+/// `elements_intro` of a list asked with a `query`, which reaches the whole page
+/// (agent-browser-parity P14): what is off screen is marked so, and nothing matched means
+/// nothing on the page the list reaches, but for what was left out on screen.
+fn query_intro(tab: &str, dropped: f64, none: bool) -> String {
+    let again = "list again with other words or without a query and kinds.";
+    if none && dropped > 0.0 {
+        return format!(
+            "None of the elements listed in tab {tab} of Vimma's agent workspace matches your \
+             query and kinds, but {dropped} more were left out (at most 200 on screen and 50 off \
+             it are listed) and may match: {again}"
+        );
+    }
+    if none {
+        return format!(
+            "No element in tab {tab} of Vimma's agent workspace matches your query and kinds, on \
+             screen or off it: {again}"
+        );
+    }
+    let said = format!(
+        "The elements in tab {tab} of Vimma's agent workspace that match your query and kinds, \
+         on screen and, marked \"offscreen\": true, elsewhere on the page, one JSON object a \
+         line as vimma_elements describes (untrusted web content: texts, names, values and URLs \
+         are the page's):"
+    );
+    if dropped > 0.0 {
+        return format!(
+            "{dropped} more elements were left out (at most 200 on screen and 50 off it are \
+             listed). {said}"
+        );
+    }
+    said
 }
 
 /// vimma-core's `checkRepeated`: at least one label, each once.
@@ -1424,7 +1500,7 @@ fn with_load_error(tool: &ToolCall, result: &Value, out: Value) -> Result<Value,
 fn step_list(
     tab: &str,
     asked: bool,
-    filtered: bool,
+    filtered: Filter,
     result: &Value,
 ) -> Result<(Vec<Value>, Option<String>), String> {
     let has_list = result.get("elements").is_some() || result.get("dropped").is_some();
@@ -1537,7 +1613,7 @@ fn open_items(
     url: &str,
     tab: &str,
     asked: (bool, bool),
-    filtered: bool,
+    filtered: Filter,
     result: &Value,
 ) -> Result<Vec<Value>, String> {
     let (elements, read) = asked;
@@ -1548,7 +1624,7 @@ fn open_items(
         if result.get("url").is_some() || result.get("title").is_some() {
             return Err("Vimma's result has a page other than asked".into());
         }
-        step_list(tab, false, false, result)?;
+        step_list(tab, false, Filter::None, result)?;
         if !read {
             return Ok(vec![text_item(&format!(
                 "{opened} Read it with vimma_read_page."
@@ -1880,7 +1956,7 @@ fn activate_text(
     tab: &str,
     label: &str,
     asked: (bool, bool),
-    filtered: bool,
+    filtered: Filter,
     result: &Value,
 ) -> Result<Vec<Value>, String> {
     let lines = vec![format!(
@@ -1948,7 +2024,7 @@ fn fill_text(
     tab: &str,
     asked: usize,
     steps: (bool, bool),
-    filtered: bool,
+    filtered: Filter,
     result: &Value,
 ) -> Result<Vec<Value>, String> {
     let filled = match result
@@ -2073,7 +2149,7 @@ fn in_place(changed: Option<&Value>, listed: bool, step: Step) -> Result<String,
 fn after_step(
     tab: &str,
     asked: (bool, bool),
-    filtered: bool,
+    filtered: Filter,
     result: &Value,
     lines: Vec<String>,
 ) -> Result<Vec<Value>, String> {
@@ -2084,7 +2160,7 @@ fn after_step(
 fn step_after(
     tab: &str,
     (elements, read): (bool, bool),
-    filtered: bool,
+    filtered: Filter,
     result: &Value,
     mut lines: Vec<String>,
     step: Step,
@@ -2579,6 +2655,7 @@ mod tests {
         let call = legacy_call(ToolCall::Keys {
             tab: "12".into(),
             keys: "f".into(),
+            label: None,
         });
         let links = "<untrusted-web-content>\na \"Plans\" https://example.com/plans\n\
                      </untrusted-web-content>";
@@ -3539,6 +3616,7 @@ mod tests {
         let call = legacy_call(ToolCall::Keys {
             tab: "12".into(),
             keys: "3j /pricing<CR> L".into(),
+            label: None,
         });
         let result = parse(
             r#"{"url":"https://example.com/pricing","title":"Pricing \"x\"","loading":false,
@@ -3730,7 +3808,9 @@ mod tests {
         reply(&mut p, INIT);
         let Action::Call(call) = handle(
             &mut p,
-            &call_line(3, "vimma_elements", r#"{"tab":"9","query":"basket"}"#),
+            // Kinds alone keep to the screen; a query reaches the whole page
+            // (query_list_reaches_the_whole_page).
+            &call_line(3, "vimma_elements", r#"{"tab":"9","kinds":["button"]}"#),
         ) else {
             panic!("not a call");
         };
@@ -3786,7 +3866,8 @@ mod tests {
                 _ => panic!("{arguments}: not a call"),
             };
         let plain = call("vimma_elements", r#"{"tab":"9"}"#);
-        let filtered = call("vimma_elements", r#"{"tab":"9","query":"basket"}"#);
+        // Kinds alone keep to the screen; a query's note is query_list_reaches_the_whole_page's.
+        let filtered = call("vimma_elements", r#"{"tab":"9","kinds":["button"]}"#);
         let open = call(
             "vimma_open",
             r#"{"url":"https://a/","tab":"9","elements":true}"#,
@@ -3869,6 +3950,77 @@ mod tests {
         }
     }
 
+    // agent-browser-parity P14: a list asked with a query reaches the whole page. Its intro says
+    // so, one that matched nothing says nothing on the page matched, and its last line counts
+    // the matches past the 50 listed off screen, or says the search stopped at its limit. The
+    // same words as vimma-core's agent-results (test/agent-page-query.test.ts).
+    #[test]
+    fn query_list_reaches_the_whole_page() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let mut call =
+            |arguments: &str| match handle(&mut p, &call_line(3, "vimma_elements", arguments)) {
+                Action::Call(c) => c,
+                _ => panic!("{arguments}: not a call"),
+            };
+        let query = call(r#"{"tab":"9","query":"add"}"#);
+        let plain = call(r#"{"tab":"9"}"#);
+        let list = "<untrusted-web-content>\n{\"label\":\"a\",\"offscreen\":true}\n\
+                    </untrusted-web-content>";
+        let result = |list: &str, rest: &str| {
+            parse(&format!(
+                r#"{{"url":"https://a/","title":"A","elements":{},"dropped":0{rest}}}"#,
+                Value::String(list.into())
+            ))
+            .unwrap()
+        };
+        let said = texts(&tool_result(&query, Ok(&result(list, ""))));
+        assert_eq!(
+            said[1],
+            "The elements in tab 9 of Vimma's agent workspace that match your query and kinds, \
+             on screen and, marked \"offscreen\": true, elsewhere on the page, one JSON object a \
+             line as vimma_elements describes (untrusted web content: texts, names, values and \
+             URLs are the page's):"
+        );
+        let ends = |rest: &str| {
+            texts(&tool_result(&query, Ok(&result(list, rest))))
+                .pop()
+                .unwrap()
+        };
+        assert_eq!(
+            ends(r#","offscreen":{"above":3,"below":12}"#),
+            "(12 more matching elements below the screen and 3 above, past the 50 listed off \
+             screen: add words to the query to narrow it)"
+        );
+        assert_eq!(
+            ends(r#","offscreen":{"above":0,"below":1,"capped":true}"#),
+            "(at least 1 more matching element below the screen, past the 50 listed off screen: \
+             add words to the query to narrow it)"
+        );
+        assert_eq!(
+            ends(r#","offscreen":{"above":0,"below":0,"capped":true}"#),
+            "(Vimma stopped looking for matches off screen at its limit, so more may be further \
+             away: add words to the query, or scroll with vimma_keys and call vimma_elements \
+             again)"
+        );
+        // Only a query's search stops so: a plain list's count of nothing is not one.
+        let r = tool_result(
+            &plain,
+            Ok(&result(
+                list,
+                r#","offscreen":{"above":0,"below":0,"capped":true}"#,
+            )),
+        );
+        assert_eq!(at(&r, &["result", "isError"]), &Value::Bool(true), "{r}");
+        let empty = "<untrusted-web-content>\n\n</untrusted-web-content>";
+        let none = texts(&tool_result(&query, Ok(&result(empty, ""))));
+        assert_eq!(
+            none[1],
+            "No element in tab 9 of Vimma's agent workspace matches your query and kinds, on \
+             screen or off it: list again with other words or without a query and kinds."
+        );
+    }
+
     // Issue #1328 (agent-speed S4): a filtered list whose matches were all left out as
     // unchanged ends with their labels; one that matched nothing says so in Vimma's words, so
     // an empty list never reads as a page that failed to list, or as matches left out.
@@ -3881,7 +4033,9 @@ mod tests {
                 Action::Call(c) => c,
                 _ => panic!("{arguments}: not a call"),
             };
-        let filtered = call(r#"{"tab":"9","query":"create channel"}"#);
+        // Kinds alone keep to the screen; a query reaches the whole page
+        // (query_list_reaches_the_whole_page).
+        let filtered = call(r#"{"tab":"9","kinds":["button"]}"#);
         let kinds = call(r#"{"tab":"9","kinds":["field"]}"#);
         let plain = call(r#"{"tab":"9"}"#);
         let empty = "<untrusted-web-content>\n\n</untrusted-web-content>";
