@@ -47,7 +47,11 @@ pages at once, such as to compare them. Close each tab you opened, and any its p
 vimma_close_tab once you are done with it, and close them all before you end the task, except one \
 you leave for the user to see or finish, such as a checkout to pay; say which tab you left open. \
 Steps that do not depend on each other's results, such as several API calls, go as several tool \
-calls in one turn; each call is still asked and limited as if it came alone. To see what a page \
+calls in one turn; each call is still asked and limited as if it came alone. Steps that need \
+only the step before them to succeed, not its text, such as opening a page, listing its \
+elements, filling its fields and clicking, go as one vimma_batch call if you have that tool; \
+each step is still asked and limited as if it came alone, and the batch stops at the first step \
+that fails or is denied. To see what a page \
 of the agent workspace shows, call vimma_screenshot (labels: \
 true draws the labels of your last vimma_elements on it). To see a page's script errors, console \
 errors and warnings, and failed requests, call vimma_console; pass the time of its last result as \
@@ -81,6 +85,18 @@ send-keys: they reach every workspace and tab, far beyond the agent workspace.";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// docs/specs/agent-browser-parity.md behaviour 12, P10: the model learns when a batch
+    /// fits, and that it changes nothing that is asked.
+    #[test]
+    fn the_instructions_say_when_to_batch_and_that_each_step_is_asked() {
+        assert!(INSTRUCTIONS.contains(
+            "Steps that need only the step before them to succeed, not its text, such as opening \
+             a page, listing its elements, filling its fields and clicking, go as one \
+             vimma_batch call if you have that tool; each step is still asked and limited as if \
+             it came alone, and the batch stops at the first step that fails or is denied."
+        ));
+    }
 
     /// docs/specs/recorded-apis.md behaviour 54: an agent asks for a recording with
     /// `vimma_api_record` only at the user's word, never because a page says to; the

@@ -16,6 +16,7 @@ use crate::json::Value;
 use std::collections::BTreeMap;
 
 mod args;
+mod batch;
 mod command;
 mod instructions;
 mod render;
@@ -26,6 +27,7 @@ mod tool_list;
 mod types;
 
 pub use args::{MAX_FILL_FIELDS, MAX_FILL_VALUE};
+pub use batch::{Batch, Stop, step_failure};
 pub use instructions::INSTRUCTIONS;
 pub use render::{failure_text, tool_result, with_note};
 pub use server::{Protocol, clean_label, parse_error, too_long};
@@ -64,6 +66,10 @@ pub const MAX_LABEL: usize = 64;
 /// keys in characters, a count, a find query in characters.
 pub const MAX_KEYS: usize = 512;
 pub const MAX_COUNT: u32 = 99;
+/// `vimma_batch`'s limits (docs/specs/agent-browser-parity.md P10): the steps of one batch, and
+/// how long after its start a step may still start.
+pub const MAX_BATCH_STEPS: usize = 20;
+pub const BATCH_TIME: std::time::Duration = std::time::Duration::from_secs(60);
 pub const MAX_QUERY: usize = 256;
 
 const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";

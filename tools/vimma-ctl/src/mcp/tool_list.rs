@@ -8,7 +8,8 @@ use super::args::{
     CONSOLE_LEVELS, ELEMENT_KINDS, MAX_BOOKMARKLET_NAME, MAX_CONSOLE_LIMIT, MAX_SINCE, MAX_WAIT_S,
     exact_f64,
 };
-use super::{MAX_URL, object, text};
+use super::batch::{BATCH_TOOLS, limits_text};
+use super::{MAX_BATCH_STEPS, MAX_URL, object, text};
 use crate::json::Value;
 use std::collections::BTreeMap;
 
@@ -34,6 +35,7 @@ pub fn tools() -> Value {
         api_call_tool(),
         api_propose_tool(),
         api_record_tool(),
+        batch_tool(),
     ])
 }
 
@@ -937,6 +939,81 @@ fn wait_tool() -> Value {
     )
 }
 
+/// docs/specs/agent-browser-parity.md behaviour 12, P10: steps that are ordinary calls, each
+/// asked, limited and logged as if it came alone, and the tools a batch refuses named.
+fn batch_tool() -> Value {
+    let max = f64::from(u8::try_from(MAX_BATCH_STEPS).unwrap_or(u8::MAX));
+    tool(
+        "vimma_batch",
+        "Vimma: run several steps in one call",
+        &format!(
+            "Run several steps in one call, in order: each a tool of this server with its \
+             arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill \
+             and vimma_activate on one page. Each step is asked, limited and logged as if it came \
+             alone, and a step that asks the user waits for their answer. The batch stops at the \
+             first step that fails or is denied: the result keeps every earlier step's result, \
+             names the step that stopped it and lists the steps not run. A step that leaves out \
+             tab works in the tab the step before it named or opened, and labels from a \
+             vimma_elements step serve later steps while the page stays. Use it for steps that \
+             need only the one before to succeed, not its text: {}. vimma_show, \
+             vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
+            limits_text()
+        ),
+        schema(
+            object([(
+                "steps",
+                object([
+                    ("type", text("array")),
+                    ("minItems", Value::Number(1.0)),
+                    ("maxItems", Value::Number(max)),
+                    ("description", text("The steps, run in this order.")),
+                    (
+                        "items",
+                        schema(
+                            object([
+                                (
+                                    "tool",
+                                    object([
+                                        ("type", text("string")),
+                                        (
+                                            "enum",
+                                            Value::Array(
+                                                BATCH_TOOLS.iter().map(|t| text(t)).collect(),
+                                            ),
+                                        ),
+                                    ]),
+                                ),
+                                (
+                                    "args",
+                                    object([
+                                        ("type", text("object")),
+                                        (
+                                            "description",
+                                            text(
+                                                "The tool's arguments, as it takes them alone. \
+                                                 Leave out tab to use the tab of the step \
+                                                 before.",
+                                            ),
+                                        ),
+                                    ]),
+                                ),
+                            ]),
+                            &["tool"],
+                        ),
+                    ),
+                ]),
+            )]),
+            &["steps"],
+        ),
+        hints([
+            ("readOnlyHint", false),
+            ("destructiveHint", true),
+            ("idempotentHint", false),
+            ("openWorldHint", true),
+        ]),
+    )
+}
+
 fn string_property(description: &str) -> Value {
     object([("type", text("string")), ("description", text(description))])
 }
@@ -1199,8 +1276,10 @@ mod tests {
                 !text.contains("Vimma asks the user before it answers"),
                 "{name}: {text}"
             );
-            // A proposal asks every time, under any grant (agent-apis behaviour 23).
+            // A proposal asks every time, under any grant (agent-apis behaviour 23). A batch asks
+            // nothing of its own: each step asks as its tool does (agent-browser-parity P10).
             if ![
+                "vimma_batch",
                 "vimma_show",
                 "vimma_open",
                 "vimma_bookmarklet",
@@ -1502,7 +1581,8 @@ mod tests {
                 "vimma_api_find",
                 "vimma_api_call",
                 "vimma_api_propose",
-                "vimma_api_record"
+                "vimma_api_record",
+                "vimma_batch"
             ]
         );
     }

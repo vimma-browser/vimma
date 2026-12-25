@@ -12,7 +12,7 @@
 
 use crate::client::{self, Client, read_message};
 use crate::json::Value;
-use crate::mcp::{self, Action, Call, Failure, MAX_INPUT_LINE, Protocol, tool_result};
+use crate::mcp::{self, Action, Batch, Call, Failure, MAX_INPUT_LINE, Protocol, Stop, tool_result};
 use crate::protocol::{self, Discovery, ErrorBody, Response, Role};
 use crate::version;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -44,6 +44,8 @@ pub struct Settings {
     /// Vimma counts every request but `agent-cancel` until it answers it: a withdrawn or
     /// expired call, and an `agent-ping`, too.
     pub max_in_flight: usize,
+    /// How long a `vimma_batch` may run: no step starts after it (agent-browser-parity P10).
+    pub batch_time: Duration,
 }
 
 /// How long a call of an agent CLI's task may wait: without a limit of its own in practice,
@@ -73,6 +75,7 @@ impl Default for Settings {
             connect_timeout: Duration::from_secs(5),
             max_pending: 16,
             max_in_flight: 4,
+            batch_time: mcp::BATCH_TIME,
         }
     }
 }
@@ -104,6 +107,8 @@ struct Link {
 struct Held {
     call: Call,
     deadline: Instant,
+    /// The batch the call is a step of.
+    batch: Option<u64>,
 }
 
 /// A tool call Vimma has not answered yet.
@@ -111,6 +116,16 @@ struct Pending {
     call: Call,
     sent: Instant,
     deadline: Instant,
+    /// The batch the call is a step of.
+    batch: Option<u64>,
+}
+
+/// A `vimma_batch` whose steps run one after another (agent-browser-parity behaviour 12): at
+/// most one of its steps is held or pending at a time, and the next is sent only once that one
+/// is answered.
+struct Running {
+    batch: Batch,
+    started: Instant,
 }
 
 /// Serve MCP on `input` and `output` until `input` ends; the exit code. `find` reads the
@@ -144,6 +159,8 @@ pub fn serve(
         pending: BTreeMap::new(),
         unanswered: BTreeSet::new(),
         held: VecDeque::new(),
+        batches: BTreeMap::new(),
+        next_batch: 0,
         note: None,
         noted: None,
         session: client::random_nonce().ok(),
@@ -260,6 +277,9 @@ struct Server<'a> {
     unanswered: BTreeSet<u32>,
     /// Calls not sent yet, oldest first, while Vimma has as many as it takes.
     held: VecDeque<Held>,
+    /// The batches running, by a number of this process's own.
+    batches: BTreeMap<u64, Running>,
+    next_batch: u64,
     /// That this client is older than the Vimma it connected to, for the next tool result.
     note: Option<String>,
     /// The Vimma version a note was given for: once per version, not per connection.
@@ -288,24 +308,105 @@ impl Server<'_> {
         match self.protocol.handle_line(line) {
             Action::None => Ok(()),
             Action::Reply(reply) => self.write(&reply),
-            Action::Call(call) => self.start(call),
+            Action::Call(call) => self.start(call, None),
+            Action::Batch(batch) => self.start_batch(batch),
             Action::Cancel(id) => self.cancel(&id),
         }
     }
 
-    fn start(&mut self, call: Call) -> io::Result<()> {
+    fn start(&mut self, call: Call, batch: Option<u64>) -> io::Result<()> {
         if self.pending.len() + self.held.len() >= self.settings.max_pending {
-            return self.write(&tool_result(&call, Err(&Failure::TooMany)));
+            return self.answer(&call, batch, Err(&Failure::TooMany), false);
         }
         let now = Instant::now();
         let deadline = now
             .checked_add(self.settings.answer_wait)
             .unwrap_or(now + Duration::from_secs(390));
         if self.full() || !self.held.is_empty() {
-            self.held.push_back(Held { call, deadline });
+            self.held.push_back(Held {
+                call,
+                deadline,
+                batch,
+            });
             return Ok(());
         }
-        self.dispatch(call, deadline)
+        self.dispatch(call, deadline, batch)
+    }
+
+    /// The answer to `call`: its `tools/call` response, or, for a step of a batch, that step's
+    /// result kept for the batch's, which then sends its next step or ends. `note`: the first
+    /// result after a connection to a newer Vimma says so.
+    fn answer(
+        &mut self,
+        call: &Call,
+        batch: Option<u64>,
+        outcome: Result<&Value, &Failure>,
+        note: bool,
+    ) -> io::Result<()> {
+        let reply = tool_result(call, outcome);
+        let Some(key) = batch else {
+            let reply = match self.note.take().filter(|_| note) {
+                Some(note) => mcp::with_note(reply, &note),
+                None => reply,
+            };
+            return self.write(&reply);
+        };
+        // A batch cancelled since: its step's answer is dropped, as a cancelled call's is.
+        let Some(running) = self.batches.get_mut(&key) else {
+            return Ok(());
+        };
+        if running.batch.record(Some(call), &reply, outcome.ok()) {
+            self.next_step(key)
+        } else {
+            self.end_batch(key, Stop::Ran)
+        }
+    }
+
+    fn start_batch(&mut self, batch: Batch) -> io::Result<()> {
+        let key = self.next_batch;
+        self.next_batch += 1;
+        self.batches.insert(
+            key,
+            Running {
+                batch,
+                started: Instant::now(),
+            },
+        );
+        self.next_step(key)
+    }
+
+    /// Send the batch's next step, or end it: after its last step, or once its time is up
+    /// (agent-browser-parity P10), which no step starts after though a step already sent runs to
+    /// its end under its own limits.
+    fn next_step(&mut self, key: u64) -> io::Result<()> {
+        let Some(running) = self.batches.get_mut(&key) else {
+            return Ok(());
+        };
+        let limit = self.settings.batch_time;
+        if running.batch.ran() > 0 && running.started.elapsed() >= limit {
+            return self.end_batch(key, Stop::TimeUp(limit));
+        }
+        match running.batch.next_call() {
+            None => self.end_batch(key, Stop::Ran),
+            Some(Ok(call)) => self.start(call, Some(key)),
+            Some(Err(why)) => {
+                let failed = mcp::step_failure(&why);
+                running.batch.record(None, &failed, None);
+                self.end_batch(key, Stop::Ran)
+            }
+        }
+    }
+
+    fn end_batch(&mut self, key: u64, stop: Stop) -> io::Result<()> {
+        let Some(running) = self.batches.remove(&key) else {
+            return Ok(());
+        };
+        let reply = running.batch.response(stop);
+        let reply = match self.note.take() {
+            Some(note) => mcp::with_note(reply, &note),
+            None => reply,
+        };
+        self.write(&reply)
     }
 
     /// Vimma has as many requests of this connection in flight as it takes.
@@ -319,13 +420,13 @@ impl Server<'_> {
             let Some(held) = self.held.pop_front() else {
                 break;
             };
-            self.dispatch(held.call, held.deadline)?;
+            self.dispatch(held.call, held.deadline, held.batch)?;
         }
         Ok(())
     }
 
     /// Send `call` to Vimma; its answer is due by `deadline`.
-    fn dispatch(&mut self, call: Call, deadline: Instant) -> io::Result<()> {
+    fn dispatch(&mut self, call: Call, deadline: Instant, batch: Option<u64>) -> io::Result<()> {
         let (command, args) = call.tool.command();
         // A connection that died since the last call is noticed here at the latest: one retry
         // on a fresh connection.
@@ -333,7 +434,7 @@ impl Server<'_> {
         for _ in 0..2 {
             if self.link.is_none() {
                 if let Err(failure) = self.connect() {
-                    return self.write(&tool_result(&call, Err(&failure)));
+                    return self.answer(&call, batch, Err(&failure), false);
                 }
             }
             match self.send(command, args.clone()) {
@@ -345,7 +446,7 @@ impl Server<'_> {
             }
         }
         let Some(id) = sent else {
-            return self.write(&tool_result(&call, Err(&Failure::Dropped)));
+            return self.answer(&call, batch, Err(&Failure::Dropped), false);
         };
         self.unanswered.insert(id);
         self.pending.insert(
@@ -354,6 +455,7 @@ impl Server<'_> {
                 call,
                 sent: Instant::now(),
                 deadline,
+                batch,
             },
         );
         Ok(())
@@ -453,7 +555,7 @@ impl Server<'_> {
         self.close_link();
         log(&format!("the connection to Vimma closed ({why})"));
         for (_, pending) in std::mem::take(&mut self.pending) {
-            self.write(&tool_result(&pending.call, Err(&Failure::Dropped)))?;
+            self.answer(&pending.call, pending.batch, Err(&Failure::Dropped), false)?;
         }
         Ok(())
     }
@@ -487,7 +589,7 @@ impl Server<'_> {
                 log(&why);
                 for (_, pending) in std::mem::take(&mut self.pending) {
                     let failure = Failure::Protocol(why.clone());
-                    self.write(&tool_result(&pending.call, Err(&failure)))?;
+                    self.answer(&pending.call, pending.batch, Err(&failure), false)?;
                 }
                 return Ok(());
             }
@@ -507,22 +609,19 @@ impl Server<'_> {
             }
             return Ok(());
         };
-        let reply = match outcome {
-            Ok(result) => tool_result(&pending.call, Ok(&result)),
+        match outcome {
+            Ok(result) => self.answer(&pending.call, pending.batch, Ok(&result), true),
             Err(error) => {
                 let failure = failure_of(client::Error::Server(error), pending.sent.elapsed());
-                tool_result(&pending.call, Err(&failure))
+                self.answer(&pending.call, pending.batch, Err(&failure), true)
             }
-        };
-        let reply = match self.note.take() {
-            Some(note) => mcp::with_note(reply, &note),
-            None => reply,
-        };
-        self.write(&reply)
+        }
     }
 
     /// `notifications/cancelled`: no response for the call, and its question is withdrawn.
     fn cancel(&mut self, mcp_id: &Value) -> io::Result<()> {
+        // A cancelled batch starts no further step; its step is withdrawn below, as a call is.
+        self.batches.retain(|_, r| &r.batch.id != mcp_id);
         // A held call never reached Vimma: it only leaves the line here.
         self.held.retain(|h| &h.call.id != mcp_id);
         let Some(id) = self
@@ -562,14 +661,14 @@ impl Server<'_> {
         for id in expired {
             if let Some(pending) = self.pending.remove(&id) {
                 let failure = Failure::NoAnswer(self.settings.answer_wait);
-                self.write(&tool_result(&pending.call, Err(&failure)))?;
+                self.answer(&pending.call, pending.batch, Err(&failure), false)?;
                 self.withdraw(id)?;
             }
         }
         while let Some(index) = self.held.iter().position(|h| h.deadline <= now) {
             if let Some(held) = self.held.remove(index) {
                 let failure = Failure::NoAnswer(self.settings.answer_wait);
-                self.write(&tool_result(&held.call, Err(&failure)))?;
+                self.answer(&held.call, held.batch, Err(&failure), false)?;
             }
         }
         // Every answer, withdrawal and dropped link passes here: a freed place goes to the

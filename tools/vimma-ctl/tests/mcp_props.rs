@@ -55,6 +55,9 @@ fn key() -> impl Strategy<Value = String> {
             "result",
             "error",
             "cursor",
+            "steps",
+            "tool",
+            "args",
             "io.modelcontextprotocol/protocolVersion",
             "io.modelcontextprotocol/clientCapabilities",
             "io.modelcontextprotocol/clientInfo",
@@ -92,6 +95,8 @@ fn scalar() -> impl Strategy<Value = Value> {
             "vimma_fill",
             "vimma_screenshot",
             "vimma_console",
+            "vimma_batch",
+            "vimma_bookmarklet",
             "sdf",
             "3j /pricing<CR> gg",
             "/x",
@@ -270,6 +275,18 @@ proptest! {
         for line in lines {
             match p.handle_line(&line) {
                 Action::Reply(reply) => check_reply(&reply)?,
+                // agent-browser-parity P10: a batch's first step is an ordinary agent command,
+                // never one of the tools a batch refuses.
+                Action::Batch(batch) => {
+                    if let Some(Ok(call)) = batch.next_call() {
+                        let (command, _) = call.tool.command();
+                        prop_assert!(command.starts_with("agent-"));
+                        prop_assert!(!matches!(
+                            call.tool.name(),
+                            "vimma_show" | "vimma_bookmarklet" | "vimma_api_propose" | "vimma_api_record"
+                        ));
+                    }
+                }
                 Action::Call(call) => {
                     // What a call sends Vimma is a well-formed agent command.
                     let (command, args) = call.tool.command();

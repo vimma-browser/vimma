@@ -242,6 +242,33 @@ impl ToolCall {
         }
     }
 
+    /// The agent tab the call names, if it names one.
+    #[must_use]
+    pub fn tab(&self) -> Option<&str> {
+        match self {
+            ToolCall::Read { tab, .. }
+            | ToolCall::Close { tab }
+            | ToolCall::Keys { tab, .. }
+            | ToolCall::Show { tab }
+            | ToolCall::Elements { tab, .. }
+            | ToolCall::Activate { tab, .. }
+            | ToolCall::Fill { tab, .. }
+            | ToolCall::Screenshot { tab, .. }
+            | ToolCall::Console { tab, .. }
+            | ToolCall::Wait { tab, .. }
+            | ToolCall::Hover { tab, .. }
+            | ToolCall::Bookmarklet { tab, .. }
+            | ToolCall::ApiRecord(RecordAction::Start { tab, .. }) => Some(tab),
+            ToolCall::Open { tab, .. } => tab.as_deref(),
+            ToolCall::Tabs
+            | ToolCall::ApiFind { .. }
+            | ToolCall::ApiCall { .. }
+            | ToolCall::ApiBatch { .. }
+            | ToolCall::ApiPropose { .. }
+            | ToolCall::ApiRecord(RecordAction::Stop) => None,
+        }
+    }
+
     /// Whether the element list asked for is filtered (builtin-agent B2), which its intro says.
     pub(super) fn filtered(&self) -> bool {
         match self {

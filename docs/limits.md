@@ -189,6 +189,11 @@ the [user guide](guide.md); planned work is on the
   scrolling (an expanding menu above it, a banner that pushed the page down), is shown where it
   was; the refusals cover only a scroll, zoom or resize of the top frame, a list over 2 minutes
   old, and an element the page hid or removed. A box partly off screen is cut at the screen's edge.
+- `vimma_batch` runs its steps one after another, never two at once, and has no size limit of
+  its own on its result beyond its 20 steps: each step's result is as long as that tool's alone,
+  so a batch of several whole-page reads can be longer than an agent tool takes in one result,
+  and that tool may cut it. A step that names no tab works in the last tab an earlier step
+  named or opened, never in a tab that a click opened.
 - `vimma_wait` looks at the page about every 250 ms for at most 30 s, so a text that shows for a
   shorter moment can be missed. Its text is the top document's rendered text (`innerText`), as a
   read of the page gives it: text drawn on a canvas or in an image, an SVG document's own text and

@@ -10,6 +10,7 @@ use super::args::{
     bookmarklet_args, console_args, elements_args, fill_args, hover_args, keys_args, only,
     open_args, read_args, screenshot_args, tab_arg, wait_args,
 };
+use super::batch::Batch;
 use super::instructions::INSTRUCTIONS;
 use super::render::{finish, tool_error};
 use super::tool_list::tools;
@@ -383,7 +384,50 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
             ));
         }
     };
-    let checked = match name.as_str() {
+    if name == "vimma_batch" {
+        return match Batch::check(id, era, arguments) {
+            Ok(batch) => Action::Batch(batch),
+            Err(why) => Action::Reply(respond(
+                id,
+                finish(
+                    era,
+                    tool_error(&format!("Invalid arguments for vimma_batch: {why}.")),
+                ),
+            )),
+        };
+    }
+    let Some(checked) = check_tool(name, arguments) else {
+        let shown: String = name.chars().take(100).collect();
+        return Action::Reply(error(
+            id,
+            INVALID_PARAMS,
+            &format!("Unknown tool: {shown}"),
+            None,
+        ));
+    };
+    match checked {
+        Ok(tool) => Action::Call(Call {
+            id: id.clone(),
+            era,
+            tool,
+        }),
+        Err(why) => Action::Reply(respond(
+            id,
+            finish(
+                era,
+                tool_error(&format!("Invalid arguments for {name}: {why}.")),
+            ),
+        )),
+    }
+}
+
+/// One tool's arguments, checked: its call, why they are wrong, or `None` for a tool that does
+/// not exist. `vimma_batch` is not one of them: a batch's steps are checked with this.
+pub(super) fn check_tool(
+    name: &str,
+    arguments: &BTreeMap<String, Value>,
+) -> Option<Result<ToolCall, String>> {
+    Some(match name {
         "vimma_tabs" => only(arguments, &[]).map(|()| ToolCall::Tabs),
         "vimma_read_page" => read_args(arguments),
         "vimma_open" => open_args(arguments),
@@ -406,30 +450,8 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
         "vimma_api_call" => api_call_args(arguments),
         "vimma_api_propose" => api_propose_args(arguments),
         "vimma_api_record" => api_record_args(arguments),
-        _ => {
-            let shown: String = name.chars().take(100).collect();
-            return Action::Reply(error(
-                id,
-                INVALID_PARAMS,
-                &format!("Unknown tool: {shown}"),
-                None,
-            ));
-        }
-    };
-    match checked {
-        Ok(tool) => Action::Call(Call {
-            id: id.clone(),
-            era,
-            tool,
-        }),
-        Err(why) => Action::Reply(respond(
-            id,
-            finish(
-                era,
-                tool_error(&format!("Invalid arguments for {name}: {why}.")),
-            ),
-        )),
-    }
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
