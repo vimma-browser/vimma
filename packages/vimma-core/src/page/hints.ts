@@ -499,6 +499,12 @@ export const HINT_SIZE_WAIT_MS = 1500;
 export const HINT_REPLY_MAX_TARGETS = 5000;
 /** Most subframes one frame may report. */
 export const HINT_REPLY_MAX_FRAMES = 64;
+/**
+ * Most elements one frame reads, counted or skipped, for an agent list's off-screen count
+ * (docs/specs/agent-browser-parity.md behaviour 8), so that a page of many elements cannot make
+ * the list slow; a count that stopped there, or at its time limit, is marked `capped`.
+ */
+export const OFFSCREEN_MAX_READS = 5000;
 /** Longest href a link target may carry (for `gF`). */
 export const HINT_REPLY_MAX_HREF = 8192;
 /** Longest link text a target may carry (an agent's `f`, docs/specs/mcp-drive.md D12). */
@@ -615,12 +621,36 @@ export type ReplyTarget = {
   hoverKind?: HoverKind;
 };
 export type ReplyFrame = { id: number; rect: Rect };
+/**
+ * How many elements of the kinds an agent's list holds are wholly above and below the frame's
+ * viewport (agent-browser-parity behaviour 8); `capped` when the frame stopped reading at
+ * OFFSCREEN_MAX_READS or its time limit, so the counts are a floor. Each frame counts against its
+ * own viewport, and a frame's counts are the page's word, of whatever site the frame is.
+ */
+export type OffscreenCount = { above: number; below: number; capped?: true };
+
 export type HintReply = {
   targets: ReplyTarget[];
   frames: ReplyFrame[];
   ms: number;
   forms?: AgentForm[];
+  offscreen?: OffscreenCount;
 };
+
+/**
+ * A frame's off-screen count from a content process: a fresh copy of two counts that together
+ * stay within OFFSCREEN_MAX_READS, `capped` only as true; null for anything else.
+ */
+export function parseOffscreen(value: unknown): OffscreenCount | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { above, below, capped } = value as Record<string, unknown>;
+  if (!isIndex(above) || !isIndex(below)) return null;
+  if ((above as number) + (below as number) > OFFSCREEN_MAX_READS) return null;
+  if (capped !== undefined && capped !== true) return null;
+  const out: OffscreenCount = { above: above as number, below: below as number };
+  if (capped) out.capped = true;
+  return out;
+}
 
 const isIndex = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 
@@ -716,6 +746,10 @@ export function parseHintReply(
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return null;
     const forms = elements ? parseAgentForms((value as Record<string, unknown>).forms) : null;
     if (elements && !forms) return null;
+    const rawOffscreen = (value as Record<string, unknown>).offscreen;
+    const offscreen = rawOffscreen === undefined ? undefined : parseOffscreen(rawOffscreen);
+    // Only an agent's element collection counts what is off screen.
+    if (offscreen === null || (offscreen && !elements)) return null;
     if (!Array.isArray(targets) || targets.length > HINT_REPLY_MAX_TARGETS) return null;
     if (!Array.isArray(frames) || frames.length > HINT_REPLY_MAX_FRAMES) return null;
     const outTargets: ReplyTarget[] = [];
@@ -817,9 +851,10 @@ export function parseHintReply(
       frameIds.add(id);
       outFrames.push({ id: id as number, rect: r });
     }
-    return forms
-      ? { targets: outTargets, frames: outFrames, ms, forms }
-      : { targets: outTargets, frames: outFrames, ms };
+    const reply: HintReply = { targets: outTargets, frames: outFrames, ms };
+    if (forms) reply.forms = forms;
+    if (offscreen) reply.offscreen = offscreen;
+    return reply;
   } catch {
     return null;
   }

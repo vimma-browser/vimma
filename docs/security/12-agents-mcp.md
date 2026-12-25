@@ -1648,7 +1648,15 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   escaped as `\u003c`, `\u2028`, `\u2029`), so no page string can spell a delimiter; texts and
   captions are cut at 80 characters, values at 256, hrefs and form actions at 2,048 after their
   user name and password are removed (M21), at most 50
-  options a select; the rest are dropped and counted, and the reply's URL and title are capped. The child's description
+  options a select; the rest are dropped and counted, and the reply's URL and title are capped.
+  The list may end with how many elements of its kinds are wholly above and below the screen
+  ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour 8): two whole numbers and
+  a flag that the count stopped at 5,000 elements read a frame (counted or skipped) or at 50 ms,
+  and nothing else of those elements; each frame's count is a fresh, checked copy (core's
+  `parseOffscreen`, which drops any other field and refuses a count that is not one), and the
+  validator and `vimma-ctl mcp` refuse any other field in it. The count is the page's word: a
+  frame of another site that is on screen adds its own count, so the numbers are a hint for
+  scrolling, never a fact about the page. The child's description
   of each element is a fresh, checked copy (core's `parseAgentElement`). A sensitive field **must
   never** be listed with its value or its selected option: a field that is or was ever a
   password field, one the page draws as dots (`-webkit-text-security`), one whose autocomplete
@@ -1732,6 +1740,12 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`test_elements_query_and_kinds`](../../tests/browser/browser_vimma_mcp_elements.ts),
   [`test_filtered_list_names_unchanged_matches`](../../tests/browser/browser_vimma_mcp_elements.ts),
   [`vimma_elements: a filtered list that gives nothing says nothing matches`](../../packages/vimma-core/test/agent-results.test.ts),
+  [`elements_counts_off_screen`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
+  [`off_screen_count_stops_at_its_cap`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
+  [`off_screen_count_reads_skipped_elements_against_its_cap`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
+  [`a count past the cap, of the wrong type, or outside an element collection drops the reply`](../../packages/vimma-core/test/agent-offscreen.test.ts),
+  [`counts of a list, at least one above zero, capped only as true`](../../packages/vimma-core/test/agent-offscreen.test.ts),
+  [`elements_list_ends_with_offscreen_count`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_filtered_list_that_gives_nothing_says_nothing_matches`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`test_clear_forgets_the_last_element_lists`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`query matches only what the list writes: text cut at 80 characters, as shown`](../../packages/vimma-core/test/agent-act.test.ts),

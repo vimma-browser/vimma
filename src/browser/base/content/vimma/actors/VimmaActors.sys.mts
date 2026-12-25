@@ -26,7 +26,7 @@ import { isEmbeddedExtensionFrame } from "./extension-frame.mjs";
 import { pressKeyLater } from "./enter-key.mjs";
 import { forgetMark } from "./submit-marks.mjs";
 
-import type { BlockReply } from "../core/hints.mjs";
+import type { BlockReply, OffscreenCount } from "../core/hints.mjs";
 import type { GrepAsk } from "./grep-page.mjs";
 import type { BlockMessage } from "./block.mjs";
 import type { BlockKind } from "../core/blocks.mjs";
@@ -603,7 +603,8 @@ export const VimmaActors = {
    *   something with (docs/specs/hover.md decision 10); `extensionFrames`: the user's login key
    *   on a password manager's list (docs/specs/keyboard-logins.md, behaviour 18, decision 24):
    *   the targets of these extension frames only (by browsing context id), each while it shows
-   *   the document that was checked, none of the page's
+   *   the document that was checked, none of the page's; `offscreen`, with `elements`: filled
+   *   with the sum of each listed frame's off-screen count (agent-browser-parity behaviour 8)
    */
   async collectHints(
     browser: MozBrowser,
@@ -614,12 +615,14 @@ export const VimmaActors = {
       hoverToo = false,
       extensionFrames,
       filterTexts = false,
+      offscreen,
     }: {
       agent?: boolean;
       elements?: boolean;
       hoverToo?: boolean;
       extensionFrames?: ReadonlyMap<number, WindowGlobalParent>;
       filterTexts?: boolean;
+      offscreen?: OffscreenCount;
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
@@ -750,6 +753,11 @@ export const VimmaActors = {
       // A reply came from the actor of `wg`'s document, so there is one.
       if (!reply || !wg || !live()) return;
       ms += reply.ms;
+      if (offscreen && reply.offscreen) {
+        offscreen.above += reply.offscreen.above;
+        offscreen.below += reply.offscreen.below;
+        if (reply.offscreen.capped) offscreen.capped = true;
+      }
       // The login key's labels are the list's alone: the page is visited only for its frames.
       for (const t of extensionFrames ? [] : reply.targets) {
         if (out.length >= MAX_HINTS) break;

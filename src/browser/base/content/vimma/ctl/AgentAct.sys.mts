@@ -52,6 +52,7 @@ import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { OffscreenCount } from "../core/hints.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 
 const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
@@ -1096,9 +1097,10 @@ export const AgentAct = {
   },
 
   /**
-   * The elements on screen in `tab`, labelled, as the reply's `elements`, `dropped` and
-   * `repeated`, with the labels for AgentDrive.remember once the caller has checked the tab
-   * again; or why nothing is listed. `query` and `kinds` keep only the matching elements
+   * The elements on screen in `tab`, labelled, as the reply's `elements`, `dropped`,
+   * `repeated` and `offscreen` (how many more are above and below, when any are), with the
+   * labels for AgentDrive.remember once the caller has checked the tab again; or why nothing is
+   * listed. `query` and `kinds` keep only the matching elements
    * (builtin-agent B2); `seen` gives the lines of the connection's last list of the page's origin,
    * which this one leaves out (agent-speed S4). `site` and `lines` are what the caller keeps for
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never
@@ -1123,6 +1125,7 @@ export const AgentAct = {
         elements: string;
         dropped: number;
         repeated: string[];
+        offscreen?: OffscreenCount;
         site: string;
         lines: string[];
         labels: Map<string, HintTarget>;
@@ -1138,10 +1141,12 @@ export const AgentAct = {
       return { refused: "elements are listed only on http and https pages" };
     }
     const late = new Promise((resolve) => lazy.setTimeout(resolve, COLLECT_TIMEOUT_MS, null));
+    const offscreen: OffscreenCount = { above: 0, below: 0 };
     const collected = await Promise.race([
       VimmaActors.collectHints(browser, "hint.follow", {
         agent: true,
         elements: true,
+        offscreen,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
         hoverToo: !!kinds?.includes("hover"),
       }),
@@ -1187,6 +1192,8 @@ export const AgentAct = {
       elements: wrapUntrusted(wf(list.text)),
       dropped: labelled.dropped + list.omitted,
       repeated: list.repeated,
+      // Nothing off screen is said by saying nothing (behaviour 8).
+      ...(offscreen.above + offscreen.below > 0 ? { offscreen } : {}),
       site: listedAs,
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),

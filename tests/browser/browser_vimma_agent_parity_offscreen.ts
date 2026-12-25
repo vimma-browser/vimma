@@ -1,0 +1,188 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Spec: docs/specs/agent-browser-parity.md, delivery 2 (behaviour 8, issue #2580). An element
+// list says how many elements of the kinds it lists are off screen, above and below, in the top
+// document and the frames the list covers; elements a list never gives (hidden ones, a label
+// beside its field, a target inside another) are not counted; a page that fits the screen gets
+// no count. A step's list carries the same count.
+
+"use strict";
+
+/* global waitUntil, question -- from head.js */
+/* global connectAgent, tidyTask -- from head_vimma_control.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+
+const { VimmaControl } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+);
+const { AgentGate } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
+);
+const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/mcp-ops.mjs",
+);
+const { WorkspaceStore } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+);
+const { WindowWorkspaces } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+);
+
+const DIR = getRootDirectory(gTestPath).replace(
+  "chrome://mochitests/content",
+  "https://example.com",
+);
+const PAGE = `${DIR}file_vimma_agent_parity_long.html`;
+const SHORT = `${DIR}file_vimma_agent_parity.html`;
+
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
+const agentTabs = () =>
+  gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const ww = () => WindowWorkspaces.get(window) as LiveWorkspaces;
+const mainId = () =>
+  ww().model.workspaces.find((w: WorkspaceState) => w.name === "main")?.id as string;
+
+async function mcp(on: boolean) {
+  Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
+  await VimmaControl.settled();
+}
+
+/** The connections the running task opened. */
+const clients: Client[] = [];
+
+/** What a task leaves when it ends, passed or not (tidyTask): this file's state at its start. */
+async function putBack() {
+  for (const c of clients.splice(0)) c.close();
+  AgentGate.revoke();
+  if (ww().model.active !== mainId()) ww().switchTo({ id: mainId() });
+  for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
+  for (const t of gBrowser.tabs.slice(1)) BrowserTestUtils.removeTab(t);
+  Services.prefs.clearUserPref(MCP_ENABLED_PREF);
+  await VimmaControl.settled();
+}
+
+registerCleanupFunction(putBack);
+
+/** add_task, with putBack after the task however it ends. */
+const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
+
+/** A tab in the agent workspace, loaded with `url`, hidden while the window shows `main`. */
+async function openAgentTab(url = PAGE) {
+  const tab = gBrowser.addTab(url, {
+    userContextId: agent().userContextId,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
+  return tab;
+}
+
+/** A connection that has a grant for the session, and its first list of `tab`. */
+async function granted(tab: MozTabbrowserTab) {
+  const c = await connectAgent("example-agent", { track: clients });
+  const id = c.request("agent-elements", { tab: idOf(tab) });
+  AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
+  const r = await c.response(id);
+  Assert.ok(r.ok, `vimma_elements runs: ${r.error?.message}`);
+  return { c, r };
+}
+
+/** Scrolls the page so that the element `id` is in the middle of the screen, or to the end. */
+const scrollPage = (tab: MozTabbrowserTab, id: string | null) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [id], (which: string | null) => {
+    const doc = content.document;
+    if (which) (doc.getElementById(which) as HTMLElement).scrollIntoView({ block: "center" });
+    else content.scrollTo(0, doc.documentElement.scrollHeight);
+  });
+
+/** The texts of a list's elements. */
+const textsOf = (elements: string) =>
+  elements
+    .split("\n")
+    .slice(1, -1)
+    .map((l) => JSON.parse(l))
+    .filter((e) => "label" in e)
+    .map((e) => e.text || e.caption || e.name);
+
+addTidyTask(async function elements_counts_off_screen() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c, r } = await granted(tab);
+  Assert.ok(textsOf(r.result.elements).includes("Top one"), "the top is listed");
+  Assert.ok(textsOf(r.result.elements).includes("Framed shown"), "so is the frame's first button");
+  // Below: the middle's 5, the bottom's 5 (its link, the span in a link counted as the link, the
+  // field and not its label, the disabled button, the select) and the frame's own 3.
+  Assert.deepEqual(r.result.offscreen, { above: 0, below: 13 }, "at the top: all below");
+
+  await scrollPage(tab, "middle");
+  let m = await c.call("agent-elements", { tab: idOf(tab) });
+  Assert.ok(textsOf(m.result.elements).includes("Middle one"), "the middle is listed");
+  Assert.ok(!textsOf(m.result.elements).includes("Top one"), "the top is not");
+  // The frame is off screen, so neither it nor its elements are listed or counted.
+  Assert.deepEqual(m.result.offscreen, { above: 3, below: 5 }, "in the middle: both ways");
+
+  await scrollPage(tab, null);
+  m = await c.call("agent-elements", { tab: idOf(tab), full: true });
+  Assert.ok(textsOf(m.result.elements).includes("Bottom link one"), "the bottom is listed");
+  Assert.deepEqual(m.result.offscreen, { above: 8, below: 0 }, "at the end: all above");
+
+  // A filter keeps the count: it is of every kind the list holds.
+  m = await c.call("agent-elements", { tab: idOf(tab), query: "nothing like this", full: true });
+  Assert.deepEqual(m.result.offscreen, { above: 8, below: 0 }, "a filtered list counts too");
+});
+
+addTidyTask(async function step_list_counts_off_screen() {
+  await mcp(true);
+  const tab = await openAgentTab(SHORT);
+  const { c, r } = await granted(tab);
+  Assert.ok(!("offscreen" in r.result), "a page that fits the screen has no count");
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
+  const o = await c.call("agent-open", { url: PAGE, tab: idOf(tab), elements: true });
+  await loaded;
+  Assert.ok(o.ok, `the open runs: ${o.error?.message}`);
+  const listed = o.result as { offscreen?: unknown };
+  Assert.deepEqual(listed.offscreen, { above: 0, below: 13 }, "the step's list counts too");
+});
+
+addTidyTask(async function off_screen_count_stops_at_its_cap() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    const box = doc.createElement("div");
+    for (let i = 0; i < 6000; i++) box.append(doc.createElement("button"));
+    doc.body.append(box);
+  });
+  const { r } = await granted(tab);
+  const o = r.result.offscreen ?? { above: -1, below: -1 };
+  Assert.equal(o.capped, true, "the count says it stopped");
+  Assert.equal(o.above, 0, "nothing above");
+  Assert.ok(o.below > 4900 && o.below <= 5000, `at most the cap below: ${o.below}`);
+});
+
+addTidyTask(async function off_screen_count_reads_skipped_elements_against_its_cap() {
+  // Targets inside another are not counted, but each is still read: 6,000 of them below the
+  // screen stop the count at its cap as 6,000 counted ones do, so that elements the count skips
+  // cannot make it slow.
+  await mcp(true);
+  const tab = await openAgentTab();
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    const outer = doc.createElement("button");
+    for (let i = 0; i < 6000; i++) {
+      const span = doc.createElement("span");
+      span.tabIndex = 0;
+      span.textContent = "x";
+      outer.append(span);
+    }
+    doc.body.append(outer);
+  });
+  const { r } = await granted(tab);
+  const o = r.result.offscreen ?? { above: -1, below: -1 };
+  Assert.equal(o.capped, true, "the count says it stopped");
+  Assert.ok(o.below <= 14, `only their button is counted: ${o.below}`);
+});
