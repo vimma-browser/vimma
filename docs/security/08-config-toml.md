@@ -1006,7 +1006,7 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
 - F17. `[mcp] sites` (spec: [agent-browser-parity](../specs/agent-browser-parity.md) P24) is a
   list of host names whose sites start every agent task's sites, so the question for a site the
   task has not used (12-agents-mcp.md M95) is not asked there; it removes that question only and
-  gives no grant (M106). It is a key Vimma never writes: no setup step, command or agent
+  gives no grant (M107). It is a key Vimma never writes: no setup step, command or agent
   writes it, so only the user's edit of config.toml or of a file it imports lists a site. A
   value that is not a list of strings is an error (F2). An entry that is not a bare host name as
   written (a wildcard, a scheme or path, a port, a user name, a `%`, a leading or trailing dot,

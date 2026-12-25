@@ -1,4 +1,4 @@
-// `[mcp] sites` (docs/specs/agent-browser-parity.md P24; security.md M106, 08-config-toml F17):
+// `[mcp] sites` (docs/specs/agent-browser-parity.md P24; security.md M107, 08-config-toml F17):
 // the hosts the user lists start every agent task's sites, so writing there raises no site
 // question. Each entry is a host name as written, matched by its site only; anything else (a
 // wildcard, an address, a port, a user name) is reported and left out, never widened.

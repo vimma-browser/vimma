@@ -414,6 +414,38 @@ mod tests {
         assert!(b.next_call().is_none());
     }
 
+    // agent-browser-parity P19: a screenshot step's save_as reaches Vimma as that step's own
+    // call, so Vimma asks about the file as it would for the call alone; a bad name refuses the
+    // whole batch before any step runs.
+    #[test]
+    fn a_screenshot_step_saves_as_its_own_call() {
+        let id = Value::Number(3.0);
+        let b = Batch::check(
+            &id,
+            Era::Legacy,
+            &args(
+                r#"{"steps":[{"tool":"vimma_screenshot","args":{"tab":"7","save_as":"bug.png"}}]}"#,
+            ),
+        )
+        .unwrap();
+        let call = b.next_call().unwrap().unwrap();
+        let (command, sent) = call.tool.command();
+        assert_eq!(command, "agent-screenshot");
+        assert_eq!(sent.to_string(), r#"{"save_as":"bug.png","tab":"7"}"#);
+        let bad = Batch::check(
+            &id,
+            Era::Legacy,
+            &args(
+                r#"{"steps":[{"tool":"vimma_screenshot","args":{"tab":"7","save_as":"../bug.png"}}]}"#,
+            ),
+        );
+        assert!(
+            bad.as_ref()
+                .is_err_and(|e| e.contains("save_as must be a file name ending in .png")),
+            "{bad:?}"
+        );
+    }
+
     // Review finding: a batch keeps at most MAX_BATCH_RESULT bytes of results; the step that
     // passes it is kept whole, and no later step runs.
     #[test]

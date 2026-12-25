@@ -210,7 +210,7 @@ agent's step acts on it: M104), and `vimma_inspect` (a fixed set of facts about 
 label of the agent's current list names, read by the browser's own code in that element's frame,
 never a value, and the page's words inside the untrusted-content delimiters: M105), and
 `[mcp] sites` in config.toml (hosts whose sites start every task's sites, removing the new-site
-question there and nothing else: M106), in force.
+question there and nothing else: M107), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -230,9 +230,10 @@ over its own network without Vimma anyway. A step that may pay, a form submissio
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
 through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
 them under one question (M85), a show, a
-file Vimma's own agent saves or an API reply an agent saves with `save_as` (M75), a
+file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75) or a screenshot it
+saves with `save_as` (M106), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
-M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
+M28, M33, M75, M106). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site for 50 sends until the grant
 ends) that shows
@@ -312,7 +313,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M33, M75); another connection's grant **never** covers it. A
+  that always ask (M11, M13, M19, M28, M33, M75, M106); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -3930,7 +3931,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   the user answered yes showed, before or during a grant, for as long as the connection lasts
   (not a show or a checkpoint);
   the sites of the services in force for the connection in `apis/`; the default search
-  engine's; and those of `[mcp] sites` in config.toml (M106). An agent's reply, page text, a followed link and the other tabs a connection sees
+  engine's; and those of `[mcp] sites` in config.toml (M107). An agent's reply, page text, a followed link and the other tabs a connection sees
   when its grant is made **never** add one. A call that a grant let run without its
   own question (a grant made or released while it waited) asks for its site before it runs.
   Without a grant nothing changes (M1). Following a link the page offers (M18, M29), back,
@@ -4353,7 +4354,43 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`inspect_reads_a_frame_as_the_list_shows_it`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
   [`inspect_gives_at_most_30_aria_attributes`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
   [`inspect_ends_when_the_page_never_answers`](../../tests/browser/browser_vimma_agent_parity_inspect.ts)
-- M106. `[mcp] sites` in config.toml ([agent-browser-parity](../specs/agent-browser-parity.md)
+- M106. A screenshot saved with `save_as` (`agent-screenshot`, `vimma_screenshot`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P19) is a file of M75, which every
+  agent may ask for: its name **must** be a base name under M75's rules that ends in `.png`, in
+  lower case, checked by the protocol validator in the browser before anything is asked or
+  counted (`vimma-ctl mcp` checks it first, with a table of the format characters), so a path, a separator, a leading dot or dash or a hidden character never
+  reaches the folder, which the agent cannot choose. It counts against M75's save rates before
+  anything is asked, whether then answered yes or no, so that a granted agent cannot raise save
+  questions at the screenshot rate. The screenshot itself is asked, granted, counted, drawn and
+  refused as any screenshot is (M31, M32, F21): a sensitive value on screen, a frame Vimma cannot
+  check or an extension's frame refuses it before the file is asked, and a `label` crop or drawn
+  labels are saved as they would be returned. Once the image is made, the save **must** ask every
+  time, under any grant, as a checkpoint with `y` and `n` only, as M75's: `▲`, the page's host as
+  the URL parser gives it, the name Vimma will use, `image/png`, the size in bytes and pixels,
+  `element sd` for a label's crop or `with labels` when labels are drawn, and the folder; `:mcp request` has no text to show for it. The image **must** be a PNG of at most
+  16 MiB (a larger one is refused before the question, naming `label` as the next step), written
+  after the yes as M75 writes a file: to the quarantine folder of M12 checked again, as a hidden
+  `.part` with an exclusive create and mode 0600, through M13's checks of its first bytes and
+  ClamAV, then under the first name not in use, never over a file, link or folder, and listed as
+  a finished agent download that Vimma never opens. The agent **must** receive only one line
+  with the name used, the pixels, the size and the folder, never the image; a no writes nothing
+  and returns `the user declined to save the screenshot`, with the next step, as a `failed`
+  error rather than `denied`: the screenshot was allowed and taken, and a client that retries a
+  denial after a wait must not take it again for a file the user refused. Inside
+  `vimma_batch` a screenshot step with `save_as` is a call of its own (M102), so its file is asked
+  as it would be alone. With `save_as`, the tool's annotations say it is neither read-only nor
+  idempotent. Not covered: the user approves the file without seeing the image, which holds
+  whatever the page showed (personal details on a signed-in page among it, though never a
+  password or card value); the PNG is Vimma's own encoding of the page's pixels, with no chunk
+  of the page's, and the user opens it with a program of their choosing.
+  [`save_as_asks_every_time`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_stays_in_the_agent_download_folder`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_is_refused_as_a_screenshot_is`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`a path, a hidden or dashed name, another type or a control character is refused`](../../packages/vimma-core/test/agent-shot-save.test.ts),
+  [`screenshot_takes_save_as_a_png_name_never_a_path`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_saved_screenshot_is_one_line_and_no_image`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_screenshot_step_saves_as_its_own_call`](../../tools/vimma-ctl/src/mcp/batch.rs)
+- M107. `[mcp] sites` in config.toml ([agent-browser-parity](../specs/agent-browser-parity.md)
   P24; [08-config-toml](08-config-toml.md) F17) names hosts whose sites start every agent task's
   sites, so that under a grant an address or text an agent writes there raises no question for
   its site (M95). It **must** remove that question and nothing else: without a grant every call

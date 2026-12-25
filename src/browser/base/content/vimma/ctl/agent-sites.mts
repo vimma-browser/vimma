@@ -5,7 +5,7 @@
 // The sites a task starts with, on the host side (docs/specs/agent-task-sites.md; security.md
 // M95): those the user named in a conversation or gave it a tab of, the services of `apis/`, the
 // default search engine and the hosts of config.toml's `[mcp] sites` (agent-browser-parity P24,
-// M106), worked out here as registrable domains; the sites of the addresses
+// M107), worked out here as registrable domains; the sites of the addresses
 // the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
 // redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
 // holds are the gate's (T5): this module never imports the gate.
@@ -172,7 +172,7 @@ function configSites(): Set<string> {
  * the conversation or gave it a tab of, one of `[mcp] sites` (P24), a site of a service in force
  * for it (a recorded service's site, the host of a service's `base`, its `sites`), or the default
  * search engine's. The gate holds the others (T3). Only the site question reads this: a grant and
- * every checkpoint are asked as before (M106).
+ * every checkpoint are asked as before (M107).
  */
 export function startsWith(conn: ConnId, site: string) {
   if (!site) return false;
