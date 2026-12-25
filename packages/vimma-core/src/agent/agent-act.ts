@@ -388,13 +388,18 @@ const ONCE_ENABLED = "call vimma_elements again once the page enables it";
  * Why a label of the agent's element list no longer names an element it may act on: the page
  * removed the element, hid it, or loaded a new page, or the label is in no list of this page.
  */
-export type LabelCause = "gone" | "hidden" | "new-page" | "unlisted";
+export type LabelCause = "gone" | "hidden" | "new-page" | "unlisted" | "moved" | "off-screen";
 
 const LABEL_CAUSES: Readonly<Record<LabelCause, string>> = Object.freeze({
   gone: "is gone (the page removed it)",
   hidden: "is hidden (the page hid it after the list)",
   "new-page": "is of an earlier page (a new page loaded)",
   unlisted: "is not in your last vimma_elements list of this page",
+  // agent-browser-parity behaviour 9: an image of one element is cut at the box its list gave.
+  moved:
+    "may have moved (the page scrolled, zoomed or resized after the list, or the list is over 2 " +
+    "minutes old)",
+  "off-screen": "is not on screen (the page moved it out of view)",
 });
 
 /**
@@ -803,6 +808,58 @@ export function screenshotLabels(
     out.push({ label, x: Math.max(0, x), y: Math.max(0, y) });
   }
   return out;
+}
+
+/**
+ * `vimma_screenshot` with `label` (agent-browser-parity behaviour 9): the margin, in the top
+ * frame's CSS pixels, around the element's box, so that the image shows what is next to it.
+ */
+export const AGENT_SCREENSHOT_CROP = Object.freeze({ margin: 16 });
+
+/**
+ * The part of the viewport an image of one element shows (behaviour 9): its box as its list gave
+ * it, with `margin` on every side, its edges rounded outwards to whole pixels and cut to the
+ * viewport, so that nothing off screen is drawn (F21 checks only what is on screen); null when
+ * none of the box is on screen.
+ * @param rect  the element's, in the top frame's CSS pixels
+ * @param viewport  its size in the same pixels
+ */
+export function screenshotCrop(
+  rect: { x: number; y: number; width: number; height: number },
+  viewport: { width: number; height: number },
+  margin: number = AGENT_SCREENSHOT_CROP.margin,
+): { x: number; y: number; width: number; height: number } | null {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  // Written so that NaN anywhere is "not on screen".
+  const shown = right > 0 && bottom > 0 && rect.x < viewport.width && rect.y < viewport.height;
+  if (!shown) return null;
+  const x = Math.max(0, Math.floor(rect.x - margin));
+  const y = Math.max(0, Math.floor(rect.y - margin));
+  const width = Math.min(viewport.width, Math.ceil(right + margin)) - x;
+  const height = Math.min(viewport.height, Math.ceil(bottom + margin)) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+/**
+ * The scale an image of one element is drawn at (behaviour 9): the part's own, as screenshotScale
+ * gives it for the part's size in the chrome's pixels, so that a small element is drawn at the
+ * device's pixels; but the whole viewport is drawn at that scale before it is cut, so never
+ * more than keeps that drawing within AGENT_SCREENSHOT's largest image, width times height
+ * pixels. Null when there is nothing to draw.
+ * @param part  the part's size in the chrome's CSS pixels (the page's times its zoom)
+ * @param viewport  the viewport's, in the same pixels
+ */
+export function screenshotCropScale(
+  part: { width: number; height: number },
+  viewport: { width: number; height: number },
+  dpr: number,
+  maxWidth: number,
+): number | null {
+  const fit = screenshotScale(part.width, dpr, part.height, maxWidth);
+  const area = viewport.width * viewport.height;
+  if (fit === null || !(area > 0)) return null;
+  return Math.min(fit, Math.sqrt((AGENT_SCREENSHOT.width * AGENT_SCREENSHOT.height) / area));
 }
 
 // ---------------------------------------------------------------------------------------------

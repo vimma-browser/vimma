@@ -326,13 +326,26 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 }
 
 /// mcp-forms F18, F20: a tab, whether to draw the labels of its last element list, and whether
-/// to take it at full size (issue #584).
+/// to take it at full size (issue #584); or a label of that list, whose element alone it shows
+/// (agent-browser-parity behaviour 9), never a selector or an area (P3).
 pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "labels", "full"])?;
+    only(arguments, &["tab", "labels", "full", "label"])?;
     let tab = tab_arg(arguments.get("tab"))?;
     let labels = flag_arg(arguments, "labels")?;
     let full = flag_arg(arguments, "full")?;
-    Ok(ToolCall::Screenshot { tab, labels, full })
+    let label = match arguments.get("label") {
+        None => None,
+        some => Some(label_arg(some)?),
+    };
+    if label.is_some() && labels {
+        return Err("vimma_screenshot takes label or labels: true, not both".into());
+    }
+    Ok(ToolCall::Screenshot {
+        tab,
+        labels,
+        full,
+        label,
+    })
 }
 
 /// The largest time `since` takes: what a double holds exactly, as vimma-core's check.
@@ -1609,6 +1622,53 @@ mod tests {
         ] {
             let r = reply(&mut p, &call_line(5, "vimma_fill", &arguments));
             assert!(tool_error_text(&r).contains(says), "{r}");
+        }
+    }
+
+    // agent-browser-parity behaviour 9: vimma_screenshot takes a label of the last element list,
+    // alone or with full; a selector, an area or a label with labels never reaches Vimma.
+    #[test]
+    fn screenshot_takes_a_label_of_the_list() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (arguments, sent) in [
+            (
+                r#"{"tab":"12","label":"sd"}"#,
+                r#"{"label":"sd","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","label":"sd","full":true,"labels":false}"#,
+                r#"{"full":true,"label":"sd","tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().0, "agent-screenshot");
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        for (arguments, says) in [
+            (
+                r##"{"tab":"12","label":"#pay"}"##,
+                "label must be 1 to 3 of the characters",
+            ),
+            (r#"{"tab":"12","label":"sdfg"}"#, "label must be 1 to 3"),
+            (
+                r#"{"tab":"12","label":"sd","labels":true}"#,
+                "vimma_screenshot takes label or labels: true, not both",
+            ),
+            (
+                r#"{"tab":"12","rect":[0,0,9,9]}"#,
+                "unknown argument \"rect\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
         }
     }
 

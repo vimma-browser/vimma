@@ -29,7 +29,7 @@ import {
   isBuiltinConn,
   wrapUntrusted,
 } from "../core/agent.mjs";
-import { ListedSites, actDetail, fillDetail } from "../core/agent-act.mjs";
+import { ListedSites, actDetail, fillDetail, labelRefusal } from "../core/agent-act.mjs";
 import {
   AGENT_PAGE_URL_MAX,
   agentUrl,
@@ -64,6 +64,7 @@ import { AgentDownloads } from "./AgentDownloads.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
+import type { ShotCrop } from "./AgentShot.sys.mjs";
 import { AgentError, denied } from "./agent-errors.mjs";
 import {
   agentPrincipal,
@@ -195,6 +196,35 @@ const KEYS_CALL_MS = 60000;
 const STEP_READ_MS = 330000;
 
 /**
+ * The element `label` names for an image of it (agent-browser-parity behaviour 9): its box as
+ * the connection's current `vimma_elements` list of the page gave it, while the page has not
+ * scrolled since, its zoom and viewport size are as they were (either moves its elements
+ * without a scroll), and the list is younger than AGENT_ELEMENTS.drawMs (as F20's drawn labels),
+ * and while the element is in its document and rendered; else the refusal, in the one form of a
+ * label that no longer works (behaviours 2 and 3).
+ */
+async function labelCrop(
+  conn: ConnId,
+  browser: MozTabBrowser,
+  label: string,
+): Promise<ShotCrop | string> {
+  const found = AgentDrive.element(conn, browser, label);
+  if ("refused" in found) return found.refused;
+  const list = AgentDrive.elementLabels(conn, browser);
+  const now = list?.scroll ? await VimmaActors.scrollPosition(browser) : null;
+  if (!list?.scroll || !now || now.x !== list.scroll.x || now.y !== list.scroll.y) {
+    return labelRefusal(label, "moved");
+  }
+  const view = AgentDrive.viewOf(browser);
+  const was = list.view;
+  if (!was || was.zoom !== view.zoom || was.width !== view.width || was.height !== view.height) {
+    return labelRefusal(label, "moved");
+  }
+  const refused = await AgentAct.shown(found.target, label);
+  return refused ?? { label, rect: found.target.rect, scroll: now };
+}
+
+/**
  * Whether the user is using the tab of `browser` (mcp-drive D13), or a screenshot of it is
  * being taken, which the agent's own steps must not change (mcp-forms F21).
  */
@@ -252,6 +282,7 @@ async function pageElements(
   // Where the page is scrolled before the list is made: labels are drawn on a screenshot only
   // while it has not moved since (F20).
   const scroll = await VimmaActors.scrollPosition(tab.linkedBrowser);
+  const view = AgentDrive.viewOf(tab.linkedBrowser);
   let listed;
   try {
     listed = await AgentAct.elements(tab, {
@@ -267,7 +298,7 @@ async function pageElements(
   }
   if ("refused" in listed) return listed;
   still();
-  AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll);
+  AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll, view);
   if (listed.site) listedSites.set(conn, listed.site, listed.lines);
   return {
     elements: listed.elements,
@@ -1077,12 +1108,14 @@ const COMMANDS = {
    * uses the tab (F27); taken in the background, the tab never selected or shown (M25), and
    * refused while a sensitive field on screen has a value. With `labels`, the labels of the
    * connection's current `vimma_elements` list of the page are drawn on it, if it has not
-   * scrolled since.
+   * scrolled since. With `label`, only that element of the list, with a margin
+   * (agent-browser-parity behaviour 9): a label that no longer names an element where the list
+   * put it is refused before the question and again after it.
    */
   async "agent-screenshot"(
     conn: ConnId,
     state: AgentConn,
-    { tab: id, labels = false, full = false }: AgentArgs["agent-screenshot"],
+    { tab: id, labels = false, full = false, label }: AgentArgs["agent-screenshot"],
     rid: number | undefined,
   ) {
     const agent = agentWorkspace(conn);
@@ -1097,6 +1130,13 @@ const COMMANDS = {
     if (!shotCalls.take(conn, Date.now())) {
       AgentGate.note(conn, "vimma_screenshot", what, "busy");
       throw rateDenied(shotCalls, conn, "vimma_screenshot calls");
+    }
+    if (label !== undefined) {
+      const refused = await labelCrop(conn, asked.tab.linkedBrowser, label);
+      if (typeof refused === "string") {
+        AgentGate.note(conn, "vimma_screenshot", what, "failed");
+        throw new AgentError("failed", refused);
+      }
     }
     await ask(conn, "agent-screenshot", what, state, rid);
     /** After the yes, and once the image is made, the tab must still be as asked (M8). */
@@ -1123,9 +1163,15 @@ const COMMANDS = {
       if (list && !moved) drawn = list.byLabel;
       else stale = true;
     }
+    // Checked again after the question: the page may have moved or hidden it meanwhile.
+    const crop = label === undefined ? null : await labelCrop(conn, browser, label);
+    if (typeof crop === "string") {
+      AgentGate.note(conn, "vimma_screenshot", what, "failed");
+      throw new AgentError("failed", crop);
+    }
     let shot;
     try {
-      shot = await AgentShot.capture(win, tab, drawn, full);
+      shot = await AgentShot.capture(win, tab, drawn, full, crop);
     } catch (e) {
       // Fixed text: an error's message could carry the page's words past the untrusted header.
       console.error("vimma agent-screenshot:", e);
@@ -1146,6 +1192,7 @@ const COMMANDS = {
       height: shot.height,
       ...(labels ? { labels: shot.drawn } : {}),
       ...(stale ? { stale: true } : {}),
+      ...(crop ? { crop: true } : {}),
     };
   },
 

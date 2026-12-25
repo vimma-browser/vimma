@@ -108,11 +108,13 @@ pub enum ToolCall {
         read: bool,
     },
     /// mcp-forms F18: an image of the tab's viewport, with the labels of the last `Elements`
-    /// drawn on it when `labels` (F20); full size when `full` (issue #584).
+    /// drawn on it when `labels` (F20); full size when `full` (issue #584); with `label`, of
+    /// that element's box with a margin instead (agent-browser-parity behaviour 9).
     Screenshot {
         tab: String,
         labels: bool,
         full: bool,
+        label: Option<String>,
     },
     /// mcp-forms F22: the tab's script errors and failed requests, only those after `since`
     /// (ms since the epoch) when given.

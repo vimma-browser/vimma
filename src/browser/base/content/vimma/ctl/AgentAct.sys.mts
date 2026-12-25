@@ -551,6 +551,18 @@ export const AgentAct = {
   },
 
   /**
+   * Whether the element a label names is still in its document and rendered, for an image of it
+   * (agent-browser-parity behaviour 9): the refusal of a label that no longer works, or null.
+   * Nothing on the page changes.
+   */
+  async shown(target: HintTarget, label: string): Promise<string | null> {
+    const element = await bounded(AgentActors.agentInspect(target), null, COLLECT_TIMEOUT_MS);
+    if (!element) return "the page did not answer in time: try again";
+    if (!element.alive) return labelRefusal(label, goneOf(target));
+    return element.hidden ? labelRefusal(label, "hidden") : null;
+  },
+
+  /**
    * The element a label names, as it is now, if an agent may hover it (docs/specs/hover.md
    * decision 9; security.md M67): only on an http or https page, and only while it is still the
    * element listed; nothing else about it is refused, since a hover does none of what makes

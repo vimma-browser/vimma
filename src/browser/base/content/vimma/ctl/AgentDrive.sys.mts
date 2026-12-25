@@ -80,6 +80,11 @@ type LinkSession = {
   source: "links" | "elements";
   byLabel: Map<string, HintTarget>;
   scroll?: { x: number; y: number } | null;
+  /**
+   * a list's page zoom and viewport size when it was made: a change of either moves the page's
+   * elements without a scroll (agent-browser-parity behaviour 9)
+   */
+  view?: { zoom: number; width: number; height: number } | null;
 };
 type DriveContext = {
   /** the agent connection: its labels are its own */
@@ -298,6 +303,7 @@ export const AgentDrive = {
    * A connection's labels for the page now in `browser`, in place of its last `f`'s or list's
    * (D12; mcp-forms F3).
    * @param scroll the top frame's scroll position when they were collected
+   * @param view the page zoom and viewport size then
    */
   remember(
     conn: unknown,
@@ -305,10 +311,18 @@ export const AgentDrive = {
     byLabel: Map<string, HintTarget>,
     source: "links" | "elements",
     scroll: { x: number; y: number } | null = null,
+    view: { zoom: number; width: number; height: number } | null = null,
   ) {
     let labels = sessions.get(conn);
     if (!labels) sessions.set(conn, (labels = new WeakMap()));
-    labels.set(browser, { mark: pageMark(browser), at: Date.now(), source, byLabel, scroll });
+    labels.set(browser, {
+      mark: pageMark(browser),
+      at: Date.now(),
+      source,
+      byLabel,
+      scroll,
+      view,
+    });
   },
 
   /**
@@ -333,7 +347,11 @@ export const AgentDrive = {
     const session = this.current(conn, browser);
     if (session?.source !== "elements") return null;
     if (Date.now() - session.at >= (this._drawMs ?? AGENT_ELEMENTS.drawMs)) return null;
-    return { byLabel: session.byLabel, scroll: session.scroll ?? null };
+    return {
+      byLabel: session.byLabel,
+      scroll: session.scroll ?? null,
+      view: session.view ?? null,
+    };
   },
 
   /**
@@ -381,6 +399,15 @@ export const AgentDrive = {
     // No document has id -1, so the list is current on no page (labelsCurrent).
     session.mark = { doc: -1, url: session.mark.url };
     session.byLabel = new Map();
+  },
+
+  /**
+   * The page zoom and viewport size of `browser` (CSS pixels of the chrome), which a list
+   * records and an image of one of its elements compares (agent-browser-parity behaviour 9).
+   */
+  viewOf(browser: Browser) {
+    const { width, height } = browser.getBoundingClientRect();
+    return { zoom: browser.fullZoom, width, height };
   },
 
   /** Runs `steps` on `tab`, in order, in the background. */
