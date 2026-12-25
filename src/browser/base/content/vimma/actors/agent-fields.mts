@@ -1337,20 +1337,39 @@ function pressSecretOf(el: Element): "password" | "code" | "card" | null {
   return null;
 }
 
+/**
+ * The address of the link `el` is in, as an Enter keypress at it reaches one: the nearest link
+ * on its flattened tree path, through shadow roots, since the key's events are composed and
+ * Firefox follows the first link they pass (Element::PostHandleEventForLinks); null for none.
+ */
+function pressLinkOf(el: Element): string | null {
+  for (let node: Node | null = el; node; node = node.flattenedTreeParentNode) {
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+    const e = node as Element;
+    if (e.localName !== "a" && e.localName !== "area") continue;
+    if (!e.hasAttribute("href") && !e.hasAttributeNS(XLINK, "href")) continue;
+    return linkHrefOf(e) ?? "";
+  }
+  return null;
+}
+
 /** What pressTargetOf answers; the parent checks it again (core parsePressTarget). */
 export type PressTargetRaw = ActTargetRaw & { secret?: "password" | "code" | "card" };
 
 /**
  * The element now, as an agent's key to it would find it (P16), for core's
- * `parsePressTarget`: a click's account of it (actTargetOf) without the link or the form a click
- * would follow or submit, since a key does neither; the secret it reaches; and for Enter, the
+ * `parsePressTarget`: a click's account of it (actTargetOf) without the form a click would
+ * submit, with the link an Enter at it would follow; the secret it reaches; and for Enter, the
  * submission Enter in it makes (enterSubmitOf).
  */
 export function pressTargetOf(el: Element | null | undefined, key: unknown): PressTargetRaw {
   const out: PressTargetRaw = actTargetOf(el);
   if (!el || !out.alive) return out;
-  delete out.href;
   delete out.submit;
+  // Kept for the parent's refusal of Enter in a link (core pressRefusal).
+  const href = pressLinkOf(el);
+  if (href === null) delete out.href;
+  else out.href = cap(href, ACTION);
   const secret = pressSecretOf(el);
   if (secret) out.secret = secret;
   const submit = key === "Enter" ? enterSubmitOf(el) : null;

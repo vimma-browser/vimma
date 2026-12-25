@@ -159,42 +159,54 @@ describe("what a key refuses (P16; security.md M107)", () => {
   const base = { alive: true, kind: "field", text: "x" } as const;
 
   test("never a password, one-time-code, payment card or file field", () => {
-    expect(pressRefusal("sd", { ...base, field: "text", secret: "password" })).toBe(
+    expect(pressRefusal("sd", { ...base, field: "text", secret: "password" }, "Enter")).toBe(
       'field "sd" is a password field; Vimma never sends it keys: ask the user to type it',
     );
-    expect(pressRefusal("sd", { ...base, field: "text", type: "password" })).toBe(
+    expect(pressRefusal("sd", { ...base, field: "text", type: "password" }, "Enter")).toBe(
       'field "sd" is a password field; Vimma never sends it keys: ask the user to type it',
     );
-    expect(pressRefusal("sd", { ...base, field: "text", secret: "code" })).toBe(
+    expect(pressRefusal("sd", { ...base, field: "text", secret: "code" }, "Enter")).toBe(
       'field "sd" is a one-time-code field; Vimma never sends it keys: ask the user to type it',
     );
-    expect(pressRefusal("sd", { ...base, field: "editable", secret: "card" })).toBe(
+    expect(pressRefusal("sd", { ...base, field: "editable", secret: "card" }, "Enter")).toBe(
       'field "sd" is a payment card field; Vimma never sends it keys: ask the user to type it',
     );
-    expect(pressRefusal("sd", { ...base, field: "file" })).toBe(
+    expect(pressRefusal("sd", { ...base, field: "file" }, "Enter")).toBe(
       'field "sd" is a file field; Vimma never sends it keys: ask the user to choose the file',
     );
   });
 
   test("a label that no longer works, a hidden or a disabled element", () => {
-    expect(pressRefusal("sd", { alive: false })).toBe(
+    expect(pressRefusal("sd", { alive: false }, "Enter")).toBe(
       'label "sd" is gone (the page removed it): call vimma_elements again',
     );
-    expect(pressRefusal("sd", { ...base, hidden: true })).toBe(
+    expect(pressRefusal("sd", { ...base, hidden: true }, "Enter")).toBe(
       'label "sd" is hidden (the page hid it after the list): call vimma_elements again',
     );
-    expect(pressRefusal("sd", { ...base, disabled: true })).toBe(
+    expect(pressRefusal("sd", { ...base, disabled: true }, "Enter")).toBe(
       'label "sd" is disabled: call vimma_elements again once the page enables it',
     );
   });
 
   test("fields, selects, editors, buttons and links take keys", () => {
     for (const field of ["text", "select", "editable", undefined]) {
-      expect(pressRefusal("sd", { ...base, ...(field ? { field } : {}) })).toBeNull();
+      expect(pressRefusal("sd", { ...base, ...(field ? { field } : {}) }, "Enter")).toBeNull();
     }
     expect(
-      pressRefusal("sd", { alive: true, kind: "link", text: "x", href: "https://b.example/" }),
+      pressRefusal(
+        "sd",
+        { alive: true, kind: "link", text: "x", href: "https://b.example/" },
+        "ArrowDown",
+      ),
     ).toBeNull();
+  });
+
+  test("enter_on_a_link_is_refused: Firefox follows a link on Enter, untrusted or not", () => {
+    for (const href of ["https://b.example/", "mailto:a@b.example", "javascript:void 0"]) {
+      expect(pressRefusal("sd", { alive: true, kind: "click", text: "x", href }, "Enter")).toBe(
+        'label "sd" is in a link, which Enter would follow: click it with vimma_activate',
+      );
+    }
   });
 
   test("its detail names the key, then the element as a click's does", () => {

@@ -850,12 +850,14 @@ export function parsePressTarget(value: unknown): PressTarget | null {
 }
 
 /**
- * Why a key to `t` is refused, before anything is asked (P16; security.md M107), or null when it
+ * Why `key` to `t` is refused, before anything is asked (P16; security.md M107), or null when it
  * may be asked: never to a password, one-time-code, payment card or file field, nor to an element
- * the page removed, hid or disabled. Any other field, editor, button or link takes a key, since
- * a key reaches no link's address and types nothing.
+ * the page removed, hid or disabled, and never `Enter` to an element in a link, which Firefox
+ * follows on an Enter keypress even when the page dispatched it (Element::PostHandleEventForLinks)
+ * and which `vimma_activate` checks as a link. Any other field, editor, button or link takes a
+ * key, which types nothing.
  */
-export function pressRefusal(label: string, t: PressTarget): string | null {
+export function pressRefusal(label: string, t: PressTarget, key: PressKey): string | null {
   if (!t.alive) return labelRefusal(label, "gone");
   if (t.hidden) return labelRefusal(label, "hidden");
   const secret = t.secret ?? (t.type === "password" ? "password" : undefined);
@@ -867,6 +869,9 @@ export function pressRefusal(label: string, t: PressTarget): string | null {
     return `field "${label}" is a file field; Vimma never sends it keys: ask the user to choose the file`;
   }
   if (t.disabled) return `label "${label}" is disabled: ${ONCE_ENABLED}`;
+  if (key === "Enter" && t.href !== undefined) {
+    return `label "${label}" is in a link, which Enter would follow: click it with vimma_activate`;
+  }
   return null;
 }
 

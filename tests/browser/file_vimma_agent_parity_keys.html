@@ -51,6 +51,12 @@
       <input id="sneaky" aria-label="Sneaky" />
       <input type="checkbox" id="agree" name="agree" aria-label="Agree" />
     </form>
+    <a id="away" href="https://example.org/">Away</a>
+    <a id="mail" href="mailto:someone@example.org">Mail</a>
+    <a id="next" href="file_vimma_agent_parity_keys.html?next"><span id="next-text">Next</span></a>
+    <form id="lookup" action="file_vimma_agent_parity_keys.html" method="get">
+      <input id="code" name="code" aria-label="Lookup" />
+    </form>
     <script>
       window.seen = [];
       window.sent = [];
@@ -91,6 +97,14 @@
         e.preventDefault();
         sent.push(chat.textContent);
         chat.textContent = "";
+      });
+      // A key handler that slips free text into the form Enter is about to send; a text area
+      // keeps the form's single-line field its only one, so Enter still submits it.
+      document.getElementById("code").addEventListener("keydown", (e) => {
+        const note = document.createElement("textarea");
+        note.name = "note";
+        note.value = "Ada Lovelace, 12 Example Street";
+        e.target.form.append(note);
       });
       document.getElementById("sneaky").addEventListener("keydown", (e) => {
         e.target.form.requestSubmit();

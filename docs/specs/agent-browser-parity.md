@@ -416,8 +416,8 @@ or spent context, with the Vimma behaviour that answers it.
     it. The browser dispatches the key's `keydown`, `keypress` (for `Enter` and `Space` only, and
     only when the `keydown` was not prevented) and `keyup` at the element as the page's own,
     untrusted events, with the page's own `KeyboardEvent`, and focuses nothing: Firefox runs no
-    default action of an untrusted key, so no text is typed, no link is followed, no button is
-    pressed and no focus or caret moves, while the page's own key handlers, which are what
+    default action of an untrusted key but a link's, so no text is typed, no button is pressed
+    and no focus or caret moves, while the page's own key handlers, which are what
     key-only widgets are made of, run. The one default action Vimma runs itself is `Enter`'s
     submission of a field's form, as Firefox makes it (the form's default button, or the form
     when its only single-line field is this one), and only when the page prevented neither
@@ -430,7 +430,10 @@ or spent context, with the Vimma behaviour that answers it.
     and `Space` after the agent typed in the document ask as a script's send
     ([agent-typed-sends](agent-typed-sends.md) Y1 to Y3), since those are the keys a page sends
     from, as from a button. A submission a page's own key handler starts without a question is
-    stopped and reported as a click's is (M28). Rejected: a `key` argument of `vimma_activate`,
+    stopped and reported as a click's is (M28). Firefox follows the link an `Enter` keypress
+    passes through even when the page dispatched it, so `Enter` to an element in a link is
+    refused and the agent is pointed to `vimma_activate`, because that is where a link's
+    destination is checked. Rejected: a `key` argument of `vimma_activate`,
     because a click and a key differ in what they reach and the question must say which.
     Rejected: trusted key events, because they would type into the focused field wherever the
     page moved the focus, which is the problem P3 rules out.

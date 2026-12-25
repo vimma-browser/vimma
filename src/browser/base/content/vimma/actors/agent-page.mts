@@ -858,12 +858,22 @@ export class AgentPage {
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
         const down = this.#hooks.key(el, "keydown", fields);
         if (down === null) return false;
+        // The page's keydown may have changed the element: its keypress and Enter's submission
+        // go only to what the question showed (a link, a secret, another form: none).
+        const still = this.#hooks.onPage(el) && this.#pressAsAsked(el, key, asked);
         // A keypress follows only an unprevented keydown, as for a real key.
         const press =
-          !down && events.keypress && this.#hooks.onPage(el)
+          !down && still && events.keypress
             ? this.#hooks.key(el, "keypress", { ...fields, ...events.keypress })
             : null;
-        if (named && !down && press === false && this.#hooks.onPage(el)) {
+        // Checked again after the page's keypress handlers too, as a click is just before it.
+        if (
+          named &&
+          !down &&
+          press === false &&
+          this.#hooks.onPage(el) &&
+          this.#pressAsAsked(el, key, asked)
+        ) {
           // Enter's submission, only to the method and destination the question named.
           const now = enterSubmitOf(el);
           if (now && now.method === named.method && now.action === named.action) {
@@ -892,6 +902,8 @@ export class AgentPage {
       return false;
     }
     if (now.type === "password") return false;
+    // Firefox follows a link on an Enter keypress, untrusted or not; the parent refused one.
+    if (key === "Enter" && now.href !== undefined) return false;
     const named: { method?: unknown; action?: unknown; check?: unknown } | null =
       asked.submit && typeof asked.submit === "object" ? asked.submit : null;
     if (!now.submit !== !named) return false;

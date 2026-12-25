@@ -4406,9 +4406,13 @@ agent` when nothing visible is left, a built-in conversation by its program with
   **must** be sent by Vimma's actor in the element's own frame as the page's own events, built
   with the page's `KeyboardEvent` and dispatched as page script would (`keydown`, a `keypress`
   only for `Enter` and `Space` after an unprevented `keydown`, `keyup`), so that they are
-  untrusted: Firefox runs no default action of theirs, so nothing is typed, no link is
-  followed, no button is pressed and the focus does not move, and the browser window's keys,
-  in another process, never see them. Vimma itself **must** run only one default action:
+  untrusted: Firefox runs no default action of theirs but one, so nothing is typed, no button
+  is pressed and the focus does not move, and the browser window's keys, in another process,
+  never see them. The one is a link's: Firefox follows the link an `Enter` keypress passes
+  through, untrusted or not (`Element::PostHandleEventForLinks`), so `Enter` to an element in a
+  link, found on the flattened tree through shadow roots, **must** be refused before the
+  question and gets no keypress if the page put it in a link since, so that a link is followed
+  only by `vimma_activate`, which checks where it goes (M29, F10). Vimma itself **must** run only one default action:
   `Enter`'s submission of a field's form as Firefox makes it (the form's default button, or the
   form when this is its only single-line field), only when the page prevented neither event,
   and only to the method and destination the question named. That submission **must** be
@@ -4418,10 +4422,13 @@ agent` when nothing visible is left, a built-in conversation by its program with
   submission of their own **must** ask as a script's send (M97). A submission the page's own key
   handler starts without such a question is stopped and logged as a click's (M28), and the
   element is checked again just before the `keydown`, so a page that changed it since the
-  question gets no key. Not covered: what a page's own key handler does with a key it receives
+  question gets no key, and again after the page's `keydown` and `keypress` handlers ran, so
+  that a field a handler adds to the form, or a secret or link it puts the element in, gets no
+  keypress or submission. Not covered: what a page's own key handler does with a key it receives
   is the page's, as with a click: a handler may act on `Enter` or `Space` as on a button, which
-  is why those ask after typing and on a page that may pay; and a page that reads only trusted
-  keys ignores these, and the agent is told nothing changed.
+  is why those ask after typing and on a page that may pay (`Tab`, `Escape` and the arrows do
+  not ask after typing, since pages move and close with them rather than send); and a page
+  that reads only trusted keys ignores these, and the agent is told nothing changed.
   [`page_keys_refuse_text_and_modifiers: the set is fixed and none of it types`](../../packages/vimma-core/test/agent-press.test.ts),
   [`page_keys_refuse_text_and_modifiers: text, a chord or a key outside the set is refused`](../../packages/vimma-core/test/agent-press.test.ts),
   [`never a password, one-time-code, payment card or file field`](../../packages/vimma-core/test/agent-press.test.ts),
@@ -4437,7 +4444,10 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`enter_after_typing_asks_the_send_question`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
   [`a_form_the_page_submits_on_a_key_is_stopped`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
   [`page_keys_never_reach_secret_fields`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
-  [`page_keys_refuse_a_hidden_element`](../../tests/browser/browser_vimma_agent_parity_keys.ts)
+  [`page_keys_refuse_a_hidden_element`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`enter_on_a_link_is_refused: Firefox follows a link on Enter, untrusted or not`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`enter_on_a_link_is_refused`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`enter_rechecks_its_form_after_the_pages_key_handlers`](../../tests/browser/browser_vimma_agent_parity_keys.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

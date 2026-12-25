@@ -334,3 +334,31 @@ addTidyTask(async function page_keys_refuse_a_hidden_element() {
   );
   Assert.deepEqual(await seen(tab), [], "and gets no key");
 });
+
+addTidyTask(async function enter_on_a_link_is_refused() {
+  const { tab, c, by } = await keysTab();
+  for (const text of ["Away", "Mail", "Next"]) {
+    const r = await press(c, tab, by[text], "Enter");
+    Assert.equal(
+      r.error?.message,
+      `label "${by[text]}" is in a link, which Enter would follow: click it with vimma_activate`,
+      `Enter on the link "${text}" is refused`,
+    );
+  }
+  const page = await pageOf(tab);
+  Assert.equal(page.search, "", "no link was followed");
+  Assert.equal(gBrowser.tabs.length, 2, "and no tab opened");
+  // Another key to a link follows nothing: Firefox follows a link only on Enter.
+  const r = await press(c, tab, by.Next, "Space");
+  Assert.ok(r.ok, `Space on a link runs: ${JSON.stringify(r.error)}`);
+  Assert.ok(!r.result.navigated, "and loads nothing");
+});
+
+addTidyTask(async function enter_rechecks_its_form_after_the_pages_key_handlers() {
+  const { tab, c, by } = await keysTab();
+  // An empty one-field form sends nothing of note, so the grant covers Enter in it (K1); the
+  // page's keydown then adds free text to the form, which Vimma's submission must not send.
+  const r = await press(c, tab, by.Lookup, "Enter");
+  Assert.ok(!r.result?.navigated, `the form was not sent: ${JSON.stringify(r)}`);
+  Assert.equal((await pageOf(tab)).search, "", "nothing left the page");
+});

@@ -4416,8 +4416,9 @@ agent press one of `Enter`, `Escape`, `Tab`, `Space` and the arrows on an elemen
   each is a row in `:mcp log`, and keys share the 30 a minute with clicks, fills and hovers. A
   key is never sent while you are using the tab.
 - **Nothing is typed.** The page gets the key as untrusted events, never a letter or a modifier,
-  so it can move a list or close a menu, but no text goes into a field, no link is followed and
-  nothing is focused. Text still goes in with `vimma_fill`.
+  so it can move a list or close a menu, but no text goes into a field and nothing is focused.
+  `Enter` on a link is refused, since it would follow the link: the agent clicks links with
+  `vimma_activate`. Text still goes in with `vimma_fill`.
 - **`Enter` that sends a form asks as the form.** `Enter` in a form's field submits it, as yours
   would, and that is asked every time, with what the form sends, as a click on its button is. On
   a page that may take a payment, every key asks as a payment, and after the agent typed in the

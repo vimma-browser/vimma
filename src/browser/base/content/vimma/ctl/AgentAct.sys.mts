@@ -612,7 +612,7 @@ export const AgentAct = {
     );
     if (!element) return { refused: "the page did not answer in time: try again" };
     if (!element.alive) return { refused: labelRefusal(label, goneOf(target)) };
-    const refused = pressRefusal(label, element);
+    const refused = pressRefusal(label, element, key);
     if (refused) return { refused };
     // A destination cut to the child's cap could not be shown, nor matched at its request.
     if (element.submit && element.submit.action.length >= ELEMENT_REPLY_CAPS.action) {

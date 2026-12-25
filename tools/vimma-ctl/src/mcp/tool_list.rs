@@ -1091,8 +1091,9 @@ fn press_tool() -> Value {
          asks them first, so the call may wait for their answer and be denied; it is also \
          denied while the user is typing in that tab. The element gets the key's keydown, \
          keypress and keyup as events of the page's own script, in the background: nothing is \
-         focused and the browser does nothing of its own with the key, so no link is followed \
-         and no button clicked (click those with vimma_activate). Enter in a field submits its \
+         focused and the browser does nothing of its own with the key, so no button is clicked \
+         (click buttons with vimma_activate); Enter on a link, or on anything inside one, is \
+         refused, since it would follow the link: click links with vimma_activate. Enter in a field submits its \
          form as the browser would, and is asked as that form's submission, naming where it is \
          sent and what it sends; Enter or Space after text you typed into the page is asked as \
          a send of that text; a key on a page that may pay is asked every time; a form the page \
