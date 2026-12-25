@@ -573,15 +573,20 @@ const OFFSCREEN_MAX_MS = 50;
  * deeply nested elements cannot make the list slow or time it out; past either the count is
  * `capped`.
  * @param win  the frame's content window, its layout flushed by the collection before
+ * @param limits  the reads and milliseconds allowed; only a test gives other ones, to check
+ *   each limit apart from the other, which machine speed decides between
  */
-export function countOffScreen(win: Window): OffscreenCount {
+export function countOffScreen(
+  win: Window,
+  limits: { reads: number; ms: number } = { reads: OFFSCREEN_MAX_READS, ms: OFFSCREEN_MAX_MS },
+): OffscreenCount {
   const { vh } = viewportSize(win);
-  const until = ChromeUtils.now() + OFFSCREEN_MAX_MS;
+  const until = ChromeUtils.now() + limits.ms;
   let above = 0;
   let below = 0;
   let reads = 0;
   for (const el of win.document.querySelectorAll(COUNTED)) {
-    if (++reads > OFFSCREEN_MAX_READS || ChromeUtils.now() > until) {
+    if (++reads > limits.reads || ChromeUtils.now() > until) {
       return { above, below, capped: true };
     }
     const name = el.localName;

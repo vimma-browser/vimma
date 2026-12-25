@@ -30,6 +30,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
+const { OFFSCREEN_MAX_READS } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/hints.mjs",
+);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -148,10 +151,9 @@ addTidyTask(async function step_list_counts_off_screen() {
   Assert.deepEqual(listed.offscreen, { above: 0, below: 13 }, "the step's list counts too");
 });
 
-addTidyTask(async function off_screen_count_stops_at_its_cap() {
-  await mcp(true);
-  const tab = await openAgentTab();
-  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+/** Adds 6,000 empty buttons to the page in `tab`, all below its first screen. */
+const addButtonsBelow = (tab: MozTabbrowserTab) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const doc = content.document;
     const box = doc.createElement("div");
     // Below the first screen whatever the window's size: a wide screen holds thousands of
@@ -160,11 +162,46 @@ addTidyTask(async function off_screen_count_stops_at_its_cap() {
     for (let i = 0; i < 6000; i++) box.append(doc.createElement("button"));
     doc.body.append(box);
   });
+
+/** The frame's own off-screen count of the page in `tab`, with the limits given. */
+const countWith = (tab: MozTabbrowserTab, limits: { reads: number; ms: number }) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [limits], (l: { reads: number; ms: number }) => {
+    const { countOffScreen } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/actors/hint-collect.mjs",
+    );
+    return countOffScreen(content, l);
+  });
+
+addTidyTask(async function off_screen_count_stops_at_its_cap() {
+  // Through the list, whichever limit stops it first: the reads, or the time on a slow machine.
+  await mcp(true);
+  const tab = await openAgentTab();
+  await addButtonsBelow(tab);
   const { r } = await granted(tab);
   const o = r.result.offscreen ?? { above: -1, below: -1 };
   Assert.equal(o.capped, true, "the count says it stopped");
   Assert.equal(o.above, 0, "nothing above");
-  Assert.ok(o.below > 4900 && o.below <= 5000, `at most the cap below: ${o.below}`);
+  Assert.ok(o.below > 0 && o.below <= OFFSCREEN_MAX_READS, `at most the cap below: ${o.below}`);
+});
+
+addTidyTask(async function off_screen_count_stops_at_its_read_cap() {
+  // With no time limit, the reads alone stop it: every read is a button below but the page's
+  // own few before them.
+  const tab = await openAgentTab();
+  await addButtonsBelow(tab);
+  const o = await countWith(tab, { reads: OFFSCREEN_MAX_READS, ms: Infinity });
+  Assert.equal(o.capped, true, "the count says it stopped");
+  Assert.equal(o.above, 0, "nothing above");
+  Assert.ok(o.below > 4900 && o.below <= OFFSCREEN_MAX_READS, `the cap below: ${o.below}`);
+});
+
+addTidyTask(async function off_screen_count_stops_at_its_time_limit() {
+  // With its time spent before the first read, the time alone stops it, at a count of nothing
+  // that still says it stopped.
+  const tab = await openAgentTab();
+  await addButtonsBelow(tab);
+  const o = await countWith(tab, { reads: OFFSCREEN_MAX_READS, ms: -1 });
+  Assert.deepEqual(o, { above: 0, below: 0, capped: true }, "stopped before the first read");
 });
 
 addTidyTask(async function off_screen_count_reads_skipped_elements_against_its_cap() {
