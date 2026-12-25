@@ -3377,7 +3377,10 @@ mod tests {
                 ("visible", "true".to_string()),
             ] {
                 if !extra.contains(&format!("\"{key}\":")) {
-                    fields.push_str(&format!(r#","{key}":{value}"#));
+                    fields.push_str(",\"");
+                    fields.push_str(key);
+                    fields.push_str("\":");
+                    fields.push_str(&value);
                 }
             }
             parse(&format!("{{{fields}}}")).unwrap()
@@ -3414,7 +3417,7 @@ mod tests {
              styles, as the page gives them:\n[4 more aria- attributes left out: vimma_inspect \
              gives at most 30.]"
         );
-        for (secret, says) in [
+        for (kind, says) in [
             (
                 "password",
                 "It is a password field: Vimma never gives its value.",
@@ -3424,8 +3427,8 @@ mod tests {
                 "It is a one-time-code field: Vimma never gives its value.",
             ),
         ] {
-            let r = tool_result(&call, Ok(&result(&format!(r#","secret":"{secret}""#))));
-            assert!(texts(&r)[1].contains(says), "{secret}: {r}");
+            let r = tool_result(&call, Ok(&result(&format!(r#","secret":"{kind}""#))));
+            assert!(texts(&r)[1].contains(says), "{kind}");
         }
         let r = tool_result(&call, Ok(&result(r#","left":1000"#)));
         assert!(
