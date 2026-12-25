@@ -48,7 +48,7 @@
               { "name": "vimma_elements", "annotations": { "readOnlyHint": true } },
               { "name": "vimma_activate", "annotations": { "destructiveHint": true } },
               { "name": "vimma_fill", "annotations": { "destructiveHint": true } },
-              { "name": "vimma_screenshot", "annotations": { "readOnlyHint": true } },
+              { "name": "vimma_screenshot", "annotations": { "readOnlyHint": false } },
               { "name": "vimma_console", "annotations": { "readOnlyHint": true } },
               { "name": "vimma_bookmarklet", "annotations": { "destructiveHint": true } },
               { "name": "vimma_hover", "annotations": { "destructiveHint": false } },
