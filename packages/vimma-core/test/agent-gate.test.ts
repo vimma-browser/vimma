@@ -92,6 +92,8 @@ describe("the tools", () => {
       "agent-hover": "vimma_hover",
       // docs/specs/agent-browser-parity.md behaviour 10: a wait is asked as a read.
       "agent-wait": "vimma_wait",
+      // docs/specs/agent-browser-parity.md P22: an inspect is asked as a read.
+      "agent-inspect": "vimma_inspect",
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
       "agent-api-propose": "vimma_api_propose",

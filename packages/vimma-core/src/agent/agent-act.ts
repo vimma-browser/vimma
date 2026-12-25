@@ -122,7 +122,7 @@ const valueText = (s: unknown, max: number) => cutTo(shown(String(s ?? "")), max
  * escaped too, so a value cannot look like a line of its own (security.md M31). JSON.parse reads
  * them back as they were.
  */
-const jsonLine = (o: unknown) =>
+export const jsonLine = (o: unknown) =>
   JSON.stringify(o)
     .replaceAll("<", "\\u003c")
     .replaceAll("\u2028", "\\u2028")

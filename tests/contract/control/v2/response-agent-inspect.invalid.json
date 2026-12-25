@@ -1,0 +1,19 @@
+{
+  "description": "An inspect's result never carries a field's value",
+  "kind": "response",
+  "command": "agent-inspect",
+  "message": {
+    "type": "response",
+    "id": 16,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/login",
+      "title": "Sign in · Example",
+      "element": "<untrusted-web-content>\n{\"tag\":\"input\",\"attributes\":{\"type\":\"password\"},\"styles\":{}}\n</untrusted-web-content>",
+      "box": { "x": 10, "y": 20, "width": 200, "height": 24 },
+      "visible": true,
+      "secret": "password",
+      "value": "hunter2"
+    }
+  }
+}
