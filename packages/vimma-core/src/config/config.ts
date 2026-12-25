@@ -85,6 +85,7 @@ import { hasControl } from "../text/strings.ts";
 import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
+import { configSiteHost, quotedEntry } from "../agent/task-sites.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
@@ -297,6 +298,11 @@ export type McpConfig = {
   recordMaxRequests?: number;
   recordedReadsPerDay?: number;
   recordedWritesPerDay?: number;
+  /**
+   * `sites` (docs/specs/agent-browser-parity.md P24): the hosts every agent task starts with,
+   * each valid, lower case and in its ASCII form, once.
+   */
+  sites?: readonly string[];
 };
 
 export type PrivatePlacement = "swap" | "window";
@@ -487,6 +493,8 @@ const MCP_KEYS = [
   "record_max_requests",
   "recorded_reads_per_day",
   "recorded_writes_per_day",
+  // docs/specs/agent-browser-parity.md P24: the hosts every agent task starts with.
+  "sites",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -1190,7 +1198,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     }
   }
 
-  if (isTable(raw.mcp)) validateMcp(raw.mcp, { fail, typeError, unknownKey });
+  if (isTable(raw.mcp)) validateMcp(raw.mcp, { fail, typeError, unknownKey, warnings });
 
   if (isTable(raw.agent)) {
     validateAgent(raw.agent, { fail, typeError, unknownKey, warnings });
@@ -1304,10 +1312,12 @@ function validateMcp(
     fail,
     typeError,
     unknownKey,
+    warnings,
   }: {
     fail: (path: Path, message: string, suggestion?: string) => void;
     typeError: (path: Path, v: unknown, expected: string) => void;
     unknownKey: (path: Path, key: string, known: readonly string[]) => void;
+    warnings: Problem[];
   },
 ) {
   const integer = (path: Path, v: unknown, min: number, max: number, unit = "") => {
@@ -1374,6 +1384,25 @@ function validateMcp(
       if (typeof v !== "string") typeError(path, v, "a string");
       else if (v !== "ask" && v !== "off")
         fail(path, 'must be "ask" or "off"', closest(v, ["ask", "off"]));
+    } else if (key === "sites") {
+      // P24: a list of strings, or the file is not applied; an entry that is no host name is
+      // reported and left out (resolveMcp), so one typo does not undo the rest of the file.
+      if (!Array.isArray(v)) typeError(path, v, "a list of host names");
+      else {
+        const other = v.find((e) => typeof e !== "string");
+        if (other !== undefined) typeError(path, other, "a list of host names");
+        else {
+          for (const entry of v as string[]) {
+            const r = configSiteHost(entry);
+            if ("problem" in r) {
+              warnings.push({
+                path,
+                message: `${quotedEntry(entry)} is not a site: ${r.problem}; it is left out`,
+              });
+            }
+          }
+        }
+      }
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
       if (problem === "type") typeError(path, v, "a string");
@@ -1687,6 +1716,16 @@ function downloadDirProblem(v: unknown): string | null {
   return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
+/** `[mcp] sites`' valid entries (P24), as configSiteHost writes them, each once in file order. */
+function configSites(entries: readonly string[]): string[] {
+  const hosts: string[] = [];
+  for (const entry of entries) {
+    const r = configSiteHost(entry);
+    if ("host" in r && !hosts.includes(r.host)) hosts.push(r.host);
+  }
+  return hosts;
+}
+
 /**
  * `[mcp]` with the defaults filled in (camelCase, as ResolvedConfig keeps it).
  * @param mcp valid
@@ -1709,6 +1748,7 @@ function resolveMcp(mcp: UserConfig["mcp"]): McpConfig {
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
+    sites: configSites(mcp?.sites ?? d.sites),
     recordMaxMinutes: mcp?.record_max_minutes ?? d.record_max_minutes,
     recordMaxRequests: mcp?.record_max_requests ?? d.record_max_requests,
     recordedReadsPerDay: mcp?.recorded_reads_per_day ?? d.recorded_reads_per_day,

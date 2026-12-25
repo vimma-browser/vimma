@@ -5,7 +5,8 @@
 // Spec: docs/specs/agent-browser-parity.md, delivery 7 (behaviour 14): `:mcp sites` lists, for
 // each connected agent, its grant and how long it lasts, the sites its task may use, and the
 // buttons allowed with `a always here`; `d` on a row ends that one allowance, and what it allowed
-// asks again.
+// asks again. Delivery 17 (P24): the sites of `[mcp] sites` in config.toml start every task's
+// sites, so they raise no site question, and nothing else: no grant, and every checkpoint asks.
 
 "use strict";
 
@@ -20,13 +21,13 @@ const { VimmaControl } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
+const { MCP_ENABLED_PREF, McpHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
-const { noteUserText } = ChromeUtils.importESModule(
+const { noteUserText, siteOfHost, startsWith } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/agent-sites.mjs",
 );
 const { WindowWorkspaces } = ChromeUtils.importESModule(
@@ -67,8 +68,17 @@ async function mcp(on: boolean) {
 
 const clients: Client[] = [];
 
+/** `[mcp]` as config.toml was last read, put back after a test that lists sites in it. */
+const mcpAsRead = McpHost.config;
+
+/** config.toml's `[mcp] sites`, as a read of the file with that line applies it. */
+function configSites(sites: string[]) {
+  McpHost.configure({ ...(mcpAsRead as NonNullable<typeof mcpAsRead>), sites });
+}
+
 async function putBack() {
   if (sitesPicker()?.open) EventUtils.synthesizeKey("KEY_Escape");
+  McpHost.configure(mcpAsRead);
   for (const c of clients.splice(0)) c.close();
   AgentGate.revoke();
   if (ww().model.active !== mainId()) ww().switchTo({ id: mainId() });
@@ -256,4 +266,79 @@ addTidyTask(async function mcp_sites_named_site_stays_ended() {
   noteUserText(conn, "and shop.example.net again");
   await waitUntil(() => rows().includes(NAMED_ROW), "a new message adds it");
   EventUtils.synthesizeKey("KEY_Escape");
+});
+
+/** The site a question names as new to the task, if it does. */
+const newSite = (q: { what: unknown }) => (q.what as { newSite?: { site?: string } }).newSite?.site;
+
+addTidyTask(async function config_sites_skip_only_the_site_question() {
+  await mcp(true);
+  configSites(["shop.example.org"]);
+  const tab = await openAgentTab(BASKET);
+  const c = await connectAgent("example-agent", { track: clients });
+  const conn = AgentGate.allowanceList()[0]?.conn as string | number;
+
+  // A host stands for its whole site, matched exactly: a look-alike or a longer name is another.
+  Assert.ok(startsWith(conn, "example.org"), "the listed host's site starts the task");
+  for (const host of ["evil-example.org", "example.org.example.com", "example.com"]) {
+    Assert.ok(!startsWith(conn, siteOfHost(host)), `${host} is not the listed site`);
+  }
+
+  // Without a grant every request asks, a listed site's included (M1).
+  let id: ControlRequestId<"agent-open" | "agent-activate"> = c.request("agent-open", {
+    tab: idOf(tab),
+    url: SHOP,
+  });
+  let q = await question();
+  Assert.equal(newSite(q), undefined, "asked as any open, not as a new site");
+  AgentGate.answer(q.id, { kind: "deny" });
+  await c.response(id);
+
+  // Under a grant an open of the listed site runs without the site question.
+  const by = await labels(c, tab);
+  const r = await c.call("agent-open", { tab: idOf(tab), url: `${SHOP}?listed` });
+  Assert.ok(r.ok, `the open of a listed site runs unasked: ${JSON.stringify(r.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "and asked nothing");
+
+  // The checkpoints still ask: the listing is not a grant (P24).
+  configSites(["shop.example.org", "example.com"]);
+  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, BASKET);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, BASKET);
+  const again = await labels(c, tab);
+  Assert.ok(again["Tarkista toimitus"] && by["Tarkista toimitus"], "the basket's form button");
+  id = c.request("agent-activate", { tab: idOf(tab), label: again["Tarkista toimitus"] });
+  q = await question();
+  Assert.ok((q.what as { submit?: unknown }).submit, "a form on a listed site asks to send");
+  AgentGate.answer(q.id, { kind: "deny" });
+  await c.response(id);
+
+  // `:mcp sites` shows the listed sites apart, and d says where they come from.
+  await runCommandLine("mcp sites");
+  await waitUntil(() => sitesPicker()?.open, ":mcp sites opens the list");
+  await waitUntil(
+    () => rows().includes("config | example.org | [mcp] sites in config.toml"),
+    `the listed site's row: ${JSON.stringify(rows())}`,
+  );
+  await selectRow("example.org");
+  EventUtils.synthesizeKey("d");
+  await waitForNotice(
+    "mcp: example.org is in [mcp] sites in config.toml; remove it there for writing there to ask",
+  );
+  Assert.ok(
+    rows().some((row) => row.includes("example.org")),
+    "the row stays",
+  );
+
+  // A new read of the file without the line: the site asks again, and the list follows.
+  configSites([]);
+  await waitUntil(
+    () => !rows().some((row) => row.includes("example.org")),
+    "the list drops the site once the file no longer lists it",
+  );
+  EventUtils.synthesizeKey("KEY_Escape");
+  id = c.request("agent-open", { tab: idOf(tab), url: `${SHOP}?unlisted` });
+  q = await question();
+  Assert.equal(newSite(q), "example.org", "the site question is back");
+  AgentGate.answer(q.id, { kind: "deny" });
+  await c.response(id);
 });

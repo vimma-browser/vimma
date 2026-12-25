@@ -61,3 +61,43 @@ export function secretWords(
   if (card) return "asks for a payment card";
   return "";
 }
+
+/** An entry's characters that would hide or reorder it in a warning, written as `\uXXXX`. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+
+/** An entry of `[mcp] sites` as a warning quotes it, on one line and in reading order. */
+export const quotedEntry = (entry: string) =>
+  `"${entry.replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`;
+
+/**
+ * An entry of `[mcp] sites` (docs/specs/agent-browser-parity.md P24; security.md M105): a host
+ * name as written, in its ASCII form, which the host side turns into its site; or why it is not
+ * one. Strict, because the list removes a question: only a bare host is taken, never a pattern,
+ * an address, a port or a user name, which could be read as more or other than the user meant,
+ * and a name the URL parser would rewrite (`1.2`, `0x7f.0.0.1`) is refused rather than guessed.
+ */
+export function configSiteHost(entry: string): { host: string } | { problem: string } {
+  const not = (problem: string) => ({ problem });
+  if (!entry || /[\s\p{C}\p{Z}[\]]/u.test(entry)) return not("it is not a host name");
+  if (entry.includes("*")) return not("a host covers its whole site, so no wildcard is needed");
+  if (/[/\\]/.test(entry)) return not("write the host alone, without https:// or a path");
+  if (entry.includes("@")) return not("write the host alone, without a user name");
+  if (entry.includes(":")) return not("write the host alone, without a port");
+  if (entry.startsWith(".") || entry.endsWith(".")) {
+    return not("write the host alone, without a leading or trailing dot");
+  }
+  let host: string;
+  try {
+    host = new URL(`http://${entry}/`).hostname;
+  } catch {
+    return not("it is not a host name");
+  }
+  if (!/^[a-z0-9.-]+$/.test(host)) return not("it is not a host name");
+  // An ASCII entry must come out as written (case aside); an international one comes out in its
+  // ASCII form, which is how the browser compares it.
+  const ascii = [...entry].every((c) => c.charCodeAt(0) < 0x80);
+  if (ascii && host !== entry.toLowerCase()) {
+    return not("it is not a host name as written; write it as the browser shows it");
+  }
+  return { host };
+}

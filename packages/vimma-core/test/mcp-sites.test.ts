@@ -229,4 +229,37 @@ describe(":mcp sites", () => {
     expect(r.endGrant(1, MIN)).toBe(true);
     expect(r.endGrant(1, MIN)).toBe(false);
   });
+
+  test("a site of [mcp] sites is listed apart, whatever else holds it, and d explains it (P24)", () => {
+    const items = sitesItems(
+      [
+        agent({
+          allowed: [{ key: "site:example.org" }],
+          answered: ["example.org"],
+          named: ["shop.example"],
+          config: ["example.org", "library.example"],
+        }),
+      ],
+      MIN,
+    );
+    expect(items.map((i) => [i.what, i.display, i.detail])).toEqual([
+      ["grant", "requests run without asking", "9m left"],
+      ["config", "example.org", "[mcp] sites in config.toml"],
+      ["config", "library.example", "[mcp] sites in config.toml"],
+      ["site", "shop.example", "named in the conversation"],
+    ]);
+    expect(sitesRow(itemId(items[1] as (typeof items)[number]))).toEqual({
+      what: "config",
+      conn: 1,
+      site: "example.org",
+    });
+    expect(
+      sitesEndText({ what: "config", conn: 1, site: "example.org" }, "claude-code", true),
+    ).toBe(
+      "mcp: example.org is in [mcp] sites in config.toml; remove it there for writing there to ask",
+    );
+    expect(
+      sitesEndText({ what: "config", conn: 1, site: "example.org" }, "claude-code", false),
+    ).toBe("mcp: that allowance had already ended");
+  });
 });

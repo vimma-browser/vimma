@@ -48,13 +48,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * loads no agent has connected, so there are none.
  */
 type TaskSitesApi = {
-  of(conn: ConnId): { answered: string[]; named: string[] };
+  of(conn: ConnId): { answered: string[]; named: string[]; config: string[] };
   everyTask(conn: ConnId, site: string): boolean;
+  inConfig(site: string): boolean;
   end(conn: ConnId, site: string): boolean;
 };
 let taskSites: TaskSitesApi = {
-  of: () => ({ answered: [], named: [] }),
+  of: () => ({ answered: [], named: [], config: [] }),
   everyTask: () => false,
+  inConfig: () => false,
   end: () => false,
 };
 /** Told by ctl/agent-sites.mts when a task's sites change, so an open `:mcp sites` relists. */
@@ -244,11 +246,14 @@ export const McpHost = {
     const gate = lazy.AgentGate;
     const listener = () => changed();
     gate.addListener(listener);
-    // A task's sites change outside the gate: a yes's site, a site named in a conversation.
+    // A task's sites change outside the gate: a yes's site, a site named in a conversation,
+    // and a new read of config.toml's `[mcp] sites` (P24).
     Services.obs.addObserver(listener, TASK_SITES_TOPIC);
+    Services.obs.addObserver(listener, MCP_CHANGED_TOPIC);
     return () => {
       gate.removeListener(listener);
       Services.obs.removeObserver(listener, TASK_SITES_TOPIC);
+      Services.obs.removeObserver(listener, MCP_CHANGED_TOPIC);
     };
   },
 
@@ -267,6 +272,9 @@ export const McpHost = {
     const name = clientName(label);
     let ended: boolean;
     if (row.what === "grant") ended = gate.endGrant(row.conn);
+    // P24: config.toml lists it, and only the user's edit of the file takes it away; `ended`
+    // says whether the file still lists it.
+    else if (row.what === "config") ended = taskSites.inConfig(row.site);
     else if (row.what === "button") ended = gate.endAllowance(row.conn, row.key);
     else {
       // Both, not the first that held it: a site held twice must not stay by its other source.
