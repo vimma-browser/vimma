@@ -127,6 +127,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/load-errors.mjs": typeof import("../src/browser/base/content/vimma/core/load-errors.mjs");
   "chrome://browser/content/vimma/core/load-progress.mjs": typeof import("../src/browser/base/content/vimma/core/load-progress.mjs");
   "chrome://browser/content/vimma/core/logins.mjs": typeof import("../src/browser/base/content/vimma/core/logins.mjs");
+  "chrome://browser/content/vimma/core/mcp-sites.mjs": typeof import("../src/browser/base/content/vimma/core/mcp-sites.mjs");
   "chrome://browser/content/vimma/core/modes.mjs": typeof import("../src/browser/base/content/vimma/core/modes.mjs");
   "chrome://browser/content/vimma/core/motions.mjs": typeof import("../src/browser/base/content/vimma/core/motions.mjs");
   "chrome://browser/content/vimma/core/nativeswap.mjs": typeof import("../src/browser/base/content/vimma/core/nativeswap.mjs");

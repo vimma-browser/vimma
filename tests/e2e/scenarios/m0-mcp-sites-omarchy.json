@@ -1,0 +1,229 @@
+{
+  "name": "m0-mcp-sites-omarchy",
+  "description": "docs/specs/agent-browser-parity.md, delivery 7 (behaviour 14): the real vimma-ctl mcp over stdio opens a delivery check in the agent workspace, answered a (a grant), sends its form after a always here, and opens a page on another site after y. :mcp sites then lists the agent under its name: its grant, the task's sites (the one answered, and the one y added to the grant) and the allowed button with its sends left (m0-mcp-sites-list). d on the second site's row ends it, with a notice, and the rest stays (m0-mcp-sites-ended). In a dark Omarchy theme (tests/e2e/fixtures/omarchy-theme), so the list follows the theme.",
+  "timeoutSeconds": 120,
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:long.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "hold": true
+    },
+    {
+      "mcp": {
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "claude-code",
+            "version": "2.1.0"
+          }
+        },
+        "as": "init"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "init",
+        "expect": {
+          "result": {
+            "protocolVersion": "2025-11-25"
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "notifications/initialized"
+      }
+    },
+    {
+      "keys": ": m c p space o n enter"
+    },
+    {
+      "sleep": 0.5
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "fixture:delivery.html",
+            "elements": true
+          }
+        },
+        "as": "open1"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "mcp-result": {
+        "of": "open1",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              },
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_activate",
+          "arguments": {
+            "tab": "$open1.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace",
+            "label": "$open1.result.content.3.text~\"label\":\"(\\w+)\",\"kind\":\"button\",\"text\":\"Check delivery\""
+          }
+        },
+        "as": "send1"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "a"
+    },
+    {
+      "mcp-result": {
+        "of": "send1",
+        "expect": {
+          "result": {}
+        }
+      }
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "tab": "$open1.result.content.1.text~ in tab (\\w+) of Vimma's agent workspace",
+            "url": "http://localhost:28471/drive.html"
+          }
+        },
+        "as": "open2"
+      }
+    },
+    {
+      "wait-for-state": {
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "mcp-result": {
+        "of": "open2",
+        "expect": {
+          "result": {}
+        }
+      }
+    },
+    {
+      "sleep": 3.5
+    },
+    {
+      "keys": ": m c p space s i t e s enter"
+    },
+    {
+      "wait-for-state": {
+        "notice": false,
+        "agent": {
+          "ran": false
+        }
+      }
+    },
+    {
+      "screenshot": "m0-mcp-sites-omarchy-list"
+    },
+    {
+      "keys": "j j"
+    },
+    {
+      "keys": "d"
+    },
+    {
+      "wait-for-state": {
+        "notice": true
+      }
+    },
+    {
+      "screenshot": "m0-mcp-sites-omarchy-ended"
+    },
+    {
+      "keys": "esc"
+    },
+    {
+      "keys": ": m c p space o f f enter"
+    }
+  ],
+  "prefs": {
+    "vimma.theme.source": "omarchy",
+    "vimma.theme.omarchyPath": "checkout:tests/e2e/fixtures/omarchy-theme"
+  }
+}

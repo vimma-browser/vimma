@@ -4,7 +4,7 @@
 
 // AI agents and the agent workspace (docs/specs/vimma-mcp.md): `[mcp]` from config.toml,
 // the pref `vimma.mcp.enabled` that `:mcp on|off` sets, `:mcp off`'s hold for the session
-// (docs/specs/setup-v2.md decision 16), `:mcp forget` and `:mcp revoke`. The
+// (docs/specs/setup-v2.md decision 16), `:mcp forget`, `:mcp revoke` and `:mcp sites`. The
 // control socket's agent role (ctl/VimmaControl.sys.mts) runs while `state.enabled` is true and
 // hears of every change through MCP_CHANGED_TOPIC.
 
@@ -17,13 +17,17 @@ import {
   parseMcpCommand,
   planMcpSwitch,
 } from "../core/agent.mjs";
-import { logMatches, requestView, triesEnded } from "../core/agent-prompt.mjs";
+import { clientName, logMatches, requestView, triesEnded } from "../core/agent-prompt.mjs";
+import { sitesEndText, sitesItems, sitesRow } from "../core/mcp-sites.mjs";
+import { siteKey } from "../core/task-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
 import type { AgentConfig, McpConfig } from "../core/config.mjs";
 import type { LogFilter } from "../core/agent-prompt.mjs";
+import type { AllowanceItem } from "../core/mcp-sites.mjs";
+import type { ConnId } from "../core/agent.mjs";
 
 /** `:mcp on|off` (decision 3); `[mcp] enabled` in config.toml wins over it (decision 26). */
 export const MCP_ENABLED_PREF = "vimma.mcp.enabled";
@@ -37,6 +41,17 @@ const lazy = {} as Lazy<"AgentGate">;
 ChromeUtils.defineESModuleGetters(lazy, {
   AgentGate: "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 });
+
+/**
+ * The sites each agent's task holds outside its grant, for `:mcp sites`: ctl/agent-sites.mts
+ * hands them in as it loads, since host/ may not import ctl/ (ADR-026 decision 4). Before it
+ * loads no agent has connected, so there are none.
+ */
+type TaskSitesApi = {
+  of(conn: ConnId): { answered: string[]; named: string[] };
+  end(conn: ConnId, site: string): boolean;
+};
+let taskSites: TaskSitesApi = { of: () => ({ answered: [], named: [] }), end: () => false };
 
 /** config.toml's `[mcp]`, once read; until then the defaults apply. */
 let config: McpConfig | null = null;
@@ -195,15 +210,69 @@ export const McpHost = {
     return WorkspaceStore.agent?.name ?? WorkspaceStore.agentName ?? "agent";
   },
 
+  /** ctl/agent-sites.mts's task sites, handed in as it loads (ADR-026 decision 4). */
+  useTaskSites(api: TaskSitesApi) {
+    taskSites = api;
+  },
+
   /**
-   * `:mcp [on|off|forget|revoke|log [<text>]|request]`: returns the notice's text, or null while a y/N
-   * question, the log or the request is open.
+   * `:mcp sites`' rows (docs/specs/agent-browser-parity.md behaviour 14): each connected agent's
+   * grant, the sites its task may use and the buttons `a` allowed, read now.
+   */
+  sitesItems(): AllowanceItem[] {
+    const agents = lazy.AgentGate.allowanceList().map((a) => ({
+      ...a,
+      ...taskSites.of(a.conn),
+    }));
+    return sitesItems(agents, Date.now());
+  },
+
+  /**
+   * Calls `changed` whenever the gate changes (a grant made or ended, an agent gone), while
+   * `:mcp sites` is open; returns what stops it.
+   */
+  watchSites(changed: () => void): () => void {
+    const gate = lazy.AgentGate;
+    const listener = () => changed();
+    gate.addListener(listener);
+    return () => gate.removeListener(listener);
+  },
+
+  /**
+   * `d` on a row of `:mcp sites` (behaviour 14): ends that one allowance, and returns what the
+   * notice says. A site ends whatever made it the task's: a yes to its address, its name in a
+   * conversation, and the grant's `y`.
+   * @param id  the row's id
+   */
+  endSitesRow(id: string): string {
+    const row = sitesRow(id);
+    if (!row) return "mcp: that allowance had already ended";
+    const gate = lazy.AgentGate;
+    const label = gate.allowanceList().find((a) => a.conn === row.conn)?.label;
+    if (label === undefined) return "mcp: that agent is no longer connected";
+    const name = clientName(label);
+    let ended: boolean;
+    if (row.what === "grant") ended = gate.endGrant(row.conn);
+    else if (row.what === "button") ended = gate.endAllowance(row.conn, row.key);
+    else {
+      // Both, not the first that held it: a site held twice must not stay by its other source.
+      const byGrant = gate.endAllowance(row.conn, siteKey(row.site));
+      const byUser = taskSites.end(row.conn, row.site);
+      ended = byGrant || byUser;
+    }
+    return sitesEndText(row, name, ended);
+  },
+
+  /**
+   * `:mcp [on|off|forget|revoke|log [<text>]|request|sites]`: returns the notice's text, or null
+   * while a y/N question, the log, the request or the sites' list is open.
    * @param say  the notice, after the answer
    * @param showLog  opens `:mcp log`'s list (docs/specs/mcp-drive.md D14), with
    *   `:mcp log <text>`'s filter (docs/specs/agent-apis.md behaviour 62)
    * @param showRequest  opens the view of the waiting question's text
    *   (docs/specs/agent-export.md behaviour 7); it stays open only while `waits` holds
    * @param isPrivate  the command was typed in a private window
+   * @param showSites  opens `:mcp sites`' list (docs/specs/agent-browser-parity.md behaviour 14)
    */
   run(
     text: string | undefined,
@@ -212,6 +281,7 @@ export const McpHost = {
     showLog?: (filter: LogFilter | null) => void,
     showRequest?: (view: { title: string; body: string }, waits: () => boolean) => boolean,
     isPrivate = false,
+    showSites?: () => void,
   ): string | null {
     const command = parseMcpCommand(text);
     const agent = WorkspaceStore.agent;
@@ -258,6 +328,14 @@ export const McpHost = {
           return "mcp request: leave full screen to see it";
         }
         return null;
+      }
+      case "sites": {
+        if (showSites) {
+          showSites();
+          return null;
+        }
+        const n = lazy.AgentGate.allowanceList().length;
+        return `mcp sites: ${n} agent${n === 1 ? "" : "s"} connected`;
       }
       case "log": {
         const filter = command.filter === undefined ? null : { text: command.filter };

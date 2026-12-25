@@ -23,6 +23,7 @@ import type { CommandItem } from "./addon-commands.ts";
 import type { PermissionItem, PermissionOp } from "./sitepermissions.ts";
 import type { PopupItem } from "./popups.ts";
 import type { DownloadItem } from "./downloads.ts";
+import type { AllowanceItem } from "../agent/mcp-sites.ts";
 import type { SplitItem } from "../panes/splits.ts";
 import type { BookmarkItem } from "./bookmark-open.ts";
 import type { ApiItem } from "../api/api-list.ts";
@@ -101,7 +102,8 @@ export type AnyItem =
   | DownloadItem
   | SplitItem
   | BookmarkItem
-  | ApiItem;
+  | ApiItem
+  | AllowanceItem;
 export type Field = "display" | "title" | "url" | "workspace" | "markers";
 export type Range = [start: number, end: number];
 export type FieldMatch = { tier: number; score: number; ranges: Range[] };
@@ -129,7 +131,8 @@ export type PickerState = {
  * `permission`: a key on a site permission row (docs/specs/site-permissions.md); `download`: a key
  * on a download row, Enter included, which the host reads with core downloadKey
  * (docs/specs/downloads.md); `api`: a key on a service file's row of `:api list`
- * (docs/specs/agent-apis.md decision 60); `closeTab`: `ctrl+x` on an open tab's row in tab search,
+ * (docs/specs/agent-apis.md decision 60); `allowance`: `d` on a row of `:mcp sites`, which ends
+ * that allowance (docs/specs/agent-browser-parity.md behaviour 14); `closeTab`: `ctrl+x` on an open tab's row in tab search,
  * which stays open; `refuse`: what the host says instead (a pinned tab).
  */
 export type PickerEffect =
@@ -140,12 +143,16 @@ export type PickerEffect =
   | { type: "addon"; op: AddonOp; id: string }
   | { type: "permission"; op: PermissionOp; id: string }
   | { type: "download"; key: string; id: string }
-  | { type: "api"; key: string; id: string };
+  | { type: "api"; key: string; id: string }
+  | { type: "allowance"; id: string };
 /**
  * `commands`: `c`, the command picker with that add-on's commands only
  * (docs/specs/keyboard-logins.md behaviour 11).
  */
 export type AddonOp = "options" | "toggle" | "remove" | "update" | "private" | "commands";
+
+/** `:mcp sites`'s key that ends the selected row's allowance (agent-browser-parity 14). */
+export const MCP_SITES_KEY = "d";
 
 /** The add-on picker's own keys in browse mode. */
 const ADDON_KEYS: Readonly<Record<string, AddonOp>> = Object.freeze({
@@ -415,6 +422,7 @@ export function itemId(item: AnyItem) {
   if (item.kind === "bookmark") return item.bookmarkId;
   if (item.kind === "api") return item.apiId;
   if (item.kind === "command") return item.commandId;
+  if (item.kind === "allowance") return item.allowanceId;
   return item.kind === "addon" ? item.addonId : item.workspaceId;
 }
 
@@ -529,6 +537,8 @@ export function sectionOf(item: AnyItem) {
   if ("kind" in item && item.kind === "download") return item.section;
   // `:api`'s tokens without a service, after the services (agent-apis behaviour 64).
   if ("kind" in item && item.kind === "api") return item.section ?? "";
+  // `:mcp sites`: an agent's rows under its heading (agent-browser-parity behaviour 14).
+  if ("kind" in item && item.kind === "allowance") return item.section;
   // Stryker disable next-line LogicalOperator: `closed` is only ever true when present
   if ("closed" in item && item.closed) return "closed";
   const window = "window" in item ? (item.window ?? 1) : 1;
@@ -836,6 +846,9 @@ export function pickerKey(
         }
         if (m && "kind" in m.item && m.item.kind === "api" && API_LIST_KEYS.includes(key)) {
           return done(state, { type: "api", key, id: m.item.apiId });
+        }
+        if (key === MCP_SITES_KEY && m && "kind" in m.item && m.item.kind === "allowance") {
+          return done(state, { type: "allowance", id: m.item.allowanceId });
         }
         const pop = Object.hasOwn(PERMISSION_KEYS, key) ? PERMISSION_KEYS[key] : undefined;
         if (pop && m && "kind" in m.item && m.item.kind === "permission") {

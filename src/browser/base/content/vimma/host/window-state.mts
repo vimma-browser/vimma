@@ -27,12 +27,14 @@ import {
   CommandPicker,
   DownloadPicker,
   GotoPicker,
+  MCP_SITES,
   MESSAGES,
   PermissionPicker,
   PopupPicker,
   SplitPicker,
   WorkspacePicker,
 } from "../ui/picker.mjs";
+import { McpHost } from "./mcp-ops.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
 import {
@@ -219,6 +221,7 @@ export function newWindowState(
       state.bookmarkPicker.close({ tabChanged: true });
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
+      state.mcpSites.close({ tabChanged: true });
       state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
@@ -432,6 +435,22 @@ export function newWindowState(
       },
     }),
     mcpLog: env.mcpLog,
+    // `:mcp sites` (docs/specs/agent-browser-parity.md behaviour 14): read when it opens and
+    // again whenever the gate changes; `d` ends the selected row's allowance and stays open.
+    mcpSites: new GotoPicker(
+      win,
+      {
+        items: () => McpHost.sitesItems(),
+        activeId: () => null,
+        select: () => {},
+        watch: (changed) => McpHost.watchSites(changed),
+        allowance: (id) => {
+          state.notice.show(McpHost.endSitesRow(id));
+          state.mcpSites.relist();
+        },
+      },
+      MCP_SITES,
+    ),
     // `:messages` (issue #1686): read only, as `:mcp log`.
     messages: new GotoPicker(
       win,

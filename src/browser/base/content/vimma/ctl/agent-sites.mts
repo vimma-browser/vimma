@@ -4,14 +4,15 @@
 
 // The sites a task starts with, on the host side (docs/specs/agent-task-sites.md; security.md
 // M95): those the user named in a conversation or gave it a tab of, the services of `apis/` and
-// the default search engine, worked out here as registrable domains; and the guard that stops a
-// redirect of a load an agent addressed itself to a site outside them (T6). The sites the user
-// answers yes for are `agent-commands.mts`'s and the gate's (T3): this module never imports the
-// gate.
+// the default search engine, worked out here as registrable domains; the sites of the addresses
+// the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
+// redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
+// holds are the gate's (T5): this module never imports the gate.
 
 import { hostsInText } from "../core/task-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
+import { McpHost } from "../host/mcp-ops.mjs";
 
 import type { ConnId } from "../core/agent.mjs";
 
@@ -62,9 +63,58 @@ export function noteUserSite(conn: ConnId, site: string) {
   userSites.set(conn, sites);
 }
 
-/** The conversation is gone. */
+/**
+ * The sites of the addresses the user answered yes on each connection, with or without a grant
+ * (T3), for as long as it lasts: the user saw each of them.
+ */
+const yesSites: Map<ConnId, Set<string>> = new Map();
+
+/** The user answered yes to a question of `conn` that showed an address on `site` (T3). */
+export function noteAnsweredSite(conn: ConnId, site: string) {
+  if (!site) return;
+  const sites = yesSites.get(conn) ?? new Set();
+  sites.add(site);
+  yesSites.set(conn, sites);
+}
+
+/** Whether the user answered yes to an address on `site` for `conn` (T3). */
+export function isAnsweredSite(conn: ConnId, site: string) {
+  return !!yesSites.get(conn)?.has(site);
+}
+
+/**
+ * The sites `conn`'s task holds outside its grant, for `:mcp sites`
+ * (docs/specs/agent-browser-parity.md behaviour 14), and `d` on one of their rows, handed to the
+ * host below, as host/ may not import ctl/ (ADR-026 decision 4).
+ */
+export const TaskSites = {
+  /**
+   * Those answered yes (T3) and those named in a conversation or given a tab of (T2). The search
+   * engine's and the services' are not listed: they are every task's, and end when the engine or
+   * the service changes.
+   */
+  of(conn: ConnId) {
+    return { answered: [...(yesSites.get(conn) ?? [])], named: [...(userSites.get(conn) ?? [])] };
+  },
+
+  /**
+   * `site` is no longer one of `conn`'s task by an answer or by its name in a conversation; what
+   * the grant holds is the gate's to end.
+   * @returns whether it was
+   */
+  end(conn: ConnId, site: string) {
+    const answered = !!yesSites.get(conn)?.delete(site);
+    const named = !!userSites.get(conn)?.delete(site);
+    return answered || named;
+  },
+};
+
+McpHost.useTaskSites(TaskSites);
+
+/** The connection or the conversation is gone. */
 export function forgetUserSites(conn: ConnId) {
   userSites.delete(conn);
+  yesSites.delete(conn);
 }
 
 /**

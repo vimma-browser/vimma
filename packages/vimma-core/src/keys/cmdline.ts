@@ -319,7 +319,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "mcp",
     "optional",
     "mcp.command",
-    "Agents (MCP): on, off, revoke, forget, log; without: the status",
+    "Agents (MCP): on, off, revoke, forget, log, sites; without: the status",
   ),
   // docs/specs/vimma-mcp.md decision 29 D: full control (vimma.control.enabled) for a while.
   cmd(

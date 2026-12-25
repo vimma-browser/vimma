@@ -49,7 +49,13 @@ import {
 } from "./agent-tabs.mjs";
 import { wf } from "./agent-steps.mjs";
 import { raisePriority } from "./agent-waits.mjs";
-import { forgetUserSites, siteOfUrl, startsWith } from "./agent-sites.mjs";
+import {
+  forgetUserSites,
+  isAnsweredSite,
+  noteAnsweredSite,
+  siteOfUrl,
+  startsWith,
+} from "./agent-sites.mjs";
 import { siteKey } from "../core/task-sites.mjs";
 import type { CallRate, ConnId } from "../core/agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
@@ -227,13 +233,7 @@ const granted = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn
  * every task of it starts with, or one its grant in force holds.
  */
 const isTaskSite = (conn: ConnId, site: string) =>
-  startsWith(conn, site) || !!yesSites.get(conn)?.has(site) || AgentGate.hasTaskSite(conn, site);
-
-/**
- * The sites of the addresses the user answered yes on each connection, with or without a grant
- * (agent-task-sites T3), for as long as it lasts: the user saw each of them.
- */
-const yesSites: Map<ConnId, Set<string>> = new Map();
+  startsWith(conn, site) || isAnsweredSite(conn, site) || AgentGate.hasTaskSite(conn, site);
 
 /**
  * The user answered a question of `conn` yes (agent-task-sites T3): the site of the address the
@@ -245,11 +245,7 @@ const yesSites: Map<ConnId, Set<string>> = new Map();
 function answeredSites(conn: ConnId, command: string, what: GateWhat) {
   const w = what as { url?: unknown; pay?: unknown; submit?: unknown; newSite?: unknown };
   if (command === "agent-show" || w.pay || w.submit || w.newSite) return;
-  const site = typeof w.url === "string" ? siteOfUrl(w.url) : "";
-  if (!site) return;
-  const sites = yesSites.get(conn) ?? new Set();
-  sites.add(site);
-  yesSites.set(conn, sites);
+  noteAnsweredSite(conn, typeof w.url === "string" ? siteOfUrl(w.url) : "");
 }
 
 /**
@@ -365,7 +361,6 @@ export function forgetListedSites(conn: ConnId) {
 export function forgetAgentConnection(conn: ConnId) {
   signInTasks.delete(conn);
   forgetUserSites(conn);
-  yesSites.delete(conn);
   opens.forget(conn);
   loads.forget(conn);
   keyCalls.forget(conn);
