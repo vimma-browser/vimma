@@ -492,17 +492,26 @@ export function actRefusal(
  * Why a double-click on an element is refused, before anything is asked
  * (agent-browser-parity P17; security.md M106), or null when it is asked as a click is. Its
  * second click would repeat what the first did: pay again (`pay`), send the form again
- * (`submit`), or load the page again (`leaves`: a link to another document), and one yes must
- * not stand for two of those.
+ * (`submit`), send what the agent typed again from a page's script (`typed`, agent-typed-sends
+ * Y2), or load the page again (`leaves`: a link to another document), and one yes must not
+ * stand for two of those.
  */
 export function doubleRefusal(
   label: string,
-  { submit, pay, leaves }: { submit: boolean; pay: boolean; leaves: boolean },
+  {
+    submit,
+    pay,
+    leaves,
+    typed,
+  }: { submit: boolean; pay: boolean; leaves: boolean; typed: boolean },
 ): string | null {
   const next = "call vimma_activate without count";
   if (pay) return `label "${label}" may pay, which a double-click would do twice: ${next}`;
   if (submit) {
     return `label "${label}" submits a form, which a double-click would send twice: ${next}`;
+  }
+  if (typed) {
+    return `label "${label}" may send what was typed into the page, which a double-click would send twice: ${next}`;
   }
   if (leaves) {
     return `label "${label}" is a link to another page, which a double-click would load twice: ${next}`;

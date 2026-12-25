@@ -725,6 +725,11 @@ export class AgentPage {
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
         return this.#hooks.press(el, () => this.#asAsked(el, asked) && reaches(), detail);
       };
+      // P17, M106: what would make a click ask every time (its words, mcp-checkpoints C6, and
+      // the page's card fields) as the first press found it; the second runs only while so.
+      const looks = () =>
+        JSON.stringify([actTargetOf(el).kind, payInfoOf(el, "click")?.texts ?? [], this.cards()]);
+      const before = double ? looks() : "";
       // Only a click the question named as a submission has one to name (M28).
       const ran = asked.submit
         ? this.#claimSubmission(click.step, press)
@@ -732,13 +737,13 @@ export class AgentPage {
       if (!ran) return "skipped";
       if (!double) return "clicked";
       // P17: the second press in a task of its own, as a person's comes after the page has
-      // handled the first, checked again as the first was; the dblclick after it, while the
-      // element is still on the page. The step stays pending until then, so the parent's wait
+      // handled the first, checked again as the first was and against what it looked like then;
+      // the dblclick after it, while the element is still on the page. The step stays pending until then, so the parent's wait
       // starts after the last event; `once` says the second press did not run.
       Services.tm.dispatchToMainThread(() => {
         let second = false;
         try {
-          second = press(2);
+          second = looks() === before && press(2);
           if (second) this.#hooks.dblclick(el);
         } catch {
           // The page broke the second press or its dblclick: what ran is said.

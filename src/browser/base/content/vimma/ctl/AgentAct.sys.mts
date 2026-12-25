@@ -784,8 +784,9 @@ export const AgentAct = {
       blocked.push(...AgentActors.agentSettle(browser));
       const after = {
         ...afterStep(browser, before, dialogs.dialog, blocked, stopped),
-        // agent-browser-parity P17: the page let only the first press of a double-click run.
-        ...(outcome === "once" ? { once: true as const } : {}),
+        // agent-browser-parity P17: the second press of a double-click did not run; a frame's
+        // `once` for a single click is not believed.
+        ...(double && outcome === "once" ? { once: true as const } : {}),
       };
       return after.navigated || after.loading || !changed ? after : { ...after, changed };
     } finally {

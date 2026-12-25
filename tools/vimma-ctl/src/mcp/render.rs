@@ -2056,14 +2056,14 @@ fn activate_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> 
     };
     let double = *double;
     let at = format!("in tab {tab} of Vimma's agent workspace");
-    // agent-browser-parity P17: a double-click the page let only the first click of run says
-    // so, since the page saw one click and no dblclick.
+    // agent-browser-parity P17: a double-click whose second press did not run says so, since
+    // the page saw one click and no dblclick.
     let line = match result.get("once") {
         None if double => format!("Double-clicked {label} {at}, in the background."),
         None => format!("Clicked {label} {at}, in the background."),
         Some(Value::Bool(true)) if double => format!(
-            "Clicked {label} {at} once, in the background: the page changed the element after \
-             the first click, so the second click and the dblclick did not run. Call \
+            "Clicked {label} {at} once, in the background: the second click and the dblclick \
+             did not run, because the element or the page changed after the first click. Call \
              vimma_elements to see the page now."
         ),
         Some(_) => return Err("Vimma's result has a bad once".into()),
@@ -3584,8 +3584,8 @@ mod tests {
         assert!(
             body.contains(
                 "Clicked sd in tab 12 of Vimma's agent workspace once, in the background: the \
-                 page changed the element after the first click, so the second click and the \
-                 dblclick did not run. Call vimma_elements to see the page now."
+                 second click and the dblclick did not run, because the element or the page \
+                 changed after the first click. Call vimma_elements to see the page now."
             ),
             "{body}"
         );

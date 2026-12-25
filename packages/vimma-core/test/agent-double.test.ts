@@ -54,19 +54,26 @@ describe("agent-activate's count", () => {
 });
 
 describe("what a double-click is refused on", () => {
-  test("a submission, a payment and a link to another page, each with its next step", () => {
-    expect(doubleRefusal("sd", { submit: true, pay: false, leaves: false })).toBe(
+  test("a submission, a payment, a link to another page and a typed send, each with its next step", () => {
+    expect(doubleRefusal("sd", { submit: true, pay: false, leaves: false, typed: false })).toBe(
       'label "sd" submits a form, which a double-click would send twice: call vimma_activate without count',
     );
-    expect(doubleRefusal("sd", { submit: false, pay: true, leaves: false })).toBe(
+    expect(doubleRefusal("sd", { submit: false, pay: true, leaves: false, typed: false })).toBe(
       'label "sd" may pay, which a double-click would do twice: call vimma_activate without count',
     );
-    expect(doubleRefusal("sd", { submit: false, pay: false, leaves: true })).toBe(
+    expect(doubleRefusal("sd", { submit: false, pay: false, leaves: true, typed: false })).toBe(
       'label "sd" is a link to another page, which a double-click would load twice: call vimma_activate without count',
     );
     // A payment is named before a submission: it is what a second click would repeat worst.
-    expect(doubleRefusal("sd", { submit: true, pay: true, leaves: false })).toMatch(/may pay/);
-    expect(doubleRefusal("sd", { submit: false, pay: false, leaves: false })).toBeNull();
+    expect(doubleRefusal("sd", { submit: true, pay: true, leaves: false, typed: true })).toMatch(
+      /may pay/,
+    );
+    expect(doubleRefusal("sd", { submit: false, pay: false, leaves: false, typed: true })).toBe(
+      'label "sd" may send what was typed into the page, which a double-click would send twice: call vimma_activate without count',
+    );
+    expect(
+      doubleRefusal("sd", { submit: false, pay: false, leaves: false, typed: false }),
+    ).toBeNull();
   });
 });
 
@@ -140,9 +147,9 @@ describe("the built-in agent's vimma_activate", () => {
         toolResult("vimma_activate", { tab: "9", label: "sd", count: 2 }, { ...page, once: true }),
       )[1],
     ).toBe(
-      "Clicked sd in tab 9 of Vimma's agent workspace once, in the background: the page " +
-        "changed the element after the first click, so the second click and the dblclick did " +
-        "not run. Call vimma_elements to see the page now.\nNo new page loaded.",
+      "Clicked sd in tab 9 of Vimma's agent workspace once, in the background: the second " +
+        "click and the dblclick did not run, because the element or the page changed after the " +
+        "first click. Call vimma_elements to see the page now.\nNo new page loaded.",
     );
   });
 });

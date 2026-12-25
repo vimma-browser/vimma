@@ -1630,19 +1630,12 @@ const COMMANDS = {
     }
     // mcp-checkpoints C6: a click that may pay; Behaviour 4: what a submission sends.
     const pay = await AgentAct.payment(browser, { target: found.target, text: element.text });
-    // P17, security.md M106: a double-click whose second click would pay, send a form or load a
-    // page again is refused before the question, so that one yes never stands for two of them.
     // Y5: a button, or a link that leads to no other document (`javascript:`, or this page with
     // another fragment), as a page's script sends from; not an option, tab or other clickable.
     const scriptLink =
       !!element.href &&
       (/^javascript:/i.test(element.href) ||
         element.href.replace(/#.*$/s, "") === tabUrl(asked.tab).replace(/#.*$/s, ""));
-    const leaves = !!element.href && !scriptLink;
-    const once = double
-      ? doubleRefusal(label, { submit: !!element.submit, pay: !!pay, leaves })
-      : null;
-    if (once) throw refuse("failed", new AgentError("failed", once));
     // agent-browser-parity P15: text the agent inserted in an editor of another frame of the tab
     // is sent text too, as a script of the page may send it with this click.
     // Asked only for a click that may send: a submission, or a script's button.
@@ -1704,6 +1697,25 @@ const COMMANDS = {
           site: wf(site),
         };
       }
+    }
+    // P17, security.md M106: a double-click whose second click would pay, send a form or what
+    // was typed, or load a page again is refused before the question, so that one yes never
+    // stands for two of them. A link stays on its page only when it names a fragment of its own
+    // document: one without a fragment loads that document again.
+    if (double) {
+      const href = element.href ?? "";
+      const own = found.target.wg?.documentURI?.spec ?? tabUrl(asked.tab);
+      const leaves =
+        !!href &&
+        !/^javascript:/i.test(href) &&
+        !(href.includes("#") && href.replace(/#.*$/s, "") === own.replace(/#.*$/s, ""));
+      const no = doubleRefusal(label, {
+        submit: !!element.submit,
+        pay: !!pay,
+        leaves,
+        typed: !!typed,
+      });
+      if (no) throw refuse("failed", new AgentError("failed", no));
     }
     const grantedNow = granted(conn);
     const what = {

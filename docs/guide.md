@@ -4375,11 +4375,12 @@ again`), so that it lists the page again instead of guessing.
   `dblclick` event, each as untrusted as a single click's. It is asked, granted, counted and
   logged as one click, and the question and the notice say so
   (`◇ claude-code wants vimma_activate: 2 "Sheet" example.com/sheet  sg button "Edit cell" (double-click)`).
-  A link to another page, a button that submits a form and one that may pay are refused for a
-  double-click before you are asked, because the second click would load, send or pay again
-  where you allowed it once; the agent clicks those once. A page that changes or removes the
-  element after the first click gets no second click, and the agent is told that only the first
-  ran.
+  A link to another page (or to the same page without a `#` part), a button that submits a form,
+  one that may pay and one that may send what the agent typed are refused for a double-click
+  before you are asked, because the second click would load, send or pay again where you allowed
+  it once; the agent clicks those once. A page that changes or removes the element after the
+  first click, or starts showing a payment card field, gets no second click, and the agent is
+  told that only the first ran.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
   tab for you; the agent only learns its text, as untrusted content.
 - **A grant covers clicks** (not submissions or payments): each shows

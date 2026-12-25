@@ -161,6 +161,13 @@ addTidyTask(async function activate_count_2_double_clicks() {
     "the second press and the dblclick carry the click count 2",
   );
   Assert.ok(await editorShown(tab), "the page's dblclick handler ran");
+  Assert.deepEqual(
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+      JSON.parse(JSON.stringify(content.wrappedJSObject.dblclick)),
+    ),
+    { trusted: false, active: false },
+    "the dblclick is untrusted and gives the page no user activation (M26)",
+  );
   Assert.equal(AgentGate.log[0].tool, "vimma_activate", "one row in :mcp log");
   Assert.equal(AgentGate.log[0].detail, `${label} button "Edit cell" · double-click`, "named so");
   Assert.equal(
@@ -178,6 +185,8 @@ addTidyTask(async function activate_count_2_refuses_what_a_second_click_repeats(
     "Send note": `label "${by["Send note"]}" submits a form, which a double-click would send twice: call vimma_activate without count`,
     "Pay now": `label "${by["Pay now"]}" may pay, which a double-click would do twice: call vimma_activate without count`,
     "Other page": `label "${by["Other page"]}" is a link to another page, which a double-click would load twice: call vimma_activate without count`,
+    // A link to this very page, without a fragment, loads it again.
+    "Reload page": `label "${by["Reload page"]}" is a link to another page, which a double-click would load twice: call vimma_activate without count`,
   };
   for (const [text, message] of Object.entries(refusals)) {
     Assert.ok(by[text], `${text} is listed`);
@@ -225,4 +234,100 @@ addTidyTask(async function activate_count_1_is_a_single_click() {
   );
   Assert.ok(!(await editorShown(tab)), "the dblclick handler did not run");
   Assert.equal(AgentGate.log[0].detail, `${by["Edit cell"]} button "Edit cell"`, "a plain click");
+});
+
+addTidyTask(async function activate_count_2_skips_a_second_click_that_would_pay() {
+  // M106: the second press is checked again as the first was, and also for what would make a
+  // single click ask every time: the element's words and the page's card fields.
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c, by } = await listed(tab);
+  for (const [text, id] of [
+    ["Continue", "turns"],
+    ["Add card", "cards"],
+  ]) {
+    const r = await c.call("agent-activate", { tab: idOf(tab), label: by[text], count: 2 });
+    Assert.ok(r.ok, `${text}: the first click runs: ${r.error?.message}`);
+    Assert.equal(r.result.once, true, `${text}: the result says only the first click ran`);
+    Assert.deepEqual(
+      kinds(await seen(tab)).filter((e) => e.endsWith(` ${id}`)),
+      [`mousedown ${id}`, `mouseup ${id}`, `click ${id}`],
+      `${text}: no second click and no dblclick`,
+    );
+  }
+});
+
+addTidyTask(async function activate_count_2_refuses_a_click_that_may_send_what_was_typed() {
+  // M106, agent-typed-sends Y2: a script's button after the agent typed asks every time, since
+  // it may send the text; a double-click there would send it twice.
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c, by } = await listed(tab);
+  const fill = await c.call("agent-fill", {
+    tab: idOf(tab),
+    fields: [{ label: by.Memo, value: "meet at noon" }],
+  });
+  Assert.ok(fill.ok, `the memo is filled: ${fill.error?.message}`);
+  const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Save draft"], count: 2 });
+  Assert.equal(
+    r.error?.message,
+    `label "${by["Save draft"]}" may send what was typed into the page, which a double-click would send twice: call vimma_activate without count`,
+    "refused",
+  );
+  Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
+  Assert.ok(!(await seen(tab)).some((e) => e.includes("draft")), "nothing was clicked");
+});
+
+add_task(async function the_child_refuses_a_double_click_sent_with_a_submission() {
+  // M106: the parent never sends one; a double-click named with a submission clicks nothing,
+  // while the same click without count is taken, so the setup is one a single click passes.
+  await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
+    const r = await SpecialPowers.spawn(browser, [], async () => {
+      const { AgentPage } = ChromeUtils.importESModule(
+        "chrome://browser/content/vimma/actors/agent-page.mjs",
+      );
+      const doc = content.document;
+      const send = doc.getElementById("send") as HTMLButtonElement;
+      const form = doc.getElementById("form") as HTMLFormElement;
+      const actor = {
+        document: doc,
+        contentWindow: content,
+        docShell: content.docShell,
+        manager: { isCurrentGlobal: true, innerWindowId: content.windowGlobalChild?.innerWindowId },
+        sendAsyncMessage: () => {},
+      } as unknown as JSWindowActorChild;
+      const pressed: number[] = [];
+      const agent = new AgentPage(actor, {
+        onPage: ((el) => !!el?.isConnected && el.ownerDocument === doc) as (
+          el: Element | null | undefined,
+        ) => el is Element,
+        press: () => {
+          pressed.push(1);
+          return false;
+        },
+        asAgent: (fn) => fn(),
+        beforeSubmitCheck: () => null,
+        hover: () => false,
+        releaseHover: () => false,
+        dblclick: () => false,
+      });
+      agent.listed = { gen: 4, els: [new WeakRef(send)] };
+      const click = {
+        op: "activate",
+        gen: 4,
+        id: 0,
+        href: null,
+        until: Date.now() + 30000,
+        submit: { method: "get", action: form.action },
+      };
+      const double = agent.element({ ...click, count: 2 });
+      await new Promise((resolve) => Services.tm.dispatchToMainThread(() => resolve(null)));
+      const pressedAfterDouble = pressed.length;
+      const single = agent.element(click);
+      return { double, pressedAfterDouble, single };
+    });
+    Assert.equal(r.double, "changed", "a double-click with a submission is refused");
+    Assert.equal(r.pressedAfterDouble, 0, "and nothing was pressed");
+    Assert.equal(r.single, "ok", "the same click without count is taken");
+  });
 });

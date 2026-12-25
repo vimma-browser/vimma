@@ -300,7 +300,7 @@ export const AGENT_TOOL_LIST: ReadonlyArray<{
           type: "integer",
           enum: [1, 2],
           description:
-            "2 for a double-click: two clicks, then a dblclick event, asked as one click is. Refused on a button that submits a form or may pay and on a link to another page. Default 1.",
+            "2 for a double-click: two clicks, then a dblclick event, asked as one click is. Refused on a button that submits a form, may pay or may send what you typed, and on a link to another page. Default 1.",
         },
       },
       additionalProperties: false,
