@@ -122,6 +122,14 @@ pub enum ToolCall {
         tab: String,
         since: Option<u64>,
     },
+    /// agent-browser-parity behaviour 10: a wait until `text` is on the tab's page or an
+    /// element there matches `query`, for `timeout` seconds (Vimma's default when none).
+    Wait {
+        tab: String,
+        text: Option<String>,
+        query: Option<String>,
+        timeout: Option<u8>,
+    },
     /// docs/specs/hover.md decision 9: one element of the tab hovered by its label from
     /// `Elements`, held until released; or, with no label, the connection's hover there released.
     Hover {

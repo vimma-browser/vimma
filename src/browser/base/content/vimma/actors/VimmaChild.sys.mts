@@ -104,6 +104,7 @@ export type ChildMessage =
   | { name: "Vimma:AgentElement"; data: Parameters<AgentPage["element"]>[0] }
   | { name: "Vimma:AgentQuiet"; data: Parameters<AgentPage["quiet"]>[0] }
   | { name: "Vimma:AgentConsole"; data: Parameters<AgentPage["consoleEntries"]>[0] }
+  | { name: "Vimma:AgentWaitText"; data: Parameters<AgentPage["waitText"]>[0] }
   | { name: "Vimma:AgentStorage"; data: Parameters<AgentPage["pageStorage"]>[0] }
   | { name: "Vimma:Caret"; data: unknown }
   | { name: "Vimma:LinkUrls"; data: { from?: unknown } | null | undefined }
@@ -1270,6 +1271,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.quiet(msg.data);
       case "Vimma:AgentConsole":
         return this.#agent.consoleEntries(msg.data);
+      case "Vimma:AgentWaitText":
+        return this.#agent.waitText(msg.data);
       case "Vimma:AgentCards":
         return this.#agent.cards();
       case "Vimma:AgentSecretFields":
@@ -1414,6 +1417,7 @@ export class VimmaChild extends JSWindowActorChild {
     hover?: boolean;
     hoverToo?: boolean;
     filterTexts?: boolean;
+    probe?: boolean;
   }) {
     const gen = data?.gen;
     const win = this.contentWindow;
@@ -1451,8 +1455,11 @@ export class VimmaChild extends JSWindowActorChild {
     });
     // An agent's collection is never followed through the user's targets: the user's targets of
     // this frame stay as they were, and an agent's elements are kept apart.
-    if (elements) this.#agent.listed = { gen, els: targets.map((t) => new WeakRef(t.el)) };
-    else if (!texts) {
+    // An agent's wait (agent-browser-parity behaviour 10) looks and keeps nothing.
+    const probe = elements && data.probe === true;
+    if (elements) {
+      if (!probe) this.#agent.listed = { gen, els: targets.map((t) => new WeakRef(t.el)) };
+    } else if (!texts) {
       this.#hints = {
         gen,
         els: targets.map((t) => new WeakRef(t.el)),
@@ -1464,7 +1471,7 @@ export class VimmaChild extends JSWindowActorChild {
       };
     }
     // agent-browser-parity behaviour 8: how many more there are above and below the list.
-    const offscreen = elements ? countOffScreen(win) : null;
+    const offscreen = elements && !probe ? countOffScreen(win) : null;
     const described = elements
       ? describeAgentElements(
           targets.map((t) => t.el),
@@ -1488,7 +1495,7 @@ export class VimmaChild extends JSWindowActorChild {
         agent: described?.elements[id],
       })),
       frames: frames.map((f) => ({ id: f.bc.id, rect: f.rect })),
-      ...(described ? { forms: described.forms, offscreen } : {}),
+      ...(described ? { forms: described.forms, ...(offscreen ? { offscreen } : {}) } : {}),
       ms: ChromeUtils.now() - t0,
     };
   }

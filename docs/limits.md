@@ -189,6 +189,13 @@ the [user guide](guide.md); planned work is on the
   scrolling (an expanding menu above it, a banner that pushed the page down), is shown where it
   was; the refusals cover only a scroll, zoom or resize of the top frame, a list over 2 minutes
   old, and an element the page hid or removed. A box partly off screen is cut at the screen's edge.
+- `vimma_wait` looks at the page about every 250 ms for at most 30 s, so a text that shows for a
+  shorter moment can be missed. Its text is the top document's rendered text (`innerText`), as a
+  read of the page gives it: text drawn on a canvas or in an image, an SVG document's own text and
+  a frame's text are not seen. Its `query` sees only elements on screen, in the frames a list
+  reaches, as `vimma_elements` does, and each look is given 2 s to answer. A page that changes
+  its address (a new page, or a script's `history.pushState`) or loads again while it waits ends
+  the wait as changed.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.

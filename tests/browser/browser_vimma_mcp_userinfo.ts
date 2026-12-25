@@ -70,7 +70,8 @@ const agentTabs = () =>
 const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
 
 /** The commands about one page, each of which answers with the page's `url`. */
-type AgentPageCommand = "agent-keys" | "agent-elements" | "agent-read" | "agent-console";
+type AgentPageCommand =
+  "agent-keys" | "agent-elements" | "agent-read" | "agent-console" | "agent-wait";
 
 /** `command` on an agent connection; the first is answered with a grant, which covers the rest. */
 async function call<C extends string>(c: Client, command: C, args: object, asks: boolean = false) {
@@ -232,6 +233,7 @@ add_task(async function test_a_tab_labelled_with_its_url_gives_no_user_name_and_
     ["agent-elements", { tab: id }],
     ["agent-read", { tab: id }],
     ["agent-console", { tab: id }],
+    ["agent-wait", { tab: id, text: "x", timeout: 1 }],
   ] as [AgentPageCommand, object][]) {
     const r = await call(c, command, args);
     Assert.equal(r.url, UNTITLED, `${command}'s page`);

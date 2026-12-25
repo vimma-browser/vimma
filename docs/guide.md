@@ -3407,7 +3407,7 @@ so they are not set up by endpoint: see
 #### Connecting an agent's tool
 
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
-and output, connects to Vimma as an agent (never with full control), and offers sixteen tools:
+and output, connects to Vimma as an agent (never with full control), and offers eighteen tools:
 
 | Tool                | What the agent can do                                                                                    |
 | ------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -3424,6 +3424,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_console`     | Read one of its tabs' script errors, console errors and warnings, and failed requests.                   |
 | `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.     |
 | `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                   |
+| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                         |
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
 | `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
 | `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
@@ -4465,6 +4466,33 @@ can pass back as `since` to see only what a later click or fill caused.
   http or https page's are read.
 - **A grant covers console reads:** each shows
   `claude-code read the errors of "Sign up · Example" (grant)`. At most 30 a minute.
+
+#### Waiting for a page
+
+`vimma_wait` lets an agent wait for a page that shows its result a moment after a click, such
+as search results, a saved message or a download link, in one call instead of reading the page
+again and again. It names a tab and a `text`, a `query` (words that an element's text, caption
+or name holds, as in [`vimma_elements`](#listing-a-pages-buttons-and-fields)) or both, and a
+`timeout` of up to 30 s (10 s unless it says). The question names the tab,
+`◇ claude-code wants vimma_wait: 2 "Search · Example" example.com/search`, and on `y` Vimma looks
+at the page about four times a second, in the background, until the text is on the page or an
+element on screen matches the query. The agent is told which appeared and after how long, or
+that the time ran out, which is a result it can act on and not an error.
+
+- **What counts as on the page.** The text the page itself shows, as a read of the page gives
+  it, ignoring case and how its words are spaced: hidden text does not count, nor what a field
+  holds, nor a frame's text, such as an embedded widget's. An element counts while it is on
+  screen, in the page or a frame, as `vimma_elements` lists it.
+- **Nothing of the page comes back.** Only which of the two appeared: the agent reads the page,
+  or lists the element for its label, with a call of its own. The agent's element list is left
+  as it was, so its labels keep working.
+- **The page asked about only.** A page that goes to another address, or loads again, while the
+  agent waits ends the wait, which says that the tab changed, because the question was about the
+  page it named. Pressing the login key on the tab ends it too.
+- **One at a time.** An agent runs one wait at a time; a second while the first runs is refused
+  as busy.
+- **A grant covers waits:** each shows `claude-code waited on "Search · Example" (grant)`. At most
+  30 a minute.
 
 #### Showing you a page
 

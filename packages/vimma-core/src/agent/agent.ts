@@ -212,6 +212,7 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-console": "vimma_console",
   "agent-bookmarklet": "vimma_bookmarklet",
   "agent-hover": "vimma_hover",
+  "agent-wait": "vimma_wait",
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
   "agent-api-propose": "vimma_api_propose",
@@ -305,6 +306,12 @@ export const SCREENSHOT_RATE = Object.freeze({ max: 12, ms: 60_000 });
  * M32), counted when asked.
  */
 export const CONSOLE_RATE = Object.freeze({ max: 30, ms: 60_000 });
+/**
+ * `agent-wait` requests per connection in any window of `ms` (agent-browser-parity behaviour
+ * 10), counted when asked: its own rate, as a read's, so that waits never take a list's or a
+ * click's place.
+ */
+export const WAIT_RATE = Object.freeze({ max: 30, ms: 60_000 });
 
 /**
  * `[mcp] api_per_minute`'s default and bounds' window: the reads a minute of a service the user

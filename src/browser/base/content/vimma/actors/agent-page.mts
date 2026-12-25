@@ -22,7 +22,7 @@ import {
 } from "../core/agent-act.mjs";
 import { cutTo } from "../core/agent-keys.mjs";
 import { isConsequential, mayAllowHere, parseSentFields } from "../core/agent-checkpoint.mjs";
-import { quietVerdict } from "../core/agent-wait.mjs";
+import { quietVerdict, textOnPage } from "../core/agent-wait.mjs";
 import {
   MAX_STORAGE_ENTRIES,
   MAX_STORAGE_ITEM_CHARS,
@@ -348,6 +348,30 @@ export class AgentPage {
       return textOf(await extractor().getText({ ...options, useSimpleText: true }));
     } catch (e) {
       console.error("vimma agent-read: text", e);
+      return null;
+    }
+  }
+
+  /**
+   * An agent's `vimma_wait` (docs/specs/agent-browser-parity.md behaviour 10): whether `text` is
+   * in this document's rendered text, as the page shows it. innerText gives the text of what is
+   * rendered, but an element that is not rendered at all answers its whole textContent (scripts
+   * and hidden text included), so a root that is not rendered shows no text. Only the answer
+   * leaves the page, and nothing is kept. Null when there is no document or the check fails.
+   */
+  waitText(data: { text?: unknown } | undefined): boolean | null {
+    const doc = this.#actor.document;
+    const text = data?.text;
+    if (!doc || typeof text !== "string") return null;
+    try {
+      const root = doc.body ?? doc.documentElement;
+      // An SVG or XML document's root has no innerText: such a page shows no text to wait for.
+      const shown = root as (Element & { innerText?: unknown }) | null;
+      if (!shown || typeof shown.innerText !== "string") return false;
+      if (!shown.checkVisibility()) return false;
+      return textOnPage(shown.innerText, text);
+    } catch (e) {
+      console.error("vimma agent-wait: text", e);
       return null;
     }
   }

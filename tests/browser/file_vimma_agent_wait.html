@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_wait.ts: a page that is still loading its content,
+   - which the test adds while an agent's vimma_wait runs. It holds text the page hides
+   - ("Hidden done"), a field whose value only says "Secret done", and a button the agent lists
+   - before the wait. Everything fits the test window. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Wait agent fixture</title>
+  </head>
+  <body>
+    <p id="status">Loading…</p>
+    <p style="display: none">Hidden done</p>
+    <input id="note" aria-label="Note" value="Secret done" />
+    <button id="first" type="button" onclick="document.title = 'clicked'">First button</button>
+    <div id="later"></div>
+  </body>
+</html>

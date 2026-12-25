@@ -378,6 +378,21 @@ export const AgentActors = {
   },
 
   /**
+   * Whether `text` is in the rendered text of `wg`'s document, for an agent's `vimma_wait`
+   * (docs/specs/agent-browser-parity.md behaviour 10): only the top document is asked, as a read
+   * gives only its text. The child's answer is read as a boolean, nothing else; a document that
+   * is gone, fails or answers anything else found nothing. The caller bounds the wait for it.
+   */
+  async agentWaitText(wg: WindowGlobalParent, text: string): Promise<boolean> {
+    try {
+      const actor = wg.getActor(NAME);
+      return (await actor.sendQuery("Vimma:AgentWaitText", { text })) === true;
+    } catch {
+      return false; // the document went away, or has no Vimma actor
+    }
+  },
+
+  /**
    * Whether the agent's last click on `target` ran, or was skipped because the page changed
    * the element under the mouse events (docs/specs/mcp-forms.md F8). A frame that went away ran
    * it (the click loaded a page), unless its child said it skipped it: the child skips a step

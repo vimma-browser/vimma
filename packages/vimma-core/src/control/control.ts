@@ -20,6 +20,7 @@ import {
 import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
+import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
@@ -49,7 +50,9 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * image of an agent tab's viewport (F18), and `agent-console` its script errors and failed
  * requests (F22). `agent-bookmarklet` runs one of the user's bookmarklets, named by its title,
  * in an agent tab (docs/specs/bookmarklets.md B12). `agent-hover` hovers one element by its label,
- * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
+ * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-wait` waits until a
+ * text is on an agent tab's page or an element there matches a query, for at most 30 s
+ * (docs/specs/agent-browser-parity.md behaviour 10). `agent-api-find` lists the
  * services of `apis/`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
  * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22).
@@ -76,6 +79,7 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-console",
   "agent-bookmarklet",
   "agent-hover",
+  "agent-wait",
   "agent-api-find",
   "agent-api-call",
   "agent-api-propose",
@@ -515,20 +519,23 @@ const MAX_LIST_QUERY = 200;
  * hrefs (lean-page-reading Design 12): agents ask for a list without them, and a list asked
  * without `hrefs` keeps them, as a script on the socket reads it.
  */
+/**
+ * Text of one line the agent writes for Vimma to match (an element list's `query`, a wait's
+ * `text`): 1 to MAX_LIST_QUERY characters, not blank, with no control or invisible character, so
+ * that what the user sees in the log is what is matched.
+ */
+const isMatchText = (q: unknown): q is string =>
+  typeof q === "string" &&
+  q.trim() !== "" &&
+  [...q].length <= MAX_LIST_QUERY &&
+  !FILL_CONTROL.test(q) &&
+  !q.includes("\n") &&
+  !hasInvisible(q);
+
 function checkListFilters(args: Obj, errors: string[]) {
   const { query, kinds } = args;
   if ("hrefs" in args && typeof args.hrefs !== "boolean") errors.push("hrefs must be a boolean");
-  if (
-    "query" in args &&
-    !(
-      typeof query === "string" &&
-      query.trim() !== "" &&
-      [...query].length <= MAX_LIST_QUERY &&
-      !FILL_CONTROL.test(query) &&
-      !query.includes("\n") &&
-      !hasInvisible(query)
-    )
-  ) {
+  if ("query" in args && !isMatchText(query)) {
     errors.push(`query must be 1 to ${MAX_LIST_QUERY} characters of one line`);
   }
   if (
@@ -964,6 +971,23 @@ function checkRequest(m: Obj, errors: string[]) {
     if ("since" in args && !isCount(args.since)) {
       errors.push("since must be a non-negative integer (ms since the epoch)");
     }
+  } else if (command === "agent-wait") {
+    // A text, a list's query or both, never a selector or a script (agent-browser-parity
+    // behaviour 10, P3, P8), and a time within the wait's bound.
+    noExtraFields(args, ["tab", "text", "query", "timeout"], errors, "args.");
+    checkTabArg(args, errors);
+    if (!("text" in args) && !("query" in args)) {
+      errors.push("agent-wait takes text, query or both");
+    }
+    if ("text" in args && !isMatchText(args.text)) {
+      errors.push(`text must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    }
+    if ("query" in args && !isMatchText(args.query)) {
+      errors.push(`query must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    }
+    if ("timeout" in args && !isInt(args.timeout, 1, AGENT_WAIT_FOR.maxS)) {
+      errors.push(`timeout must be a whole number of seconds from 1 to ${AGENT_WAIT_FOR.maxS}`);
+    }
   } else if (command === "agent-elements") {
     // A list takes no selector (mcp-forms F2): its filters match the checked copies' words.
     noExtraFields(args, ["tab", "query", "kinds", "hrefs", "full"], errors, "args.");
@@ -1030,6 +1054,7 @@ export type AgentArgs = {
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
   "agent-screenshot": TabArgs & { labels?: boolean; full?: boolean; label?: string };
   "agent-console": TabArgs & { since?: number };
+  "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
     StepListArgs &
@@ -1319,6 +1344,18 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
       },
     };
   }
+  if (command === "agent-wait") {
+    const { text, timeout } = args;
+    return {
+      command,
+      args: {
+        tab,
+        ...(typeof text === "string" ? { text } : {}),
+        ...(typeof query === "string" ? { query } : {}),
+        ...(typeof timeout === "number" ? { timeout } : {}),
+      },
+    };
+  }
   // Stryker disable next-line ConditionalExpression: agent-console is the only command left by this line
   if (command === "agent-console") {
     const { since } = args;
@@ -1563,6 +1600,25 @@ function checkConsoleResult(result: Obj, errors: string[]) {
     }
   }
   if (!isCount(result.dropped)) errors.push("result.dropped must be a non-negative integer");
+}
+
+/** The longest a wait's result may say it took: twice its bound, for a probe that ran late. */
+const MAX_WAITED_MS = 2 * AGENT_WAIT_FOR.maxS * 1000;
+
+/**
+ * `agent-wait`'s result (agent-browser-parity behaviour 10): the page, which of the asked things
+ * was found or null when the time ran out, and how long the wait took in ms, within twice its
+ * bound; nothing of the page's text.
+ */
+function checkWaitResult(result: Obj, errors: string[]) {
+  noExtraFields(result, ["url", "title", "found", "waited"], errors, "result.");
+  checkFields(result, "result", { strings: ["url", "title"] }, errors);
+  if (!(result.found === "text" || result.found === "element" || result.found === null)) {
+    errors.push('result.found must be "text", "element" or null');
+  }
+  if (!isInt(result.waited, 0, MAX_WAITED_MS)) {
+    errors.push(`result.waited must be a whole number of ms from 0 to ${MAX_WAITED_MS}`);
+  }
 }
 
 /** The image types a screenshot comes in (mcp-forms F19). */
@@ -2214,6 +2270,8 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkScreenshotResult(result, errors);
   } else if (command === "agent-console") {
     checkConsoleResult(result, errors);
+  } else if (command === "agent-wait") {
+    checkWaitResult(result, errors);
   } else if (command === "agent-api-find") {
     checkApiFindResult(result, errors);
   } else if (command === "agent-api-call") {

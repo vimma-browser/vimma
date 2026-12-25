@@ -13,6 +13,7 @@ import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.ts";
 import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.ts";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
 import { saveResultLine } from "./agent-save.ts";
+import { waitSeconds } from "./agent-wait.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
 import type { ToolContent } from "./agent-providers.ts";
 
@@ -50,6 +51,7 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_console: "agent-console",
   vimma_bookmarklet: "agent-bookmarklet",
   vimma_hover: "agent-hover",
+  vimma_wait: "agent-wait",
   vimma_api_find: "agent-api-find",
   vimma_api_call: "agent-api-call",
   vimma_api_propose: "agent-api-propose",
@@ -802,6 +804,8 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       );
     case "vimma_console":
       return consoleText(tab, result);
+    case "vimma_wait":
+      return waitText(tab, args, result);
     case "vimma_show":
       if (result?.shown !== true) throw new Broken("Vimma's result does not say shown");
       return [
@@ -1312,6 +1316,53 @@ function consoleText(tab: string, result: AgentResult) {
       `listed). ${said}`;
   }
   return [item(untrustedHeader(url, title)), item(said), item(errors.wrapped), item(requests)];
+}
+
+/**
+ * `vimma_wait`'s result (mcp/render.rs, `wait_text`; agent-browser-parity behaviour 10): the
+ * page's header, then what was found and after how long, or that the time ran out, which is a
+ * result with the next step and never an error. Nothing of the agent's own text is repeated.
+ */
+function waitText(tab: string, args: Record<string, unknown>, result: AgentResult) {
+  if (Object.keys(result ?? {}).some((k) => !["url", "title", "found", "waited"].includes(k))) {
+    throw new Broken("Vimma's result has fields a wait does not give");
+  }
+  const url = field(result, "url");
+  const title = field(result, "title");
+  const { found, waited } = result;
+  if (found !== "text" && found !== "element" && found !== null) {
+    throw new Broken("Vimma's result has no found");
+  }
+  if (!Number.isInteger(waited) || (waited as number) < 0) {
+    throw new Broken("Vimma's result has no waited");
+  }
+  const text = args.text !== undefined;
+  const query = args.query !== undefined;
+  if ((found === "text" && !text) || (found === "element" && !query)) {
+    throw new Broken("Vimma's result found what was not asked for");
+  }
+  const s = waitSeconds(waited as number);
+  const where = `in tab ${tab} of Vimma's agent workspace`;
+  let said;
+  if (found === "text") {
+    said = `The text you asked for is on the page ${where} (after ${s} s).`;
+  } else if (found === "element") {
+    said =
+      `An element on screen ${where} matches your query (after ${s} s): call vimma_elements ` +
+      "with the same query for its label.";
+  } else {
+    const what =
+      text && query
+        ? `neither the text you asked for nor an element that matches your query is on the page ${where}`
+        : text
+          ? `the text you asked for is not on the page ${where}`
+          : `no element on screen ${where} matches your query`;
+    said =
+      `After ${s} s ${what}. The page may still be loading, or may not show it: call ` +
+      "vimma_wait again with a longer timeout (at most 30 s), or see what the page shows with " +
+      "vimma_read_page or vimma_screenshot.";
+  }
+  return [item(untrustedHeader(url, title)), item(said)];
 }
 
 /** vimma-core's AGENT_SCREENSHOT bounds, as mcp/render.rs checks them (mcp-forms F18, F19). */
