@@ -1722,10 +1722,7 @@ export function typedEntriesOf(
  * not empty and not what a click the user allowed sent, as typed text.
  */
 export function typedEditorsOf(els: Element[], sent: WeakMap<Element, string>) {
-  return typedEntriesOf(
-    els.filter((el) => fillFieldOf(el) === "editable"),
-    sent,
-  );
+  return typedEntriesOf(els, sent);
 }
 
 /** The child's caps on an outline reply: core page-parts.ts's OUTLINE_REPLY_CAPS. */

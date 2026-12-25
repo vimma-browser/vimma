@@ -1543,9 +1543,11 @@ const COMMANDS = {
     const pay = await AgentAct.payment(browser, { target: found.target, text: element.text });
     // agent-browser-parity P15: text the agent inserted in an editor of another frame of the tab
     // is sent text too, as a script of the page may send it with this click.
-    const elsewhere = await AgentAct.typedElsewhere(browser, found.target);
+    // Asked only for a click that may send: a submission, or a script's button.
+    let elsewhere: ReturnType<typeof AgentAct.typedElsewhere> | null = null;
+    const others = () => (elsewhere ??= AgentAct.typedElsewhere(browser, found.target));
     const sent = submit
-      ? withOtherFrames(await AgentAct.sent(found.target, "click"), elsewhere)
+      ? withOtherFrames(await AgentAct.sent(found.target, "click"), await others())
       : null;
     // mcp-consequence K1-K5: under a grant a form that pays nothing and sends no text, personal
     // details, secret or file runs unasked; `a` on the question of one that may be allowed makes
@@ -1584,7 +1586,7 @@ const COMMANDS = {
     if (!element.submit && !pay && sends) {
       const own = await AgentAct.typed(found.target);
       typedGen = own?.gen;
-      const left = withOtherFrames(own, elsewhere);
+      const left = withOtherFrames(own, await others());
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);

@@ -232,7 +232,8 @@ const running: WeakMap<MozBrowser, Promise<unknown>> = new WeakMap();
  * P15): a click in another frame asks them what is still there, since a page's script may send
  * it from there (security.md M28, M97).
  */
-const editorFrames: WeakMap<MozBrowser, Set<CanonicalBrowsingContext>> = new WeakMap();
+// Keyed by the tab's browser id, which a browser swapped into another window keeps.
+const editorFrames: Map<number, Set<CanonicalBrowsingContext>> = new Map();
 
 /** The top document's id. */
 const docOf = (browser: MozBrowser) =>
@@ -501,9 +502,10 @@ export const AgentAct = {
    * time; only the frames a fill wrote an editor in are asked.
    */
   async typedElsewhere(browser: MozBrowser, target: HintTarget): Promise<(SentFields | null)[]> {
-    const frames = editorFrames.get(browser);
+    const frames = editorFrames.get(browser.browserId);
     if (!frames) return [];
     for (const bc of frames) if (bc.isDiscarded) frames.delete(bc);
+    if (!frames.size) editorFrames.delete(browser.browserId);
     const others = [...frames].filter((bc) => bc !== target.bc);
     if (!others.length) return [];
     const replies = await AgentActors.agentTypedEditors(others, COLLECT_TIMEOUT_MS);
@@ -1041,8 +1043,12 @@ export const AgentAct = {
         if (!still()) return stop("the tab changed since the user was asked");
         // Noted before the set: a click in another frame asks this one what it holds (P15).
         if (step.expect.field === "editable") {
-          let frames = editorFrames.get(browser);
-          if (!frames) editorFrames.set(browser, (frames = new Set()));
+          // Tabs whose frames are all gone (closed) are forgotten here.
+          for (const [id, set] of editorFrames) {
+            if ([...set].every((bc) => bc.isDiscarded)) editorFrames.delete(id);
+          }
+          let frames = editorFrames.get(browser.browserId);
+          if (!frames) editorFrames.set(browser.browserId, (frames = new Set()));
           frames.add(step.target.bc);
         }
         // The child sets nothing once this call has stopped waiting for its answer.
