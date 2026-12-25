@@ -288,7 +288,7 @@ export const AgentShot = {
     if (extensionFrameIn(wg.browsingContext)) return { refused: SHOT_REFUSALS.extensionFrame };
     const before = await secret();
     if (before) return { refused: before };
-    const scrolled = await VimmaActors.scrollPosition(browser);
+    const scrolled = await within(VimmaActors.scrollPosition(browser), FRAME_TIMEOUT_MS, null);
     // The box is the list's: drawn only while the page is where it was when listed.
     if (crop && (!scrolled || scrolled.x !== crop.scroll.x || scrolled.y !== crop.scroll.y)) {
       return { refused: labelRefusal(crop.label, "moved") };
@@ -307,7 +307,7 @@ export const AgentShot = {
       return { refused: SHOT_REFUSALS.extensionFrame };
     }
     const after = await secret();
-    const now = await VimmaActors.scrollPosition(browser);
+    const now = await within(VimmaActors.scrollPosition(browser), FRAME_TIMEOUT_MS, null);
     // The drawing shows the page between the two checks; a scroll between them may have shown
     // what neither check saw.
     const moved = !scrolled || !now || now.x !== scrolled.x || now.y !== scrolled.y;

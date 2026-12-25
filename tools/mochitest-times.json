@@ -56,6 +56,7 @@
   "browser_vimma_agent_tab_sleep.js": 1,
   "browser_vimma_agent_tabs.js": 17,
   "browser_vimma_agent_tabs_restart.js": 6,
+  "browser_vimma_agent_unanswered.js": 20,
   "browser_vimma_api_record.js": 9,
   "browser_vimma_api_record_allowance.js": 28,
   "browser_vimma_api_record_call.js": 8,

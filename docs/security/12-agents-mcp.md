@@ -951,7 +951,11 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   unanswered (Vimma's idle limit does not close a connection with a request in flight), and
   `agent-cancel` is not counted (issue #693); a withdrawal that cannot be sent ends the connection, and every call waiting on it fails as on any dropped connection, so no call waits on an id a new connection numbers again. Its 16 is a bound on the calls the client waits
   for; a withdrawn call Vimma never answers holds its place in flight, and the held calls then
-  end at their own deadlines.
+  end at their own deadlines. So that a call does not sit in flight that long, every question an
+  agent call puts to a page's process has a time limit in Vimma (`answered` in
+  `ctl/agent-waits.mts`, 5 s): a page whose process never answers (a hung content process, or
+  one without Vimma's actor) ends the read with what it has (issue #2600).
+  [`test_reads_end_when_the_page_never_answers`](../../tests/browser/browser_vimma_agent_unanswered.ts),
   [`a_withdrawn_call_counts_in_flight_until_vimma_answers_it`](../../tools/vimma-ctl/tests/mcp.rs),
   [`an_expired_call_counts_in_flight_until_vimma_answers_it`](../../tools/vimma-ctl/tests/mcp.rs),
   [`an_unanswered_ping_counts_in_flight`](../../tools/vimma-ctl/tests/mcp.rs),
