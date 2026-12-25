@@ -317,6 +317,36 @@ export function parseSentFields(raw: unknown): SentFields | null {
 }
 
 /**
+ * What a click sends with its own document's fields counted (`own`), and the text the agent
+ * inserted in rich text editors of the tab's other frames (`others`, one reply a frame, null for
+ * a frame that did not say in time; agent-browser-parity P15): a page's script may send an
+ * editor's text from any of its frames, so it counts as text the click sends. Past the cap of
+ * fields the rest is counted in `more`; a frame that did not say makes the whole unread, so that
+ * a doubt asks (mcp-consequence K3). Null when `own` is: what is not known stays unknown.
+ */
+export function withOtherFrames(
+  own: SentFields | null,
+  others: (SentFields | null)[],
+): SentFields | null {
+  if (!own) return null;
+  const fields = [...own.fields];
+  let more = own.more;
+  let unread = own.unread === true;
+  for (const other of others) {
+    if (!other) {
+      unread = true;
+      continue;
+    }
+    more += other.more;
+    for (const f of other.fields) {
+      if (fields.length < CHECKPOINT_CAPS.fields) fields.push(f);
+      else more++;
+    }
+  }
+  return { fields, hidden: own.hidden, more, ...(unread ? { unread: true as const } : {}) };
+}
+
+/**
  * Autocomplete field names of a person's identity, contact or address (docs/specs/mcp-consequence.md
  * K2): a form that sends one asks under a grant. The child also counts the names form autofill's
  * address heuristics infer, and `type=email` and `type=tel`.

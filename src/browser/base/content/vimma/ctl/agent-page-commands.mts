@@ -121,7 +121,12 @@ import type { AgentArgs } from "../core/control.mjs";
 import type { OffscreenCount } from "../core/hints.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
-import { allowanceKey, isConsequential, mayAllowHere } from "../core/agent-checkpoint.mjs";
+import {
+  allowanceKey,
+  isConsequential,
+  mayAllowHere,
+  withOtherFrames,
+} from "../core/agent-checkpoint.mjs";
 import type { AgentConn, PageLent } from "./agent-commands.mjs";
 
 type LazyName = "BrowserWindowTracker" | "clearTimeout" | "setTimeout";
@@ -1536,7 +1541,12 @@ const COMMANDS = {
     }
     // mcp-checkpoints C6: a click that may pay; Behaviour 4: what a submission sends.
     const pay = await AgentAct.payment(browser, { target: found.target, text: element.text });
-    const sent = submit ? await AgentAct.sent(found.target, "click") : null;
+    // agent-browser-parity P15: text the agent inserted in an editor of another frame of the tab
+    // is sent text too, as a script of the page may send it with this click.
+    const elsewhere = await AgentAct.typedElsewhere(browser, found.target);
+    const sent = submit
+      ? withOtherFrames(await AgentAct.sent(found.target, "click"), elsewhere)
+      : null;
     // mcp-consequence K1-K5: under a grant a form that pays nothing and sends no text, personal
     // details, secret or file runs unasked; `a` on the question of one that may be allowed makes
     // its button on this site run so for the rest of the grant.
@@ -1572,8 +1582,9 @@ const COMMANDS = {
         element.href.replace(/#.*$/s, "") === tabUrl(asked.tab).replace(/#.*$/s, ""));
     const sends = element.kind === "button" ? !element.href : scriptLink;
     if (!element.submit && !pay && sends) {
-      const left = await AgentAct.typed(found.target);
-      typedGen = left?.gen;
+      const own = await AgentAct.typed(found.target);
+      typedGen = own?.gen;
+      const left = withOtherFrames(own, elsewhere);
       const step = { pay: false, sent: left };
       if (!left || ((left.fields.length > 0 || left.more > 0) && isConsequential(step))) {
         const site = siteOfTab(asked.tab);
@@ -1991,10 +2002,13 @@ const COMMANDS = {
       ? await AgentAct.payment(browser, { target: submitting.target, by: submitting.by })
       : null;
     const sent = submitting
-      ? await AgentAct.sent(
-          submitting.target,
-          submitting.by,
-          steps.map((s) => s.target),
+      ? withOtherFrames(
+          await AgentAct.sent(
+            submitting.target,
+            submitting.by,
+            steps.map((s) => s.target),
+          ),
+          await AgentAct.typedElsewhere(browser, submitting.target),
         )
       : null;
     const what = {

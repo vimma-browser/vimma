@@ -223,8 +223,9 @@ the [user guide](guide.md); planned work is on the
 - `vimma_fill` sets a rich text editor whose own element `vimma_elements` lists (a
   `contenteditable` region); an editor that edits a whole frame (`designMode`) or draws its text
   on a canvas is not listed as a field, and an editor that ignores the browser's insertion is
-  reported as having put the value back. Text it inserts in an editor inside a form counts as
-  text the form sends; one outside any form counts only for a button that sends no form.
+  reported as having put the value back. Text it inserts in an editor counts as text that any
+  form of the page sends and that a script's button sends, also from another frame of the tab;
+  a fill in another frame while a click's question waits is not caught by that question.
 - `vimma_screenshot` captures the viewport only, never the whole page. It is refused while a
   password or payment card field on screen has a value, but a card number the page copies into
   other text, or draws on a canvas, is not recognised, nor one the user or the page shows only

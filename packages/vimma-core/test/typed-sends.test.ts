@@ -8,7 +8,7 @@ import {
   promptKey,
   questionLine,
 } from "../src/agent/agent-prompt.ts";
-import { isConsequential, mayAllowHere } from "../src/agent/agent-checkpoint.ts";
+import { isConsequential, mayAllowHere, withOtherFrames } from "../src/agent/agent-checkpoint.ts";
 import type { SentFields } from "../src/agent/agent-checkpoint.ts";
 
 const label = { client: "claude-code" };
@@ -94,5 +94,48 @@ describe("which typed values are consequential (Y1): the form rule of K2", () =>
     const cut = sent([{ name: "note", value: "x", text: true, cut: true }]);
     expect(isConsequential(cut)).toBe(true);
     expect(mayAllowHere(cut)).toBe(false);
+  });
+});
+
+// agent-browser-parity P15: what the agent inserted in a rich text editor of another frame of the
+// tab counts with what a click's own document sends, and a frame that does not say asks.
+describe("withOtherFrames: editors the agent wrote in elsewhere in the tab", () => {
+  const own: SentFields = { fields: [{ name: "plan", value: "pro" }], hidden: 1, more: 0 };
+  const editor: SentFields = {
+    fields: [{ name: "Comment", value: "a comment", text: true }],
+    hidden: 0,
+    more: 0,
+  };
+
+  test("another frame's text is sent text: a harmless form asks", () => {
+    expect(isConsequential({ pay: false, sent: own })).toBe(false);
+    const both = withOtherFrames(own, [editor]);
+    expect(both).toEqual({
+      fields: [{ name: "plan", value: "pro" }, editor.fields[0]],
+      hidden: 1,
+      more: 0,
+    });
+    expect(isConsequential({ pay: false, sent: both })).toBe(true);
+  });
+
+  test("nothing elsewhere changes nothing; a frame that did not say makes it unread", () => {
+    expect(withOtherFrames(own, [])).toEqual(own);
+    expect(withOtherFrames(own, [{ fields: [], hidden: 0, more: 0 }])).toEqual(own);
+    const unknown = withOtherFrames(own, [null]);
+    expect(unknown?.unread).toBe(true);
+    expect(isConsequential({ pay: false, sent: unknown })).toBe(true);
+    expect(mayAllowHere({ pay: false, sent: unknown })).toBe(false);
+  });
+
+  test("an own document that did not say stays unknown, and the cap holds", () => {
+    expect(withOtherFrames(null, [editor])).toBe(null);
+    const many: SentFields = {
+      fields: Array.from({ length: 64 }, (_, i) => ({ name: `f${i}`, value: "x" })),
+      hidden: 0,
+      more: 2,
+    };
+    const merged = withOtherFrames(many, [editor]);
+    expect(merged?.fields.length).toBe(64);
+    expect(merged?.more).toBe(3);
   });
 });

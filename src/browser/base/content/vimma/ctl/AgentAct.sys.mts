@@ -227,6 +227,13 @@ function linkSite(browser: MozTabBrowser, href: string | undefined): string | un
  */
 const running: WeakMap<MozBrowser, Promise<unknown>> = new WeakMap();
 
+/**
+ * The frames of each tab whose rich text editors an agent's fill wrote in (agent-browser-parity
+ * P15): a click in another frame asks them what is still there, since a page's script may send
+ * it from there (security.md M28, M97).
+ */
+const editorFrames: WeakMap<MozBrowser, Set<CanonicalBrowsingContext>> = new WeakMap();
+
 /** The top document's id. */
 const docOf = (browser: MozBrowser) =>
   browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
@@ -486,6 +493,32 @@ export const AgentAct = {
         ...(f.value !== undefined ? { value: wf(f.value) } : {}),
       })),
     };
+  },
+
+  /**
+   * The text the agent's fills inserted in rich text editors of the tab's frames other than
+   * `target`'s (agent-browser-parity P15), one reply a frame, null for one that did not say in
+   * time; only the frames a fill wrote an editor in are asked.
+   */
+  async typedElsewhere(browser: MozBrowser, target: HintTarget): Promise<(SentFields | null)[]> {
+    const frames = editorFrames.get(browser);
+    if (!frames) return [];
+    for (const bc of frames) if (bc.isDiscarded) frames.delete(bc);
+    const others = [...frames].filter((bc) => bc !== target.bc);
+    if (!others.length) return [];
+    const replies = await AgentActors.agentTypedEditors(others, COLLECT_TIMEOUT_MS);
+    return replies.map((r) =>
+      r
+        ? {
+            ...r,
+            fields: r.fields.map((f) => ({
+              ...f,
+              name: wf(f.name),
+              ...(f.value !== undefined ? { value: wf(f.value) } : {}),
+            })),
+          }
+        : null,
+    );
   },
 
   /**
@@ -1006,6 +1039,12 @@ export const AgentAct = {
           break;
         }
         if (!still()) return stop("the tab changed since the user was asked");
+        // Noted before the set: a click in another frame asks this one what it holds (P15).
+        if (step.expect.field === "editable") {
+          let frames = editorFrames.get(browser);
+          if (!frames) editorFrames.set(browser, (frames = new Set()));
+          frames.add(step.target.bc);
+        }
         // The child sets nothing once this call has stopped waiting for its answer.
         const until = Date.now() + COLLECT_TIMEOUT_MS - 1000;
         const reply = await bounded(

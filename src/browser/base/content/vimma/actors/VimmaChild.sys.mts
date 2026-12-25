@@ -126,6 +126,7 @@ export type ChildMessage =
         | "Vimma:GrepEnd"
         | "Vimma:AgentCards"
         | "Vimma:AgentSecretFields"
+        | "Vimma:AgentTypedEditors"
         | "Vimma:AgentTotal"
         | "Vimma:AgentSensitiveShown"
         | "Vimma:AgentOutline"
@@ -1281,6 +1282,8 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.cards();
       case "Vimma:AgentSecretFields":
         return this.#agent.secretFields();
+      case "Vimma:AgentTypedEditors":
+        return this.#agent.typedEditors();
       case "Vimma:AgentStorage":
         return this.#agent.pageStorage(msg.data);
       case "Vimma:AgentTotal":

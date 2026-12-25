@@ -101,7 +101,7 @@ async function editorTab() {
     ),
   );
   const c = await connectAgent("editor-agent", { track: clients });
-  const id = c.request("agent-elements", { tab: idOf(tab), kinds: ["field", "button"] });
+  const id = c.request("agent-elements", { tab: idOf(tab), kinds: ["field", "button", "link"] });
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   const r = await c.response(id);
   Assert.ok(r.ok, `vimma_elements runs: ${JSON.stringify(r.error)}`);
@@ -305,7 +305,16 @@ addTidyTask(async function editor_secrets_are_never_filled() {
   Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
   Assert.deepEqual(
     sensitive.sort(),
-    ["CVC", "Entry", "Other site password", "Password", "Pay with", "Secret", "Verification code"],
+    [
+      "CVC",
+      "Entry",
+      "Other site password",
+      "Password",
+      "Password notes",
+      "Pay with",
+      "Secret",
+      "Verification code",
+    ],
     "the list marks each of them sensitive, and no other editor",
   );
   Assert.deepEqual(
@@ -327,4 +336,80 @@ addTidyTask(async function fill_refuses_an_editor_the_page_hid() {
     "a hidden editor is refused",
   );
   Assert.equal(await textOf(tab, "plain"), "draft bold", "and keeps its text");
+});
+
+addTidyTask(async function editor_text_counts_wherever_the_editor_is() {
+  // Under a grant, a form that sends only a hidden field runs unasked; once the agent inserted
+  // text in an editor of the same document, outside the form or in a shadow root inside it, or
+  // in another frame of the tab, the page's script may send it with that form: it asks.
+  for (const editor of ["Outside editor", "Shadow editor", "Frame editor"]) {
+    const { tab, c, by } = await editorTab();
+    Assert.ok((await fill(c, tab, by[editor], `text of ${editor}`)).ok, `${editor} filled`);
+    const id = c.request("agent-activate", { tab: idOf(tab), label: by.Post });
+    const q = await question();
+    Assert.equal(q.tool, "vimma_activate", `${editor}: the form asks under the grant`);
+    const sent = (q.what as { sent?: { fields?: { value?: string }[] } }).sent;
+    Assert.ok(
+      sent?.fields?.some((f) => f.value === `text of ${editor}`),
+      `${editor}: the question shows the text: ${JSON.stringify(q.what)}`,
+    );
+    AgentGate.answer(q.id, { kind: "deny" });
+    Assert.equal((await c.response(id)).error?.code, "denied", `${editor}: a no sends nothing`);
+    if (editor === "Frame editor") {
+      // A script's send in the top document after text in a frame asks too (M97).
+      const sid = c.request("agent-activate", { tab: idOf(tab), label: by.Send });
+      const sq = await question();
+      const typed = (sq.what as { typed?: { fields?: { value?: string }[] } }).typed;
+      Assert.ok(
+        typed?.fields?.some((f) => f.value === "text of Frame editor"),
+        `the script send shows the frame's text: ${JSON.stringify(sq.what)}`,
+      );
+      AgentGate.answer(sq.id, { kind: "deny" });
+      await c.response(sid);
+    }
+    await putBack();
+  }
+});
+
+addTidyTask(async function fill_refuses_an_element_inside_an_editor() {
+  const { tab, c, by } = await editorTab();
+  Assert.ok(by["Notes link"], "the link inside the editor is listed");
+  const r = await fill(c, tab, by["Notes link"], "1234");
+  Assert.equal(
+    r.error?.message,
+    `label "${by["Notes link"]}" is a link, not a field: use vimma_activate`,
+    "only the editor itself is filled, never an element inside it",
+  );
+  Assert.equal(
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
+      content.document.getElementById("notes")?.textContent?.trim(),
+    ),
+    "Notes link",
+    "the editor named as a password is untouched",
+  );
+});
+
+addTidyTask(async function fill_in_a_shown_tab_leaves_the_focus_where_it_was() {
+  const { tab, c, by } = await editorTab();
+  // The agent tab shown in the window, which has focus: the page sees focus events.
+  ww().switchTo({ id: agent().id });
+  await BrowserTestUtils.switchTab(gBrowser, tab);
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    (doc.getElementById("md") as HTMLElement).focus();
+  });
+  await seen(tab);
+  const r = await fill(c, tab, by["Plain editor"], "shown");
+  Assert.ok(r.ok, `filled in a shown tab: ${JSON.stringify(r.error)}`);
+  const page = await SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
+    active: content.document.activeElement?.id,
+    text: (content.document.getElementById("plain") as HTMLElement).innerText.trim(),
+  }));
+  Assert.equal(page.text, "shown", "the editor holds the text");
+  Assert.equal(page.active, "md", "the field the page had focused has the focus again");
+  Assert.deepEqual(
+    (await seen(tab)).filter((e) => /^key/.test(e)),
+    [],
+    "no key event reached the page",
+  );
 });

@@ -933,7 +933,7 @@ describe("what a fill refuses (F6, F13; security.md M27)", () => {
     expect(fillRefusal("sg", { ...editor, disabled: true }, "x")).toMatch(/is disabled/);
   });
 
-  test("an editor named or marked as a secret is never filled, whatever the child says", () => {
+  test("an editor named or marked as a secret is never filled, by the caption the child reports", () => {
     const editor = { alive: true, kind: "field", field: "editable", accepts: true };
     for (const [caption, what] of [
       ["Password", "password"],

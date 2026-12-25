@@ -1254,11 +1254,14 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   ever was a password field, one the page draws as dots (`-webkit-text-security`), one whose
   autocomplete field name is `current-password`, `new-password`, `one-time-code` or any `cc-*`,
   or one form autofill's heuristics take for a payment card field (every field of its group when
-  they fail). Nor a rich text editor (an editable root) named as one of those by its accessible
-  name, title, placeholder, id or `name` (password, passcode, PIN, one-time, verification or 2FA
-  code, card number, CVC, CVV, expiry: core's `editorSecretOf`, which the parent runs again on
-  the name the child reports), with such an `autocomplete` attribute, or drawn as dots; the list
-  marks such an editor `sensitive`. Nor a file field, a hidden, disabled or read-only field
+  they fail). Nor a rich text editor named as one of those by its accessible name, title,
+  placeholder, id or `name` (password, passcode, PIN, one-time, verification or 2FA code, card
+  number, CVC, CVV, expiry, in English: core's `editorSecretOf`, which the parent runs again on
+  the caption the child reports), with such an `autocomplete` attribute, or drawn as dots; the
+  list marks such an editor `sensitive`. The names are a best effort: a region named in another
+  language, or labelled only by text beside it, is not recognised, as a text field labelled
+  "Password" is not. Only an editor's root (an editable element under no editable parent in the
+  flattened tree) is filled; an element inside an editor, such as a link, is not a field. Nor a file field, a hidden, disabled or read-only field
   (`aria-readonly` and `aria-disabled` on an editor), or a value a field does not take (a line break outside a text area, an option a select does not
   have or only in a disabled group, a date, number or range that does not parse or is out of
   bounds), nor a field the page no longer renders, also when it hides it after the question
@@ -1277,10 +1280,11 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   value): the text goes in as text, never as markup, as one undoable change with a trusted
   `beforeinput` and `input` of type `insertText`, and the page's editor may take it over in
   `beforeinput`. No key event is sent. The selection focuses the editor in Firefox, so the
-  focus the window had and the page's own selection are put back at once; Vimma's own count of
+  page's own selection and then the focus the window had are put back at once (a page shown in
+  a focused window sees the focus come and go); Vimma's own count of
   the user's typing ignores that insertion, so it never makes the tab look in use. A select is set to its option alone (a multiple select
   loses its other options) and ends the choice as its popup does (`userFinishedInteracting`); a checkbox or radio is clicked, with no user
-  activation (M26). Nothing is focused and no key event is sent. At most 32 fields a call, each
+  activation (M26). No field is left focused and no key event is sent. At most 32 fields a call, each
   value at most 1,024 characters with no control character but a line break and no character
   that draws nothing (format, zero-width, bidirectional and tag characters, variation
   selectors, fillers), which could hide text from the question; checked in `vimma-ctl mcp` and
@@ -1310,7 +1314,9 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`fill_inserts_into_rich_text_without_key_events`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
   [`editor_secrets_are_never_filled`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
   [`fill_refuses_an_editor_the_page_hid`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
-  [`an editor named or marked as a secret is never filled, whatever the child says`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`fill_refuses_an_element_inside_an_editor`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`fill_in_a_shown_tab_leaves_the_focus_where_it_was`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`an editor named or marked as a secret is never filled, by the caption the child reports`](../../packages/vimma-core/test/agent-act.test.ts),
   [`a page cannot close the delimiters early in an option`](../../packages/vimma-core/test/agent-refusals.test.ts)
 - M28. A click that submits a form (a submit button or a submit or image input in a form whose
   method is not `dialog`, the element itself, the button it is in or its label's control, judged
@@ -1330,8 +1336,10 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   failure of the heuristics marks every field), or free text (a textarea or a text-like input other than `type=search`
   whose value is not empty and not a quantity of at most three ASCII digits, read on the raw
   value so digits of other scripts or forms never pass, and the text an agent's fill inserted
-  in a rich text editor inside the form, which the question names by the editor and shows,
-  since the form's script sends it; agent-browser-parity P15); or a form whose fields the page did not say
+  in a rich text editor of the same document, inside the form, in a shadow root or outside any
+  form, or of another frame of the tab, which the question names by the editor and shows, since
+  the page's script may send it with the form; a frame the agent wrote an editor in that does
+  not say in time makes the form not known whole; agent-browser-parity P15); or a form whose fields the page did not say
   in time, that sends more than the 64 fields besides hidden ones the child reads, or one of whose
   values is longer than the child reads of it; or a form that sends an entry none of its HTML
   fields accounts for (a form-associated custom element's, whose name and value the page's script
@@ -3953,7 +3961,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   leads to no other document (`javascript:`, or the same page with another fragment), that is not
   a payment step **must** ask as a checkpoint, also under a grant
   ([agent-typed-sends](../specs/agent-typed-sends.md) Y1 to Y5), when the element's document holds
-  a field (a rich text editor included, agent-browser-parity P15) the agent's fills set there whose value is not empty, is not the value a click the
+  a field the agent's fills set there, or a rich text editor they wrote in there or in another
+  frame of the tab (agent-browser-parity P15), whose value is not empty, is not the value a click the
   user allowed sent, and holds free text or a person's identity, contact or address as M28
   judges a form's fields (`type=search` and a quantity of at most three digits excepted; boxes
   and options left out), or when the page does not say in time what they hold. The question
@@ -3969,11 +3978,14 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   before any click; a script that sends from a link to another document, from a clickable that
   is not a button (an option, a tab), or on a hover; another document of the same site; another
   button that sends values a click the user allowed already sent; a choice among saved values,
-  which types nothing; text the user typed.
+  which types nothing; text the user typed; a fill in another frame of the tab that comes while
+  the question waits, which the yes does not see (the click names only its own frame's fills).
   [`the question of a script-sent click after a fill (Y2, Y3)`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`which typed values are consequential (Y1): the form rule of K2`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`test_a_click_after_typing_asks_as_a_form_and_a_allows_it_here`](../../tests/browser/browser_vimma_agent_typed_sends.ts),
   [`inserted_text_asks_the_send_question`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`editor_text_counts_wherever_the_editor_is`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`withOtherFrames: editors the agent wrote in elsewhere in the tab`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`test_vimma_s_own_agent_asks_the_same`](../../tests/browser/browser_vimma_agent_typed_sends.ts)
 - M98. An agent's wait (`agent-wait`, `vimma_wait`,
   [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 10) is a read: it **must**

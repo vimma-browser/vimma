@@ -34,6 +34,7 @@ import {
   actTargetOf,
   cardFieldShown,
   passwordFieldShown,
+  typedEditorsOf,
   typedEntriesOf,
   typedValueOf,
   defaultSubmitOf,
@@ -285,6 +286,19 @@ export class AgentPage {
     } catch (e) {
       console.error("vimma agent: secret fields", e);
       return { password: false, card: false };
+    }
+  }
+
+  /**
+   * The text the agent's fills inserted in this document's rich text editors, for a click in
+   * another frame of the tab (agent-browser-parity P15; security.md M28, M97).
+   */
+  typedEditors() {
+    try {
+      return typedEditorsOf(this.#typedEditors(), this.#typedSent);
+    } catch (e) {
+      console.error("vimma agent: typed editors", e);
+      return null;
     }
   }
 

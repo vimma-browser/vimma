@@ -387,10 +387,12 @@ or spent context, with the Vimma behaviour that answers it.
     An editor named as a password, one-time code or card field, marked with such an
     `autocomplete`, or drawn as dots is refused as such a field is, because a page can draw a
     secret field with a region as easily as with an input; the names are read in English, as
-    form autofill's own patterns mostly are. Text inserted in an editor inside a form counts as
-    free text that the form sends, because such a form's script sends the editor's text,
-    usually through a hidden field it fills on submit, and its submission is asked as one that
-    sends free text. Rejected: `document.execCommand("insertText")`, because Firefox handles it
+    form autofill's own patterns mostly are. Only an editor's root is filled, never an element
+    inside it, because the root's name is what says whether the editor is a secret. Text
+    inserted in an editor counts as free text that any form of its document sends, and that a
+    click in another frame of the tab sends, because a page's script sends an editor's text,
+    usually through a hidden field it fills on submit, wherever the editor sits: outside the
+    form, in a shadow root, or in a frame. Rejected: `document.execCommand("insertText")`, because Firefox handles it
     as the page's own script command, not as input. Rejected: setting the editor's
     content, because no event would tell the page's editor, whose model would then disagree
     with what it shows.

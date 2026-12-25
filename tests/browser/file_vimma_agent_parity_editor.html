@@ -7,7 +7,9 @@
    - keeps its own model and inserts the text itself from `beforeinput` (preventDefault, then
    - the event's target range), as modern editors do; a textarea whose script renders a preview;
    - an editor in a same-site frame and one in a frame of another site; an editor in a form whose script copies it into a hidden
-   - field when the form is sent; a button whose script sends the plain editor's text. Then
+   - field when the form is sent; a button whose script sends the plain editor's text; a form
+   - with only a hidden field, whose editor is in a component's shadow root, and an editor outside
+   - any form; a link inside an editor named as a password. Then
    - regions that present themselves as secrets: by their name (password, one-time code, card
    - number, CVC), by a sensitive autocomplete attribute, and drawn as dots. The page records
    - every key, focus, beforeinput and input event it sees in `seen`. -->
@@ -54,6 +56,15 @@
     </form>
     <button id="send">Send</button>
     <output id="sent">0</output>
+    <form id="post" action="file_vimma_agent_parity_editor.html" method="get">
+      <input type="hidden" name="text" />
+      <x-editor id="shadowed"></x-editor>
+      <button id="post-button">Post</button>
+    </form>
+    <div id="outside" contenteditable="true" aria-label="Outside editor"></div>
+    <div id="notes" contenteditable="true" aria-label="Password notes">
+      <a href="#notes">Notes link</a>
+    </div>
     <div>
       <div id="pw" contenteditable="true" aria-label="Password"></div>
       <div id="otp" contenteditable="true" aria-label="Verification code"></div>
@@ -72,6 +83,19 @@
       document.getElementById("other").src = location.href
         .replace("example.com", "example.org")
         .replace("parity_editor.html", "parity_editor_frame.html?other");
+      // A form's editor inside a component's shadow root.
+      customElements.define(
+        "x-editor",
+        class extends HTMLElement {
+          connectedCallback() {
+            const div = document.createElement("div");
+            div.contentEditable = "true";
+            div.setAttribute("aria-label", "Shadow editor");
+            div.style.cssText = "display: inline-block; min-width: 80px; min-height: 14px";
+            this.attachShadow({ mode: "open" }).append(div);
+          }
+        },
+      );
       window.seen = [];
       const note = (e) =>
         seen.push(

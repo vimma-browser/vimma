@@ -481,7 +481,7 @@ export function describeAgentElements(
       (["input", "select", "textarea"].includes(el.localName) &&
         (plainlySensitive(el) || cards.has(el))) ||
       // agent-browser-parity P15: an editor that presents itself as a secret is never filled.
-      (info.type === "contenteditable" && isHTMLElement(el) && !!editorSecretOfElement(el));
+      (info.type === "contenteditable" && isEditingHost(el) && !!editorSecretOfElement(el));
     if (sensitive) info.sensitive = true;
     if (!sensitive) {
       if (isHTML(el, "textarea") || (isHTML(el, "input") && !NO_VALUE.has(el.type))) {
@@ -968,7 +968,18 @@ function fillFieldOf(el: Element | null | undefined) {
   }
   if (isHTML(el, "textarea")) return "textarea";
   if (isHTML(el, "select")) return "select";
-  return isHTMLElement(el) && el.isContentEditable ? "editable" : "none";
+  return isEditingHost(el) ? "editable" : "none";
+}
+
+/**
+ * Whether `el` is the root of a rich text editor: editable, under no editable parent in the
+ * flattened tree. An element inside an editor is part of that editor's text, and is never
+ * filled on its own (agent-browser-parity P15): the editor's name and secrecy are its root's.
+ */
+function isEditingHost(el: Element): el is HTMLElement {
+  if (!isHTMLElement(el) || !el.isContentEditable) return false;
+  const parent = el.flattenedTreeParentNode;
+  return !(parent && isHTMLElement(parent as Element) && (parent as HTMLElement).isContentEditable);
 }
 
 /** A select's options that the user can choose. */
@@ -1237,7 +1248,7 @@ function insertInto(host: HTMLElement, value: string): boolean {
   const sel = host.ownerDocument.getSelection();
   // The HTMLEditor of a document with an editable region (Document::EditingStateChanged).
   const editor = win?.docShell?.editor;
-  if (!sel || !editor || !host.isContentEditable) return false;
+  if (!sel || !editor || !isEditingHost(host)) return false;
   const saved: Range[] = [];
   for (let i = 0; i < sel.rangeCount; i++) saved.push(sel.getRangeAt(i).cloneRange());
   const fm = Services.focus;
@@ -1249,13 +1260,14 @@ function insertInto(host: HTMLElement, value: string): boolean {
     if (value) editor.insertText(value);
     else editor.deleteSelection(Ci.nsIEditor.eNone, Ci.nsIEditor.eStrip);
   } finally {
-    if (fm.getFocusedElementForWindow(win, false, {}) !== focused) {
-      if (focused?.isConnected) fm.setFocus(focused, fm.FLAG_NOSCROLL);
-      else fm.clearFocus(win);
-    }
+    // The ranges first: one put back in an editing host focuses it again, so the focus is last.
     sel.removeAllRanges();
     for (const r of saved) {
       if (r.startContainer.isConnected && r.endContainer.isConnected) sel.addRange(r);
+    }
+    if (fm.getFocusedElementForWindow(win, false, {}) !== focused) {
+      if (focused?.isConnected) fm.setFocus(focused, fm.FLAG_NOSCROLL);
+      else fm.clearFocus(win);
     }
   }
   return editorText(host) === value;
@@ -1526,8 +1538,8 @@ function identityFields(form: HTMLFormElement): Set<Element> {
  * (docs/specs/mcp-consequence.md K2). An entry none of the form's HTML fields accounts for (a
  * form-associated custom element's) is named and marked `opaque`, its value never read, and
  * `unread` says that the page's script may add to what is sent (unlistedEntriesOf).
- * @param editors  the rich text editors the agent's fills wrote in: those inside the form are
- *   listed as text it sends (agent-browser-parity P15)
+ * @param editors  the rich text editors of this document the agent's fills wrote in: listed as
+ *   text the submission sends (agent-browser-parity P15)
  * @returns null: it submits no form
  */
 export function sentFieldsOf(
@@ -1592,11 +1604,12 @@ export function sentFieldsOf(
       add({ name, value: c.value }, c);
     }
   }
-  // agent-browser-parity P15: a rich text editor in the form is no field of it, but the page's
-  // script sends what it holds (often through a hidden field it copies it to on submit): text
-  // the agent inserted there is sent text, as a text area's would be.
+  // agent-browser-parity P15: a rich text editor is no field of any form, but the page's script
+  // sends what it holds (often through a hidden field it copies it to on submit), whether the
+  // editor is inside the form, in a shadow root or elsewhere in the document: text the agent
+  // inserted in one is sent text, as a text area's would be.
   for (const editor of editors) {
-    if (!form.contains(editor) || skip.has(editor)) continue;
+    if (skip.has(editor)) continue;
     const value = typedValueOf(editor);
     if (!value) continue;
     const named = editor.id || editor.getAttribute("aria-label") || editor.localName;
@@ -1701,6 +1714,18 @@ export function typedEntriesOf(
     fields.push(out);
   }
   return { fields, hidden: 0, more };
+}
+
+/**
+ * The text the agent's fills inserted in the rich text editors `els` of one document, for a
+ * click in another frame of the tab (agent-browser-parity P15): each still in the document,
+ * not empty and not what a click the user allowed sent, as typed text.
+ */
+export function typedEditorsOf(els: Element[], sent: WeakMap<Element, string>) {
+  return typedEntriesOf(
+    els.filter((el) => fillFieldOf(el) === "editable"),
+    sent,
+  );
 }
 
 /** The child's caps on an outline reply: core page-parts.ts's OUTLINE_REPLY_CAPS. */
