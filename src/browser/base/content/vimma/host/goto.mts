@@ -62,6 +62,11 @@ export function pickerWorkspaces(win: BrowserWindow): Workspaces {
   return { workspaces: [workspace], active: workspace.id, next: 1 };
 }
 
+/** A tab's id, as the side panel's rows and the tab line name it. */
+export function tabIdOf(tab: Tab) {
+  return windowTabIds.idOf(tab);
+}
+
 /**
  * The selected tab's id, as the picker's rows name it: its panel, the same in a window with
  * workspaces or without, since the selected tab is loaded.

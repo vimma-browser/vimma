@@ -12,6 +12,7 @@
 
 import { DEFAULT_CONFIG, TABLINE_SETTINGS, TABLINE_WIDTH } from "../core/defaults.mjs";
 import { temporaryMarker } from "../core/tempcontainers.mjs";
+import { AGENT_GLYPH } from "../core/agent.mjs";
 import {
   fitTabLine,
   nextTabLineSetting,
@@ -94,6 +95,8 @@ interface TabLineHost {
   rows: () => PanelState | null;
   /** gb's labels while they show */
   labels: () => TabLineLabels | null;
+  /** the tabs an agent acts in, by id (docs/specs/agent-browser-parity.md behaviour 13) */
+  agents?: () => ReadonlySet<string>;
   /** host state changes; returns unsubscribe */
   subscribe: (fn: () => void) => () => void;
   /** whether the line is drawn changed: the status bar may differ */
@@ -446,7 +449,7 @@ export class TabLine {
     const columns =
       this.column > 0 && this.width > 0 ? Math.floor(this.width / this.column + 0.01) : 200;
     const hold = this.hold;
-    const fit = fitTabLine(tabLineEntries(rows, panel?.panes ?? []), {
+    const fit = fitTabLine(tabLineEntries(rows, panel?.panes ?? [], this.host.agents?.()), {
       width: columns,
       nameWidth: TabLineConfig.width,
       labels,
@@ -505,6 +508,13 @@ export class TabLine {
         const seen = el("vimma-tabline-temporary", marker);
         seen.setAttribute("aria-hidden", "true");
         tab.append(doc.createTextNode(" "), seen, el("vimma-tabline-sr", ` temporary ${marker}`));
+      }
+      // agent-browser-parity behaviour 13, P11: drawn by Vimma, static, in the fixed columns
+      // too, and said in words.
+      if (item.agent) {
+        const seen = el("vimma-tabline-agent", AGENT_GLYPH);
+        seen.setAttribute("aria-hidden", "true");
+        tab.append(doc.createTextNode(" "), seen, el("vimma-tabline-sr", " agent at work"));
       }
       if (item.name) tab.append(doc.createTextNode(" "), el("vimma-tabline-name", item.name));
       if (item.playing) tab.append(doc.createTextNode(" "), ...glyph("♪", "playing sound"));

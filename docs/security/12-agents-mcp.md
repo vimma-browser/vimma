@@ -195,7 +195,9 @@ its `kinds` ask for `hover`. [agent-browser-parity](../specs/agent-browser-parit
 screen matches a query, asked, granted and logged as a read, with its own rate, and returning
 only which appeared: M32, M98), and `vimma_console`'s `pattern`, `limit` and `levels` (the last
 adding the page's `console.info` and `console.log` calls) with the redaction of secrets in every
-string a console read returns (M99), in force.
+string a console read returns (M99), and the agent tab mark (`◇` on the tab line and
+`◇ claude-code working here` in the status bar while an allowed call acts in an agent tab and
+for 3 s after, drawn by the browser window outside the page: M100), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -4044,6 +4046,39 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   [`console_takes_pattern_limit_and_levels`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
   [`console_pattern_limit_levels`](../../tests/browser/browser_vimma_agent_parity_console.ts),
   [`console_redacts_secrets`](../../tests/browser/browser_vimma_agent_parity_console.ts)
+- M100. The agent tab mark ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour
+  13, P11, P25). While a call of an agent acts in an agent tab its question names, or in the tab
+  its `vimma_open` opened, and for 3 s after the call ends, that tab's entry in the tab line
+  carries `◇` and the status bar of a window that shows the tab says `◇ <agent> working here`.
+  The mark **must** start only once the gate allowed the call in a tab its connection may use
+  (`agentTab`, after the login wait's check of M93): a call whose question waits, is denied or
+  withdrawn, marks nothing, so the mark never claims work the user did not allow, and a call
+  cannot mark a tab of another workspace. It **must** end 3 s after the call ends however it
+  ends, a refusal or an error included (so a refusal after the yes, such as a rate, leaves 3 s of
+  mark where nothing ran), and at once when the tab closes or moves to another window. A
+  connection **must not** have two agent requests in flight under one id: the second is refused
+  (`request id … is in flight`), as for a ticket, so a quick request cannot end the mark of a
+  long one under the same id. While two agents act in one tab, the bar names one that still
+  acts. Both marks **must** be drawn by the browser window in its own document, never in the
+  page: a page can neither hide, cover, imitate nor detect them, and what the agent reads and
+  screenshots is unchanged (P11). The agent is named as its questions name it (`actingName`, the
+  name it gave with control characters, line breaks and direction overrides made spaces, `an
+agent` when nothing visible is left, a built-in conversation by its program without its
+  title), set as text in first-strong isolates, so it cannot reorder the words after it: a
+  claim, never proof (decision 4), so an agent that names itself after another is shown under
+  that name, as in its questions. The mark keeps only the agent's name and the tab, never page
+  text, and is not reported over the control socket. It is static, so it reads the same under
+  reduced motion. Not covered: a tab a call reaches without naming it (a pop-up or a new tab a
+  click or a followed link opens) is not marked, and a call whose page never answers keeps its
+  tab marked until it ends or the tab closes, so the mark can under-report and outlast work, but
+  never mark a tab no allowed call reached.
+  [`a tab is marked while a call acts in it, and for 3 s after the call ends`](../../packages/vimma-core/test/agent-marks.test.ts),
+  [`a control character in the name is no line break or direction change on the bar`](../../packages/vimma-core/test/agent-marks.test.ts),
+  [`tab_marks_agent_at_work`](../../tests/browser/browser_vimma_agent_parity_mark.ts),
+  [`mark_is_outside_the_page`](../../tests/browser/browser_vimma_agent_parity_mark.ts),
+  [`mark_lasts_for_each_call`](../../tests/browser/browser_vimma_agent_parity_mark.ts),
+  [`the agent named is one that still acts: a short call of another does not take its place`](../../packages/vimma-core/test/agent-marks.test.ts),
+  [`a name of nothing visible is an agent, not a blank on the bar`](../../packages/vimma-core/test/agent-marks.test.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

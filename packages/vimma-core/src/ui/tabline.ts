@@ -10,6 +10,7 @@ import { hintLabelCase, hintLabels } from "../page/hints.ts";
 import { textWidth } from "../text/textwidth.ts";
 import { truncate } from "./statusbar.ts";
 import { temporaryMarker } from "../workspaces/tempcontainers.ts";
+import { AGENT_GLYPH } from "../agent/agent.ts";
 
 import type { Chord } from "../keys/keys.ts";
 import type { Mode } from "../keys/modes.ts";
@@ -20,6 +21,8 @@ import type { TabLineSetting } from "../config/defaults.ts";
  * One tab of the line, before it is fitted. `asleep`: drawn muted, in the same columns
  * (docs/specs/tab-sleep.md, behaviour 14). `temporary`: its temporary container's number, drawn
  * `tmp1` before the name (docs/specs/temporary-containers.md decision 16); only on such a tab.
+ * `agent`: an agent acts in the tab, or did in the last 3 s, drawn `◇` before the name
+ * (docs/specs/agent-browser-parity.md behaviour 13); only on such a tab.
  */
 export type TabLineEntry = {
   readonly tabId: string;
@@ -30,6 +33,7 @@ export type TabLineEntry = {
   readonly pane: boolean;
   readonly asleep: boolean;
   readonly temporary?: number;
+  readonly agent?: true;
 };
 /**
  * One drawn entry: `name` cut to fit ("" for none); while gb's labels show, `label` the whole
@@ -77,6 +81,7 @@ type FixedParts = {
   label?: string | null;
   rest?: string;
   temporary?: number;
+  agent?: true;
 };
 /** The side panel's rows, as far as the line reads them. */
 type PanelRows = readonly {
@@ -115,9 +120,14 @@ export function nextTabLineSetting(drawn: boolean): TabLineSetting {
 
 /**
  * The line's entries from the side panel's rows (core sidepanel.ts openPanel), so the numbers,
- * names and tabs are the panel's (decision 7). `panes` is the shown split's tabs.
+ * names and tabs are the panel's (decision 7). `panes` is the shown split's tabs; `agents`, the
+ * tabs an agent acts in (agent-browser-parity behaviour 13).
  */
-export function tabLineEntries(rows: PanelRows, panes: readonly string[]): TabLineEntry[] {
+export function tabLineEntries(
+  rows: PanelRows,
+  panes: readonly string[],
+  agents: ReadonlySet<string> = new Set(),
+): TabLineEntry[] {
   const inPane = new Set(panes);
   return rows.map((r) =>
     Object.freeze({
@@ -129,6 +139,7 @@ export function tabLineEntries(rows: PanelRows, panes: readonly string[]): TabLi
       pane: inPane.has(r.tabId),
       asleep: !!r.asleep,
       ...(r.temporary ? { temporary: r.temporary } : {}),
+      ...(agents.has(r.tabId) ? { agent: true as const } : {}),
     }),
   );
 }
@@ -151,7 +162,8 @@ function cut(text: string, width: number) {
 /**
  * The columns of an entry but its name: a column of padding on each side, the label's letters
  * still to type and a space, the number, the pane mark, a space before a temporary tab's marker
- * and the marker, a space before ♪ and ♪. The marker is fixed, so a cut name never hides it.
+ * and the marker, a space before the agent mark and the mark, a space before ♪ and ♪. The markers
+ * are fixed, so a cut name never hides them.
  */
 function fixedWidth(item: FixedParts) {
   const shown = item.rest ?? item.label ?? "";
@@ -162,6 +174,7 @@ function fixedWidth(item: FixedParts) {
     String(item.number).length +
     (item.pane ? 1 : 0) +
     (item.temporary ? temporaryMarker(item.temporary).length + 1 : 0) +
+    (item.agent ? columns(AGENT_GLYPH) + 1 : 0) +
     (item.playing ? 2 : 0)
   );
 }

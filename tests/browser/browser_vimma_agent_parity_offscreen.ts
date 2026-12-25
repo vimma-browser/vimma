@@ -154,6 +154,9 @@ addTidyTask(async function off_screen_count_stops_at_its_cap() {
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const doc = content.document;
     const box = doc.createElement("div");
+    // Below the first screen whatever the window's size: a wide screen holds thousands of
+    // empty buttons, which would leave fewer than the cap below it.
+    box.style.marginTop = "200vh";
     for (let i = 0; i < 6000; i++) box.append(doc.createElement("button"));
     doc.body.append(box);
   });

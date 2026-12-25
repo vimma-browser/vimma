@@ -22,7 +22,7 @@ import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
-import type { LogEntry } from "./agent.ts";
+import type { ConnId, LogEntry } from "./agent.ts";
 
 /** No key for this long before the question may open by itself (decision 14). */
 export const QUIET_MS = 1500;
@@ -206,6 +206,19 @@ const workspaceName = (s: string) => clean(s) || AGENT_WORKSPACE;
  */
 export function clientName(label: Label): string {
   return clean(label?.client) || clean(label?.via) || "an agent";
+}
+
+/**
+ * The agent as the tab mark names it (docs/specs/agent-browser-parity.md behaviour 13): the name
+ * an MCP agent gave, as its questions show it, a claim and never proof (decision 4); a built-in
+ * conversation's program without its title (docs/specs/builtin-agent.md Behaviour 31).
+ */
+export function actingName(label: Label, conn: ConnId): string {
+  const who = clientName(label);
+  const at = isBuiltinConn(conn) ? who.indexOf(" · ") : -1;
+  const name = at < 0 ? who : who.slice(0, at);
+  // Zero-width characters pass `clean`: a name of nothing else would show as a blank.
+  return textWidth(name) > 0 ? name : "an agent";
 }
 
 /**

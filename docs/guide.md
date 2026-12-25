@@ -6009,6 +6009,11 @@ of agent tabs for the tab list.
   a grant of minutes). `ctrl+b shift+a` with
   nothing waiting, or `:mcp revoke`, ends them all at once. A grant also ends when the agent
   quits or `:mcp off` runs, and is never written to disk.
+- **You see where it works.** While an agent's request acts in an agent tab, and for 3 s after,
+  that tab's entry in the [tab line](#tab-line) carries `◇`, and the status bar of a window
+  that shows the tab names the agent: `◇ claude-code working here`. A request still waiting for
+  your answer, or one you denied, marks nothing. Vimma draws both marks itself, outside the
+  page, so a page can neither hide nor imitate them, and they do not move.
 
 #### What a grant covers
 

@@ -41,6 +41,7 @@ import { isBuiltinConn } from "../core/agent.mjs";
 import { builtinStatus } from "../core/agent-chat.mjs";
 import { allowanceStatus } from "../core/api-allowance.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
+import { AgentTabMarks } from "./agent-marks.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
@@ -435,6 +436,8 @@ export const AgentUi = {
     if (!listening) {
       listening = true;
       AgentGate.addListener(onGate);
+      // agent-browser-parity behaviour 13: the tab line and the status bar draw the agent mark.
+      AgentTabMarks.addListener(redraw);
     }
   },
 
@@ -451,6 +454,7 @@ export const AgentUi = {
     if (!windows.size && listening) {
       listening = false;
       AgentGate.removeListener(onGate);
+      AgentTabMarks.removeListener(redraw);
     }
     sync();
   },

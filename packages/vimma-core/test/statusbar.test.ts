@@ -541,6 +541,37 @@ describe("status bar segments", () => {
     expect(fitted).not.toContain("url");
   });
 
+  // docs/specs/agent-browser-parity.md behaviour 13, P25: who acts in the tab the window shows,
+  // static and in the agent segment's colour, beside it.
+  test("◇ claude-code working here while an agent acts in the selected tab", () => {
+    const agent = { waiting: 0, minutes: Infinity, ran: false };
+    expect(statusSegments({ ...base, agent }).some((s) => s.id === "agent-here")).toBe(false);
+    const all = statusSegments({ ...base, agent, agentHere: "claude-code" });
+    const here = all.find((s) => s.id === "agent-here");
+    expect(here).toMatchObject({
+      text: "◇ \u2068claude-code\u2069 working here",
+      fg: "--vimma-text-cyan",
+      bg: null,
+      side: "right",
+      cut: "end",
+    });
+    expect(here?.dot).toBeUndefined();
+    // Just before the agent segment, which it does not replace: a question waiting still shows.
+    const ids = all.map((s) => s.id);
+    expect(ids.indexOf("agent-here")).toBe(ids.indexOf("agent") - 1);
+    const asked = statusSegments({ ...base, agent: { ...agent, waiting: 1 }, agentHere: "x" });
+    expect(asked.find((s) => s.id === "agent")?.text).toBe("◇ agent 1?");
+    // It outlasts the title and the URL, and gives way to the workspace and the agent segment,
+    // its agent's name cut first.
+    const p = (id: string) => all.find((s) => s.id === id) as Segment;
+    expect(p("agent-here").priority).toBeLessThan(p("title").priority);
+    expect(p("agent-here").priority).toBeGreaterThan(p("agent").priority);
+    const long = statusSegments({ ...base, agent, agentHere: "a".repeat(80) });
+    const fitted = fitStatus(long, 60).find((s) => s.id === "agent-here");
+    expect(fitted?.text.startsWith("◇ \u2068aaa")).toBe(true);
+    expect(fitted?.text.endsWith("…")).toBe(true);
+  });
+
   test("displayUrl drops http(s) and a lone trailing slash", () => {
     expect(displayUrl("https://github.com/")).toBe("github.com");
     expect(displayUrl("http://a.org/b/")).toBe("a.org/b/");
