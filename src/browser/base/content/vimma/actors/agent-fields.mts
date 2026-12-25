@@ -20,7 +20,11 @@
 // sensitive: it refuses rather than fills.
 
 import { IDENTITY_FIELDS, isStatedTotal } from "../core/agent-checkpoint.mjs";
-import { isSensitiveAutocomplete, isSubmitControl } from "../core/agent-element.mjs";
+import {
+  editorSecretOf,
+  isSensitiveAutocomplete,
+  isSubmitControl,
+} from "../core/agent-element.mjs";
 import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
 
 import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
@@ -474,8 +478,10 @@ export function describeAgentElements(
       info.checked = el.getAttribute("aria-checked") === "true";
     }
     const sensitive =
-      ["input", "select", "textarea"].includes(el.localName) &&
-      (plainlySensitive(el) || cards.has(el));
+      (["input", "select", "textarea"].includes(el.localName) &&
+        (plainlySensitive(el) || cards.has(el))) ||
+      // agent-browser-parity P15: an editor that presents itself as a secret is never filled.
+      (info.type === "contenteditable" && isHTMLElement(el) && !!editorSecretOfElement(el));
     if (sensitive) info.sensitive = true;
     if (!sensitive) {
       if (isHTML(el, "textarea") || (isHTML(el, "input") && !NO_VALUE.has(el.type))) {
@@ -1069,6 +1075,18 @@ export function fillTargetOf(el: Element | null | undefined, value: unknown): Fi
     if (secret) out.secret = secret;
     if (control && !isHTML(control, "select") && control.readOnly) out.readonly = true;
   }
+  if (field === "editable" && isHTMLElement(el)) {
+    // agent-browser-parity P15: an editor has no label element, type or autocomplete Firefox
+    // reads; its name, placeholder and dots say what it is.
+    const caption = cap(editorCaptionOf(el), TEXT);
+    if (caption) out.caption = caption;
+    const auto = sensitiveAutocompleteOf(el);
+    if (auto) out.autocomplete = cap(auto, 64);
+    const secret = editorSecretOfElement(el);
+    if (secret) out.secret = secret;
+    if (el.getAttribute("aria-readonly") === "true") out.readonly = true;
+    if (el.getAttribute("aria-disabled") === "true") out.disabled = true;
+  }
   if (el.matches(":disabled")) out.disabled = true;
   if (isHTML(el, "input") && (field === "checkbox" || field === "radio")) out.checked = el.checked;
   if (typeof value === "string") {
@@ -1084,7 +1102,7 @@ export function fillTargetOf(el: Element | null | undefined, value: unknown): Fi
         }));
         if (options.length > SELECT_OPTIONS) out.more = options.length - SELECT_OPTIONS;
       }
-    } else if (field === "textarea") out.accepts = true;
+    } else if (field === "textarea" || field === "editable") out.accepts = true;
   }
   const form = control ? formOf(control) : null;
   const submit = form ? defaultSubmitOf(form) : null;
@@ -1098,12 +1116,17 @@ export function fillTargetOf(el: Element | null | undefined, value: unknown): Fi
  * Sets a field as the user would (F12; security.md M27): text with `setUserInput`, which fires
  * `input` and `change` without focus; a select's option, then the select's own end of a user's
  * choice, which fires them as its popup does; a checkbox or radio with `click()` when its state
- * differs. Nothing is focused and no key event is sent. A file field, an editable root or a
- * sensitive field is never set, whatever the caller checked before.
+ * differs; a rich text editor's text through Firefox's editor (insertInto). Nothing is focused
+ * and no key event is sent. A file field or a sensitive field is never set, whatever the caller
+ * checked before.
  * @returns whether the field holds the value afterwards (the page may put it back)
  */
 export function fillField(el: Element, value: string | boolean): boolean {
   if (secretOf(el)) return false;
+  if (fillFieldOf(el) === "editable") {
+    if (!isHTMLElement(el) || typeof value !== "string" || editorSecretOfElement(el)) return false;
+    return insertInto(el, value);
+  }
   // fillFieldOf's kinds: a text input or a text area, a select, a checkbox or radio input.
   const field = fillFieldOf(el);
   if (field === "text" || field === "textarea") {
@@ -1130,6 +1153,112 @@ export function fillField(el: Element, value: string | boolean): boolean {
     return el.checked === value;
   }
   return false;
+}
+
+/**
+ * What names a rich text editor (agent-browser-parity P15): its accessible label, title or
+ * placeholder, the first a page gives. Never its text, which is what the user wrote.
+ */
+function editorCaptionOf(el: HTMLElement) {
+  for (const words of [
+    ariaLabelOf(el),
+    el.getAttribute("title"),
+    el.getAttribute("aria-placeholder"),
+    el.getAttribute("placeholder"),
+    el.getAttribute("data-placeholder"),
+  ]) {
+    const line = oneLine(words ?? "");
+    if (line) return line;
+  }
+  return "";
+}
+
+/**
+ * The sensitive autocomplete field name an editor's own `autocomplete` attribute gives (F6),
+ * or "": Firefox parses it only on form fields, so its tokens are read as written.
+ */
+function sensitiveAutocompleteOf(el: Element) {
+  const tokens = (el.getAttribute("autocomplete") ?? "").trim().toLowerCase().split(/\s+/);
+  return tokens.find((t) => isSensitiveAutocomplete(t)) ?? "";
+}
+
+/**
+ * Why a rich text editor is a secret a fill never sets (F6; P15; security.md M27), or null:
+ * drawn as dots, a sensitive `autocomplete`, or a name, placeholder, id or `name` that says
+ * password, one-time code or card (core's editorSecretOf). A doubt in reading its style counts
+ * as dots.
+ */
+function editorSecretOfElement(el: HTMLElement): "password" | "code" | "card" | null {
+  try {
+    const masked = el.ownerDocument.defaultView
+      ?.getComputedStyle(el)
+      ?.getPropertyValue("-webkit-text-security");
+    if (masked && masked !== "none") return "password";
+  } catch {
+    return "password";
+  }
+  const auto = sensitiveAutocompleteOf(el);
+  if (auto === "one-time-code") return "code";
+  if (auto) return auto.startsWith("cc-") ? "card" : "password";
+  const words = [
+    editorCaptionOf(el),
+    el.getAttribute("aria-label"),
+    el.getAttribute("aria-placeholder"),
+    el.getAttribute("placeholder"),
+    el.getAttribute("data-placeholder"),
+    el.getAttribute("title"),
+    el.getAttribute("name"),
+    el.id,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return editorSecretOf(cap(words, 4 * TEXT)) ?? null;
+}
+
+/** A rich text editor's text as a fill compares it with its value: as rendered, lines kept. */
+function editorText(el: HTMLElement) {
+  // A block editor ends its last line with a <br> that innerText reads as a line break.
+  return el.innerText.replace(/\n$/, "");
+}
+
+/**
+ * Sets the text of the rich text editor `host` to `value` as the user's typing would replace
+ * it (agent-browser-parity P15; security.md M27): its contents are selected and Firefox's own
+ * editor of the document inserts the value over them (nsIEditor.insertText, or deleteSelection
+ * for an empty value). That is the path a typed key takes once the key is handled
+ * (EditorBase::InsertTextAsAction): a trusted `beforeinput`, which the page's editor may take
+ * over, then the change as one undoable transaction and a trusted `input`, all of type
+ * insertText. The value goes in as text, never as markup. No key event is sent and nothing is
+ * focused; the page's own selection is put back after it, so a caret it kept elsewhere stays.
+ * @returns whether the editor's text is the value afterwards (the page may have done otherwise)
+ */
+function insertInto(host: HTMLElement, value: string): boolean {
+  const win = host.ownerDocument.defaultView;
+  const sel = host.ownerDocument.getSelection();
+  // The HTMLEditor of a document with an editable region (Document::EditingStateChanged).
+  const editor = win?.docShell?.editor;
+  if (!sel || !editor || !host.isContentEditable) return false;
+  const saved: Range[] = [];
+  for (let i = 0; i < sel.rangeCount; i++) saved.push(sel.getRangeAt(i).cloneRange());
+  const fm = Services.focus;
+  const focused = fm.getFocusedElementForWindow(win, false, {});
+  try {
+    // A selection the API puts in an editing host focuses it
+    // (Selection::StyledRanges::MaybeFocusCommonEditingHost): the focus is given back below.
+    sel.selectAllChildren(host);
+    if (value) editor.insertText(value);
+    else editor.deleteSelection(Ci.nsIEditor.eNone, Ci.nsIEditor.eStrip);
+  } finally {
+    if (fm.getFocusedElementForWindow(win, false, {}) !== focused) {
+      if (focused?.isConnected) fm.setFocus(focused, fm.FLAG_NOSCROLL);
+      else fm.clearFocus(win);
+    }
+    sel.removeAllRanges();
+    for (const r of saved) {
+      if (r.startContainer.isConnected && r.endContainer.isConnected) sel.addRange(r);
+    }
+  }
+  return editorText(host) === value;
 }
 
 /** Elements a page shows as a dialog of its own, not the browser's tab-modal ones. */
@@ -1397,12 +1526,15 @@ function identityFields(form: HTMLFormElement): Set<Element> {
  * (docs/specs/mcp-consequence.md K2). An entry none of the form's HTML fields accounts for (a
  * form-associated custom element's) is named and marked `opaque`, its value never read, and
  * `unread` says that the page's script may add to what is sent (unlistedEntriesOf).
+ * @param editors  the rich text editors the agent's fills wrote in: those inside the form are
+ *   listed as text it sends (agent-browser-parity P15)
  * @returns null: it submits no form
  */
 export function sentFieldsOf(
   el: Element | null | undefined,
   by: "click" | "form",
   skip: Set<Element>,
+  editors: Element[] = [],
 ): { fields: SentEntry[]; hidden: number; more: number; unread?: true } | null {
   if (!el?.isConnected) return null;
   const form = by === "form" ? formOf(el) : submitOf(el)?.form;
@@ -1418,11 +1550,12 @@ export function sentFieldsOf(
    */
   const add = (
     f: { name: string; value?: string; secret?: true; file?: true; opaque?: true },
-    c?: SentControl,
+    c?: SentControl | null,
+    typed = false,
   ) => {
     if (fields.length >= SENT_MAX) return more++;
     const out: SentEntry = { ...f };
-    if (c && (c.localName === "textarea" || TEXT_TYPES.has(c.type))) out.text = true;
+    if (typed || (c && (c.localName === "textarea" || TEXT_TYPES.has(c.type)))) out.text = true;
     if (c && identity.has(c)) out.identity = true;
     // What is past the cut is not known: a doubt asks (mcp-consequence K3). Judged on each value
     // sent, as the pressed button's and every chosen option's are not the field's own `value`.
@@ -1459,6 +1592,16 @@ export function sentFieldsOf(
       add({ name, value: c.value }, c);
     }
   }
+  // agent-browser-parity P15: a rich text editor in the form is no field of it, but the page's
+  // script sends what it holds (often through a hidden field it copies it to on submit): text
+  // the agent inserted there is sent text, as a text area's would be.
+  for (const editor of editors) {
+    if (!form.contains(editor) || skip.has(editor)) continue;
+    const value = typedValueOf(editor);
+    if (!value) continue;
+    const named = editor.id || editor.getAttribute("aria-label") || editor.localName;
+    add({ name: cap(named, TEXT), value }, null, true);
+  }
   const unlisted = unlistedEntriesOf(form);
   for (const e of unlisted.entries) {
     add({
@@ -1491,7 +1634,9 @@ export type SentEntry = {
  */
 export function typedValueOf(el: Element) {
   const field = isHTML(el, "input") || isHTML(el, "textarea") ? el : null;
-  return String(field ? field.value : (el.textContent ?? ""));
+  if (field) return String(field.value);
+  // A rich text editor's text as the user sees it, lines kept (P15).
+  return isHTMLElement(el) ? editorText(el) : String(el.textContent ?? "");
 }
 
 /**

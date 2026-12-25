@@ -217,6 +217,14 @@ the [user guide](guide.md); planned work is on the
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.
+  A rich text editor, which has no type, is known as a secret by its English name or placeholder
+  (password, PIN, one-time or verification code, card number, CVC), an `autocomplete` attribute
+  or dots: one named in another language is filled.
+- `vimma_fill` sets a rich text editor whose own element `vimma_elements` lists (a
+  `contenteditable` region); an editor that edits a whole frame (`designMode`) or draws its text
+  on a canvas is not listed as a field, and an editor that ignores the browser's insertion is
+  reported as having put the value back. Text it inserts in an editor inside a form counts as
+  text the form sends; one outside any form counts only for a button that sends no form.
 - `vimma_screenshot` captures the viewport only, never the whole page. It is refused while a
   password or payment card field on screen has a value, but a card number the page copies into
   other text, or draws on a canvas, is not recognised, nor one the user or the page shows only

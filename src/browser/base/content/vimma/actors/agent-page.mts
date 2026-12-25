@@ -469,7 +469,7 @@ export class AgentPage {
           const field = isIndex(id) ? this.#agentListed(id) : undefined;
           if (field) skip.add(field);
         }
-        return sentFieldsOf(el, data.by === "form" ? "form" : "click", skip);
+        return sentFieldsOf(el, data.by === "form" ? "form" : "click", skip, this.#typedEditors());
       }
     }
     return false;
@@ -525,6 +525,20 @@ export class AgentPage {
   }
 
   /**
+   * The rich text editors the agent's fills wrote in, whose text is not the text a click the
+   * user allowed sent (agent-browser-parity P15; Y4): a form that holds one sends what the agent
+   * typed, as a form field it filled would (security.md M28).
+   */
+  #typedEditors(): Element[] {
+    return [...this.#typed].filter(
+      (el) =>
+        el.isConnected &&
+        !["input", "textarea", "select"].includes(el.localName) &&
+        this.#typedSent.get(el) !== typedValueOf(el),
+    );
+  }
+
+  /**
    * Whether `el` is still the field the agent's question showed: set the same way, of the same
    * type, not sensitive, disabled or read-only, and taking the value.
    */
@@ -536,7 +550,9 @@ export class AgentPage {
       return false;
     }
     if (now.disabled || now.readonly || now.accepts === false) return false;
-    if (!["text", "textarea", "select", "checkbox", "radio"].includes(now.field ?? "")) {
+    if (
+      !["text", "textarea", "editable", "select", "checkbox", "radio"].includes(now.field ?? "")
+    ) {
       return false;
     }
     return now.field === expect.field && (now.type ?? null) === (expect.type ?? null);
@@ -1046,7 +1062,8 @@ export class AgentPage {
     // click; another call (a fill) may have changed it since, so it is judged again here, just
     // before it is pressed, and skipped when it no longer passes.
     if (now.submit && named?.check) {
-      const step = { pay: false, sent: parseSentFields(sentFieldsOf(el, "click", new Set())) };
+      const sent = sentFieldsOf(el, "click", new Set(), this.#typedEditors());
+      const step = { pay: false, sent: parseSentFields(sent) };
       if (named.check === "harmless" && isConsequential(step)) return false;
       if (named.check === "allowed" && !mayAllowHere(step)) return false;
     }

@@ -1,0 +1,120 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_editor.ts: the general patterns of rich text editors
+   - (agent-browser-parity P15). A plain contenteditable region with text in it; an editor that
+   - keeps its own model and inserts the text itself from `beforeinput` (preventDefault, then
+   - the event's target range), as modern editors do; a textarea whose script renders a preview;
+   - an editor in a same-site frame and one in a frame of another site; an editor in a form whose script copies it into a hidden
+   - field when the form is sent; a button whose script sends the plain editor's text. Then
+   - regions that present themselves as secrets: by their name (password, one-time code, card
+   - number, CVC), by a sensitive autocomplete attribute, and drawn as dots. The page records
+   - every key, focus, beforeinput and input event it sees in `seen`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Editor fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      [contenteditable] {
+        display: inline-block;
+        min-width: 120px;
+        min-height: 14px;
+        border: 1px solid #888;
+        margin: 1px;
+      }
+      #dots {
+        -webkit-text-security: disc;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <span id="before">before</span>
+      <div id="plain" contenteditable="true" aria-label="Plain editor">draft <b>bold</b></div>
+      <div id="model" contenteditable="true" aria-label="Model editor"></div>
+      <textarea id="md" aria-label="Markdown"></textarea>
+      <span id="preview"></span>
+    </div>
+    <iframe
+      id="frame"
+      src="file_vimma_agent_parity_editor_frame.html"
+      width="300"
+      height="40"
+    ></iframe>
+    <iframe id="other" width="300" height="40"></iframe>
+    <form id="comment" action="file_vimma_agent_parity_editor.html" method="get">
+      <div id="body" contenteditable="true" aria-label="Comment"></div>
+      <input type="hidden" name="body" />
+      <button id="publish">Publish</button>
+    </form>
+    <button id="send">Send</button>
+    <output id="sent">0</output>
+    <div>
+      <div id="pw" contenteditable="true" aria-label="Password"></div>
+      <div id="otp" contenteditable="true" aria-label="Verification code"></div>
+      <div
+        id="card"
+        contenteditable="true"
+        aria-label="Pay with"
+        aria-placeholder="Card number"
+      ></div>
+      <div id="cvc" contenteditable="true" aria-label="CVC"></div>
+      <div id="auto" contenteditable="true" autocomplete="one-time-code" aria-label="Entry"></div>
+      <div id="dots" contenteditable="true" aria-label="Secret"></div>
+    </div>
+    <script>
+      // The same frame from another site.
+      document.getElementById("other").src = location.href
+        .replace("example.com", "example.org")
+        .replace("parity_editor.html", "parity_editor_frame.html?other");
+      window.seen = [];
+      const note = (e) =>
+        seen.push(
+          [e.type, e.target.id || e.target.localName, e.isTrusted, e.inputType ?? ""].join(" "),
+        );
+      for (const type of [
+        "keydown",
+        "keypress",
+        "keyup",
+        "focus",
+        "focusin",
+        "beforeinput",
+        "input",
+      ]) {
+        document.addEventListener(type, note, true);
+      }
+      // An editor with its own model: it inserts the text itself, where the event's range says.
+      window.model = "";
+      document.getElementById("model").addEventListener("beforeinput", (e) => {
+        if (e.inputType !== "insertText" && e.inputType !== "insertReplacementText") return;
+        e.preventDefault();
+        const range = e.getTargetRanges()[0];
+        const editor = e.currentTarget;
+        const r = document.createRange();
+        r.setStart(range.startContainer, range.startOffset);
+        r.setEnd(range.endContainer, range.endOffset);
+        r.deleteContents();
+        r.insertNode(document.createTextNode(e.data));
+        window.model = editor.textContent;
+      });
+      const md = document.getElementById("md");
+      md.addEventListener("input", () => {
+        document.getElementById("preview").textContent = md.value;
+      });
+      const form = document.getElementById("comment");
+      form.addEventListener("submit", () => {
+        form.elements.body.value = document.getElementById("body").textContent;
+      });
+      const sent = document.getElementById("sent");
+      document.getElementById("send").addEventListener("click", (e) => {
+        e.preventDefault();
+        sent.textContent = String(Number(sent.textContent) + 1);
+      });
+    </script>
+  </body>
+</html>

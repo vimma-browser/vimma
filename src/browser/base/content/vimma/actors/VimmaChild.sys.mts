@@ -775,9 +775,11 @@ export class VimmaChild extends JSWindowActorChild {
         return;
       case "beforeinput": {
         // Text typed, composed, pasted or dropped into an editor. An agent's fill sets values
-        // with setUserInput, whose beforeinput is insertReplacementText, never one of these.
+        // with setUserInput, whose beforeinput is insertReplacementText, never one of these;
+        // its insertion into a rich text editor is an insertText, but runs as the agent's
+        // (agent-browser-parity P15), and the tab is not the user's for it.
         const type = (event as InputEvent).inputType;
-        if (event.isTrusted && TYPED_INPUT.has(type)) this.#noteTyping(false);
+        if (event.isTrusted && TYPED_INPUT.has(type) && !this.#agentPress) this.#noteTyping(false);
         return;
       }
       case "dragstart":

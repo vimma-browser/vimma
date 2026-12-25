@@ -4405,7 +4405,8 @@ element, as a click's does:
 #### Filling in a form
 
 `vimma_fill` lets an agent fill fields of an agent tab by their labels from `vimma_elements`:
-text fields, text areas, selects (by an option's value or text), checkboxes and radio buttons.
+text fields, text areas, rich text editors (the boxes where you write a mail, a chat message or
+a comment), selects (by an option's value or text), checkboxes and radio buttons.
 The question names the tab and every field with its value,
 `◇ claude-code wants vimma_fill: 2 "Sign up · Example" example.com/signup  sd Email = "ada@example.com"`,
 and on `y` the fields are set in the background, in order, as Firefox's own form autofill sets
@@ -4414,12 +4415,18 @@ pressed. The agent learns how many fields were filled and which values the page 
 pages react to key presses only, which Vimma never sends). A fill that sends nothing answers as
 soon as its last field is set.
 
+A rich text editor gets the agent's text in place of its own as if it were typed: Firefox's own
+editor inserts it, so the page's editor sees the insertion it would see from typing and can undo
+it, the text stays text (markup in it is not made into the page's elements), and no key is
+pressed. The editor is not left focused, and your selection on the page stays where it was.
+
 - **Never your secrets.** Password fields (also one a "show password" button turned into text),
   fields the page draws as dots, one-time codes and payment card fields (by their autocomplete
   name, or because Firefox's form autofill recognises them as card fields) are never filled, and
-  neither are file fields: the agent is told to ask you to type or choose those yourself. Hidden,
-  disabled and read-only fields and rich text editors are not filled either, nor a field the
-  page has hidden since the list. These are refused before you are asked. A field the page turns
+  neither are file fields, nor a rich text editor named as one of those (a "Password",
+  "Verification code" or "Card number" box) or drawn as dots: the agent is told to ask you to
+  type or choose those yourself. Hidden, disabled and read-only fields are not filled either,
+  nor a field the page has hidden since the list. These are refused before you are asked. A field the page turns
   into a password or card field, or hides, after you answered stops the fill there.
 - **A select names its options.** A value a select does not have is refused with its options,
   each with its value and text (at most 20, then how many more), so that the agent can choose one

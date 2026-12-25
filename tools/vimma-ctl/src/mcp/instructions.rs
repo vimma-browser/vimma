@@ -31,7 +31,7 @@ control on a long page, pass query with a few of its words to vimma_elements: it
 whole page, and vimma_activate and vimma_fill scroll a match off screen into view themselves. To \
 click a button or a link on a page, call vimma_elements, then vimma_activate with its label; paying (a \
 page with payment card fields, or a button that says pay, buy, place order or the like) and \
-sending a form with text or personal details are asked every time, also under a grant. To type into a page's fields, call vimma_elements, then \
+sending a form with text or personal details are asked every time, also under a grant. To type into a page's fields and rich text editors (a mail, chat or comment box), call vimma_elements, then \
 vimma_fill with their labels; it never fills passwords, payment card or one-time-code fields, \
 or file fields. A button or menu that shows only under the mouse is revealed with vimma_hover and \
 its label, then listed with vimma_elements and clicked with vimma_activate; pass kinds with hover \
@@ -215,10 +215,12 @@ mod tests {
              place order or the like) and sending a form with text or personal details are asked \
              every time, also under a grant."
         ));
-        // mcp-forms F31: vimma_fill fills by labels from vimma_elements, never secrets.
+        // mcp-forms F31: vimma_fill fills by labels from vimma_elements, never secrets;
+        // agent-browser-parity P15: rich text editors too.
         assert!(INSTRUCTIONS.contains(
-            "To type into a page's fields, call vimma_elements, then vimma_fill with their labels; \
-             it never fills passwords, payment card or one-time-code fields, or file fields."
+            "To type into a page's fields and rich text editors (a mail, chat or comment box), \
+             call vimma_elements, then vimma_fill with their labels; it never fills passwords, \
+             payment card or one-time-code fields, or file fields."
         ));
         // mcp-forms F31: vimma_console shows why a page failed, read-only.
         assert!(INSTRUCTIONS.contains(

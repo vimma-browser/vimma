@@ -19,13 +19,19 @@ import {
   orderTargets,
 } from "../page/hints.ts";
 import { wrapUntrusted } from "./agent.ts";
-import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.ts";
+import {
+  ELEMENT_KINDS,
+  ELEMENT_REPLY_CAPS,
+  editorSecretOf,
+  isSensitiveAutocomplete,
+} from "./agent-element.ts";
 
 // The console read's URLs go through the same stripper as every other URL the agent sees.
 export { agentUrl };
 
 export {
   ELEMENT_KINDS,
+  editorSecretOf,
   isSensitiveAutocomplete,
   isSubmitControl,
   parseAgentElement,
@@ -690,7 +696,10 @@ export function fillRefusal(label: string, t: FillTarget, value: string | boolea
   if (!t.alive) return labelRefusal(label, "gone");
   if (t.hidden) return labelRefusal(label, "hidden");
   const secret =
-    t.secret ?? secretOf(t.autocomplete) ?? (t.type === "password" ? "password" : undefined);
+    t.secret ??
+    secretOf(t.autocomplete) ??
+    (t.type === "password" ? "password" : undefined) ??
+    (t.field === "editable" ? editorSecretOf(t.caption) : undefined);
   if (secret) {
     const why = Object.hasOwn(SECRETS, secret) ? SECRETS[secret] : "sensitive";
     return `field "${label}" is a ${why} field; Vimma never fills it: ask the user to type it`;
@@ -698,8 +707,6 @@ export function fillRefusal(label: string, t: FillTarget, value: string | boolea
   switch (t.field) {
     case "file":
       return `field "${label}" is a file field; Vimma never fills it: ask the user to choose the file`;
-    case "editable":
-      return `label "${label}" is a rich text editor; Vimma does not fill those: ask the user to type the text`;
     case "none":
       return `label "${label}" is a ${t.kind}, not a field: use vimma_activate`;
     case "hidden":
@@ -723,7 +730,8 @@ export function fillRefusal(label: string, t: FillTarget, value: string | boolea
   if (typeof value !== "string") {
     return `field "${label}" takes text, not true or false: pass its value as a string`;
   }
-  if (t.field !== "textarea" && value.includes("\n")) {
+  // A text area and a rich text editor take lines (P15).
+  if (t.field !== "textarea" && t.field !== "editable" && value.includes("\n")) {
     return `field "${label}" is one line: pass a value without a line break`;
   }
   if (t.accepts === false) {

@@ -598,9 +598,9 @@ fn fill_tool() -> Value {
             "description",
             text(
                 "The fields to fill, in order: each field's label from vimma_elements on the \
-                 same page, and its value: text for a text field or text area (a line break only \
-                 in a text area), an option's value or exact text for a select, true or false for \
-                 a checkbox, true for a radio button.",
+                 same page, and its value: text for a text field, a text area or a rich text \
+                 editor (a line break only in a text area or an editor), an option's value or \
+                 exact text for a select, true or false for a checkbox, true for a radio button.",
             ),
         ),
     ]);
@@ -626,9 +626,12 @@ fn fill_tool() -> Value {
          in that tab. Each field is \
          set as the browser's form autofill sets it, without focus and without key presses, so \
          a page that reacts to key presses only may not take the value; the result says which \
-         values the page put back. Password, payment card, one-time-code and file fields are \
-         never filled: ask the user to type those themselves. Hidden, disabled and read-only \
-         fields and rich text editors are not filled either. With submit, the form is sent \
+         values the page put back. A rich text editor (a mail, chat or comment box) gets the \
+         text in place of its own, inserted through the browser's editor as typed text that \
+         the page can undo, still without key presses. Password, payment card, one-time-code \
+         and file fields, and editors named as one, are never filled: ask the user to type \
+         those themselves. Hidden, disabled and read-only fields are not filled either. With \
+         submit, the form is sent \
          after the fields, and the user is asked every time, also under a grant, naming where \
          it is sent and what it sends, and as a payment when its button may pay; a form the \
          page tries to submit by itself after the fill is stopped. \
