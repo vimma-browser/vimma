@@ -1,0 +1,13 @@
+{
+  "description": "A screenshot saved as a PNG in the agent download folder under a base name (agent-browser-parity P19)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 15,
+    "command": "agent-screenshot",
+    "args": {
+      "tab": "12",
+      "save_as": "signup-error.png"
+    }
+  }
+}

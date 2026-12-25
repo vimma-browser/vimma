@@ -340,7 +340,7 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 /// to take it at full size (issue #584); or a label of that list, whose element alone it shows
 /// (agent-browser-parity behaviour 9), never a selector or an area (P3).
 pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "labels", "full", "label"])?;
+    only(arguments, &["tab", "labels", "full", "label", "save_as"])?;
     let tab = tab_arg(arguments.get("tab"))?;
     let labels = flag_arg(arguments, "labels")?;
     let full = flag_arg(arguments, "full")?;
@@ -351,11 +351,16 @@ pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<Too
     if label.is_some() && labels {
         return Err("vimma_screenshot takes label or labels: true, not both".into());
     }
+    let save_as = match arguments.get("save_as") {
+        None => None,
+        Some(value) => Some(png_name_arg(value)?),
+    };
     Ok(ToolCall::Screenshot {
         tab,
         labels,
         full,
         label,
+        save_as,
     })
 }
 
@@ -777,6 +782,67 @@ fn save_as_arg(value: Option<&Value>) -> Result<Option<String>, String> {
             Ok(Some(name.clone()))
         }
         _ => Err("save_as must be a file name ending in .csv or .json".into()),
+    }
+}
+
+/// Characters a file name must not hold besides controls and whitespace: the format characters
+/// (general category Cf: bidi controls, zero-width characters, the soft hyphen, tag characters)
+/// that make a file manager show a name other than it is, and the fillers that draw nothing, as
+/// vimma-core's `NAME_HIDDEN`. A first check: Vimma checks the name again with `\p{Cf}`.
+fn hidden_in_name(c: char) -> bool {
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(
+            c,
+            '\u{00ad}'
+                | '\u{061c}'
+                | '\u{115f}'
+                | '\u{1160}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{06dd}'
+                | '\u{070f}'
+                | '\u{0890}'..='\u{0891}'
+                | '\u{08e2}'
+                | '\u{110bd}'
+                | '\u{110cd}'
+                | '\u{13430}'..='\u{1343f}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0001}'
+                | '\u{e0020}'..='\u{e007f}'
+        )
+}
+
+/// `save_as` on `vimma_screenshot` (agent-browser-parity P19): a base name of at most 100
+/// characters and 200 bytes ending in `.png`, in lower case, with no path separator, no leading
+/// dot, dash or space, and no hidden character. Vimma checks it again under `vimma_save`'s rules
+/// (agent-export behaviour 6) before anything is asked, and chooses the folder itself.
+fn png_name_arg(value: &Value) -> Result<String, String> {
+    match value {
+        Value::String(name)
+            if (5..=MAX_SAVE_NAME).contains(&name.chars().count())
+                && name.len() <= 200
+                && std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|e| e == "png")
+                && !name.starts_with(['.', '-', ' '])
+                && !name.contains(['/', '\\'])
+                && !name.contains("  ")
+                && !name.ends_with(" .png")
+                && !name.chars().any(hidden_in_name) =>
+        {
+            Ok(name.clone())
+        }
+        _ => Err("save_as must be a file name ending in .png".into()),
     }
 }
 
@@ -1903,6 +1969,64 @@ mod tests {
             let t = tool_error_text(&r);
             assert!(t.contains(says), "{arguments}: {t}");
         }
+    }
+
+    // agent-browser-parity P19: vimma_screenshot takes save_as, a base name ending in .png, with
+    // a whole screenshot, labels or a label; a path, a hidden name or another type never reaches
+    // Vimma, which checks the name again and asks before it writes.
+    #[test]
+    fn screenshot_takes_save_as_a_png_name_never_a_path() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (arguments, sent) in [
+            (
+                r#"{"tab":"12","save_as":"bug.png"}"#,
+                r#"{"save_as":"bug.png","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","label":"sd","save_as":"step 2.png"}"#,
+                r#"{"label":"sd","save_as":"step 2.png","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","labels":true,"full":true,"save_as":"a.png"}"#,
+                r#"{"full":true,"labels":true,"save_as":"a.png","tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let ext = "save_as must be a file name ending in .png";
+        for arguments in [
+            r#"{"tab":"12","save_as":"../bug.png"}"#,
+            r#"{"tab":"12","save_as":"/home/u/.ssh/x.png"}"#,
+            r#"{"tab":"12","save_as":"a\\b.png"}"#,
+            r#"{"tab":"12","save_as":".bug.png"}"#,
+            r#"{"tab":"12","save_as":"-bug.png"}"#,
+            r#"{"tab":"12","save_as":"bug.csv"}"#,
+            r#"{"tab":"12","save_as":"bug.PNG"}"#,
+            r#"{"tab":"12","save_as":"bug.png.sh"}"#,
+            r#"{"tab":"12","save_as":"bug\u202e.png"}"#,
+            r#"{"tab":"12","save_as":"bug\n.png"}"#,
+            r#"{"tab":"12","save_as":"bug  2.png"}"#,
+            r#"{"tab":"12","save_as":"bug\udb40\udc41.png"}"#,
+            r#"{"tab":"12","save_as":""}"#,
+            r#"{"tab":"12","save_as":7}"#,
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(ext), "{arguments}: {t}");
+        }
+        let long = format!(r#"{{"tab":"12","save_as":"{}.png"}}"#, "a".repeat(97));
+        let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_screenshot", &long)) else {
+            panic!("a name over 100 characters reached Vimma");
+        };
+        assert!(tool_error_text(&r).contains(ext), "{r}");
     }
 
     // agent-browser-parity behaviour 10: vimma_wait takes a text, a query or both, and a timeout

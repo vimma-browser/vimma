@@ -4491,6 +4491,27 @@ removed the element.
 - **A grant covers screenshots:** each shows
   `claude-code took a screenshot of "Sign up · Example" (grant)`. At most 12 a minute.
 
+**Saving a screenshot as a file.** When you want an image to attach to a bug report, ask the
+agent to save it: with `save_as`, a file name ending in `.png`, Vimma writes the screenshot to
+the agent download folder instead of handing it to the agent. The screenshot is asked and
+refused as above, and then Vimma asks about the file every time, also under your grant, with
+`y` and `n` only:
+
+```text
+▲ claude-code wants to save a screenshot: example.com → "signup-error.png" image/png (.png) 182 kB, 1280 x 800 pixels, to ~/Downloads/vimma-agent   y save it · n stop
+```
+
+- **`y` writes the PNG** as a [file Vimma's own agent saves](#saving-to-a-file) is written: only
+  to the agent download folder, under a name the agent gives (never a folder or a path),
+  readable by you alone, never over another file (a name in use gets ` (1)`), and listed with
+  `◇ agent`. With `label` or `labels`, the saved image is that element or has the labels drawn,
+  and the question says so (`element sd`, `with labels`).
+- **The agent gets one line,** such as
+  `saved signup-error.png (1280 x 800 pixels, 182 kB) to ~/Downloads/vimma-agent`, and not the
+  image.
+- **`n` writes nothing.** A save counts against the 5 saves a minute and 50 a connection that
+  every agent file does.
+
 #### Reading a page's errors
 
 `vimma_console` lets an agent that builds or tests a web app see why a page in the agent

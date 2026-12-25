@@ -853,6 +853,7 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
         args.labels === true,
         typeof args.label === "string" ? args.label : null,
         result,
+        typeof args.save_as === "string",
       );
     case "vimma_console":
       return consoleText(tab, args, result);
@@ -1542,18 +1543,36 @@ function screenshotItems(
   asked: boolean,
   label: string | null,
   result: AgentResult,
+  saveAs: boolean = false,
 ): ToolContent[] {
   const url = field(result, "url");
   const title = field(result, "title");
-  const mime = field(result, "mimeType");
-  if (mime !== "image/png" && mime !== "image/jpeg") {
-    throw new Broken("Vimma's screenshot is not a PNG or JPEG");
+  // agent-browser-parity P19: a file exactly when one was asked for, and then no image.
+  const saved = result.saved;
+  if (saved !== undefined && !saveAs) {
+    throw new Broken("Vimma's result is a saved file, which was not asked for");
   }
-  const data = field(result, "data");
-  // Padded base64 of at least one byte, as mcp/render.rs's `is_base64`.
-  const base64 = data.length > 0 && data.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(data);
-  if (data.length > SCREENSHOT.base64 || !base64) {
-    throw new Broken("Vimma's screenshot is not base64 within its size limit");
+  if (saveAs && saved === undefined) {
+    throw new Broken("Vimma's result is no saved file, which was asked for");
+  }
+  let mime = "";
+  let data = "";
+  if (saveAs) {
+    if (typeof saved !== "string" || !saved || /[\r\n\u2028\u2029]/.test(saved)) {
+      throw new Broken("Vimma's saved screenshot has more than one line");
+    }
+    if (result.data !== undefined) throw new Broken("Vimma's saved screenshot holds an image");
+  } else {
+    mime = field(result, "mimeType");
+    if (mime !== "image/png" && mime !== "image/jpeg") {
+      throw new Broken("Vimma's screenshot is not a PNG or JPEG");
+    }
+    data = field(result, "data");
+    // Padded base64 of at least one byte, as mcp/render.rs's `is_base64`.
+    const base64 = data.length > 0 && data.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(data);
+    if (data.length > SCREENSHOT.base64 || !base64) {
+      throw new Broken("Vimma's screenshot is not base64 within its size limit");
+    }
   }
   const px = (key: string, max: number) => {
     const n = result[key];
@@ -1597,6 +1616,15 @@ function screenshotItems(
       : `An image of element ${label} in tab ${tab} of Vimma's agent workspace (${width} x ` +
         `${height} pixels), its box as your last vimma_elements list placed it with a margin ` +
         "around it,";
+  if (saveAs) {
+    return [
+      item(untrustedHeader(url, title)),
+      item(
+        `${what} taken in the background and saved as a PNG file, not returned to you: ` +
+          `${String(saved)}.${labels}`,
+      ),
+    ];
+  }
   return [
     item(untrustedHeader(url, title)),
     item(
