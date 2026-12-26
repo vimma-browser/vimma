@@ -387,6 +387,14 @@ export const AgentGate = {
   },
 
   /**
+   * The `vimma-ctl mcp` session the gate took for `conn` at its hello, or undefined: none sent,
+   * or another open connection holds it (mcp-session-grants S3).
+   */
+  sessionOf(conn: ConnId): string | undefined {
+    return sessions.get(conn);
+  },
+
+  /**
    * The connection closed: its waiting requests go unanswered and its grant ends (decision 22),
    * unless the same session reconnects in time (mcp-session-grants S3).
    */

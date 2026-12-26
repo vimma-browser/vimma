@@ -173,6 +173,13 @@ the [user guide](guide.md); planned work is on the
   program that can read Vimma's control token reaches every workspace, and while MCP is on Vimma
   asks you before each such connection
   ([security model](security/01-control-socket.md#1-control-socket-ctlvimmacontrolsysmjs)).
+- One agent holds at most `[mcp] max_tabs` tabs it opened (6 by default, at most 30), counting
+  the tabs their pages opened: a comparison of more pages at once needs a higher number in
+  `config.toml`. Vimma closes an agent's tabs two minutes after its tool quits, so a tool that
+  reconnects later than that, as after a long sleep, finds them gone. Which tabs an agent opened
+  is kept in memory: after a restart, no agent may close a tab it opened before, and none is
+  closed for it. A tab you open from an agent's page (a link opened in a new tab) counts as the
+  agent's, since it was opened from one of its tabs.
 - Pages in the agent workspace open no pop-up, so a page loaded over HTTP there loses its
   `Cross-Origin-Opener-Policy`, which Firefox refuses in such a tab. A page that also sends
   `Cross-Origin-Embedder-Policy` is not cross-origin isolated there: it has no `SharedArrayBuffer`.

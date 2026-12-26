@@ -86,6 +86,7 @@ import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentHandoff } from "../host/agent-handoff.mjs";
 import { HANDED_TAB, payRefusal } from "../core/agent-handoff.mjs";
+import { MAX_TABS, NOT_YOUR_TAB, tabCapRefusal } from "../core/agent-owners.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
 import type { ShotCrop } from "./AgentShot.sys.mjs";
@@ -97,8 +98,12 @@ import {
   agentWorkspace,
   describeTab,
   findAgentTab,
+  idleTab,
   isAgentTab,
+  isOwnTab,
   normalWindows,
+  opened as openedTab,
+  ownTabs,
   sameAgentWorkspace,
   siteOfTab,
   stillAsAsked,
@@ -282,6 +287,31 @@ function refuseHanded(conn: ConnId, tool: string, what: GateWhat, tab: MozTabbro
   if (!AgentHandoff.locked(tab)) return;
   AgentGate.note(conn, tool, what, "handed");
   throw new AgentError("failed", HANDED_TAB);
+}
+
+/** What an open without a tab adds to its result (agent-one-question behaviours 15, 16). */
+type OpenExtra = { idle?: true; count?: number };
+
+/**
+ * An open of a new tab past `[mcp] max_tabs` (docs/specs/agent-one-question.md behaviour 16,
+ * decision 16) is refused before anything is asked, naming the session's tabs; loading into the
+ * idle tab counts, since the tab becomes the session's.
+ */
+function refuseTabCap(conn: ConnId, agent: AgentWorkspace, what: GateWhat) {
+  const mine = ownTabs(agent, conn);
+  if (mine.length < (McpHost.config?.maxTabs ?? MAX_TABS.default)) return;
+  AgentGate.note(conn, "vimma_open", what, "tab-cap");
+  throw new AgentError("failed", tabCapRefusal(mine.map((t) => tabId(t))));
+}
+
+/**
+ * A close of a tab the session did not open (behaviour 18): refused before anything is asked,
+ * whoever opened it, the user, another session or a page of either.
+ */
+function refuseNotOwn(conn: ConnId, what: GateWhat, tab: MozTabbrowserTab) {
+  if (isOwnTab(tab, conn)) return;
+  AgentGate.note(conn, "vimma_close_tab", what, "not-yours");
+  throw new AgentError("failed", NOT_YOUR_TAB);
 }
 
 export const opens = new OpenRate(() => McpHost.config?.openPerMinute ?? OPEN_RATE.max);
@@ -771,6 +801,8 @@ const COMMANDS = {
         url: pageUrl(tabUrl(tab)),
         title: pageTitle(tab),
         loading: tab.hasAttribute("busy") || tab.hasAttribute("pending") || !tab.linkedPanel,
+        // agent-one-question behaviour 19: the tabs it may close.
+        yours: isOwnTab(tab, conn),
       })),
     };
   },
@@ -952,6 +984,7 @@ const COMMANDS = {
     if (elements) takeListSlot(conn, "vimma_open", what);
     // agent-one-question behaviour 7: a load would take the page from under the user.
     if (into) refuseHanded(conn, "vimma_open", what, into.tab);
+    else refuseTabCap(conn, agent, what);
     const site = siteOfUrl(uri.spec);
     await askAddress(conn, "agent-open", what, state, rid, site);
     if (!rate.take(conn, Date.now())) {
@@ -970,6 +1003,7 @@ const COMMANDS = {
       tab: Tab,
       before: number,
       from = "",
+      extra: OpenExtra = {},
     ) => {
       const browser = tab.linkedBrowser;
       // agent-task-sites T6: under a grant, a redirect of this load to a site outside the task's
@@ -1039,7 +1073,7 @@ const COMMANDS = {
               "open that address with vimma_open to ask the user",
           );
         }
-        return { tab: tabId(tab), ...list, ...page };
+        return { tab: tabId(tab), ...list, ...page, ...extra };
       } finally {
         unlisten();
       }
@@ -1051,9 +1085,10 @@ const COMMANDS = {
       tab: Tab,
       before: number,
       from = "",
+      extra: OpenExtra = {},
     ) => {
       try {
-        return await openedIn(watch, win, tab, before, from);
+        return await openedIn(watch, win, tab, before, from, extra);
       } finally {
         watch.end();
       }
@@ -1077,12 +1112,38 @@ const COMMANDS = {
     if (!sameAgentWorkspace(agent, conn)) throw denied("changed");
     // A conversation deleted while the open was asked gets no tab, and no container made for it.
     if (isBuiltinConn(conn) && !AgentGate.isConnected(conn)) throw denied("changed");
+    // Again after the question: another open of the session may have come meanwhile.
+    refuseTabCap(conn, agent, what);
+    // agent-one-question behaviour 15: the tab already open in the agent workspace, chosen now,
+    // after the question, and the session's at once, so that two opens never share it.
+    const idle = idleTab();
+    if (idle && !isBuiltinConn(conn) && idle.tab.linkedPanel && !idle.tab.hasAttribute("pending")) {
+      const { win, tab } = idle;
+      openedTab(tab, conn);
+      AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
+      const before = docOf(tab.linkedBrowser);
+      AgentDownloads.openedBy(tab.linkedBrowser, conn, uri.spec);
+      const watch = watchLoads(win, uri);
+      let release: () => void;
+      try {
+        // In place: no focus taken and no workspace switched (M6), whether or not it is shown.
+        tab.linkedBrowser.loadURI(uri, { triggeringPrincipal: agentPrincipal(tab.userContextId) });
+        release = raisePriority(tab.linkedBrowser);
+      } catch (e) {
+        watch.end();
+        throw e;
+      }
+      return opened(watch, win, tab, before, tabUrl(tab), { idle: true }).finally(release);
+    }
     // A conversation's first tab makes its container (agent-chat-v2 Behaviour 36).
     agent = agentWorkspace(conn, { create: true });
     const principal = agentPrincipal(agent.userContextId);
     // The most recently focused normal window, in the background (decision 10): the agent's
-    // container explicitly, so no routing rule moves it, and no workspace switch.
+    // container explicitly, so no routing rule moves it, and no workspace switch. An idle tab a
+    // conversation, or a tab not loaded yet, cannot load in place is reopened as the new tab, in
+    // its window and place (behaviour 15).
     const win =
+      idle?.win ??
       lazy.BrowserWindowTracker.getTopWindow({ private: false, allowPopups: false }) ??
       normalWindows()[0];
     const ww = win && WindowWorkspaces.get(win);
@@ -1102,11 +1163,18 @@ const COMMANDS = {
           userContextId: agent.userContextId,
           inBackground: true,
           skipAnimation: true,
+          ...(idle ? { tabIndex: idle.tab.index + 1 } : {}),
         }),
       );
+      openedTab(tab, conn);
       if (isBuiltinConn(conn)) {
         AgentTabOwners.give(tab, conn);
         usedTab(tab, conn);
+      }
+      if (idle) {
+        // The idle tab's place, and its selection when the user sees it, as a given tab's is.
+        if (idle.tab.selected) win.gBrowser.selectedTab = tab;
+        win.gBrowser.removeTab(idle.tab, { animate: false, skipPermitUnload: true });
       }
       // agent-browser-parity behaviour 13: the call acts in the tab it opened.
       AgentTabMarks.acting(state, rid, tab, actingName(AgentGate.labelOf(conn), conn));
@@ -1117,7 +1185,11 @@ const COMMANDS = {
       watch.end();
       throw e;
     }
-    return opened(watch, win, tab, 0).finally(release);
+    // agent-one-question behaviour 16: how many tabs the session holds now.
+    const extra: OpenExtra = idle
+      ? { idle: true }
+      : { count: Math.max(1, ownTabs(agentWorkspace(conn), conn).length) };
+    return opened(watch, win, tab, 0, "", extra).finally(release);
   },
 
   /**
@@ -2781,11 +2853,14 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
+    // agent-one-question behaviour 18: only a tab the session opened.
+    refuseNotOwn(conn, what, asked.tab);
     // agent-one-question behaviour 7: the tab is the user's to finish.
     refuseHanded(conn, "vimma_close_tab", what, asked.tab);
     await ask(conn, "agent-close", what, state, rid);
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
     // Again after the question and the awaits before it: a hand-off may have come meanwhile.
+    refuseNotOwn(conn, what, tab);
     refuseHanded(conn, "vimma_close_tab", what, tab);
     win.gBrowser.removeTab(tab, { closeWindowWithLastTab: false, skipPermitUnload: true });
     return { closed: true };

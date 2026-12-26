@@ -170,8 +170,9 @@ fn tabs_tool() -> Value {
     tool(
         "vimma_tabs",
         "Vimma: list the agent workspace's tabs",
-        "List the tabs of Vimma's agent workspace: each tab's id, URL and title, and whether it \
-         is still loading. Unless the user allowed this session, Vimma asks them first, so the \
+        "List the tabs of Vimma's agent workspace: each tab's id, URL and title, whether it is \
+         still loading, and whether you opened it (yours, which you may close) or it is the \
+         user's. Unless the user allowed this session, Vimma asks them first, so the \
          call may wait for their answer (up to about a minute) and be denied. Only the agent \
          workspace is visible: \
          it has its own cookies and logins, apart from the user's other workspaces, which no \
@@ -291,8 +292,11 @@ fn open_tool() -> Value {
     tool(
         "vimma_open",
         "Vimma: open a URL",
-        "Open an http or https URL in Vimma's agent workspace: in a new background tab, or in an \
-         existing agent tab when tab is given. Unless the user allowed this session, Vimma shows \
+        "Open an http or https URL in Vimma's agent workspace: in the tab already open there \
+         when it shows nothing yet, else in a new background tab, or in an existing agent tab \
+         when tab is given. You hold a few tabs at most (6 unless the user set another number): \
+         past that an open without tab is refused, so close a tab you no longer need or load \
+         into one. Unless the user allowed this session, Vimma shows \
          them the whole URL and asks first, so the call may wait for their answer and be denied. \
          Returns the tab's id; read the \
          page with vimma_read_page. With elements or read set to true, the call waits until the \
@@ -330,10 +334,11 @@ fn close_tool() -> Value {
     tool(
         "vimma_close_tab",
         "Vimma: close a tab",
-        "Close a tab of Vimma's agent workspace, by its id from vimma_tabs or vimma_open. Unless \
-        the user allowed this session, Vimma asks them first, so the call may wait for their \
-        answer and be denied. Only the \
-         agent workspace's tabs can be closed.",
+        "Close a tab you opened in Vimma's agent workspace, by its id from vimma_tabs or \
+         vimma_open; a tab the user opened, or another agent's, is refused. Unless the user \
+         allowed this session, Vimma asks them first, so the call may wait for their answer and \
+         be denied. When your session ends, Vimma closes the tabs you left open, but one it \
+         handed to the user.",
         schema(object([("tab", tab_property(TAB_FROM))]), &["tab"]),
         hints([
             ("readOnlyHint", false),

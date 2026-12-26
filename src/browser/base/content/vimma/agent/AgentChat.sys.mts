@@ -953,6 +953,8 @@ export const AgentChat = {
     persist(c);
     // Only now, so a send that starts no task leaves no grant behind.
     applyGrant();
+    // docs/specs/agent-one-question.md behaviour 17: the tabs the task opens are its own.
+    AgentTabOwners.taskStarted(c.conn);
     const limits = config() ?? AGENT_DEFAULTS;
     const isCli = c.provider.kind === "cli";
     // `continue` right after a budget stop goes on with the same budget again (agent-chat-v2 V7).
@@ -1031,6 +1033,13 @@ export const AgentChat = {
     const endRecording = (mine: boolean) => {
       if (mine) endRecordingOf(c.conn, "task-ended");
     };
+    // docs/specs/agent-one-question.md behaviour 17: the task's tabs close with it, but the one
+    // its agent used last, which the next task goes on in, and those left for the user.
+    const closeTabs = (mine: boolean) => {
+      if (!mine) return;
+      const notice = AgentTabOwners.taskEnded(c.conn);
+      if (notice) c.transcript.notice(notice);
+    };
     c.done = handle.done.then(
       (result) => {
         c.messages = result.messages;
@@ -1044,6 +1053,7 @@ export const AgentChat = {
           summarize(c, result.outcome, generation);
           c.transcript.end(result);
           noticeEnd(c);
+          closeTabs(mine);
         } finally {
           endRecording(mine);
         }
@@ -1059,6 +1069,7 @@ export const AgentChat = {
           summarize(c, "error", generation);
           c.transcript.end(c.last);
           noticeEnd(c);
+          closeTabs(mine);
         } finally {
           endRecording(mine);
         }

@@ -429,7 +429,10 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
     question already said it). Routing does not apply: the socket's open path never routes, and
     the explicit container keeps a rule from moving an agent's URL into `work`. In the other
     direction, a `[[routes]]` rule may name `agent`; writing it is an explicit choice to share
-    those URLs. `agent-open` loads with a null principal in the agent's container (v1's `open`
+    those URLs. (Since changed: an open with no `tab` loads into the agent workspace's idle tab
+    when there is one, still without switching or taking focus, and a session holds at most
+    `[mcp] max_tabs` tabs it opened; [agent-one-question](agent-one-question.md) behaviours 15
+    and 16.) `agent-open` loads with a null principal in the agent's container (v1's `open`
     uses the system principal).
 11. **Sharing a tab with an agent is moving it**, with the existing keys: the workspace picker's
     `m` on the `agent` row, or `:wsmove agent`, after a y/N (other `:wsmove` targets still move
@@ -1125,7 +1128,9 @@ on. A tab per item is a bug: the instructions asked for it and never said to clo
     once it is done with it; and to close them all before it ends the task, except one it leaves
     for the user to see or finish, such as a checkout to pay, saying which tab it left open.
     `vimma_open`'s `tab` says the same in its description. S6's advice to put independent calls
-    in one turn stays, with several API calls as its example, since those need no tab.
+    in one turn stays, with several API calls as its example, since those need no tab. (Since
+    changed: Vimma also closes a session's tabs when it ends, and `vimma_close_tab` closes only
+    the session's own tabs; [agent-one-question](agent-one-question.md) behaviours 17 and 18.)
     - **Closing is said outright.** The instructions name `vimma_close_tab` and say to close the
       agent's tabs before it ends the task, because a model told only to work in one tab still
       leaves its last tab and any compared page open. What the agent did stays in the site's own

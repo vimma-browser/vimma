@@ -56,6 +56,23 @@ test("the status line lists each write allowance, separated by a comma", () => {
   ).toBe(" · 1 agent connected · writes allowed: gh issues/create 3 left, gh issues/close 1 left");
 });
 
+// docs/specs/agent-one-question.md behaviour 19: `:mcp` lists each agent's open tabs.
+test("the status line lists the tabs each agent has open", () => {
+  expect(
+    mcpActivity({
+      connections: 2,
+      waiting: 0,
+      grants: [],
+      now: 0,
+      tabs: [
+        { who: "claude-code", ids: ["1", "4", "7"] },
+        { who: "codex", ids: ["9"] },
+        { who: "gemini", ids: [] },
+      ],
+    }),
+  ).toBe(" · 2 agents connected · tabs open: claude-code 1, 4, 7; codex 9");
+});
+
 test("an offer without data allows the usual count", () => {
   const q = granted();
   more(q, 1000, null);

@@ -562,6 +562,7 @@ async function resetService() {
 }
 
 /** The services a page tool's result names (behaviour 21). */
+const START = "chrome://browser/content/vimma/start/start.html";
 const apiOf = (result: unknown) => ((result ?? {}) as { api?: string[] }).api;
 
 // Behaviour 21, decision 23: a page tool's result for a page whose host a service's `sites`
@@ -605,7 +606,9 @@ add_task(async function a_page_tool_names_the_api_of_its_site_once() {
     } finally {
       for (const t of [...gBrowser.tabs]) {
         const url = t.linkedBrowser.currentURI.spec;
-        if (url === page || url === other || url === "about:blank") {
+        // The start page: the agent workspace's last tab, blanked when the session ended
+        // (agent-one-question behaviour 17).
+        if (url === page || url === other || url === "about:blank" || url === START) {
           if (gBrowser.tabs.length > 1 && t !== gBrowser.tabs[0]) BrowserTestUtils.removeTab(t);
         }
       }

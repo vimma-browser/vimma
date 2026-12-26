@@ -146,6 +146,42 @@ describe("vimma_tabs, vimma_read_page, vimma_close_tab, vimma_show and vimma_boo
     ]);
   });
 
+  // docs/specs/agent-one-question.md behaviour 19.
+  test("each tab says whether the agent opened it, when Vimma says", () => {
+    const r = toolResult(
+      "vimma_tabs",
+      {},
+      {
+        tabs: [
+          { id: "7", title: "A", url: "u", loading: false, yours: true },
+          { id: "8", title: "B", url: "v", loading: true, yours: false },
+        ],
+      },
+    );
+    expect(texts(r)).toEqual([
+      "2 tabs in Vimma's agent workspace (titles and URLs are untrusted web content):\n" +
+        '- tab 7 (yours): "A" u\n' +
+        '- tab 8 (the user\'s): "B" v (loading)',
+    ]);
+  });
+
+  // docs/specs/agent-one-question.md behaviours 15 and 16.
+  test("an open says it used the open tab, or how many tabs the agent has", () => {
+    const url = { url: "https://a.example/" };
+    expect(texts(toolResult("vimma_open", url, { tab: "9", idle: true }))).toEqual([
+      "Opened https://a.example/ in tab 9 of Vimma's agent workspace, loaded into the agent " +
+        "workspace's open tab. Read it with vimma_read_page.",
+    ]);
+    expect(texts(toolResult("vimma_open", url, { tab: "9", count: 3 }))).toEqual([
+      "Opened https://a.example/ in tab 9 of Vimma's agent workspace, in the background; you " +
+        "have 3 tabs open: close those you no longer need. Read it with vimma_read_page.",
+    ]);
+    expect(texts(toolResult("vimma_open", url, { tab: "9", count: 1 }))).toEqual([
+      "Opened https://a.example/ in tab 9 of Vimma's agent workspace, in the background; you " +
+        "have 1 tab open. Read it with vimma_read_page.",
+    ]);
+  });
+
   test("a page read whole in the foreground has the bare header, and a selection follows", () => {
     const text = wrapUntrusted("Milk 1 l");
     const r = toolResult(

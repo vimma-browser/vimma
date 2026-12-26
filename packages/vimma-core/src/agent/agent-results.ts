@@ -21,6 +21,7 @@ import {
   parseInspectBox,
 } from "./agent-inspect.ts";
 import { REDACTED } from "./agent-redact.ts";
+import { IDLE_TAB_LOADED, tabsOpenNote } from "./agent-owners.ts";
 import { OFFSCREEN_QUERY_MAX } from "../page/hints.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.ts";
 import type { ToolContent } from "./agent-providers.ts";
@@ -839,8 +840,10 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       ];
       for (const t of result.tabs) {
         const loading = flag(t, "loading") ? " (loading)" : "";
+        // agent-one-question behaviour 19: which tabs the agent may close.
+        const whose = t?.yours === true ? " (yours)" : t?.yours === false ? " (the user's)" : "";
         lines.push(
-          `- tab ${field(t, "id")}: ${quoted(field(t, "title"))} ${field(t, "url")}${loading}`,
+          `- tab ${field(t, "id")}${whose}: ${quoted(field(t, "title"))} ${field(t, "url")}${loading}`,
         );
       }
       return [item(lines.join("\n"))];
@@ -1316,7 +1319,14 @@ function openItems(
   filtered: Filter,
   result: AgentResult,
 ) {
-  const opened = `Opened ${url} in tab ${tab} of Vimma's agent workspace, in the background.`;
+  // agent-one-question behaviours 15 and 16: the idle tab it used, or the session's tab count.
+  const where =
+    result.idle === true
+      ? IDLE_TAB_LOADED
+      : typeof result.count === "number"
+        ? `in the background; ${tabsOpenNote(result.count)}`
+        : "in the background";
+  const opened = `Opened ${url} in tab ${tab} of Vimma's agent workspace, ${where}.`;
   const { reading, unread } = stepRead(read, result);
   if (!elements) {
     if (result.url !== undefined || result.title !== undefined) {

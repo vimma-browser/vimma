@@ -168,12 +168,15 @@ export function mcpActivity({
   grants,
   now,
   allowances = [],
+  tabs = [],
 }: {
   connections: number;
   waiting: number;
   grants: readonly { until: number }[];
   now: number;
   allowances?: readonly { left: number; data: unknown }[];
+  /** docs/specs/agent-one-question.md behaviour 19: each connected agent's open tabs */
+  tabs?: readonly { who: string; ids: readonly string[] }[];
 }): string {
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   let out = "";
@@ -192,6 +195,10 @@ export function mcpActivity({
       return `${String(d.service)} ${String(d.op)} ${a.left} left`;
     });
     out += ` · writes allowed: ${listed.join(", ")}`;
+  }
+  const holding = tabs.filter((t) => t.ids.length);
+  if (holding.length) {
+    out += ` · tabs open: ${holding.map((t) => `${t.who} ${t.ids.join(", ")}`).join("; ")}`;
   }
   return out;
 }
@@ -468,7 +475,8 @@ const API_LOG_TOOLS: Set<string> = new Set([
  * status; docs/specs/agent-apis.md behaviour 19), or that a proposal's entry was written to apis/
  * (`added`, behaviour 24), or that it is tried in memory instead (`tried`, behaviour 31), or `m`
  * on a write's question (`more`), or a write a standing allowance covered (`allowance`, `why`:
- * which of its writes, behaviour 42).
+ * which of its writes, behaviour 42), or a close of a tab the agent did not open (`not-yours`)
+ * or an open past `[mcp] max_tabs` (`tab-cap`; agent-one-question behaviours 16 and 18).
  */
 export type LogOutcome =
   | "yes"
@@ -493,7 +501,9 @@ export type LogOutcome =
   | "more"
   | "allowance"
   | "payment"
-  | "handed";
+  | "handed"
+  | "not-yours"
+  | "tab-cap";
 /**
  * `detail`: the keys or URL, as the question showed them; `service` and `host`: what
  * `:mcp log <text>` filters by (docs/specs/agent-apis.md behaviour 62), from the question's

@@ -218,6 +218,12 @@ export default [
     languageOptions: { globals: { Components: "readonly" } },
   },
   {
+    // The reconnect window before a session's tabs close is shortened only under a harness:
+    // Cu.isInAutomation (docs/specs/agent-one-question.md behaviour 17).
+    files: ["src/**/vimma/ctl/agent-commands.{mjs,mts}"],
+    languageOptions: { globals: { Cu: "readonly" } },
+  },
+  {
     // Test keys and a test install type are honoured only under a harness: Cu.isInAutomation
     // (docs/specs/m6a-updater.md §4 rule 1).
     files: ["src/**/vimma/updates/VimmaUpdates.sys.{mjs,mts}"],

@@ -53,9 +53,12 @@ filling the search field and sending the form; it takes one call instead of thre
 for a search: send every other form through vimma_activate, so that the user is asked. Work in \
 one tab: load each next page into the tab you already use, by passing that tab's id as tab to \
 vimma_open, rather than opening a new tab for each step. Open another tab only when you need two \
-pages at once, such as to compare them. Close each tab you opened, and any its pages opened, with \
+pages at once, such as to compare them. Your first vimma_open without tab loads into the tab \
+already open in the agent workspace, and you hold a few tabs at most: an open past that is \
+refused. Close each tab you opened, and any its pages opened, with \
 vimma_close_tab once you are done with it, and close them all before you end the task, except one \
 you leave for the user to see or finish, such as a checkout to pay; say which tab you left open. \
+vimma_close_tab closes only the tabs vimma_tabs marks as yours; the user's tabs stay open. \
 Steps that do not depend on each other's results, such as several API calls, go as several tool \
 calls in one turn; each call is still asked and limited as if it came alone. Steps that need \
 only the step before them to succeed, not its text, such as opening a page, listing its \
@@ -329,6 +332,20 @@ mod tests {
     /// the agent already uses, because a tab per step left the user tabs to clean up, several
     /// places to watch and more requests at once for a site's rate limits, and the tabs it
     /// opened are closed when it is done with them.
+    /// docs/specs/agent-one-question.md behaviours 15, 16 and 18: the agent learns that it
+    /// starts in the open tab, that its tabs are capped, and that it closes only its own.
+    #[test]
+    fn the_instructions_say_where_an_agent_starts_and_which_tabs_it_closes() {
+        assert!(INSTRUCTIONS.contains(
+            "Your first vimma_open without tab loads into the tab already open in the agent \
+             workspace, and you hold a few tabs at most: an open past that is refused."
+        ));
+        assert!(INSTRUCTIONS.contains(
+            "vimma_close_tab closes only the tabs vimma_tabs marks as yours; the user's tabs \
+             stay open."
+        ));
+    }
+
     #[test]
     fn the_instructions_say_to_work_in_one_tab() {
         assert!(INSTRUCTIONS.contains(

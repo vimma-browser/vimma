@@ -45,7 +45,17 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 
+// These tests reach the rates by opening more tabs than one agent may hold at once
+// ([mcp] max_tabs, agent-one-question behaviour 16), so the file raises that number.
+// The config as config.toml would give it, so no other [mcp] key goes missing.
+const { parseConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/config.mjs",
+);
+const mcpBefore = McpHost.config;
+McpHost.configure(parseConfig("[mcp]\nmax_tabs = 30\n").config?.mcp ?? null);
+
 registerCleanupFunction(async () => {
+  McpHost.configure(mcpBefore);
   Services.prefs.clearUserPref(CONTROL);
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   Services.prefs.clearUserPref(ASK_TIMEOUT);
