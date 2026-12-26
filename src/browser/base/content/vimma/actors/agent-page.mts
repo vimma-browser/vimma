@@ -161,6 +161,12 @@ export class AgentPage {
    */
   #agentEls = { gen: -1, els: [] as WeakRef<Element>[] };
   /**
+   * The agent's list before the last one, while the parent still names it: a list whose query or
+   * kinds matched nothing leaves the agent's labels as they were (agent-browser-parity P14,
+   * since changed), and the collection behind it has already replaced `#agentEls` here.
+   */
+  #agentKept: { gen: number; els: WeakRef<Element>[] } | null = null;
+  /**
    * The agent's last click here (docs/specs/mcp-forms.md F8), or its fill's submission (F15): its
    * element and whether it ran or was skipped because the page changed the element before it,
    * or went away.
@@ -221,13 +227,33 @@ export class AgentPage {
     this.#hooks = hooks;
   }
 
-  /** The agent's last collection here: the child's hint collection reads and replaces it. */
+  /** The agent's last collection here: the child's hint collection reads it. */
   get listed() {
     return this.#agentEls;
   }
 
+  /** Makes `value` the agent's only collection here. */
   set listed(value) {
-    this.#agentEls = value;
+    this.store(value, undefined);
+  }
+
+  /**
+   * Makes `listed` the agent's last collection here, keeping the one of generation `keep`, the
+   * list the parent's labels name now, should the new list leave those labels as they were;
+   * whether this frame had it to keep.
+   */
+  store(listed: { gen: number; els: WeakRef<Element>[] }, keep: unknown): boolean {
+    const was = [this.#agentEls, this.#agentKept].find((c) => isIndex(keep) && c?.gen === keep);
+    this.#agentKept = was ?? null;
+    this.#agentEls = listed;
+    return !!was;
+  }
+
+  /** The agent's collection of generation `gen` here, the last or the kept one; else null. */
+  #collection(gen: unknown) {
+    if (!isIndex(gen)) return null;
+    if (gen === this.#agentEls.gen) return this.#agentEls;
+    return gen === this.#agentKept?.gen ? this.#agentKept : null;
   }
 
   /** The page's trusted `pagehide` (#afterReply): every step still to run is skipped. */
@@ -431,8 +457,8 @@ export class AgentPage {
   /**
    * The agent's listed element `id`, while it is in this frame's document (#onPage).
    */
-  #agentListed(id: number) {
-    const el = this.#agentEls.els[id]?.deref();
+  #agentListed(id: number, listed: { els: WeakRef<Element>[] }) {
+    const el = listed.els[id]?.deref();
     return el && this.#hooks.onPage(el) ? el : undefined;
   }
 
@@ -442,8 +468,9 @@ export class AgentPage {
    * replaced since.
    */
   element(data: ElementAsk) {
-    const known = isIndex(data?.gen) && isIndex(data?.id) && data.gen === this.#agentEls.gen;
-    const el = known ? this.#agentListed(data.id) : undefined;
+    const listed = this.#collection(data?.gen);
+    const known = !!listed && isIndex(data?.id);
+    const el = known ? this.#agentListed(data.id, listed) : undefined;
     switch (data?.op) {
       case "alive":
         return this.#hooks.onPage(el);
@@ -480,7 +507,7 @@ export class AgentPage {
         // Against the same list as before the click: a newer `vimma_elements` here ends it.
         if (!known || !watch || watch.gen !== data.gen || watch.id !== data.id) return null;
         try {
-          return pageChanges(watch.before, this.#pageMarks(data.id));
+          return pageChanges(watch.before, this.#pageMarks(data.id, listed));
         } catch {
           return null;
         }
@@ -510,7 +537,7 @@ export class AgentPage {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
         const skip: Set<Element> = new Set();
         for (const id of Array.isArray(data.skip) ? data.skip : []) {
-          const field = isIndex(id) ? this.#agentListed(id) : undefined;
+          const field = isIndex(id) && listed ? this.#agentListed(id, listed) : undefined;
           if (field) skip.add(field);
         }
         return sentFieldsOf(el, data.by === "form" ? "form" : "click", skip, this.#typedEditors());
@@ -725,8 +752,13 @@ export class AgentPage {
     const until = asked.until;
     this.#afterReply(click, true, (): "clicked" | "once" | "skipped" | "pending" => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = {
+            gen: asked.gen,
+            id: asked.id,
+            before: this.#pageMarks(asked.id, listed),
+          };
         }
       } catch {
         // The page's DOM broke the snapshot: the click and its outcome (M28) go on without it.
@@ -803,8 +835,13 @@ export class AgentPage {
     const until = asked.until;
     this.#afterReply(step, true, () => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = {
+            gen: asked.gen,
+            id: asked.id,
+            before: this.#pageMarks(asked.id, listed),
+          };
         }
       } catch {
         // The page's DOM broke the snapshot: the hover goes on without it.
@@ -881,8 +918,13 @@ export class AgentPage {
     const fields = { key: events.key, code: events.code, keyCode: events.keyCode, charCode: 0 };
     this.#afterReply(step, true, () => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = {
+            gen: asked.gen,
+            id: asked.id,
+            before: this.#pageMarks(asked.id, listed),
+          };
         }
       } catch {
         // The page's DOM broke the snapshot: the key and its outcome go on without it.
@@ -1135,9 +1177,9 @@ export class AgentPage {
   /**
    * This frame's page as a click on the listed element `id` could change it in place (#510).
    */
-  #pageMarks(id: number) {
-    const listed = this.#agentEls.els.map((_, i) => this.#agentListed(i));
-    return pageMarks(this.#actor.document as Document, listed, id);
+  #pageMarks(id: number, listed: { els: WeakRef<Element>[] }) {
+    const els = listed.els.map((_, i) => this.#agentListed(i, listed));
+    return pageMarks(this.#actor.document as Document, els, id);
   }
 
   /**

@@ -1,0 +1,460 @@
+# Spec: agent-browser-parity-2
+
+Status: draft · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
+(`agent-element.ts`, `agent-results.ts`, `agent-wait.ts`, `agent-tools-data.ts`);
+`src/browser/base/content/vimma/` (`actors/agent-fields.mts`, `actors/agent-page.mts`,
+`actors/hint-collect.mts`, `ctl/agent-page-commands.mts`, `ctl/AgentShot.sys.mts`,
+`ctl/AgentAct.sys.mts`); `docs/guide.md`, `docs/security/12-agents-mcp.md`, `docs/limits.md` ·
+Upstream patches: none · ADR: [ADR-019](../adr/019-agents-over-mcp.md) (unchanged). No new
+dependency.
+
+Issue: [#2623](https://github.com/vimma-browser/vimma/issues/2623)
+
+Builds on [agent-browser-parity](agent-browser-parity.md), which is implemented and stays as it
+is; its decisions are cited as "P1", "P2" and so on, and its behaviours as "parity behaviour N".
+This spec's decisions are cited by their number in Design. The security rules "M25", "M98" and
+so on are those of [docs/security/12-agents-mcp.md](../security/12-agents-mcp.md).
+
+## Summary
+
+An agent that works a custom widget, such as a list box driven by the arrow keys, sees the widget
+and its state in `vimma_elements` after every step, instead of reading each option with a call of
+its own. It finds a link or a button that shows only an image by the image's name, waits for
+something to change or go away without guessing the text that comes next, and gets an image of a
+figure or a table that is not a control. The guide says which agent tools work in a tab that is
+not shown. Each of these cost an agent extra calls in a measured run; none adds a way to act on a
+page.
+
+## Problem
+
+A measurement of the agent tools on eight read-only tasks (Research) found five gaps, all in
+what an agent can see or name, and one fact the guide does not state:
+
+- **A widget drops out of the list.** On a list box that takes arrow keys, the list box itself
+  (a `ul` with `role="listbox"` and the caption "Transuranium elements:") was in the first
+  `vimma_elements` list and in none after the first key press, so a query for its caption found
+  nothing and the agent sent the later keys to an option, from which they reached the list box
+  only because the page's handler caught them there.
+- **The list gives no widget state.** An element with `role="option"` is listed as
+  `"kind": "click"`, as any clickable `div` is, with nothing that says whether it is selected.
+  Checking the result of each key took one `vimma_inspect` call per option. The task took 13 and
+  17 calls in two runs, against 2 to 5 for each of the other seven tasks.
+- **An image-only link has no name to query.** A link that holds only an image matched no
+  `query` for its image's file name, and the agent listed every link with `hrefs: true` to find
+  it.
+- **A wait needs the text in advance.** `vimma_wait` waits for a text or an element to appear.
+  An agent that pressed a button and waited for the result had to guess the words the page would
+  show, and there is no way to wait for a busy indicator to end or for one element to change.
+- **Only a listed element can be cropped.** `vimma_screenshot` with `label` gives an image of one
+  element, but only what `vimma_elements` lists has a label, and it lists controls. A figure, a
+  table or an article's summary box has none.
+- **The guide does not say what works out of view.** Each tool's section says "in the
+  background" for itself, but nothing tells a reader in one place that an agent's tab need not
+  be the one shown.
+
+Three faults found by the same measurement are fixed apart from this spec and are not covered
+here: a key or click that changes only a widget's state reported that nothing changed (#2618), a
+query that matched nothing dropped the earlier list's labels (#2619), and an off-screen count
+that named elements no scrolling reaches (#2620).
+
+## Behaviour
+
+What an agent, and the user reading its questions, can observe once the deliveries are in. The
+arguments, fields and kinds named here are the recommended ones; an open question that changes a
+name changes it here with its answer.
+
+### Widgets in the element list
+
+1. `vimma_elements` **must** list a widget that takes keys, with a label: an element with the
+   role `listbox`, `menu`, `menubar`, `tablist`, `tree`, `radiogroup`, `combobox` or `slider`
+   that can take the focus or carries `aria-activedescendant`. Its `caption` is its accessible
+   label (`aria-labelledby`, else `aria-label`), and its `text` is empty when it has entries of
+   its own in the list, so that a list box does not repeat every option's text.
+2. A listed widget **must** stay in the list, findable by a `query` for its caption, for as long
+   as it is in the page and rendered, whatever a key, a click or the page's script changes in
+   its text, its entries or its state. In a repeated list it keeps its label
+   ([agent-speed](agent-speed.md) decision 4), and its line is given again when its state
+   changed.
+3. `vimma_elements` **must** give the state of what it lists, from a fixed set of fields and only
+   when the page states it:
+   - `selected` (`true` or `false`) for an element with `aria-selected`;
+   - `expanded` (`true` or `false`) for an element with `aria-expanded`;
+   - `pressed` (`true`, `false` or `"mixed"`) for an element with `aria-pressed`;
+   - `checked` also as `"mixed"` for `aria-checked="mixed"` (today `true` or `false` only);
+   - `active: true` for the entry its widget's `aria-activedescendant` names;
+   - `disabled: true` also for `aria-disabled="true"`;
+   - `value`, `min` and `max`, as numbers, for a `slider`, from `aria-valuenow`, `aria-valuemin`
+     and `aria-valuemax`.
+4. An entry and a widget are listed with a kind that says what they are: `option` (the roles
+   `option` and `treeitem`), `tab`, `menuitem`, `slider`, and `widget` for the other widgets of
+   behaviour 1, each with a `role` field holding its role. `kinds` takes the new values. The
+   roles that list as `checkbox`, `radio`, `button` and `link` today keep those kinds.
+5. A sensitive field (M27) **must** get none of the state fields of behaviour 3, and an element
+   with the role `spinbutton`, `textbox` or `searchbox` no `value`.
+
+### Images as names
+
+6. A link, a button or another listed element that shows no text of its own **must** have a
+   `text` in the list, from the first of these that is not empty: its accessible label, its
+   `title`, the `alt`, accessible label and `title` of the images inside it (an `img`, an
+   `input type="image"`, an `svg` with a `title` child or an accessible label, an element with
+   `role="img"`), each image once and in document order.
+7. Such an element **must** also carry `image`, the file name of its first image: the last path
+   segment of the image's address, without query and fragment, percent-decoded, at most 64
+   characters, and only for an `http` or `https` address. A `query` matches `image` as it
+   matches `text`, `caption` and `name`.
+
+### Waiting for a change
+
+8. `vimma_wait` takes `text_gone`: the wait ends when the text is not on the page, by the same
+   comparison and in the same part of the page as `text` (parity behaviour 10). A text that is
+   not on the page when the wait starts ends it at once, and the result says that it was absent
+   from the start.
+9. `vimma_wait` takes `query_gone`: the wait ends when no element on screen matches the query,
+   with the same answer at the start as behaviour 8.
+10. `vimma_wait` takes `changes`, a label of the agent's current `vimma_elements` list: the wait
+    ends when that element's line, as the list would give it now (its `text`, `caption` and the
+    state fields of behaviour 3), differs from its line when the wait started, or when the page
+    removed or hid the element. A sensitive field's label is refused.
+11. A call may name several of `text`, `query`, `text_gone`, `query_gone` and `changes`; the wait
+    ends at the first that holds, and the result names it. The result **must** carry what a wait
+    carries today (M98): the page's address and title, which condition held or that the time ran
+    out, and the time waited; for `changes`, also which of the fields named in behaviour 10
+    changed, by name, never their contents. Running out of time stays a result, not an error.
+
+### Images of a region
+
+12. `vimma_elements` with `kinds` holding `region` also lists the regions on screen, each with a
+    label and the kind `region`: a `figure`, a `table`, an `img`, `svg`, `canvas` or `video`
+    that is not inside a listed element, and an element with the role `figure`, `img`, `table`
+    or `region`, when its box is at least 48 by 48 CSS pixels. A region's `text` is its caption
+    (a `figcaption`, a table's `caption`, an `alt` or its accessible label), else its first
+    heading or header cell, at most 200 characters; never its body text. A list without `region`
+    in `kinds` holds no region, and a `query` finds a region only when `kinds` holds `region`.
+13. `vimma_screenshot` with a region's label returns an image of that region's box with the
+    margin of an element's crop, under every refusal of a whole screenshot
+    ([mcp-forms](mcp-forms.md) F21) and of a label's crop (parity behaviour 9).
+    `vimma_inspect` and `vimma_keys` with `label` take a region's label too.
+14. `vimma_activate`, `vimma_fill`, `vimma_hover` and `vimma_press` **must** refuse a region's
+    label, in the one refusal form (parity behaviour 2), saying that it names a region and that
+    `vimma_elements` without `region` lists what can be acted on.
+15. A region larger than the viewport is drawn as the part of it that is on screen, and the
+    result says so in one bracketed line that names `vimma_keys` with the label as the way to
+    see the rest (parity behaviour 6).
+
+### The guide
+
+16. `docs/guide.md`, under "Agent workspace", says in one place that an agent's tools work in a
+    tab that is not the one shown, lists the tools this holds for, and says what was not checked.
+
+## Research
+
+- **The measurement.** In December 2026 the agent tools of Vimma's `main` after
+  [agent-browser-parity](agent-browser-parity.md)'s last delivery (commit `3a260f48`) and the
+  Claude in Chrome extension were each given the same eight read-only tasks on public pages by
+  the same model with the same prompt, with no tool but the one browser's. Tool calls and errors
+  were counted from the sessions' logs. One run per task and side, two for Vimma's list box
+  task. Vimma answered all eight in 42 calls with 1 error; the extension answered five outright
+  and two more after retries, in 70 calls with 20 errors, in a Chrome window that was partly
+  hidden, which probably caused its failed captures. The design rests on what the tools
+  returned; the extension's code was not read.
+- **The list box task.** The page was the W3C ARIA Authoring Practices Guide's scrollable list
+  box example. Both runs showed the widget missing from every list after the first key, and
+  options listed as `"kind": "click"` with no state. The extension's page read showed no
+  selected state either.
+- **Why a list box has no label.** The element walk that the user's hints and the agent's list
+  share gives a target found only because it can take the focus no label when it holds an entry
+  of a list (`[role=option]`, `menuitem`, `treeitem`, `tab`), because for a person choosing a
+  hint the wrapper is not a control (`src/browser/base/content/vimma/actors/hint-collect.mts`,
+  the comment on `FOCUSABLE` and `ENTRIES`). That explains the widget's absence. Why it was in
+  the first list of the measured page was not established, and is the first thing delivery 1's
+  failing test pins down.
+- **What kinds exist.** `kindOf` and `ROLE_KINDS` in
+  `src/browser/base/content/vimma/actors/agent-fields.mts` map the roles `button`, `link`,
+  `checkbox`, `switch`, `menuitemcheckbox`, `radio` and `menuitemradio` to a kind, and every
+  other role to `click`. `checked` is the only state read from ARIA
+  (`describeAgentElements`, same file).
+- **What names an image link today.** An element's text is its rendered text, else its
+  `aria-label`, else its `title`, else the `alt` of the first `img[alt]` inside it (`linkText`
+  in `hint-collect.mts`). An image with an empty `alt`, an `svg`, the image's own `title` and
+  its file name give nothing. The measured link held an image whose file name the agent knew
+  from the page's text; the image's `alt` on that page was not recorded.
+- **What a name is read by.** The payment check reads a target's accessible label so that the
+  model is never shown a name that the checkpoint does not read (the comment on `ariaLabelOf`
+  in `agent-fields.mts`; [mcp-checkpoints](mcp-checkpoints.md) C6). Whether the payment and send
+  checks read an inner image's `alt` today was not checked.
+- **What a wait does today.** `vimma_wait` looks at the page every 250 ms for at most 30 s
+  (`AGENT_WAIT_FOR` in `packages/vimma-core/src/agent/agent-wait.ts`), keeps nothing, and returns
+  no page text (M98).
+- **What an inspect leaves out.** `vimma_inspect` gives a sensitive field no `aria-value*`
+  attribute, because it holds the control's current value, and names a custom widget with
+  `role="textbox"` as outside its sensitive-field test (M105).
+- **Hover-only elements are a precedent** for a kind that is listed only on request:
+  `kinds` with `hover` ([hover](hover.md) decision 10).
+- **Not checked.** Whether the agent tools work while Vimma's window is minimised or wholly
+  covered by another window: the measurement ran Vimma under Xvfb with its window shown. No
+  claim about Firefox's engine is made here; each delivery that depends on one (how a region
+  larger than the viewport is drawn, when `aria-activedescendant` changes are observed) cites
+  the engine path and version in its pull request.
+
+## Design
+
+1. **Widgets are added to the agent's list only; the user's hints stay as they are.** The
+   agent's list adds the widgets of behaviour 1 after the shared walk, because an agent sends a
+   key to the widget (`vimma_press`), while a person's hint clicks, and a click on a list's
+   wrapper does nothing a person wants. Rejected: giving wrappers a hint for everyone, because
+   every menu and list on a page would gain a label that follows to nothing.
+2. **A widget is listed by its role and its place in the page, not by its contents.** Whether a
+   widget is listed depends on its role, on whether it can take the focus or names an active
+   descendant, and on whether it is rendered, so that a key press that rewrites its entries or
+   moves its active option cannot take it out of the list. Rejected: listing it only while it
+   has the focus, because an agent's key focuses nothing (P16) and the agent needs the label
+   before the first key.
+3. **State is a fixed set of fields, each a boolean, a number or one fixed word.** The fields of
+   behaviour 3 are read in the element's frame from the named attributes only and checked by the
+   parent, which refuses a reply with any other state field or value shape, because a state
+   that can only be `true`, `false`, `"mixed"` or a finite number gives a page no place to write
+   words to the agent, and a fixed set can be reviewed. Rejected: passing every `aria-*`
+   attribute into the list, because `vimma_inspect` already gives them for one element, and in
+   a list of 200 lines they would undo [agent-speed](agent-speed.md)'s sizes.
+4. **A field is given only when the page states it.** An element without `aria-selected` gets no
+   `selected` field, since a missing attribute does not mean "not selected" for every role, and
+   a line with no state costs nothing.
+5. **A slider's value is its number, never its text.** `value`, `min` and `max` are parsed as
+   finite numbers, and `aria-valuetext` is not read, because a number cannot carry an
+   instruction, and the widget's own text is in the list already. A `spinbutton`, `textbox` or
+   `searchbox` gets no `value`, because such a widget holds what a person types, which may be a
+   one-time code or a card number that no field type marks as sensitive (M105's "not covered").
+6. **Every name the list shows is a name the checkpoints read.** Each source of text that
+   behaviour 6 adds is read by the payment check and the send check from the same function, so
+   that an image-only button whose `alt` says "Place order" is asked as a payment, because a
+   name shown to the model and not to the checkpoint is a way past it
+   ([mcp-checkpoints](mcp-checkpoints.md) C6).
+7. **A file name is a fallback of its own field.** The file name goes in `image`, not in `text`,
+   because `text` is what the page says the element is, and a file name such as `IMG_0412.jpg`
+   says nothing; kept apart, an agent can weigh it. It is only the last path segment, without
+   query and fragment and at most 64 characters, because an image's address may carry a signed
+   token in its query, and a list's lines must stay short. Rejected: the image's whole address,
+   because `hrefs: true` exists for addresses and an image's address is no link.
+8. **A wait's new conditions are arguments of `vimma_wait`, checked by the same looks.**
+   `text_gone`, `query_gone` and `changes` use the wait's existing loop, its 250 ms period, its
+   30 s limit, its one wait per connection and its rate (M98), because they are the same read
+   asked the other way round. Rejected: a new tool, because it would need its own question,
+   grant line and rate for the same reach.
+9. **`changes` compares what the list shows, and says only which field changed.** The element's
+   line is built by the list's own code at each look and compared in the parent, and the result
+   names the changed fields (`text`, `selected`, and so on) without their contents, because a
+   wait must tell the agent no more than an element list of the same page would (M98), and
+   because the list's code never reads a sensitive value. A sensitive field's label is refused
+   outright, because the moments at which such a field changes are the moments the user types
+   in it.
+10. **An absent text ends a `gone` wait at once, and says so.** The result tells "was never
+    there" from "went away", because an agent that names the wrong words for a busy indicator
+    would otherwise read an instant answer as "the page is ready".
+11. **A region is a kind of its own, listed only on request.** Regions get labels through
+    `kinds` with `region`, as hover-only elements do through `hover`
+    ([hover](hover.md) decision 10), because a text page has a region for every picture and
+    table, which would flood the default list, and an agent asks for regions only when its task
+    needs an image of one. The label is an ordinary label of the list, so `vimma_screenshot`,
+    `vimma_inspect` and `vimma_keys` take it with no new argument, and it is never a coordinate
+    (P3).
+12. **A region's label acts on nothing.** The action tools refuse it (behaviour 14), because the
+    gate's question for a click names a control and the checkpoints read a control's form and
+    text; a region has neither, and a click in the middle of a table is a click on whatever
+    lies there, which is what P3 rules out.
+13. **A region's image shows only what is on screen.** The crop is clipped to the viewport,
+    because the refusal that protects a typed password or card number looks at the fields on
+    screen ([mcp-forms](mcp-forms.md) F21), and an image that reached past the screen would show
+    fields that check never saw. Rejected: stitching a tall region from several captures,
+    because each capture is a state of the page at another moment.
+14. **A region's text is its caption, capped.** The list gives a region's caption, heading or
+    header cell, at most 200 characters, and never its body, because the body of a table is
+    page text that `vimma_read_page` already returns in bounded parts, and a region line that
+    held it would make the list the largest read there is.
+15. **The guide states what Vimma does, and names no other product.** Behaviour 16's paragraph
+    lists Vimma's tools and the tests that show each one working in a tab that is not selected,
+    because a comparison with another product was measured once, in one setup that probably
+    disadvantaged it, and would be wrong after that product's next release. It claims nothing
+    for a minimised or covered window until a test shows it.
+16. **No feature flag.** Each delivery is complete and useful alone, so `main` stays releasable
+    without one ([agent-browser-parity](agent-browser-parity.md) P13).
+
+## Security and privacy
+
+No delivery adds an action: nothing here clicks, types, sends or opens anything that the tools
+cannot already, nothing reaches outside the agent workspace, and no tool takes a coordinate, a
+selector or code (P2, P3, P8). What changes is what a read gives, so each part is weighed as a
+read under a grant.
+
+- **Widgets and state (behaviours 1 to 5).**
+  - _What a page could do with it._ A page chooses its roles and `aria-*` values, so it chooses
+    which of its elements list as widgets and what state they show. It cannot write words
+    there: a kind and a role come from Vimma's fixed lists, and a state is a boolean, `"mixed"`
+    or a number, checked by the parent (decision 3). A page that marks thousands of elements as
+    widgets is bounded by the list's caps (200 lines, 50 off-screen matches).
+  - _What is read._ State of custom widgets is what the page already shows on screen. A selected
+    option's text was in the list before; `selected` adds one bit to it. No state is read for a
+    sensitive field, and no value for a widget a person types in (decision 5).
+  - _Not covered._ A page that draws a secret with a slider, or that marks the user's choice
+    (an account, a plan) as selected, shows the agent that choice, as a screenshot would.
+- **Image names (behaviours 6 and 7).**
+  - _Prompt injection._ `alt`, `title` and file names are page text, and an `alt` may be a
+    sentence written for an agent. They reach the agent only inside the untrusted-content
+    delimiters, prepared as every page string of the list is (M31: NFKC, no invisible
+    characters, no literal `<` or line separator), within the list's existing text cap.
+  - _Checkpoints._ Decision 6: the checks read every name the list shows.
+  - _Leak through a file name._ Only the last path segment is given, without query and
+    fragment. Not covered: a site that puts a token in the path segment itself, which
+    `hrefs: true` would show as well.
+- **Wait conditions (behaviours 8 to 11).**
+  - _A wait is a read_ (M98): asked, granted, logged and counted as today, at most 30 s, one at
+    a time. The new conditions answer one bit a look about the page the agent may already read.
+  - _A timing channel._ `changes` on a field could tell an agent when the user types. Decision
+    9 compares no value and refuses a sensitive field, and a wait already ends when the user
+    presses the login key on the tab (M93).
+  - _No page text in the result._ Field names only, from Vimma's fixed list.
+- **Region images (behaviours 12 to 15).**
+  - _A crop is a screenshot._ Every refusal of a whole screenshot applies (a password or card
+    value on screen, a frame Vimma cannot check, an extension's frame), since the secret may be
+    inside or beside the box. A region can at most be the viewport, which the agent may already
+    capture, so a page that calls its whole body a region gains nothing.
+  - _Never coordinates._ A region is named by a label of the agent's own list; the page cannot
+    move a label to another element between the list and the capture, because a label of an
+    earlier page or of a removed element is refused (M25).
+  - _Prompt injection._ Text in an image is untrusted web content, as the tool says today; a
+    region's caption is page text inside the delimiters.
+  - _No action._ Decision 12.
+- **The guide note (behaviour 16).** No surface. It must not promise more than the tests show
+  (decision 15), because a reader may rely on it when deciding what to leave an agent to do
+  unwatched.
+
+Every delivery but the last touches what an agent reads from a page, so each gets rules in
+`docs/security/12-agents-mcp.md` (new rules, or a "Since changed" extension of M25, M31, M98 and
+the screenshot rules) and a review by a session that did not write it.
+
+## Tests
+
+Written first and seen to fail, by layer.
+
+- vitest in `packages/vimma-core`: `parseAgentElement` accepts the new kinds, `role` and state
+  fields and refuses any other value shape (`state is a boolean, "mixed" or a finite number`,
+  `a role outside the list is a malformed reply`); `a sensitive field carries no state`; the
+  file name rule (`only the last path segment, no query, no fragment, 64 characters`,
+  `no file name for a data: or blob: address`); the wait's verdicts
+  (`a text absent from the start ends a gone wait as absent`,
+  `changes names fields, never contents`, `the first condition that holds ends the wait`);
+  `every action tool refuses a region's label in the one refusal form`.
+- `tools/vimma-ctl` (`cargo test`): the fixture `tools-list.json` for each new argument and
+  `kinds` value; the renderer writes the new fields inside the untrusted-content delimiters and
+  refuses a result with a state of another shape; `wait_result_holds_no_page_text`.
+- mochitest (`tests/browser/browser_vimma_agent_parity2_*.ts`), on fixture pages:
+  `listbox_is_listed_with_its_caption` and `listbox_stays_listed_after_each_key` (behaviours 1
+  and 2, on a list box that rewrites its active option on every arrow key);
+  `option_lists_selected_and_active`, `menu_button_lists_expanded`, `slider_lists_value_min_max`
+  and `spinbutton_and_sensitive_field_list_no_state` (behaviours 3 to 5);
+  `user_hints_give_a_list_wrapper_no_label` (decision 1);
+  `image_only_link_is_named_by_alt_title_and_svg_title` and `query_finds_a_link_by_its_image_file`
+  (behaviours 6 and 7); `image_only_pay_button_is_asked_as_a_payment` (decision 6);
+  `wait_ends_when_text_goes`, `wait_ends_when_no_element_matches`,
+  `wait_ends_when_a_labelled_element_changes` and `wait_changes_refuses_a_sensitive_field`
+  (behaviours 8 to 11); `regions_are_listed_only_on_request`, `screenshot_of_a_region_is_cropped`,
+  `region_crop_is_refused_beside_a_password`, `tall_region_is_clipped_and_says_so` and
+  `activate_refuses_a_region` (behaviours 12 to 15).
+- e2e (`tests/e2e`): one scenario that works the list box fixture through `vimma-ctl mcp` with
+  the real gate, from the first list to the selected option, and counts its calls.
+- Behaviour 16: each claim of the guide's paragraph names a test above or an existing one that
+  runs the tool in a tab that is not selected; where none exists, the delivery adds it.
+
+## Docs and changelog
+
+- `docs/guide.md`, under "Agent workspace": "Listing a page's buttons and fields" (widgets, the
+  state fields, the new kinds, image names, regions on request), "Waiting for a page" (the three
+  conditions), "Seeing a page" (a region's image, and its clipping), "Pressing a key on a page"
+  (the widget as the key's target), and the paragraph of behaviour 16.
+- `docs/security/12-agents-mcp.md`: the rules named under Security and privacy.
+- `docs/limits.md`: the region's size floor, the caption and file name caps.
+- `INSTRUCTIONS` in `tools/vimma-ctl/src/mcp/instructions.rs` and the tool descriptions, then
+  `npm run gen-agent-tools`, so that Vimma's own agent gets the same tools.
+- `CHANGELOG.md` is written by release-please from each delivery's commit subject.
+
+## Delivery
+
+Small pull requests, each mergeable and tested alone. "Security-sensitive" says whether the
+delivery changes what an agent reads and so needs rules in `docs/security/` and a review by a
+fresh session. Deliveries 1 and 2 change the same files and run one after the other; the others
+can be built in any order once their question is answered.
+
+| #   | Delivery                                                                     | Gain                                        | Effort | Security-sensitive           | Waits for         |
+| --- | ---------------------------------------------------------------------------- | ------------------------------------------- | ------ | ---------------------------- | ----------------- |
+| 1   | Widgets listed, and staying listed (behaviours 1 and 2)                      | A key-only widget keeps its label           | Medium | Yes: more of the page listed | Questions 1 and 2 |
+| 2   | State fields and kinds (behaviours 3 to 5)                                   | A widget's result is read from one list     | Medium | Yes: more read from a page   | Question 1        |
+| 3   | Image names and `image` (behaviours 6 and 7)                                 | Image-only links and buttons found by query | Small  | Yes: names the checks read   | Question 3        |
+| 4   | `text_gone`, `query_gone` and `changes` on `vimma_wait` (behaviours 8 to 11) | No guessing the next text                   | Medium | Yes: a read                  | Questions 4 and 5 |
+| 5   | Regions and their images (behaviours 12 to 15)                               | An image of a figure or a table             | Medium | Yes: a new way to an image   | Questions 6 and 7 |
+| 6   | The guide's paragraph (behaviour 16), a docs-only pull request               | A reader knows the tab need not be shown    | Small  | No                           | Question 8        |
+
+The last delivery sets this spec to `implemented`.
+
+## Open questions
+
+1. **How are entries and widgets told apart in the list?**
+   - (a) New kinds `option`, `tab`, `menuitem`, `slider` and `widget`, each with a `role` field
+     (behaviour 4). `kinds: ["option"]` then lists a list box's options in one call, and `click`
+     stops meaning "anything else". Cost: the `kinds` enum grows by five, and an agent that
+     asked for `click` to get options gets fewer lines.
+   - (b) Kinds stay as they are; a `role` field is added. Nothing an agent relies on changes,
+     but options cannot be filtered and still read as `click`.
+   - (c) One new kind `widget` for everything, with `role`.
+   - Recommendation: (a), because the kind is the first thing an agent reads on a line and the
+     filter is what keeps a list small.
+2. **Is a widget that takes keys listed in every list, or only when asked?**
+   - (a) In every list (behaviour 1): one more line per widget on screen.
+   - (b) Only with `kinds` holding `widget`, as hover-only elements are.
+   - Recommendation: (a), because an agent does not know that it needs the widget until it sees
+     it, and pages hold few of them.
+3. **Does the list give an image's file name?**
+   - (a) Yes, as `image`, for an element that shows no text of its own (behaviour 7).
+   - (b) Yes, for every link and button that holds an image.
+   - (c) No: `alt`, `title` and accessible labels only.
+   - Recommendation: (a), because the measured miss was a query for a file name, and (b) adds a
+     field to most lines of a shop's product grid.
+4. **What shape do the new wait conditions take?**
+   - (a) Three arguments, `text_gone`, `query_gone` and `changes`, any of which may be combined
+     with the others and with `text` and `query` (behaviours 8 to 11).
+   - (b) One argument `until` with `appears` (the default) or `gone`, applied to `text` and
+     `query`, plus `changes`. Shorter, but a call cannot wait for "the spinner goes or the error
+     appears".
+   - Recommendation: (a).
+5. **What does a wait return when its condition holds?**
+   - (a) As today: which condition held, never page text (behaviour 11). The agent reads the
+     page with a call of its own.
+   - (b) `vimma_wait` takes `read: true` and `elements: true`, as `vimma_activate` does, and
+     the overview or the list comes in the same result, asked and granted as that read is.
+   - (c) The changed element's new line.
+   - Recommendation: (b), built with delivery 4 and changing behaviour 11 accordingly, because
+     "wait, then read" is two calls for every wait and the two arguments already exist on the
+     action tools with their rules; (c) is rejected, because it makes the wait a second,
+     differently bounded list.
+6. **How does an agent name a region?**
+   - (a) A kind `region` in `vimma_elements`, listed on request, with an ordinary label
+     (behaviours 12 to 14).
+   - (b) A section number of `vimma_read_page`'s outline as `vimma_screenshot`'s `section`. No
+     list call, but a section runs from its heading to the next and is usually taller than the
+     screen, and a figure inside a section cannot be named.
+   - (c) `around`: the container of a listed element, a number of levels up. The page's markup
+     decides what the agent gets, and the agent cannot know it before the image.
+   - Recommendation: (a), because a label is what every other tool takes, and the region's box
+     is known before the image is asked for.
+7. **What is drawn for a region larger than the viewport?**
+   - (a) The part on screen, with a line saying so (behaviour 15, decision 13).
+   - (b) The whole region, stitched from several captures.
+   - (c) A refusal that tells the agent to scroll.
+   - Recommendation: (a), because the on-screen secret check stays exact and the agent still
+     gets an image in one call.
+8. **Does the guide's paragraph name Claude in Chrome?**
+   - (a) No: it states what Vimma's tools do out of view, with the tests behind each claim
+     (decision 15).
+   - (b) Yes, as one comparison line with the date and versions of the measurement.
+   - Recommendation: (a), because one run in a setup that probably disadvantaged the other
+     product is not a basis for a published comparison.

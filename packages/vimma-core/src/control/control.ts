@@ -1573,12 +1573,13 @@ const isCount = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 function checkElementsResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "elements", "dropped", "repeated", "offscreen"],
+    ["url", "title", "elements", "dropped", "repeated", "offscreen", "kept"],
     errors,
     "result.",
   );
   checkRepeated(result, errors);
   checkOffscreen(result, errors);
+  checkKept(result, errors);
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
   if (!insideDelimiters(result.elements)) {
     errors.push("result.elements must be inside the untrusted-content delimiters");
@@ -1601,6 +1602,18 @@ function checkRepeated(result: Obj, errors: string[]) {
     r.every((l) => isAgentLabel(l))
   )) {
     errors.push("result.repeated must be distinct labels, at least one");
+  }
+}
+
+/**
+ * That a list whose filters matched nothing left the connection's earlier labels of the page as
+ * they were (agent-browser-parity P14, since changed): only `true`, and only with a list that
+ * gave no element.
+ */
+function checkKept(result: Obj, errors: string[]) {
+  if (!("kept" in result)) return;
+  if (result.kept !== true || result.elements !== `${UNTRUSTED_OPEN}\n\n${UNTRUSTED_CLOSE}`) {
+    errors.push("result.kept must be true, and comes only with a list that gave no element");
   }
 }
 
@@ -1642,6 +1655,7 @@ function checkOffscreen(result: Obj, errors: string[]) {
 function checkStepList(result: Obj, errors: string[]) {
   checkRepeated(result, errors);
   checkOffscreen(result, errors);
+  checkKept(result, errors);
   const listed = "elements" in result;
   if (listed !== "dropped" in result) {
     errors.push("result.elements and result.dropped come together");
@@ -1731,6 +1745,7 @@ function checkOpenResult(result: Obj, errors: string[]) {
       "dropped",
       "repeated",
       "offscreen",
+      "kept",
       "unlisted",
       "loadError",
       "read",
@@ -1922,6 +1937,7 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
       "dropped",
       "repeated",
       "offscreen",
+      "kept",
       "unlisted",
       "loadError",
       ...extra,
