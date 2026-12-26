@@ -2383,17 +2383,18 @@ fn change_word(word: &Value, step: Step) -> Result<&'static str, String> {
     })
 }
 
-/// What a step that loaded no page changed in place (#510), from Vimma's fixed words; a fill
-/// says none. An agent told nothing changed would click again, which on a shop adds twice.
 /// Whether `v` is one of Vimma's labels (1 to 3 hint characters).
 fn is_label(v: &Value) -> bool {
     matches!(v, Value::String(s)
         if (1..=3).contains(&s.len()) && s.chars().all(|c| LABEL_CHARS.contains(c)))
 }
 
-/// The state changes whose newly selected, checked or pressed elements `on` names (#2618).
+/// The state changes whose newly selected, checked or pressed elements `on` names (#2618), as
+/// core's `TURNED_ON` (control.ts), which checks the same results.
 const TURNED_ON: [&str; 3] = ["selected", "checked", "pressed"];
 
+/// What a step that loaded no page changed in place (#510), from Vimma's fixed words; a fill
+/// says none. An agent told nothing changed would click again, which on a shop adds twice.
 fn in_place(result: &Value, listed: bool, step: Step) -> Result<String, String> {
     let Some(said) = changes_said(result, step)? else {
         return Ok("No new page loaded.".to_string());
@@ -4072,6 +4073,7 @@ mod tests {
             r#","changed":["selected"],"on":["<b>"]"#,
             r#","changed":["selected"],"on":[]"#,
             r#","changed":["selected"],"on":["a","s","d","f","g","h"]"#,
+            r#","changed":["selected"],"on":["df","df"]"#,
             r#","changed":["selected"],"focused":"df""#,
             r#","changed":["focus"],"focused":"Pear""#,
             r#","on":["df"]"#,

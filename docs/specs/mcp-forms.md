@@ -467,11 +467,6 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     second: `element`, `elements`, `text` and `dialog`, fixed words with no page text, because an
     agent told "the page did not change" after a basket updated in place clicked again; issue
     [#510](https://github.com/vimma-browser/vimma/issues/510), security.md M26.) (Since
-    changed: a widget's state counts too, as `selected`, `checked`, `expanded`, `pressed`,
-    `value` and `focus`, with `on` and `focused` naming by label the listed elements it turned
-    on or focused, because an agent told nothing changed after a key moved a list box's
-    selection checked every option; issue
-    [#2618](https://github.com/vimma-browser/vimma/issues/2618), security.md M26.) (Since
     changed: the fixed second and the further second are gone, because an agent's task spent
     most of its time in them; issue [#579](https://github.com/vimma-browser/vimma/issues/579).
     Once the click has run, the clicked element's frame watches its own document in its own
@@ -499,6 +494,12 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     later and the result named only `url`. The F16 allowance closes at those 100 ms, before the
     settle, and the settle counts from the click, so the 2 s bound holds; issue
     [#1805](https://github.com/vimma-browser/vimma/issues/1805), security.md M28.)
+    (Since changed: a widget's state counts too, as `selected`, `checked`, `expanded`,
+    `pressed`, `value` and `focus`, with `on` and `focused` naming by label the listed elements
+    it turned on or focused, because an agent told nothing changed after a key moved a list
+    box's selection checked every option. A focus move alone is now a change: in a widget with
+    a roving tabindex it is the key's whole effect, and the result names where the focus went;
+    issue [#2618](https://github.com/vimma-browser/vimma/issues/2618), security.md M26.)
     Agents
     cannot answer dialogs: no tool does, because a `confirm` is often the page asking "are you
     sure", which is the user's to answer. The dialog waits in the tab until the user shows it.

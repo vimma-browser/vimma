@@ -1694,7 +1694,8 @@ function watchedStates(target: Element | null, focus: Element | null) {
 /**
  * `el`'s state of each kind, as a string only compared in this process: its ARIA states, and
  * those its HTML element keeps as properties (a checkbox's checked, an option's selected, a
- * field's value). A field's value is never sent, only that it changed.
+ * field's value). A field's value is never sent, only that it changed, and a sensitive field's
+ * is not read (M31).
  */
 function stateOf(el: Element): Record<StateKind, string> {
   const a = (name: string) => el.getAttribute(name) ?? "";
@@ -1706,7 +1707,8 @@ function stateOf(el: Element): Record<StateKind, string> {
     pressed: a("aria-pressed"),
     value:
       `${a("aria-valuenow")}|${a("aria-valuetext")}|` +
-      (input || isHTML(el, "select") || isHTML(el, "textarea")
+      // M31: a password, card or one-time-code field's value is not read, even to compare.
+      ((input || isHTML(el, "select") || isHTML(el, "textarea")) && !plainlySensitive(el)
         ? (el as HTMLInputElement).value
         : ""),
     focus: a("aria-activedescendant"),

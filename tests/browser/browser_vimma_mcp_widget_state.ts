@@ -40,6 +40,7 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_widget_state.html`;
+const SECRET_PAGE = `${DIR}file_vimma_agent_widget_state_secret.html`;
 
 const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
@@ -69,14 +70,14 @@ registerCleanupFunction(putBack);
 const addTidyTask = (task: () => Promise<void>) => add_task(tidyTask(task, putBack));
 
 /** The fixture in an agent tab, a connection granted for the session, and its element list. */
-async function widgetsTab() {
+async function widgetsTab(url = PAGE) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
-  const tab = gBrowser.addTab(PAGE, {
+  const tab = gBrowser.addTab(url, {
     userContextId: agent().userContextId,
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   const c = await connectAgent("state-agent", { track: clients });
   const id = c.request("agent-elements", { tab: idOf(tab) });
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
@@ -97,14 +98,15 @@ async function step(
   command: "agent-press" | "agent-activate",
   label: string | undefined,
   key?: string,
+  more: object = {},
 ) {
   Assert.ok(label, "the list has the element");
-  const r = await c.call(command, { tab: idOf(tab), label, ...(key ? { key } : {}) });
+  const r = await c.call(command, { tab: idOf(tab), label, ...(key ? { key } : {}), ...more });
   Assert.ok(r.ok, `${command} ${key ?? ""} runs: ${JSON.stringify(r.error)}`);
   Assert.deepEqual(validateMessage(r, { command }).errors, [], `a valid ${command} result`);
   Assert.equal(r.result.navigated, false, "no page loaded");
   const { changed, on, focused } = r.result;
-  return { changed, on, focused };
+  return { changed, on, focused, listed: "elements" in r.result };
 }
 
 addTidyTask(async function a_key_that_changes_only_state_says_which() {
@@ -115,30 +117,30 @@ addTidyTask(async function a_key_that_changes_only_state_says_which() {
   // widget is watched as well as the element.
   Assert.deepEqual(
     await step(c, tab, "agent-press", by.Apple, "ArrowDown"),
-    { changed: ["selected", "focus"], on: [by.Pear], focused: by.Pear },
+    { changed: ["selected", "focus"], on: [by.Pear], focused: by.Pear, listed: false },
     "the list box's selected and active option moved to Pear",
   );
   Assert.deepEqual(
     await step(c, tab, "agent-press", by.Pear, "ArrowDown"),
-    { changed: ["selected", "focus"], on: [by.Plum], focused: by.Plum },
+    { changed: ["selected", "focus"], on: [by.Plum], focused: by.Plum, listed: false },
     "and on to Plum",
   );
 
   // APG tabs with a roving tabindex: the selection and the focus move together.
   Assert.deepEqual(
     await step(c, tab, "agent-press", by.Day, "ArrowRight"),
-    { changed: ["selected", "focus"], on: [by.Week], focused: by.Week },
+    { changed: ["selected", "focus"], on: [by.Week], focused: by.Week, listed: false },
     "the tab list selected and focused Week",
   );
 
   Assert.deepEqual(
     await step(c, tab, "agent-press", by["Wi-Fi"], "Space"),
-    { changed: ["element", "checked"], on: [by["Wi-Fi"]], focused: undefined },
+    { changed: ["element", "checked"], on: [by["Wi-Fi"]], focused: undefined, listed: false },
     "the switch turned on",
   );
   Assert.deepEqual(
     await step(c, tab, "agent-press", by.Volume, "ArrowRight"),
-    { changed: ["value"], on: undefined, focused: undefined },
+    { changed: ["value"], on: undefined, focused: undefined, listed: false },
     "the slider stepped, with no text of its own",
   );
 });
@@ -147,23 +149,66 @@ addTidyTask(async function a_click_that_changes_only_state_says_which() {
   const { tab, c, by } = await widgetsTab();
   Assert.deepEqual(
     await step(c, tab, "agent-activate", by.More),
-    { changed: ["expanded"], on: undefined, focused: undefined },
+    { changed: ["expanded"], on: undefined, focused: undefined, listed: false },
     "the disclosure button expanded",
   );
   Assert.deepEqual(
     await step(c, tab, "agent-activate", by.Bold),
-    { changed: ["pressed"], on: [by.Bold], focused: undefined },
+    { changed: ["pressed"], on: [by.Bold], focused: undefined, listed: false },
     "the toggle button is pressed",
   );
   // Turned off, nothing is newly on.
   Assert.deepEqual(
     await step(c, tab, "agent-activate", by.Bold),
-    { changed: ["pressed"], on: undefined, focused: undefined },
+    { changed: ["pressed"], on: undefined, focused: undefined, listed: false },
     "the toggle button is no longer pressed",
   );
   Assert.deepEqual(
     await step(c, tab, "agent-activate", by.Nothing),
-    { changed: [], on: undefined, focused: undefined },
+    { changed: [], on: undefined, focused: undefined, listed: false },
     "a button that does nothing still says nothing changed",
+  );
+});
+
+addTidyTask(async function a_combobox_and_a_native_checkbox_say_which() {
+  const { tab, c, by } = await widgetsTab();
+  // The list box the combobox controls (aria-controls) is watched; its options were hidden when
+  // listed, so the selection is said without a label.
+  Assert.deepEqual(
+    await step(c, tab, "agent-press", by.Colour, "ArrowDown"),
+    {
+      changed: ["selected", "expanded", "focus"],
+      on: undefined,
+      focused: undefined,
+      listed: false,
+    },
+    "the combobox opened its list box and selected Red",
+  );
+  Assert.deepEqual(
+    await step(c, tab, "agent-activate", by.Agree),
+    { changed: ["element", "checked"], on: [by.Agree], focused: undefined, listed: false },
+    "the native checkbox is checked",
+  );
+});
+
+// A result with a new list names no label from the list before the step: the new list may give
+// that label to another element.
+addTidyTask(async function a_step_with_a_new_list_names_no_old_label() {
+  const { tab, c, by } = await widgetsTab();
+  Assert.deepEqual(
+    await step(c, tab, "agent-press", by.Apple, "ArrowDown", { elements: true }),
+    { changed: ["selected", "focus"], on: undefined, focused: undefined, listed: true },
+    "the words, and the new list instead of the labels",
+  );
+});
+
+// security.md M31: a password field's value is never compared, so filling the focused one
+// changes nothing Vimma says.
+addTidyTask(async function a_password_fields_value_is_not_compared() {
+  const { tab, c, by } = await widgetsTab(SECRET_PAGE);
+  Assert.deepEqual(
+    await step(c, tab, "agent-activate", by.Fill),
+    { changed: [], on: undefined, focused: undefined, listed: false },
+    "a new value of the focused password field is not a change Vimma names",
   );
 });

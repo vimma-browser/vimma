@@ -7,8 +7,8 @@
    - the page's text: a list box that moves aria-selected and aria-activedescendant, tabs with a
    - roving tabindex that move aria-selected and the focus, a disclosure button that toggles
    - aria-expanded, a toggle button that toggles aria-pressed, a switch that toggles
-   - aria-checked, a slider with no text that steps aria-valuenow, and a button that does
-   - nothing. -->
+   - aria-checked, a slider with no text that steps aria-valuenow, a button that does
+   - nothing, a combobox that opens the list box it controls, and a native checkbox. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -56,6 +56,19 @@
       aria-valuenow="5"
     ></div>
     <button id="nothing">Nothing</button>
+    <input
+      id="colour"
+      role="combobox"
+      aria-label="Colour"
+      aria-expanded="false"
+      aria-controls="colours"
+      aria-activedescendant=""
+    />
+    <ul id="colours" role="listbox" aria-label="Colours" hidden>
+      <li id="red" role="option" aria-selected="false">Red</li>
+      <li id="blue" role="option" aria-selected="false">Blue</li>
+    </ul>
+    <input type="checkbox" id="agree" aria-label="Agree" />
     <script>
       const fruit = document.getElementById("fruit");
       fruit.addEventListener("keydown", (e) => {
@@ -103,6 +116,21 @@
         e.preventDefault();
         const v = Number(volume.getAttribute("aria-valuenow")) + step;
         volume.setAttribute("aria-valuenow", String(v));
+      });
+      // APG combobox: the arrow opens the list box it controls, elsewhere in the page, and
+      // moves its active option.
+      const colour = document.getElementById("colour");
+      colour.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowDown") return;
+        e.preventDefault();
+        const list = document.getElementById("colours");
+        const options = [...list.querySelectorAll("[role=option]")];
+        let i = options.findIndex((o) => o.id === colour.getAttribute("aria-activedescendant"));
+        i = Math.min(i + 1, options.length - 1);
+        list.hidden = false;
+        colour.setAttribute("aria-expanded", "true");
+        for (const o of options) o.setAttribute("aria-selected", String(o === options[i]));
+        colour.setAttribute("aria-activedescendant", options[i].id);
       });
     </script>
   </body>

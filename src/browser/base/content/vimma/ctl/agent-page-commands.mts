@@ -668,9 +668,10 @@ function stepAnswer(
     ...(result.blocked ? { blocked: result.blocked } : {}),
     ...(result.stopped ? { stopped: result.stopped } : {}),
     ...(result.changed ? { changed: result.changed } : {}),
-    // #2618: the labels a widget's state change turned on or focused.
-    ...(result.on ? { on: result.on } : {}),
-    ...(result.focused ? { focused: result.focused } : {}),
+    // #2618: the labels a widget's state change turned on or focused, from the list before
+    // the step; not with a new list, which may give those labels to other elements.
+    ...(result.on && !list ? { on: result.on } : {}),
+    ...(result.focused && !list ? { focused: result.focused } : {}),
     // agent-browser-parity P17: a double-click whose second press did not run says so.
     ...(result.once ? { once: true } : {}),
   };
@@ -2393,9 +2394,10 @@ const COMMANDS = {
       ...(result.blocked ? { blocked: result.blocked } : {}),
       ...(result.stopped ? { stopped: result.stopped } : {}),
       ...(result.changed ? { changed: result.changed } : {}),
-      // #2618: the labels a widget's state change turned on or focused.
-      ...(result.on ? { on: result.on } : {}),
-      ...(result.focused ? { focused: result.focused } : {}),
+      // #2618: the labels a widget's state change turned on or focused, from the list before
+      // the step; not with a new list, which may give those labels to other elements.
+      ...(result.on && !list ? { on: result.on } : {}),
+      ...(result.focused && !list ? { focused: result.focused } : {}),
     };
   },
 

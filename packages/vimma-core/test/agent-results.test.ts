@@ -321,6 +321,8 @@ describe("results as the model reads them", () => {
       { changed: ["expanded"], on: ["df"] },
       { changed: ["selected"], on: ["<b>"] },
       { changed: ["selected"], on: [] },
+      { changed: ["selected"], on: ["df", "df"] },
+      { changed: ["selected"], on: ["a", "s", "d", "f", "g", "h"] },
       { changed: ["selected"], focused: "df" },
       { changed: ["focus"], focused: "Pear" },
     ]) {
