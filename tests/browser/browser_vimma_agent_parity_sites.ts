@@ -30,6 +30,9 @@ const { WorkspaceStore } = ChromeUtils.importESModule(
 const { noteUserText, siteOfHost, startsWith } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/agent-sites.mjs",
 );
+const { parseConfig } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/config.mjs",
+);
 const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
@@ -71,9 +74,16 @@ const clients: Client[] = [];
 /** `[mcp]` as config.toml was last read, put back after a test that lists sites in it. */
 const mcpAsRead = McpHost.config;
 
+/**
+ * `[mcp]` with no config.toml: an earlier file's cleanup may leave McpHost with no config at all
+ * (`McpHost.configure(null)`), and a `sites` line alone is not an `[mcp]` the host can run with.
+ */
+const mcpDefaults = () =>
+  (parseConfig("").config as NonNullable<ReturnType<typeof parseConfig>["config"]>).mcp;
+
 /** config.toml's `[mcp] sites`, as a read of the file with that line applies it. */
 function configSites(sites: string[]) {
-  McpHost.configure({ ...(mcpAsRead as NonNullable<typeof mcpAsRead>), sites });
+  McpHost.configure({ ...(mcpAsRead ?? mcpDefaults()), sites });
 }
 
 async function putBack() {
