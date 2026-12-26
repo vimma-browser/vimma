@@ -105,39 +105,11 @@ async function lessonSeven(order: Order) {
   const practice = gBrowser.tabs.filter((t) => !own.includes(t));
   Assert.equal(practice.length, 2, "two practice tabs");
 
-  // DIAGNOSTIC (draft only): cheap records; a stack only for a selection outside a press.
-  const t0 = performance.now();
-  const log: string[] = [];
-  let pressing = false;
-  const ms = () => Math.round(performance.now() - t0);
-  const onSelect = () =>
-    log.push(
-      `${ms()} TabSelect ${gBrowser.tabs.indexOf(gBrowser.selectedTab)}` +
-        (pressing ? " (in press)" : ` :: ${new Error().stack}`),
-    );
-  const onFocus = (e: Event) => {
-    const t = (e as unknown as { originalTarget: Element }).originalTarget as Element;
-    log.push(`${ms()} focus ${t?.localName}#${t?.id} ${pressing ? "(in press)" : ""}`);
-  };
-  window.addEventListener("TabSelect", onSelect);
-  window.addEventListener("focus", onFocus, true);
   for (let i = 0; i < 3 && gBrowser.selectedTab !== tab; i++) {
-    log.push(`${ms()} press ${i} sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)}`);
-    pressing = true;
     prefixed("h");
-    pressing = false;
-    log.push(`${ms()} pressed ${i} sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)}`);
     await TestUtils.waitForTick();
   }
-  try {
-    await waitUntil(() => gBrowser.selectedTab === tab, "back in the tutorial's pane");
-  } finally {
-    window.removeEventListener("TabSelect", onSelect);
-    window.removeEventListener("focus", onFocus, true);
-    const p = PaneViews.get(window)?.panes;
-    log.push(`end sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)} focus=${p?.focus} mru=${p?.mru}`);
-    for (const l of log) info(`DIAG3 ${l}`);
-  }
+  await waitUntil(() => gBrowser.selectedTab === tab, "back in the tutorial's pane");
   prefixed("z");
   await waitUntil(() => seven().includes("7.zoom"), "ctrl+b z zoomed it: ticked");
   prefixed("z");
