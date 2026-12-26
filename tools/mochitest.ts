@@ -139,8 +139,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const keep = argv.filter((a) => a.startsWith("-"));
       const diag: Record<string, string[]> = {
         "--shard=3/3": read("./diag-shard3.txt").split("\n").filter(Boolean),
-        "--shard=2/3": ["agent_apis_local", "agent_picker_race", "api_record_seen", "tutor_lessons_zdiag"].map((f) => `browser_vimma_${f}.js`),
-        "--shard=1/3": ["browser_vimma_tutor_zdiag_alone.js"],
+        "--shard=2/3": ["browser_vimma_branding.js"],
+        "--shard=1/3": ["browser_vimma_branding.js"],
       };
       const list = diag[shardFlag];
       if (list) argv = [...keep, ...list.map((f) => `tests/browser/${f}`)];

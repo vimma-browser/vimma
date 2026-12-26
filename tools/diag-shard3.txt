@@ -94,7 +94,7 @@ browser_vimma_theme_appearance.js
 browser_vimma_toolbar.js
 browser_vimma_tutor_lessons.js
 browser_vimma_tutor_panels.js
-browser_vimma_tutor_panels_zdiag.js
+browser_vimma_tutor_panes.js
 browser_vimma_tutor_window.js
 browser_vimma_update_appimage.js
 browser_vimma_update_verify.js
