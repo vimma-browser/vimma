@@ -294,7 +294,10 @@ addShopTask(async function no_question_when_a_yes_would_change_nothing() {
     try {
       // Neither container is signed in: refused with the notice, no question.
       const e = await errorOf(one.read());
-      Assert.equal(e?.message, NOT_SIGNED_IN);
+      Assert.equal(
+        e?.message,
+        `Vimma has no sign-in for the site in this conversation: ${NOT_SIGNED_IN}`,
+      );
       Assert.ok(!String(e?.message).includes("shared_sign_in"), "the error names no key");
       Assert.equal(AgentGate.waiting.length, 0, "no question");
       await waitUntil(

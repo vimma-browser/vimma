@@ -253,11 +253,11 @@ add_task(async function rows_show_the_keys_to_press_under_a_legend() {
     Assert.equal(keysOf(shown(), "close_tab"), "ctrl+b shift+x, ctrl+f4, x", "close_tab's keys");
     // docs/specs/firefox-keys.md: Firefox's keys are listed next to Vimma's (history_back is
     // rebound in this file: bindUnbuiltPrefixKey), Firefox's macOS keys on macOS (macos-build
-    // decision 29).
+    // decision 29), named cmd there (#2565).
     Assert.equal(
       keysOf(shown(), "history_forward"),
       Services.appinfo.OS === "Darwin"
-        ? "meta+right, meta+], L, ctrl+i, ctrl+]"
+        ? "cmd+right, cmd+], L, ctrl+i, ctrl+]"
         : "alt+right, L, ctrl+i, ctrl+]",
       "Go forward lists every key that goes forward",
     );
@@ -573,7 +573,7 @@ add_task(async function rows_mark_what_the_host_can_run() {
       "split_vertical",
       "focus_pane_left",
       "zoom",
-      "close_pane",
+      "break_pane",
       "next_workspace",
       "new_workspace",
       "rename_workspace",

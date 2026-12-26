@@ -181,7 +181,7 @@ describe("vimma_api_find (behaviours 9 and 10)", () => {
       "no operation of pets matches those words: try other words, or use the service's pages",
     );
     expect(() => findResult(pets, index, { operation: "nope" })).toThrow(
-      'pets has no operation "nope": search with a query, or use the service\'s pages',
+      'pets has no operation "nope": call vimma_api_find with a query, or use the service\'s pages',
     );
   });
 
@@ -314,9 +314,14 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
     );
     expect(bad.status).toBe(400);
     expect(inside(bad.body)).toBe(true);
-    expect(bad.problem).toBe("the service refused the arguments (400): its reply says why");
+    expect(bad.problem).toBe(
+      "the service refused the arguments (400), and its reply says why: correct them, then call " +
+        "it again",
+    );
     const busy = callResult(request, reply({ status: 429, retryAfter: "30" }), {});
-    expect(busy.problem).toBe("the service asks to wait 30 s before the next call (429)");
+    expect(busy.problem).toBe(
+      "the service asks to wait 30 s before the next call (429): wait that long, then call it again",
+    );
     const unauth = callResult(request, reply({ status: 401 }), {});
     expect(unauth.problem).toBe(
       'the service wants a token (401), and its file gives pets none (auth = "none"): tell the ' +
@@ -342,7 +347,8 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
       `${UNTRUSTED_OPEN}\nLocation: https://elsewhere.example/x\n${UNTRUSTED_CLOSE}`,
     );
     expect(r.problem).toBe(
-      "the service answered with a redirect, which Vimma does not follow; its target is in the body",
+      "the service answered with a redirect, which Vimma does not follow, and its target is in " +
+        "the body: tell the user, or use the service's pages",
     );
     expect(valid("agent-api-call", r)).toEqual([]);
   });
@@ -359,24 +365,27 @@ describe("vimma_api_call's result (behaviours 12 and 14)", () => {
     };
     expect(CALL_TIMEOUT_MS).toBe(30_000);
     expect(error({ kind: "timeout", ms: 30_000 })).toBe(
-      "petstore3.swagger.io did not answer within 30 s",
+      "petstore3.swagger.io did not answer within 30 s: try again later, or use the service's " +
+        "pages",
     );
     expect(error({ kind: "too-large", maxBytes: 5 * 1024 * 1024 })).toBe(
       "the reply is over 5 MiB: ask for less (a filter or a smaller page)",
     );
     expect(error({ kind: "local" })).toBe(
       "petstore3.swagger.io is at a local address, which Vimma never sends API requests to; " +
-        "nothing was sent",
+        "nothing was sent: tell the user, or use the service's pages",
     );
     expect(error({ kind: "unchecked", pref: "network.lna.enabled" })).toBe(
       "Firefox's local network check is off or has an exception (network.lna.enabled), so Vimma " +
-        "sends no API request",
+        "sends no API request: tell the user, or use the service's pages",
     );
     expect(error({ kind: "error" })).toBe(
-      "the request to petstore3.swagger.io failed (network error)",
+      "the request to petstore3.swagger.io failed (network error): try again later, or use the " +
+        "service's pages",
     );
     expect(error(reply({ contentType: "image/png", bytes: bytes("PNG") }))).toBe(
-      "The reply is image/png, 3 characters: Vimma returns JSON and text replies only.",
+      "The reply is image/png, 3 characters, and Vimma returns JSON and text replies only: use " +
+        "the service's pages.",
     );
   });
 });
@@ -475,7 +484,9 @@ describe("a service with a token (Delivery 5)", () => {
 
   test("a 401 with a token says that the token was refused and how to enter it again", () => {
     const refused = callResult(ghRequest, reply({ status: 401 }), { token: TOKEN });
-    expect(refused.problem).toBe("the token was refused (401): tell the user to run :api token gh");
+    expect(refused.problem).toBe(
+      "the token was refused (401): tell the user to run :api token gh to set it again",
+    );
   });
 });
 
@@ -1354,9 +1365,10 @@ describe("a derived value's source field is left out of the reply the agent gets
     } as never;
     expect(() => callResult(write, ok, { recorded: true })).toThrow(
       new ApiAgentError(
-        "the service answered 200, so the change was made, but Vimma cannot show its reply: " +
-          "the reply is not JSON (a page of the site, such as an error page), so it is not " +
-          "shown: use the service's pages if the status does not say what was wrong",
+        "the service answered 200, so the change was made, but Vimma cannot show its reply " +
+          "(the reply is not JSON (a page of the site, such as an error page), so it is not " +
+          "shown: use the service's pages if the status does not say what was wrong): check " +
+          "the change on the service's pages, and do not send it again",
       ),
     );
     // A published service's error page is shown as before (agent-apis behaviour 14).
@@ -1618,10 +1630,12 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
 describe("where to sign in (recorded-apis behaviours 24 and 29)", () => {
   test("a container without a cookie for the site: the conversation's or the agent workspace's", () => {
     expect(noSiteCookie("conversation")).toBe(
-      "sign in on the site's page in this conversation first",
+      "Vimma has no sign-in for the site in this conversation: sign in on the site's page in this " +
+        "conversation first",
     );
     expect(noSiteCookie("workspace")).toBe(
-      "sign in on the site's page in the agent workspace first",
+      "Vimma has no sign-in for the site in the agent workspace: sign in on the site's page in the agent " +
+        "workspace first",
     );
   });
 
@@ -1651,7 +1665,7 @@ describe("where to sign in (recorded-apis behaviours 24 and 29)", () => {
     expect(signInAgain("shop", 401, "workspace", said)).toBe(
       "shop: the site answered 401 and said:\n" +
         `${UNTRUSTED_OPEN}\nClient version is too old - reload\n${UNTRUSTED_CLOSE}\n` +
-        "If it asks you to sign in, sign in on the site's pages in the agent workspace, then " +
+        "If it asks you to sign in: sign in on the site's pages in the agent workspace, then " +
         "call again; otherwise use the site's pages",
     );
     for (const [text, out] of [
@@ -1727,12 +1741,14 @@ describe("the problem of a 4xx reply (behaviour 14)", () => {
   test("400, 404 and 422 are the arguments; any other 4xx is the call", () => {
     for (const status of [400, 404, 422]) {
       expect(problemText(status)).toBe(
-        `the service refused the arguments (${status}): its reply says why`,
+        `the service refused the arguments (${status}), and its reply says why: correct them, ` +
+          "then call it again",
       );
     }
     for (const status of [403, 405, 409, 410, 415]) {
       expect(problemText(status)).toBe(
-        `the service refused the call (${status}): its reply says why`,
+        `the service refused the call (${status}), and its reply says why: tell the user, or ` +
+          "use the service's pages",
       );
     }
   });

@@ -8,6 +8,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { artifactAppIni, refreshAppIni } from "./artifact-build/artifact-build.ts";
+import { headedDisplayError, x11Only } from "./display-env.ts";
 import { machPythonOrExit } from "./mach-python.ts";
 import { runWithBus, startTestBus } from "./mochitest-bus.ts";
 import type { RunBus } from "./mochitest-bus.ts";
@@ -110,10 +111,11 @@ export function mochitestCommand(
 
 /**
  * The test browser's environment: ours plus `extra`, without HYPRLAND_INSTANCE_SIGNATURE, so no
- * test (even --headed) talks to the developer's own Hyprland (docs/specs/private-swap.md).
+ * test (even --headed) talks to the developer's own Hyprland (docs/specs/private-swap.md), and on
+ * X11 only (tools/display-env.ts), so a --headed run opens on DISPLAY's Xvfb, not on the desktop.
  */
 export function childEnv(env: Record<string, string | undefined>, extra: Record<string, string>) {
-  const out = { ...env, ...extra };
+  const out = x11Only({ ...env, ...extra });
   delete out.HYPRLAND_INSTANCE_SIGNATURE;
   return out;
 }
@@ -123,6 +125,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const expectKey = expectSafeBrowsingKey(process.env, homedir(), existsSync);
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   let argv = process.argv.slice(2);
+  const displayError = argv.includes("--headed") ? headedDisplayError(process.env) : null;
+  if (displayError) {
+    console.error(`npm run mochitest: ${displayError}`);
+    process.exit(2);
+  }
   if (argv.some((a) => a.startsWith("--shard"))) {
     try {
       const times = JSON.parse(read("./mochitest-times.json")) as Record<string, number>;

@@ -11,9 +11,10 @@ import { AgentError } from "./agent-errors.mjs";
 
 import type { Tab } from "./agent-tabs.mjs";
 
-type LazyName = "setTimeout";
+type LazyName = "clearTimeout" | "setTimeout";
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
@@ -34,9 +35,33 @@ export function within<T>(ms: number, promise: Promise<T>): Promise<T> {
   return Promise.race([
     promise,
     sleep(ms).then(() => {
-      throw new AgentError("failed", "reading the page took too long");
+      throw new AgentError("failed", "reading the page took too long: try again in a moment");
     }),
   ]);
+}
+
+/** How long one question to a page's process may take in an agent call. */
+export const PAGE_ANSWER_MS = 5000;
+
+/**
+ * `promise`, or `fallback` after `ms`: a page's process that never answers (hung, or unable to
+ * load Vimma's actor) must not hold an agent call, which vimma-ctl's own deadline of 390 s would
+ * end only after keeping one of the connection's four places taken all that time.
+ */
+export async function answered<T>(
+  promise: Promise<T>,
+  fallback: T,
+  ms: number = PAGE_ANSWER_MS,
+): Promise<T> {
+  let timer: number | undefined;
+  const late: Promise<T> = new Promise((resolve) => {
+    timer = lazy.setTimeout(resolve, ms, fallback);
+  });
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    lazy.clearTimeout(timer);
+  }
 }
 
 interface Raise {
@@ -91,5 +116,104 @@ export function raisePriority(browser: MozBrowser): () => void {
     if (browser.docShellIsActive) return;
     const remote = browser.frameLoader?.remoteTab;
     if (remote && e.ours.has(remote)) remote.priorityHint = false;
+  };
+}
+
+/** How often a load watch looks again when no progress event came. */
+const WATCH_TICK_MS = 100;
+
+/** What a load watch has seen of one tab's loads since it started. */
+interface Seen {
+  /** the top document current when the tab's last top-level location change came */
+  located: WindowGlobalParent | null;
+  /** a top-level load of the watched address started since the watch did */
+  started: boolean;
+  /** and then stopped */
+  ended: boolean;
+}
+
+/**
+ * The loads of `win`'s tabs, watched from before an agent starts one, so that the command
+ * returns once the tab shows the page it loads (vimma-mcp decision 4, issue #2593). A tab's
+ * address changes when its location change arrives, after its new top document is current
+ * (BrowserParent::RecvOnLocationChange), and a load that the server answers late commits late:
+ * returned earlier, the tab still shows the page before, and the agent's next call is asked
+ * about, and runs on, that page.
+ * @param uri  the address the agent loads: only its own load's start and stop count, not one
+ *   the page before started itself, which the agent's load cancels
+ */
+export function watchLoads(win: BrowserWindow, uri: nsIURI) {
+  /** Whether `request` is a load of `uri` (a redirect keeps its original URI). */
+  const ours = (request: unknown) => {
+    try {
+      const original = (request as nsIRequest).QueryInterface(Ci.nsIChannel).originalURI;
+      return original?.specIgnoringRef === uri.specIgnoringRef;
+    } catch {
+      return false;
+    }
+  };
+  const seen: WeakMap<MozBrowser, Seen> = new WeakMap();
+  const of = (b: MozBrowser) => {
+    let s = seen.get(b);
+    if (!s) seen.set(b, (s = { located: null, started: false, ended: false }));
+    return s;
+  };
+  /** Wakes the waits at a progress event. */
+  let wake = () => {};
+  const listener = {
+    onStateChange: (b: MozBrowser, wp: nsIWebProgress | null, r: unknown, flags: number) => {
+      const W = Ci.nsIWebProgressListener;
+      if (!wp?.isTopLevel || !(flags & W.STATE_IS_NETWORK) || !ours(r)) return;
+      const s = of(b);
+      if (flags & W.STATE_START) s.started = true;
+      else if (flags & W.STATE_STOP && s.started) s.ended = true;
+      wake();
+    },
+    onLocationChange: (b: MozBrowser, wp: nsIWebProgress | null) => {
+      if (!wp?.isTopLevel) return;
+      of(b).located = b.browsingContext?.currentWindowGlobal ?? null;
+      wake();
+    },
+  };
+  win.gBrowser.addTabsProgressListener(listener);
+  let watching = true;
+  return {
+    /**
+     * Waits until `browser` shows a top document that `accept` takes, its location change come,
+     * or its load stopped with no new document (a download, an answer with no content), or
+     * until `until`.
+     * @returns whether the page showed
+     */
+    async shown(
+      browser: MozBrowser,
+      accept: (wg: WindowGlobalParent) => boolean,
+      until: number,
+    ): Promise<boolean> {
+      for (;;) {
+        const wg = browser.browsingContext?.currentWindowGlobal;
+        const s = of(browser);
+        if (wg && s.located === wg && accept(wg)) return true;
+        if (s.ended || Date.now() > until || !watching) return false;
+        await new Promise<void>((resolve) => {
+          const timer = lazy.setTimeout(resolve, Math.min(WATCH_TICK_MS, until - Date.now() + 1));
+          wake = () => {
+            lazy.clearTimeout(timer);
+            resolve();
+          };
+        });
+      }
+    },
+    /** Whether `wg` is the document `browser` showed at its last location change. */
+    located: (browser: MozBrowser, wg: WindowGlobalParent) => of(browser).located === wg,
+    end() {
+      if (!watching) return;
+      watching = false;
+      wake();
+      try {
+        win.gBrowser.removeTabsProgressListener(listener);
+      } catch {
+        // the window closed
+      }
+    },
   };
 }

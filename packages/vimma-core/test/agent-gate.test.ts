@@ -3,7 +3,7 @@
 // (docs/specs/mcp-grants.md G1), capped and in memory (20-22), and page text marked untrusted
 // ("Marking content").
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   AgentQueue,
   builtinLabel,
@@ -90,6 +90,14 @@ describe("the tools", () => {
       "agent-console": "vimma_console",
       "agent-bookmarklet": "vimma_bookmarklet",
       "agent-hover": "vimma_hover",
+      // docs/specs/agent-browser-parity.md behaviour 10: a wait is asked as a read.
+      "agent-wait": "vimma_wait",
+      // docs/specs/agent-browser-parity.md P22: an inspect is asked as a read.
+      "agent-inspect": "vimma_inspect",
+      // agent-browser-parity P23: asked every time, under a grant too.
+      "agent-plan": "vimma_plan",
+      // docs/specs/agent-browser-parity.md P16: a key is asked as a click.
+      "agent-press": "vimma_press",
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
       "agent-api-propose": "vimma_api_propose",
@@ -354,7 +362,9 @@ describe("grants (decisions 20-22, mcp-grants G1)", () => {
       resolved: [{ id: a.id, allow: true }],
       grant: { conn: 1, until: 15 * MIN },
     });
-    for (const tool of Object.values(AGENT_TOOLS).filter((t) => !ALWAYS_ASK.includes(t))) {
+    // A plan asks under any grant (agent-browser-parity P23, agent-plan.test.ts).
+    const covered = (t: string) => !ALWAYS_ASK.includes(t) && t !== "vimma_plan";
+    for (const tool of Object.values(AGENT_TOOLS).filter(covered)) {
       expect(q.ask(1, tool, 15 * MIN - 1000)).toEqual({
         kind: "run",
         grant: { conn: 1, until: 15 * MIN },
@@ -1003,13 +1013,13 @@ describe("checkpoints (mcp-checkpoints C1, C4)", () => {
     expect(q.ask(1, READ, 4000)).toEqual({ kind: "deny", reason: "muted" });
   });
 
-  test("property: no answer to a checkpoint makes, lengthens or ends a grant", () => {
+  test("property: no answer to a checkpoint makes, lengthens or ends a grant", async () => {
     const answer = fc.oneof(
       fc.constant({ kind: "once" } as const),
       fc.constant({ kind: "deny" } as const),
       fc.integer({ min: 1, max: 1440 }).map((minutes) => ({ kind: "grant" as const, minutes })),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.boolean(), fc.array(answer, { maxLength: 8 }), (granted, answers) => {
         const q = new AgentQueue();
         q.connect(1);
@@ -1926,8 +1936,8 @@ describe("the gate's copies (security.md M62)", () => {
     expect(frozenCopy(null)).toBeNull();
   });
 
-  test("frozenCopy survives any plain data", () => {
-    fc.assert(
+  test("frozenCopy survives any plain data", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (v) => {
         const copy = frozenCopy(v);
         expect(copy).toEqual(v);
@@ -2342,13 +2352,13 @@ describe("the gate at its mutation edges", () => {
 // stores a standing write allowance beside the grant, which it neither makes nor lengthens.
 describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
   const KEY = "api:github:https://api.github.com:issues/add-labels";
-  test("an allowance never makes or lengthens a grant", () => {
+  test("an allowance never makes or lengthens a grant", async () => {
     const step = fc.oneof(
       fc.constant({ kind: "more" } as const),
       fc.constant({ kind: "take" } as const),
       fc.constant({ kind: "end" } as const),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.boolean(), fc.array(step, { maxLength: 30 }), (isGranted, steps) => {
         const q = new AgentQueue();
         q.connect(1);

@@ -18,6 +18,7 @@ import {
   deniedNotice,
   FULL_CONTROL,
   grantNotice,
+  planNotice,
   isCheckpoint,
   isRecordAsk,
   isProposal,
@@ -38,9 +39,11 @@ import {
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
+import { PLAN_TOOL } from "../core/agent-plan.mjs";
 import { builtinStatus } from "../core/agent-chat.mjs";
 import { allowanceStatus } from "../core/api-allowance.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
+import { AgentTabMarks } from "./agent-marks.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
@@ -349,6 +352,13 @@ function onGate(event: GateEvent | undefined) {
   if (event && w && !quiet) {
     if (
       event.kind === "answered" &&
+      (event.answer === "once" || event.answer === "grant") &&
+      event.question.tool === PLAN_TOOL
+    ) {
+      // agent-browser-parity P23: the plan's sites are the task's, with the grant `a` made.
+      w.notice(planNotice(event.question, event.length, event.released ?? 0));
+    } else if (
+      event.kind === "answered" &&
       event.answer === "grant" &&
       (event.length || event.question.what?.token === true)
     ) {
@@ -435,6 +445,8 @@ export const AgentUi = {
     if (!listening) {
       listening = true;
       AgentGate.addListener(onGate);
+      // agent-browser-parity behaviour 13: the tab line and the status bar draw the agent mark.
+      AgentTabMarks.addListener(redraw);
     }
   },
 
@@ -451,6 +463,7 @@ export const AgentUi = {
     if (!windows.size && listening) {
       listening = false;
       AgentGate.removeListener(onGate);
+      AgentTabMarks.removeListener(redraw);
     }
     sync();
   },

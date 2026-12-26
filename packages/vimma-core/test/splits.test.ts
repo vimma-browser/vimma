@@ -1,6 +1,6 @@
 // docs/specs/multiple-splits.md: several splits per workspace, one shown at a time.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   closePane,
   createPanes,
@@ -225,11 +225,11 @@ describe("selecting a tab (behaviour 2)", () => {
     expect(tabsOf(r.splits, 1)).toEqual(["a", "b"]);
   });
 
-  test("property: on the split shown last it decides as pickTab does on that view", () => {
+  test("property: on the split shown last it decides as pickTab does on that view", async () => {
     // PaneView keeps the split shown last as its current tree (a hidden view while no split
     // shows); a selection outside the other splits must change that tree as pickTab says.
     const tabs = ["a", "b", "c", "d", "e"];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.uniqueArray(fc.constantFrom(...tabs), { minLength: 2, maxLength: 4 }),
         fc.boolean(),
@@ -494,7 +494,7 @@ describe("a snapshot's single tree (decision 15)", () => {
 });
 
 describe("invariants", () => {
-  test("property: a tab is in one split at most, numbers are 1-9, unique and in order", () => {
+  test("property: a tab is in one split at most, numbers are 1-9, unique and in order", async () => {
     const tabs = ["a", "b", "c", "d", "e", "f", "g", "h"];
     const op = fc.oneof(
       fc.record({
@@ -505,7 +505,7 @@ describe("invariants", () => {
       fc.record({ kind: fc.constant("close"), tab: fc.constantFrom(...tabs) }),
       fc.record({ kind: fc.constant("step"), by: fc.constantFrom(1, -1) }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(op, { maxLength: 30 }), fc.integer({ min: 1, max: 9 }), (ops, max) => {
         let s = createSplits();
         for (const o of ops) {

@@ -6,7 +6,8 @@
 
 use super::args::exact_f64;
 use super::types::{
-    FillField, FillSubmit, FillValue, Format, ListFilters, ReadPart, RecordAction, ToolCall,
+    ConsoleFilters, FillField, FillSubmit, FillValue, Filter, Format, ListFilters, ReadPart,
+    RecordAction, ToolCall,
 };
 use super::{object, text};
 use crate::json::Value;
@@ -215,6 +216,32 @@ fn read_command(
     Value::Object(args)
 }
 
+/// `agent-keys`' arguments: the keys when there are any, and a label to scroll into view first
+/// (agent-browser-parity P14).
+fn keys_command(tab: &str, keys: &str, label: Option<&str>) -> Value {
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    if !keys.is_empty() {
+        args.insert("keys".into(), text(keys));
+    }
+    if let Some(label) = label {
+        args.insert("label".into(), text(label));
+    }
+    Value::Object(args)
+}
+
+/// A wait's command, or a plan's (agent-browser-parity P23): the task and the sites as the agent
+/// wrote them, which the browser reads and asks about.
+fn wait_or_plan_command(call: &ToolCall) -> (&'static str, Value) {
+    if let ToolCall::Plan { task, sites } = call {
+        let sites = Value::Array(sites.iter().map(|s| text(s)).collect());
+        return (
+            "agent-plan",
+            object([("task", text(task)), ("sites", sites)]),
+        );
+    }
+    wait_command(call)
+}
+
 impl ToolCall {
     /// The MCP tool's name.
     #[must_use]
@@ -231,6 +258,10 @@ impl ToolCall {
             ToolCall::Fill { .. } => "vimma_fill",
             ToolCall::Screenshot { .. } => "vimma_screenshot",
             ToolCall::Console { .. } => "vimma_console",
+            ToolCall::Wait { .. } => "vimma_wait",
+            ToolCall::Inspect { .. } => "vimma_inspect",
+            ToolCall::Plan { .. } => "vimma_plan",
+            ToolCall::Press { .. } => "vimma_press",
             ToolCall::Bookmarklet { .. } => "vimma_bookmarklet",
             ToolCall::Hover { .. } => "vimma_hover",
             ToolCall::ApiFind { .. } => "vimma_api_find",
@@ -240,15 +271,55 @@ impl ToolCall {
         }
     }
 
-    /// Whether the element list asked for is filtered (builtin-agent B2), which its intro says.
-    pub(super) fn filtered(&self) -> bool {
+    /// The agent tab the call names, if it names one.
+    #[must_use]
+    pub fn tab(&self) -> Option<&str> {
+        match self {
+            ToolCall::Read { tab, .. }
+            | ToolCall::Close { tab }
+            | ToolCall::Keys { tab, .. }
+            | ToolCall::Show { tab }
+            | ToolCall::Elements { tab, .. }
+            | ToolCall::Activate { tab, .. }
+            | ToolCall::Fill { tab, .. }
+            | ToolCall::Screenshot { tab, .. }
+            | ToolCall::Console { tab, .. }
+            | ToolCall::Wait { tab, .. }
+            | ToolCall::Inspect { tab, .. }
+            | ToolCall::Press { tab, .. }
+            | ToolCall::Hover { tab, .. }
+            | ToolCall::Bookmarklet { tab, .. }
+            | ToolCall::ApiRecord(RecordAction::Start { tab, .. }) => Some(tab),
+            ToolCall::Open { tab, .. } => tab.as_deref(),
+            ToolCall::Tabs
+            | ToolCall::Plan { .. }
+            | ToolCall::ApiFind { .. }
+            | ToolCall::ApiCall { .. }
+            | ToolCall::ApiBatch { .. }
+            | ToolCall::ApiPropose { .. }
+            | ToolCall::ApiRecord(RecordAction::Stop) => None,
+        }
+    }
+
+    /// Whether the element list asked for is filtered (builtin-agent B2), which its intro says,
+    /// and whether by a query, which reaches the whole page (agent-browser-parity P14).
+    pub(super) fn filtered(&self) -> Filter {
         match self {
             ToolCall::Open { filters, .. }
             | ToolCall::Elements { filters, .. }
             | ToolCall::Activate { filters, .. }
+            | ToolCall::Press { filters, .. }
             | ToolCall::Fill { filters, .. }
-            | ToolCall::Hover { filters, .. } => filters.any(),
-            _ => false,
+            | ToolCall::Hover { filters, .. } => {
+                if filters.query.is_some() {
+                    Filter::Query
+                } else if filters.any() {
+                    Filter::Kinds
+                } else {
+                    Filter::None
+                }
+            }
+            _ => Filter::None,
         }
     }
 
@@ -258,6 +329,7 @@ impl ToolCall {
         match self {
             ToolCall::Open { elements, read, .. }
             | ToolCall::Activate { elements, read, .. }
+            | ToolCall::Press { elements, read, .. }
             | ToolCall::Fill { elements, read, .. } => (*elements, *read),
             ToolCall::Hover { elements, .. } => (*elements, false),
             _ => (false, false),
@@ -302,21 +374,7 @@ impl ToolCall {
                 flag_into(&mut args, "full", *full);
                 ("agent-elements", Value::Object(args))
             }
-            ToolCall::Activate {
-                tab,
-                label,
-                elements,
-                filters,
-                read,
-            } => {
-                let mut args = BTreeMap::from([
-                    ("tab".to_string(), text(tab)),
-                    ("label".into(), text(label)),
-                ]);
-                list_into(&mut args, *elements, filters);
-                flag_into(&mut args, "read", *read);
-                ("agent-activate", Value::Object(args))
-            }
+            ToolCall::Activate { .. } | ToolCall::Press { .. } => element_step_command(self),
             ToolCall::Fill {
                 tab,
                 fields,
@@ -328,23 +386,26 @@ impl ToolCall {
                 "agent-fill",
                 fill_command(tab, fields, submit.as_ref(), *elements, filters, *read),
             ),
-            ToolCall::Keys { tab, keys } => (
-                "agent-keys",
-                object([("tab", text(tab)), ("keys", text(keys))]),
+            ToolCall::Keys { tab, keys, label } => {
+                ("agent-keys", keys_command(tab, keys, label.as_deref()))
+            }
+            ToolCall::Screenshot {
+                tab,
+                labels,
+                full,
+                label,
+                save_as,
+            } => screenshot_command(tab, *labels, *full, label.as_deref(), save_as.as_deref()),
+            ToolCall::Console {
+                tab,
+                since,
+                filters,
+            } => console_command(tab, *since, filters),
+            ToolCall::Wait { .. } | ToolCall::Plan { .. } => wait_or_plan_command(self),
+            ToolCall::Inspect { tab, label } => (
+                "agent-inspect",
+                object([("tab", text(tab)), ("label", text(label))]),
             ),
-            ToolCall::Screenshot { tab, labels, full } => {
-                let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
-                flag_into(&mut args, "labels", *labels);
-                flag_into(&mut args, "full", *full);
-                ("agent-screenshot", Value::Object(args))
-            }
-            ToolCall::Console { tab, since } => {
-                let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
-                if let Some(since) = since {
-                    args.insert("since".into(), Value::Number(exact_f64(*since)));
-                }
-                ("agent-console", Value::Object(args))
-            }
             ToolCall::Bookmarklet { tab, name } => (
                 "agent-bookmarklet",
                 object([("tab", text(tab)), ("name", text(name))]),
@@ -390,6 +451,123 @@ fn list_into(args: &mut BTreeMap<String, Value>, elements: bool, filters: &ListF
         flag_into(args, "elements", true);
         filters.insert_into(args);
     }
+}
+
+/// A click's command (mcp-forms F8) and a key's (agent-browser-parity P16): the tab, the label
+/// and a key's key, then the list and the read after it, and a double-click's count (P17).
+fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
+    let (command, tab, label, key, elements, filters, read, double) = match call {
+        ToolCall::Activate {
+            tab,
+            label,
+            elements,
+            filters,
+            read,
+            double,
+        } => (
+            "agent-activate",
+            tab,
+            label,
+            None,
+            elements,
+            filters,
+            read,
+            *double,
+        ),
+        ToolCall::Press {
+            tab,
+            label,
+            key,
+            elements,
+            filters,
+            read,
+        } => (
+            "agent-press",
+            tab,
+            label,
+            Some(key),
+            elements,
+            filters,
+            read,
+            false,
+        ),
+        _ => unreachable!("element_step_command is called for a click or a key only"),
+    };
+    let mut args = BTreeMap::from([
+        ("tab".to_string(), text(tab)),
+        ("label".into(), text(label)),
+    ]);
+    if let Some(key) = key {
+        args.insert("key".into(), text(key));
+    }
+    list_into(&mut args, *elements, filters);
+    flag_into(&mut args, "read", *read);
+    // agent-browser-parity P17: a double-click is sent as count 2, a single click without one.
+    if double {
+        args.insert("count".into(), Value::Number(2.0));
+    }
+    (command, Value::Object(args))
+}
+
+/// `agent-wait`'s arguments (agent-browser-parity behaviour 10): each one only when given, so
+/// that Vimma applies its own default timeout.
+fn wait_command(call: &ToolCall) -> (&'static str, Value) {
+    let ToolCall::Wait {
+        tab,
+        text: wanted,
+        query,
+        timeout,
+    } = call
+    else {
+        unreachable!("wait_command takes a wait")
+    };
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    if let Some(t) = wanted {
+        args.insert("text".into(), text(t));
+    }
+    if let Some(q) = query {
+        args.insert("query".into(), text(q));
+    }
+    if let Some(t) = timeout {
+        args.insert("timeout".into(), Value::Number(f64::from(*t)));
+    }
+    ("agent-wait", Value::Object(args))
+}
+
+/// `agent-console`: its tab, the time after which entries count, and the filters given
+/// (agent-browser-parity behaviour 11).
+fn console_command(
+    tab: &str,
+    since: Option<u64>,
+    filters: &ConsoleFilters,
+) -> (&'static str, Value) {
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    if let Some(since) = since {
+        args.insert("since".into(), Value::Number(exact_f64(since)));
+    }
+    filters.insert_into(&mut args);
+    ("agent-console", Value::Object(args))
+}
+
+/// `agent-screenshot`: its tab, the flags that are true, and a label of the last element list
+/// whose element alone it shows (agent-browser-parity behaviour 9).
+fn screenshot_command(
+    tab: &str,
+    labels: bool,
+    full: bool,
+    label: Option<&str>,
+    save_as: Option<&str>,
+) -> (&'static str, Value) {
+    let mut args = BTreeMap::from([("tab".to_string(), text(tab))]);
+    flag_into(&mut args, "labels", labels);
+    flag_into(&mut args, "full", full);
+    if let Some(label) = label {
+        args.insert("label".into(), text(label));
+    }
+    if let Some(name) = save_as {
+        args.insert("save_as".into(), text(name));
+    }
+    ("agent-screenshot", Value::Object(args))
 }
 
 /// Adds `name: true` to an agent command's `args` when `on`: a false flag is left out.
@@ -445,6 +623,7 @@ mod tests {
                 ToolCall::Keys {
                     tab: tab(),
                     keys: "3j".into(),
+                    label: None,
                 },
                 "vimma_keys",
                 "agent-keys",
@@ -458,6 +637,7 @@ mod tests {
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
+                    double: false,
                 },
                 "vimma_activate",
                 "agent-activate",
@@ -467,6 +647,8 @@ mod tests {
                     tab: tab(),
                     labels: false,
                     full: false,
+                    label: None,
+                    save_as: None,
                 },
                 "vimma_screenshot",
                 "agent-screenshot",
@@ -475,6 +657,7 @@ mod tests {
                 ToolCall::Console {
                     tab: tab(),
                     since: None,
+                    filters: ConsoleFilters::default(),
                 },
                 "vimma_console",
                 "agent-console",
@@ -631,6 +814,7 @@ mod tests {
                 ToolCall::Keys {
                     tab: "3".into(),
                     keys: "3j /pricing<CR> gg".into(),
+                    label: None,
                 },
             ),
             (
@@ -648,6 +832,7 @@ mod tests {
                     elements: false,
                     filters: ListFilters::default(),
                     read: false,
+                    double: false,
                 },
             ),
         ] {
@@ -661,6 +846,12 @@ mod tests {
                 "{name} {arguments}"
             );
         }
+    }
+
+    #[test]
+    fn calls_without_arguments_and_in_the_modern_era_are_calls() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
         // Without arguments at all: vimma_tabs takes none.
         assert!(matches!(
             handle(
@@ -699,6 +890,21 @@ mod tests {
                 r#"{"tab":"12","since":1761000000000}"#,
                 r#"{"since":1761000000000,"tab":"12"}"#,
             ),
+            // agent-browser-parity behaviour 11: the words, how many, and which levels.
+            (
+                r#"{"tab":"12","pattern":"save failed","limit":5,"levels":["error","log"]}"#,
+                r#"{"levels":["error","log"],"limit":5,"pattern":"save failed","tab":"12"}"#,
+            ),
+            (r#"{"tab":"12","limit":100}"#, r#"{"limit":100,"tab":"12"}"#),
+            (
+                r#"{"tab":"12","levels":["info"]}"#,
+                r#"{"levels":["info"],"tab":"12"}"#,
+            ),
+            // agent-browser-parity P18: the requests that succeeded too.
+            (
+                r#"{"tab":"12","requests":"all"}"#,
+                r#"{"requests":"all","tab":"12"}"#,
+            ),
         ] {
             let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_console", arguments))
             else {
@@ -708,6 +914,11 @@ mod tests {
             assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
         }
         let since = "since must be a whole number of milliseconds since the epoch";
+        let limit = "limit must be a whole number from 1 to 100";
+        let levels =
+            "levels must be a list of \"error\", \"warn\", \"info\" and \"log\", each once";
+        let pattern = "pattern must be 1 to 200 characters of one line";
+        let requests = "requests must be \"all\"";
         for (arguments, says) in [
             ("{}", "tab must be a tab id"),
             (r#"{"tab":"12","since":-1}"#, since),
@@ -718,12 +929,31 @@ mod tests {
                 r#"{"tab":"12","expression":"document.cookie"}"#,
                 "unknown argument \"expression\"",
             ),
+            (r#"{"tab":"12","limit":0}"#, limit),
+            (r#"{"tab":"12","limit":101}"#, limit),
+            (r#"{"tab":"12","limit":1.5}"#, limit),
+            (r#"{"tab":"12","limit":"5"}"#, limit),
+            (r#"{"tab":"12","levels":[]}"#, levels),
+            (r#"{"tab":"12","levels":["debug"]}"#, levels),
+            (r#"{"tab":"12","levels":["log","log"]}"#, levels),
+            (r#"{"tab":"12","levels":"error"}"#, levels),
+            (r#"{"tab":"12","pattern":""}"#, pattern),
+            (r#"{"tab":"12","pattern":"a\tb"}"#, pattern),
+            (r#"{"tab":"12","pattern":5}"#, pattern),
+            (r#"{"tab":"12","requests":"failed"}"#, requests),
+            (r#"{"tab":"12","requests":"ALL"}"#, requests),
+            (r#"{"tab":"12","requests":true}"#, requests),
+            (r#"{"tab":"12","requests":["all"]}"#, requests),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_console", arguments)) else {
                 panic!("{arguments}: reached Vimma");
             };
             let t = tool_error_text(&r);
-            assert!(t.starts_with("Invalid arguments for vimma_console"), "{t}");
+            assert!(
+                t.starts_with("Vimma could not do it: the arguments were refused (")
+                    && t.ends_with("): correct them and call vimma_console again."),
+                "{t}"
+            );
             assert!(t.contains(says), "{arguments}: {t}");
         }
     }
@@ -763,7 +993,8 @@ mod tests {
             };
             let t = tool_error_text(&r);
             assert!(
-                t.starts_with("Invalid arguments for vimma_screenshot"),
+                t.starts_with("Vimma could not do it: the arguments were refused (")
+                    && t.ends_with("): correct them and call vimma_screenshot again."),
                 "{t}"
             );
             assert!(t.contains(says), "{arguments}: {t}");
@@ -978,6 +1209,14 @@ mod tests {
             ("agent-screenshot", "vimma_screenshot"),
             ("agent-console", "vimma_console"),
             ("agent-hover", "vimma_hover"),
+            // docs/specs/agent-browser-parity.md behaviour 10.
+            ("agent-wait", "vimma_wait"),
+            // docs/specs/agent-browser-parity.md P22.
+            ("agent-inspect", "vimma_inspect"),
+            // docs/specs/agent-browser-parity.md P23.
+            ("agent-plan", "vimma_plan"),
+            // docs/specs/agent-browser-parity.md P16.
+            ("agent-press", "vimma_press"),
             // docs/specs/agent-apis.md behaviours 10, 11 and 22.
             ("agent-api-find", "vimma_api_find"),
             ("agent-api-call", "vimma_api_call"),
@@ -993,6 +1232,8 @@ mod tests {
             ("agent-activate-elements", "vimma_activate", true),
             ("agent-open-elements", "vimma_open", true),
             ("agent-screenshot-full", "vimma_screenshot", false),
+            // agent-browser-parity behaviour 9: an image of one element, named by its label.
+            ("agent-screenshot-label", "vimma_screenshot", true),
             // agent-speed S4: the filters, and a compact list naming the labels it left out.
             ("agent-elements-filters", "vimma_elements", true),
             ("agent-open-filters", "vimma_open", false),
@@ -1067,6 +1308,8 @@ mod tests {
             ),
             ("agent-hover", "agent-hover", "vimma_hover"),
             ("agent-hover-release", "agent-hover-release", "vimma_hover"),
+            ("agent-wait", "agent-wait", "vimma_wait"),
+            ("agent-inspect", "agent-inspect", "vimma_inspect"),
             ("agent-api-find", "agent-api-find", "vimma_api_find"),
             (
                 "agent-api-find-list",

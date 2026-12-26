@@ -1005,7 +1005,7 @@ export const AgentCli = {
             const e = o.budget.exceeded();
             if (e) {
               overBudget(e);
-              return "the task reached its budget";
+              return "the task reached its budget: stop here, and tell the user what is done";
             }
             o.budget.step();
             return null;

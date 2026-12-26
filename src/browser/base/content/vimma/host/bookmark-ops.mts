@@ -25,6 +25,7 @@ import {
   workspaceTree,
 } from "../core/bookmarks.mjs";
 import { pageUrl } from "../core/pageurl.mjs";
+import { removeBookmarks } from "./bookmark-remove.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
@@ -580,7 +581,7 @@ export async function removeItem(
     const r = await route.write({ type: "remove", guid });
     return "error" in r ? r.error : null;
   }
-  await places().bookmarks.remove(guid);
+  await removeBookmarks([guid]);
   return null;
 }
 
@@ -596,7 +597,7 @@ export async function removeWorkspaceFolder(guid: string): Promise<string | null
     const r = await route.write({ type: "removeTable", folder: guid });
     return "error" in r ? r.error : null;
   }
-  await places().bookmarks.remove(guid);
+  await removeBookmarks([guid]);
   return null;
 }
 

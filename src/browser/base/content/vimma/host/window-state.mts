@@ -27,12 +27,14 @@ import {
   CommandPicker,
   DownloadPicker,
   GotoPicker,
+  MCP_SITES,
   MESSAGES,
   PermissionPicker,
   PopupPicker,
   SplitPicker,
   WorkspacePicker,
 } from "../ui/picker.mjs";
+import { McpHost } from "./mcp-ops.mjs";
 import { RenamePrompt } from "../ui/rename-prompt.mjs";
 import { ApiTokenField } from "../ui/api-token-field.mjs";
 import {
@@ -113,7 +115,6 @@ import {
 } from "./private-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { UpdateUi } from "./update-ui.mjs";
-import { tutorHiddenIds, tutorHiddenNames } from "./tutor-ops.mjs";
 import {
   addonNames,
   addonOp,
@@ -220,6 +221,7 @@ export function newWindowState(
       state.bookmarkPicker.close({ tabChanged: true });
       state.downloadPicker.close({ tabChanged: true });
       state.mcpLog.close({ tabChanged: true });
+      state.mcpSites.close({ tabChanged: true });
       state.messages.close({ tabChanged: true });
       state.grep.close({ tabChanged: true });
       state.rename.close({ tabChanged: true });
@@ -311,13 +313,13 @@ export function newWindowState(
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    // docs/specs/tutor.md behaviour 7: no tutor row while its feature is off.
     help: new HelpOverlay(
       win,
       keymap,
       env.runnable,
       () => state.firefoxKeys?.status().on ?? [],
-      tutorHiddenNames,
+      // No row is hidden: no unfinished feature waits behind a pref now.
+      () => [],
       () => host._emit(state),
     ),
     notice: new Notice(win),
@@ -336,8 +338,6 @@ export function newWindowState(
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
       }),
-      // docs/specs/tutor.md behaviour 7: no `:tutor` while its feature is off.
-      hidden: tutorHiddenIds,
     }),
     tabStrip: null,
     toolbar: null,
@@ -435,6 +435,22 @@ export function newWindowState(
       },
     }),
     mcpLog: env.mcpLog,
+    // `:mcp sites` (docs/specs/agent-browser-parity.md behaviour 14): read when it opens and
+    // again whenever the gate changes; `d` ends the selected row's allowance and stays open.
+    mcpSites: new GotoPicker(
+      win,
+      {
+        items: () => McpHost.sitesItems(),
+        activeId: () => null,
+        select: () => {},
+        watch: (changed) => McpHost.watchSites(changed),
+        allowance: (id) => {
+          state.notice.show(McpHost.endSitesRow(id));
+          state.mcpSites.relist();
+        },
+      },
+      MCP_SITES,
+    ),
     // `:messages` (issue #1686): read only, as `:mcp log`.
     messages: new GotoPicker(
       win,

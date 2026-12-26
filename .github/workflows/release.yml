@@ -1007,7 +1007,7 @@ jobs:
       vars.MACOS_RELEASE_ENABLED == 'true'
     environment: build
     runs-on: ubuntu-24.04
-    # As the weekly macOS build: about 1.5 times its measured 133 min (docs/runbook/ci-macos-build.md, "macOS
+    # As the weekly macOS build, about 1.5 times its measured 133 min (docs/runbook/ci-macos-build.md, "macOS
     # build").
     timeout-minutes: 200
     permissions:
@@ -1099,13 +1099,22 @@ jobs:
       - name: Firefox source (surfer.json), verified and freshly extracted
         run: tools/upstream/firefox-source.sh
 
-      # Firefox's bootstrap fetches the SDK in one try and stops on Apple's CDN's first 403 or
-      # cut-off transfer (#2511). The same package, by the URL and SHA-512 in the verified
-      # source, in pieces tried again; configure then takes it from MACOS_SDK_DIR (B28).
-      - name: macOS SDK (Firefox's pinned package, from Apple)
+      # Firefox's bootstrap fetches the SDK in one try, and Apple withdraws the packages it pins
+      # (#2511). The script fetches the package by the URL and SHA-512 in the verified source, or
+      # by its own pin of Apple's current package while Firefox pins a withdrawn one; configure
+      # then takes it from MACOS_SDK_DIR (B28). It is not the tag's copy: a package withdrawn
+      # after the tag was made would leave that release unbuildable. It is the copy in the commit
+      # this workflow runs from, on main like every step here (the job's `if`), named by its hash
+      # (github.workflow_sha).
+      # The hash comes from the expression, not from an environment earlier steps can write.
+      - name: macOS SDK (the pinned package, from Apple)
         timeout-minutes: 30
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
-          tools/package/fetch-macos-sdk.sh engine "$RUNNER_TEMP/macos-sdk"
+          git fetch --quiet --depth 1 origin "$WORKFLOW_SHA"
+          git show "$WORKFLOW_SHA:tools/package/fetch-macos-sdk.sh" > "$RUNNER_TEMP/fetch-macos-sdk.sh"
+          sh "$RUNNER_TEMP/fetch-macos-sdk.sh" engine "$RUNNER_TEMP/macos-sdk"
           echo "MACOS_SDK_DIR=$RUNNER_TEMP/macos-sdk" >> "$GITHUB_ENV"
 
       - name: Safe Browsing key file

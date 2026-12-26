@@ -298,8 +298,9 @@ add_task(async function a_page_that_fails_saves_nothing_and_asks_nothing() {
     Assert.equal(r.error?.code, "failed");
     Assert.equal(
       r.error?.message,
-      "page 2 of petstore's reply failed: the service failed (500): try again later, or use " +
-        "the service's pages; nothing was saved",
+      "page 2 of petstore's reply failed (the service failed (500): try again later, or use " +
+        "the service's pages); nothing was saved: call it again later, or call it " +
+        "without save_as",
     );
     Assert.ok(!JSON.stringify(r).includes("pet 1"), "no part of the pages read");
     Assert.deepEqual(await filesIn(), [], "nothing is written");

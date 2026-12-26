@@ -30,6 +30,19 @@ ThemeHost.followsOmarchy().then((omarchy) => {
   tip.dataset.ready = "true";
 });
 
+// The tutorial, offered until it was opened once in the profile (docs/specs/tutor.md, behaviour 5
+// and decision 5). `:tutor` is a command with no default key, so the item names the command and
+// stays whatever the keymap; the tutorial sets the pref on its first draw, and an open start page
+// follows it.
+const { OPENED_PREF } = ChromeUtils.importESModule("chrome://browser/content/vimma/core/tutor.mjs");
+const tutorTip = document.getElementById("vimma-tutor-tip");
+const drawTutorTip = (): void => {
+  if (tutorTip) tutorTip.hidden = Services.prefs.getBoolPref(OPENED_PREF, false);
+};
+drawTutorTip();
+Services.prefs.addObserver(OPENED_PREF, drawTutorTip);
+window.addEventListener("unload", () => Services.prefs.removeObserver(OPENED_PREF, drawTutorTip));
+
 // The hint's keys as config.toml binds them (a remapped prefix, an unbound key left out), the way
 // the setup page draws them (stepKeys); redrawn when config.toml is read again. The page is a
 // chrome:// document in the parent process, so no web page reaches the keymap through it.

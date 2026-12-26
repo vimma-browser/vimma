@@ -22,6 +22,7 @@ import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
@@ -126,9 +127,10 @@ export type UserConfig = {
   passwords?: { save?: boolean; fill_on_load?: boolean; manager?: string; fill_command?: string };
   /**
    * whether the status bar keeps its tab and title while the tab line is drawn
-   * (docs/specs/tab-line.md decision 16)
+   * (docs/specs/tab-line.md decision 16), and what it shows of a page load's progress
+   * (docs/specs/statusbar-load-progress.md behaviour 1)
    */
-  statusbar?: { tab?: boolean };
+  statusbar?: { tab?: boolean; progress?: ProgressSetting };
   /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
   mcp?: {
     enabled?: boolean;
@@ -150,6 +152,7 @@ export type UserConfig = {
     record_max_requests?: number;
     recorded_reads_per_day?: number;
     recorded_writes_per_day?: number;
+    sites?: string[];
   };
   /** the default search engine and `@alias` keywords (docs/specs/search-engines.md) */
   search?: { default?: string; aliases?: Record<string, string> };
@@ -214,7 +217,8 @@ const keys = {
   swap_pane_up: ["prefix+shift+k"],
   swap_pane_right: ["prefix+shift+l"],
   zoom: ["prefix+z"],
-  close_pane: ["prefix+x"],
+  // tmux's break-pane key, and the x of its kill-pane: the tab stays open with both.
+  break_pane: ["prefix+!", "prefix+x"],
   resize_mode: ["prefix+r"],
   // docs/specs/tiling-layouts.md: tmux's split-window on enter, next-layout on space.
   new_pane: ["prefix+enter"],
@@ -686,7 +690,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     tabline_mouse: false,
     notice_ms: NOTICE_BASE_MS.default,
   },
-  statusbar: { tab: true },
+  statusbar: { tab: true, progress: "off" },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
   updates: { check: true, release_notes: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
@@ -716,6 +720,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     record_max_requests: 1000,
     recorded_reads_per_day: 1000,
     recorded_writes_per_day: 200,
+    // docs/specs/agent-browser-parity.md P24: none, so every new site asks until the user lists it.
+    sites: [],
   },
 });
 
@@ -1156,7 +1162,12 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set(
             "tab",
             c.statusbar.tab,
-            "false drops the status bar's tab number and title while the tab line shows them",
+            "false drops the bar's tab number and title while the tab line shows them",
+          ),
+          set(
+            "progress",
+            c.statusbar.progress,
+            'page load progress: "off", "line", "percent" or "both" (Firefox\'s estimate)',
           ),
         ]),
       ],
@@ -1334,6 +1345,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             m.recorded_writes_per_day,
             "its writes a day; 0 allows none (0–1000)",
           ),
+          set("sites", m.sites, "hosts that skip the new-site question; checkpoints ask"),
         ]),
       ],
     },

@@ -55,7 +55,8 @@ const ORIGINAL_TITLE = "bookmarklet page";
 const DEFAULT_REFUSAL = "javascript: bookmarks don't open from Vimma";
 const BLOCKED = "blocked: javascript: and data: URLs can't be opened from the command line";
 const AGENTS_OFF =
-  'bookmarklets are off for agents: [bookmarks] bookmarklets = "agent" in config.toml allows them';
+  'bookmarklets are off for agents: ask the user to set [bookmarks] bookmarklets = "agent" in ' +
+  "config.toml";
 
 type Level = "none" | "user" | "agent";
 const LEVELS: Level[] = ["none", "user", "agent"];

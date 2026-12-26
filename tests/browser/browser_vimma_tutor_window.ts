@@ -10,7 +10,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode, focusContent, runCommandLine -- from head.js */
-/* global FEATURE, DONE, isPage, state, ticked, lessonInView, tidy, openTutor -- from
+/* global DONE, isPage, state, ticked, lessonInView, tidy, openTutor -- from
    head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -31,7 +31,6 @@ async function fresh() {
 }
 
 add_task(async function the_key_list_opened_filtered_and_closed_ticks_lesson_five() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 5");
     await waitUntil(() => lessonInView(doc) === "5", "behaviour 1: :tutor 5 opens lesson 5");
@@ -66,7 +65,6 @@ add_task(async function the_key_list_opened_filtered_and_closed_ticks_lesson_fiv
     await waitUntil(() => finished(5), "lesson 5 is finished");
   } finally {
     await fresh();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
@@ -124,18 +122,15 @@ async function lessonSix(right: boolean) {
 }
 
 add_task(async function lesson_six_with_the_tutorial_last_comes_back_to_it() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, shown } = await lessonSix(false);
     Assert.equal(shown, tab, "open question 2: the closed last tab passes the view to its left");
   } finally {
     await fresh();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function lesson_six_with_tabs_after_the_tutorial_lands_on_one_of_them() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, shown, before } = await lessonSix(true);
     Assert.notEqual(shown, tab, "open question 2: the view passes to the tab on the left");
@@ -146,12 +141,10 @@ add_task(async function lesson_six_with_tabs_after_the_tutorial_lands_on_one_of_
     );
   } finally {
     await fresh();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function a_tab_of_another_workspace_or_window_ticks_nothing() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   let other: BrowserWindow | null = null;
   try {
     const { doc } = await openTutor("tutor 6");
@@ -166,12 +159,10 @@ add_task(async function a_tab_of_another_workspace_or_window_ticks_nothing() {
   } finally {
     if (other) await BrowserTestUtils.closeWindow(other);
     await fresh();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function tutor_reaches_the_page_after_its_tab_moved_to_another_window() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   let moved: BrowserWindow | null = null;
   try {
     const { tab, doc } = await openTutor("tutor 1");
@@ -190,6 +181,5 @@ add_task(async function tutor_reaches_the_page_after_its_tab_moved_to_another_wi
   } finally {
     if (moved) await BrowserTestUtils.closeWindow(moved);
     await fresh();
-    await SpecialPowers.popPrefEnv();
   }
 });

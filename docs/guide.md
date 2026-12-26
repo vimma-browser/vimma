@@ -12,6 +12,13 @@ Vimma is in alpha. The guide describes what works now; known gaps are listed in
 
 What works today. Each line links to the section that explains it.
 
+**Learning the keys**
+
+- **[The tutorial](#the-tutorial)** (`:tutor`): fourteen short lessons teach both layers by
+  having you press the keys on the page itself, with the keys as your `config.toml` binds them;
+  the first eight, the first steps, take about ten minutes. A step is ticked when its result is
+  there, whichever key made it.
+
 **On the page, Vim-style keys**
 
 - **Moving** ([the two layers](#the-two-layers)): `j`/`k`/`h`/`l` scroll, `d`/`u` move half a
@@ -48,8 +55,8 @@ What works today. Each line links to the section that explains it.
   workspace, close it from the list (`ctrl+x`), and give it a name of your own.
   [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site or a bookmark,
   wherever it is, or opens it.
-- **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, swap, resize),
-  in tiling
+- **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, `!` out of the
+  split, swap, resize), in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
   [several splits](#several-splits), one shown at a time (`]s` / `[s` to step,
   `ctrl+b shift+s` to pick).
@@ -89,9 +96,10 @@ What works today. Each line links to the section that explains it.
   repository.
 - **[Search engines](#search-engines)** and `@aliases` from `config.toml`, such as `@gh vimma`.
 - **[Bookmarks in a file](#bookmarks-in-a-file):** each workspace's bookmarks in
-  `bookmarks.toml` beside `config.toml`, mirrored into Firefox's bookmarks and reloaded on save.
-  Changes made in Firefox's Library or by Sync are written back, keeping your comments, and
-  `:bookmarks export` writes the file from the bookmarks you already have.
+  `bookmarks.toml` beside `config.toml`, mirrored into Firefox's bookmarks and reloaded on save,
+  with each bookmark's keyword and tags. Changes made in Firefox's Library or by Sync are written
+  back, keeping your comments, and `:bookmarks export` writes the file from the bookmarks you
+  already have.
 - **[Theming](#colours-and-themes):** the bars, Firefox's toolbar, menus, dialogs and settings
   pages, pickers, hints, start page and sidebar follow your desktop theme and change with it, or
   take your own colours. [`[theme] font_size`](#text-size) makes Vimma's own text larger or
@@ -191,8 +199,9 @@ details, and [bindings.md](bindings.md) lists every action's config name with it
 On Arch Linux, Debian, Ubuntu, Fedora and openSUSE, Vimma's package repository keeps Vimma up to
 date: you set it up once, and from then on the system's own upgrade command updates Vimma with
 everything else ([Package repositories](#package-repositories)). Every release is also a
-set of files to download and install by hand ([Release files](#release-files)), and macOS has a
-`.dmg` and a Homebrew cask ([macOS](#macos)).
+set of files to download and install by hand ([Release files](#release-files)). On NixOS and
+anywhere else Nix runs, a flake installs Vimma and your system's updates keep it current
+([NixOS and Nix](#nixos-and-nix)), and macOS has a `.dmg` and a Homebrew cask ([macOS](#macos)).
 
 #### Package repositories
 
@@ -550,6 +559,79 @@ Installed this way, `dnf upgrade` and `zypper up` do not update it until you set
 repository: install the newer `.rpm` the same way, or run the command `:update` shows. To
 remove it, `sudo dnf remove vimma` or `sudo zypper remove vimma`.
 
+#### NixOS and Nix
+
+The release tarball does not run on NixOS as it is, so Vimma has a Nix package of its own, in
+[vimma-browser/nix](https://github.com/vimma-browser/nix). It installs the same signed tarball
+as the other Linux packages, repackaged for the Nix store, with `vimma`, `vimma-ctl` and
+`vimma-open` on your `PATH`, the desktop entry `vimma-vimma.desktop` and its icons, and one
+profile that every update keeps. Each release reaches that repository a few minutes after it is
+published. It is for x86_64-linux only. Nix downloads the tarball (about 85 MiB) and the
+libraries from nixpkgs' binary cache, then patches the binaries on your machine.
+
+Three ways install the same package. Into your user profile (on Nix before 2.30, the command is
+`nix profile install`):
+
+```sh
+nix profile add github:vimma-browser/nix#vimma
+```
+
+The `#vimma` names the profile element `vimma`, which the update command below uses. As a flake
+input of a NixOS or Home Manager configuration:
+
+```nix
+{
+  inputs.vimma.url = "github:vimma-browser/nix";
+  # Optional: build against your own nixpkgs instead of the revision the flake's lock pins.
+  inputs.vimma.inputs.nixpkgs.follows = "nixpkgs";
+}
+```
+
+then add `inputs.vimma.packages.x86_64-linux.vimma` to `environment.systemPackages` or
+`home.packages` (or apply `inputs.vimma.overlays.default` and use `pkgs.vimma`), and rebuild.
+Without the `follows` line, Vimma's libraries come from the nixpkgs revision that the Nix
+repository's `flake.lock` pins, which moves to the newest `nixos-unstable` each week; with it,
+from your own nixpkgs. The package is checked against the current NixOS stable branch and
+`nixos-unstable` ([limits.md](limits.md#platforms-and-packaging)).
+
+Without flakes, import the repository's `default.nix` with your configuration's `pkgs`:
+
+```nix
+environment.systemPackages = [
+  (import (fetchTarball "https://github.com/vimma-browser/nix/archive/main.tar.gz") { inherit pkgs; })
+];
+```
+
+`fetchTarball` without a hash takes the newest revision once Nix's download cache expires (an
+hour by default). To pin one, name a commit's archive and its hash:
+`fetchTarball { url = "https://github.com/vimma-browser/nix/archive/<commit>.tar.gz"; sha256 = "<hash>"; }`.
+
+**Updating.** Vimma tells you when a release is out, and `:update` shows the steps
+([Updates](#updates)): update the flake input (`nix flake update vimma`) or channel that provides
+Vimma and rebuild, or upgrade the profile element:
+
+```sh
+nix profile upgrade vimma
+```
+
+Then quit Vimma and start it again. `:restart` restarts the binary that is already running, so
+it comes back on the old version; a new start runs the new one. `about:vimma` shows the version
+that runs, and names the install type `Nix`. Vimma never changes a file of a Nix install. To
+remove it, `nix profile remove vimma`, or take it out of your configuration; your profile stays
+in `~/.config/vimma/`.
+
+**Going back.** A rollback (`nixos-rebuild switch --rollback`, `nix profile rollback`) to a
+version older than the one that last opened your profile stops at Firefox's prompt that the
+profile was used by a newer version, because an older version can lose data in it without a
+warning. To start the older version anyway, run it with `--allow-downgrade` and accept that
+risk, or give it a profile of its own (`vimma --profile "$(mktemp -d)"`), as for any
+[older build](#faq-and-troubleshooting).
+
+**Checking the package.** The Nix repository's `package.nix` is the release's `vimma.nix` asset,
+listed in its `SHA256SUMS` and signed with cosign as every release file is. To check it, verify
+`SHA256SUMS` as in [Arch Linux](#arch-linux), then compare `sha256sum package.nix` with the
+`vimma.nix` line. The file pins the tarball's SHA-256, so Nix refuses any other tarball.
+
 #### Flatpak
 
 Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue
@@ -637,12 +719,12 @@ and Vimma's preferences and saved window state in `~/Library`; it leaves your co
 
 Start Vimma as you start any other app:
 
-| Installed from             | Start Vimma                                                          |
-| -------------------------- | -------------------------------------------------------------------- |
-| `.deb`, `.rpm`, Arch Linux | Vimma in your application menu or launcher, or `vimma` in a terminal |
-| AppImage                   | run the `.AppImage` file                                             |
-| tarball                    | `vimma/vimma` in the folder you unpacked it into                     |
-| macOS (`.dmg`, Homebrew)   | Vimma in Applications, or from Spotlight                             |
+| Installed from                  | Start Vimma                                                          |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `.deb`, `.rpm`, Arch Linux, Nix | Vimma in your application menu or launcher, or `vimma` in a terminal |
+| AppImage                        | run the `.AppImage` file                                             |
+| tarball                         | `vimma/vimma` in the folder you unpacked it into                     |
+| macOS (`.dmg`, Homebrew)        | Vimma in Applications, or from Spotlight                             |
 
 Vimma runs on a profile of its own, apart from Firefox's: it never reads or changes your Firefox
 profile. Your bookmarks, passwords and add-ons come over when you bring them
@@ -682,6 +764,7 @@ it. How depends on the install:
 | `.deb`, `.rpm`, Arch Linux | Settings → Home and startup → Make default (`:settings home`), or `xdg-settings set default-web-browser vimma-vimma.desktop`                                     |
 | Omarchy (Arch package)     | Settings → Home and startup → Make default (`:settings home`), or `env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser vimma-vimma.desktop` |
 | AppImage, tarball          | Settings → Home and startup → Make default (`:settings home`); it records the file's path, so press it again after a move                                        |
+| Nix                        | Settings → Home and startup → Make default (`:settings home`), or `xdg-settings set default-web-browser vimma-vimma.desktop`                                     |
 | macOS                      | Settings → Home and startup → Make default, or System Settings → Desktop & Dock → Default web browser                                                            |
 
 On the Linux packages, both ways choose the package's own `vimma-vimma.desktop`, so links from
@@ -728,7 +811,9 @@ line as soon as you press `enter`. You can leave after any step and keep every s
 
 The welcome screen lists the chapters and their steps, with a tick on each chapter finished on an
 earlier run. `enter` starts at the first chapter, a digit `1` to `5` starts at that chapter, and
-`q` or `esc` closes the page without changing anything.
+`q` or `esc` closes the page without changing anything. It also names
+[`:tutor`](#the-tutorial), which teaches the first steps in about ten minutes; the setup never
+opens it.
 
 | Chapter               | Steps                                                                      | What it sets                                                                   |
 | --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -787,7 +872,7 @@ What the steps do:
   comes over with Firefox Sync ([Moving over](#moving-over-from-firefox-or-chrome)).
 - **Address bar.** Shown or hidden. The step names the keys that reach the address bar while it
   is hidden (`ctrl+l`, `alt+d`, `I` and `ctrl+b u` with the default keys; `cmd+l` instead of
-  `alt+d` on macOS, written `meta+l` in config.toml).
+  `alt+d` on macOS, written `cmd+l` or `meta+l` in config.toml).
 - **Tab line.** Off, always, or only with two or more tabs, the default ([Tab line](#tab-line)).
 - **Prefix key.** `ctrl+b`, or **Choose your own**: press `enter` on it, then the key
   combination you want (`ctrl+a` as in tmux, `alt+w`, …). The step shows the line it will write
@@ -818,7 +903,7 @@ What the steps do:
 
 After the last step of each chapter, a short screen lists what that chapter saved and names the
 next one: `enter` goes on, `q` or `esc` stops there. After the last chapter, it lists everything
-the run saved. The welcome screen appears only once per profile: after **Not now**, after
+the run saved, and names `:tutor` again. The welcome screen appears only once per profile: after **Not now**, after
 finishing, or after closing its tab, later starts never show it again. `:setup` (or the link on
 about:vimma) opens the setup again, at any time.
 
@@ -827,7 +912,8 @@ about:vimma) opens the setup again, at any time.
 New windows and new tabs open Vimma's start page: the logo, and under it the keys to start
 from (`ctrl+b ?` keys, `:` commands, `f` hints, `ctrl+b shift+b` [bookmarks](#bookmarks), as
 your `config.toml` binds them, with your prefix) and, unless the colours are your Omarchy
-theme's, `:theme light/dark` to [switch the colours](#colours-and-themes). The address bar is empty and focused, so you can type an
+theme's, `:theme light/dark` to [switch the colours](#colours-and-themes). Until you open
+[the tutorial](#the-tutorial) once, the line also offers `:tutor` first steps. The address bar is empty and focused, so you can type an
 address straight away, or a command: there, a line that starts with `:` (`:source`, `:q`) runs
 as a [command](#the-command-line) when you press `Enter`, and is never sent to the search engine
 or its suggestions. Click the page, or press `Esc` (twice once you have typed), to use the
@@ -847,6 +933,56 @@ To change it back:
   showing it until Vimma restarts, since switching a page Firefox has open would crash it.
   Settings' "New tabs" menu does not change Vimma's start page. An extension that sets its own
   new tab page takes precedence.
+
+### The tutorial
+
+`:tutor` (or `:tutorial`) opens a page that teaches Vimma's keys by having you press them, in
+fourteen short lessons. The first eight, about ten minutes, are the first steps, in the two halves
+of [the two layers](#the-two-layers); three more teach what you use every day, and the last three
+are to read, with nothing to tick. Nothing opens it by itself: the setup, the start page and
+[about:vimma](#aboutvimma) name it, and the command, or the `tutor` action bound to a key of your
+own, opens it.
+
+| #   | Lesson                          | What you practise                                                                                                             |
+| --- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Move                            | `j`, `k`, `d`, `u`, `gg`, `G` and a count such as `3j`                                                                        |
+| 2   | Follow a link                   | `f` and a label, `esc` to cancel, `H` and `L` back and forward                                                                |
+| 3   | Type, and get unstuck           | `gi` or `f` into a field, `esc` back to normal mode, the mode in the status bar                                               |
+| 4   | Go somewhere                    | the address bar (`I`, `ctrl+l`; `cmd+l` on macOS) and one `esc` back, the command line (`:`, `tab`, `:open`), then `:tutor 5` |
+| 5   | The prefix, and every other key | `ctrl+b ?` for the key list, `/` to filter it, `q` or `esc` to close it                                                       |
+| 6   | Tabs, as tmux windows           | `ctrl+b c`, `ctrl+b p`, `ctrl+b n`, `ctrl+b 1` to `9`, `ctrl+b shift+x`                                                       |
+| 7   | Panes                           | `ctrl+b enter`, `ctrl+b v`, `ctrl+b -`, `ctrl+b h` `j` `k` `l`, `ctrl+b z`, `ctrl+b space`, `ctrl+b shift+x`, `ctrl+b x`      |
+| 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n`, `ctrl+^`, `ctrl+b )` and `ctrl+b (`, `ctrl+b w`, `:wsdelete`                                                |
+| 9   | Find                            | `/`, `enter`, `n` and `N`, `esc` to cancel; `?` backwards, `ctrl+b f g` across the workspace's tabs                           |
+| 10  | Copy                            | `yy` for the address, `F` and `y` for a block of text, `v`, a motion, `iw` and `y` for a word                                 |
+| 11  | The side panel and bookmarks    | `ctrl+b b`, `j`, `k`, `enter`, `esc`, `ctrl+b shift+b`; `ctrl+b a` described, never asked for                                 |
+| 12  | Your keys (to read)             | `config.toml` and `:config`, a `[keys]` example, `:source`                                                                    |
+| 13  | Colours (to read)               | `:theme dark`, `light` and `system`, `[theme] appearance`, Omarchy                                                            |
+| 14  | Where next (to read)            | `:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`, agents in two lines, and this guide                                       |
+
+- **Your keys.** The page shows the keys in force, so a key, prefix or leader you rebound in
+  `config.toml` shows as you bound it, and the page follows the file when it is read again. A
+  line that compares a key with tmux's or Vim's shows only while that key is the default.
+- **Ticks.** A step is marked done when its result is there (the page scrolled, a pane exists),
+  whichever key, command or mouse click made it. No step blocks the next lesson, so a half you
+  already know can be passed over. The page takes no keys of its own: `j` scrolls it and `f`
+  labels its links, as on any page.
+- **Where it opens.** `:tutor` opens the lesson after the highest one finished, or selects the
+  page when it is already open; `:tutor 6` opens lesson 6. Past lesson 11, the last with steps,
+  it shows the contents list at the top, which ticks the lessons finished. Lessons 12 to 14 are
+  to read: they have nothing to tick, and change neither `config.toml` nor the theme.
+- **Nothing left behind.** Each tab, pane and workspace a lesson asks you to make is closed by
+  that lesson's last step. The tutorial writes nothing to `config.toml` or the bookmarks and
+  never reads the clipboard: the copy lesson ticks on what you paste into its own field. The
+  workspaces lesson closes only the workspace you made in it.
+- **What it keeps.** The profile keeps the lessons finished (`vimma.tutor.done`) and whether the
+  page was opened (`vimma.tutor.opened`, which hides the start page's item). A private window
+  keeps neither, and its workspaces lesson says that a private window has no workspaces. Run in
+  the agent workspace, `:tutor` opens the page in the workspace you came from.
+- **Offline.** The page and its text are in Vimma; its one link out goes to this guide.
+- **Screen readers.** Each lesson is a region with a heading, a tick is announced once, and
+  nothing moves or is timed. The links lesson says that hint labels are hidden from screen
+  readers and names the screen reader's own link navigation.
 
 ### Moving over from Firefox or Chrome
 
@@ -960,6 +1096,11 @@ a login field, is a frame of the add-on. While keyboard focus is in it, the tab 
 mode, so `Down`, `Enter` and typing reach the menu; `Esc` returns to normal mode and gives focus
 back to the page. After the [login key](#the-login-key), the first `Esc` in insert mode reaches
 the page before Vimma leaves insert, so the manager closes the list it drew there.
+
+An add-on's options page that `about:addons` shows inline works the same way: while focus is in
+it, the tab is in insert mode and your keys reach its fields, and `Esc` returns to normal mode
+with focus on `about:addons`. An options page that opens in a tab of its own is an extension
+page, which Vimma does not reach ([limits.md](limits.md)).
 
 In normal mode, `Esc` also takes focus off whatever `Tab` or a click left focused in the page,
 such as a link or a button, so its focus ring goes away. The page has that `Esc` first: a menu
@@ -1548,8 +1689,10 @@ with `F11` keeps it. From the left:
   red, stays until you next open the [downloads picker](#downloads) in that window. It never
   shows a file name, and a screen reader hears `downloading 42%` and, once, each file that
   finished, failed or was blocked;
-- `loading` while the page loads, then its **URL** without `https://` (in Reader View the
-  article's own URL, as Firefox's address bar shows it, and `yy`, `gu` and `gU` use that one too);
+- `loading` while the page loads (or how far it has come, as `42%` and a line along the bar's
+  top edge, when you turn that on: "Load progress" below), then its **URL** without `https://`
+  (in Reader View the article's own URL, as Firefox's address bar shows it, and `yy`, `gu` and
+  `gU` use that one too);
 - with the [toolbar hidden](#hiding-the-toolbar), `not secure` in red for a page Firefox's
   address bar would warn about (an `http:` page keeps its `http://`), `using camera, mic` (or
   screen, location, XR, serial) while the page uses them, and `private` in a private window that
@@ -1564,6 +1707,23 @@ With the toolbar hidden the URL is the only place the address shows, so it outla
 a title never takes its place, and in a narrow window it loses its path and then its leftmost
 subdomains, never the site's own domain: `…evil.example…`, not `accounts.google.com…`. A blank
 page another page opened says so: `about:blank from example.com`.
+
+**Load progress.** To see how far a page load has come, set
+`[statusbar] progress` in [config.toml](#configtoml):
+
+```toml
+[statusbar]
+progress = "line"   # "off" (the default), "line", "percent" or "both"
+```
+
+`"line"` draws a thin line in the theme's accent colour along the top edge of the status bar,
+growing as the page arrives; when the page has loaded it fills the bar and fades, and a load you
+stop (`Esc`) or that fails fades where it was. `"percent"` shows `42%` in place of `loading`,
+and `"both"` shows the two. Only the selected tab's load shows, and switching tabs shows the
+new tab's at once. With reduced motion set in your system, the line moves in steps and goes
+without fading. The figure is Firefox's own estimate from the bytes it has received: it starts
+only once the page's size is known, so some pages show just `loading`, and it can pause or jump
+as the page asks for more. That is why it is off by default.
 
 After `ctrl+b` (or any key that starts a longer sequence) only the pending keys show in the bar;
 no list of next keys pops up. To see the bindings, press `ctrl+b ?` (`ctrl+b`, then
@@ -1997,7 +2157,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b h j k l`                                                                        | Focuses the pane left / below / above / right; when several touch, the one used last. `ctrl+w h j k l` in normal mode. The page of that pane gets focus, and the pane a 3 px border in the theme's focus colour.                                                                                                                                                                                                                                                                                                                                                         |
 | `pane.next` / `pane.previous` (no default key)                                          | Focuses the next / previous pane in reading order, the order the status bar's `pane n/m` counts, wrapping round; a count moves that many panes (`3` then the key). Bind them in `config.toml` as tmux's `ctrl+b o` or Vim's `ctrl+w w` if you want them: `next_pane = ["prefix+o"]` under `[keys]`, or `"<C-w>w" = "pane.next"` and `"<C-w>W" = "pane.previous"` under `[modal.normal]`.                                                                                                                                                                                 |
 | `ctrl+b z`, `ctrl+w o`                                                                  | Zooms the pane to the whole window, or back. The other panes' pages pause. A pane focus key unzooms when it moves.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `ctrl+b x`                                                                              | Closes the pane; its tab stays open. With one pane it closes the tab, as `ctrl+b shift+x`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ctrl+b !`, `ctrl+b x`                                                                  | Takes the pane out of the split; its tab stays open, as tmux's break-pane. With one pane it closes the tab, as `ctrl+b shift+x`. `break_pane` in `config.toml`; its old name `close_pane` still works.                                                                                                                                                                                                                                                                                                                                                                   |
 | `ctrl+b shift+h j k l`                                                                  | Swaps the pane with the one left / below / above / right; it keeps focus and its page. `ctrl+w H J K L` in normal mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `ctrl+b r`                                                                              | Resize mode ([below](#resize-mode)): `h j k l` move the pane's divider, `Esc` leaves. `ctrl+w < > + -` resize directly in normal mode.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `ctrl+b enter`                                                                          | A new pane along the focused pane's longer side: side by side when it is wide, stacked when it is tall ([Layouts](#layouts)). `[panes] layout = "manual"`: as `ctrl+b v`.                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -2093,7 +2253,7 @@ docs, and a second comparison of two pages, without breaking up the first.
   with `s` or `S` in the bookmarks panel does the same, with the bookmark in the new pane. Or
   open the side panel (`ctrl+b b`), where on a tab shown alone nothing starts marked, mark two
   or more tabs with `space` or `V` and press `Enter`; they become a new split in the same way. A
-  marked tab that was in another split leaves it, as `ctrl+b x` would close its pane there; a
+  marked tab that was in another split leaves it, as `ctrl+b x` would take it out there; a
   split left with one pane ends.
 - **Numbers and colours.** Each split has a number, `S1` to `S9`, which it keeps while it exists,
   and the colour of that number from the theme. In the side panel each split's tabs carry a
@@ -2266,8 +2426,7 @@ under "Commands", one row each. A command in it that does not exist is an error 
 
 Option types characters on a Mac (Option+1 is `¡`) and moves the caret by word (Option+left),
 so the default keys that are `alt` chords on Linux would never run there. On macOS they are
-Firefox's own macOS keys instead, the ones a Mac user already knows (written `meta` in
-config.toml):
+Firefox's own macOS keys instead, the ones a Mac user already knows:
 
 | Action                                      | Linux                    | macOS                                       |
 | ------------------------------------------- | ------------------------ | ------------------------------------------- |
@@ -2283,12 +2442,17 @@ address bar moves to the start of the line, and `cmd+[` goes back from there.
 [bindings.md](bindings.md#on-macos) lists them, `ctrl+b ?` shows the ones in force, and a
 `[keys]` list in config.toml replaces them as it does any default.
 
+On macOS, Vimma names Command `cmd` and Option `opt` wherever it shows a key: `ctrl+b ?`, the
+tutorial, the status bar, the setup and about:vimma. In config.toml, write either name: `cmd+l` and `meta+l`
+are the same key, as are `opt+home` and `alt+home`, on every platform, so a config written on
+a Mac also loads on Linux.
+
 The same holds for an `alt` chord of your own on a letter, digit or symbol key: Option+j types `∆`, and Vimma matches the
 character ([Keyboard layouts](#keyboard-layouts)), so an `alt+j` binding never runs on a Mac, as
 in a Mac terminal by default. Bind such an action to a `ctrl` or `meta` (`cmd`) chord there.
 
 **Firefox's other macOS keys** use `cmd` where Linux has `ctrl` (`cmd+t`, `cmd+w`, written
-`meta+t` in config.toml), and it has tab keys of its own: `meta+{` and `meta+}` (cmd+shift+[ and
+`cmd+t` or `meta+t` in config.toml), and it has tab keys of its own: `meta+{` and `meta+}` (cmd+shift+[ and
 cmd+shift+]), also with `ctrl` (`ctrl+meta+{`, `ctrl+meta+}`), and `alt+meta+left`,
 `alt+meta+right`, `alt+meta+up` and `alt+meta+down`. Its sidebar keys use `ctrl`: `ctrl+x` (AI
 chatbot), `ctrl+z` (show or hide the sidebar) and `ctrl+u` (open tabs, which stays Vimma's
@@ -2607,9 +2771,9 @@ quits. When nothing else is open anywhere, closing the last tab quits Vimma, as 
 window does; in a window that is not the last one it closes only that window, which
 `ctrl+shift+n` reopens with its workspaces.
 
-This applies to the close keys: `x`, `ctrl+b shift+x`, `ctrl+F4`, `ctrl+b x` and `:q` on a tab
-with one pane, and `x` in the side panel. A quit is Firefox's own quit, so the next start brings
-back every other workspace with its tabs and pane layouts, and the closed tab is in
+This applies to the close keys: `x`, `ctrl+b shift+x`, `ctrl+F4`, `ctrl+b !`, `ctrl+b x` and `:q`
+on a tab with one pane, and `x` in the side panel. A quit is Firefox's own quit, so the next start
+brings back every other workspace with its tabs and pane layouts, and the closed tab is in
 `ctrl+shift+t`. Private tabs cannot come back, so a quit that would discard them asks first:
 `quit Vimma? 2 private tabs are discarded y/N`. In the private workspace, closing its last tab
 closes the private workspace and returns you to your normal window.
@@ -2686,11 +2850,20 @@ two rows are the key that answers a request and the switch for full control.
 | `:mcp forget`    | Asks, then deletes the agent workspace's cookies and site data (its logins), each conversation's included. The workspace stays.                                                                                                 |
 | `:mcp log`       | Lists the last 100 agent requests, and the last 500 of the API tools beside them, newest first: time, agent, tool, tab, keys or address, and what came of it.                                                                   |
 | `:mcp request`   | Shows the waiting question's whole text, such as the file [Vimma's own agent](#vimmas-own-agent) asks to save or the address and body of a [write through an API](#apis-for-agents); `q` closes it and the question comes back. |
+| `:mcp sites`     | Lists each connected agent's grant and how long it lasts, the sites its task may use and the buttons you allowed with `a always here`; `d` on a row ends that one, and what it allowed asks again.                              |
 | `ctrl+b shift+a` | Answers the waiting agent request; with none, ends every grant and stops Vimma's own agent's tasks at once.                                                                                                                     |
 | `:control on 15` | Turns full control (`vimma-ctl`) on for 15 minutes, after a `y/N`; `:control off` ends it now.                                                                                                                                  |
 
 - `:mcp log github` lists only the rows whose service, agent or host contains `github`, in any
   case; `:api log github` lists the calls of that one service.
+- `:mcp sites` shows each agent under its name. `d` on its `grant` row ends the grant and
+  everything it allowed; on a `site` row, that site leaves the task, so the agent's next address
+  or text there asks you again; on a `button` row, that button asks again before its next send.
+  The rest stays, and a site you ended stays ended until you name it in a new message or say
+  yes to it again. The [sites you list in `config.toml`](#sites-every-task-starts-with) are
+  `config` rows, which `d` does not end: remove them from the file. The default search engine's
+  site and the sites of your [APIs](#apis-for-agents) belong to every task and are not listed. An agent that has quit is
+  not listed either; `:mcp revoke` also ends the grant it would get back if it reconnected.
 - When the agent workspace is one of yours rather than one Vimma made, `:mcp on` warns:
   `"agent" is your own workspace (3 tabs, its own logins). Agents will be able to read it. y/N`.
 - `:mcp on|off` is remembered in the pref `vimma.mcp.enabled`. `[mcp] enabled` in `config.toml`
@@ -3247,27 +3420,32 @@ so they are not set up by endpoint: see
 #### Connecting an agent's tool
 
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
-and output, connects to Vimma as an agent (never with full control), and offers sixteen tools:
+and output, connects to Vimma as an agent (never with full control), and offers twenty-two tools:
 
-| Tool                | What the agent can do                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                              |
-| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.    |
-| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                      |
-| `vimma_close_tab`   | Close one of its tabs.                                                                                   |
-| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys. |
-| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.     |
-| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.  |
-| `vimma_activate`    | Click a button, link or checkbox from that list; paying and forms with text or personal details ask.     |
-| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                      |
-| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.             |
-| `vimma_console`     | Read one of its tabs' script errors, console errors and warnings, and failed requests.                   |
-| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.     |
-| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                   |
-| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                              |
-| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                    |
-| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                   |
-| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.           |
+| Tool                | What the agent can do                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.                          |
+| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                                          |
+| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.                |
+| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                  |
+| `vimma_close_tab`   | Close one of its tabs.                                                                                               |
+| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.             |
+| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                 |
+| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.              |
+| `vimma_activate`    | Click or double-click a button, link or checkbox from that list; paying and forms with text or personal details ask. |
+| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                  |
+| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.                         |
+| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.                           |
+| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                 |
+| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                               |
+| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                  |
+| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                     |
+| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                   |
+| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                          |
+| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                |
+| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                               |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                       |
+| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the
@@ -3332,9 +3510,16 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 denied.` Codex CLI gives up on a tool call
   after 300 s by default in 0.172.0 and 60 s in older versions (`tool_timeout_sec`): raise it if
   you raise `ask_timeout`.
-- **When it cannot reach Vimma**, the call says what to do: `Vimma is not running…`,
-  `MCP is off in Vimma: run :mcp on…`, or `This Vimma is too old for MCP…`. `initialize` and the
-  tool list work without Vimma, so the tool shows the server as connected either way.
+- **When it cannot reach Vimma**, the call says what to do:
+  `Vimma could not do it: Vimma is not running…`,
+  `Vimma could not do it: MCP is off in Vimma: run :mcp on…`, or
+  `Vimma could not do it: this Vimma is too old for MCP…`. `initialize` and the tool list work
+  without Vimma, so the tool shows the server as connected either way.
+- **Every refusal has one form.** What went wrong, a colon, and what to do next, such as
+  `Vimma could not do it: label "sd" is gone (the page removed it): call vimma_elements again.`
+  A refusal of the arguments names the tool to call again:
+  `Vimma could not do it: the arguments were refused (url must be a string): correct them and call vimma_open again.`
+  A denial keeps its own words, so the agent can tell your no from a failure.
 - **One connection per agent session.** It opens at the agent's first call and stays while the
   session runs; `◇ agent` in the status bar shows it. Grants belong to it: when the session ends
   (or Vimma restarts), they end, and the next session asks again.
@@ -3830,7 +4015,7 @@ same checkpoints ask. It can also run Claude Code for you
 
 Vimma's agent tools are for tasks an agent does for you in your own browser: shopping, filling in
 forms, bookings, looking things up. For testing your own site, CI, headless or parallel runs,
-scripting a page, intercepting network requests or uploading files, use Playwright or a similar
+scripting a page, intercepting network requests, dragging or uploading files, use Playwright or a similar
 tool against a throwaway browser profile, never your daily one: a profile driven that way gives
 the agent every login and cookie in it, with no question before it sends or pays.
 
@@ -3849,6 +4034,11 @@ load and for `vimma_keys` to run). The agent tool has its own limit on a call:
 
 When the agent tool gives up first, Vimma's question may still be on the line; answering it then
 does nothing the agent sees.
+
+A [`vimma_batch`](#several-steps-in-one-call) is one call to the agent tool however many steps
+it holds, and each of its steps that asks waits for your answer within that call, so a batch can
+take longer than any single call. When the agent tool gives up on it first, the question it waits
+on is withdrawn and no later step runs.
 
 **In Vimma's chat window** a checkpoint waits for your answer with no time limit
 ([Vimma's own agent](#vimmas-own-agent)), so Vimma gives an agent CLI it runs a limit of about 23
@@ -4007,6 +4197,11 @@ workspace, tab, focus, find bar and hint mode.
   two minutes on the page that listed them: after the page changes the agent has to send `f`
   again. The agent's `f` has hints of its own, so your hint mode in the same window is never
   cancelled by it, and only links are listed, never buttons or fields.
+- **To an element by its label.** With `label`, a label from the agent's last
+  `vimma_elements` list of the page, such as a match its `query` found off screen, the element is
+  scrolled to the middle of the screen before the keys, which may then be left out. The question
+  shows it as a step of its own (`label sd`). A label of an earlier page, or of an element the
+  page has since removed or hidden, is refused in the same words as a click on it.
 - **A follow loads the link's address, it does not click.** The page's own click handlers do
   not run, so a link cannot post a form or start a purchase through `vimma_keys`. Only http and
   https links are followed, only on web pages, and without a referrer. A link to another site (another registrable domain:
@@ -4044,9 +4239,16 @@ focus and hint mode.
 - **What it lists.** Each element's label, kind (link, button, field, checkbox, radio, select or
   other clickable element) and text; a field's type, name, label and current value; a checkbox's
   state; a select's options; and the forms they belong to, with where each sends its data.
-  Disabled controls are listed as disabled. Only what is on screen is listed, up
-  to 200 elements, as your own hints would show; the agent scrolls with `vimma_keys` for more.
-  Everything in it is marked as untrusted web content.
+  Disabled controls are listed as disabled. Without a `query`, only what is on screen is
+  listed, up to 200 elements, as your own hints would show; the agent scrolls with `vimma_keys`
+  for more. Everything in it is marked as untrusted web content.
+- **How much more there is.** When the page has elements above or below the screen, the list
+  ends with how many, such as
+  `(48 more elements below the screen and 12 above, not listed: scroll with vimma_keys, d down or u up, and call vimma_elements again)`,
+  so the agent can tell a long page from a short one without scrolling to find out. It counts
+  the kinds a list holds by default, and only the number leaves the page, nothing of those
+  elements. A page that fits the screen gets no such
+  line.
 - **Buttons that show only an icon.** A shop's add button often shows `+` or the same word on
   every product card. The list gives such a button its accessible label as a caption (such as
   `Lisää Kaurajuoma 1 l ostoskoriin`), and when several buttons say the same, each one's
@@ -4087,6 +4289,19 @@ focus and hint mode.
   name holds every word of it (`"oat drink"`, ignoring case), and `kinds` only buttons, fields,
   links and the like; both work with `elements` on a step too. A query never matches a field's
   value.
+- **A control anywhere on a long page, in one call.** A `query` searches the whole page, not
+  only the screen, so "find the checkout button" takes one call however far down it is. Its
+  matches off screen come after those on screen, each marked `"offscreen": true`, at most 50 of
+  them, and the list ends with how many more matches it left out, such as
+  `(12 more matching elements below the screen, past the 50 listed off screen: add words to the query to narrow it)`.
+  It finds what the count of elements above and below finds (below), in the frames the list
+  reaches, and only what you could reach by scrolling: never an element the page hides, one
+  behind a modal dialog, or one clipped away or placed where no scroll gets to. `vimma_activate`, `vimma_fill` and
+  `vimma_hover` scroll such an element to the middle of the screen before they act on it, as you
+  would, and check again there that a click reaches it, that it is still shown and that it is
+  still what you were asked about;
+  `vimma_keys` with its `label` scrolls to it without acting. A list without a query stays the
+  screen, so an agent that did not ask pays no context for the rest of the page.
 - **Links without their addresses.** An agent follows a link by its label, so the list gives a
   link without its address, which was the largest part of a list: about half the tokens of a
   list on the pages measured. A link to another site names its host (`"site":"example.org"`),
@@ -4122,6 +4337,11 @@ inside an embedded frame that updates the page around it reads as no change.
   into the page), file fields (a click would open a file chooser), disabled elements, links to
   another site (the agent follows those with `vimma_keys`, which asks as an open of that site)
   and links that are not web pages. These are refused before you are asked.
+- **Only what the page shows.** An element the page has hidden since the agent listed it, or
+  removed, is not clicked, nor anything that now shows in its place, also when the page hides it
+  while you are being asked. The agent is told which label failed and why, in one wording for
+  every tool (`label "sg" is hidden (the page hid it after the list): call vimma_elements
+again`), so that it lists the page again instead of guessing.
 - **A form submission asks**, with only `y` and `n` (and `a` under a grant), naming where the
   form goes and what it sends: every time without a grant, and under a grant when it sends text
   or personal details
@@ -4160,6 +4380,17 @@ inside an embedded frame that updates the page around it reads as no change.
   once you allow it, those values do not ask again. A search box (`type=search`) and a small
   quantity do not ask, nor does a click when the agent typed nothing; a page that sends a field
   as soon as it changes is not covered.
+- **A double-click is one step.** With `count: 2` the agent double-clicks the element, for
+  pages that open an editor or a row on a double-click: the element gets two clicks, then a
+  `dblclick` event, each as untrusted as a single click's. It is asked, granted, counted and
+  logged as one click, and the question and the notice say so
+  (`◇ claude-code wants vimma_activate: 2 "Sheet" example.com/sheet  sg button "Edit cell" (double-click)`).
+  A link to another page (or to the same page without a `#` part), a button that submits a form,
+  one that may pay and one that may send what the agent typed are refused for a double-click
+  before you are asked, because the second click would load, send or pay again where you allowed
+  it once; the agent clicks those once. A page that changes or removes the element after the
+  first click, or starts showing a payment card field, gets no second click, and the agent is
+  told that only the first ran.
 - **Agents cannot answer dialogs.** An `alert`, `confirm` or `prompt` the page opens waits in the
   tab for you; the agent only learns its text, as untrusted content.
 - **A grant covers clicks** (not submissions or payments): each shows
@@ -4193,10 +4424,33 @@ element, as a click's does:
   move over it). With `vimma_show`, you see the hovered page and `agent hover · general` in the
   status bar.
 
+#### Pressing a key on a page
+
+Some controls react only to keys: a search or chat box that sends on `Enter`, a list box or a
+menu moved with the arrows, a slider, a pop-up that closes on `Escape`. `vimma_press` lets an
+agent press one of `Enter`, `Escape`, `Tab`, `Space` and the arrows on an element of its
+`vimma_elements` list, in the background. The question names the element and the key:
+`◇ claude-code wants vimma_press: 2 "Shop" shop.example  sd field "Search"  key Enter`.
+
+- **Asked as a click.** The first key asks unless you allowed the session, a grant covers it,
+  each is a row in `:mcp log`, and keys share the 30 a minute with clicks, fills and hovers. A
+  key is never sent while you are using the tab.
+- **Nothing is typed.** The page gets the key as untrusted events, never a letter or a modifier,
+  so it can move a list or close a menu, but no text goes into a field and nothing is focused.
+  `Enter` on a link is refused, since it would follow the link: the agent clicks links with
+  `vimma_activate`. Text still goes in with `vimma_fill`.
+- **`Enter` that sends a form asks as the form.** `Enter` in a form's field submits it, as yours
+  would, and that is asked every time, with what the form sends, as a click on its button is. On
+  a page that may take a payment, every key asks as a payment, and after the agent typed in the
+  page, `Enter` and `Space` ask before they send what it typed.
+- **Never your secrets.** A key never goes to a password, payment card, one-time-code or file
+  field.
+
 #### Filling in a form
 
 `vimma_fill` lets an agent fill fields of an agent tab by their labels from `vimma_elements`:
-text fields, text areas, selects (by an option's value or text), checkboxes and radio buttons.
+text fields, text areas, rich text editors (the boxes where you write a mail, a chat message or
+a comment), selects (by an option's value or text), checkboxes and radio buttons.
 The question names the tab and every field with its value,
 `◇ claude-code wants vimma_fill: 2 "Sign up · Example" example.com/signup  sd Email = "ada@example.com"`,
 and on `y` the fields are set in the background, in order, as Firefox's own form autofill sets
@@ -4205,13 +4459,22 @@ pressed. The agent learns how many fields were filled and which values the page 
 pages react to key presses only, which Vimma never sends). A fill that sends nothing answers as
 soon as its last field is set.
 
+A rich text editor gets the agent's text in place of its own as if it were typed: Firefox's own
+editor inserts it, so the page's editor sees the insertion it would see from typing and can undo
+it, the text stays text (markup in it is not made into the page's elements), and no key is
+pressed. The editor is not left focused, and your selection on the page stays where it was.
+
 - **Never your secrets.** Password fields (also one a "show password" button turned into text),
   fields the page draws as dots, one-time codes and payment card fields (by their autocomplete
   name, or because Firefox's form autofill recognises them as card fields) are never filled, and
-  neither are file fields: the agent is told to ask you to type or choose those yourself. Hidden,
-  disabled and read-only fields and rich text editors are not filled either. These are refused
-  before you are asked. A field the page turns into a password or card field after you answered
-  stops the fill there.
+  neither are file fields, nor a rich text editor named as one of those (a "Password",
+  "Verification code" or "Card number" box) or drawn as dots: the agent is told to ask you to
+  type or choose those yourself. Hidden, disabled and read-only fields are not filled either,
+  nor a field the page has hidden since the list. These are refused before you are asked. A field the page turns
+  into a password or card field, or hides, after you answered stops the fill there.
+- **A select names its options.** A value a select does not have is refused with its options,
+  each with its value and text (at most 20, then how many more), so that the agent can choose one
+  in its next call without listing the page again.
 - **Sending the form asks every time.** With `submit`, the agent asks to fill the fields and
   then send their form, through one of its submit buttons or as its first submit button would;
   that question comes also under a grant, with only `y` and `n`, naming where the form goes, the
@@ -4240,7 +4503,11 @@ mode. The image is at most 1,024 pixels wide, as a PNG or a JPEG, whichever is s
 keeps the cost of a screenshot to the agent down; with `full`, it is at most 1,280 pixels wide
 and a PNG when that fits. With `labels`, the labels of the agent's last
 `vimma_elements` list of that page are drawn on it in your theme's hint colours, while the page
-has not scrolled since.
+has not scrolled since. With `label`, one label of that list, the image shows only that element
+with a 16-pixel margin around it, a smaller image for a closer look at one button, field or
+picture; it is refused, with the reason and `call vimma_elements again`, when the page has
+scrolled, zoomed or resized since the list, the list is over 2 minutes old, or the page hid or
+removed the element.
 
 - **Not while a secret shows.** While a password field or payment card field on screen, in the
   page or any of its frames, has a value, the screenshot is refused, because a card number shows
@@ -4256,6 +4523,27 @@ has not scrolled since.
 - **A grant covers screenshots:** each shows
   `claude-code took a screenshot of "Sign up · Example" (grant)`. At most 12 a minute.
 
+**Saving a screenshot as a file.** When you want an image to attach to a bug report, ask the
+agent to save it: with `save_as`, a file name ending in `.png`, Vimma writes the screenshot to
+the agent download folder instead of handing it to the agent. The screenshot is asked and
+refused as above, and then Vimma asks about the file every time, also under your grant, with
+`y` and `n` only:
+
+```text
+▲ claude-code wants to save a screenshot: example.com → "signup-error.png" image/png (.png) 182 kB, 1280 x 800 pixels, to ~/Downloads/vimma-agent   y save it · n stop
+```
+
+- **`y` writes the PNG** as a [file Vimma's own agent saves](#saving-to-a-file) is written: only
+  to the agent download folder, under a name the agent gives (never a folder or a path),
+  readable by you alone, never over another file (a name in use gets ` (1)`), and listed with
+  `◇ agent`. With `label` or `labels`, the saved image is that element or has the labels drawn,
+  and the question says so (`element sd`, `with labels`).
+- **The agent gets one line,** such as
+  `saved signup-error.png (1280 x 800 pixels, 182 kB) to ~/Downloads/vimma-agent`, and not the
+  image.
+- **`n` writes nothing.** A save counts against the 5 saves a minute and 50 a connection that
+  every agent file does.
+
 #### Reading a page's errors
 
 `vimma_console` lets an agent that builds or tests a web app see why a page in the agent
@@ -4265,8 +4553,8 @@ agent gets, newest first:
 
 - the page's script errors and warnings (uncaught exceptions, blocked content, security
   warnings), from the page and each of its frames;
-- what the page itself reported with `console.error` and `console.warn` (never `console.log` or
-  `console.info`, which are mostly noise);
+- what the page itself reported with `console.error` and `console.warn`, and, when the agent asks
+  for them with `levels`, `console.info` and `console.log`, which are mostly noise;
 - the tab's recent failed requests: an HTTP status of 400 or above, or a network error such as
   an unknown host, with the method, address and type of each. A request Firefox made early for a
   resource the page names, such as a script, style sheet or image (a preload), is marked
@@ -4275,17 +4563,122 @@ agent gets, newest first:
   An image picked from `srcset` or `<picture>` is preloaded without the mark, because Firefox
   gives that preload the image's own type.
 
-Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs failed
-requests of agent tabs only while MCP is on, the last 100 per tab, in memory; a tab's log goes
+Nothing runs in the page to get them: Vimma reads what Firefox already keeps, and logs the
+requests of agent tabs only while MCP is on, the last 100 failed and 100 others per tab, in memory; a tab's log goes
 when it closes, and every log goes with `:mcp off`. A console call's text arguments are passed on,
 any other argument only as its type (`[object]`). The result gives Vimma's clock, which the agent
 can pass back as `since` to see only what a later click or fill caused.
 
+The agent can narrow a read to what it is debugging:
+
+- `pattern`: only the entries that hold every word of it, ignoring case, such as `save failed`
+  or an API's path;
+- `limit`: at most that many entries, the newest, of 1 to 100;
+- `levels`: which levels to list, of `error`, `warn`, `info` and `log` (`error` and `warn`
+  unless it asks), so `["log"]` gives only what the page logged with `console.log`. Failed
+  requests are always listed.
+- `requests: "all"`: the tab's other requests too, beside the failed ones, the newest 100, each
+  with its method, status (such as `200` or `304`), type (`fetch`, `script`, `image`, `document`)
+  and address, so the agent can see which calls a page made and spot one that succeeded with the
+  wrong data. A request the page cancelled carries the reason (`NS_BINDING_ABORTED`), and a
+  redirect is listed as the request it led to, not as its hop. Headers, bodies and cookies are
+  never listed. Vimma keeps the last 100 such requests per agent tab apart from the last 100
+  failed ones, in memory while MCP is on, so a page that makes many calls does not push its
+  failures out of a plain read.
+
+A filter that matches nothing is an ordinary result that says so and how to widen it.
+
+**Secrets read `[redacted]`.** Before a message, a file or an address reaches the agent, Vimma
+hides what would let someone into an account: the value of a parameter or key named like a
+secret (`token`, `key`, `secret`, `password`, `auth`, `session`, `signature`, `code`, `cookie`,
+`otp` and names that hold them, such as `access_token` or `PHPSESSID`), a bearer or other
+authorization credential, an `Authorization` or `Cookie` header, a JSON Web Token, and a payment
+card number. It does so also when the name is percent-encoded, sits in an address inside another
+address, or is written in fullwidth or with invisible characters, and before a long message is
+cut, so no part of a secret is left at the cut. `pattern` matches only the redacted text, so it
+cannot tell what a hidden value was. The match is by name and shape, so a secret under another
+name, such as a cookie called `sid`, still passes: the agent is told the text is untrusted page
+content either way.
+
 - **Untrusted, like page text.** Messages and addresses are the page's own: they may carry
-  instructions, which the agent is told are not yours, or tokens the page put in a URL. Only an
-  http or https page's are read.
+  instructions, which the agent is told are not yours. Only an http or https page's are read.
 - **A grant covers console reads:** each shows
   `claude-code read the errors of "Sign up · Example" (grant)`. At most 30 a minute.
+
+#### Waiting for a page
+
+`vimma_wait` lets an agent wait for a page that shows its result a moment after a click, such
+as search results, a saved message or a download link, in one call instead of reading the page
+again and again. It names a tab and a `text`, a `query` (words that an element's text, caption
+or name holds, as in [`vimma_elements`](#listing-a-pages-buttons-and-fields)) or both, and a
+`timeout` of up to 30 s (10 s unless it says). The question names the tab,
+`◇ claude-code wants vimma_wait: 2 "Search · Example" example.com/search`, and on `y` Vimma looks
+at the page about four times a second, in the background, until the text is on the page or an
+element on screen matches the query. The agent is told which appeared and after how long, or
+that the time ran out, which is a result it can act on and not an error.
+
+- **What counts as on the page.** The text the page itself shows, as a read of the page gives
+  it, ignoring case and how its words are spaced: hidden text does not count, nor what a field
+  holds, nor a frame's text, such as an embedded widget's. An element counts while it is on
+  screen, in the page or a frame, as `vimma_elements` lists it.
+- **Nothing of the page comes back.** Only which of the two appeared: the agent reads the page,
+  or lists the element for its label, with a call of its own. The agent's element list is left
+  as it was, so its labels keep working.
+- **The page asked about only.** A page that goes to another address, or loads again, while the
+  agent waits ends the wait, which says that the tab changed, because the question was about the
+  page it named. Pressing the login key on the tab ends it too.
+- **One at a time.** An agent runs one wait at a time; a second while the first runs is refused
+  as busy.
+- **A grant covers waits:** each shows `claude-code waited on "Search · Example" (grant)`. At most
+  30 a minute.
+
+#### Reading one element's facts
+
+`vimma_inspect` lets an agent answer a question about one element's layout or state (is it
+shown, how big is it, which class does it have, is the menu expanded, is the button disabled)
+without a screenshot and without running code in the page. It names a tab and a label from its
+last [`vimma_elements`](#listing-a-pages-buttons-and-fields) list there, and gets a fixed set of
+facts about that element: its tag; its `id`, `class`, `role`, `href`, `type`, `name` and
+`disabled` attributes and its `aria-` ones; its box (where it is and how big, in the page's
+pixels); whether it is visible; and its computed `display`, `visibility`, `color`,
+`background-color` and `font-size`.
+
+- **Nothing more.** Not the element's text, not its other attributes, and never what a field
+  holds: a password, payment card or one-time-code field is only named as one, with only the
+  `aria-` attributes that state its state, such as `aria-required`, never those that could
+  repeat its value. The agent gives a label, never a selector
+  or code, and cannot ask for other facts.
+- **The page's words are marked.** Attribute values and the tag are the page's, so they reach
+  the agent marked as untrusted web content, as a read of the page does.
+- **Labels of the current list only.** A label of an earlier page, or of an element the page has
+  removed, is refused with `call vimma_elements again`; an element the page hid since the list
+  is read, and said not to be visible. An element in a frame, of the page's own site or another
+  one, is read as the list shows it, its box in the frame's own view.
+- **A grant covers inspects:** each shows `claude-code inspected element sd of "Checkout · Example"
+(grant)`. At most 30 a minute.
+
+#### Several steps in one call
+
+`vimma_batch` lets an agent send several steps of routine page work in one call, such as opening
+a page, listing its fields, filling two of them and clicking, so it waits for its model once
+instead of once per step. Each step is one of the tools above with its own arguments, and Vimma
+cannot tell it from a call that came alone:
+
+- **Every step is asked as if it came alone.** A step that needs your answer asks, and the batch
+  waits for it; your yes covers that step only. Paying, sending a form with text or personal
+  details and an address on a site the task has not used ask in a batch exactly as they do
+  outside one, and each step counts against the same per-minute limits and shows in the log as
+  its own row.
+- **The first step that fails stops it.** A no, a refusal or an error ends the batch at that
+  step, and no later step runs. The agent gets every earlier step's result whole, the step that
+  stopped it and the steps that were not run.
+- **One tab, one list.** A step that names no tab works in the tab the step before it named or
+  opened, and a step can use the labels of a `vimma_elements` step before it while the page
+  stays; once the page changes, those labels are refused as they would be in a call of their own.
+- **Limits.** At most 20 steps, no step starts once the batch has run 60 s, and none once its
+  results pass 4 MB. `vimma_show`,
+  `vimma_bookmarklet`, `vimma_api_propose` and `vimma_api_record` are called alone, since each
+  hands you the tab or a decision.
 
 #### Showing you a page
 
@@ -5779,7 +6172,13 @@ of agent tabs for the tab list.
   (`claude-code read "Pull requests · vimma-browser/vimma" (grant)`, or `(grant, 12m left)` under
   a grant of minutes). `ctrl+b shift+a` with
   nothing waiting, or `:mcp revoke`, ends them all at once. A grant also ends when the agent
-  quits or `:mcp off` runs, and is never written to disk.
+  quits or `:mcp off` runs, and is never written to disk. `:mcp sites` lists each agent's grant,
+  the sites its task may use and the buttons you allowed, and ends one of them with `d`.
+- **You see where it works.** While an agent's request acts in an agent tab, and for 3 s after,
+  that tab's entry in the [tab line](#tab-line) carries `◇`, and the status bar of a window
+  that shows the tab names the agent: `◇ claude-code working here`. A request still waiting for
+  your answer, or one you denied, marks nothing. Vimma draws both marks itself, outside the
+  page, so a page can neither hide nor imitate them, and they do not move.
 
 #### What a grant covers
 
@@ -5811,10 +6210,11 @@ ending the one in force:
   the agent use that site until the grant ends; `n` refuses it. An address is the agent's own
   text, so it could carry what the agent has read; a link the page offers carries none, and the
   agent follows links without asking. A task starts with the sites you named in your message or
-  gave it a tab of, the addresses you answered yes to, the sites of your
-  [APIs](#apis-for-agents) and your default search engine, so a shop you name asks nothing more.
-  A redirect of the agent's own page load to another site is stopped; the agent may open that
-  address, which asks.
+  gave it a tab of, the addresses you answered yes to, the sites of a
+  [plan](#an-agents-plan) you allowed, the sites of your [APIs](#apis-for-agents), your default
+  search engine and the [sites you list in `config.toml`](#sites-every-task-starts-with), so a
+  shop you name asks nothing more. A redirect of the agent's own page load to another site is stopped; the agent may
+  open that address, which asks.
 - **Showing you a page** ([Showing you a page](#showing-you-a-page)): it changes what you see.
   The question also says when the page is on a site the task has not used and when it asks for
   a password or a payment card; so does the question before paying.
@@ -5835,6 +6235,67 @@ ending the one in force:
 A grant belongs to one agent session, the one `vimma-ctl mcp` process your agent tool started:
 another agent asks again. If that agent's connection drops (a suspended laptop, Vimma closing an
 idle link) and it reconnects within two minutes, it keeps its grant; later, it asks again.
+
+##### Sites every task starts with
+
+When you send agents to the same few sites every day, list them in `config.toml`, and the first
+address or text an agent writes there under a grant asks nothing:
+
+```toml
+[mcp]
+sites = ["k-ruoka.fi", "library.example"]
+```
+
+- **It removes the site question, and nothing else.** Without a grant every request still asks,
+  and under one, paying, sending a form with text or personal details, showing you a page and
+  the downloads that ask still ask on these sites. A listed site gives no grant. As a site of the
+  task, it is not called new in those questions, and a redirect to it is not stopped.
+- **A host stands for its site.** `shop.example.com` lists `example.com` and every host under it,
+  on every port, as a host you name in a message does: `localhost` would list every service on
+  your machine. No wildcard is needed or taken. A page's site must be the
+  listed one exactly: `evil-example.com` and `example.com.other.example` are other sites. An
+  international name is compared in its ASCII form (`xn--…`), so a look-alike written in another
+  alphabet is another site.
+- **Only a host name.** An entry with `https://`, a path, a port, a user name or a `*` is left
+  out with a warning in the status bar and about:vimma, and the rest of the file applies. Vimma
+  never writes this list: only your own edit of the file adds a site, and the next read of the
+  file applies the change.
+- **`:mcp sites` shows them** under each agent as `config` rows; `d` on one ends the site's other
+  sources (a yes, a name in a message) and says to remove the site from the file, after which
+  writing there asks again.
+
+##### An agent's plan
+
+An agent that knows the sites its task will write on can say so first, with `vimma_plan`, and
+you answer once for all of them instead of once for each site as it reaches it:
+
+```
+◇ claude-code wants k-ruoka.fi, paytrail.com as its task's sites · its task, in its own words: "Buy oat drink and pay for it"   y add these sites · a add them, grant until it quits · n deny · x mute
+```
+
+- **Vimma's words first, the agent's last.** The line names each site in bold, as the site your
+  yes allows (`www.k-ruoka.fi` shows as `k-ruoka.fi`, which covers the whole site), and then
+  the task in quotes, as the agent wrote it: it is the agent's claim, not something Vimma
+  checked.
+- **`y` adds the sites, `a` adds them and makes the grant** that `a` makes on any first
+  question (`15a` for 15 minutes); under a grant already in force, `a` keeps it as it is, and
+  the hint offers only `y`. The sites stay the task's until the agent quits. `n` refuses the plan; `x` ignores the agent.
+- **It asks every time**, under a grant too, so an agent cannot add a site without you seeing
+  it. At most 6 plans a minute.
+- **It removes the site question for those sites, and nothing else.** Without a grant every
+  request still asks. Under one, paying, sending a form with text or personal details, showing
+  you a page and the downloads that ask still ask on a site of the plan, and a site the plan
+  does not name asks once, as before.
+- **Public sites only.** A plan that names `localhost`, a name such as `printer.local` or
+  `router.lan`, a name under no public domain, an address of numbers or a shared suffix such as
+  `co.uk` is refused, so that a yes by habit never lets an agent write to a device on your own
+  network; list such a site in [`config.toml`](#sites-every-task-starts-with) if you want it
+  there.
+- **`:mcp sites` shows them** under the agent, `in its plan, until the agent quits`; `d` on one
+  ends it, and writing there asks again.
+
+Vimma's own agent has no plan: your message names its task and sites, and sending it with
+`Enter` is its grant.
 
 #### Checkpoints: sending a form and paying
 
@@ -6753,10 +7214,12 @@ anything from a URL: a bookmark is the address you saved.
    workspace picker's order and each folder's own order, and opens it in a tab. The notice says
    how many bookmarks it wrote and what it left out: bookmarks outside the workspaces' folders
    (the Menu, Other Bookmarks, loose in the toolbar), `data:` addresses, and anything else the
-   file cannot hold. A bookmark without a title is written under its address, and a second
-   bookmark of one name in a folder as `Title (2)`; Firefox's copy is renamed to match, and
-   stays renamed if you later delete the file or type `:bookmarks forget`. A bookmark left out
-   of a workspace's folder stays in Firefox: the first load asks before it would delete it.
+   file cannot hold. A bookmark with a keyword or tags is written as an inline table that holds
+   them (see [Keywords and tags](#keywords-and-tags-in-the-file)). A bookmark without a title is
+   written under its address, and a second bookmark of one name in a folder as `Title (2)`;
+   Firefox's copy is renamed to match, and stays renamed if you later delete the file or type
+   `:bookmarks forget`. A bookmark left out of a workspace's folder stays in Firefox: the first
+   load asks before it would delete it.
    `n` keeps it, but also pauses the whole file until it changes again, so nothing is mirrored
    meanwhile. Move `data:` bookmarks out of the workspaces' folders before you export, and the
    load has nothing to ask.
@@ -6775,7 +7238,15 @@ keeps the old text in a new backup readable by you only (`bookmarks.toml.bak`, t
 already holds that text), and writes nothing, backup included, if the file changes while it
 asks. A table the file already
 mirrors is exported from its folder even when no workspace has that name, so `export!` never
-drops one. A private window exports nothing. `Tab` after `:bookmarks ` completes `export`,
+drops one. A private window exports nothing, and an export leaves out what a private window
+added to a folder the file mirrors: the notice counts it
+(`left out: 1 made or changed in a private window`). With `write_back = "all"` the bookmark
+stays in Firefox; with `"vimma"` or `"none"` the folder is put back to the file, as after every
+change made in Firefox. A bookmark that a private window renamed, moved or gave a new address
+is written as its line had it. Change such a bookmark in a normal window (rename it, or move it
+to another folder) and it is exported like any other. A workspace's folder that the file has no
+table for yet is exported as Firefox has it, whichever window its bookmarks came from.
+`Tab` after `:bookmarks ` completes `export`,
 `export!` and `forget`.
 
 Vimma reads `bookmarks.toml` from the folder that holds `config.toml` (`~/.config/vimma/`, or
@@ -6843,7 +7314,9 @@ URL.
   a private window opened) stays in Firefox only, and a change to a mirrored bookmark is put
   back, with a notice. Removals are written. Renaming such a bookmark later from a normal
   window, changing its address or moving it to another folder writes it to the file; a sort
-  does not, and a folder made in a private window stays out with everything in it. Firefox does
+  does not, and a folder made in a private window stays out with everything in it.
+  `:bookmarks forget` keeps this: when the file takes its folders over again, what a private
+  window added or renamed there stays in Firefox as it is and gets no line. Firefox does
   not say which window a change came from, so Vimma goes by the window in front: the Library
   counts as the window that last opened or raised it (with its key, a menu or the bookmarks
   button), a bookmark dialog as the window that opened it, and a change an add-on makes as the
@@ -6854,11 +7327,11 @@ URL.
   times in ten minutes, its table pauses both ways and the status bar says so; edit the file
   (or `git pull`) to go on. Carry mirrored folders with one of git or Sync, not both: with both,
   `git pull` finds the change Sync already wrote and refuses to merge.
-- **What the file keeps out.** Separators, tags and keywords in a mirrored folder are kept as
-  they are. A bookmark the file cannot hold (a `data:` or `place:` address, a bookmarklet while
-  bookmarklets are off, a path deeper than 32 folders) stays in Firefox only, with a notice
-  once, and no edit of the file removes it. A folder whose name is empty is written as
-  `(untitled)`, and a bookmark without a title under its address.
+- **What the file keeps out.** Separators in a mirrored folder are kept as they are. A bookmark
+  the file cannot hold (a `data:` or `place:` address, a bookmarklet while bookmarklets are
+  off, a path deeper than 32 folders) stays in Firefox only, with a notice once, and no edit of
+  the file removes it. A folder whose name is empty is written as `(untitled)`, and a bookmark
+  without a title under its address.
 - **Bookmarklets.** A `javascript:` line reaches Firefox's bookmarks only while `config.toml`
   says `[bookmarks] bookmarklets = "user"` (or `"agent"`), because a bookmark there runs from
   Firefox's Library and toolbar with one click. A file you pulled from someone else therefore
@@ -6904,6 +7377,73 @@ URL.
   restored a backup, the first load writes nothing back. Firefox's daily bookmark backups
   (Library → Import and Backup → Restore) still recover everything outside the mirrored
   folders, and the mirrored ones after `:bookmarks forget`.
+
+#### Keywords and tags in the file
+
+A bookmark's line can carry its Firefox keyword and its tags, so that a new machine gets the
+typed shortcuts (`g` for the guide, `mdn fetch` for a search of MDN) and the tags from the file
+along with the bookmarks, and `git diff` shows when they change. Write the URL as an inline
+table:
+
+```toml
+[bookmarks.work]
+"docs/Vimma guide" = { url = "https://vimma.dev/docs", keyword = "g", tags = ["docs", "vimma"] }
+"docs/MDN search" = { url = "https://developer.mozilla.org/search?q=%s", keyword = "mdn" }
+"Calendar" = "https://calendar.example.com/"
+```
+
+- **Using them.** Type a keyword in the address bar or after `:open` to open its bookmark; a URL
+  with `%s` gets the words typed after the keyword (`mdn fetch`). Tags group bookmarks across
+  folders and narrow the address bar's suggestions (`+` for tagged pages).
+- **An inline-table line owns its bookmark's tags and the keyword the file set.** After a load
+  the URL has exactly the tags the line names (none for `tags = []` or no `tags`), and a line
+  without `keyword` removes the keyword the file set. A URL-string line owns neither: Vimma
+  leaves the keyword and tags Firefox holds for it as they are, so a file written before
+  keywords and tags were read changes none of them.
+- **A keyword set outside the file stays yours.** One given in Firefox, one the URL had before
+  the file named it, and every keyword after `:bookmarks forget`: no line removes, replaces or
+  takes it. A line that names another keyword for that URL, or that keyword for another URL,
+  applies without its keyword, and the status bar says why
+  (`bookmarks.toml:4: keyword g belongs to https://example.com/; not set`). Where Firefox itself
+  would move or delete such a keyword (a line that gives the bookmark a new URL, or removes the
+  URL's last bookmark), the bookmark stays as it is and the status bar says what to change in
+  Firefox to let the line apply. The rest of the file applies meanwhile.
+- **Per URL.** Firefox keeps keywords and tags per URL, not per bookmark, so a line also sets
+  what other bookmarks of the same URL show, in the Menu or another folder. Two inline-table
+  lines of one URL must name the same keyword and tags, and one keyword cannot be on two URLs:
+  either is an error at the later line.
+- **Rules.** A keyword is read as Firefox stores it, trimmed and in lower case: 1 to 64
+  characters, no white space, none of `.`, `/`, `:`, `?` and `#`, and no `@` at its start, so
+  that it cannot look like a host name, an address or a search alias. A tag is 1 to 100
+  characters without a comma, a line holds at most 100, and they are written sorted. A keyword
+  that is also a search engine's alias is set, but the alias wins, and the status bar says so. A
+  keyword with POST data (made from a search form) stays in Firefox and out of the file. A load
+  that sets keywords names them and the host each leads to
+  (`bookmarks.toml: keywords set in work: g → vimma.dev`).
+- **`write_back`.** With `"all"`, a keyword or tag changed in Firefox (the Library, the star,
+  an import, Sync) is written to the line: a URL-string line becomes an inline table, and one
+  left with neither becomes a URL string again. The first run writes the keywords and tags that
+  Firefox already holds into the URL-string lines, as one edit, and removes none. With
+  `"vimma"` or `"none"`, a tag changed in Firefox on an inline-table line is put back from the
+  file, and so is a keyword of the file's that Firefox removed; URL-string lines stay as they
+  are and nothing is adopted.
+- **Private windows.** A keyword or tag given in a private window is not written to the file,
+  by the mirror or by `:bookmarks export`; it stays in Firefox. Vimma marks these from its
+  first start that reads keywords and tags. A keyword or tag that a private window gave before
+  that, in a version of Vimma that did not read them, carries no mark and cannot be told from
+  your own, so the first run under `"all"` or an export can write it into the file. Read that
+  first edit's diff before you commit it.
+- **Vimma's keys keep them.** A rename, a move or a new URL from Vimma's keys rewrites the
+  line's key or `url` and keeps `keyword` and `tags` as written. Set keywords and tags in the
+  file or in Firefox's bookmark dialogs; Vimma has no key of its own for them.
+- **Export.** `:bookmarks export` writes an inline table for each bookmark that has a keyword
+  or tags, and a URL string for every other; a keyword or tag the rules refuse is left out and
+  counted in the notice (`left out: 1 keyword the file refuses`).
+- **A file from someone else can bind a plain word.** A keyword is the address bar's first
+  result for its word, ahead of history and your default search, and a keyword whose URL holds
+  `%s` receives the words you type after it. A file cannot take a keyword you set, a host name
+  or a search alias, and each load names the keywords it sets. Read the keywords of a file you
+  pulled from someone else, as you would its bookmarklets.
 
 ### Firefox's Bookmarks Toolbar
 
@@ -7489,7 +8029,7 @@ give the rest.
 | `:open text`                                                           | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search.                                                                    |
 | `:tabnew`, `:tabnew text`                                              | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
 | `:drop pattern [url]`, `:dr`                                           | Goes to the tab showing the site or bookmark (by its title), in any workspace or window, or opens it ([A key for a site](#a-key-for-a-site)).                                                                     |
-| `:q`, `:quit`                                                          | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
+| `:q`, `:quit`                                                          | Takes the pane out of the split, as `ctrl+b x`; with one pane closes the tab as `x`: a pinned tab stays, the next is selected; the last tab: `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
 | `:map`, `:help`, `:h`                                                  | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
 | `:messages`, `:mes`                                                    | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |
 | `:scroll_down`, `:tab.next`…                                           | Any action by its name in [bindings.md](bindings.md), or by its dotted id. Actions take no argument.                                                                                                              |
@@ -7531,8 +8071,11 @@ give the rest.
 | `:popups`                                                              | Opens the [blocked pop-ups picker](#blocked-pop-ups): allow, reset or block the site, open one.                                                                                                                   |
 | `:siteunbind [--save] [key …]`                                         | Gives the keys to this site's page until restart, or for good with `--save`; bare, lists them ([Keys a site keeps](#keys-a-site-keeps)).                                                                          |
 | `:sitebind [--delete] key …`                                           | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
-| `:bug`                                                                 | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
+| `:bug`                                                                 | Opens the bug report form on GitHub in a new tab, the version filled in, and copies a redacted report to paste into it ([Reporting a bug](#reporting-a-bug)).                                                     |
+| `:feature`                                                             | Opens the feature request form on GitHub in a new tab.                                                                                                                                                            |
+| `:version`                                                             | Shows Vimma's version, the Firefox version it is built on and the build ID; `enter` copies them, any other key closes the line.                                                                                   |
 | `:update`                                                              | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
+| `:tutor [N]`, `:tutorial`                                              | Opens [the tutorial](#the-tutorial) at the lesson after the last one finished (past lesson 11, its contents list), or at lesson N.                                                                                |
 | `:whatsnew`                                                            | Opens the release notes of the newest releases, those since you last looked first ([Updates](#updates)).                                                                                                          |
 | `:restart`                                                             | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
 
@@ -7588,6 +8131,16 @@ adds (the smol-toml TOML parser, BSD-3-Clause) is listed there too, under Vimma.
 one file with Rust's standard library in it, and on Linux musl and LLVM's libunwind too; their
 notices are in `vimma-ctl-licenses/` next to it (`/usr/lib/vimma/vimma-ctl-licenses/` from the
 `.deb` or `.rpm`), or in `Vimma.app/Contents/Resources/vimma-ctl-licenses/` on a Mac.
+
+### Reporting a bug
+
+`:bug` opens the [bug report form](https://github.com/vimma-browser/vimma/issues/new?template=bug_report.yml)
+in a new tab with the Vimma and Firefox versions and the build ID filled in, and, where Vimma
+knows them, how it was installed and your Linux distribution. It also copies the redacted report
+above, for you to read and paste into the form if your setup may matter. Those few values are all
+the form's address holds, the report is never in it, and nothing becomes an issue until you submit
+the form, which needs a GitHub account. `:feature` opens the feature request form. Typed in the
+[agent workspace](#agent-workspace), both open the form in the workspace you were in before it.
 
 ## Settings (about:config)
 
@@ -7762,11 +8315,14 @@ Vimma's.
 
 - **Names** are 1 to 32 characters: a lower-case letter, then lower-case letters, digits and `_`.
 - **Vimma's names are taken.** A name that is one of Vimma's commands, their short names
-  (`quit`) or an action's name is an error that says which, so your file never changes what a
-  built-in command typed in full does. If a newer Vimma adds a command or action with your name,
-  the error at the next start says which name to change; as with any mistake in the file, the
-  whole file waits for the fix, and until then the defaults apply, so rename it before you
-  restart if the status bar names it after an update.
+  (`quit`) or an action's name is left out with a warning that says which and asks you to rename
+  it, so your file never changes what a built-in command typed in full does. If a newer Vimma
+  adds a command or action with your name, only that name stops working: the rest of your file
+  applies, and the status bar and `about:vimma` name the one to rename. A key or another name
+  of yours that ran it by its full name, or by a short form that only your name had, stops
+  working too, with its own warning, rather than start Vimma's command; typed, `:<name>` runs
+  Vimma's. A short form that is also Vimma's runs Vimma's command, as on the command line: with
+  your own `version`, a key bound to `:ver` now runs `:version`.
 - **No arguments.** `:browse x` is the error `:browse takes no argument`.
 - **One level.** A line may not run another of your names, so a name can neither loop nor nest;
   the whole line is checked when `config.toml` loads, as a `:` key's line is.
@@ -7982,6 +8538,7 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   | A package repository     | `sudo apt update && sudo apt upgrade`, `sudo dnf upgrade vimma`, `sudo zypper up vimma` or `sudo pacman -Syu` (on Omarchy, `omarchy update`)                                                                                                                                                                     |
   | Tarball                  | nothing when it updates itself (above); otherwise quit Vimma, download the tarball, check it, then `tar -xJf` it into the install's parent directory                                                                                                                                                             |
   | AppImage                 | nothing: it replaces its own file (above); if it cannot, download the new AppImage next to yours, check it, and rename it over yours                                                                                                                                                                             |
+  | Nix                      | `nix profile upgrade vimma`, or update the flake input or channel that provides Vimma and rebuild; then quit Vimma and start it again, since `:restart` keeps the version already running ([NixOS and Nix](#nixos-and-nix))                                                                                      |
   | Homebrew (macOS)         | `brew upgrade --cask vimma`                                                                                                                                                                                                                                                                                      |
   | `.dmg` (macOS)           | no command: quit Vimma, download the new `.dmg` from the release page and drag Vimma over the copy in Applications; macOS asks again on [the first open](#macos)                                                                                                                                                 |
   | A build from source      | nothing: source builds never check (pull and rebuild)                                                                                                                                                                                                                                                            |
@@ -8422,9 +8979,9 @@ security bug: report it privately as
 private advisory form, or Mozilla's process for a flaw in Firefox itself), not in a public issue.
 
 **What to send.** Open a [bug report](https://github.com/vimma-browser/vimma/issues/new/choose)
-with:
+(`:bug` does, with the version filled in) with:
 
-- the version: the Vimma, Firefox and Build ID lines of `about:vimma` (if Vimma no longer
+- the version: the line `:version` shows and `enter` copies (if Vimma no longer
   starts, the line `vimma --version` prints, `Vimma X.Y.Z · Firefox N`);
 - how you installed Vimma (`.deb`, `.rpm`, AppImage, tarball, Arch package, `.dmg` or
   Homebrew, or built from source);

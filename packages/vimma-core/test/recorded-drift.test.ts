@@ -263,8 +263,8 @@ describe("persisted-query (behaviour 29, phase 0 finding 4)", () => {
 describe("the texts", () => {
   test("staleError names the operation and the service, and sends the agent to the pages", () => {
     expect(staleError("shop", "get-api-products-p1")).toBe(
-      "get-api-products-p1 of shop no longer matches the site: Vimma refuses it until the user " +
-        "records shop again (:api record shop). Use the site's pages",
+      "get-api-products-p1 of shop no longer matches the site, and Vimma refuses it until the " +
+        "user records shop again (:api record shop): use the site's pages",
     );
   });
 

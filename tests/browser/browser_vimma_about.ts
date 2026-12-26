@@ -124,6 +124,33 @@ add_task(async function the_command_opens_it() {
   BrowserTestUtils.removeTab(page);
 });
 
+// docs/specs/tutor.md behaviour 6: the tutorial beside the setup.
+add_task(async function it_links_to_the_tutorial_beside_the_setup() {
+  const tab = await openAbout();
+  const doc = docOf(tab.linkedBrowser);
+  const link = doc.querySelector<HTMLAnchorElement>('a[href="about:vimma-tutor"]');
+  Assert.ok(link, "a link to about:vimma-tutor");
+  const setup = doc.querySelector('a[href="about:vimma-setup"]');
+  Assert.ok(
+    link?.parentElement && link.parentElement === setup?.parentElement,
+    "in the setup link's line",
+  );
+  Assert.stringContains(link?.parentElement?.textContent ?? "", "(:tutor)", "with its command");
+  const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, (url) =>
+    url.startsWith("about:vimma-tutor"),
+  );
+  link?.click();
+  await loaded;
+  Assert.equal(
+    tab.linkedBrowser.currentURI.spec,
+    "about:vimma-tutor",
+    "following it opens the tutorial",
+  );
+  BrowserTestUtils.removeTab(tab);
+  // The tutorial records its first draw (docs/specs/tutor.md, decision 13).
+  Services.prefs.clearUserPref("vimma.tutor.opened");
+});
+
 add_task(async function config_errors_show_with_file_and_line() {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.config.path", file]] });
   await IOUtils.writeUTF8(file, `[keys]\nnew_tab = "prefix+y"\nnew_tabb = "x"\n`);
@@ -211,12 +238,13 @@ add_task(async function the_control_token_never_appears() {
   await VimmaControl.settled();
 });
 
-add_task(async function bug_copies_a_redacted_report() {
+// `:bug` itself is browser_vimma_issue_forms.ts; the address it opened before #2533 still copies.
+add_task(async function the_bug_fragment_copies_a_redacted_report() {
   const page = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?secret-page`);
   await focusContent(page.linkedBrowser);
   await SimpleTest.promiseClipboardChange(
     (text) => text.startsWith("about:vimma report"),
-    () => runCommandLine("bug"),
+    () => runCommandLine(`tabnew ${ABOUT}#bug`),
   );
   const text = SpecialPowers.getClipboardData("text/plain");
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;

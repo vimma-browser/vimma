@@ -320,7 +320,11 @@ add_task(async function k_keeps_both_files_and_turns_the_listed_writes_on() {
     // to sign in (browser_vimma_api_record_call.ts reads with one).
     const call = await c.call("agent-api-call", { service: "shop", operation: READ });
     Assert.equal(call.error?.code, "failed");
-    Assert.equal(call.error?.message, "sign in on the site's page in the agent workspace first");
+    Assert.equal(
+      call.error?.message,
+      "Vimma has no sign-in for the site in the agent workspace: sign in on the site's page in the agent " +
+        "workspace first",
+    );
     c.close();
   });
 });

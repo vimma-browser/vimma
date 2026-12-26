@@ -18,6 +18,9 @@
 const { HostServices, createHostServices } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/host-services.mjs",
 );
+const { AboutVimma } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
+);
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
 );
@@ -51,6 +54,7 @@ const ALL: HostServiceName[] = [
   "bookmarksFileForget",
   "bookmarksFileExport",
   "bookmarksFileWords",
+  "bugReport",
 ];
 
 /** Keys of the services' fakes, shaped as the registry asks. */
@@ -67,6 +71,7 @@ const FAKES = {
   bookmarksFileForget: async () => "",
   bookmarksFileExport: async () => "",
   bookmarksFileWords: () => [],
+  bugReport: async () => "",
 };
 
 /**
@@ -121,6 +126,7 @@ add_task(async function test_vimma_js_provided_every_service_before_the_window_s
     ConfigHost.bookmarksWords,
     ":bookmarks completes from ConfigHost",
   );
+  Assert.equal(HostServices.bugReport, AboutVimma.reportNow, ":bug copies about:vimma's report");
   // Each window runs vimma.js, which hands over the same services again.
   const second = await BrowserTestUtils.openNewBrowserWindow();
   Assert.deepEqual(HostServices.missing(), [], "a second window changes nothing");
@@ -320,6 +326,7 @@ add_task(async function test_before_it_is_provided_each_service_does_the_least()
     { error: "the routes file cannot be written before Vimma has started" },
     ":route add writes nothing and says why",
   );
+  await Assert.rejects(services.bugReport(window), /no report/, ":bug says it copied nothing");
 
   // The chat window's part of the conversations: none to open, so it creates, sends, switches
   // and confirms nothing, and every send would first show where data goes.

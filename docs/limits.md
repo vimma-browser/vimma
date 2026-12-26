@@ -39,6 +39,9 @@ the [user guide](guide.md); planned work is on the
 - An agent's hover (`vimma_hover`) sends the page untrusted events, so a page that acts only on a
   real pointer's events (`isTrusted`) ignores them; what the page's style shows on hover still
   appears. A page that reads the pointer's path over time sees one move at the element's centre.
+- An agent's key (`vimma_press`) is one of `Enter`, `Escape`, `Tab`, `Space` and the arrows, sent
+  to the page as untrusted events: a page that acts only on real keys (`isTrusted`) ignores it,
+  and a field gets no text from it. Shortcuts with a modifier are out of an agent's reach.
 - The command line has no `:set`, ranges or counts, and does not complete URLs. Its history lasts
   until Vimma quits.
 - Firefox's shortcuts on keys Vimma uses (`ctrl+w`, `ctrl+u`, `ctrl+h`, `ctrl+d`, `ctrl+o`,
@@ -176,9 +179,75 @@ the [user guide](guide.md); planned work is on the
 - `vimma_read_page` leaves out the text of SVG graphics, an SVG link's own text included, as
   Firefox's page extractor does. A page with blocks of HTML inside an SVG link is read as plain
   text, without its links, in every format, because the extractor fails on such a link's markdown.
+- `vimma_elements`' count of the elements above and below the screen counts buttons, fields,
+  links and the elements a page marks as clickable (a role, a `tabindex`, an `onclick`), but not
+  those that only a script's listener or a pointer cursor makes clickable, nor elements in shadow
+  trees, nor those of a frame that is itself off screen. It reads at most 5,000 elements a frame,
+  counted or skipped, for at most 50 ms, and then says "at least". An element inside a box the
+  page scrolls is counted by where it is on the screen, and a frame counts against its own
+  viewport, so elements below a frame's own scroll are counted as below while scrolling the page
+  may not bring them into view, and those of a tall frame partly on screen may be missed.
+- `vimma_elements` with a `query` finds off screen what the count above counts, by the same
+  rules, so it also leaves out elements that only a script's listener or a pointer cursor makes
+  clickable, elements in shadow trees, a frame that is itself off screen, and what only hovering
+  does something with, and what a person could not reach by scrolling: elements behind the
+  page's modal dialog, inert, taking no pointer events, clipped away by a box that does not
+  scroll (a collapsed menu or carousel slide), or placed before the page's start. One covered by
+  something else is listed, since that shows only once it is in view, where a step on it is
+  refused. It matches an element off screen by its text, caption and name, not by a
+  label, which it gets only once listed. It lists at most 50 matches off screen, of all frames
+  together, and counts the rest; each frame reads at most 5,000 elements for at most 200 ms,
+  matching included and checked between elements, and then says it stopped. An element more than 1,000,000 pixels from the
+  screen is not listed. A match in a frame is placed above or below by where its box is on the
+  page's screen, which for a frame's own scroll may not say which way to scroll the page.
+- `vimma_screenshot` with `label` cuts the image at the element's box as `vimma_elements` listed
+  it, with a 16-pixel margin. An element the page moved in place since the list, without
+  scrolling (an expanding menu above it, a banner that pushed the page down), is shown where it
+  was; the refusals cover only a scroll, zoom or resize of the top frame, a list over 2 minutes
+  old, and an element the page hid or removed. A box partly off screen is cut at the screen's edge.
+- `vimma_screenshot` with `save_as` saves a PNG of at most 16 MiB, at most 1,280 pixels wide (1,024
+  without `full`), of the viewport only, as the image the call would return; it counts against the
+  5 saves a minute and 50 a connection of every agent file, and is asked every time. No animated
+  image or recording of a task is made.
+- `vimma_batch` runs its steps one after another, never two at once, and runs no further step
+  once its results pass 4 MB: each step's result is as long as that tool's alone, so a batch of
+  several whole-page reads can be longer than an agent tool takes in one result, and that tool
+  may cut it. A step that names no tab works in the last tab an earlier step
+  named or opened, never in a tab that a click opened.
+- `vimma_wait` looks at the page about every 250 ms for at most 30 s, so a text that shows for a
+  shorter moment can be missed. Its text is the top document's rendered text (`innerText`), as a
+  read of the page gives it: text drawn on a canvas or in an image, an SVG document's own text and
+  a frame's text are not seen. Its `query` sees only elements on screen, in the frames a list
+  reaches, as `vimma_elements` does, and each look is given 2 s to answer. A page that changes
+  its address (a new page, or a script's `history.pushState`) or loads again while it waits ends
+  the wait as changed.
+- `vimma_inspect` gives an element's box in CSS pixels of its own frame's viewport, so the box of
+  an element in a frame is not where it is on the page; the result says when it is in a frame. It
+  gives at most 30 `aria-` attributes, saying how many it left out, each value cut at 200
+  characters and a link's address at 2,048. It knows a sensitive field as `vimma_fill` does
+  (below), so it gives every `aria-` attribute of a custom widget that is no form field, such as
+  a `div` with `role="textbox"`, even one that holds a value the page typed there.
+- `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
+  at most 6 times a minute for each agent. Each site is a public host name: a plan that names
+  `localhost`, a single-label name, a common local suffix, a name under no public domain, a
+  public suffix or an address of numbers is refused, so such a site asks on its own unless
+  `[mcp] sites` lists it. A public name that leads to your own network (a router's name under a
+  real top-level domain such as `fritz.box`, or a service such as `nip.io` that answers with any
+  address) is taken as a site. The task is the agent's own words; Vimma shows it and
+  does not check that the agent's steps fit it, so a step on a site of the plan that has nothing
+  to do with the task runs as any step on a task site.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.
+  A rich text editor, which has no type, is known as a secret by its English name or placeholder
+  (password, PIN, one-time or verification code, card number, CVC), an `autocomplete` attribute
+  or dots: one named in another language is filled.
+- `vimma_fill` sets a rich text editor whose own element `vimma_elements` lists (a
+  `contenteditable` region); an editor that edits a whole frame (`designMode`) or draws its text
+  on a canvas is not listed as a field, and an editor that ignores the browser's insertion is
+  reported as having put the value back. Text it inserts in an editor counts as text that any
+  form of the page sends and that a script's button sends, also from another frame of the tab;
+  a fill in another frame while a click's question waits is not caught by that question.
 - `vimma_screenshot` captures the viewport only, never the whole page. It is refused while a
   password or payment card field on screen has a value, but a card number the page copies into
   other text, or draws on a canvas, is not recognised, nor one the user or the page shows only
@@ -196,7 +265,18 @@ the [user guide](guide.md); planned work is on the
   reported as a script error, not as a failed request; request and response bodies and headers
   are never read. A page can empty its own console calls with `console.clear()`, and a frame
   Vimma's actor does not cover (a data: or blob: document) adds only what Firefox logged for it
-  in the parent process.
+  in the parent process. Each frame answers its newest 100 entries of the asked levels, so a page
+  that logs a great deal with `console.log` can push its older logs out of a read with
+  `levels`. Its redaction of secrets goes by the parameter's or key's name and the value's shape
+  (a bearer credential, a JSON Web Token, a well-known service's key, a card number that passes
+  the Luhn check): a secret
+  under another name or of another shape (a key inside percent-encoded JSON, the second word of
+  an unquoted value) is returned as the page wrote it, and a value that only
+  looks like one (a parameter named `keyword`, a 16-digit order number that passes the Luhn check)
+  is hidden too. With `requests: "all"` it lists at most the newest 100 of a tab's last 100
+  requests that did not fail and last 100 failed ones (a redirect's hop is not among them), logged only while MCP is on, so a request
+  made before MCP was turned on, or one a service worker makes for the page, is not listed; a
+  secret in an address's path rather than in a named parameter is returned as the page wrote it.
 - The agent's name in a question (`claude-code`) is what the agent says it is; Vimma cannot check
   it. Grants belong to the connection, and `:mcp` shows the program that started it.
 - A grant covers every agent tool until it ends (by default, when the agent quits), but for
@@ -435,6 +515,22 @@ the [user guide](guide.md); planned work is on the
 - Vimma is not offered as a Flatpak, and a listing on Flathub is not planned (issue #465). CI
   builds a Flatpak (`dev.vimma.browser`) of each release only to keep that packaging tested,
   and publishes nothing.
+- The Nix package ([vimma-browser/nix](https://github.com/vimma-browser/nix)) is for
+  x86_64-linux only, and Vimma is not in nixpkgs. It is checked against the current NixOS stable
+  branch and `nixos-unstable`; an older nixpkgs may lack an attribute it needs. A flake input's
+  libraries come from the Nix repository's lock unless your configuration makes its nixpkgs
+  input follow your own.
+- After a Nix update, `:restart` brings back the version already running: quit Vimma and start it
+  again to run the new one. A rollback to a version older than the one that last opened the
+  profile stops at Firefox's prompt that the profile was used by a newer version (the guide's
+  "NixOS and Nix" says how to start it anyway).
+- A Nix-repository revision pins the SHA-256 of its release's tarball. If a release's files are
+  ever replaced after publishing, a lock or a `fetchTarball` that pins an earlier revision holds
+  the old hash, and Nix refuses the new tarball once the old one has left your store; update the
+  input to its newest revision.
+- A `profiles.ini` that an earlier tarball or `.deb` left with an `[Install…]` section sends
+  `vimma-ctl` without `--profile` to that install's profile, which need not be the one the Nix
+  package opens; pass `--profile` (or set `VIMMA_PROFILE`) then.
 - Vimma's package repositories (apt, dnf, zypper and pacman) carry x86_64 packages only, and
   published releases only: a pre-release is never in them. A `.deb` or `.rpm` installed from the
   release file instead is not updated by `apt upgrade`, `dnf upgrade` or `zypper up` until the

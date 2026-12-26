@@ -20,10 +20,16 @@ import {
 import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
+import { PROGRESS_DEFAULT, PROGRESS_SETTINGS } from "../ui/load-progress.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
-import { USER_COMMAND_NAME, userCommandClash } from "../keys/cmdline.ts";
+import {
+  USER_COMMAND_NAME,
+  parseCommandLine,
+  splitChain,
+  userCommandClash,
+} from "../keys/cmdline.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
@@ -79,10 +85,12 @@ import { hasControl } from "../text/strings.ts";
 import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
+import { configSiteHost, quotedEntry } from "../agent/task-sites.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
+import type { ProgressSetting } from "../ui/load-progress.ts";
 import type { TabLineSetting, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ConfigFiles, FileRead, ImportEnv } from "./imports.ts";
@@ -201,9 +209,10 @@ export type ResolvedConfig = {
   };
   /**
    * `[statusbar]`: whether the status bar keeps its tab and title while the tab line is drawn
-   * (docs/specs/tab-line.md decision 16)
+   * (docs/specs/tab-line.md decision 16); `progress`, what the bar shows of a page load's
+   * progress (docs/specs/statusbar-load-progress.md behaviour 1)
    */
-  statusbar: { tab: boolean };
+  statusbar: { tab: boolean; progress: ProgressSetting };
   /**
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
@@ -289,6 +298,11 @@ export type McpConfig = {
   recordMaxRequests?: number;
   recordedReadsPerDay?: number;
   recordedWritesPerDay?: number;
+  /**
+   * `sites` (docs/specs/agent-browser-parity.md P24): the hosts every agent task starts with,
+   * each valid, lower case and in its ASCII form, once.
+   */
+  sites?: readonly string[];
 };
 
 export type PrivatePlacement = "swap" | "window";
@@ -444,8 +458,8 @@ const UI_KEYS = [
   "tabline_mouse",
   "notice_ms",
 ];
-/** `[statusbar]` (docs/specs/tab-line.md, decision 16). */
-const STATUSBAR_KEYS = ["tab"];
+/** `[statusbar]` (docs/specs/tab-line.md, decision 16; docs/specs/statusbar-load-progress.md). */
+const STATUSBAR_KEYS = ["tab", "progress"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
@@ -479,6 +493,8 @@ const MCP_KEYS = [
   "record_max_requests",
   "recorded_reads_per_day",
   "recorded_writes_per_day",
+  // docs/specs/agent-browser-parity.md P24: the hosts every agent task starts with.
+  "sites",
 ];
 export const MCP_BOUNDS = Object.freeze({
   askTimeout: Object.freeze({ min: 10, max: 300 }),
@@ -652,6 +668,58 @@ function isHintCharset(chars: unknown): boolean {
 }
 
 /**
+ * docs/specs/command-chains.md behaviour 15 (since changed): a `[commands]` line or a `:` binding
+ * with a step that ran a skipped name, by its full name or a short form, is left out with a
+ * warning, because a key or chain meant for the user's own command must never start a different,
+ * possibly destructive, built-in one. A `:` binding that ran a `[commands]` line left out so is
+ * left out too. Each step is read with the names as written, before any was skipped, so that a
+ * short form that named the user's command is caught rather than refusing the file.
+ * @param written  `[commands]` as written, the skipped names included
+ */
+function skipRunsOfClashed(
+  raw: Record<string, unknown>,
+  written: Record<string, string>,
+  clashed: Map<string, string>,
+  warnings: Problem[],
+) {
+  const dropped = new Set<string>();
+  /** Why `line` must not run now, or undefined. */
+  const why = (line: string) => {
+    for (const step of splitChain(line)) {
+      const word = /^[\s:]*([^\s:]\S*)/.exec(step)?.[1]?.toLowerCase();
+      if (word === undefined) continue;
+      const parsed = parseCommandLine(step, { commands: written });
+      const name = clashed.has(word) ? word : parsed.kind === "user" ? parsed.command : undefined;
+      if (name === undefined || !(clashed.has(name) || dropped.has(name))) continue;
+      const shown = name === word ? `:${name}` : `:${name} (as :${word})`;
+      const clash = clashed.get(name);
+      return clash ? `runs ${shown}, which is now ${clash}` : `runs ${shown}, which was left out`;
+    }
+    return undefined;
+  };
+  if (isTable(raw.commands)) {
+    for (const [name, v] of Object.entries(raw.commands)) {
+      const reason = typeof v === "string" ? why(v) : undefined;
+      if (!reason) continue;
+      warnings.push({ path: ["commands", name], message: `${reason}; it is left out` });
+      dropped.add(name);
+      delete raw.commands[name];
+    }
+  }
+  if (!isTable(raw.modal)) return;
+  for (const [mode, t] of Object.entries(raw.modal)) {
+    if (!isKeymapTable(mode) || !isTable(t)) continue;
+    for (const [text, v] of Object.entries(t)) {
+      if (typeof v !== "string" || !v.startsWith(":")) continue;
+      const reason = why(v);
+      if (!reason) continue;
+      warnings.push({ path: ["modal", mode, text], message: `${reason}; it is unbound` });
+      delete t[text];
+    }
+  }
+}
+
+/**
  * Checks every table and value and returns every problem; keymap contents are left to
  * compileKeymap. A `schema` line, which older files carry, is accepted with any value and ignored
  * (spec m5-core-config-and-theme, "Since changed": no schema).
@@ -813,7 +881,15 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     }
   }
 
-  // docs/specs/command-chains.md behaviours 14 and 15; compileKeymap parses each line.
+  // docs/specs/command-chains.md behaviours 14 and 15 (since changed); compileKeymap parses each
+  // line.
+  /** Each `[commands]` name skipped for a clash, with what it clashes with. */
+  const clashed = new Map<string, string>();
+  const written = isTable(raw.commands)
+    ? Object.fromEntries(
+        Object.entries(raw.commands).filter((e): e is [string, string] => typeof e[1] === "string"),
+      )
+    : {};
   if (isTable(raw.commands)) {
     for (const [name, v] of Object.entries(raw.commands)) {
       const path = ["commands", name];
@@ -823,10 +899,16 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           path,
           "a command's name is 1 to 32 lower-case letters, digits and _, starting with a letter",
         );
-      } else if (clash) fail(path, `"${name}" is ${clash}; pick another name`);
-      else if (typeof v !== "string") typeError(path, v, "a command line");
+      } else if (clash) {
+        // Behaviour 15 (since changed): only this name is dropped, so that a command a newer
+        // Vimma adds never costs the user the rest of the file.
+        warnings.push({ path, message: `"${name}" is ${clash}; rename it: skipped` });
+        clashed.set(name, clash);
+        delete raw.commands[name];
+      } else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
+  if (clashed.size) skipRunsOfClashed(raw, written, clashed, warnings);
 
   if (isTable(raw.unbind)) {
     for (const [mode, v] of Object.entries(raw.unbind)) {
@@ -1032,7 +1114,12 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   if (isTable(raw.statusbar)) {
     for (const [key, v] of Object.entries(raw.statusbar)) {
       const path = ["statusbar", key];
-      if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
+      if (key === "progress") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!PROGRESS_SETTINGS.includes(v as ProgressSetting)) {
+          fail(path, 'must be "off", "line", "percent" or "both"', closest(v, PROGRESS_SETTINGS));
+        }
+      } else if (key !== "tab") unknownKey(path, key, STATUSBAR_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1111,7 +1198,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     }
   }
 
-  if (isTable(raw.mcp)) validateMcp(raw.mcp, { fail, typeError, unknownKey });
+  if (isTable(raw.mcp)) validateMcp(raw.mcp, { fail, typeError, unknownKey, warnings });
 
   if (isTable(raw.agent)) {
     validateAgent(raw.agent, { fail, typeError, unknownKey, warnings });
@@ -1225,10 +1312,12 @@ function validateMcp(
     fail,
     typeError,
     unknownKey,
+    warnings,
   }: {
     fail: (path: Path, message: string, suggestion?: string) => void;
     typeError: (path: Path, v: unknown, expected: string) => void;
     unknownKey: (path: Path, key: string, known: readonly string[]) => void;
+    warnings: Problem[];
   },
 ) {
   const integer = (path: Path, v: unknown, min: number, max: number, unit = "") => {
@@ -1295,6 +1384,25 @@ function validateMcp(
       if (typeof v !== "string") typeError(path, v, "a string");
       else if (v !== "ask" && v !== "off")
         fail(path, 'must be "ask" or "off"', closest(v, ["ask", "off"]));
+    } else if (key === "sites") {
+      // P24: a list of strings, or the file is not applied; an entry that is no host name is
+      // reported and left out (resolveMcp), so one typo does not undo the rest of the file.
+      if (!Array.isArray(v)) typeError(path, v, "a list of host names");
+      else {
+        const other = v.find((e) => typeof e !== "string");
+        if (other !== undefined) typeError(path, other, "a list of host names");
+        else {
+          for (const entry of v as string[]) {
+            const r = configSiteHost(entry);
+            if ("problem" in r) {
+              warnings.push({
+                path,
+                message: `${quotedEntry(entry)} is not a site: ${r.problem}; it is left out`,
+              });
+            }
+          }
+        }
+      }
     } else if (key === "download_dir") {
       const problem = downloadDirProblem(v);
       if (problem === "type") typeError(path, v, "a string");
@@ -1608,6 +1716,16 @@ function downloadDirProblem(v: unknown): string | null {
   return quarantineProblem(resolveDownloadDir(v, HOME, `${HOME}/Downloads`), HOME);
 }
 
+/** `[mcp] sites`' valid entries (P24), as configSiteHost writes them, each once in file order. */
+function configSites(entries: readonly string[]): string[] {
+  const hosts: string[] = [];
+  for (const entry of entries) {
+    const r = configSiteHost(entry);
+    if ("host" in r && !hosts.includes(r.host)) hosts.push(r.host);
+  }
+  return hosts;
+}
+
 /**
  * `[mcp]` with the defaults filled in (camelCase, as ResolvedConfig keeps it).
  * @param mcp valid
@@ -1630,6 +1748,7 @@ function resolveMcp(mcp: UserConfig["mcp"]): McpConfig {
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,
+    sites: configSites(mcp?.sites ?? d.sites),
     recordMaxMinutes: mcp?.record_max_minutes ?? d.record_max_minutes,
     recordMaxRequests: mcp?.record_max_requests ?? d.record_max_requests,
     recordedReadsPerDay: mcp?.recorded_reads_per_day ?? d.recorded_reads_per_day,
@@ -1755,7 +1874,10 @@ export function mergeWithDefaults(
       tablineMouse: user.ui?.tabline_mouse ?? false,
       noticeMs: user.ui?.notice_ms ?? NOTICE_BASE_MS.default,
     },
-    statusbar: { tab: user.statusbar?.tab ?? true },
+    statusbar: {
+      tab: user.statusbar?.tab ?? true,
+      progress: user.statusbar?.progress ?? PROGRESS_DEFAULT,
+    },
     tabs: {
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,
@@ -1806,7 +1928,8 @@ function asWritten(at: string, message: string, user: UserConfig): Problem {
   const parts = message.split(/("(?:[^"\\]|\\.)*")/);
   for (const written of Object.keys(user.keys ?? {})) {
     const name = resolveActionName(written)?.name;
-    if (!name || name === written) continue;
+    // With the action's own name in the file too, the problem is at whichever line it names.
+    if (!name || name === written || Object.hasOwn(user.keys!, name)) continue;
     if (path[0] === "keys" && path[1] === name) path = ["keys", written, ...path.slice(2)];
     const word = new RegExp(`\\b${name}\\b`, "g");
     for (let i = 0; i < parts.length; i += 2) parts[i] = parts[i]!.replace(word, written);

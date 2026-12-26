@@ -66,7 +66,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [key-handling-batch](specs/key-handling-batch.md), [firefox-keys](specs/firefox-keys.md),
   [m0-help-overlay](specs/m0-help-overlay.md), [m1-cmdline](specs/m1-cmdline.md),
   [command-chains](specs/command-chains.md),
-  [m2-statusbar-whichkey](specs/m2-statusbar-whichkey.md), [site-unbind](specs/site-unbind.md),
+  [m2-statusbar-whichkey](specs/m2-statusbar-whichkey.md),
+  [statusbar-load-progress](specs/statusbar-load-progress.md), [site-unbind](specs/site-unbind.md),
   [site-unbind-command](specs/site-unbind-command.md).
 - **The page:** [m1-actor-insert-scroll](specs/m1-actor-insert-scroll.md),
   [insert-focus](specs/insert-focus.md), [element-focus](specs/element-focus.md),
@@ -125,6 +126,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [agent-modules](specs/agent-modules.md), [agent-apis](specs/agent-apis.md),
   [lean-page-reading](specs/lean-page-reading.md), [agent-chat-v2](specs/agent-chat-v2.md),
   [agent-export](specs/agent-export.md), [recorded-apis](specs/recorded-apis.md),
+  [agent-browser-parity](specs/agent-browser-parity.md),
   [recorded-api-export](specs/recorded-api-export.md).
 - **Firefox under Vimma:** [m0-mozilla-services](specs/m0-mozilla-services.md),
   [m0-user-agent](specs/m0-user-agent.md), [m0-safebrowsing-key](specs/m0-safebrowsing-key.md),

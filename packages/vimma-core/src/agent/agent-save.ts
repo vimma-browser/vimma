@@ -136,6 +136,88 @@ export function saveAsProblem(name: unknown): string | null {
   return null;
 }
 
+/** What `save_as` on `vimma_screenshot` takes (agent-browser-parity P19). */
+const PNG_ONLY = "save_as must be a file name ending in .png";
+
+/** The type a saved screenshot is written as (agent-browser-parity P19). */
+export const SCREENSHOT_SAVE_TYPE = "image/png";
+
+/**
+ * The largest PNG a saved screenshot may be, in bytes (agent-browser-parity P19): a viewport of
+ * at most 1,280 by 16,384 pixels, whose PNG may still be larger on a page of noise (a canvas
+ * or video the page draws); a bound on what one question writes to disk.
+ */
+export const SCREENSHOT_SAVE_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Why `name` is not a name `save_as` on `vimma_screenshot` takes, or null (agent-browser-parity
+ * P19): a name under behaviour 6's rules (a base name, no path separator, no leading dot or dash,
+ * no hidden character, at most 100 characters) that ends in `.png`, in lower case.
+ */
+export function screenshotSaveAsProblem(name: unknown): string | null {
+  if (typeof name !== "string" || name === "") return PNG_ONLY;
+  const problem = saveNameProblem(name);
+  if (problem && problem !== ALLOWED) return `save_as: ${problem}`;
+  return name.endsWith(".png") ? null : PNG_ONLY;
+}
+
+/** `1280 x 800 pixels` */
+const pixelsText = (width: number, height: number) => `${width} x ${height} pixels`;
+
+/**
+ * What a saved screenshot's question, notices and `:mcp log` row show (agent-browser-parity P19):
+ * the page's site, the name Vimma will use, the type, the size in bytes and pixels, which part of
+ * the page or what is drawn on it, and the folder as shown. No `whole`: an image has no text for `:mcp request` to show.
+ */
+export function screenshotSaveWhat({
+  name,
+  bytes,
+  width,
+  height,
+  dir,
+  screenshotOf,
+  part,
+}: {
+  name: string;
+  bytes: number;
+  width: number;
+  height: number;
+  dir: string;
+  screenshotOf: string;
+  /** `element sd` for a label's crop, `with labels` for drawn labels */
+  part?: string;
+}) {
+  return {
+    name,
+    type: SCREENSHOT_SAVE_TYPE,
+    ext: "png",
+    size: bytes,
+    width,
+    height,
+    dir,
+    screenshotOf,
+    ...(part ? { part } : {}),
+    detail: `"${name}" ${SCREENSHOT_SAVE_TYPE} ${formatBytes(bytes)}, ${pixelsText(width, height)}`,
+  };
+}
+
+/** A saved screenshot's result line, with the name Vimma used (agent-browser-parity P19). */
+export function screenshotSavedLine({
+  name,
+  bytes,
+  width,
+  height,
+  dir,
+}: {
+  name: string;
+  bytes: number;
+  width: number;
+  height: number;
+  dir: string;
+}) {
+  return `saved ${name} (${pixelsText(width, height)}, ${formatBytes(bytes)}) to ${dir}`;
+}
+
 /** `name`: one saveNameProblem accepted, so its extension is a SaveExt. */
 const extOf = (name: string) => name.slice(name.lastIndexOf(".") + 1);
 
@@ -454,8 +536,21 @@ export function saveWhat(p: PreparedSave, { name, dir }: { name: string; dir: st
   };
 }
 
-/** The size and count in a question: `4.2 kB, 38 rows`. */
-export function saveMeasure(w: { size?: unknown; rows?: unknown; lines?: unknown }) {
+/** A whole number of at least 1. */
+const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1;
+
+/** The size and count in a question: `4.2 kB, 38 rows`, or a screenshot's `1280 x 800 pixels`. */
+export function saveMeasure(w: {
+  size?: unknown;
+  rows?: unknown;
+  lines?: unknown;
+  width?: unknown;
+  height?: unknown;
+}) {
+  // A saved screenshot (agent-browser-parity P19) is measured in pixels, not lines.
+  if (isCount(w.width) && isCount(w.height)) {
+    return `${formatBytes(Number(w.size ?? -1))}, ${pixelsText(w.width, w.height)}`;
+  }
   const rows = typeof w.rows === "number" ? w.rows : null;
   const lines = typeof w.lines === "number" ? w.lines : 0;
   return `${formatBytes(Number(w.size ?? -1))}, ${measure({ rows, lines })}`;

@@ -445,6 +445,7 @@ describe("mergeWithDefaults", () => {
         recordMaxRequests: 1000,
         recordedReadsPerDay: 1000,
         recordedWritesPerDay: 200,
+        sites: [],
       },
       ui: {
         toolbar: "hidden",
@@ -456,7 +457,7 @@ describe("mergeWithDefaults", () => {
         tablineMouse: false,
         noticeMs: 1500,
       },
-      statusbar: { tab: true },
+      statusbar: { tab: true, progress: "off" },
       tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
       updates: { check: true, releaseNotes: true },

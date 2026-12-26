@@ -19,12 +19,12 @@ export type Session = {
 };
 
 /**
- * The whole suite's wall time, warm-up aside. 7.5 minutes, because the slowest CI runs took about
- * 9.4 s a scenario (start and quit included), so 5 minutes no longer fit the 33 scenarios; 450 s
- * fits 47 at that pace (test/runner.test.ts, "the default budget"). Each scenario keeps its own
+ * The whole suite's wall time, warm-up aside. 10 minutes, because the slowest CI run took about
+ * 10.7 s a scenario (start and quit included), so 7.5 minutes no longer fit the 47 scenarios;
+ * 600 s fits 54 at 11 s (test/runner.test.ts, "the default budget"). Each scenario keeps its own
  * hard timeout: the budget only stops a suite that has grown or slowed down as a whole.
  */
-export const DEFAULT_BUDGET_MS = 450 * 1000;
+export const DEFAULT_BUDGET_MS = 600 * 1000;
 export const DEFAULT_SCENARIO_SECONDS = 60;
 /** How long a timed-out scenario may take to stop before the runner moves on. */
 export const DEFAULT_SETTLE_MS = 10_000;

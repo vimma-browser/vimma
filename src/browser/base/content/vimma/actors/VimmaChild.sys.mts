@@ -12,8 +12,17 @@ import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
 import { inputIndex } from "../core/pageurl.mjs";
 import { suggestionListOpen } from "../core/suggestions.mjs";
 import { HINT_SIZE_WAIT_MS } from "../core/hints.mjs";
-import { collectTargets, linkText, parentOf, targetText, viewportSize } from "./hint-collect.mjs";
-import { describeAgentElements } from "./agent-fields.mjs";
+import {
+  collectTargets,
+  countOffScreen,
+  findOffScreen,
+  linkText,
+  parentOf,
+  targetText,
+  viewportSize,
+} from "./hint-collect.mjs";
+import { describeAgentElements, matchInfoOf } from "./agent-fields.mjs";
+import { agentElementMatches } from "../core/agent-act.mjs";
 import { Caret, isCaretMessage } from "./caret.mjs";
 import { focusedLink, linkAroundSelection, linkUrls, linksOfSelection } from "./link-at.mjs";
 import { BlockFocus } from "./block.mjs";
@@ -97,6 +106,7 @@ export type ChildMessage =
   | { name: "Vimma:AgentElement"; data: Parameters<AgentPage["element"]>[0] }
   | { name: "Vimma:AgentQuiet"; data: Parameters<AgentPage["quiet"]>[0] }
   | { name: "Vimma:AgentConsole"; data: Parameters<AgentPage["consoleEntries"]>[0] }
+  | { name: "Vimma:AgentWaitText"; data: Parameters<AgentPage["waitText"]>[0] }
   | { name: "Vimma:AgentStorage"; data: Parameters<AgentPage["pageStorage"]>[0] }
   | { name: "Vimma:Caret"; data: unknown }
   | { name: "Vimma:LinkUrls"; data: { from?: unknown } | null | undefined }
@@ -116,6 +126,7 @@ export type ChildMessage =
         | "Vimma:GrepEnd"
         | "Vimma:AgentCards"
         | "Vimma:AgentSecretFields"
+        | "Vimma:AgentTypedEditors"
         | "Vimma:AgentTotal"
         | "Vimma:AgentSensitiveShown"
         | "Vimma:AgentOutline"
@@ -421,11 +432,13 @@ export class VimmaChild extends JSWindowActorChild {
   /** The agent's page work in this frame (docs/specs/mcp-forms.md, mcp-checkpoints.md). */
   #agent = new AgentPage(this, {
     onPage: (el) => this.#onPage(el),
-    press: (el, still) => this.#press(el, still, { agent: true }),
+    press: (el, still, detail) => this.#press(el, still, { agent: true, detail }),
+    dblclick: (el) => this.#agentDblclick(el),
     asAgent: (fn) => this.#asAgent(fn),
     beforeSubmitCheck: () => this.#beforeSubmitCheck(),
     hover: (el) => this.#agentHover(el),
     releaseHover: () => this.#agentHoverRelease(),
+    key: (el, type, fields) => this.#agentKey(el, type, fields),
   });
   /**
    * This document's hover, the user's or an agent's (one at a time, docs/specs/hover.md decision
@@ -765,9 +778,11 @@ export class VimmaChild extends JSWindowActorChild {
         return;
       case "beforeinput": {
         // Text typed, composed, pasted or dropped into an editor. An agent's fill sets values
-        // with setUserInput, whose beforeinput is insertReplacementText, never one of these.
+        // with setUserInput, whose beforeinput is insertReplacementText, never one of these;
+        // its insertion into a rich text editor is an insertText, but runs as the agent's
+        // (agent-browser-parity P15), and the tab is not the user's for it.
         const type = (event as InputEvent).inputType;
-        if (event.isTrusted && TYPED_INPUT.has(type)) this.#noteTyping(false);
+        if (event.isTrusted && TYPED_INPUT.has(type) && !this.#agentPress) this.#noteTyping(false);
         return;
       }
       case "dragstart":
@@ -1263,10 +1278,14 @@ export class VimmaChild extends JSWindowActorChild {
         return this.#agent.quiet(msg.data);
       case "Vimma:AgentConsole":
         return this.#agent.consoleEntries(msg.data);
+      case "Vimma:AgentWaitText":
+        return this.#agent.waitText(msg.data);
       case "Vimma:AgentCards":
         return this.#agent.cards();
       case "Vimma:AgentSecretFields":
         return this.#agent.secretFields();
+      case "Vimma:AgentTypedEditors":
+        return this.#agent.typedEditors();
       case "Vimma:AgentStorage":
         return this.#agent.pageStorage(msg.data);
       case "Vimma:AgentTotal":
@@ -1396,7 +1415,10 @@ export class VimmaChild extends JSWindowActorChild {
    * @param data  `hoverToo`: an agent's list asked with the kind hover also lists what only hovering does
    *   something with (docs/specs/hover.md decision 10); `filterTexts`: the user's collection
    *   with `hint_filter = "text"` gets each target's text for the filter, never a field's value
-   *   (docs/specs/hint-text-filter.md decision 6)
+   *   (docs/specs/hint-text-filter.md decision 6); `query` and `kinds`: an agent's list asked
+   *   with a query reaches the whole page, its matches off screen after what is on screen, each
+   *   marked, and its off-screen count is of the matches past them
+   *   (docs/specs/agent-browser-parity.md P14)
    */
   async #collectHints(data: {
     gen: number;
@@ -1407,6 +1429,9 @@ export class VimmaChild extends JSWindowActorChild {
     hover?: boolean;
     hoverToo?: boolean;
     filterTexts?: boolean;
+    probe?: boolean;
+    query?: unknown;
+    kinds?: unknown;
   }) {
     const gen = data?.gen;
     const win = this.contentWindow;
@@ -1435,17 +1460,42 @@ export class VimmaChild extends JSWindowActorChild {
       if (overtaken() || !this.contentWindow) return null;
     }
     const t0 = ChromeUtils.now();
-    const { targets, frames } = collectTargets(win, {
+    const { targets: shown, frames } = collectTargets(win, {
       linksOnly: data.linksOnly === true && !elements,
       blocks: data.blocks === true && !elements,
       disabled: elements,
       hover: data.hover === true && !elements && !texts,
       hoverToo: data.hoverToo === true && elements,
     });
+    // An agent's wait (agent-browser-parity behaviour 10) looks and keeps nothing.
+    const probe = elements && data.probe === true;
+    // agent-browser-parity P14: a query reaches the whole page; a wait's stays on screen.
+    const kinds =
+      Array.isArray(data.kinds) && data.kinds.every((k) => typeof k === "string")
+        ? (data.kinds as string[])
+        : undefined;
+    const whole =
+      elements && !probe && typeof data.query === "string"
+        ? findOffScreen(
+            win,
+            (el) => {
+              try {
+                return agentElementMatches(matchInfoOf(el), { query: data.query as string, kinds });
+              } catch {
+                // An element the description cannot read is not matched, as a list leaves it out.
+                return false;
+              }
+            },
+            undefined,
+            shown.length,
+          )
+        : null;
+    const targets = whole ? [...shown, ...whole.found] : shown;
     // An agent's collection is never followed through the user's targets: the user's targets of
     // this frame stay as they were, and an agent's elements are kept apart.
-    if (elements) this.#agent.listed = { gen, els: targets.map((t) => new WeakRef(t.el)) };
-    else if (!texts) {
+    if (elements) {
+      if (!probe) this.#agent.listed = { gen, els: targets.map((t) => new WeakRef(t.el)) };
+    } else if (!texts) {
       this.#hints = {
         gen,
         els: targets.map((t) => new WeakRef(t.el)),
@@ -1456,6 +1506,9 @@ export class VimmaChild extends JSWindowActorChild {
         page: { x: win.scrollX, y: win.scrollY },
       };
     }
+    // agent-browser-parity behaviour 8: how many more there are above and below the list; with a
+    // query, how many more matches (P14).
+    const offscreen = whole ? whole.more : elements && !probe ? countOffScreen(win) : null;
     const described = elements
       ? describeAgentElements(
           targets.map((t) => t.el),
@@ -1477,10 +1530,11 @@ export class VimmaChild extends JSWindowActorChild {
         box: t.box,
         hoverKind: t.hoverKind,
         agent: described?.elements[id],
+        ...(t.offscreen ? { offscreen: true } : {}),
       })),
       frames: frames.map((f) => ({ id: f.bc.id, rect: f.rect })),
+      ...(described ? { forms: described.forms, ...(offscreen ? { offscreen } : {}) } : {}),
       ms: ChromeUtils.now() - t0,
-      ...(described ? { forms: described.forms } : {}),
     };
   }
 
@@ -1721,6 +1775,43 @@ export class VimmaChild extends JSWindowActorChild {
     return true;
   }
 
+  /**
+   * One event of an agent's key (`vimma_press`, docs/specs/agent-browser-parity.md P16;
+   * security.md M108), built with the page's own KeyboardEvent and dispatched as the page's
+   * script would (page-events.mts), so the page sees it untrusted: Firefox runs none of its
+   * default actions (EditorBase and HTMLInputElement act only on a trusted key, so no text is
+   * typed, no caret or focus moves and no form is submitted), the page's listeners do not run
+   * as "handling user input", and it never reaches the browser window's keys, which are in
+   * another process. No modifier is set.
+   * @returns whether the page prevented its default; null when it was not sent
+   */
+  #agentKey(
+    el: Element,
+    type: "keydown" | "keypress" | "keyup",
+    {
+      key,
+      code,
+      keyCode,
+      charCode,
+    }: { key: string; code: string; keyCode: number; charCode: number },
+  ): boolean | null {
+    const win = this.contentWindow;
+    if (!win || !this.#onPage(el)) return null;
+    const event = new win.KeyboardEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      key,
+      code,
+      keyCode,
+      charCode,
+      which: keyCode || charCode,
+    });
+    dispatchAsPage(el, [event]);
+    return event.defaultPrevented;
+  }
+
   /** An agent's release: only an agent's hover, never the user's. */
   #agentHoverRelease() {
     if (!this.#hoverByAgent || !this.#hover.held) return false;
@@ -1775,28 +1866,21 @@ export class VimmaChild extends JSWindowActorChild {
    * page runs their listeners without "handling user input". click() is called by this actor
    * in both cases, so the page sees a trusted click (mcp-forms F8). Neither gives transient
    * user activation itself: the user's hint wraps the press in asUserGesture, an agent's never.
-   * `still`: checked after the mouse events; when false, no click.
+   * `still`: checked after the mouse events; when false, no click. `detail`: the click count
+   * the mouse events carry, 1 and 2 for the presses of an agent's double-click
+   * (agent-browser-parity P17); click() sets its own.
    * @returns whether it clicked
    */
   #press(
     el: Element,
     still: () => boolean = () => true,
-    { agent = false }: { agent?: boolean } = {},
+    { agent = false, detail }: { agent?: boolean; detail?: 1 | 2 } = {},
   ): boolean {
     // A page this process has replaced since (#onPage): nothing to press.
     const win = this.contentWindow;
     if (!win || !this.#onPage(el)) return false;
     const html = el as HTMLElement;
-    const r = el.getBoundingClientRect();
-    const init = {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      view: win,
-      clientX: r.left + r.width / 2,
-      clientY: r.top + r.height / 2,
-      button: 0,
-    };
+    const init = { ...this.#pointAt(el, win), ...(detail ? { detail } : {}) };
     const events = ["mouseover", "mousedown", "mouseup"].map(
       (type) => new win.MouseEvent(type, { ...init, buttons: type === "mousedown" ? 1 : 0 }),
     );
@@ -1816,6 +1900,34 @@ export class VimmaChild extends JSWindowActorChild {
         : el.dispatchEvent(new win.MouseEvent("click", init));
     if (agent) this.#asAgent(click);
     else click();
+    return true;
+  }
+
+  /** A left button's mouse event at the middle of `el`, as #press sends them. */
+  #pointAt(el: Element, win: Window) {
+    const r = el.getBoundingClientRect();
+    return {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: win,
+      clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2,
+      button: 0,
+    };
+  }
+
+  /**
+   * The dblclick that ends an agent's double-click (agent-browser-parity P17; security.md M110),
+   * after its two presses: untrusted, as the press's own mouse events are, so that it gives the
+   * page no user activation and no default action of the browser's (a dblclick has none but
+   * the text selection a trusted one makes, which this does not).
+   * @returns whether it was sent
+   */
+  #agentDblclick(el: Element): boolean {
+    const win = this.contentWindow;
+    if (!win || !this.#onPage(el)) return false;
+    dispatchAsPage(el, [new win.MouseEvent("dblclick", { ...this.#pointAt(el, win), detail: 2 })]);
     return true;
   }
 

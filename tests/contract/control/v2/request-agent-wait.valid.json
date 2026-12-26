@@ -1,0 +1,15 @@
+{
+  "description": "A wait until a text is on an agent tab's page or an element matches a query, for at most 20 s (agent-browser-parity behaviour 10)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 15,
+    "command": "agent-wait",
+    "args": {
+      "tab": "12",
+      "text": "Order placed",
+      "query": "download receipt",
+      "timeout": 20
+    }
+  }
+}

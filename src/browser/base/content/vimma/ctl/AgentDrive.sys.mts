@@ -23,13 +23,14 @@
 import {
   AGENT_LINKS,
   AGENT_PAGE_URL_MAX,
+  SCROLL_TO_LABEL,
   agentLinkList,
   agentTabTitle,
   agentUrl,
   labelAgentLinks,
   labelsCurrent,
 } from "../core/agent-keys.mjs";
-import { AGENT_ELEMENTS } from "../core/agent-act.mjs";
+import { AGENT_ELEMENTS, labelRefusal } from "../core/agent-act.mjs";
 import { isBuiltinConn, wrapUntrusted } from "../core/agent.mjs";
 import { isCaseSensitive } from "../core/find.mjs";
 import { urlRoot, urlUp } from "../core/pageurl.mjs";
@@ -80,6 +81,11 @@ type LinkSession = {
   source: "links" | "elements";
   byLabel: Map<string, HintTarget>;
   scroll?: { x: number; y: number } | null;
+  /**
+   * a list's page zoom and viewport size when it was made: a change of either moves the page's
+   * elements without a scroll (agent-browser-parity behaviour 9)
+   */
+  view?: { zoom: number; width: number; height: number } | null;
 };
 type DriveContext = {
   /** the agent connection: its labels are its own */
@@ -298,6 +304,7 @@ export const AgentDrive = {
    * A connection's labels for the page now in `browser`, in place of its last `f`'s or list's
    * (D12; mcp-forms F3).
    * @param scroll the top frame's scroll position when they were collected
+   * @param view the page zoom and viewport size then
    */
   remember(
     conn: unknown,
@@ -305,10 +312,18 @@ export const AgentDrive = {
     byLabel: Map<string, HintTarget>,
     source: "links" | "elements",
     scroll: { x: number; y: number } | null = null,
+    view: { zoom: number; width: number; height: number } | null = null,
   ) {
     let labels = sessions.get(conn);
     if (!labels) sessions.set(conn, (labels = new WeakMap()));
-    labels.set(browser, { mark: pageMark(browser), at: Date.now(), source, byLabel, scroll });
+    labels.set(browser, {
+      mark: pageMark(browser),
+      at: Date.now(),
+      source,
+      byLabel,
+      scroll,
+      view,
+    });
   },
 
   /**
@@ -333,7 +348,11 @@ export const AgentDrive = {
     const session = this.current(conn, browser);
     if (session?.source !== "elements") return null;
     if (Date.now() - session.at >= (this._drawMs ?? AGENT_ELEMENTS.drawMs)) return null;
-    return { byLabel: session.byLabel, scroll: session.scroll ?? null };
+    return {
+      byLabel: session.byLabel,
+      scroll: session.scroll ?? null,
+      view: session.view ?? null,
+    };
   },
 
   /**
@@ -347,7 +366,14 @@ export const AgentDrive = {
     label: string,
   ): { target: HintTarget } | { refused: string } {
     const session = this.current(conn, browser);
-    if (!session) return { refused: "stale labels: call vimma_elements again" };
+    if (!session) {
+      // agent-browser-parity behaviour 3: a list of another document says a new page loaded;
+      // none, or an f list past its lifetime, is no list of this page.
+      const earlier = sessions.get(conn)?.get(browser)?.mark;
+      const now = pageMark(browser);
+      const moved = earlier && (earlier.doc !== now.doc || earlier.url !== now.url);
+      return { refused: labelRefusal(label, moved ? "new-page" : "unlisted") };
+    }
     if (session.source !== "elements") {
       return {
         refused:
@@ -355,17 +381,34 @@ export const AgentDrive = {
       };
     }
     const target = session.byLabel.get(label);
-    if (!target)
-      return { refused: `no element has the label "${label}": call vimma_elements again` };
+    if (!target) return { refused: labelRefusal(label, "unlisted") };
+    // The element's frame shows another document now.
     if (target.bc.currentWindowGlobal !== target.wg) {
-      return { refused: "stale labels: call vimma_elements again" };
+      return { refused: labelRefusal(label, "new-page") };
     }
     return { target };
   },
 
-  /** Forgets the connection's labels for `browser`: its page moved on after a click. */
+  /**
+   * Forgets the connection's labels for `browser`: its page moved on after a click. What is
+   * kept is only that a list was made on a page before, so that a label of it is refused as of
+   * an earlier page (agent-browser-parity behaviour 3); no label is left to name an element.
+   */
   drop(conn: unknown, browser: Browser) {
-    sessions.get(conn)?.delete(browser);
+    const session = sessions.get(conn)?.get(browser);
+    if (!session) return;
+    // No document has id -1, so the list is current on no page (labelsCurrent).
+    session.mark = { doc: -1, url: session.mark.url };
+    session.byLabel = new Map();
+  },
+
+  /**
+   * The page zoom and viewport size of `browser` (CSS pixels of the chrome), which a list
+   * records and an image of one of its elements compares (agent-browser-parity behaviour 9).
+   */
+  viewOf(browser: Browser) {
+    const { width, height } = browser.getBoundingClientRect();
+    return { zoom: browser.fullZoom, width, height };
   },
 
   /** Runs `steps` on `tab`, in order, in the background. */
@@ -464,7 +507,28 @@ export const AgentDrive = {
         // An own key only: core's parse names no other action, and `in` would take an Object
         // prototype's name too.
         const kind = Object.hasOwn(SCROLLS, id) ? SCROLLS[id] : undefined;
-        if (kind) {
+        if (id === SCROLL_TO_LABEL) {
+          // agent-browser-parity P14: the element of a label of the connection's current
+          // element list, a query's match off screen among them, scrolled into view; refused in
+          // the one wording of a label that no longer works (behaviours 2 and 3).
+          const label = step.label as string;
+          const found = this.element(conn, browser, label);
+          if ("refused" in found) {
+            Object.assign(result, { ok: false, note: found.refused });
+          } else {
+            const { target } = found;
+            const reply = await bounded(AgentActors.agentScrollIntoView(target), "gone", deadline);
+            if (reply !== "ok") {
+              const cause =
+                reply === "hidden"
+                  ? "hidden"
+                  : target.bc.currentWindowGlobal !== target.wg
+                    ? "new-page"
+                    : "gone";
+              Object.assign(result, { ok: false, note: labelRefusal(label, cause) });
+            }
+          }
+        } else if (kind) {
           const moved = await bounded(
             VimmaActors.scroll(browser, kind, count, { instant: true, top: true }),
             false,
@@ -562,7 +626,7 @@ export const AgentDrive = {
             // mcp-forms F4: the page replaced the link since it was listed.
             Object.assign(result, {
               ok: false,
-              note: "that element is gone: call vimma_elements again",
+              note: labelRefusal(label, "gone"),
             });
           } else if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) {
             Object.assign(result, { ok: false, note: "only http and https links are followed" });

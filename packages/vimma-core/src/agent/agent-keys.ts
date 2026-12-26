@@ -438,6 +438,18 @@ export function parseAgentKeys(text: string): AgentKeys {
   return { ok: true, steps };
 }
 
+/** The action of vimma_keys' `label` (agent-browser-parity P14): no key of the keymap runs it. */
+export const SCROLL_TO_LABEL = "scroll.into_view";
+
+/**
+ * The step of vimma_keys' `label` (agent-browser-parity P14), which runs before the call's keys:
+ * the element of that label of the connection's element list is scrolled into view. Shown in the
+ * question and the result as `label` and the label, which no key of vimma_keys spells.
+ */
+export function scrollToLabelStep(label: string): AgentStep {
+  return { keys: `label ${label}`, action: SCROLL_TO_LABEL, label };
+}
+
 /** The keys as they will run (D14): each step's keys, a space between steps. */
 export function shownKeys(steps: AgentStep[]): string {
   return steps.map((s) => s.keys).join(" ");

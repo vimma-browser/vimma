@@ -5,8 +5,8 @@
 //! Each tool's arguments, checked as vimma-core checks them before anything reaches Vimma.
 
 use super::types::{
-    ApiItem, FillField, FillSubmit, FillValue, Format, JsonBody, JsonObject, ListFilters, ReadPart,
-    RecordAction, ToolCall,
+    ApiItem, ConsoleFilters, FillField, FillSubmit, FillValue, Format, JsonBody, JsonObject,
+    ListFilters, ReadPart, RecordAction, ToolCall,
 };
 use super::{MAX_COUNT, MAX_KEYS, MAX_QUERY, MAX_READ_CHARS, MAX_URL, text};
 use crate::json::Value;
@@ -21,17 +21,19 @@ pub(super) const ELEMENT_KINDS: [&str; 8] = [
 /// The longest `query` of an element list, in code points (builtin-agent B2).
 const MAX_LIST_QUERY: u16 = 200;
 
+/// Text of one line for Vimma to match (a list's `query`, a wait's `text`), as vimma-core's
+/// `isMatchText`: 1 to 200 characters, not blank, no tab, control or invisible character.
+fn match_text(q: &str) -> bool {
+    !q.trim().is_empty()
+        && q.chars().count() <= usize::from(MAX_LIST_QUERY)
+        && !q.chars().any(|c| c == '\t' || keys_control(c))
+}
+
 /// `query` and `kinds`, checked as vimma-core checks them; the browser checks again.
 fn list_filters(arguments: &BTreeMap<String, Value>) -> Result<ListFilters, String> {
     let query = match arguments.get("query") {
         None => None,
-        Some(Value::String(q))
-            if !q.trim().is_empty()
-                && q.chars().count() <= usize::from(MAX_LIST_QUERY)
-                && !q.chars().any(|c| c == '\t' || keys_control(c)) =>
-        {
-            Some(q.clone())
-        }
+        Some(Value::String(q)) if match_text(q) => Some(q.clone()),
         Some(_) => {
             return Err(format!(
                 "query must be 1 to {MAX_LIST_QUERY} characters of one line"
@@ -149,7 +151,7 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     only(
         arguments,
         &[
-            "tab", "label", "elements", "query", "kinds", "hrefs", "read",
+            "tab", "label", "elements", "query", "kinds", "hrefs", "read", "count",
         ],
     )?;
     let tab = tab_arg(arguments.get("tab"))?;
@@ -157,12 +159,21 @@ pub(super) fn activate_args(arguments: &BTreeMap<String, Value>) -> Result<ToolC
     let elements = flag_arg(arguments, "elements")?;
     let filters = step_filters(arguments, elements)?;
     let read = flag_arg(arguments, "read")?;
+    // agent-browser-parity P17: a double-click, and no other number of clicks.
+    let double = match arguments.get("count").map(Value::as_u64) {
+        None | Some(Some(1)) => false,
+        Some(Some(2)) => true,
+        Some(_) => {
+            return Err("count must be 1 or 2: pass 2 for a double-click, or leave it out".into());
+        }
+    };
     Ok(ToolCall::Activate {
         tab,
         label,
         elements,
         filters,
         read,
+        double,
     })
 }
 
@@ -326,21 +337,52 @@ pub(super) fn fill_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
 }
 
 /// mcp-forms F18, F20: a tab, whether to draw the labels of its last element list, and whether
-/// to take it at full size (issue #584).
+/// to take it at full size (issue #584); or a label of that list, whose element alone it shows
+/// (agent-browser-parity behaviour 9), never a selector or an area (P3).
 pub(super) fn screenshot_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "labels", "full"])?;
+    only(arguments, &["tab", "labels", "full", "label", "save_as"])?;
     let tab = tab_arg(arguments.get("tab"))?;
     let labels = flag_arg(arguments, "labels")?;
     let full = flag_arg(arguments, "full")?;
-    Ok(ToolCall::Screenshot { tab, labels, full })
+    let label = match arguments.get("label") {
+        None => None,
+        some => Some(label_arg(some)?),
+    };
+    if label.is_some() && labels {
+        return Err("vimma_screenshot takes label or labels: true, not both".into());
+    }
+    let save_as = match arguments.get("save_as") {
+        None => None,
+        Some(value) => Some(png_name_arg(value)?),
+    };
+    Ok(ToolCall::Screenshot {
+        tab,
+        labels,
+        full,
+        label,
+        save_as,
+    })
 }
 
 /// The largest time `since` takes: what a double holds exactly, as vimma-core's check.
 pub(super) const MAX_SINCE: u64 = 9_007_199_254_740_991;
 
-/// mcp-forms F22, F23: a tab, and only entries after a time; never an expression.
+/// vimma-core's `CONSOLE_LEVELS`: the levels a console read may list (agent-browser-parity
+/// behaviour 11).
+pub(super) const CONSOLE_LEVELS: [&str; 4] = ["error", "warn", "info", "log"];
+
+/// vimma-core's `CONSOLE_LIMIT_MAX`: the most entries a console read's `limit` asks for.
+pub(super) const MAX_CONSOLE_LIMIT: u8 = 100;
+
+/// mcp-forms F22, F23: a tab, and only entries after a time; never an expression. With the
+/// filters of agent-browser-parity behaviour 11: words the entries must hold, at most how many,
+/// which levels, and every request rather than the failed ones only (P18), checked as vimma-core
+/// checks them; the browser checks again.
 pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "since"])?;
+    only(
+        arguments,
+        &["tab", "since", "pattern", "limit", "levels", "requests"],
+    )?;
     let tab = tab_arg(arguments.get("tab"))?;
     let since = match arguments.get("since") {
         None => None,
@@ -350,7 +392,205 @@ pub(super) fn console_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCa
                 .ok_or("since must be a whole number of milliseconds since the epoch")?,
         ),
     };
-    Ok(ToolCall::Console { tab, since })
+    let pattern = match arguments.get("pattern") {
+        None => None,
+        Some(Value::String(p)) if match_text(p) => Some(p.clone()),
+        Some(_) => {
+            return Err(format!(
+                "pattern must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    };
+    let limit = match arguments.get("limit") {
+        None => None,
+        Some(n) => Some(
+            n.as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=MAX_CONSOLE_LIMIT).contains(n))
+                .ok_or(format!(
+                    "limit must be a whole number from 1 to {MAX_CONSOLE_LIMIT}"
+                ))?,
+        ),
+    };
+    let levels_error = || {
+        "levels must be a list of \"error\", \"warn\", \"info\" and \"log\", each once".to_string()
+    };
+    let levels = match arguments.get("levels") {
+        None => None,
+        Some(Value::Array(items)) if !items.is_empty() => {
+            let mut levels: Vec<String> = Vec::new();
+            for item in items {
+                match item {
+                    Value::String(l)
+                        if CONSOLE_LEVELS.contains(&l.as_str()) && !levels.contains(l) =>
+                    {
+                        levels.push(l.clone());
+                    }
+                    _ => return Err(levels_error()),
+                }
+            }
+            Some(levels)
+        }
+        Some(_) => return Err(levels_error()),
+    };
+    // agent-browser-parity P18: "all" adds the requests that did not fail; there is no other.
+    let requests_all = match arguments.get("requests") {
+        None => false,
+        Some(Value::String(r)) if r == "all" => true,
+        Some(_) => return Err("requests must be \"all\"".to_string()),
+    };
+    Ok(ToolCall::Console {
+        tab,
+        since,
+        filters: ConsoleFilters {
+            pattern,
+            limit,
+            levels,
+            requests_all,
+        },
+    })
+}
+
+/// vimma-core's `AGENT_WAIT_FOR.maxS`: the longest a wait lasts, in seconds.
+pub(super) const MAX_WAIT_S: u8 = 30;
+
+/// agent-browser-parity behaviour 10: a tab, a text, a list's query or both, and a timeout of 1
+/// to 30 s; never a selector or a script (P3, P8).
+pub(super) fn wait_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["tab", "text", "query", "timeout"])?;
+    let tab = tab_arg(arguments.get("tab"))?;
+    let text = match arguments.get("text") {
+        None => None,
+        Some(Value::String(t)) if match_text(t) => Some(t.clone()),
+        Some(_) => {
+            return Err(format!(
+                "text must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    };
+    let query = match arguments.get("query") {
+        None => None,
+        Some(Value::String(q)) if match_text(q) => Some(q.clone()),
+        Some(_) => {
+            return Err(format!(
+                "query must be 1 to {MAX_LIST_QUERY} characters of one line"
+            ));
+        }
+    };
+    if text.is_none() && query.is_none() {
+        return Err("vimma_wait takes text, query or both".into());
+    }
+    let timeout = match arguments.get("timeout") {
+        None => None,
+        Some(n) => Some(
+            n.as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=MAX_WAIT_S).contains(n))
+                .ok_or(format!(
+                    "timeout must be a whole number of seconds from 1 to {MAX_WAIT_S}"
+                ))?,
+        ),
+    };
+    Ok(ToolCall::Wait {
+        tab,
+        text,
+        query,
+        timeout,
+    })
+}
+
+/// agent-browser-parity P22: a tab and a label of the agent's last `vimma_elements` list; never a
+/// selector, an expression or a list of facts to read (P3, P8).
+pub(super) fn inspect_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["tab", "label"])?;
+    Ok(ToolCall::Inspect {
+        tab: tab_arg(arguments.get("tab"))?,
+        label: label_arg(arguments.get("label"))?,
+    })
+}
+
+/// agent-browser-parity P16: the keys `vimma_press` sends, written as here, and no other: none
+/// types text and none takes a modifier (vimma-core's `PRESS_KEYS`).
+pub(crate) const PRESS_KEYS: [&str; 8] = [
+    "Enter",
+    "Escape",
+    "Tab",
+    "Space",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+];
+
+/// agent-browser-parity P16: a tab, a label and one key of [`PRESS_KEYS`], with the list and the
+/// overview after it as a click takes them; never text, a chord or a count.
+pub(super) fn press_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(
+        arguments,
+        &[
+            "tab", "label", "key", "elements", "query", "kinds", "hrefs", "read",
+        ],
+    )?;
+    let tab = tab_arg(arguments.get("tab"))?;
+    let label = label_arg(arguments.get("label"))?;
+    let key = match arguments.get("key") {
+        Some(Value::String(key)) if PRESS_KEYS.contains(&key.as_str()) => key.clone(),
+        _ => return Err(format!("key must be one of {}", PRESS_KEYS.join(", "))),
+    };
+    let elements = flag_arg(arguments, "elements")?;
+    let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
+    Ok(ToolCall::Press {
+        tab,
+        label,
+        key,
+        elements,
+        filters,
+        read,
+    })
+}
+
+/// The longest task of a plan, in characters (vimma-core's `MAX_PLAN_TASK`).
+pub(super) const MAX_PLAN_TASK: usize = 120;
+/// The most sites a plan names (vimma-core's `MAX_PLAN_SITES`).
+pub(super) const MAX_PLAN_SITES: usize = 10;
+/// The longest host name of a plan's sites, in characters (vimma-core's `MAX_PLAN_HOST`).
+const MAX_PLAN_HOST: usize = 253;
+
+/// agent-browser-parity P23: a task in one line and 1 to 10 host names; nothing that asks for a
+/// grant or an allowance. The browser reads each host and asks every time.
+pub(super) fn plan_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(arguments, &["task", "sites"])?;
+    let task = match arguments.get("task") {
+        Some(Value::String(t))
+            if !t.trim().is_empty()
+                && t.chars().count() <= MAX_PLAN_TASK
+                && !t.chars().any(|c| c == '\t' || keys_control(c)) =>
+        {
+            t.clone()
+        }
+        _ => {
+            return Err(format!(
+                "task must be one line of 1 to {MAX_PLAN_TASK} characters"
+            ));
+        }
+    };
+    let sites = match arguments.get("sites") {
+        Some(Value::Array(items)) if (1..=MAX_PLAN_SITES).contains(&items.len()) => items
+            .iter()
+            .map(|h| match h {
+                Value::String(h) if !h.is_empty() && h.chars().count() <= MAX_PLAN_HOST => {
+                    Some(h.clone())
+                }
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>(),
+        _ => None,
+    }
+    .ok_or(format!(
+        "sites must be a list of 1 to {MAX_PLAN_SITES} host names, such as \"shop.example\""
+    ))?;
+    Ok(ToolCall::Plan { task, sites })
 }
 
 /// The longest bookmark title `vimma_bookmarklet` takes, in characters (vimma-core's
@@ -626,6 +866,67 @@ fn save_as_arg(value: Option<&Value>) -> Result<Option<String>, String> {
             Ok(Some(name.clone()))
         }
         _ => Err("save_as must be a file name ending in .csv or .json".into()),
+    }
+}
+
+/// Characters a file name must not hold besides controls and whitespace: the format characters
+/// (general category Cf: bidi controls, zero-width characters, the soft hyphen, tag characters)
+/// that make a file manager show a name other than it is, and the fillers that draw nothing, as
+/// vimma-core's `NAME_HIDDEN`. A first check: Vimma checks the name again with `\p{Cf}`.
+fn hidden_in_name(c: char) -> bool {
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(
+            c,
+            '\u{00ad}'
+                | '\u{061c}'
+                | '\u{115f}'
+                | '\u{1160}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{06dd}'
+                | '\u{070f}'
+                | '\u{0890}'..='\u{0891}'
+                | '\u{08e2}'
+                | '\u{110bd}'
+                | '\u{110cd}'
+                | '\u{13430}'..='\u{1343f}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0001}'
+                | '\u{e0020}'..='\u{e007f}'
+        )
+}
+
+/// `save_as` on `vimma_screenshot` (agent-browser-parity P19): a base name of at most 100
+/// characters and 200 bytes ending in `.png`, in lower case, with no path separator, no leading
+/// dot, dash or space, and no hidden character. Vimma checks it again under `vimma_save`'s rules
+/// (agent-export behaviour 6) before anything is asked, and chooses the folder itself.
+fn png_name_arg(value: &Value) -> Result<String, String> {
+    match value {
+        Value::String(name)
+            if (5..=MAX_SAVE_NAME).contains(&name.chars().count())
+                && name.len() <= 200
+                && std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|e| e == "png")
+                && !name.starts_with(['.', '-', ' '])
+                && !name.contains(['/', '\\'])
+                && !name.contains("  ")
+                && !name.ends_with(" .png")
+                && !name.chars().any(hidden_in_name) =>
+        {
+            Ok(name.clone())
+        }
+        _ => Err("save_as must be a file name ending in .png".into()),
     }
 }
 
@@ -1055,10 +1356,22 @@ fn keys_control(c: char) -> bool {
 /// `vimma_keys`'s arguments (mcp-drive D15): the size and characters of the keys, each find
 /// query (`/` or `?` up to `<CR>`) and each run of count digits. Which keys run is the browser's
 /// parse (vimma-core's agent-keys.ts), which checks all of this again with the whitelist and
-/// the 32 actions a call; this only fails early.
+/// the 32 actions a call; this only fails early. A `label` of the agent's element list is
+/// scrolled into view first (agent-browser-parity P14), and the keys may then be left out.
 pub(super) fn keys_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
-    only(arguments, &["tab", "keys"])?;
+    only(arguments, &["tab", "keys", "label"])?;
     let tab = tab_arg(arguments.get("tab"))?;
+    let label = match arguments.get("label") {
+        None => None,
+        given => Some(label_arg(given)?),
+    };
+    if label.is_some() && !arguments.contains_key("keys") {
+        return Ok(ToolCall::Keys {
+            tab,
+            keys: String::new(),
+            label,
+        });
+    }
     let Some(Value::String(keys)) = arguments.get("keys") else {
         return Err(format!(
             "keys must be a string of 1 to {MAX_KEYS} characters"
@@ -1123,6 +1436,7 @@ pub(super) fn keys_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall,
     Ok(ToolCall::Keys {
         tab,
         keys: keys.clone(),
+        label,
     })
 }
 
@@ -1131,6 +1445,88 @@ mod tests {
     use super::*;
     use crate::mcp::test_support::*;
     use crate::mcp::{Action, Protocol};
+
+    // agent-browser-parity P17: vimma_activate takes count 2 for a double-click and sends it to
+    // Vimma as such; count 1 is a plain click, sent as one; any other count is a tool error that
+    // says what to pass.
+    #[test]
+    fn activate_takes_count_2_for_a_double_click() {
+        use crate::json::parse;
+        let args = |json: &str| match parse(json).unwrap() {
+            Value::Object(map) => map,
+            _ => panic!("{json}"),
+        };
+        let call = activate_args(&args(r#"{"tab":"3","label":"sd","count":2}"#)).unwrap();
+        assert_eq!(
+            call,
+            ToolCall::Activate {
+                tab: "3".into(),
+                label: "sd".into(),
+                elements: false,
+                filters: ListFilters::default(),
+                read: false,
+                double: true,
+            }
+        );
+        let (command, sent) = call.command();
+        assert_eq!(command, "agent-activate");
+        assert_eq!(
+            sent,
+            parse(r#"{"count":2,"label":"sd","tab":"3"}"#).unwrap()
+        );
+        let once = activate_args(&args(r#"{"tab":"3","label":"sd","count":1}"#)).unwrap();
+        assert_eq!(
+            once.command().1,
+            parse(r#"{"label":"sd","tab":"3"}"#).unwrap()
+        );
+        for bad in ["0", "3", "-1", "1.5", "\"2\"", "true", "null", "[2]"] {
+            let err = activate_args(&args(&format!(
+                r#"{{"tab":"3","label":"sd","count":{bad}}}"#
+            )))
+            .unwrap_err();
+            assert_eq!(
+                err, "count must be 1 or 2: pass 2 for a double-click, or leave it out",
+                "{bad}"
+            );
+        }
+    }
+
+    // agent-browser-parity P14: vimma_keys takes a label of the agent's element list, alone or
+    // before keys, and sends it to Vimma as the label; a label that is no label, or neither a
+    // label nor keys, is a tool error.
+    #[test]
+    fn keys_take_a_label_to_scroll_into_view() {
+        use crate::json::parse;
+        let args = |json: &str| match parse(json).unwrap() {
+            Value::Object(map) => map,
+            _ => panic!("{json}"),
+        };
+        let call = keys_args(&args(r#"{"tab":"3","label":"sd"}"#)).unwrap();
+        assert_eq!(
+            call,
+            ToolCall::Keys {
+                tab: "3".into(),
+                keys: String::new(),
+                label: Some("sd".into()),
+            }
+        );
+        let (command, sent) = call.command();
+        assert_eq!(command, "agent-keys");
+        assert_eq!(sent, parse(r#"{"tab":"3","label":"sd"}"#).unwrap());
+        let both = keys_args(&args(r#"{"tab":"3","label":"sd","keys":"j"}"#)).unwrap();
+        assert_eq!(
+            both.command().1,
+            parse(r#"{"tab":"3","keys":"j","label":"sd"}"#).unwrap()
+        );
+        for (bad, says) in [
+            (r#"{"tab":"3"}"#, "keys must be"),
+            (r#"{"tab":"3","label":"SD"}"#, "label must be"),
+            (r#"{"tab":"3","label":"sd","keys":""}"#, "1 to 512"),
+        ] {
+            let err = keys_args(&args(bad)).unwrap_err();
+            assert!(err.contains(says), "{bad}: {err}");
+        }
+    }
 
     // Inputs are size-limited and checked before anything reaches Vimma: a bad argument is a
     // tool error the model can correct, and nothing is asked.
@@ -1609,6 +2005,390 @@ mod tests {
         ] {
             let r = reply(&mut p, &call_line(5, "vimma_fill", &arguments));
             assert!(tool_error_text(&r).contains(says), "{r}");
+        }
+    }
+
+    // agent-browser-parity behaviour 9: vimma_screenshot takes a label of the last element list,
+    // alone or with full; a selector, an area or a label with labels never reaches Vimma.
+    #[test]
+    fn screenshot_takes_a_label_of_the_list() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (arguments, sent) in [
+            (
+                r#"{"tab":"12","label":"sd"}"#,
+                r#"{"label":"sd","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","label":"sd","full":true,"labels":false}"#,
+                r#"{"full":true,"label":"sd","tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().0, "agent-screenshot");
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        for (arguments, says) in [
+            (
+                r##"{"tab":"12","label":"#pay"}"##,
+                "label must be 1 to 3 of the characters",
+            ),
+            (r#"{"tab":"12","label":"sdfg"}"#, "label must be 1 to 3"),
+            (
+                r#"{"tab":"12","label":"sd","labels":true}"#,
+                "vimma_screenshot takes label or labels: true, not both",
+            ),
+            (
+                r#"{"tab":"12","rect":[0,0,9,9]}"#,
+                "unknown argument \"rect\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity P19: vimma_screenshot takes save_as, a base name ending in .png, with
+    // a whole screenshot, labels or a label; a path, a hidden name or another type never reaches
+    // Vimma, which checks the name again and asks before it writes.
+    #[test]
+    fn screenshot_takes_save_as_a_png_name_never_a_path() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (arguments, sent) in [
+            (
+                r#"{"tab":"12","save_as":"bug.png"}"#,
+                r#"{"save_as":"bug.png","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","label":"sd","save_as":"step 2.png"}"#,
+                r#"{"label":"sd","save_as":"step 2.png","tab":"12"}"#,
+            ),
+            (
+                r#"{"tab":"12","labels":true,"full":true,"save_as":"a.png"}"#,
+                r#"{"full":true,"labels":true,"save_as":"a.png","tab":"12"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: not a call");
+            };
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let ext = "save_as must be a file name ending in .png";
+        for arguments in [
+            r#"{"tab":"12","save_as":"../bug.png"}"#,
+            r#"{"tab":"12","save_as":"/home/u/.ssh/x.png"}"#,
+            r#"{"tab":"12","save_as":"a\\b.png"}"#,
+            r#"{"tab":"12","save_as":".bug.png"}"#,
+            r#"{"tab":"12","save_as":"-bug.png"}"#,
+            r#"{"tab":"12","save_as":"bug.csv"}"#,
+            r#"{"tab":"12","save_as":"bug.PNG"}"#,
+            r#"{"tab":"12","save_as":"bug.png.sh"}"#,
+            r#"{"tab":"12","save_as":"bug\u202e.png"}"#,
+            r#"{"tab":"12","save_as":"bug\n.png"}"#,
+            r#"{"tab":"12","save_as":"bug  2.png"}"#,
+            r#"{"tab":"12","save_as":"bug\udb40\udc41.png"}"#,
+            r#"{"tab":"12","save_as":""}"#,
+            r#"{"tab":"12","save_as":7}"#,
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_screenshot", arguments))
+            else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(ext), "{arguments}: {t}");
+        }
+        let long = format!(r#"{{"tab":"12","save_as":"{}.png"}}"#, "a".repeat(97));
+        let Action::Reply(r) = handle(&mut p, &call_line(7, "vimma_screenshot", &long)) else {
+            panic!("a name over 100 characters reached Vimma");
+        };
+        assert!(tool_error_text(&r).contains(ext), "{r}");
+    }
+
+    // agent-browser-parity behaviour 10: vimma_wait takes a text, a query or both, and a timeout
+    // of 1 to 30 s; a selector, a script, a longer wait or nothing to wait for never reaches
+    // Vimma.
+    #[test]
+    fn wait_takes_a_text_a_query_and_a_timeout() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (arguments, sent) in [
+            (
+                r#"{"tab":"12","text":"Order placed"}"#,
+                r#"{"tab":"12","text":"Order placed"}"#,
+            ),
+            (
+                r#"{"tab":"12","query":"download receipt","timeout":30}"#,
+                r#"{"query":"download receipt","tab":"12","timeout":30}"#,
+            ),
+            (
+                r#"{"tab":"12","text":"Done","query":"next","timeout":1}"#,
+                r#"{"query":"next","tab":"12","text":"Done","timeout":1}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_wait", arguments)) else {
+                panic!("{arguments}: not a call");
+            };
+            assert_eq!(call.tool.name(), "vimma_wait");
+            assert_eq!(call.tool.command().0, "agent-wait");
+            assert_eq!(call.tool.command().1.to_string(), sent, "{arguments}");
+        }
+        let long = "x".repeat(201);
+        for (arguments, says) in [
+            (
+                r#"{"tab":"12"}"#.to_string(),
+                "vimma_wait takes text, query or both",
+            ),
+            (r#"{"text":"Done"}"#.to_string(), "tab must be"),
+            (
+                format!(r#"{{"tab":"12","text":"{long}"}}"#),
+                "text must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","text":"a\nb"}"#.to_string(),
+                "text must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","text":"  "}"#.to_string(),
+                "text must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","query":""}"#.to_string(),
+                "query must be 1 to 200 characters of one line",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","timeout":31}"#.to_string(),
+                "timeout must be a whole number of seconds from 1 to 30",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","timeout":0}"#.to_string(),
+                "timeout must be a whole number of seconds from 1 to 30",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","timeout":2.5}"#.to_string(),
+                "timeout must be a whole number of seconds from 1 to 30",
+            ),
+            (
+                r##"{"tab":"12","selector":"#done"}"##.to_string(),
+                "unknown argument \"selector\"",
+            ),
+            (
+                r#"{"tab":"12","text":"Done","kinds":["button"]}"#.to_string(),
+                "unknown argument \"kinds\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_wait", &arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity P22: vimma_inspect takes a tab and a label of the agent's list, and
+    // nothing that could run in the page or name what to read: a selector, an expression or a
+    // list of attributes never reaches Vimma.
+    #[test]
+    fn inspect_takes_a_tab_and_a_label() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(5, "vimma_inspect", r#"{"tab":"12","label":"sd"}"#),
+        ) else {
+            panic!("not a call");
+        };
+        assert_eq!(call.tool.name(), "vimma_inspect");
+        assert_eq!(call.tool.command().0, "agent-inspect");
+        assert_eq!(
+            call.tool.command().1.to_string(),
+            r#"{"label":"sd","tab":"12"}"#
+        );
+        for (arguments, says) in [
+            (r#"{"tab":"12"}"#, "label must be 1 to 3 of the characters"),
+            (r#"{"label":"sd"}"#, "tab must be"),
+            (
+                r##"{"tab":"12","label":"#buy"}"##,
+                "label must be 1 to 3 of the characters",
+            ),
+            (
+                r#"{"tab":"12","label":"sdfg"}"#,
+                "label must be 1 to 3 of the characters",
+            ),
+            (
+                r##"{"tab":"12","label":"sd","selector":"#buy"}"##,
+                "unknown argument \"selector\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","expression":"document.cookie"}"#,
+                "unknown argument \"expression\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","attributes":["value"]}"#,
+                "unknown argument \"attributes\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_inspect", arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity P23: a plan takes a task in one line and 1 to 10 host names, and
+    // nothing that would ask for a grant or an allowance of its own; the browser reads each host.
+    #[test]
+    fn plan_takes_a_task_and_its_sites() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(
+                5,
+                "vimma_plan",
+                r#"{"task":"Buy oat drink","sites":["shop.example","pay.example"]}"#,
+            ),
+        ) else {
+            panic!("not a call");
+        };
+        assert_eq!(call.tool.name(), "vimma_plan");
+        assert_eq!(call.tool.tab(), None);
+        assert_eq!(call.tool.command().0, "agent-plan");
+        assert_eq!(
+            call.tool.command().1.to_string(),
+            r#"{"sites":["shop.example","pay.example"],"task":"Buy oat drink"}"#
+        );
+        let long = "x".repeat(121);
+        let eleven = ["\"a.example\""; 11].join(",");
+        for (arguments, says) in [
+            (
+                r#"{"sites":["shop.example"]}"#.to_string(),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                r#"{"task":"","sites":["shop.example"]}"#.to_string(),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                format!(r#"{{"task":"{long}","sites":["shop.example"]}}"#),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                r#"{"task":"buy\noat","sites":["shop.example"]}"#.to_string(),
+                "task must be one line of 1 to 120 characters",
+            ),
+            (
+                r#"{"task":"buy"}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":[]}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                format!(r#"{{"task":"buy","sites":[{eleven}]}}"#),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":[7]}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":"shop.example"}"#.to_string(),
+                "sites must be a list of 1 to 10 host names",
+            ),
+            (
+                r#"{"task":"buy","sites":["shop.example"],"grant":true}"#.to_string(),
+                "unknown argument \"grant\"",
+            ),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_plan", &arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity P16: vimma_press sends one key of a fixed set to one label of the
+    // agent's list, with the list and the overview after it as a click takes them; text, a
+    // chord, a modifier or a key outside the set is a tool error that never reaches Vimma.
+    #[test]
+    fn page_keys_refuse_text_and_modifiers() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for key in PRESS_KEYS {
+            let arguments = format!(r#"{{"tab":"12","label":"sd","key":"{key}"}}"#);
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_press", &arguments))
+            else {
+                panic!("{key}: not a call");
+            };
+            assert_eq!(call.tool.name(), "vimma_press");
+            assert_eq!(call.tool.command().0, "agent-press");
+            assert_eq!(
+                call.tool.command().1.to_string(),
+                format!(r#"{{"key":"{key}","label":"sd","tab":"12"}}"#)
+            );
+        }
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(
+                5,
+                "vimma_press",
+                r#"{"tab":"12","label":"sd","key":"Enter","elements":true,"query":"x","read":true}"#,
+            ),
+        ) else {
+            panic!("not a call");
+        };
+        assert_eq!(
+            call.tool.command().1.to_string(),
+            r#"{"elements":true,"hrefs":false,"key":"Enter","label":"sd","query":"x","read":true,"tab":"12"}"#
+        );
+        let one_of = "key must be one of Enter, Escape, Tab, Space, ArrowUp, ArrowDown, \
+                      ArrowLeft, ArrowRight";
+        for (arguments, says) in [
+            (r#"{"tab":"12","label":"sd"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"a"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":" "}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"enter"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"Ctrl+Enter"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"<C-a>"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"Shift+Tab"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"Backspace"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":13}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":["Enter"]}"#, one_of),
+            (
+                r#"{"tab":"12","label":"sd","key":"Enter","text":"hi"}"#,
+                "unknown argument \"text\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","key":"Enter","modifiers":["ctrl"]}"#,
+                "unknown argument \"modifiers\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","key":"Enter","count":3}"#,
+                "unknown argument \"count\"",
+            ),
+            (
+                r#"{"tab":"12","key":"Enter"}"#,
+                "label must be 1 to 3 of the characters",
+            ),
+            (r#"{"label":"sd","key":"Enter"}"#, "tab must be"),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_press", arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
         }
     }
 

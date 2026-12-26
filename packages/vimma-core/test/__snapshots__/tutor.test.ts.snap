@@ -140,7 +140,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "n": 7,
     "notes": [
       "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
-      "<kbd>ctrl+b x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
+      "<kbd>ctrl+b x</kbd> takes a pane out of the split and keeps its tab open; on the last pane it closes the tab.",
     ],
     "steps": [
       {
@@ -165,7 +165,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
       },
     ],
     "tmux": [
-      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
+      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b !</kbd> break pane, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
       "A pane is a tab shown beside another, as tmux shows panes side by side.",
     ],
   },
@@ -390,7 +390,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "steps": [
       {
         "id": "urlbar",
-        "text": "Press <kbd>I</kbd> or <kbd>ctrl+l</kbd> to put the focus in the address bar.",
+        "text": "Press <kbd>I</kbd> or <kbd>cmd+l</kbd> to put the focus in the address bar.",
       },
       {
         "id": "page",
@@ -463,7 +463,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "n": 7,
     "notes": [
       "<kbd>ctrl+b enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
-      "<kbd>ctrl+b x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
+      "<kbd>ctrl+b x</kbd> takes a pane out of the split and keeps its tab open; on the last pane it closes the tab.",
     ],
     "steps": [
       {
@@ -488,7 +488,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
       },
     ],
     "tmux": [
-      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b x</kbd> close, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
+      "From tmux: <kbd>ctrl+b z</kbd> zoom, <kbd>ctrl+b !</kbd> break pane, <kbd>ctrl+b space</kbd> next layout, <kbd>ctrl+b [</kbd> copy mode. <kbd>ctrl+b enter</kbd> makes a pane with no direction to choose, which tmux has no key for; <kbd>ctrl+b v</kbd> and <kbd>ctrl+b -</kbd> stand for <code>%</code> and <code>"</code>; focus is <kbd>ctrl+b h</kbd> <kbd>ctrl+b j</kbd> <kbd>ctrl+b k</kbd> <kbd>ctrl+b l</kbd>, not <code>o</code>; and <kbd>ctrl+b x</kbd> keeps the pane's tab.",
       "A pane is a tab shown beside another, as tmux shows panes side by side.",
     ],
   },
@@ -778,7 +778,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "n": 7,
     "notes": [
       "<kbd>ctrl+a enter</kbd> splits the focused pane along its longer side: side by side in a wide pane, one above the other in a tall one.",
-      "<kbd>ctrl+a x</kbd> closes a pane and keeps its tab open; on the last pane it closes the tab.",
+      "<kbd>ctrl+a x</kbd> takes a pane out of the split and keeps its tab open; on the last pane it closes the tab.",
     ],
     "steps": [
       {

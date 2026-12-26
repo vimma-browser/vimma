@@ -1,0 +1,17 @@
+{
+  "description": "A count of nothing that does not say the search stopped: a list that left nothing out says nothing",
+  "kind": "response",
+  "command": "agent-elements",
+  "message": {
+    "type": "response",
+    "id": 11,
+    "ok": true,
+    "result": {
+      "url": "https://example.com/shop",
+      "title": "Shop · Example",
+      "elements": "<untrusted-web-content>\n{\"label\":\"a\",\"kind\":\"button\",\"text\":\"Checkout\",\"offscreen\":true}\n</untrusted-web-content>",
+      "dropped": 0,
+      "offscreen": { "above": 0, "below": 0 }
+    }
+  }
+}

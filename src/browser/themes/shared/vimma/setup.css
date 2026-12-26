@@ -246,6 +246,8 @@ h1 {
 .promise {
   margin: 0;
   text-align: start;
+  /* a short one (the tutorial's line) starts at the same edge as the long ones */
+  align-self: stretch;
 }
 
 .chapters {

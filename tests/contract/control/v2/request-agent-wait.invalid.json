@@ -1,0 +1,14 @@
+{
+  "description": "A wait never takes a selector, and never lasts past 30 s (agent-browser-parity behaviour 10, P3)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 15,
+    "command": "agent-wait",
+    "args": {
+      "tab": "12",
+      "selector": "#done",
+      "timeout": 60
+    }
+  }
+}

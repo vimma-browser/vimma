@@ -49,11 +49,11 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`route_add_writes_nothing_over_a_file_changed_meanwhile`](../../tests/browser/browser_vimma_routes_file.ts),
   [`a_step_creates_a_private_config_toml_when_absent`](../../tests/browser/browser_vimma_setup.ts),
   [`a_step_keeps_comments_and_mode_of_config_toml`](../../tests/browser/browser_vimma_setup.ts),
-  [`a_parse_error_writes_nothing_and_action_steps_still_work`](../../tests/browser/browser_vimma_setup_v2_flow.js),
-  [`an_edit_made_while_a_step_is_open_is_kept`](../../tests/browser/browser_vimma_setup_v2_flow.js),
-  [`a_symlinked_config_toml_stays_a_link`](../../tests/browser/browser_vimma_setup_v2_flow.js),
-  [`a_private_window_saves_nothing`](../../tests/browser/browser_vimma_setup_v2_flow.js),
-  [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.js),
+  [`a_parse_error_writes_nothing_and_action_steps_still_work`](../../tests/browser/browser_vimma_setup_v2_flow.ts),
+  [`an_edit_made_while_a_step_is_open_is_kept`](../../tests/browser/browser_vimma_setup_v2_flow.ts),
+  [`a_symlinked_config_toml_stays_a_link`](../../tests/browser/browser_vimma_setup_v2_flow.ts),
+  [`a_private_window_saves_nothing`](../../tests/browser/browser_vimma_setup_v2_flow.ts),
+  [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.ts),
   [`the_host_judges_the_pressed_prefix_again`](../../tests/browser/browser_vimma_setup_v2_keys.ts),
   [`prefix_step_records_a_key_and_esc_goes_back_to_the_list`](../../tests/browser/browser_vimma_setup_v2_keys.ts),
   [`the host reads only one chord in Vimma's notation`](../../packages/vimma-core/test/setup-steps.test.ts),
@@ -208,10 +208,59 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   dialogs are windows of their own), the Library counting as the browser window that last opened
   or raised it (`PlacesCommandHook.showPlacesOrganizer`, which only focuses a Library already
   open, so its `opener` is not enough; a Library brought forward by clicking it keeps that window); when no browser window is found, or the check throws,
-  the most recent browser window decides, so the check fails closed. Under `"all"`, an addition
+  the most recent browser window decides, so the check fails closed. Firefox's bookmark editors
+  save after the user is done with them, by when another window may have the focus: the star's
+  panel once it is hidden, which losing the focus does; the Library when a field loses the
+  focus; the properties dialog after it closed. A change one of them saves counts as its own
+  window's whichever window is focused when it lands: all three save through
+  `PlacesUIUtils.BookmarkState`, and every dialog opens through
+  `PlacesUIUtils.showBookmarkDialog` with its parent, so Vimma replaces both at run time (no
+  upstream file changes) and, while a save for a private window is under way, counts every
+  change as private. A panel's edits are the window's whose panel it is, a dialog's its
+  parent's, and the Library's the window's that last opened or raised it. Beside that, a change
+  counts as private while a private window's bookmark panel is open and for a second after it
+  was hidden, whatever the panel's save goes through; and if the two could not be replaced
+  (Firefox renamed them), every change counts as private while any private window is open. All
+  of these only add to what counts as private. Under `"all"`, an addition
   or change from a private window, or from a Library or dialog a private window opened or
   raised, is never written (an addition stays in Places only, listed in the base's `local`
-  list; a change is put back); removals are written, as they add nothing to the file. A later
+  list; a change is put back, or left in Places where putting a URL back would move a keyword
+  set outside the file, as [bookmarks-tags-keywords](../specs/bookmarks-tags-keywords.md)
+  Behaviours 6 and 14 say);
+  removals are written, as they add nothing to the file. A run whose apply fails keeps Places'
+  values in the base and keeps its pending put-backs for the run that follows, and the marks of
+  what a private window made or changed are kept in the profile
+  (`vimma-bookmarks-private.json`, guids only) until a run has handled them, so pending
+  put-backs survive a restart. A change is marked with its window when it happens, also
+  while the file or its table is paused, before the first run and under every `write_back`
+  value, so changes made while the mirror is paused are attributed when it resumes. A run
+  works on a snapshot of its marks and writes neither the file nor the base once the mirror
+  has stopped; marks it did not handle stay for the next start. `:bookmarks forget`, a
+  paused table and a base without tables keep the `local` list. `:bookmarks forget` also puts
+  on it what the marks name at that moment (an addition, and a change whose title, URL or folder
+  is no longer its line's: no run follows a forget to put it back), and the marks end there.
+  Every plan leaves a listed item in Places with all it holds, under every `write_back` value,
+  so the table that takes the folder over again writes no line for it, also where no merge
+  runs. An item a private window moved out of the mirrored folders keeps its mark over every
+  run, since no run changes it there and Places keeps what that window gave it, so a forget
+  lists it too, a folder loose at the toolbar's top included. A table's own folder, a
+  workspace's folder and the folder a table of the file takes at that moment are never listed,
+  and the merge and the plan skip a table's folder that a stored list names (the merge also one at
+  the toolbar's top that a table of the file is named after), while a takeover's merge keeps
+  listing any other item there: with a table's folder kept, no
+  line would find its bookmark and each run would make every line's again. For the same
+  reason a listed folder is kept only down to a table's folder that was put inside it: that
+  folder and what it holds stay its table's. The marks end only once the base of the forget is
+  stored: when it cannot be written, they stay in the profile for the stored base, which still
+  has its tables. The base in the profile
+  (`vimma-bookmarks.json`) can hold a bookmark's current name, address and folder in Places
+  beside its line's (`inPlaces`): after a run that stopped, until a run goes through, and while
+  a bookmark is held, with or without a line (marked
+  `held`, which `:bookmarks export` reads to leave out such a bookmark that a private window
+  changed). It is a file of the
+  same profile as `places.sqlite`, which holds the same values. Only the merge reads the
+  field, to tell a bookmark that Places still has as the base says from one changed in
+  Firefox. A later
   change to that bookmark itself from a normal window (its title, URL or folder; not a sort,
   which moves every bookmark of the folder) takes it off the `local` list and writes it; a
   folder made in a private window stays local with its contents. A run forgets only the window
@@ -282,6 +331,7 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`tasks run one at a time, in order; a failure does not stop the next`](../../packages/vimma-core/test/bookmarks-edit.test.ts),
   [`quick_add_writes_the_file_first_and_keeps_its_comments`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`a_private_window_does_not_write_the_file`](../../tests/browser/browser_vimma_bookmarks_file.ts),
+  [`a_change_being_put_back_stays_out_of_the_file_when_the_write_fails`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
   [`write_back_none_refuses_vimma_keys_and_puts_library_changes_back`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`a_bookmark_put_back_three_times_pauses_its_table`](../../tests/browser/browser_vimma_bookmarks_file.ts),
   [`config_and_bookmarks_edits_are_serialised`](../../tests/browser/browser_vimma_bookmarks_file.ts),
@@ -306,6 +356,31 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_window_change_made_before_a_restart_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`changes_made_while_a_file_error_pauses_are_attributed_when_it_resumes`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_change_made_under_vimma_while_paused_is_attributed_under_all`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_later_change_from_a_normal_window_wins_after_a_pause`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_change_made_in_a_paused_table_is_attributed_when_its_pause_ends`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`what_is_put_into_a_folder_made_during_a_pause_is_attributed_too`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`forget_keeps_what_the_file_does_not_take`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`forget_keeps_what_a_private_window_made_during_a_pause`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`forget_keeps_what_a_private_window_made_within_its_burst`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_listed_item_stays_out_of_the_file_under_write_back_vimma`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`forget_keeps_a_private_rename_out_of_the_file`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_reorder_before_forget_makes_no_second_copy`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`never lists a table's folder or a workspace's folder`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`lists a folder a private window renamed and moved loose to the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`does not list a folder at the toolbar's top that a table of the file names now`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`a_private_folder_moved_to_the_toolbar_top_stays_out_after_forget`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_folder_at_the_toolbar_top_a_table_names_is_not_listed_by_forget`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a takeover's merge keeps listing an item still loose at the toolbar's top`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`the plan takes over nothing of a listed item, and removes none`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`with a table's folder listed, no edit of the file makes a second copy`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`is still its table's, and its lines keep their bookmarks`](../../packages/vimma-core/test/bookmarks-forget.test.ts),
+  [`forget_keeps_the_marks_when_its_base_cannot_be_saved`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_later_rename_of_a_folder_from_a_normal_window_wins_after_a_pause`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_run_that_a_stop_overtakes_writes_nothing_and_keeps_its_marks`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`stays listed and kept while its table is paused`](../../packages/vimma-core/test/bookmarks-held.test.ts),
   [`a name the reader refuses fails the merge at its line, also when nothing is edited`](../../packages/vimma-core/test/bookmarks-merge-edges.test.ts),
   [`a_name_the_reader_refuses_fails_the_write_and_is_left_as_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
@@ -313,6 +388,12 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a_normal_rename_of_the_bookmark_an_apply_renames_is_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_private_change_during_a_keyed_move_out_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_library_change_from_a_normal_window_is_written_beside_a_private_one`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
+  [`a_private_windows_bookmark_panel_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_change_while_a_private_windows_bookmark_panel_is_open_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_private_windows_library_field_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_private_windows_bookmark_dialog_saves_after_a_normal_window_is_focused`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_normal_windows_bookmark_panel_change_is_written`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
+  [`a_library_whose_normal_window_closed_still_writes`](../../tests/browser/browser_vimma_bookmarks_file_panel.ts),
   [`the_loop_guard_holds_across_two_simulated_devices`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_move_out_whose_places_step_fails_and_whose_line_cannot_go_back_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
   [`a_base_that_cannot_be_saved_after_a_move_out_loses_nothing`](../../tests/browser/browser_vimma_bookmarks_file_outside.ts),
@@ -339,7 +420,31 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   never reach a file that may be committed; each table's folder is the one the mirror's next load
   takes (D6, shared code), and a table the base already mirrors is exported from its folder even
   without a workspace, so `export!` never drops a table whose bookmarks the mirror
-  would then delete. A private window exports nothing. The only Places writes are renames of
+  would then delete. A private window exports nothing, and an export asked for in a normal
+  window writes nothing a private window made or changed in a mirrored folder (Behaviour 12),
+  because it reads all of Places while F7's runs write only their own edits: an item the base
+  lists as a private window's, or that a mark not yet handled names, is left out with all it
+  holds and counted in the notice, also after `:bookmarks forget`; an item one changed is
+  written as its base line had it, by name, URL and folder, wherever Places has it now, and
+  left out when no line knows it, so that `export!` of a file that stopped reading (the way to
+  repair it) holds what the file last agreed on. The run of the new file then treats the
+  change as a run treats any private window's change: it puts a new title or URL back, and
+  under `"all"` it writes a move into a folder a private window made, or out of the table, as
+  the line's removal, without the private window's title or URL (the backup keeps the line).
+  A bookmark with a line inside a folder that is left out is written by that line too, so no
+  line of the file's own is dropped. A left-out item takes no name, so no `(2)` shows that it
+  exists. The export reads keywords and tags as a run does, without what the base withholds and
+  what a private window gave since, and writes inline tables for the bookmarks that have any;
+  with the mirror stopped after the export was queued, it writes URL strings, as nothing then
+  marks a private window's keywords and tags. An
+  export or a `:bookmarks forget` typed right after a start waits until
+  that start has read the marks the profile kept, because `active` is set before Places is
+  ready and the marks read before that would be empty. A later change to the bookmark from a normal
+  window makes it an ordinary one, as for the mirror. Limit: the marks exist only while a table
+  mirrors the folder, so what a private window did in a folder before any file mirrored it, in
+  a workspace's folder that the current file has no table for (which `export!` brings into the
+  file), or between `:bookmarks forget` and the next file, is exported like any other bookmark; an item's
+  place among its folder's items is Places'. The only Places writes are renames of
   exported items to the names the file holds (Behaviour 15); an item left out stays, and the
   first load asks before it would delete it (Behaviour 18). Agents cannot reach it: the agent
   role's `vimma_keys` refuses `:` (mcp-drive D9).
@@ -352,6 +457,17 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`export_refuses_an_existing_file_and_export_bang_replaces_it_after_yes`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_file_changed_while_export_bang_asks_is_not_replaced`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_private_window_does_not_export`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_bang_leaves_out_a_bookmark_a_private_window_made`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_bang_of_a_file_with_an_error_writes_no_private_change`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export_bang_right_after_a_start_waits_for_the_kept_marks`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`forget_right_after_a_start_waits_for_the_kept_marks`](../../tests/browser/browser_vimma_bookmarks_export.ts),
+  [`export: an item the base lists as a private window's is left out with all it holds`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: an item a private window changed is written as its line had it, where Places has it`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: an item a private window changed that has no line is left out with all it holds`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: an item a private window moved is written in its line's folder, also from outside the table`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export: a keyword or tag that is withheld, or that a private window gave since the last run, is not written`](../../packages/vimma-core/test/bookmarks-export-private.test.ts),
+  [`export_writes_tables_for_bookmarks_with_keywords_or_tags`](../../tests/browser/browser_vimma_bookmarks_file_meta.ts),
+  [`writes nothing a private window gave, and keeps the lines of the file's own`](../../packages/vimma-core/test/fuzz/bookmarks-export-private.fuzz.test.ts),
   [`export_bang_twice_keeps_every_older_file_in_a_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_backup_is_a_new_0600_file_beside_a_fifo_or_a_wider_backup`](../../tests/browser/browser_vimma_bookmarks_export.ts),
   [`a_failed_replace_after_the_backup_keeps_the_file`](../../tests/browser/browser_vimma_bookmarks_export.ts),
@@ -779,7 +895,9 @@ A local file you trust and edit, with the files its `import` line names (F16). S
 - F15. `[commands]` names a command line (spec: [command-chains](../specs/command-chains.md),
   behaviours 13 to 19). A name **must** be 1 to 32 characters, a lower-case letter followed by
   lower-case letters, digits and `_`, and **must not** be one of Vimma's commands, their aliases
-  or an action's name, hidden ones included; either is an error at its key (F2). A built-in
+  or an action's name, hidden ones included. A bad name is an error at its key (F2); a name
+  that clashes is a warning at its key, and only that name is left out, so a command a newer
+  Vimma adds never costs the user the rest of the file. A built-in
   command's name or alias resolves before any name of the file's, and its abbreviations before
   any abbreviation of the file's names, so the file **never** changes what a built-in command
   typed in full runs; only a name of the file's typed in full may take a built-in abbreviation's
@@ -789,11 +907,12 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   each name counted as its steps, so one key starts at most 16 commands. A name takes no
   argument. The names travel with the keymap they were loaded with, so a file that fails keeps
   the names last loaded with the rest of that config, and a clash that a later Vimma brings
-  fails the file as any F2 error does. No page, agent tool or agent-role control command defines
+  drops only the clashing name, and any `:` binding or `[commands]` line with a step that ran
+  it by its full name or a short form, so an old key never starts a built-in the user did not bind. No page, agent tool or agent-role control command defines
   or reaches them; the full role's `send-keys` types into the command line as the user does,
   within what `:control on` grants ([01-control-socket](01-control-socket.md)); F1's writers do not write
   `[commands]`, and `vimma_keys` reads Vimma's default keymap, which has none (F14).
-  [`a name equal to a command, an alias or an action name is a config error naming the clash`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a name equal to a command, an alias or an action name is skipped with a warning`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a name with an upper-case letter, a leading digit or 33 characters is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a built-in abbreviation wins over a user command's prefix`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a user command that names a user command is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
@@ -801,7 +920,8 @@ A local file you trust and edit, with the files its `import` line names (F16). S
   [`a line runs at most 16 commands, counting each named command's steps`](../../packages/vimma-core/test/named-commands.test.ts),
   [`without the table the name is not a command, and a reload replaces the names`](../../packages/vimma-core/test/named-commands.test.ts),
   [`vimma_keys refuses a key bound to a named command, and never reads [commands]`](../../packages/vimma-core/test/named-commands.test.ts),
-  [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts).
+  [`is skipped with a warning at its own file and line`](../../packages/vimma-core/test/config-imports.test.ts),
+  [`a_clashing_name_is_skipped_and_a_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.ts).
 - F16. config.toml's `import` line (spec: [config-imports](../specs/config-imports.md)) names
   other files, which Vimma reads as parts of the same config, with the same trust: the user names
   each one in config.toml or in a file it imports. An imported file **may** set every table
@@ -883,3 +1003,20 @@ false`, `[mcp]`, `[agent]`) belong in config.toml or a required file, never in a
     [`route_add_and_the_bookmarks_write_back_never_write_an_imported_file`](../../tests/browser/browser_vimma_config_imports.ts),
     [`a_bookmarks_write_back_that_would_break_the_merged_config_writes_nothing`](../../tests/browser/browser_vimma_config_imports.ts),
     [`about_vimma_lists_the_files_in_order`](../../tests/browser/browser_vimma_config_imports.ts)
+- F17. `[mcp] sites` (spec: [agent-browser-parity](../specs/agent-browser-parity.md) P24) is a
+  list of host names whose sites start every agent task's sites, so the question for a site the
+  task has not used (12-agents-mcp.md M95) is not asked there; it removes that question only and
+  gives no grant (M107). It is a key Vimma never writes: no setup step, command or agent
+  writes it, so only the user's edit of config.toml or of a file it imports lists a site. A
+  value that is not a list of strings is an error (F2). An entry that is not a bare host name as
+  written (a wildcard, a scheme or path, a port, a user name, a `%`, a leading or trailing dot,
+  an empty label, whitespace, a control character, or a name the URL parser would rewrite, label
+  by label) **must** be left out with a warning that quotes it with quotes, marks and invisible
+  characters escaped, since a list that grants less
+  than written is safe and one typo should not undo the rest of the file; the entries kept are
+  lower case and in ASCII (punycode) form. Accepted risk, as F2 says for every newer key: an
+  older build without the key drops it with a warning, and then asks for every new site, which
+  only asks more.
+  [`an entry that is not a host name is reported and left out; the rest apply`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a value that is not a list of strings is an error, and the file is not applied`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`none by default, and the reference file shows the key`](../../packages/vimma-core/test/config-mcp-sites.test.ts)

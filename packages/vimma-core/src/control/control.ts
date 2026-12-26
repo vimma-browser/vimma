@@ -16,14 +16,22 @@ import {
   ELEMENT_KINDS,
   hasInvisible,
   isAgentLabel,
+  CONSOLE_LIMIT_MAX,
+  isConsoleLevel,
+  isPressKey,
+  PRESS_KEYS,
 } from "../agent/agent-act.ts";
 import { isCtlVersion } from "./ctl-version.ts";
-import { saveAsProblem, saveNameProblem } from "../agent/agent-save.ts";
+import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
+import { AGENT_WAIT_FOR } from "../agent/agent-wait.ts";
+import { INSPECT_LEFT_MAX, INSPECT_SECRETS, parseInspectBox } from "../agent/agent-inspect.ts";
+import { MAX_PLAN_HOST, MAX_PLAN_SITES, MAX_PLAN_TASK } from "../agent/agent-plan.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
 import { MODES } from "../keys/modes.ts";
+import type { ConsoleLevel, PressKey } from "../agent/agent-act.ts";
 import { STEPS } from "../system/setup-steps.ts";
 import { LESSONS } from "../system/tutor.ts";
 
@@ -49,7 +57,12 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * image of an agent tab's viewport (F18), and `agent-console` its script errors and failed
  * requests (F22). `agent-bookmarklet` runs one of the user's bookmarklets, named by its title,
  * in an agent tab (docs/specs/bookmarklets.md B12). `agent-hover` hovers one element by its label,
- * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-api-find` lists the
+ * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-wait` waits until a
+ * text is on an agent tab's page or an element there matches a query, for at most 30 s
+ * (docs/specs/agent-browser-parity.md behaviour 10). `agent-inspect` reads fixed facts about one
+ * element by its label (agent-browser-parity P22). `agent-press` sends one key of a fixed set to
+ * one element by its label (agent-browser-parity P16). `agent-plan` asks the user once for a task
+ * and the sites it will use (agent-browser-parity P23). `agent-api-find` lists the
  * services of `apis/`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
  * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22).
@@ -76,6 +89,10 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-console",
   "agent-bookmarklet",
   "agent-hover",
+  "agent-wait",
+  "agent-inspect",
+  "agent-plan",
+  "agent-press",
   "agent-api-find",
   "agent-api-call",
   "agent-api-propose",
@@ -515,20 +532,27 @@ const MAX_LIST_QUERY = 200;
  * hrefs (lean-page-reading Design 12): agents ask for a list without them, and a list asked
  * without `hrefs` keeps them, as a script on the socket reads it.
  */
+/**
+ * Text of one line the agent writes for Vimma to match (an element list's `query`, a wait's
+ * `text`): 1 to MAX_LIST_QUERY characters, not blank, with no control or invisible character, so
+ * that what the user sees in the log is what is matched.
+ */
+/** A read's `levels` (agent-browser-parity behaviour 11): some of CONSOLE_LEVELS, each once. */
+const isLevelList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length > 0 && v.every(isConsoleLevel) && new Set(v).size === v.length;
+
+const isMatchText = (q: unknown): q is string =>
+  typeof q === "string" &&
+  q.trim() !== "" &&
+  [...q].length <= MAX_LIST_QUERY &&
+  !FILL_CONTROL.test(q) &&
+  !q.includes("\n") &&
+  !hasInvisible(q);
+
 function checkListFilters(args: Obj, errors: string[]) {
   const { query, kinds } = args;
   if ("hrefs" in args && typeof args.hrefs !== "boolean") errors.push("hrefs must be a boolean");
-  if (
-    "query" in args &&
-    !(
-      typeof query === "string" &&
-      query.trim() !== "" &&
-      [...query].length <= MAX_LIST_QUERY &&
-      !FILL_CONTROL.test(query) &&
-      !query.includes("\n") &&
-      !hasInvisible(query)
-    )
-  ) {
+  if ("query" in args && !isMatchText(query)) {
     errors.push(`query must be 1 to ${MAX_LIST_QUERY} characters of one line`);
   }
   if (
@@ -550,25 +574,50 @@ const KEYS_CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/;
 
 /**
  * `agent-keys` (mcp-drive D15): which keys run is the browser's parse (core agent-keys.ts);
- * this checks only their size and characters.
+ * this checks only their size and characters. A `label` of the connection's element list is
+ * scrolled into view before them, and the keys may then be left out (agent-browser-parity P14).
  */
 function checkAgentKeysArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "keys"], errors, "args.");
+  noExtraFields(args, ["tab", "keys", "label"], errors, "args.");
   checkTabArg(args, errors);
   const { keys } = args;
+  if ("label" in args && !isAgentLabel(args.label)) {
+    errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+  }
+  if (keys === undefined && "label" in args) return;
   if (typeof keys !== "string" || !keys || [...keys].length > MAX_AGENT_KEYS) {
     errors.push(`keys must be a string of 1 to ${MAX_AGENT_KEYS} characters`);
   } else if (KEYS_CONTROL.test(keys)) errors.push("keys must not contain control characters");
 }
 
 function checkAgentActivateArgs(args: Obj, errors: string[]) {
-  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read"], errors, "args.");
+  noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read", "count"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
   checkReadFlag(args, errors);
   if (!isAgentLabel(args.label)) {
     errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
   }
+  // agent-browser-parity P17: a double-click, and no other number of clicks.
+  if ("count" in args && args.count !== 1 && args.count !== 2) {
+    errors.push("count must be 1 or 2: pass 2 for a double-click, or leave it out");
+  }
+}
+
+/**
+ * `agent-press` (agent-browser-parity P16): a label from the connection's list and one key of
+ * PRESS_KEYS, written as there: never text, a chord or a modifier; with the list and the read
+ * after it as after a click.
+ */
+function checkAgentPressArgs(args: Obj, errors: string[]) {
+  noExtraFields(args, ["tab", "label", "key", ...STEP_LIST_ARGS, "read"], errors, "args.");
+  checkTabArg(args, errors);
+  checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
+  if (!isAgentLabel(args.label)) {
+    errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+  }
+  if (!isPressKey(args.key)) errors.push(`key must be one of ${PRESS_KEYS.join(", ")}`);
 }
 
 /**
@@ -928,6 +977,7 @@ function checkRequest(m: Obj, errors: string[]) {
   else if (command === "agent-activate") checkAgentActivateArgs(args, errors);
   else if (command === "agent-fill") checkAgentFillArgs(args, errors);
   else if (command === "agent-hover") checkAgentHoverArgs(args, errors);
+  else if (command === "agent-press") checkAgentPressArgs(args, errors);
   else if (command === "agent-api-find") checkAgentApiFindArgs(args, errors);
   else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
   else if (command === "agent-api-propose") checkAgentApiProposeArgs(args, errors);
@@ -940,20 +990,84 @@ function checkRequest(m: Obj, errors: string[]) {
     if (problem) errors.push(problem);
     if (!("content" in args)) errors.push("content is required");
   } else if (command === "agent-screenshot") {
-    // The viewport of one tab, never an area of the page or another tab (mcp-forms F18).
-    noExtraFields(args, ["tab", "labels", "full"], errors, "args.");
+    // The viewport of one tab, never an area of the page or another tab (mcp-forms F18); or the
+    // box of one element of its last element list, named by its label, never by a selector or
+    // coordinates (agent-browser-parity behaviour 9, P3).
+    noExtraFields(args, ["tab", "labels", "full", "label", "save_as"], errors, "args.");
     checkTabArg(args, errors);
+    // agent-browser-parity P19: the image saved as a PNG in the agent download folder, under a
+    // base name of vimma_save's rules, never a path the agent writes.
+    if ("save_as" in args) {
+      const problem = screenshotSaveAsProblem(args.save_as);
+      if (problem) errors.push(problem);
+    }
     if ("labels" in args && typeof args.labels !== "boolean") {
       errors.push("labels must be a boolean");
+    }
+    if ("label" in args) {
+      if (!isAgentLabel(args.label)) {
+        errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+      } else if (args.labels === true) {
+        errors.push("agent-screenshot takes label or labels: true, not both");
+      }
     }
     // Full size (issue #584): the default image is smaller.
     if ("full" in args && typeof args.full !== "boolean") errors.push("full must be a boolean");
   } else if (command === "agent-console") {
-    // A tab and a time, never an expression: nothing runs in the page (mcp-forms F23).
-    noExtraFields(args, ["tab", "since"], errors, "args.");
+    // A tab, a time and filters, never an expression: nothing runs in the page (mcp-forms F23;
+    // agent-browser-parity behaviour 11, P18).
+    noExtraFields(
+      args,
+      ["tab", "since", "pattern", "limit", "levels", "requests"],
+      errors,
+      "args.",
+    );
     checkTabArg(args, errors);
     if ("since" in args && !isCount(args.since)) {
       errors.push("since must be a non-negative integer (ms since the epoch)");
+    }
+    if ("pattern" in args && !isMatchText(args.pattern)) {
+      errors.push(`pattern must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    }
+    if ("limit" in args && !isInt(args.limit, 1, CONSOLE_LIMIT_MAX)) {
+      errors.push(`limit must be a whole number from 1 to ${CONSOLE_LIMIT_MAX}`);
+    }
+    if ("levels" in args && !isLevelList(args.levels)) {
+      errors.push('levels must be a list of "error", "warn", "info" and "log", each once');
+    }
+    if ("requests" in args && args.requests !== "all") errors.push('requests must be "all"');
+  } else if (command === "agent-inspect") {
+    // One element by its label, never a selector or an expression (agent-browser-parity P22,
+    // P3, P8): the facts it reads are fixed.
+    noExtraFields(args, ["tab", "label"], errors, "args.");
+    checkTabArg(args, errors);
+    if (!isAgentLabel(args.label)) {
+      errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+    }
+  } else if (command === "agent-plan") {
+    // A task and the sites it will use, never a grant or an allowance (agent-browser-parity
+    // P23): the browser reads each site as a host name and asks every time.
+    noExtraFields(args, ["task", "sites"], errors, "args.");
+    if (!isPlanTask(args.task)) {
+      errors.push(`task must be a string of 1 to ${MAX_PLAN_TASK} characters`);
+    }
+    if (!isPlanSites(args.sites)) errors.push(PLAN_SITES_SHAPE);
+  } else if (command === "agent-wait") {
+    // A text, a list's query or both, never a selector or a script (agent-browser-parity
+    // behaviour 10, P3, P8), and a time within the wait's bound.
+    noExtraFields(args, ["tab", "text", "query", "timeout"], errors, "args.");
+    checkTabArg(args, errors);
+    if (!("text" in args) && !("query" in args)) {
+      errors.push("agent-wait takes text, query or both");
+    }
+    if ("text" in args && !isMatchText(args.text)) {
+      errors.push(`text must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    }
+    if ("query" in args && !isMatchText(args.query)) {
+      errors.push(`query must be 1 to ${MAX_LIST_QUERY} characters of one line`);
+    }
+    if ("timeout" in args && !isInt(args.timeout, 1, AGENT_WAIT_FOR.maxS)) {
+      errors.push(`timeout must be a whole number of seconds from 1 to ${AGENT_WAIT_FOR.maxS}`);
     }
   } else if (command === "agent-elements") {
     // A list takes no selector (mcp-forms F2): its filters match the checked copies' words.
@@ -992,6 +1106,17 @@ export type StepListArgs = {
 };
 export type TabArgs = { tab: string };
 export type FillField = { label: string; value: string | boolean };
+/** A plan's task as the message carries it; the browser checks its characters (planTaskProblem). */
+const isPlanTask = (v: unknown) =>
+  typeof v === "string" && v.length > 0 && [...v].length <= MAX_PLAN_TASK;
+/** A plan's sites as the message carries them; the browser reads each (planSiteHost). */
+const isPlanSites = (v: unknown): v is string[] =>
+  Array.isArray(v) &&
+  v.length >= 1 &&
+  v.length <= MAX_PLAN_SITES &&
+  v.every((h) => typeof h === "string" && h.length > 0 && h.length <= MAX_PLAN_HOST);
+const PLAN_SITES_SHAPE = `sites must be 1 to ${MAX_PLAN_SITES} host names, each a string of 1 to ${MAX_PLAN_HOST} characters`;
+
 export type AgentArgs = {
   "agent-hello": {
     client: { name: string; version?: string };
@@ -1013,14 +1138,29 @@ export type AgentArgs = {
   "agent-close": TabArgs;
   "agent-ping": Record<string, never>;
   "agent-cancel": { id: number };
-  "agent-keys": TabArgs & { keys: string };
+  "agent-keys": TabArgs & { keys?: string; label?: string };
   "agent-show": TabArgs;
   "agent-elements": TabArgs & { query?: string; kinds?: string[]; hrefs?: boolean; full?: boolean };
-  "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean };
+  "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean; count?: 2 };
   "agent-fill": TabArgs &
     StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
-  "agent-screenshot": TabArgs & { labels?: boolean; full?: boolean };
-  "agent-console": TabArgs & { since?: number };
+  "agent-screenshot": TabArgs & {
+    labels?: boolean;
+    full?: boolean;
+    label?: string;
+    save_as?: string;
+  };
+  "agent-console": TabArgs & {
+    since?: number;
+    pattern?: string;
+    limit?: number;
+    levels?: ConsoleLevel[];
+    requests?: "all";
+  };
+  "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
+  "agent-inspect": TabArgs & { label: string };
+  "agent-plan": { task: string; sites: string[] };
+  "agent-press": TabArgs & StepListArgs & { label: string; key: PressKey; read?: boolean };
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
     StepListArgs &
@@ -1203,6 +1343,13 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
       args: { name, spec, base, purpose, ...(isApiOnly(only) ? { only: [...only] } : {}) },
     };
   }
+  if (command === "agent-plan") {
+    const { task, sites } = args;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused both
+    return isPlanTask(task) && isPlanSites(sites)
+      ? { command, args: { task: task as string, sites: [...sites] } }
+      : null;
+  }
   if (command === "agent-save") {
     const { name, content } = args;
     // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused the name with the same saveNameProblem
@@ -1242,8 +1389,15 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-keys") {
-    // Stryker disable next-line ConditionalExpression: checkRequest refused keys that are no string
-    return typeof args.keys === "string" ? { command, args: { tab, keys: args.keys } } : null;
+    const { keys, label } = args;
+    return {
+      command,
+      args: {
+        tab,
+        ...(typeof keys === "string" ? { keys } : {}),
+        ...(typeof label === "string" ? { label } : {}),
+      },
+    };
   }
   if (command === "agent-elements") {
     const { query: q, kinds: k, hrefs: h } = list;
@@ -1259,8 +1413,14 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-activate") {
+    const count = args.count === 2 ? { count: 2 as const } : {};
     return typeof args.label === "string"
-      ? { command, args: { tab, label: args.label, ...list, ...read } }
+      ? { command, args: { tab, label: args.label, ...list, ...read, ...count } }
+      : null;
+  }
+  if (command === "agent-press") {
+    return typeof args.label === "string" && isPressKey(args.key)
+      ? { command, args: { tab, label: args.label, key: args.key, ...list, ...read } }
       : null;
   }
   if (command === "agent-hover") {
@@ -1299,20 +1459,49 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-screenshot") {
-    const { labels } = args;
+    const { labels, label, save_as } = args;
+    // Stryker disable next-line ConditionalExpression: checkRequest refused a bad name with the same screenshotSaveAsProblem
+    if ("save_as" in args && screenshotSaveAsProblem(save_as) !== null) return null;
     return {
       command,
       args: {
         tab,
         ...(typeof labels === "boolean" ? { labels } : {}),
         ...(typeof full === "boolean" ? { full } : {}),
+        ...(typeof label === "string" ? { label } : {}),
+        ...(typeof save_as === "string" ? { save_as } : {}),
+      },
+    };
+  }
+  if (command === "agent-inspect") {
+    return typeof args.label === "string" ? { command, args: { tab, label: args.label } } : null;
+  }
+  if (command === "agent-wait") {
+    const { text, timeout } = args;
+    return {
+      command,
+      args: {
+        tab,
+        ...(typeof text === "string" ? { text } : {}),
+        ...(typeof query === "string" ? { query } : {}),
+        ...(typeof timeout === "number" ? { timeout } : {}),
       },
     };
   }
   // Stryker disable next-line ConditionalExpression: agent-console is the only command left by this line
   if (command === "agent-console") {
-    const { since } = args;
-    return { command, args: { tab, ...(typeof since === "number" ? { since } : {}) } };
+    const { since, pattern, limit, levels, requests } = args;
+    return {
+      command,
+      args: {
+        tab,
+        ...(typeof since === "number" ? { since } : {}),
+        ...(typeof pattern === "string" ? { pattern } : {}),
+        ...(typeof limit === "number" ? { limit } : {}),
+        ...(Array.isArray(levels) ? { levels: levels.filter(isConsoleLevel) } : {}),
+        ...(requests === "all" ? { requests } : {}),
+      },
+    };
   }
   return null;
 }
@@ -1359,8 +1548,14 @@ const isCount = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
  * untrusted-content delimiters, and how many elements were left out (security.md M31).
  */
 function checkElementsResult(result: Obj, errors: string[]) {
-  noExtraFields(result, ["url", "title", "elements", "dropped", "repeated"], errors, "result.");
+  noExtraFields(
+    result,
+    ["url", "title", "elements", "dropped", "repeated", "offscreen"],
+    errors,
+    "result.",
+  );
   checkRepeated(result, errors);
+  checkOffscreen(result, errors);
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
   if (!insideDelimiters(result.elements)) {
     errors.push("result.elements must be inside the untrusted-content delimiters");
@@ -1387,12 +1582,43 @@ function checkRepeated(result: Obj, errors: string[]) {
 }
 
 /**
+ * How many elements of the listed kinds are off screen, above and below
+ * (agent-browser-parity behaviour 8): two counts, at least one above zero (nothing off screen is
+ * said by leaving the field out), `capped` only as true, and only with a list.
+ */
+function checkOffscreen(result: Obj, errors: string[]) {
+  if (!("offscreen" in result)) return;
+  if (!("elements" in result)) {
+    errors.push("result.offscreen comes only with result.elements");
+    return;
+  }
+  const o = result.offscreen as Obj;
+  const counts =
+    typeof o === "object" &&
+    o !== null &&
+    !Array.isArray(o) &&
+    Object.keys(o).every((k) => k === "above" || k === "below" || k === "capped") &&
+    isCount(o.above) &&
+    isCount(o.below) &&
+    // A query's search that stopped at its limit with no match past the cap (P14) is one.
+    ((o.above as number) + (o.below as number) > 0 || o.capped === true) &&
+    (!("capped" in o) || o.capped === true);
+  if (!counts) {
+    errors.push(
+      "result.offscreen must be counts above and below, at least one of them above zero, or " +
+        "capped",
+    );
+  }
+}
+
+/**
  * The element list a step returns when asked with `elements` (issue #584), checked as
  * `agent-elements`' own (security.md M31): inside the untrusted-content delimiters with how many
  * were left out, or why there is none, in fixed words.
  */
 function checkStepList(result: Obj, errors: string[]) {
   checkRepeated(result, errors);
+  checkOffscreen(result, errors);
   const listed = "elements" in result;
   if (listed !== "dropped" in result) {
     errors.push("result.elements and result.dropped come together");
@@ -1481,6 +1707,7 @@ function checkOpenResult(result: Obj, errors: string[]) {
       "elements",
       "dropped",
       "repeated",
+      "offscreen",
       "unlisted",
       "loadError",
       "read",
@@ -1521,33 +1748,108 @@ function checkConsoleResult(result: Obj, errors: string[]) {
   if (!isCount(result.dropped)) errors.push("result.dropped must be a non-negative integer");
 }
 
+/** The longest a wait's result may say it took: twice its bound, for a probe that ran late. */
+const MAX_WAITED_MS = 2 * AGENT_WAIT_FOR.maxS * 1000;
+
+/**
+ * `agent-inspect`'s result (agent-browser-parity P22): the page, the element's tag, attributes
+ * and styles inside the untrusted-content delimiters, its box and whether it is visible, and
+ * Vimma's own words: in a frame, what kind of secret it is, how many aria- attributes were left
+ * out. Never a value.
+ */
+function checkInspectResult(result: Obj, errors: string[]) {
+  noExtraFields(
+    result,
+    ["url", "title", "element", "box", "visible", "frame", "secret", "left"],
+    errors,
+    "result.",
+  );
+  checkFields(result, "result", { strings: ["url", "title"] }, errors);
+  if (!insideDelimiters(result.element)) {
+    errors.push("result.element must be inside the untrusted-content delimiters");
+  }
+  if (!parseInspectBox(result.box)) {
+    errors.push("result.box must be whole numbers x, y, width and height");
+  }
+  if (typeof result.visible !== "boolean") errors.push("result.visible must be a boolean");
+  if ("frame" in result && result.frame !== true) {
+    errors.push("result.frame must be true when present");
+  }
+  if ("secret" in result && !INSPECT_SECRETS.includes(result.secret as string)) {
+    errors.push('result.secret must be "password", "card" or "code"');
+  }
+  const left = result.left as number;
+  if ("left" in result && !(isCount(left) && left > 0 && left <= INSPECT_LEFT_MAX)) {
+    errors.push(`result.left must be an integer from 1 to ${INSPECT_LEFT_MAX}`);
+  }
+}
+
+/**
+ * `agent-wait`'s result (agent-browser-parity behaviour 10): the page, which of the asked things
+ * was found or null when the time ran out, and how long the wait took in ms, within twice its
+ * bound; nothing of the page's text.
+ */
+function checkWaitResult(result: Obj, errors: string[]) {
+  noExtraFields(result, ["url", "title", "found", "waited"], errors, "result.");
+  checkFields(result, "result", { strings: ["url", "title"] }, errors);
+  if (!(result.found === "text" || result.found === "element" || result.found === null)) {
+    errors.push('result.found must be "text", "element" or null');
+  }
+  if (!isInt(result.waited, 0, MAX_WAITED_MS)) {
+    errors.push(`result.waited must be a whole number of ms from 0 to ${MAX_WAITED_MS}`);
+  }
+}
+
 /** The image types a screenshot comes in (mcp-forms F19). */
 const SCREENSHOT_TYPES = Object.freeze(["image/png", "image/jpeg"]);
+/**
+ * The longest result line of a saved screenshot: a name of 100 characters, words, and the folder
+ * as shown, which `[mcp] download_dir` may set to an absolute path of up to PATH_MAX (4,096).
+ */
+const SCREENSHOT_SAVED_MAX = 4400;
 /** Base64 of at least one byte, padded: what `convertToBlob`'s bytes encode to. */
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 /**
  * `agent-screenshot`'s result (mcp-forms F19, F20; security.md M31): the page, a PNG or JPEG in
  * base64 that fits the reply line, its size in pixels, and with labels asked how many were drawn
- * and whether the element list was stale.
+ * and whether the element list was stale; `crop` when it is the box of one element
+ * (agent-browser-parity behaviour 9), which draws no labels.
  */
 function checkScreenshotResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
-    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale"],
+    ["url", "title", "mimeType", "data", "width", "height", "labels", "stale", "crop", "saved"],
     errors,
     "result.",
   );
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
-  if (!(SCREENSHOT_TYPES as readonly unknown[]).includes(result.mimeType)) {
+  // agent-browser-parity P19: a screenshot saved with save_as is a file, and the result one line
+  // that names it, in place of the image.
+  const saved = "saved" in result;
+  if (saved) {
+    const line = result.saved;
+    if (
+      typeof line !== "string" ||
+      !line ||
+      line.length > SCREENSHOT_SAVED_MAX ||
+      /[\r\n\u2028\u2029]/.test(line)
+    ) {
+      errors.push(`result.saved must be one line of at most ${SCREENSHOT_SAVED_MAX} characters`);
+    }
+    if ("mimeType" in result || "data" in result) {
+      errors.push("result.saved comes without result.mimeType and result.data");
+    }
+  } else if (!(SCREENSHOT_TYPES as readonly unknown[]).includes(result.mimeType)) {
     errors.push(`result.mimeType must be one of ${SCREENSHOT_TYPES.join(", ")}`);
   }
   const data = result.data;
   if (
-    typeof data !== "string" ||
-    !data ||
-    data.length > AGENT_SCREENSHOT.base64 ||
-    !BASE64.test(data)
+    !saved &&
+    (typeof data !== "string" ||
+      !data ||
+      data.length > AGENT_SCREENSHOT.base64 ||
+      !BASE64.test(data))
   ) {
     errors.push(`result.data must be base64 of at most ${AGENT_SCREENSHOT.base64} characters`);
   }
@@ -1563,6 +1865,10 @@ function checkScreenshotResult(result: Obj, errors: string[]) {
   if ("stale" in result) {
     if (!("labels" in result)) errors.push("result.stale comes only with result.labels");
     else if (result.stale !== true) errors.push("result.stale must be true when present");
+  }
+  if ("crop" in result) {
+    if (result.crop !== true) errors.push("result.crop must be true when present");
+    else if ("labels" in result) errors.push("result.crop comes without result.labels");
   }
 }
 
@@ -1590,6 +1896,7 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
       "elements",
       "dropped",
       "repeated",
+      "offscreen",
       "unlisted",
       "loadError",
       ...extra,
@@ -2015,6 +2322,7 @@ export const API_HINT_COMMANDS = Object.freeze([
   "agent-keys",
   "agent-elements",
   "agent-activate",
+  "agent-press",
   "agent-fill",
   "agent-hover",
   "agent-screenshot",
@@ -2155,6 +2463,13 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
   } else if (command === "agent-elements") {
     checkElementsResult(result, errors);
   } else if (command === "agent-activate") {
+    // agent-browser-parity P17: a double-click whose second press did not run.
+    checkActivateResult(result, errors, [...STEP_READ_FIELDS, "once"]);
+    if ("once" in result && result.once !== true) {
+      errors.push("result.once must be true when present");
+    }
+  } else if (command === "agent-press") {
+    // agent-browser-parity P16: a key's result is a click's.
     checkActivateResult(result, errors, STEP_READ_FIELDS);
   } else if (command === "agent-fill") {
     checkFillResult(result, errors);
@@ -2164,6 +2479,15 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
     checkScreenshotResult(result, errors);
   } else if (command === "agent-console") {
     checkConsoleResult(result, errors);
+  } else if (command === "agent-wait") {
+    checkWaitResult(result, errors);
+  } else if (command === "agent-inspect") {
+    checkInspectResult(result, errors);
+  } else if (command === "agent-plan") {
+    // The sites as the user allowed them and whether a grant is in force; never the task back.
+    noExtraFields(result, ["sites", "granted"], errors, "result.");
+    if (!isPlanSites(result.sites)) errors.push(`result.${PLAN_SITES_SHAPE}`);
+    if (typeof result.granted !== "boolean") errors.push("result.granted must be a boolean");
   } else if (command === "agent-api-find") {
     checkApiFindResult(result, errors);
   } else if (command === "agent-api-call") {

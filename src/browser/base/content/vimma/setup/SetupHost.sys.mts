@@ -520,7 +520,8 @@ export const SetupHost = {
     const inForce = inForceFor(text, rt);
     const engines = step.id === "search_engine" ? (await this.engines()).names : [];
     const omarchy = step.id === "colours" ? await ThemeHost.omarchyFound() : false;
-    const { choices, selected } = stepChoices(step, inForce, { engines, omarchy });
+    const mac = !!ConfigHost.keymap?.mac;
+    const { choices, selected } = stepChoices(step, inForce, { engines, omarchy, mac });
     const serial = nextSerial++;
     const agent = step.id === "agents" ? McpHost.setupAgent() : {};
     // Only an arrival takes one: a redraw after an `enter` spent it takes none, and "on" is

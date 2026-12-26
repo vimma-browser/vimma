@@ -17,7 +17,8 @@ upstream Firefox version and patch count; `:bug` writes a redacted report") and 
   counts, and whether the control socket is on. It is read-only; `r` (page reload) or Refresh
   reads everything again; `j` / `k` scroll it.
 - As a user filing a bug, `:bug` copies the same as text, without URLs, page titles or paths
-  under my home directory, so I can paste it into an issue.
+  under my home directory, so I can paste it into an issue. (Since changed: it also opens the bug
+  report form; see Design, "`:bug`".)
 
 ## Design
 
@@ -71,6 +72,15 @@ IS_SECURE_CHROME_UI`; no `URI_*_IN_CHILD` flag, so it loads in the parent proces
   home matches as a whole name in either Unicode normal form, #1173, rules and limits in
   [security §22](../security/22-bug-report.md)). The page has a
   "Copy redacted report" button for the same.
+  (Since changed: `:bug` runs the action `report_bug`, issue
+  [#2533](https://github.com/vimma-browser/vimma/issues/2533). It opens GitHub's bug report form in
+  a new tab instead of `about:vimma`, with the version, the install type and the distribution
+  filled in where Vimma knows them, and copies the same report, because the report is made to go
+  into that form. The report never enters the form's address, and a notice says whether it was
+  copied. `about:vimma#bug` and the page's button copy it as before. `:feature`
+  (`request_feature`) opens the feature request form, and `:version` (`version`) shows the line
+  `Vimma X, Firefox Y, Build ID Z`, which Enter copies. The forms never open in the agent
+  workspace; [security §22](../security/22-bug-report.md), BG9.)
 
 ## Tests (written first)
 
@@ -98,7 +108,8 @@ patch count + 1 fails `the patch count is the number of src/**/*.patch - "11" ==
   session restore that loads an `about:vimma` tab before that shows an error page until reloaded.
 - The key log sees what `_dispatch` sees: keys the goto picker, the `/` search input and the help
   filter take never reach it; an ambiguous key resolved by its timeout shows as `…`.
-- `:bug` copies to the clipboard; it writes no file and opens no issue. Workspace names stay in
+- `:bug` copies to the clipboard; it writes no file and opens no issue (Since changed: it opens
+  the form for one, which the user submits). Workspace names stay in
   the report (they are the user's labels, not page titles).
 - `patches.json` is as of the last `npm run import`; a build imported without it says so in the
   section.

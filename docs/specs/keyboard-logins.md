@@ -153,6 +153,10 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
    that is embedded in a web page, the tab **must** be in insert mode: every key except `Esc` and
    Vimma's global chords reaches the frame. `Esc` returns to normal mode and gives focus back to
    the page.
+   (Since changed: an add-on's options page that about:addons shows inline counts as such a
+   frame of about:addons, though it sits in a `<browser>` of about:addons' own rather than in a
+   frame of its tree: focus in it is insert mode, and `Esc` returns to normal mode with focus on
+   about:addons, #2567.)
 10. **Hints.** `f` **must** label what can be clicked inside an extension's frame that is embedded
     in the page and on screen, and typing a label presses that element, as in any other frame
     (decision 17). Top-level extension pages (an options page in a tab, a popup) stay as they
@@ -548,6 +552,13 @@ decisions 3 and 4 are about passwords.
    principal, never from a report by the page, so that a page cannot claim it. Reason: a menu the
    user moved into is a place to type and pick, and a `j` that scrolls the page under it, or an
    `x` that closes the tab, is never what was meant.
+   (Since changed: an extension's document in a `<browser>` that a page of the tab holds, as
+   about:addons holds an add-on's inline options page, counts too, while the parent's focused
+   element is that `<browser>`. Its context tree is apart from the tab's, and about:addons runs in
+   the parent process, whose own focus moves `focusedContentBrowsingContext` does not follow; the
+   parent's focused element does. Reason: an options page is a place to type, as a menu is, and
+   before this the tab stayed in normal mode with the field focused, so letters ran Vimma's
+   actions and `Esc` did not leave it, #2567.)
 9. **Hints in an extension's frame come from an actor of their own.** A second, smaller actor
    pair, `VimmaFrameHints`, is registered for `moz-extension:` documents with `allFrames`, and
    answers only in a frame embedded in a web page. It handles two messages: collect the targets'

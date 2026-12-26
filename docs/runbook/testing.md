@@ -87,8 +87,8 @@ target is gone. It fails before writing anything on a `.ts` with a `.js` twin in
 `tests/browser/`. A file whose types cannot be erased, or whose erased text does not parse as a
 script (a leftover `import` or `export`), loses its erased copy; the step writes the other files,
 then fails, naming the file, line and column. A line in a failure is the same line of the `.ts`
-file. `./mach mochitest` run by hand uses the files of the last run. No test is converted yet
-([ADR-029](../adr/029-mochitests-typescript-erased.md), #2443).
+file. `./mach mochitest` run by hand uses the files of the last run. Every test and head file
+is TypeScript ([ADR-029](../adr/029-mochitests-typescript-erased.md), #2443).
 
 An erased test is a file in `engine/`, not a link into the checkout, so a test cannot find the
 repository from its own path. `npm run mochitest` passes the checkout's path to the browser as
@@ -159,6 +159,30 @@ the test browser and fails a test's window, vsync and focus checks
 `nsIAlertsService`. `npm run mochitest -- --desktop-dbus` keeps the caller's bus, for a run that
 needs the desktop's own services; its notifications then reach the desktop, and the keyring tests
 write entries under a random `test-` label into the desktop's keyring and remove them.
+
+### Test browsers stay off the desktop's display
+
+Firefox on Linux draws on the desktop's Wayland compositor whenever `WAYLAND_DISPLAY` is set, even
+when `DISPLAY` names an Xvfb, so a test browser meant for an Xvfb could open on the developer's
+desktop. Every runner that starts a browser therefore gives it X11 only (`tools/display-env.ts`):
+no `WAYLAND_DISPLAY` or `WAYLAND_SOCKET`, `GDK_BACKEND=x11` and `MOZ_ENABLE_WAYLAND=0`. That covers
+`npm run mochitest`, the e2e harness (on its own Xvfb and on the caller's `DISPLAY`), the promo
+recorder and the update rehearsal; `npm run sites` and the agent bench launch through the e2e
+harness's launcher.
+
+A headed mochitest (`npm run mochitest -- --headed`) on Linux needs an Xvfb of its own, and refuses
+to start with `DISPLAY` unset or below `:100`, where a desktop's own display lives (Xorg's or
+XWayland's `:0`, and `:1` and up beside a second session):
+
+```sh
+Xvfb :100 -screen 0 1280x800x24 &     # any free display from :100 up
+DISPLAY=:100 npm run mochitest -- --artifact --headed tests/browser/browser_vimma_<name>.ts
+import -window root -display :100 shot.png   # to see what the window shows
+```
+
+The run's log says `display: x11` in mozinfo's line. The e2e harness, given such a `DISPLAY`,
+starts an Xvfb of its own instead. On macOS the build draws with Cocoa, and a
+headed run opens its window on the desktop as before.
 
 ### The control socket (spec m0-control-server)
 
@@ -292,19 +316,20 @@ titles itself `long <top|middle|bottom> <navigation type>`, so after a restart t
 page says `back_forward` (SessionStore restores it from its history entry) where the stale
 saved label still says `navigate` (`m3-restart-scroll`). Without Xvfb, `MOZ_HEADLESS=1` runs every scenario that takes no screenshot.
 
-Without `DISPLAY` (CI) the harness starts its own Xvfb at 1280×800×24; with a desktop, pass
-`--xvfb` for screenshots and to keep the window off your screen. The browser never inherits
+Without `DISPLAY` (CI), or with a desktop's `DISPLAY` (below `:100`), the harness starts its own
+Xvfb at 1280×800×24, so the window stays off your screen. With `DISPLAY` on an Xvfb of your own
+(`:100` or higher) it draws there; pass `--xvfb` for screenshots. The browser never inherits
 your desktop's environment: it gets an allowlisted env (no `GDK_SCALE`, `QT_*`, `GTK_THEME`,
 Wayland or locale; `HOME` and `TMPDIR` inside the temp profile) and the profile pins
 `layout.css.devPixelsPerPx=1.0` and a light theme, so local screenshots match CI's. Timeouts are
 hard: a scenario's deadline kills its launch and any running `vimma-ctl`. The whole suite has a
-7.5-minute budget (`--budget SECS`, default 450), the warm-up start aside. 450 s, because the
-slowest CI runs took about 9.4 s of wall time a scenario, start and quit included (300.1 s for
-32 scenarios on #1884, where 5 minutes ran out before the last two; issue #1894): it fits 47
-scenarios at that pace. Raising it, rather than splitting the scenarios over a second job, keeps
+10-minute budget (`--budget SECS`, default 600), the warm-up start aside. 600 s, because the
+slowest CI run took about 10.7 s of wall time a scenario, start and quit included (451 s for the
+first 42 of 47 scenarios on #2596, where 7.5 minutes ran out before the last five; earlier,
+300.1 s for 32 on #1884): it fits 54 scenarios at 11 s. Raising it, rather than splitting the scenarios over a second job, keeps
 them in the required `mochitest (artifact build)` check without another engine download and
 artifact build. `tools/e2e/test/runner.test.ts` ("the default budget") fails once the committed
-scenarios no longer fit at 9.5 s each; raise the budget then, together with that job's
+scenarios no longer fit at 11 s each; raise the budget then, together with that job's
 `timeout-minutes` in `e2e.yml`, or split the suite.
 Exit 0: nothing failed (pending is not failure, nor a pass); 1: a failure; 2: usage.
 
@@ -432,7 +457,8 @@ Baselines are plain git blobs, not LFS (the spec's "LFS: not now" says when to r
   desktop's low numbers, and a stale lock is skipped, not reused) and tries the next one when
   another server takes it first. A sandbox without `/tmp/.X11-unix` write access cannot start
   it.
-- The browser opens on your desktop: you have `DISPLAY` set and did not pass `--xvfb`.
+- The harness starts its own Xvfb although `DISPLAY` is set: it uses the caller's `DISPLAY` only
+  from `:100` up (an Xvfb of your own), never a desktop's display below that, and over X11 only.
 - `no usable control socket within 30000 ms`: the build has no control server yet, the pref did
   not apply (check `user.js` with `--keep`), or the browser is stuck; the message ends with the
   browser's stderr. `--discovery-timeout SECS` for a slow machine.

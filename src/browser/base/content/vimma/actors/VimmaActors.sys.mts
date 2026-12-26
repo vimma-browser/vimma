@@ -26,7 +26,7 @@ import { isEmbeddedExtensionFrame } from "./extension-frame.mjs";
 import { pressKeyLater } from "./enter-key.mjs";
 import { forgetMark } from "./submit-marks.mjs";
 
-import type { BlockReply } from "../core/hints.mjs";
+import type { BlockReply, OffscreenCount } from "../core/hints.mjs";
 import type { GrepAsk } from "./grep-page.mjs";
 import type { BlockMessage } from "./block.mjs";
 import type { BlockKind } from "../core/blocks.mjs";
@@ -73,6 +73,11 @@ export interface HintTarget {
    * apart
    */
   form?: { key: string; method: string; action: string };
+  /**
+   * an agent's `vimma_elements` asked with a `query` only: a match wholly above or below its
+   * frame's viewport (docs/specs/agent-browser-parity.md P14); `rect` is its box, not clipped
+   */
+  offscreen?: true;
   /**
    * in an extension's frame embedded in the page: collected and pressed through the
    * VimmaFrameHints actor (docs/specs/keyboard-logins.md, decision 9)
@@ -121,7 +126,7 @@ const keysSent: WeakMap<WindowGlobalParent, number> = new WeakMap();
  * another window's `f` must not void a window's, and an agent's `f`, keyed by its tab's
  * <browser>, neither voids the user's hint mode in the same window nor is voided by it.
  */
-const liveGen: WeakMap<Window | MozBrowser, number> = new WeakMap();
+const liveGen: WeakMap<object, number> = new WeakMap();
 
 /**
  * Per browser, how its last collection's top frame ended (hintCollectReason), or "threw" when
@@ -603,7 +608,11 @@ export const VimmaActors = {
    *   something with (docs/specs/hover.md decision 10); `extensionFrames`: the user's login key
    *   on a password manager's list (docs/specs/keyboard-logins.md, behaviour 18, decision 24):
    *   the targets of these extension frames only (by browsing context id), each while it shows
-   *   the document that was checked, none of the page's
+   *   the document that was checked, none of the page's; `offscreen`, with `elements`: filled
+   *   with the sum of each listed frame's off-screen count (agent-browser-parity behaviour 8);
+   *   `probe`, with `elements`: an agent's `vimma_wait` (agent-browser-parity behaviour 10), which
+   *   reaches the frames a list reaches but keeps nothing in them, voids no other collection and
+   *   is voided by none, and counts nothing off screen
    */
   async collectHints(
     browser: MozBrowser,
@@ -614,18 +623,33 @@ export const VimmaActors = {
       hoverToo = false,
       extensionFrames,
       filterTexts = false,
+      offscreen,
+      probe = false,
+      query: listQuery,
+      kinds,
     }: {
       agent?: boolean;
       elements?: boolean;
       hoverToo?: boolean;
       extensionFrames?: ReadonlyMap<number, WindowGlobalParent>;
       filterTexts?: boolean;
+      offscreen?: OffscreenCount;
+      probe?: boolean;
+      /** An agent's list: its query, which reaches the whole page, and its kinds (P14). */
+      query?: string;
+      kinds?: readonly string[];
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
     // A <browser>'s document has no view only once its window has closed, where liveGen.set
     // throws: the collection fails, as before the type said so.
-    const key = agent ? browser : (browser.ownerDocument.defaultView as Window);
+    // A probe is its own: a list in progress on the same tab must not lose to it.
+    const key =
+      agent && elements && probe
+        ? {}
+        : agent
+          ? browser
+          : (browser.ownerDocument.defaultView as Window);
     liveGen.set(key, gen);
     const live = () => liveGen.get(key) === gen;
     const frameTimeout = Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT);
@@ -646,6 +670,8 @@ export const VimmaActors = {
     const blocks = !agent && action === "hint.element";
     const hover = !agent && action === "hint.hover";
     const texts = agent && !elements;
+    // agent-browser-parity P14: an agent's list asked with a query, not a wait's look.
+    const whole = agent && elements && !probe && listQuery !== undefined;
     // The user's own collection only: an agent's hints keep their labels (decision 3).
     // The login key's list labels only an extension frame's targets: no page text is wanted.
     const filter = filterTexts && !agent && !extensionFrames;
@@ -727,6 +753,8 @@ export const VimmaActors = {
           elements: agent && elements,
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
+          ...(agent && elements && probe ? { probe: true } : {}),
+          ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),
           ...(filter ? { filterTexts: true } : {}),
         });
         raw = await Promise.race([query, late]);
@@ -743,6 +771,7 @@ export const VimmaActors = {
         elements: agent && elements,
         hover,
         filterTexts: filter,
+        whole,
       });
       if (depth === 0) {
         lastReasons.set(browser, hintCollectReason({ queried, raw, reply, live: live() }));
@@ -750,12 +779,22 @@ export const VimmaActors = {
       // A reply came from the actor of `wg`'s document, so there is one.
       if (!reply || !wg || !live()) return;
       ms += reply.ms;
+      if (offscreen && reply.offscreen) {
+        offscreen.above += reply.offscreen.above;
+        offscreen.below += reply.offscreen.below;
+        if (reply.offscreen.capped) offscreen.capped = true;
+      }
       // The login key's labels are the list's alone: the page is visited only for its frames.
       for (const t of extensionFrames ? [] : reply.targets) {
         if (out.length >= MAX_HINTS) break;
-        const rect = intersect(offset(t.rect, origin), frame);
+        // A query's match off screen (P14) is outside its frame's viewport by definition: its
+        // box is kept as it is, for its order among the matches.
+        const rect = t.offscreen
+          ? offset(t.rect, origin)
+          : intersect(offset(t.rect, origin), frame);
         if (!rect) continue;
         const target: HintTarget = { gen, bc, wg, id: t.id, kind: t.kind, href: t.href, rect };
+        if (t.offscreen) target.offscreen = true;
         if (texts || filter) target.text = t.text ?? "";
         if (t.agent) {
           target.info = t.agent;

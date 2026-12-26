@@ -209,3 +209,31 @@ export function parseAgentForms(value: unknown): AgentForm[] | null {
     return null;
   }
 }
+
+/**
+ * What an editor's name says it holds, among the secrets a fill never sets (F6), as a list of
+ * word patterns. A rich text editor has no type and no autocomplete field name that Firefox
+ * reads, so a region a page draws as a password, one-time-code or card field is known by its
+ * name (agent-browser-parity P15; security.md M27). English words only, as form autofill's own
+ * patterns are mostly English: a page in another language is caught by its autocomplete
+ * attribute or its dots, which the child checks.
+ */
+const EDITOR_SECRETS: [RegExp, "password" | "code" | "card"][] = [
+  [/\b(card|cc)[\s_-]*(number|num|no)\b|\bc[vs]c\b|\bcvv2?\b|\bexpir(y|ation)\b/i, "card"],
+  [
+    /\b(one[\s_-]*time|otp|totp|2fa|mfa)\b|\b(verification|confirmation|auth(entication)?|security|sms)[\s_-]*(code|pin)\b/i,
+    "code",
+  ],
+  [/\b(pass(word|code|phrase)?|pwd|pin)\b/i, "password"],
+];
+
+/**
+ * The secret a rich text editor's name or placeholder says it is (P15), or undefined.
+ * @param words  its caption, as the child read it
+ */
+export function editorSecretOf(
+  words: string | undefined,
+): "password" | "code" | "card" | undefined {
+  if (!words) return undefined;
+  return EDITOR_SECRETS.find(([pattern]) => pattern.test(words))?.[1];
+}

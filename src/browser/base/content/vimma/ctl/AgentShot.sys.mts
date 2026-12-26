@@ -21,10 +21,14 @@
 import {
   AGENT_SCREENSHOT,
   AGENT_SCREENSHOT_SMALL,
+  labelRefusal,
+  screenshotCrop,
+  screenshotCropScale,
   screenshotEncodings,
   screenshotLabels,
   screenshotScale,
 } from "../core/agent-act.mjs";
+import { SCREENSHOT_SAVE_MAX_BYTES } from "../core/agent-save.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { isEmbeddedExtensionFrame } from "../host/extension-frames.mjs";
@@ -43,22 +47,48 @@ const DRAW_TIMEOUT_MS = 10000;
 
 /** Why a screenshot is refused (F18, F19, F21; keyboard-logins behaviour 15). */
 export const SHOT_REFUSALS = Object.freeze({
-  sensitive: "a payment or password field on screen has a value; Vimma does not capture it",
-  unchecked: "Vimma could not check every frame of this page for payment fields",
+  sensitive:
+    "a payment or password field on screen has a value; Vimma does not capture it: call " +
+    "vimma_read_page to read the page instead",
+  unchecked:
+    "not every frame of this page could be checked for payment fields: call vimma_read_page to " +
+    "read the page instead",
   extensionFrame:
     "an extension has a frame of its own on this page, such as a password manager's menu; " +
-    "Vimma takes no screenshot of the page while it is there",
-  notWeb: "screenshots are taken only of http and https pages",
-  scrolled: "the page scrolled while the screenshot was taken; try again",
-  acting: "the agent is acting on this tab; try again when that call is done",
+    "Vimma takes no screenshot of the page while it is there: ask the user to close it, then " +
+    "try again",
+  notWeb: "screenshots are taken only of http and https pages: open one with vimma_open",
+  scrolled: "the page scrolled while the screenshot was taken: try again",
+  acting: "the agent is acting on this tab: try again when that call is done",
   unpainted: "the tab is not painted in the background: call vimma_show first",
-  tooLarge: "the screenshot is too large",
-  failed: "Vimma could not take a screenshot of this page",
+  tooLarge:
+    "the screenshot is too large: call vimma_screenshot with label for one element of the page",
+  // agent-browser-parity P19: a saved PNG over SCREENSHOT_SAVE_MAX_BYTES.
+  fileTooLarge:
+    "the PNG file would be over 16 MiB: call vimma_screenshot with label for one element of the page",
+  failed:
+    "this page's screenshot could not be taken: try again in a moment, or read the page with " +
+    "vimma_read_page",
 });
 
-/** A screenshot, or why there is none. */
+/**
+ * An image of one element (agent-browser-parity behaviour 9): its label, its box as the agent's
+ * list gave it in the top frame's CSS pixels, and the top frame's scroll position then. The box
+ * is trusted only while the page has not scrolled since.
+ */
+export type ShotCrop = {
+  label: string;
+  rect: { x: number; y: number; width: number; height: number };
+  scroll: { x: number; y: number };
+};
+
+/**
+ * A screenshot, or why there is none: an image in base64 to return, or with `save`, its PNG's
+ * bytes to write to a file (agent-browser-parity P19).
+ */
 type Shot =
   | { mimeType: string; data: string; width: number; height: number; drawn: number }
+  | { png: Uint8Array; width: number; height: number; drawn: number }
   | { refused: string };
 
 /**
@@ -175,13 +205,16 @@ const acting: WeakMap<MozBrowser, number> = new WeakMap();
 export const AgentShot = {
   /** Test-only: the longest base64 in place of AGENT_SCREENSHOT.base64. */
   _base64Max: null as number | null,
+  /** Test-only: the largest saved PNG in place of SCREENSHOT_SAVE_MAX_BYTES. */
+  _saveMax: null as number | null,
   /** Test-only: runs between the check and the drawing. */
   _beforeDraw: null as (() => unknown) | null,
 
   /**
    * A screenshot of `tab`'s viewport, in the background (F18-F21), with `labels` drawn on it;
    * or why there is none. At most AGENT_SCREENSHOT_SMALL.width pixels wide unless `full`
-   * (issue #584).
+   * (issue #584). With `crop`, only that part of the viewport, under the same checks. With
+   * `save`, the same image as a PNG's bytes, to be written to a file (agent-browser-parity P19).
    * @param win the browser window that holds the tab
    * @param labels the labels to draw, or none
    */
@@ -190,13 +223,15 @@ export const AgentShot = {
     tab: MozTabbrowserTab,
     labels: Map<string, HintTarget> | null,
     full: boolean = false,
+    crop: ShotCrop | null = null,
+    save: boolean = false,
   ): Promise<Shot> {
     const browser = tab.linkedBrowser;
     if (!onTheWeb(browser.contentPrincipal)) return { refused: SHOT_REFUSALS.notWeb };
     if (acting.get(browser) || capturing.has(browser)) return { refused: SHOT_REFUSALS.acting };
     capturing.add(browser);
     try {
-      return await this.draw(win, browser, labels, full);
+      return await this.draw(win, browser, labels, full, crop, save);
     } finally {
       capturing.delete(browser);
     }
@@ -231,6 +266,8 @@ export const AgentShot = {
     browser: MozTabBrowser,
     labels: Map<string, HintTarget> | null,
     full: boolean,
+    crop: ShotCrop | null,
+    save: boolean,
   ): Promise<Shot> {
     const web = () => onTheWeb(browser.contentPrincipal);
     // The <browser>'s box is the viewport's size in the chrome's CSS pixels; a hidden tab
@@ -239,12 +276,27 @@ export const AgentShot = {
     // nothing.
     const box = browser.getBoundingClientRect();
     const wide = full ? AGENT_SCREENSHOT.width : AGENT_SCREENSHOT_SMALL.width;
-    const fit = screenshotScale(box.width, win.devicePixelRatio, box.height, wide);
-    const wg = browser.browsingContext?.currentWindowGlobal;
-    if (fit === null || !wg) return { refused: SHOT_REFUSALS.unpainted };
     // The page's CSS pixels are the chrome's times its zoom, as `tabs.captureTab` scales: the
     // image shows the zoomed page at the viewport's size, and labels' rects scale the same way.
     const zoom = browser.fullZoom > 0 ? browser.fullZoom : 1;
+    // agent-browser-parity behaviour 9: one element's box with a margin, cut to the viewport
+    // (in the page's CSS pixels), so that nothing the checks below do not cover is drawn. The
+    // part is scaled to fit as a whole viewport is, so a small element is drawn at the device's
+    // pixels rather than shrunk with the page, within a bound on the whole drawing.
+    const area = crop
+      ? screenshotCrop(crop.rect, { width: box.width / zoom, height: box.height / zoom })
+      : null;
+    if (crop && !area) return { refused: labelRefusal(crop.label, "off-screen") };
+    const fit = area
+      ? screenshotCropScale(
+          { width: area.width * zoom, height: area.height * zoom },
+          box,
+          win.devicePixelRatio,
+          wide,
+        )
+      : screenshotScale(box.width, win.devicePixelRatio, box.height, wide);
+    const wg = browser.browsingContext?.currentWindowGlobal;
+    if (fit === null || !wg) return { refused: SHOT_REFUSALS.unpainted };
     const scale = fit * zoom;
     /** Checked before and again after the drawing: a value typed meanwhile is not sent. */
     const secret = async () => {
@@ -257,7 +309,11 @@ export const AgentShot = {
     if (extensionFrameIn(wg.browsingContext)) return { refused: SHOT_REFUSALS.extensionFrame };
     const before = await secret();
     if (before) return { refused: before };
-    const scrolled = await VimmaActors.scrollPosition(browser);
+    const scrolled = await within(VimmaActors.scrollPosition(browser), FRAME_TIMEOUT_MS, null);
+    // The box is the list's: drawn only while the page is where it was when listed.
+    if (crop && (!scrolled || scrolled.x !== crop.scroll.x || scrolled.y !== crop.scroll.y)) {
+      return { refused: labelRefusal(crop.label, "moved") };
+    }
     await this._beforeDraw?.();
     const bitmap = await within(
       wg.drawSnapshot(null, scale, "white").catch(() => null),
@@ -272,7 +328,7 @@ export const AgentShot = {
       return { refused: SHOT_REFUSALS.extensionFrame };
     }
     const after = await secret();
-    const now = await VimmaActors.scrollPosition(browser);
+    const now = await within(VimmaActors.scrollPosition(browser), FRAME_TIMEOUT_MS, null);
     // The drawing shows the page between the two checks; a scroll between them may have shown
     // what neither check saw.
     const moved = !scrolled || !now || now.x !== scrolled.x || now.y !== scrolled.y;
@@ -282,8 +338,20 @@ export const AgentShot = {
       bitmap.close();
       return { refused };
     }
-    const width = Math.min(bitmap.width, wide);
-    const height = Math.min(bitmap.height, AGENT_SCREENSHOT.height);
+    // The part's pixels in the drawn viewport, kept inside it: drawSnapshot truncates the
+    // scaled size to whole pixels.
+    const left = area ? Math.min(Math.round(area.x * scale), bitmap.width - 1) : 0;
+    const top = area ? Math.min(Math.round(area.y * scale), bitmap.height - 1) : 0;
+    const width = Math.min(
+      area ? Math.max(1, Math.round(area.width * scale)) : bitmap.width,
+      bitmap.width - left,
+      wide,
+    );
+    const height = Math.min(
+      area ? Math.max(1, Math.round(area.height * scale)) : bitmap.height,
+      bitmap.height - top,
+      AGENT_SCREENSHOT.height,
+    );
     const canvas = new win.OffscreenCanvas(width, height);
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) {
@@ -291,13 +359,22 @@ export const AgentShot = {
       bitmap.close();
       return { refused: SHOT_REFUSALS.failed };
     }
-    ctx.drawImage(bitmap, 0, 0);
+    ctx.drawImage(bitmap, left, top, width, height, 0, 0, width, height);
     bitmap.close();
     let drawn = 0;
     if (labels) {
       const placed = screenshotLabels(labels, scale, { width, height });
       drawLabels(ctx, placed, scale, hintColours(win));
       drawn = placed.length;
+    }
+    if (save) {
+      // A file is a PNG whatever its size (P19): it never passes the reply line, so the base64
+      // bound and the JPEG fallback do not apply; its own bound keeps one question's write small.
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      if (blob.size > (this._saveMax ?? SCREENSHOT_SAVE_MAX_BYTES)) {
+        return { refused: SHOT_REFUSALS.fileTooLarge };
+      }
+      return { png: new Uint8Array(await blob.arrayBuffer()), width, height, drawn };
     }
     const image = await encode(canvas, this._base64Max ?? AGENT_SCREENSHOT.base64, full);
     if (!image) return { refused: SHOT_REFUSALS.tooLarge };

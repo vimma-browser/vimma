@@ -210,11 +210,6 @@ pref("vimma.update.enabled", true);
 // prettier-ignore
 pref("vimma.update.url", "https://updates.vimma.dev/updates/browser/%BUILD_TARGET%/%CHANNEL%/update.xml");
 
-// The tutorial (docs/specs/tutor.md, decision 20): `:tutor`, its action's key list row and
-// about:vimma-tutor exist only while this is true, until the pull request that finishes the
-// lessons removes this pref.
-pref("vimma.feature.tutor", false);
-
 // Agent CLIs as the built-in agent's providers (spec builtin-agent-cli): on; false turns every
 // agent CLI off (none is set up, listed or started).
 pref("vimma.agent.cli.enabled", true);

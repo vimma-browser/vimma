@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/tutor.md, Delivery 2: `:tutor [N]`, `:tutorial` and about:vimma-tutor behind
-// vimma.feature.tutor, the contents list and lesson 1 with its scroll ticks, the progress prefs,
+// Spec: docs/specs/tutor.md, Delivery 2: `:tutor [N]`, `:tutorial` and about:vimma-tutor (on with
+// no pref since Delivery 6), the contents list and lesson 1 with its scroll ticks, the progress prefs,
 // the private-window and agent-workspace rules, `state.tutor`, and a page no web page or agent can
 // open, that listens for no key and only observes. Lessons 2 to 4: browser_vimma_tutor_lessons.ts.
 
@@ -11,7 +11,7 @@
 
 /* global waitUntil, runCommandLine, waitForNotice -- from head.js */
 /* global Components -- the component registrar, which says whether the page is registered */
-/* global FEATURE, DONE, OPENED, TUTOR_PAGE, pageTabs, pageOf, state, ticked, lessonInView, tidy,
+/* global DONE, OPENED, TUTOR_PAGE, pageTabs, pageOf, state, ticked, lessonInView, tidy,
    openTutor -- from head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -33,6 +33,8 @@ const { validateMessage } = ChromeUtils.importESModule(
 );
 
 const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-tutor";
+/** The pref the tutorial stayed behind until Delivery 6 (decision 20). */
+const FORMER_FEATURE = "vimma.feature.tutor";
 
 /** Whether ctrl+b ? lists the tutor row: opens the help overlay, reads, closes it. */
 async function helpShowsTutor() {
@@ -62,31 +64,36 @@ async function completionsOf(typed: string) {
   return seen;
 }
 
-add_task(async function with_the_feature_off_there_is_no_command_page_or_row() {
-  Assert.strictEqual(
-    Services.prefs.getDefaultBranch("").getBoolPref(FEATURE, true),
-    false,
-    "decision 20: the feature pref defaults to false",
+add_task(async function the_tutorial_is_there_with_no_pref() {
+  // Delivery 6 removed vimma.feature.tutor (decision 20): no default is left, and a value an
+  // earlier build's profile kept, even false, hides nothing.
+  Assert.equal(
+    Services.prefs.getDefaultBranch("").getPrefType(FORMER_FEATURE),
+    Ci.nsIPrefBranch.PREF_INVALID,
+    "the feature pref has no default",
   );
-  Assert.ok(!Cc[CONTRACT], "behaviour 7: about:vimma-tutor is not registered");
-  Assert.ok(!(await completionsOf("tut")).includes("tutor"), "`:tut` completes to nothing");
-  Assert.ok(!(await helpShowsTutor()), "ctrl+b ? lists no tutor row");
-  const data = await AboutVimma.collect(window);
-  Assert.ok(!data.bindings.some((b) => b.name === "tutor"), "about:vimma lists no tutor action");
-  const count = gBrowser.tabs.length;
-  await runCommandLine("tutor");
-  const error = () =>
-    document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent ?? "";
-  await waitUntil(() => error().includes('not a command: "tutor"'), ":tutor is unknown");
-  EventUtils.synthesizeKey("KEY_Escape");
-  Assert.equal(gBrowser.tabs.length, count, "nothing opened");
-  Assert.ok(!Services.prefs.prefHasUserValue(OPENED), "nothing recorded");
+  await SpecialPowers.pushPrefEnv({ set: [[FORMER_FEATURE, false]] });
+  try {
+    const registered = () =>
+      Components.manager.QueryInterface(Ci.nsIComponentRegistrar).isContractIDRegistered(CONTRACT);
+    Assert.ok(registered(), "about:vimma-tutor is registered");
+    Assert.ok((await completionsOf("tut")).includes("tutor"), "`:tut` completes to tutor");
+    Assert.ok(await helpShowsTutor(), "ctrl+b ? lists the tutor row");
+    const data = await AboutVimma.collect(window);
+    Assert.ok(
+      data.bindings.some((b) => b.name === "tutor"),
+      "about:vimma lists the action",
+    );
+    const { doc } = await openTutor();
+    Assert.equal(doc.title, "Vimma tutorial", ":tutor opens the page");
+  } finally {
+    tidy();
+    await SpecialPowers.popPrefEnv();
+  }
 });
 
 add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
-    Assert.ok(Cc[CONTRACT], "the page exists while the pref is on, with no restart");
     Assert.ok((await completionsOf("tut")).includes("tutor"), "`:tut` completes to tutor");
     Assert.ok(await helpShowsTutor(), "ctrl+b ? lists the tutor row");
     const data = await AboutVimma.collect(window);
@@ -111,6 +118,25 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
       doc.querySelectorAll("#tutor-contents li[data-lesson]").length,
       14,
       "it names the fourteen lessons",
+    );
+    // Behaviour 8: a line between the halves, and one after lesson 8, the end of the second,
+    // that names the lessons below and links to the guide, the page's one address out of the
+    // browser (behaviour 17), which lesson 14 links to as well.
+    const after = (n: number) => doc.getElementById(`lesson-${n}`)?.nextElementSibling;
+    Assert.stringContains(after(4)?.textContent ?? "", "read and follow pages", "after lesson 4");
+    Assert.stringContains(after(4)?.textContent ?? "", "second half is the window");
+    Assert.stringContains(after(8)?.textContent ?? "", "the lessons below", "after lesson 8");
+    Assert.ok(after(8)?.querySelector("a[href^='https:']"), "a link in the line after lesson 8");
+    Assert.equal(after(14), null, "and no line after the last lesson");
+    const out = new Set(
+      [...doc.querySelectorAll("a[href]")]
+        .map((a) => a.getAttribute("href") ?? "")
+        .filter((href) => !href.startsWith("#")),
+    );
+    Assert.deepEqual(
+      [...out],
+      ["https://github.com/vimma-browser/vimma/blob/main/docs/guide.md"],
+      "one address out, the guide",
     );
     const lesson = doc.getElementById("lesson-1") as HTMLElement;
     Assert.equal(lesson.getAttribute("aria-labelledby"), "lesson-1-title", "a region, named");
@@ -141,12 +167,10 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
     Assert.equal(pageTabs().length, 1, "still one tutorial tab");
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function the_page_listens_for_no_key_and_runs_no_host_command() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { doc } = await openTutor();
     const win = doc.defaultView as Window;
@@ -169,12 +193,10 @@ add_task(async function the_page_listens_for_no_key_and_runs_no_host_command() {
     );
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function scrolling_to_the_bottom_and_back_ticks_lesson_one() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { doc } = await openTutor();
     const announce = doc.getElementById("tutor-announce") as HTMLElement;
@@ -214,12 +236,10 @@ add_task(async function scrolling_to_the_bottom_and_back_ticks_lesson_one() {
     Assert.deepEqual(state().tutor, { done: [1], ticked: ["1.bottom", "1.top"] });
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function progress_is_kept_across_a_reopen() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     Services.prefs.setStringPref(DONE, "1");
     const { doc } = await openTutor();
@@ -258,12 +278,10 @@ add_task(async function progress_is_kept_across_a_reopen() {
     await waitUntil(() => lessonInView(again.doc) === "1", "and it opens at lesson 1");
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function a_remapped_key_shows_after_config_toml_is_read_again() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   const file = PathUtils.join(PathUtils.tempDir, `vimma-tutor-${Date.now()}.toml`);
   await IOUtils.writeUTF8(file, "");
   await SpecialPowers.pushPrefEnv({
@@ -287,13 +305,11 @@ add_task(async function a_remapped_key_shows_after_config_toml_is_read_again() {
     tidy();
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
-    await SpecialPowers.popPrefEnv();
     await IOUtils.remove(file);
   }
 });
 
 add_task(async function a_private_window_reads_and_writes_no_progress() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   Services.prefs.setStringPref(DONE, "1");
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   try {
@@ -321,12 +337,10 @@ add_task(async function a_private_window_reads_and_writes_no_progress() {
   } finally {
     await BrowserTestUtils.closeWindow(priv);
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_came_from() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
   const agent = WorkspaceStore.agent as ContainedWorkspace;
   const home = WorkspaceStore.addWorkspace({
@@ -360,14 +374,12 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
     });
     tidy();
     await WorkspaceStore.deleteWorkspace(home.id, { confirmed: true });
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function web_content_and_agents_cannot_open_the_page() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
-    Assert.ok(Cc[CONTRACT], "the page exists while the pref is on");
+    Assert.ok(Cc[CONTRACT], "the page is registered");
     const web = Services.scriptSecurityManager.createContentPrincipal(
       Services.io.newURI("https://example.com/"),
       {},
@@ -381,6 +393,21 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
         ),
       /NS_ERROR_DOM_BAD_URI/,
       "decision 17: a web page cannot link to it",
+    );
+    // An extension's page has a content principal too.
+    const extension = Services.scriptSecurityManager.createContentPrincipal(
+      Services.io.newURI("moz-extension://0d1e3a52-7d3f-4b3a-9d6e-2f6c1b2a9e10/page.html"),
+      {},
+    );
+    Assert.throws(
+      () =>
+        Services.scriptSecurityManager.checkLoadURIWithPrincipal(
+          extension,
+          Services.io.newURI(TUTOR_PAGE),
+          Ci.nsIScriptSecurityManager.DISALLOW_INHERIT_PRINCIPAL,
+        ),
+      /NS_ERROR_DOM_BAD_URI/,
+      "nor can an extension's page",
     );
     const module = Cc[CONTRACT].getService(Ci.nsIAboutModule);
     const flags = module.getURIFlags(Services.io.newURI(TUTOR_PAGE));
@@ -428,16 +455,5 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
     );
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
-});
-
-add_task(async function turning_the_pref_off_unregisters_the_page() {
-  // Cc caches what it looked up, so the registrar is asked.
-  const registered = () =>
-    Components.manager.QueryInterface(Ci.nsIComponentRegistrar).isContractIDRegistered(CONTRACT);
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
-  Assert.ok(registered(), "on: registered");
-  await SpecialPowers.popPrefEnv();
-  Assert.ok(!registered(), "off again: gone, with no restart");
 });

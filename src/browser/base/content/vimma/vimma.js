@@ -58,8 +58,7 @@
   );
   AboutWhatsNew.init();
 
-  // about:vimma-tutor, which exists while vimma.feature.tutor is on, and the lesson `:tutor`
-  // asks it to show (docs/specs/tutor.md).
+  // about:vimma-tutor and the lesson `:tutor` asks it to show (docs/specs/tutor.md).
   const { Tutor } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
   );
@@ -131,6 +130,7 @@
     bookmarksFileForget: ConfigHost.bookmarksForget,
     bookmarksFileExport: ConfigHost.bookmarksExport,
     bookmarksFileWords: ConfigHost.bookmarksWords,
+    bugReport: AboutVimma.reportNow,
   });
   VimmaHost.init(win);
 

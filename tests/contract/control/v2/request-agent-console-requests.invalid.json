@@ -1,0 +1,13 @@
+{
+  "description": "A console read's requests is \"all\" or absent; no other value lists requests (agent-browser-parity P18)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 16,
+    "command": "agent-console",
+    "args": {
+      "tab": "12",
+      "requests": "succeeded"
+    }
+  }
+}

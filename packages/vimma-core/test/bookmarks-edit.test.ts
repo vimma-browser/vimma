@@ -1000,3 +1000,257 @@ describe("planMirror: adoption names a renamed duplicate", () => {
     ]);
   });
 });
+
+// docs/specs/bookmarks-tags-keywords.md, Delivery step 1 (Behaviour 12, Design decision 9).
+describe("a line's keyword and tags: the line writer", () => {
+  const META = { meta: true };
+  const TABLE = '{ keyword = \'G\' , url = "https://vimma.dev/docs",tags=["vimma","Docs"] }';
+  const FILE_META = [
+    "[bookmarks.work]",
+    `"docs/Guide" = ${TABLE}   # the guide`,
+    "# mail",
+    '"Mail" = "https://mail.example/"  # daily',
+    '"old/" = ""',
+    "",
+    "[bookmarks.home]",
+    '"Home" = "https://home.example/"',
+    "",
+  ].join("\n");
+  const MAIL = '"Mail" = "https://mail.example/"  # daily';
+  const line = (text: string, ops: Parameters<typeof editBookmarkLines>[1]) => {
+    const r = editBookmarkLines(text, ops, META);
+    if (!r.ok) throw new Error(r.error);
+    return r.text;
+  };
+  const change = (text: string, c: Parameters<typeof editBookmarks>[2]) => {
+    const r = editBookmarks(text, "bookmarks.toml", c, { bookmarklets: "none", meta: true });
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+
+  test("a rename, a move and a URL change keep a table line's keyword and tags", () => {
+    const GUIDE = `"docs/Guide" = ${TABLE}   # the guide`;
+    const move = {
+      op: "move" as const,
+      table: "work",
+      kind: "bookmark" as const,
+      path: ["docs", "Guide"],
+    };
+    const renamed = change(FILE_META, {
+      ...move,
+      toTable: "work",
+      toFolders: ["docs"],
+      toTitle: "Book",
+    });
+    expect(renamed.text).toBe(FILE_META.replace(GUIDE, GUIDE.replace("Guide", "Book")));
+    // Into an empty folder of the table, whose line it takes, and into another table.
+    const inside = change(FILE_META, {
+      ...move,
+      toTable: "work",
+      toFolders: ["old"],
+      toTitle: "Guide",
+    });
+    expect(inside.text).toBe(
+      FILE_META.replace(GUIDE, '"docs/" = ""').replace(
+        '"old/" = ""',
+        GUIDE.replace("docs/Guide", "old/Guide"),
+      ),
+    );
+    const away = change(FILE_META, {
+      ...move,
+      toTable: "home",
+      toFolders: [],
+      toTitle: "Guide",
+    });
+    expect(away.text).toContain(
+      `"Home" = "https://home.example/"\n"Guide" = ${TABLE}   # the guide`,
+    );
+    const merged = change(FILE_META, { op: "mergeTable", from: "work", to: "home" });
+    expect(merged.text).toContain(`"docs/Guide" = ${TABLE}\n`);
+    const url = line(FILE_META, [{ op: "replace", line: 2, value: "https://new.example/" }]);
+    expect(url).toBe(FILE_META.replace("https://vimma.dev/docs", "https://new.example/"));
+  });
+
+  test("a string line becomes a table and back, every other byte kept", () => {
+    const meta = { keyword: "m", tags: ["a"] };
+    const table = FILE_META.replace(
+      MAIL,
+      '"Mail" = { url = "https://mail.example/", keyword = "m", tags = ["a"] }  # daily',
+    );
+    expect(line(FILE_META, [{ op: "replace", line: 4, meta }])).toBe(table);
+    expect(line(table, [{ op: "replace", line: 4, meta: null }])).toBe(FILE_META);
+    const crlf = (s: string) => s.replace(/\n/g, "\r\n");
+    expect(line(crlf(FILE_META), [{ op: "replace", line: 4, meta }])).toBe(crlf(table));
+    expect(line(crlf(table), [{ op: "replace", line: 4, meta: null }])).toBe(crlf(FILE_META));
+    // Only what is there is written; a table that names neither is one all the same.
+    const only = (m: { keyword: string | null; tags: string[] }) =>
+      line('[bookmarks.w]\n"a" = "https://a.example/"', [{ op: "replace", line: 2, meta: m }]);
+    expect(only({ keyword: null, tags: ["x"] })).toContain(
+      '= { url = "https://a.example/", tags = ["x"] }',
+    );
+    expect(only({ keyword: "k", tags: [] })).toContain(
+      '= { url = "https://a.example/", keyword = "k" }',
+    );
+    expect(only({ keyword: null, tags: [] })).toContain('= { url = "https://a.example/" }');
+    // A folder whose one bookmark goes keeps an empty folder's line, not a table.
+    const gone = change(FILE_META, {
+      op: "remove",
+      table: "work",
+      kind: "bookmark",
+      path: ["docs", "Guide"],
+    });
+    expect(gone.text.split("\n")[1]).toBe('"docs/" = ""');
+  });
+
+  test("a table over several lines is edited as one value", () => {
+    const text = [
+      "[bookmarks.w]",
+      '"a" = { url = "https://a.example/", tags = [',
+      '  "x", # one',
+      '  "y",',
+      "] } # after",
+      '"b" = "https://b.example/"',
+      "",
+    ].join("\n");
+    const a = line(text, [{ op: "replace", line: 2, value: "https://c.example/", names: ["c"] }]);
+    expect(a).toBe(text.replace('"a" = { url = "https://a', '"c" = { url = "https://c'));
+    const meta = { keyword: null, tags: ["x"] };
+    expect(line(text, [{ op: "replace", line: 2, meta }])).toBe(
+      [
+        "[bookmarks.w]",
+        '"a" = { url = "https://a.example/", tags = ["x"] } # after',
+        '"b" = "https://b.example/"',
+        "",
+      ].join("\n"),
+    );
+    expect(line(text, [{ op: "remove", line: 2 }])).toBe(
+      '[bookmarks.w]\n"b" = "https://b.example/"\n',
+    );
+    expect(line(text, [{ op: "move", line: 2, table: "w" }]).split("\n")[1]).toContain('"b"');
+  });
+
+  test("tags are written sorted; an edit whose result does not parse to the model is refused", () => {
+    const base = '[bookmarks.w]\n"a" = "https://a.example/"\n"b" = "https://b.example/"\n';
+    const out = line(base, [
+      { op: "replace", line: 2, meta: { keyword: null, tags: ["b", "\u00e4", "Z", "a", "B2"] } },
+    ]);
+    expect(out).toContain('tags = ["a", "\u00e4", "b", "B2", "Z"]');
+    const refused = (meta: { keyword: string | null; tags: string[] }) =>
+      expect(editBookmarkLines(base, [{ op: "replace", line: 2, meta }], META)).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/^the edit would not read back/),
+      });
+    refused({ keyword: "a b", tags: [] });
+    refused({ keyword: "G", tags: [] });
+    refused({ keyword: null, tags: ["a,b"] });
+    refused({ keyword: null, tags: ["a", "A"] });
+    refused({ keyword: null, tags: [" a"] });
+    // A file that would contradict itself is refused whole, as the mirror would refuse it.
+    const items = [
+      { path: ["a"], url: "https://a.example/", meta: { keyword: "k", tags: [] } },
+      { path: ["b"], url: "https://b.example/", meta: { keyword: "k", tags: [] } },
+    ];
+    const r = editBookmarks(
+      base,
+      "bookmarks.toml",
+      { op: "setMeta", table: "w", items },
+      { bookmarklets: "none", meta: true },
+    );
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("bookmarks.toml:3") });
+  });
+
+  test("setMeta writes the keywords and tags of the first run as one edit", () => {
+    const r = change(FILE_META, {
+      op: "setMeta",
+      table: "work",
+      items: [
+        { path: ["Mail"], url: "https://mail.example/", meta: { keyword: "m", tags: [] } },
+        {
+          path: ["docs", "Guide"],
+          url: "https://vimma.dev/docs",
+          meta: { keyword: "g", tags: ["docs", "vimma"] },
+        },
+        { path: ["gone"], url: "https://gone.example/", meta: { keyword: "z", tags: [] } },
+      ],
+    });
+    expect(r.written).toBe(1);
+    expect(r.text).toBe(
+      FILE_META.replace(MAIL, '"Mail" = { url = "https://mail.example/", keyword = "m" }  # daily'),
+    );
+    // A line whose URL changed since the plan is another bookmark's by now.
+    const moved = { path: ["Mail"], url: "https://old.example/", meta: { keyword: "m", tags: [] } };
+    expect(change(FILE_META, { op: "setMeta", table: "work", items: [moved] }).unchanged).toBe(
+      true,
+    );
+    const none = change(FILE_META, { op: "setMeta", table: "work", items: [] });
+    expect(none).toMatchObject({ unchanged: true, written: 0, text: FILE_META });
+  });
+
+  test("setMeta leaves a line that is an inline table by now as the file has it", () => {
+    // The first run read a URL string here; the user's own table since then owns the line.
+    const items = [
+      {
+        path: ["docs", "Guide"],
+        url: "https://vimma.dev/docs",
+        meta: { keyword: "places", tags: ["from-firefox"] },
+      },
+    ];
+    const r = change(FILE_META, { op: "setMeta", table: "work", items });
+    expect(r).toMatchObject({ unchanged: true, written: 0, text: FILE_META });
+  });
+
+  test("a taken-over folder's lines carry the keywords and tags the file has room for", () => {
+    const item = (name: string, url: string, keyword: string | null, tags: string[] = []) => ({
+      names: [name],
+      url,
+      meta: { keyword, tags },
+    });
+    const r = change(FILE_META, {
+      op: "append",
+      table: "work",
+      items: [
+        item("new", "https://new.example/", "n", ["t"]),
+        item("taken", "https://taken.example/", "g", ["t"]),
+        item("same url", "https://vimma.dev/docs", "other"),
+        item("plain", "https://plain.example/", null),
+      ],
+    });
+    expect(r.written).toBe(4);
+    expect(r.text).toContain(
+      [
+        '"new" = { url = "https://new.example/", keyword = "n", tags = ["t"] }',
+        // A table without the keyword would say that the bookmark has none, and lose it.
+        '"taken" = "https://taken.example/"',
+        '"same url" = "https://vimma.dev/docs"',
+        '"plain" = "https://plain.example/"',
+      ].join("\n"),
+    );
+  });
+
+  test("with the feature off, a table line is not a line the writer edits", () => {
+    const want = { ok: false, error: 'line 2: not a "path" = "URL" line' };
+    expect(editBookmarkLines(FILE_META, [{ op: "remove", line: 4 }])).toEqual(want);
+    expect(editBookmarkLines(FILE_META, [{ op: "remove", line: 4 }], { meta: false })).toEqual(
+      want,
+    );
+    const r = editBookmarks(
+      FILE_META,
+      "bookmarks.toml",
+      { op: "removeTable", name: "home" },
+      { bookmarklets: "none" },
+    );
+    expect(r).toEqual({ ok: false, error: `bookmarks.toml: ${want.error}` });
+  });
+
+  test("a table that is no bookmark line is refused at its line", () => {
+    for (const [text, at] of [
+      ['[bookmarks.w]\n"a".url = "https://a.example/"', 2],
+      ['[bookmarks.w]\n[bookmarks.w."a"]\nurl = "https://a.example/"', 2],
+      ['[bookmarks.w]\n"a" = { url = "https://a.example/", x = 1 }', 2],
+      ['[bookmarks.w]\n"a/" = { url = "https://a.example/" }', 2],
+    ] as const) {
+      const r = editBookmarkLines(text, [], META);
+      expect(r.ok ? "" : r.error).toMatch(new RegExp(`^line ${at}: `));
+    }
+  });
+});

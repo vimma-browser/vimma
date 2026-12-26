@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Parity requests fixture</title>
+  </head>
+  <body>
+    <h1>Parity requests fixture</h1>
+    <script>
+      // docs/specs/agent-browser-parity.md P18: requests that succeed and fail, same-site and
+      // cross-site, with secrets in their addresses, headers, bodies and cookies, each marked
+      // SECRET so the test can look for any part of one in what an agent reads.
+      const here = new URL("file_vimma_agent_console.sjs", location.href);
+      const other = new URL(here);
+      other.hostname = "example.org";
+      document.cookie = "sid=COOKIESECRET2; path=/";
+      // Many requests that succeed, so the test sees the cap of 100.
+      window.burst = async (n) => {
+        for (let i = 0; i < n; i++) await fetch(`${here}?status=200&n=${i}`);
+        document.title = "burst sent";
+      };
+      (async () => {
+        await fetch(`${here}?status=200&api_key=OKSECRET1&page=1`, {
+          headers: { Authorization: "Bearer HEADERSECRET1" },
+        });
+        await fetch(`${here}?status=201`, { method: "POST", body: "password=BODYSECRET1" });
+        await fetch(`${other}?status=200&X-Amz-Credential=CREDSECRET1&X-Amz-Signature=SIGSECRET1`, {
+          mode: "no-cors",
+        });
+        await fetch(`${here}?status=404&session=FAILSECRET1`);
+        await fetch(`${here}?status=200#access_token=HASHSECRET1`);
+        document.title = "requests sent";
+      })();
+    </script>
+  </body>
+</html>

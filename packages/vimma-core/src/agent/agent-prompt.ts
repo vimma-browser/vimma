@@ -22,7 +22,8 @@ import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
-import type { LogEntry } from "./agent.ts";
+import { PLAN_TOOL } from "./agent-plan.ts";
+import type { ConnId, LogEntry } from "./agent.ts";
 
 /** No key for this long before the question may open by itself (decision 14). */
 export const QUIET_MS = 1500;
@@ -86,6 +87,8 @@ export type What = {
   url?: unknown;
   host?: unknown;
   keys?: unknown;
+  /** The key a `vimma_press` sends (agent-browser-parity P16). */
+  key?: unknown;
   followed?: unknown;
   label?: unknown;
   kind?: unknown;
@@ -102,6 +105,11 @@ export type What = {
   unscanned?: unknown;
   bookmarklet?: unknown;
   service?: unknown;
+  /** A saved screenshot's site (agent-browser-parity P19). */
+  screenshotOf?: unknown;
+  part?: unknown;
+  width?: unknown;
+  height?: unknown;
   method?: unknown;
   detail?: unknown;
   body?: unknown;
@@ -154,6 +162,12 @@ export type What = {
   offTask?: unknown;
   secrets?: { password?: unknown; card?: unknown } | null;
   typed?: (SentWhat & { text?: unknown; site?: unknown }) | null;
+  /** A plan's task and sites (agent-browser-parity P23). */
+  plan?: unknown;
+  task?: unknown;
+  sites?: unknown;
+  /** Whether the connection had a grant when the plan was asked. */
+  granted?: unknown;
 };
 /**
  * `conn`: the gate connection that asks, which tells a conversation of Vimma's own agent from an
@@ -206,6 +220,19 @@ const workspaceName = (s: string) => clean(s) || AGENT_WORKSPACE;
  */
 export function clientName(label: Label): string {
   return clean(label?.client) || clean(label?.via) || "an agent";
+}
+
+/**
+ * The agent as the tab mark names it (docs/specs/agent-browser-parity.md behaviour 13): the name
+ * an MCP agent gave, as its questions show it, a claim and never proof (decision 4); a built-in
+ * conversation's program without its title (docs/specs/builtin-agent.md Behaviour 31).
+ */
+export function actingName(label: Label, conn: ConnId): string {
+  const who = clientName(label);
+  const at = isBuiltinConn(conn) ? who.indexOf(" · ") : -1;
+  const name = at < 0 ? who : who.slice(0, at);
+  // Zero-width characters pass `clean`: a name of nothing else would show as a blank.
+  return textWidth(name) > 0 ? name : "an agent";
 }
 
 /**
@@ -345,6 +372,8 @@ const API_RECORD = "vimma_api_record";
 
 /** The tool that runs one of the user's bookmarklets (docs/specs/bookmarklets.md B12). */
 export const BOOKMARKLET_TOOL = "vimma_bookmarklet";
+/** The tool that sends one key to a labelled element (agent-browser-parity P16). */
+export const PRESS_TOOL = "vimma_press";
 
 /**
  * Whether the question is one yes or no, with no count or grant and `x` a plain no: a page's
@@ -1046,7 +1075,26 @@ function elementParts(w: What): Part[] {
   return [
     { text: `  ${clean(w.label)} ${clean(w.kind)} "` },
     { text: cutTitle(w.text), isolate: "auto" },
-    { text: '"' },
+    { text: `"${doubleNote(w)}` },
+  ];
+}
+
+/** agent-browser-parity P17: a double-click says so wherever its element is named. */
+const doubleNote = (w: What) => (w.count === 2 ? " (double-click)" : "");
+
+/**
+ * The key a `vimma_press` sends (agent-browser-parity P16), as its question and checkpoint show
+ * it in bold; nothing for another tool.
+ * @param lead  what comes before it
+ * @param after  what comes after it
+ */
+function keyParts(q: Asked, lead: string, after = ""): Part[] {
+  const key = q.tool === PRESS_TOOL ? clean(q.what?.key) : "";
+  if (!key) return [];
+  return [
+    { text: `${lead}key ` },
+    { text: key, strong: true },
+    ...(after ? [{ text: after }] : []),
   ];
 }
 
@@ -1133,14 +1181,30 @@ function saveParts(w: What): Part[] {
   const ext = clean(w.ext);
   // `save_as` on vimma_api_call (agent-export behaviour 14): the reply of the service named.
   const reply = typeof w.service === "string";
+  // `save_as` on vimma_screenshot (agent-browser-parity P19): an image of the site's page.
+  const shot = !reply && typeof w.screenshotOf === "string";
   return [
     { text: " " },
     // The verb in the warning colour, as every checkpoint's (mcp-checkpoints C3; issue #1789).
-    { text: reply ? "wants to save an API reply" : "wants to save a file", warn: true },
-    { text: reply ? `: ${clean(w.service)} → "` : ': "' },
+    {
+      text: reply
+        ? "wants to save an API reply"
+        : shot
+          ? "wants to save a screenshot"
+          : "wants to save a file",
+      warn: true,
+    },
+    {
+      text: reply ? `: ${clean(w.service)} → "` : shot ? `: ${clean(w.screenshotOf)} → "` : ': "',
+    },
     // Whole, never cut: a name is at most 100 characters (behaviour 6).
     { text: clean(w.name), isolate: "auto" },
-    { text: `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}${pagesOf(w)}, to ` },
+    {
+      text:
+        `" ${clean(w.type)}${ext ? ` (.${ext})` : ""} ${saveMeasure(w)}${pagesOf(w)}` +
+        // A saved screenshot's crop or drawn labels (agent-browser-parity P19).
+        `${shot && typeof w.part === "string" ? `, ${clean(w.part)}` : ""}, to `,
+    },
     { text: clean(w.dir), isolate: "ltr" },
   ];
 }
@@ -1457,6 +1521,8 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
       parts.push({ text: ` — ⚠ not scanned: ${clean(w.unscanned)}; keep it?` });
       return { parts, hint: "y keep it unscanned · n delete" };
     }
+    // A saved screenshot (agent-browser-parity P19) has no text for `:mcp request` to show.
+    if (typeof w.whole !== "string") return { parts, hint: "y save it · n stop" };
     // The slot takes every key while its window has focus, so `:` there opens the text itself
     // (host/agent-ui.mts) and `:mcp request` cannot be typed (issue #1788).
     const show = slot ? ": shows the text" : ":mcp request shows the text";
@@ -1589,8 +1655,12 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
     { text: ": " },
   ];
   if (typed) {
+    parts.push(...keyParts(q, "", " in "));
     parts.push({ text: '"' }, { text: cutTitle(pageText(typed.text)), isolate: "auto" });
-    parts.push({ text: '" on ' }, { text: clean(typed.site), strong: true, isolate: "ltr" });
+    parts.push(
+      { text: `"${doubleNote(w)} on ` },
+      { text: clean(typed.site), strong: true, isolate: "ltr" },
+    );
     parts.push(...sentParts(typed, "  "));
     if (w.elements === true) parts.push({ text: ", then vimma_elements" });
     return { parts, hint: w.here ? "y send it · a always here · n stop" : "y send it · n stop" };
@@ -1599,6 +1669,7 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
     const keys = clean(pay.keys);
     if (keys) parts.push({ text: "keys " }, { text: keys, isolate: "ltr" });
     else {
+      parts.push(...keyParts(q, "", " in "));
       parts.push({ text: '"' }, { text: cutTitle(pageText(pay.text)), isolate: "auto" });
       parts.push({ text: '"' });
     }
@@ -1629,6 +1700,8 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
   } else {
     const place = Number.isInteger(w.index) ? `${w.index} ` : "";
     parts.push({ text: `${place}"` }, { text: cutTitle(w.title), isolate: "auto" }, { text: '"' });
+    // agent-browser-parity P16: Enter in a field sends its form.
+    parts.push(...keyParts(q, "  "));
   }
   const sent = w.sent && typeof w.sent === "object" ? w.sent : null;
   if (w.submit) {
@@ -1755,6 +1828,30 @@ export function questionLine(
     }
   } else if (isCheckpoint(q)) {
     ({ parts, hint } = checkpointLine(q, who, slot));
+  } else if (q.tool === PLAN_TOOL) {
+    // agent-browser-parity P23: Vimma's sentence and every site, in bold, before the agent's own
+    // words, so that a task cannot push what a yes allows out of sight; the task is the agent's
+    // claim, quoted and isolated.
+    const sites = planSites(w);
+    parts = [{ text: `${AGENT_GLYPH} ` }, ...who, { text: " wants " }];
+    sites.forEach((site, i) => {
+      parts.push(...(i ? [{ text: ", " }] : []), { text: site, strong: true, isolate: "ltr" });
+    });
+    parts.push(
+      { text: " as its task's sites · its task, in its own words: \"" },
+      // A straight quote in the task would close Vimma's quotes and let it speak as Vimma.
+      { text: clean(w.task).replaceAll('"', "”"), isolate: "auto" },
+      { text: '"' },
+    );
+    // Under a grant, `a` keeps the grant in force as it is, so the hint offers none.
+    hint =
+      w.granted === true
+        ? "y add these sites · n deny · x mute"
+        : `y add these sites · ${
+            grantMinutes
+              ? `${grantMinutes}a add them, grant ${grantMinutes} min`
+              : "a add them, grant until it quits"
+          } · n deny · x mute`;
   } else {
     const head: Part[] = [{ text: `${AGENT_GLYPH} ` }, ...who, { text: ` wants ${q.tool}: ` }];
     if (q.tool === "vimma_open") {
@@ -1799,8 +1896,8 @@ export function questionLine(
       hint = "y run it · n deny";
     } else if (q.tool === "vimma_fill") {
       parts = [...head, ...tabParts(w), ...fillParts(w, "  ")];
-    } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover") {
-      parts = [...head, ...tabParts(w), ...elementParts(w)];
+    } else if (q.tool === "vimma_activate" || q.tool === "vimma_hover" || q.tool === PRESS_TOOL) {
+      parts = [...head, ...tabParts(w), ...elementParts(w), ...keyParts(q, "  ")];
     } else if (q.tool === "vimma_api_call") {
       // agent-apis behaviour 15: the service, the method and the whole address as sent; with
       // the user's token (behaviour 16), the line says so in place of the tool's name; an entry
@@ -2007,6 +2104,37 @@ export function siteAddedNotice(q: Asked): string {
   return `${AGENT_GLYPH} ${askerText(q)}: ${site} is one of this task's sites until the grant ends`;
 }
 
+/** A plan's sites as its question shows them: each cleaned, in the order the host gave. */
+function planSites(w: What): string[] {
+  return Array.isArray(w.sites) ? w.sites.map((s) => clean(s)).filter(Boolean) : [];
+}
+
+/**
+ * The notice after `y` or `a` on a plan (agent-browser-parity P23): its sites are the task's
+ * until the agent quits, and what still asks; `length`: the grant `a` made, which the notice
+ * names as a grant's notice does, or null when the answer made none.
+ */
+export function planNotice(
+  q: Asked,
+  length: { minutes: number; capped: boolean } | null,
+  released: number = 0,
+): string {
+  const sites = planSites(q.what ?? {}).join(", ");
+  if (!length) {
+    return `${AGENT_GLYPH} ${askerText(q)}: ${sites} are this task's sites until it quits; ${STILL_ASKS}`;
+  }
+  const also = released
+    ? ` · it also ran ${released} waiting call${released === 1 ? "" : "s"} (:mcp log)`
+    : "";
+  const { minutes, capped } = length;
+  const cap = capped ? ", the most [mcp] grant_max_minutes allows" : "";
+  return (
+    `${askerText(q)} may use the agent workspace ` +
+    `${minutes === Infinity ? "until it quits" : `for ${minutes} min${cap}`}, ` +
+    `with ${sites} as its task's sites; ${STILL_ASKS} (ctrl+b shift+a ends it)${also}`
+  );
+}
+
 /**
  * The notice after a grant (decision 20, mcp-grants G3): its scope, how long, whether the cap
  * cut it, what still asks and the key that ends it, and how many waiting calls it let run,
@@ -2147,40 +2275,48 @@ export function stepText(q: { tool: string; what: What }): string {
                 : q.tool === "vimma_elements"
                   ? `listed the buttons and fields of "${cutTitle(w.title)}"`
                   : q.tool === "vimma_activate"
-                    ? `clicked ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"${sentTo(w)}`
+                    ? `${w.count === 2 ? "double-clicked" : "clicked"} ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"${sentTo(w)}`
                     : q.tool === "vimma_hover"
                       ? `hovered ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"`
-                      : q.tool === "vimma_fill"
-                        ? `filled ${fieldCount(w.fields)} in "${cutTitle(w.title)}"`
-                        : q.tool === "vimma_screenshot"
-                          ? `took a screenshot of "${cutTitle(w.title)}"`
-                          : q.tool === "vimma_console"
-                            ? `read the errors of "${cutTitle(w.title)}"`
-                            : q.tool === "vimma_api_call"
-                              ? `called the ${clean(w.service)} API at ${clean(w.host)}`
-                              : q.tool === API_PROPOSE
-                                ? w.proposal === true
-                                  ? w.widen === true
-                                    ? `proposed to widen the API "${clean(w.name)}"`
-                                    : `proposed the API "${clean(w.name)}"`
-                                  : `read the description of the API "${clean(w.name)}"`
-                                : q.tool === API_RECORD
-                                  ? w.record === true
-                                    ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
-                                    : w.stop === true
-                                      ? `stopped the recording ${JSON.stringify(clean(w.name))}`
-                                      : "asked about a recording"
-                                  : q.tool === SAVE_TOOL
-                                    ? `saved "${cutTitle(w.name)}"`
-                                    : q.tool === "vimma_api_find"
-                                      ? w.service === undefined
-                                        ? "listed the APIs"
-                                        : `searched the ${clean(w.service)} API`
-                                      : q.tool === DOWNLOAD_TOOL
-                                        ? `downloads "${cutTitle(w.name)}"`
-                                        : q.tool === BOOKMARKLET_TOOL
-                                          ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
-                                          : `used ${q.tool}`;
+                      : q.tool === PRESS_TOOL
+                        ? `pressed ${clean(w.key)} on ${clean(w.kind)} "${cutTitle(w.text)}" in "${cutTitle(w.title)}"${sentTo(w)}`
+                        : q.tool === "vimma_fill"
+                          ? `filled ${fieldCount(w.fields)} in "${cutTitle(w.title)}"`
+                          : q.tool === "vimma_screenshot"
+                            ? `took a screenshot of "${cutTitle(w.title)}"`
+                            : q.tool === "vimma_console"
+                              ? `read the errors of "${cutTitle(w.title)}"`
+                              : q.tool === "vimma_wait"
+                                ? `waited on "${cutTitle(w.title)}"`
+                                : q.tool === "vimma_inspect"
+                                  ? `inspected element ${clean(w.label)} of "${cutTitle(w.title)}"`
+                                  : q.tool === PLAN_TOOL
+                                    ? `planned its task on ${planSites(w).join(", ")}`
+                                    : q.tool === "vimma_api_call"
+                                      ? `called the ${clean(w.service)} API at ${clean(w.host)}`
+                                      : q.tool === API_PROPOSE
+                                        ? w.proposal === true
+                                          ? w.widen === true
+                                            ? `proposed to widen the API "${clean(w.name)}"`
+                                            : `proposed the API "${clean(w.name)}"`
+                                          : `read the description of the API "${clean(w.name)}"`
+                                        : q.tool === API_RECORD
+                                          ? w.record === true
+                                            ? `asked to record ${clean(w.site)} as ${JSON.stringify(clean(w.name))}`
+                                            : w.stop === true
+                                              ? `stopped the recording ${JSON.stringify(clean(w.name))}`
+                                              : "asked about a recording"
+                                          : q.tool === SAVE_TOOL
+                                            ? `saved "${cutTitle(w.name)}"`
+                                            : q.tool === "vimma_api_find"
+                                              ? w.service === undefined
+                                                ? "listed the APIs"
+                                                : `searched the ${clean(w.service)} API`
+                                              : q.tool === DOWNLOAD_TOOL
+                                                ? `downloads "${cutTitle(w.name)}"`
+                                                : q.tool === BOOKMARKLET_TOOL
+                                                  ? `ran the bookmarklet "${cutTitle(w.bookmarklet)}" in "${cutTitle(w.title)}"`
+                                                  : `used ${q.tool}`;
   const listed = w.elements === true ? " and listed the buttons and fields after it" : "";
   return `${did}${listed}`;
 }
@@ -2352,9 +2488,13 @@ const ASKS = Object.freeze({
   vimma_elements: "list a page's buttons and fields",
   vimma_activate: "click on a page",
   vimma_hover: "hover over an element of a page",
+  [PRESS_TOOL]: "press a key on a page",
   vimma_fill: "fill in a form",
   vimma_screenshot: "take a screenshot of a page",
   vimma_console: "read a page's errors and failed requests",
+  vimma_wait: "wait for something on a page",
+  vimma_inspect: "read an element of a page",
+  [PLAN_TOOL]: "plan a task's sites",
   vimma_api_find: "look up a service's API",
   vimma_api_call: "call a service's API",
   // A proposal's own question has its own words (askedText); this one reads its description first
@@ -2386,7 +2526,9 @@ export function askedText(q: Pick<Asked, "tool" | "what">): string {
   if (q.tool === SAVE_TOOL) {
     return typeof q.what?.service === "string"
       ? "asks to save an API reply"
-      : "asks to save a file";
+      : typeof q.what?.screenshotOf === "string"
+        ? "asks to save a screenshot"
+        : "asks to save a file";
   }
   const asks = ASKS as Record<string, string>;
   const what = Object.hasOwn(asks, q.tool) ? asks[q.tool] : "use a tool";

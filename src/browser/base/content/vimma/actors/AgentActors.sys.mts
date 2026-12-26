@@ -6,7 +6,8 @@
 // the agent commands of ctl/ (docs/specs/mcp-forms.md, mcp-checkpoints.md; security.md M26-M28).
 // The actor pair itself is registered by VimmaActors.sys.mts, which sends the host's requests.
 
-import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
+import { parseActTarget, parseFillTarget, parsePressTarget } from "../core/agent-act.mjs";
+import { parseInspectReply } from "../core/agent-inspect.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
 import { FRAME_CHANGES } from "../core/control.mjs";
 import { parseOutlineReply } from "../core/page-parts.mjs";
@@ -29,9 +30,16 @@ import {
   whereOf,
 } from "./submit-marks.mjs";
 
-import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { ActTarget, FillTarget, PressKey, PressTarget } from "../core/agent-act.mjs";
+import type { InspectFacts } from "../core/agent-inspect.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 import type { HintTarget } from "./VimmaActors.sys.mjs";
+
+/**
+ * The most entries a frame may say it left out of a console read: more than its console service
+ * and console calls hold, and small enough that the sum over AGENT_CONSOLE.frames stays exact.
+ */
+const OMITTED_MAX = 1_000_000;
 
 // System modules have no timer globals; Firefox's actors import them the same way.
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
@@ -91,6 +99,26 @@ export const AgentActors = {
   },
 
   /**
+   * The fixed facts about the element of a target from an agent's `vimma_elements`, for its
+   * `vimma_inspect` (docs/specs/agent-browser-parity.md P22; security.md M105), checked like any
+   * reply from a content process: a reply with anything past them is malformed (null).
+   * `{ alive: false }` when it is gone, or its frame shows another document or went away.
+   */
+  async agentFacts(target: HintTarget): Promise<InspectFacts | { alive: false } | null> {
+    if (target.bc.currentWindowGlobal !== target.wg) return { alive: false };
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "facts",
+        gen: target.gen,
+        id: target.id,
+      });
+      return raw === undefined ? { alive: false } : parseInspectReply(raw);
+    } catch {
+      return { alive: false }; // the frame navigated or its process went away
+    }
+  },
+
+  /**
    * Clicks the element of a target from an agent's `vimma_elements` with the child's `click()`
    * (docs/specs/mcp-forms.md F8; security.md M26), once the child has seen it is still what the
    * user was asked about: a submit only when `submit`, to the method and destination it names,
@@ -98,7 +126,8 @@ export const AgentActors = {
    * holds the reply.
    * @param asked  `until`: ms since the epoch; the child clicks nothing later; `typed`: the
    *   generation of the document's typed fields the question showed
-   *   (docs/specs/agent-typed-sends.md Y4)
+   *   (docs/specs/agent-typed-sends.md Y4); `double`: two presses and a dblclick
+   *   (agent-browser-parity P17)
    */
   async agentActivate(
     target: HintTarget,
@@ -107,13 +136,15 @@ export const AgentActors = {
       href,
       until,
       typed,
+      double = false,
     }: {
       submit: { method: string; action: string } | null;
       href: string | null;
       until: number;
       typed?: number;
+      double?: boolean;
     },
-  ): Promise<"ok" | "gone" | "changed"> {
+  ): Promise<"ok" | "gone" | "hidden" | "changed"> {
     if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
@@ -126,8 +157,94 @@ export const AgentActors = {
         href,
         until,
         ...(typed === undefined ? {} : { typed }),
+        ...(double ? { count: 2 } : {}),
       });
-      return reply === "ok" || reply === "changed" ? reply : "gone";
+      return reply === "ok" || reply === "hidden" || reply === "changed" ? reply : "gone";
+    } catch {
+      return "gone";
+    }
+  },
+
+  /**
+   * What the element of a target from an agent's `vimma_elements` is now, just before a key to
+   * it (agent-browser-parity P16; security.md M108): a click's account of it, the secret it
+   * reaches, and for Enter the submission it makes; checked like any reply from a content
+   * process. `{ alive: false }` when it is gone, its frame shows another document or did not
+   * answer.
+   * @returns null: a malformed reply
+   */
+  async agentPressTarget(target: HintTarget, key: PressKey): Promise<PressTarget | null> {
+    if (target.bc.currentWindowGlobal !== target.wg) return { alive: false };
+    try {
+      const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "inspect-press",
+        gen: target.gen,
+        id: target.id,
+        key,
+      });
+      return raw === undefined ? { alive: false } : parsePressTarget(raw);
+    } catch {
+      return { alive: false }; // the frame navigated or its process went away
+    }
+  },
+
+  /**
+   * Sends one key to the element of a target from an agent's `vimma_elements` (agent-browser-
+   * parity P16; security.md M108): the `press` op of `Vimma:AgentElement`, whose events the
+   * child dispatches as the page's own, once it has seen the element is still what the user
+   * was asked about: for Enter, a submission only when `submit`, to the method and destination
+   * it names. The child answers before it sends the key, as for a click, so a dialog the page
+   * opens never holds the reply; whether it ran is the step's outcome (agentClickOutcome).
+   * @param asked  `until`: ms since the epoch; the child sends nothing later; `typed`: the
+   *   generation of the document's typed fields the question showed
+   */
+  async agentPress(
+    target: HintTarget,
+    {
+      key,
+      submit,
+      until,
+      typed,
+    }: {
+      key: PressKey;
+      submit: { method: string; action: string } | null;
+      until: number;
+      typed?: number;
+    },
+  ): Promise<"ok" | "gone" | "hidden" | "changed"> {
+    if (submit) await afterCancelledSubmissions(target, until);
+    if (target.bc.currentWindowGlobal !== target.wg) return "gone";
+    try {
+      const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "press",
+        gen: target.gen,
+        id: target.id,
+        step: nextStep(target),
+        key,
+        submit,
+        until,
+        ...(typed === undefined ? {} : { typed }),
+      });
+      return reply === "ok" || reply === "hidden" || reply === "changed" ? reply : "gone";
+    } catch {
+      return "gone";
+    }
+  },
+
+  /**
+   * Scrolls the element of a target from an agent's `vimma_elements` into view, for
+   * vimma_keys' `label` (docs/specs/agent-browser-parity.md P14), while it is still in its
+   * document and rendered; `gone` when its frame shows another document or did not answer.
+   */
+  async agentScrollIntoView(target: HintTarget): Promise<"ok" | "gone" | "hidden"> {
+    if (target.bc.currentWindowGlobal !== target.wg) return "gone";
+    try {
+      const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
+        op: "scroll",
+        gen: target.gen,
+        id: target.id,
+      });
+      return reply === "ok" || reply === "hidden" ? reply : "gone";
     } catch {
       return "gone";
     }
@@ -141,7 +258,10 @@ export const AgentActors = {
    * (agentClickOutcome).
    * @param asked  `until`: ms since the epoch; the child hovers nothing later
    */
-  async agentHover(target: HintTarget, { until }: { until: number }): Promise<"ok" | "gone"> {
+  async agentHover(
+    target: HintTarget,
+    { until }: { until: number },
+  ): Promise<"ok" | "gone" | "hidden"> {
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -151,7 +271,7 @@ export const AgentActors = {
         step: nextStep(target),
         until,
       });
-      return reply === "ok" ? "ok" : "gone";
+      return reply === "ok" || reply === "hidden" ? reply : "gone";
     } catch {
       return "gone";
     }
@@ -323,9 +443,10 @@ export const AgentActors = {
   },
 
   /**
-   * Each frame's own script errors and console errors and warnings, for an agent's
-   * `vimma_console` (docs/specs/mcp-forms.md F22, F24): the first `frames` frames are asked, each
-   * in its own process, for its newest `max` entries after `since` and how many more it holds.
+   * Each frame's own script errors and console messages of `levels`, for an agent's
+   * `vimma_console` (docs/specs/mcp-forms.md F22, F24; agent-browser-parity behaviour 11): the
+   * first `frames` frames are asked, each in its own process, for its newest `max` entries of
+   * those levels after `since` and how many more it holds.
    * The answer is the child's, which the caller checks entry by entry. A frame that has no actor
    * (a data: or blob: document), fails or does not answer within `ms` answers nothing; a frame
    * `skip` names is not asked and does not count.
@@ -336,9 +457,16 @@ export const AgentActors = {
     {
       since,
       max,
+      levels,
       frames: most = 100,
       skip,
-    }: { since: number; max: number; frames?: number; skip?: (bc: BrowsingContext) => boolean },
+    }: {
+      since: number;
+      max: number;
+      levels?: readonly string[];
+      frames?: number;
+      skip?: (bc: BrowsingContext) => boolean;
+    },
   ): Promise<{ entries: unknown[]; omitted: number }[]> {
     const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
       .filter((bc) => !skip?.(bc))
@@ -355,7 +483,12 @@ export const AgentActors = {
           if (!actor) return none;
           try {
             const r = await Promise.race([
-              actor.sendQuery("Vimma:AgentConsole", { since, max }),
+              // Without levels, the child lists errors and warnings (DEFAULT_CONSOLE_LEVELS).
+              actor.sendQuery("Vimma:AgentConsole", {
+                since,
+                max,
+                ...(levels ? { levels: [...levels] } : {}),
+              }),
               late,
             ]);
             if (!r || typeof r !== "object" || !("entries" in r)) return none;
@@ -363,7 +496,11 @@ export const AgentActors = {
             if (!Array.isArray(entries)) return none;
             const more = "omitted" in r ? r.omitted : undefined;
             const omitted = typeof more === "number" && Number.isSafeInteger(more) && more > 0;
-            return { entries: entries.slice(0, max), omitted: omitted ? more : 0 };
+            // At most what a frame's console holds, so the frames' sum stays a safe integer.
+            return {
+              entries: entries.slice(0, max),
+              omitted: omitted ? Math.min(more, OMITTED_MAX) : 0,
+            };
           } catch {
             return none; // the frame navigated or its process went away
           }
@@ -375,13 +512,28 @@ export const AgentActors = {
   },
 
   /**
+   * Whether `text` is in the rendered text of `wg`'s document, for an agent's `vimma_wait`
+   * (docs/specs/agent-browser-parity.md behaviour 10): only the top document is asked, as a read
+   * gives only its text. The child's answer is read as a boolean, nothing else; a document that
+   * is gone, fails or answers anything else found nothing. The caller bounds the wait for it.
+   */
+  async agentWaitText(wg: WindowGlobalParent, text: string): Promise<boolean> {
+    try {
+      const actor = wg.getActor(NAME);
+      return (await actor.sendQuery("Vimma:AgentWaitText", { text })) === true;
+    } catch {
+      return false; // the document went away, or has no Vimma actor
+    }
+  },
+
+  /**
    * Whether the agent's last click on `target` ran, or was skipped because the page changed
    * the element under the mouse events (docs/specs/mcp-forms.md F8). A frame that went away ran
    * it (the click loaded a page), unless its child said it skipped it: the child skips a step
    * whose page is hidden before it runs, and says so as the page is hidden, ahead of the next
    * document over the same IPC channel (issue #1028).
    */
-  async agentClickOutcome(target: HintTarget): Promise<"clicked" | "skipped" | "pending"> {
+  async agentClickOutcome(target: HintTarget): Promise<"clicked" | "once" | "skipped" | "pending"> {
     const gone = () => (saidSkipped(target) ? "skipped" : "clicked");
     if (target.bc.currentWindowGlobal !== target.wg) return gone();
     try {
@@ -390,7 +542,8 @@ export const AgentActors = {
         gen: target.gen,
         id: target.id,
       });
-      return reply === "skipped" || reply === "pending" ? reply : "clicked";
+      // `once`: a double-click whose second press did not run (agent-browser-parity P17).
+      return reply === "skipped" || reply === "pending" || reply === "once" ? reply : "clicked";
     } catch {
       // The frame went away mid-question: its skip, if it said one, arrived before this.
       return gone();
@@ -506,7 +659,7 @@ export const AgentActors = {
       expect: { field: string; type: string | null };
       until: number;
     },
-  ): Promise<"ok" | "gone" | "changed"> {
+  ): Promise<"ok" | "gone" | "hidden" | "changed"> {
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -517,7 +670,7 @@ export const AgentActors = {
         expect,
         until,
       });
-      return reply === "ok" || reply === "changed" ? reply : "gone";
+      return reply === "ok" || reply === "hidden" || reply === "changed" ? reply : "gone";
     } catch {
       return "gone";
     }
@@ -706,6 +859,40 @@ export const AgentActors = {
         password: answers.some((a) => a?.password === true),
         card: answers.some((a) => a?.card === true),
       };
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  /**
+   * The text the agent's fills inserted in rich text editors of the frames `frames`
+   * (agent-browser-parity P15; security.md M28, M97), one reply a frame, each checked like any
+   * reply from a content process: null for a frame that did not answer within `ms`, answered
+   * malformed, or went away, so that a doubt asks. A frame with no document now has nothing.
+   */
+  async agentTypedEditors(
+    frames: CanonicalBrowsingContext[],
+    ms: number,
+  ): Promise<(SentFields | null)[]> {
+    let timer: number | undefined;
+    const late: Promise<null> = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, null);
+    });
+    try {
+      return await Promise.all(
+        frames.map(async (bc) => {
+          if (!bc.currentWindowGlobal) return { fields: [], hidden: 0, more: 0 };
+          try {
+            const raw = await Promise.race([
+              actorFor(bc)?.sendQuery("Vimma:AgentTypedEditors"),
+              late,
+            ]);
+            return parseSentFields(raw);
+          } catch {
+            return null; // the frame navigated or its process went away
+          }
+        }),
+      );
     } finally {
       clearTimeout(timer);
     }

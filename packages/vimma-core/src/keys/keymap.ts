@@ -20,6 +20,7 @@ import { firefoxShortcuts } from "./firefox-keys.ts";
 import {
   KeyNotationError,
   displayBinding,
+  displayChordText,
   displayKey,
   formatKey,
   parseBinding,
@@ -219,9 +220,10 @@ function listText(items: string[]) {
 }
 
 /**
- * A trie over `entries`, which hold one binding per sequence.
+ * A trie over `entries`, which hold one binding per sequence. Its labels are what the status bar
+ * shows of a pending key, with macOS's modifier names when `mac` (displayChordText).
  */
-function buildTrie(entries: readonly Entry[]): TrieNode {
+function buildTrie(entries: readonly Entry[], mac: boolean): TrieNode {
   // Stryker disable next-line StringLiteral: only child nodes' labels are shown (dispatcher), never the root's
   const root: TrieNode = { children: new Map(), label: "" };
   for (const e of entries) {
@@ -230,7 +232,7 @@ function buildTrie(entries: readonly Entry[]): TrieNode {
       const k = formatKey(c);
       let next = node.children.get(k);
       if (!next) {
-        next = { children: new Map(), label: e.labels[i]! };
+        next = { children: new Map(), label: displayChordText(e.labels[i]!, { mac }) };
         node.children.set(k, next);
       }
       node = next;
@@ -348,11 +350,19 @@ export function compileKeymap(
 
   // [keys] layer: user lists replace default lists per action (Herdr semantics).
   const keyTable: Record<string, string | string[]> = { ...defKeys };
+  /** by action: the name the user's list in force is written under, its alias or its own */
+  const writtenAs = new Map<string, string>();
   for (const [name, value] of Object.entries(userKeys)) {
     if (name === "prefix") continue;
     const path = formatPath(["keys", name]);
     const action = resolveOrThrow(name, path);
     asList(value, path);
+    // An action listed under two of its names (#2460) has the later file's list, or the later
+    // line's, as an action listed twice under one name across files has.
+    const other = writtenAs.get(action.name);
+    if (other && placeOf && placeOf(["keys", other]) > placeOf(["keys", name])) continue;
+    if (other) delete keyTable[other];
+    writtenAs.set(action.name, name);
     delete keyTable[action.name];
     keyTable[name] = value;
     overridden.add(action.name);
@@ -664,7 +674,7 @@ export function compileKeymap(
       if (!prev) seen.set(e.seq, e);
     }
     perMode[mode] = [...seen.values()];
-    tries[mode] = buildTrie(perMode[mode]!);
+    tries[mode] = buildTrie(perMode[mode]!, mac);
   }
 
   // [sites."<host>"] unbind (docs/specs/site-unbind.md): each table's first keys, which the
@@ -727,6 +737,8 @@ export function compileKeymap(
   return {
     prefix,
     leader,
+    /** macOS's keys and names: what displayBinding and displayKey take as `mac` */
+    mac,
     timeoutMs,
     /**
      * Each default key a [keys] binding of the user's took, at that binding's path (#1633), and
@@ -749,7 +761,7 @@ export function compileKeymap(
       let trie = siteTries.get(key);
       if (!trie) {
         const kept = perMode[mode]!.filter((e) => !rule.keys.has(formatKey(e.chords[0]!)));
-        trie = buildTrie(kept);
+        trie = buildTrie(kept, mac);
         siteTries.set(key, trie);
       }
       return trie;
@@ -820,15 +832,15 @@ export function compileKeymap(
      * normal mode carry their mode: `esc [panel]`.
      */
     keysFor: (name: string) =>
-      listBindings(name, (text) => displayBinding(text, { prefix, leader })),
+      listBindings(name, (text) => displayBinding(text, { prefix, leader, mac })),
     /**
      * What prefix and leader stand for, e.g. `prefix = ctrl+b · leader = space`. The leader is
      * named only when a live binding uses it: none of the defaults do.
      */
     legend: () =>
       entries.some((e) => e.modes.size > 0 && e.labels.includes("leader"))
-        ? `prefix = ${displayKey(prefix)} · leader = ${displayKey(leader)}`
-        : `prefix = ${displayKey(prefix)}`,
+        ? `prefix = ${displayKey(prefix, { mac })} · leader = ${displayKey(leader, { mac })}`
+        : `prefix = ${displayKey(prefix, { mac })}`,
     isOverridden: (name: string) => overridden.has(name),
     /**
      * The [keys] binding a modal binding on `seq` hides in `mode`, or null: what a suggestion key
@@ -850,7 +862,7 @@ export function compileKeymap(
       [...commandDefs.values()]
         .map((d) => ({
           line: d.description,
-          bindings: listBindings(d.name, (t) => displayBinding(t, { prefix, leader })),
+          bindings: listBindings(d.name, (t) => displayBinding(t, { prefix, leader, mac })),
           name: d.name,
         }))
         .filter((c) => c.bindings.length > 0),
@@ -864,7 +876,7 @@ export function compileKeymap(
           name: d.name,
           target: d.addon,
           description: d.description,
-          bindings: listBindings(d.name, (t) => displayBinding(t, { prefix, leader })),
+          bindings: listBindings(d.name, (t) => displayBinding(t, { prefix, leader, mac })),
         }))
         .filter((k) => k.bindings.length > 0),
   };

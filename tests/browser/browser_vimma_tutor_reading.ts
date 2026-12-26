@@ -10,7 +10,7 @@
 "use strict";
 
 /* global waitUntil, waitForMode, runCommandLine -- from head.js */
-/* global FEATURE, DONE, state, ticked, lessonInView, tidy, openTutor -- from
+/* global DONE, state, ticked, lessonInView, tidy, openTutor -- from
    head_vimma_tutor.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
@@ -26,7 +26,6 @@ const lessonOf = (doc: Document, n: number) => doc.getElementById(`lesson-${n}`)
 const textOf = (doc: Document, n: number) => lessonOf(doc, n).textContent ?? "";
 
 add_task(async function the_reading_lessons_are_read_and_never_ticked() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { tab, doc } = await openTutor("tutor 12");
     await waitUntil(() => lessonInView(doc) === "12", "behaviour 1: :tutor 12 opens lesson 12");
@@ -85,7 +84,6 @@ add_task(async function the_reading_lessons_are_read_and_never_ticked() {
     Assert.ok(!Services.prefs.prefHasUserValue(THEME_PREF), "behaviour 12: no theme was set");
   } finally {
     tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });
 
@@ -93,10 +91,7 @@ add_task(async function the_reading_lessons_are_read_and_never_ticked() {
 // list, where every lesson that can be finished is done, and not lesson 12 for ever after.
 add_task(async function past_the_last_practice_lesson_tutor_shows_the_contents_list() {
   await SpecialPowers.pushPrefEnv({
-    set: [
-      [FEATURE, true],
-      [DONE, "1,2,3,4,5,6,7,8,9,10,11"],
-    ],
+    set: [[DONE, "1,2,3,4,5,6,7,8,9,10,11"]],
   });
   try {
     const { doc } = await openTutor("tutor");
@@ -120,7 +115,6 @@ add_task(async function past_the_last_practice_lesson_tutor_shows_the_contents_l
 // Behaviour 10: the commands the reading lessons name show as the keys a reader bound to them,
 // and the page leaves config.toml as it found it (behaviour 12).
 add_task(async function a_bound_command_shows_as_its_key_and_the_file_is_untouched() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   const file = PathUtils.join(PathUtils.tempDir, `vimma-tutor-reading-${Date.now()}.toml`);
   const text = '[keys]\nedit_config = ["prefix+shift+e"]\nagent_chat = ["prefix+y"]\n';
   await IOUtils.writeUTF8(file, text);
@@ -146,7 +140,6 @@ add_task(async function a_bound_command_shows_as_its_key_and_the_file_is_untouch
     tidy();
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
-    await SpecialPowers.popPrefEnv();
     await IOUtils.remove(file);
   }
 });

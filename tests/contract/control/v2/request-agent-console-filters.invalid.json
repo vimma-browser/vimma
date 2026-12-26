@@ -1,0 +1,13 @@
+{
+  "description": "A console read's levels are some of error, warn, info and log, each once (agent-browser-parity behaviour 11)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 15,
+    "command": "agent-console",
+    "args": {
+      "tab": "12",
+      "levels": ["debug"]
+    }
+  }
+}

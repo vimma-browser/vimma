@@ -499,12 +499,28 @@ export const HINT_SIZE_WAIT_MS = 1500;
 export const HINT_REPLY_MAX_TARGETS = 5000;
 /** Most subframes one frame may report. */
 export const HINT_REPLY_MAX_FRAMES = 64;
+/**
+ * Most elements one frame reads, counted or skipped, for an agent list's off-screen count
+ * (docs/specs/agent-browser-parity.md behaviour 8), so that a page of many elements cannot make
+ * the list slow; a count that stopped there, or at its time limit, is marked `capped`.
+ */
+export const OFFSCREEN_MAX_READS = 5000;
+/**
+ * Most elements off screen one frame gives for an agent's list asked with a `query`
+ * (docs/specs/agent-browser-parity.md P14), and most the list holds of all frames together: a
+ * query reaches the whole page, and its matches past these are counted, not listed.
+ */
+export const OFFSCREEN_QUERY_MAX = 50;
 /** Longest href a link target may carry (for `gF`). */
 export const HINT_REPLY_MAX_HREF = 8192;
 /** Longest link text a target may carry (an agent's `f`, docs/specs/mcp-drive.md D12). */
 export const HINT_REPLY_MAX_TEXT = 512;
-/** Coordinates beyond this are not on any screen. */
-const MAX_COORD = 1e6;
+/**
+ * Coordinates beyond this are not on any screen; a reply that holds one is refused, so a frame
+ * leaves out an element off screen further away than this (P14).
+ */
+export const HINT_MAX_COORD = 1e6;
+const MAX_COORD = HINT_MAX_COORD;
 const TARGET_KINDS: ReadonlySet<string> = new Set(["link", "input", "click", "block", "hover"]);
 const BLOCK_KIND_SET: ReadonlySet<string> = new Set(BLOCK_KINDS);
 
@@ -613,14 +629,43 @@ export type ReplyTarget = {
   box?: Rect;
   agent?: AgentElementInfo;
   hoverKind?: HoverKind;
+  /**
+   * An agent's list asked with a `query` (agent-browser-parity P14): a match wholly above or
+   * below the frame's viewport, its `rect` its first box there, not clipped.
+   */
+  offscreen?: true;
 };
 export type ReplyFrame = { id: number; rect: Rect };
+/**
+ * How many elements of the kinds an agent's list holds are wholly above and below the frame's
+ * viewport (agent-browser-parity behaviour 8); `capped` when the frame stopped reading at
+ * OFFSCREEN_MAX_READS or its time limit, so the counts are a floor. Each frame counts against its
+ * own viewport, and a frame's counts are the page's word, of whatever site the frame is.
+ */
+export type OffscreenCount = { above: number; below: number; capped?: true };
+
 export type HintReply = {
   targets: ReplyTarget[];
   frames: ReplyFrame[];
   ms: number;
   forms?: AgentForm[];
+  offscreen?: OffscreenCount;
 };
+
+/**
+ * A frame's off-screen count from a content process: a fresh copy of two counts that together
+ * stay within OFFSCREEN_MAX_READS, `capped` only as true; null for anything else.
+ */
+export function parseOffscreen(value: unknown): OffscreenCount | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { above, below, capped } = value as Record<string, unknown>;
+  if (!isIndex(above) || !isIndex(below)) return null;
+  if ((above as number) + (below as number) > OFFSCREEN_MAX_READS) return null;
+  if (capped !== undefined && capped !== true) return null;
+  const out: OffscreenCount = { above: above as number, below: below as number };
+  if (capped) out.capped = true;
+  return out;
+}
 
 const isIndex = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 
@@ -682,9 +727,13 @@ export function hintCollectReason({
  * kind but blocks, each with its description, checked by parseAgentElement, and the frame's forms.
  * With `filterTexts` (docs/specs/hint-text-filter.md decision 6) any kind, a hover target too,
  * may carry its text for the filter, at most HINT_FILTER_MAX_TEXT code units.
+ * An element collection asked with a `query` (`whole`) may give, after what is on screen, at
+ * most OFFSCREEN_QUERY_MAX matches off screen, each marked `offscreen` (agent-browser-parity
+ * P14); no other collection gives one.
  * @param options the collection asked for text blocks, for links with their text (an agent's
  *   `f`), for every element with its description (`vimma_elements`), for hover targets (`gh`), or
- *   for each target's text for the user's text filter
+ *   for each target's text for the user's text filter; `whole`: an element collection asked
+ *   with a query
  */
 export function parseHintReply(
   value: unknown,
@@ -694,12 +743,14 @@ export function parseHintReply(
     elements = false,
     hover = false,
     filterTexts = false,
+    whole = false,
   }: {
     blocks?: boolean;
     texts?: boolean;
     elements?: boolean;
     hover?: boolean;
     filterTexts?: boolean;
+    whole?: boolean;
   } = {},
 ): HintReply | null {
   try {
@@ -716,10 +767,15 @@ export function parseHintReply(
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return null;
     const forms = elements ? parseAgentForms((value as Record<string, unknown>).forms) : null;
     if (elements && !forms) return null;
+    const rawOffscreen = (value as Record<string, unknown>).offscreen;
+    const offscreen = rawOffscreen === undefined ? undefined : parseOffscreen(rawOffscreen);
+    // Only an agent's element collection counts what is off screen.
+    if (offscreen === null || (offscreen && !elements)) return null;
     if (!Array.isArray(targets) || targets.length > HINT_REPLY_MAX_TARGETS) return null;
     if (!Array.isArray(frames) || frames.length > HINT_REPLY_MAX_FRAMES) return null;
     const outTargets: ReplyTarget[] = [];
     const ids = new Set();
+    let offscreenTargets = 0;
     for (const t of [...targets]) {
       if (
         typeof t !== "object" ||
@@ -733,6 +789,11 @@ export function parseHintReply(
         string,
         unknown
       >;
+      const off = (t as Record<string, unknown>).offscreen;
+      if (off !== undefined) {
+        if (off !== true || !elements || !whole) return null;
+        if (++offscreenTargets > OFFSCREEN_QUERY_MAX) return null;
+      }
       if (!isIndex(id) || ids.has(id)) return null;
       ids.add(id);
       const r = parseRect(rect);
@@ -787,6 +848,7 @@ export function parseHintReply(
         if (!info) return null;
         out.agent = info;
       }
+      if (off) out.offscreen = true;
       if (kind === "block") {
         // A block is clipped by its frame, not by the viewport: its box may start above it.
         const b = parseRect(box);
@@ -817,9 +879,10 @@ export function parseHintReply(
       frameIds.add(id);
       outFrames.push({ id: id as number, rect: r });
     }
-    return forms
-      ? { targets: outTargets, frames: outFrames, ms, forms }
-      : { targets: outTargets, frames: outFrames, ms };
+    const reply: HintReply = { targets: outTargets, frames: outFrames, ms };
+    if (forms) reply.forms = forms;
+    if (offscreen) reply.offscreen = offscreen;
+    return reply;
   } catch {
     return null;
   }

@@ -303,12 +303,13 @@ describe("a batch's result (behaviour 38, decision 44)", () => {
     ]);
     expect(r.complete).toBe(false);
     expect(r.summary).toBe(
-      "the batch stopped at request 2 of 3 (failed): 1 sent before it, 1 not sent",
+      "the batch stopped at request 2 of 3 (failed): 1 sent before it, 1 not sent: check its " +
+        "line below before you call again",
     );
     expect(r.items.map((i) => i.header)).toEqual([
       `1. sent: POST ${url(31)} → 200 application/json, 19 characters`,
       `2. failed: POST ${url(32)} → 422 application/json, 27 characters · the service ` +
-        "refused the arguments (422): its reply says why",
+        "refused the arguments (422), and its reply says why: correct them, then call it again",
       "3. not sent",
     ]);
     expect(r.items[0]?.body).toBe(wrapUntrusted('[{"name":"triage"}]'));
@@ -351,12 +352,12 @@ describe("a batch's result (behaviour 38, decision 44)", () => {
     const timeout = { kind: "timeout" as const, ms: 30_000 };
     expect(() => callResult(one, timeout, {})).toThrow(
       "outcome unknown: api.github.com did not answer within 30 s, and the service may have " +
-        "made the change: read it before you send this write again",
+        "made the change: check with a read whether it did before you send this write again",
     );
     // A read that timed out changed nothing: it says so plainly.
     const read = buildRequest(gh, index, "issues/list-labels", { args: label(1).args });
     expect(() => callResult(read, timeout, {})).toThrow(
-      "api.github.com did not answer within 30 s",
+      "api.github.com did not answer within 30 s: try again later, or use the service's pages",
     );
     let unknown = "";
     try {
@@ -376,15 +377,15 @@ describe("a batch's result (behaviour 38, decision 44)", () => {
     expect(() =>
       callResult(one, { ...reply(201, []), contentType: "application/octet-stream" }, {}),
     ).toThrow(
-      /^the service answered 201, so the change was made, but Vimma cannot show its reply: /,
+      /^the service answered 201, so the change was made, but Vimma cannot show its reply \(/,
     );
     // A connection refused before the request was written sent nothing (#1854's `unsent`).
     expect(() => callResult(one, { kind: "error", unsent: true }, {})).toThrow(
-      /^the request to api\.github\.com failed \(network error\); nothing was sent$/,
+      /^the request to api\.github\.com failed \(network error\); nothing was sent: try again later, or use the service's pages$/,
     );
     // A read keeps its plain errors.
     expect(() => callResult(read, { kind: "error" }, {})).toThrow(
-      /^the request to api\.github\.com failed \(network error\)$/,
+      /^the request to api\.github\.com failed \(network error\): try again later, or use the service's pages$/,
     );
     const r = batchResult([
       { kind: "sent", result: callResult(one, reply(201, []), {}) },
@@ -392,7 +393,8 @@ describe("a batch's result (behaviour 38, decision 44)", () => {
       { kind: "not-sent" },
     ]);
     expect(r.summary).toBe(
-      "the batch stopped at request 2 of 3 (outcome unknown): 1 sent before it, 1 not sent",
+      "the batch stopped at request 2 of 3 (outcome unknown): 1 sent before it, 1 not sent: " +
+        "check its line below before you call again",
     );
     expect(r.items[1]?.header).toBe(`2. ${unknown}`);
     expect(valid(r)).toEqual([]);
@@ -1247,13 +1249,16 @@ describe("the edges of a batch's result", () => {
   test("a batch stopped at its first item, or at one not sent, says so", () => {
     expect(batchResult([{ kind: "failed", error: "refused" }, { kind: "not-sent" }])).toMatchObject(
       {
-        summary: "the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent",
+        summary:
+          "the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent: check its " +
+          "line below before you call again",
         complete: false,
       },
     );
     const ok = callResult(one, reply(201, []), {});
     expect(batchResult([{ kind: "sent", result: ok }, { kind: "not-sent" }]).summary).toBe(
-      "the batch stopped at request 2 of 2 (not sent): 1 sent before it, 0 not sent",
+      "the batch stopped at request 2 of 2 (not sent): 1 sent before it, 0 not sent: check its " +
+        "line below before you call again",
     );
   });
 });

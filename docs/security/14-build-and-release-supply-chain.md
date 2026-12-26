@@ -441,8 +441,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   `release.yml@refs/heads/main` (`IDENTITY_REGEXP`), which a workflow on another branch cannot
   obtain; the jobs' `refs/heads/main` guard only stops accidental runs from a branch. The
   `build` job refuses a tag that is not `vX.Y.Z`, resolves it to one commit and refuses that
-  commit unless it is on `main`, and every job checks out that commit, so only code that
-  reached `main` through review is signed; `publish` refuses to upload if the tag has moved
+  commit unless it is on `main`, and every job checks out that commit (`macos-build` also takes
+  `fetch-macos-sdk.sh` from the commit on `main` that `release.yml` runs from, B28), so only code
+  that reached `main` through review is signed; `publish` refuses to upload if the tag has moved
   since. The assets go to the release while it is still a draft, which only collaborators see;
   publishing it **never** starts a build, and `publish` refuses a published release unless the
   run sets `replace_published`. `macos-publish`, which ends hours later, may add the macOS files
@@ -1317,20 +1318,30 @@ of the same commit read it too, so a tree without it could not be released anywa
   so never bootstraps the SDK itself. The script takes the package's URL, its SHA-512 and the
   SDK's path inside it from the verified Firefox source (Firefox's `macos-sdk.yml` toolchain
   list, the entry named for the `MacOSX<version>.sdk` that `toolchain.configure` requires), so
-  the pin is Mozilla's, covered by B1, and moves with each Firefox update. It **must** refuse a
+  the pin is Mozilla's, covered by B1, and moves with each Firefox update. One override replaces
+  it: Apple withdrew the package that Firefox 162 pins (SDK 27.2, Apple's product 142-50405), so
+  while Firefox's SHA-512 is exactly that package's, the script uses Vimma's own pin of the
+  package that succeeds it (SDK 27.3, product 142-28105): its URL, SHA-512 and path. Any other
+  Firefox pin is used as it is. That pin was taken from a download over HTTPS whose size and
+  table-of-contents digest match the entry in Apple's software update catalogue, whose files
+  match that table of contents, and whose signature over it verifies up to Apple's root
+  certificate; it does not rest on another project's copy of the hash. `e2e.yml` fails the
+  Firefox update that moves the pin until the override is removed. The script **must** refuse a
   URL outside `https://swcdn.apple.com/` and a value that is not a SHA-512, fetch over HTTPS
   only and without following a redirect, accept the file only when its SHA-512 is the pinned
   one, and unpack it with Firefox's own `taskcluster/scripts/misc/unpack-sdk.py`, which checks
   the SHA-512 again as it reads the file. It fetches the file in pieces of 4 MiB, each tried again
-  until it arrives whole, because Apple's CDN answers hosted runners with 403s and cut-off
-  transfers for days at a time, and refuses or cuts off a whole request far more often than a
-  piece (#2511). A wrong joined file starts over. Each try is limited to 300 seconds, no try
-  starts after 25 minutes, and the step's timeout is 30 minutes. No artifact or release asset
-  holds the SDK, since redistributing it is not known to be permitted (spec macos-build): a public
+  every 5 seconds until it arrives whole or 25 minutes have passed, in a step limited to 30
+  minutes; each try is limited to 300 seconds, and a wrong joined file starts over.
+  `release.yml`'s `macos-build` runs the script of the commit `release.yml` itself runs from, not
+  the tag's copy: Apple can withdraw a package after the tag is made, and the tag must not move.
+  That commit is on `main` (the job's condition), is named by its hash (`GITHUB_SHA`), and already
+  decides every step of the job, so this trusts no one new. A release's inputs are therefore the
+  tag and that script; rebuilding a tag from its own tree alone uses the tag's copy. No artifact or release asset holds
+  the SDK, since redistributing it is not known to be permitted (spec macos-build): a public
   repository's artifacts can be downloaded by any signed-in GitHub user.
-  `macos.yml`'s `build` keeps the package in the Actions cache, since Apple's CDN refused or cut
-  off hosted runners for long stretches (one fetch took 277 tries over 22 minutes, others failed
-  at the deadline; #2511). The cache is readable only by this repository's runs, so it stores
+  `macos.yml`'s `build` keeps the package in the Actions cache, so that a build does not depend on
+  Apple still serving it (#2511). The cache is readable only by this repository's runs, so it stores
   the package for the repository's builds rather than distributing it; a fork's pull request run,
   once approved, restores the entry too and could copy it out, but the same package is public on
   `swcdn.apple.com`. The cache is a transport,
@@ -1359,8 +1370,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   secret and a read-only token. Its ad hoc signed `.dmg` is not a release, and a scheduled run's
   `.dmg` is only as trustworthy as `main`'s cache scope: do not install it as if it were one. ⚠ limit: GitHub evicts an entry no run has used for 7 days, and the build runs weekly;
   after an eviction the next run on `main` fetches from Apple and saves it again. ⚠ limit: when
-  there is no entry and Apple's CDN refuses a piece for 25 minutes, the macOS build fails; the
-  Linux builds do not depend on it.
+  Apple withdraws the pinned package, every macOS build without a cache entry fails at the
+  deadline until the script pins another one; the Linux builds do not depend on it.
   [`fetches Firefox's pinned SDK piece by piece past 403s and cut-off pieces, then unpacks it`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`throws away pieces whose whole has the wrong SHA-512 and fetches them again`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`stops at its deadline, unpacking nothing, so the job fails with its own message`](../../tools/package/test/fetch-macos-sdk.test.ts),
@@ -1375,6 +1386,12 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`keeps nothing for the cache when the fetch fails`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`replaces a restored link instead of writing through it`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`refuses an SDK URL outside Apple's https://swcdn.apple.com/`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`fetches Apple's current package at our pinned URL and refuses any other bytes`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`unpacks our pinned package by its own SHA-512 and path`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`names our pin, not Firefox's, in the cache key`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`--check-override passes only while Firefox's pin is the withdrawn package`](../../tools/package/test/fetch-macos-sdk.test.ts),
+  [`e2e.yml fails a Firefox update that leaves the macOS SDK override behind`](../../tools/test/full-build-workflows.test.ts),
+  [`release.yml's macos-build runs the SDK script of the workflow's own commit`](../../tools/test/full-build-workflows.test.ts),
   [`refuses when no toolchain is the SDK Firefox's configure asks for`](../../tools/package/test/fetch-macos-sdk.test.ts),
   [`%s fetches the macOS SDK itself before building`](../../tools/test/full-build-workflows.test.ts),
   [`only the macOS builds fetch the macOS SDK`](../../tools/test/full-build-workflows.test.ts)

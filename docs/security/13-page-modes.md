@@ -281,7 +281,15 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
   page focused on its own does not hold an agent back. `Vimma:FrameFocus`, which a
   page's actor sends when its window loses focus (the frame has no actor to report its own
   focus), carries nothing; it only makes the status bar read the mode again, at most one look
-  per tab at a time.
+  per tab at a time. An extension's document in a `<browser>` that a page of the tab holds (an
+  add-on's options page inline in about:addons) counts as such a frame of that page: the parent
+  walks from the focused context's top through its embedder's window global to the tab's own
+  context, and counts it only while the parent process's focused element is that `<browser>`
+  (about:addons runs in the parent, whose focus `focusedContentBrowsingContext` does not follow),
+  so a click elsewhere in about:addons or `Esc` ends it. A web page cannot make a `<browser>`
+  element, so only Firefox's own pages hold one.
+  [`focus_in_inline_options_is_insert_and_esc_is_normal`](../../tests/browser/browser_vimma_addon_options_esc.ts),
+  [`a_click_on_about_addons_out_of_the_options_page_is_normal`](../../tests/browser/browser_vimma_addon_options_esc.ts),
   [`focus_in_an_extension_frame_is_insert_mode`](../../tests/browser/browser_vimma_extension_frames.ts),
   [`a_letter_reaches_the_frame_and_runs_no_vimma_action`](../../tests/browser/browser_vimma_extension_frames.ts),
   [`esc_returns_to_normal_and_to_the_page`](../../tests/browser/browser_vimma_extension_frames.ts),

@@ -209,6 +209,28 @@ describe("childEnv", () => {
       { HOME: "/home/u", HYPRLAND_INSTANCE_SIGNATURE: "abc_1", XDG_RUNTIME_DIR: "/run/user/1" },
       { MOZCONFIG: "/m" },
     );
-    expect(env).toEqual({ HOME: "/home/u", XDG_RUNTIME_DIR: "/run/user/1", MOZCONFIG: "/m" });
+    expect(env).toEqual({
+      HOME: "/home/u",
+      XDG_RUNTIME_DIR: "/run/user/1",
+      MOZCONFIG: "/m",
+      GDK_BACKEND: "x11",
+      MOZ_ENABLE_WAYLAND: "0",
+    });
+  });
+
+  // An --headed run with DISPLAY on an Xvfb opened on the desktop's Wayland compositor instead.
+  it("keeps the browser off Wayland, on the X display it is given", () => {
+    const env = childEnv(
+      {
+        DISPLAY: ":117",
+        WAYLAND_DISPLAY: "wayland-1",
+        WAYLAND_SOCKET: "5",
+        GDK_BACKEND: "wayland",
+      },
+      {},
+    );
+    expect(env.WAYLAND_DISPLAY).toBeUndefined();
+    expect(env.WAYLAND_SOCKET).toBeUndefined();
+    expect(env).toMatchObject({ DISPLAY: ":117", GDK_BACKEND: "x11", MOZ_ENABLE_WAYLAND: "0" });
   });
 });

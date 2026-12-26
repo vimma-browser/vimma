@@ -23,9 +23,17 @@ type KeysOfUnion<U> = U extends unknown ? keyof U : never;
 type EitherResult<U> = {
   [K in KeysOfUnion<U>]?: U extends unknown ? (K extends keyof U ? U[K] : never) : never;
 };
+/**
+ * `agent-screenshot`'s result as a test reads it: the image, which most tests decode, with the
+ * line of one saved with `save_as` (agent-browser-parity P19), which has no image, as optional.
+ */
+type ScreenshotResult = Exclude<AgentHandlerResults["agent-screenshot"], { saved: string }> & {
+  saved?: string;
+};
 /** Each agent command's result as a test reads it. */
-type AgentCommandResults = Omit<AgentHandlerResults, "agent-api-call"> & {
+type AgentCommandResults = Omit<AgentHandlerResults, "agent-api-call" | "agent-screenshot"> & {
   "agent-api-call": EitherResult<AgentHandlerResults["agent-api-call"]>;
+  "agent-screenshot": ScreenshotResult;
 };
 /** What a part of `agent-read` holds (core page-parts.mjs). */
 type ReadPartInfo = import("../../src/browser/base/content/vimma/core/page-parts.mjs").ReadPartInfo;
@@ -122,9 +130,10 @@ interface WindowGlobalChild {
   readonly innerWindowId: number;
 }
 
-// engine/editor/nsIEditor.idl: whether the editor's transactions have one to undo.
+// engine/editor/nsIEditor.idl: whether the editor's transactions have one to undo, and undoing it.
 interface nsIEditor {
   readonly canUndo: boolean;
+  undo(): void;
 }
 
 /**

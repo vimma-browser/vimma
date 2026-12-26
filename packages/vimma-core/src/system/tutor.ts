@@ -34,9 +34,8 @@ import type { Keymap } from "../keys/keymap.ts";
 import type { Mode } from "../keys/modes.ts";
 import type { Direction } from "../panes/panes.ts";
 
-/** The page (decision 17) and the feature pref it stays behind until Delivery 6 (decision 20). */
+/** The page (decision 17). */
 export const TUTOR_URL = "about:vimma-tutor";
-export const FEATURE_PREF = "vimma.feature.tutor";
 /** Progress (decision 13): the finished lessons (parseDone) and whether the page was opened. */
 export const DONE_PREF = "vimma.tutor.done";
 export const OPENED_PREF = "vimma.tutor.opened";
@@ -80,6 +79,11 @@ export type TutorKey = {
   mode: Mode;
   /** the defaults the lesson teaches, written as defaults.ts writes them */
   teach: readonly string[];
+  /**
+   * what it teaches under macOS's defaults instead, when Firefox's key there differs (MAC_KEYS):
+   * a Mac reader knows `cmd+l`, not `ctrl+l`, as the address bar's key (#2561)
+   */
+  mac?: readonly string[];
 };
 
 export type TutorStep = { id: string; text: string };
@@ -534,7 +538,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     title: "Go somewhere",
     goal: "Open an address or a search, and run a command.",
     keys: [
-      normal("focus_urlbar", "I", "ctrl+l"),
+      { ...normal("focus_urlbar", "I", "ctrl+l"), mac: ["I", "meta+l"] },
       inMode("insert", "normal_mode", "esc"),
       normal("command_line", ":"),
     ],
@@ -666,7 +670,7 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
       normal("zoom", "prefix+z"),
       normal("next_layout", "prefix+space"),
       normal("close_tab", "prefix+shift+x"),
-      normal("close_pane", "prefix+x"),
+      normal("break_pane", "prefix+x"),
     ],
     commands: [],
     steps: [
@@ -701,19 +705,19 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
         "in a wide pane, one above the other in a tall one.",
       "{if:manual}{keys:new_pane} splits the focused pane to the right, as " +
         '<code>[panes] layout = "manual"</code> in <code>config.toml</code> sets.',
-      "{keys:close_pane} closes a pane and keeps its tab open; on the last pane it closes the " +
-        "tab.",
+      "{keys:break_pane} takes a pane out of the split and keeps its tab open; on the last pane " +
+        "it closes the tab.",
     ],
     tmux: {
       tmux:
-        "From tmux: {key:zoom:prefix+z} zoom, {key:close_pane:prefix+x} close, " +
+        "From tmux: {key:zoom:prefix+z} zoom, {key:break_pane:prefix+!} break pane, " +
         "{key:next_layout:prefix+space} next layout, {key:copy_mode:prefix+[} copy mode. " +
         "{key:new_pane:prefix+enter} makes a pane with no direction to choose, which tmux has " +
         "no key for; {key:split_vertical:prefix+v} and " +
         '{key:split_horizontal:prefix+minus} stand for <code>%</code> and <code>"</code>; ' +
         "focus is {key:focus_pane_left:prefix+h} {key:focus_pane_down:prefix+j} " +
         "{key:focus_pane_up:prefix+k} {key:focus_pane_right:prefix+l}, not <code>o</code>; " +
-        "and {key:close_pane:prefix+x} keeps the pane's tab.",
+        "and {key:break_pane:prefix+x} keeps the pane's tab.",
       plain: "A pane is a tab shown beside another, as tmux shows panes side by side.",
     },
     check: checkPanes,
@@ -1054,12 +1058,14 @@ let defaultChords: Pick<Keymap, "prefix" | "leader"> | null = null;
 const defaults = () => (defaultChords ??= compileKeymap());
 
 /**
- * What `{keys:<action>}` shows: the taught defaults that are in force, else every key in force
- * (the user's own), else nothing, and the caller names the action (noKey).
+ * What `{keys:<action>}` shows: the taught defaults of the keymap's platform that are in force,
+ * else every key in force (the user's own), else nothing, and the caller names the action
+ * (noKey).
  */
 export function taughtKeys(keymap: Keymap, key: TutorKey): string[] {
   const inForce = modeKeys(keymap, key.action, key.mode);
-  const taught = key.teach.map((t) => displayBinding(t, keymap)).filter((k) => inForce.includes(k));
+  const teach = (keymap.source.mac && key.mac) || key.teach;
+  const taught = teach.map((t) => displayBinding(t, keymap)).filter((k) => inForce.includes(k));
   return taught.length ? taught : inForce;
 }
 
@@ -1103,7 +1109,8 @@ export function fillTutorText(
       }
       if (one !== undefined && binding !== undefined) {
         const mode = lesson.keys.find((x) => x.action === one)?.mode ?? "normal";
-        const shown = displayBinding(binding, defaults());
+        const { prefix, leader } = defaults();
+        const shown = displayBinding(binding, { prefix, leader, mac: keymap.mac });
         if (!modeKeys(keymap, one, mode).includes(shown)) hidden = true;
         return `<kbd>${shown}</kbd>`;
       }
@@ -1115,7 +1122,7 @@ export function fillTutorText(
         if (when !== (options.newPane ?? "dwindle")) hidden = true;
         return "";
       }
-      return `<kbd>${displayKey(keymap.prefix)}</kbd>`;
+      return `<kbd>${displayKey(keymap.prefix, keymap)}</kbd>`;
     },
   );
   return hidden ? null : filled;
@@ -1169,7 +1176,7 @@ export function backLine(keymap: Keymap, back: Direction): string {
 /**
  * Lesson 7, open question 1 (decision 25): a pane of the tutorial's split shows a tab the
  * reader had before the lesson, as when the lesson began in a split; closing that tab would
- * close the reader's own, so the page names `close_pane` for that pane (strayLine).
+ * close the reader's own, so the page names `break_pane` for that pane (strayLine).
  */
 export function strayPane(state: TutorCheck, obs: TutorObservation): boolean {
   if (obs.kind !== "panes" || state.before === null || obs.shown.length < 2) return false;
@@ -1177,11 +1184,11 @@ export function strayPane(state: TutorCheck, obs: TutorObservation): boolean {
   return obs.shown.some((t) => t !== obs.self && before.includes(t));
 }
 
-/** The line strayPane's case shows: `close_pane` for that pane, which keeps the tab. */
+/** The line strayPane's case shows: `break_pane` for that pane, which keeps the tab. */
 export function strayLine(keymap: Keymap): string {
   const text =
-    "A pane shows a tab you had before this lesson. Go to it and press {keys:close_pane}: the " +
-    "pane closes and the tab stays open.";
+    "A pane shows a tab you had before this lesson. Go to it and press {keys:break_pane}: the " +
+    "pane leaves the split and the tab stays open.";
   return fillTutorText(lesson7(), text, keymap) ?? text;
 }
 

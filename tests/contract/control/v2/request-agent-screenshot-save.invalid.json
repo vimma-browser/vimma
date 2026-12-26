@@ -1,0 +1,13 @@
+{
+  "description": "save_as is a file name, never a path the agent chooses",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 15,
+    "command": "agent-screenshot",
+    "args": {
+      "tab": "12",
+      "save_as": "../../.config/autostart/x.png"
+    }
+  }
+}

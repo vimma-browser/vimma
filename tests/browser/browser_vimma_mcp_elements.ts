@@ -380,7 +380,7 @@ addTidyTask(async function test_labels_of_a_gone_element_are_refused() {
   Assert.equal(r.result.steps[0].ok, false, "the label of a removed element is refused (F4)");
   Assert.equal(
     r.result.steps[0].note,
-    "that element is gone: call vimma_elements again",
+    `label "${plans.label}" is gone (the page removed it): call vimma_elements again`,
     "and says so",
   );
   Assert.equal(r.result.url, FORM, "nothing loaded");
@@ -407,7 +407,11 @@ addTidyTask(async function test_elements_only_on_web_pages_and_agent_tabs() {
   await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   r = await elements(c, tab);
   Assert.equal(r.error?.code, "failed", "nothing is listed there");
-  Assert.equal(r.error?.message, "elements are listed only on http and https pages", "says why");
+  Assert.equal(
+    r.error?.message,
+    "elements are listed only on http and https pages: open one with vimma_open",
+    "says why",
+  );
   c.close();
   BrowserTestUtils.removeTab(tab);
   await mcp(false);

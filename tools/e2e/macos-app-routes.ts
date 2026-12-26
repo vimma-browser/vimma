@@ -111,6 +111,16 @@ export function openerInfoPlist(): string {
 `;
 }
 
+/**
+ * swiftc's arguments for the helper's executable `out` from `source`. Without `-target`, swiftc
+ * sets the binary's minimum macOS (`minos`) from the toolchain's SDK, which can be newer than the
+ * Mac running it (minos 28.0 from an Xcode with the 26.5 SDK, #1898), and LaunchServices then
+ * refuses to start the app (-10825). 13.0 matches the stub chain's -mmacosx-version-min.
+ */
+export function openerBuildArgs(out: string, source: string): string[] {
+  return ["-target", "arm64-apple-macos13.0", "-O", "-o", out, source];
+}
+
 /** Throws unless this is a GitHub Actions runner: the smoke opens windows and registers apps. */
 export function refuseOutsideCi(env: Record<string, string | undefined>) {
   if (env.GITHUB_ACTIONS !== "true") {
@@ -211,12 +221,13 @@ async function install(app: string) {
   await run("ditto", [app, vimma]);
   mkdirSync(join(opener, "Contents/MacOS"), { recursive: true });
   writeFileSync(join(opener, "Contents/Info.plist"), openerInfoPlist());
-  await run("swiftc", [
-    "-O",
-    "-o",
-    join(opener, "Contents/MacOS", OPENER_EXE),
-    join(REPO, "tools/package/test/link-opener.swift"),
-  ]);
+  await run(
+    "swiftc",
+    openerBuildArgs(
+      join(opener, "Contents/MacOS", OPENER_EXE),
+      join(REPO, "tools/package/test/link-opener.swift"),
+    ),
+  );
   // Ad hoc, so the arm64 binary may run; swiftc signs it, but not as part of a bundle.
   await run("codesign", ["--force", "--sign", "-", opener]);
   const bare = join(dir, ".vimma-bare-opener", BARE_EXE);

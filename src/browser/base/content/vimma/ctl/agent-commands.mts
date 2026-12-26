@@ -16,7 +16,8 @@
 // 12), and after the yes the tab and URL must still be the ones asked about, or nothing happens
 // (decision 19, agent-tabs.mts's stillAsAsked, called by each page command).
 
-import { AGENT_TOOLS, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
+import { AGENT_TOOLS, CallRate, PLAN_RATE, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
+import { PLAN_TOOL, planSiteHost, planTaskProblem } from "../core/agent-plan.mjs";
 import { siteServices } from "../core/api-agent.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
@@ -26,6 +27,9 @@ import { HoverOps } from "../host/hover-ops.mjs";
 import { CHANGED_TOPIC, WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
+import { AgentDownloads } from "./AgentDownloads.sys.mjs";
+import { AgentTabMarks } from "../host/agent-marks.mjs";
+import { actingName } from "../core/agent-prompt.mjs";
 import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
 import { LoginGuard } from "../host/login-guard.mjs";
 import {
@@ -47,9 +51,18 @@ import {
 } from "./agent-tabs.mjs";
 import { wf } from "./agent-steps.mjs";
 import { raisePriority } from "./agent-waits.mjs";
-import { forgetUserSites, siteOfUrl, startsWith } from "./agent-sites.mjs";
-import { siteKey } from "../core/task-sites.mjs";
-import type { CallRate, ConnId } from "../core/agent.mjs";
+import {
+  forgetUserSites,
+  isAnsweredSite,
+  isPlannedSite,
+  noteAnsweredSite,
+  notePlannedSites,
+  siteOfHost,
+  siteOfUrl,
+  startsWith,
+} from "./agent-sites.mjs";
+import { quotedEntry, siteKey } from "../core/task-sites.mjs";
+import type { ConnId } from "../core/agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
 import type { AgentArgs, AgentCommand } from "../core/control.mjs";
 import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
@@ -65,8 +78,6 @@ import {
   recordAsks,
   recordStarts,
   recordToolsOf as apiRecordTools,
-  saveCounts,
-  saves,
   signInTasks,
 } from "./agent-api-commands.mjs";
 import {
@@ -207,6 +218,9 @@ async function ask(
       throw loginWaits();
     }
     if (outcome.answered) answeredSites(conn, command, what);
+    // docs/specs/agent-browser-parity.md behaviour 13: allowed, the call acts in the tab it
+    // named, which is marked until 3 s after the call ends (runAgentCommand).
+    if (asked) AgentTabMarks.acting(state, rid, asked, actingName(AgentGate.labelOf(conn), conn));
     return outcome;
   } finally {
     if (rid !== undefined) state.cancels?.delete(rid);
@@ -222,13 +236,13 @@ const granted = (conn: ConnId) => AgentGate.grants().some((g) => g.conn === conn
  * every task of it starts with, or one its grant in force holds.
  */
 const isTaskSite = (conn: ConnId, site: string) =>
-  startsWith(conn, site) || !!yesSites.get(conn)?.has(site) || AgentGate.hasTaskSite(conn, site);
+  startsWith(conn, site) ||
+  isAnsweredSite(conn, site) ||
+  isPlannedSite(conn, site) ||
+  AgentGate.hasTaskSite(conn, site);
 
-/**
- * The sites of the addresses the user answered yes on each connection, with or without a grant
- * (agent-task-sites T3), for as long as it lasts: the user saw each of them.
- */
-const yesSites: Map<ConnId, Set<string>> = new Map();
+/** Each connection's `agent-plan`: at most PLAN_RATE a minute, counted when asked (P23). */
+const planCalls = new CallRate(PLAN_RATE);
 
 /**
  * The user answered a question of `conn` yes (agent-task-sites T3): the site of the address the
@@ -240,11 +254,7 @@ const yesSites: Map<ConnId, Set<string>> = new Map();
 function answeredSites(conn: ConnId, command: string, what: GateWhat) {
   const w = what as { url?: unknown; pay?: unknown; submit?: unknown; newSite?: unknown };
   if (command === "agent-show" || w.pay || w.submit || w.newSite) return;
-  const site = typeof w.url === "string" ? siteOfUrl(w.url) : "";
-  if (!site) return;
-  const sites = yesSites.get(conn) ?? new Set();
-  sites.add(site);
-  yesSites.set(conn, sites);
+  noteAnsweredSite(conn, typeof w.url === "string" ? siteOfUrl(w.url) : "");
 }
 
 /**
@@ -344,6 +354,57 @@ const COMMANDS = {
     cancel();
     return { cancelled: true };
   },
+  /**
+   * A task and the sites it will use, asked in one question (docs/specs/agent-browser-parity.md
+   * P23, security.md M109): every time, under a grant too; `y` or `a` answers as the first
+   * call's question does, and the sites join the task's for as long as the connection lasts, so
+   * that writing there raises no site question (M95). Nothing else: every checkpoint, the show
+   * question and the downloads that ask still ask. Each site is shown as its registrable domain,
+   * which is what the yes allows. Vimma's own agent has no plan: the user's messages name its
+   * task and sites (agent-task-sites T2), and its `Enter` is its grant.
+   */
+  async "agent-plan"(
+    conn: ConnId,
+    state: AgentConn,
+    { task, sites }: AgentArgs["agent-plan"],
+    rid: number | undefined,
+  ) {
+    if (isBuiltinConn(conn)) throw new AgentError("unknown-command", "unknown command agent-plan");
+    const problem = planTaskProblem(task);
+    if (problem) throw new AgentError("invalid-args", problem);
+    const shown: string[] = [];
+    for (const entry of sites) {
+      const found = planSiteHost(entry);
+      if ("problem" in found) throw new AgentError("invalid-args", found.problem);
+      const problem = planSuffixProblem(entry, found.host);
+      if (problem) throw new AgentError("invalid-args", problem);
+      const site = siteOfHost(found.host);
+      if (!site) {
+        throw new AgentError(
+          "invalid-args",
+          `${quotedEntry(entry)} in sites is not a host name: write it as the browser shows it, such as shop.example`,
+        );
+      }
+      if (!shown.includes(site)) shown.push(site);
+    }
+    const what = {
+      plan: true,
+      task,
+      sites: shown,
+      title: task,
+      detail: shown.join(", "),
+      granted: granted(conn),
+    };
+    if (!planCalls.take(conn, Date.now())) {
+      AgentGate.note(conn, PLAN_TOOL, what, "busy");
+      throw rateDenied(planCalls, conn, "vimma_plan calls");
+    }
+    // The gate asks a plan under any grant and lets its `a` make the grant (core AgentQueue).
+    // `a` makes a grant only when none is in force as the plan is asked, as its hint says.
+    await ask(conn, "agent-plan", what, state, rid, { always: true, grants: !what.granted });
+    notePlannedSites(conn, shown);
+    return { sites: shown, granted: granted(conn) };
+  },
   ...pageCommands(),
 };
 
@@ -360,11 +421,11 @@ export function forgetListedSites(conn: ConnId) {
 export function forgetAgentConnection(conn: ConnId) {
   signInTasks.delete(conn);
   forgetUserSites(conn);
-  yesSites.delete(conn);
   opens.forget(conn);
   loads.forget(conn);
   keyCalls.forget(conn);
   showCalls.forget(conn);
+  planCalls.forget(conn);
   elementCalls.forget(conn);
   listedSites.forget(conn);
   actCalls.forget(conn);
@@ -383,8 +444,7 @@ export function forgetAgentConnection(conn: ConnId) {
   // agent-apis behaviour 31: a try ends with its connection; `:api keep` still keeps it.
   ApiHost.endTriesOf(conn);
   apiHinted.delete(conn);
-  saves.forget(conn);
-  saveCounts.delete(conn);
+  AgentDownloads.forgetSaves(conn);
   currentCtl.delete(conn);
   AgentDrive.forget(conn);
   // docs/specs/hover.md decision 9: a connection's hovers end with it.
@@ -579,6 +639,32 @@ function loginHold(conn: ConnId, command: string, id: unknown): (result: unknown
 }
 
 /**
+ * Why a plan's host is no site of its own, or null: a name under no known public domain is a
+ * local network's (a router's `fritzbox`, a company's own suffix), and a public suffix itself
+ * (`co.uk`, `github.io`) is shared by many unrelated sites, so a yes to it would read as one to
+ * all of them (agent-browser-parity P23, security.md M109).
+ */
+function planSuffixProblem(entry: string, host: string): string | null {
+  const quoted = quotedEntry(entry);
+  let known: string;
+  try {
+    known = Services.eTLD.getKnownPublicSuffixFromHost(host);
+  } catch {
+    // An unreadable host has no known suffix.
+    known = "";
+  }
+  if (!known) {
+    return `${quoted} in sites is not under a public domain: a plan names public sites; open it with vimma_open, which asks the user`;
+  }
+  try {
+    Services.eTLD.getBaseDomainFromHost(host);
+  } catch {
+    return `${quoted} in sites is a public suffix, shared by many sites: name the site under it, such as shop.example.co.uk`;
+  }
+  return null;
+}
+
+/**
  * Run an agent command, validated already. Its arguments are parsed again (core
  * parseAgentRequest), so whatever reaches a handler has the shape it reads, and the result is
  * that command's handler's. `state` is the connection's: `agent` once its hello is in. Rejects
@@ -649,6 +735,7 @@ export async function runAgentCommand(
     return withApiHint(conn, request, result);
   } finally {
     release?.();
+    AgentTabMarks.ended(state, rid);
     if (rid !== undefined) {
       state.running?.delete(rid);
       state.withdrawn?.delete(rid);

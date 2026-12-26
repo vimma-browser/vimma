@@ -259,6 +259,8 @@ function everyTabCommand(tab: MozTabbrowserTab, label: string) {
     ["agent-hover", { tab: tabArg, label }],
     ["agent-keys", { tab: tabArg, keys: "j" }],
     ["agent-console", { tab: tabArg }],
+    ["agent-wait", { tab: tabArg, text: "x", timeout: 1 }],
+    ["agent-inspect", { tab: tabArg, label }],
     ["agent-bookmarklet", { tab: tabArg, name: "fixture" }],
     ["agent-show", { tab: tabArg }],
     ["agent-open", { tab: tabArg, url: page("none") }],

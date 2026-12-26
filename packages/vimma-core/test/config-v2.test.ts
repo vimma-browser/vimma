@@ -1,7 +1,7 @@
 // Keys added after M5 (spec m3-m4-core-prep and later): [panes], [modal] hint_chars, [sites."<host>"]
 // and the rest. Every key is valid in every file (#1379).
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { parseConfig } from "../src/config/config.ts";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import { DEFAULT_HINT_CHARS } from "../src/page/hints.ts";
@@ -93,8 +93,8 @@ describe("[panes] max", () => {
     ]);
   });
 
-  test("property: any integer max is accepted iff it is within 1..16", () => {
-    fc.assert(
+  test("property: any integer max is accepted iff it is within 1..16", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -100, max: 100 }), (max) => {
         const r = parseConfig(cfg("[panes]", `max = ${max}`));
         expect(r.config !== null).toBe(max >= 1 && max <= PANES_MAX_LIMIT);
@@ -847,6 +847,7 @@ describe("[mcp]", () => {
       recordMaxRequests: 1000,
       recordedReadsPerDay: 1000,
       recordedWritesPerDay: 200,
+      sites: [],
     });
     expect(ok(toml()).mcp.workspace).toBe("agent");
     expect(DEFAULT_CONFIG.mcp).toEqual({
@@ -870,6 +871,8 @@ describe("[mcp]", () => {
       record_max_requests: 1000,
       recorded_reads_per_day: 1000,
       recorded_writes_per_day: 200,
+      // docs/specs/agent-browser-parity.md P24.
+      sites: [],
     });
     const text = formatDefaultsToml();
     expect(text).toMatch(
@@ -910,6 +913,7 @@ describe("[mcp]", () => {
         "record_max_requests = 10",
         "recorded_reads_per_day = 5000",
         "recorded_writes_per_day = 0",
+        'sites = ["shop.example"]',
       ),
     ).mcp;
     expect(mcp).toEqual({
@@ -932,6 +936,7 @@ describe("[mcp]", () => {
       recordMaxRequests: 10,
       recordedReadsPerDay: 5000,
       recordedWritesPerDay: 0,
+      sites: ["shop.example"],
     });
     expect(ok(cfg("[mcp]", "enabled = false")).mcp.enabled).toBe(false);
     expect("enabled" in ok(cfg("[mcp]", "notify = true")).mcp).toBe(false);
@@ -1085,7 +1090,7 @@ describe("[ui] tabline", () => {
     const c = ok(cfg());
     expect(c.ui.tabline).toBe("auto");
     expect(c.ui.tablineWidth).toBe(14);
-    expect(c.statusbar).toEqual({ tab: true });
+    expect(c.statusbar).toEqual({ tab: true, progress: "off" });
     expect(DEFAULT_CONFIG.ui).toMatchObject({ tabline: "auto", tabline_width: 14 });
     expect(formatDefaultsToml()).toMatch(
       /^\[ui\]\n(#.*\n|\w+ = .*\n)*tabline = "auto"(?: +#.*)?$/m,
@@ -1159,7 +1164,10 @@ describe("[ui] tabline", () => {
   });
 
   test("[statusbar] tab is a boolean; an unknown key is an error; valid in any file", () => {
-    expect(ok(cfg("[statusbar]", "tab = false")).statusbar).toEqual({ tab: false });
+    expect(ok(cfg("[statusbar]", "tab = false")).statusbar).toEqual({
+      tab: false,
+      progress: "off",
+    });
     expect(errors(cfg("[statusbar]", 'tab = "no"'))).toEqual([
       { line: 3, path: "statusbar.tab", message: "expected a boolean, got a string" },
     ]);

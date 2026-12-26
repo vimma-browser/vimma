@@ -10,6 +10,7 @@
 // question (`ask`, lendApiCommands).
 
 import { API_RATE, CallRate, isBuiltinConn, wrapUntrusted } from "../core/agent.mjs";
+import { nextStep } from "../core/agent-results.mjs";
 import { needsWords, serviceFileName } from "../core/apis-file.mjs";
 import {
   ApiAgentError,
@@ -82,9 +83,7 @@ import {
   staleWhy,
 } from "../core/agent-prompt.mjs";
 import {
-  SAVES_PER_CONNECTION,
   SAVE_MAX_CHARS,
-  SAVE_RATE,
   SAVE_TOOL,
   SaveError,
   prepareSave,
@@ -179,14 +178,6 @@ export const proposalCounts: Map<ConnId, number> = new Map();
 export const recordStarts = new CallRate(RECORD_RATE);
 export const recordAsks = new RecordAsks();
 /**
- * Each connection's `agent-save`, at most SAVE_RATE a minute and SAVES_PER_CONNECTION in all,
- * counted before anything is checked or asked, whether then answered yes or no
- * (docs/specs/agent-export.md behaviour 12).
- */
-export const saves = new CallRate(SAVE_RATE);
-/** each connection's saves so far */
-export const saveCounts: Map<ConnId, number> = new Map();
-/**
  * The entries each connection's own proposal wrote, as `name origin` (agent-apis behaviour 25):
  * that connection is not asked again at their first call. Forgotten with the connection.
  */
@@ -218,10 +209,10 @@ async function widenService(
   }
   if ("error" in prepared) {
     AgentGate.note(conn, tool, before, "stopped", "not asked");
-    throw new AgentError("failed", prepared.error);
+    throw new AgentError("failed", nextStep(prepared.error, TELL));
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was asked");
+    throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
   }
   const what = proposeWhat(proposal, {
     lifetime: isBuiltinConn(conn) ? "conversation" : "connection",
@@ -233,15 +224,18 @@ async function widenService(
   // Decision 48: only `t` answers a widening (the gate refuses `k` there too).
   if (outcome.choice !== "try") {
     AgentGate.note(conn, tool, what, "stopped", "no answer");
-    throw new AgentError("failed", "the user did not answer whether to try it");
+    throw new AgentError(
+      "failed",
+      "the user did not answer whether to try it: ask the user before you propose it again",
+    );
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was tried");
+    throw new AgentError("failed", "the connection closed, so nothing was tried: call it again");
   }
   const done = ApiHost.tryWidening(proposal, prepared, conn, state.agent?.client ?? "an agent");
   if ("error" in done) {
     AgentGate.note(conn, tool, what, "stopped", "not tried");
-    throw new AgentError("failed", done.error);
+    throw new AgentError("failed", nextStep(done.error, TELL));
   }
   AgentGate.note(conn, tool, what, "tried");
   // Behaviour 25: the question showed base whole, so this connection is not asked again at the
@@ -354,7 +348,11 @@ function recordedContainer(
   const shared = WorkspaceStore.agent?.userContextId;
   if (signIn === "workspace") {
     if (typeof shared !== "number" || shared <= 0) {
-      throw new AgentError("failed", "there is no agent workspace in Vimma (containers off?)");
+      throw new AgentError(
+        "failed",
+        "there is no agent workspace in Vimma (containers off?): ask the user to turn " +
+          "containers on, then try again",
+      );
     }
     return { signIn, userContextId: shared };
   }
@@ -483,6 +481,16 @@ async function staleInForce(service: ApiService, conn: ConnId) {
     .length;
 }
 
+/*
+ * The next steps the service layer's texts gain when they come without one (nextStep): one whose
+ * words the user's `:api` commands share, or one a later change adds (agent-browser-parity
+ * behaviour 2).
+ */
+const TELL = "tell the user";
+const TELL_OR_SITE = "tell the user, or use the site's pages";
+const LATER = "try again later, or use the service's pages";
+const FIND = "call vimma_api_find with other words";
+
 /** Why a recorded call was refused, in a few words of its notice (behaviour 24). */
 const OFF_WHY = "you turned it off (:api)";
 const UNREAD_WHY = "its recording could not be read";
@@ -587,7 +595,8 @@ async function recordedCall(
   const tried = ApiHost.isTried(name, conn);
   const rc = await ApiHost.recordedCall(name, conn);
   if (ApiHost.isOff(name)) return refuse("failed", offApi(name), OFF_WHY);
-  if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`, UNREAD_WHY);
+  if ("error" in rc)
+    return refuse("failed", nextStep(`${name}: ${rc.error}`, TELL_OR_SITE), UNREAD_WHY);
   let maxChars;
   try {
     parseFields(args.fields);
@@ -761,14 +770,22 @@ async function withFetched(
     }
     throw new AgentError(
       "failed",
-      "error" in got ? got.error : `${service.name}: nothing was sent`,
+      "error" in got
+        ? nextStep(got.error, "use the site's pages")
+        : `${service.name}: nothing was sent: try again in a moment`,
     );
   }
   try {
     return recordedRequest(service, rc.index, call, got.fetched);
   } catch (e) {
     // A fetched value that fails a check of an agent's argument (behaviour 23).
-    if (e instanceof ApiRequestError) throw new AgentError("failed", e.message);
+    if (e instanceof ApiRequestError) {
+      throw new AgentError(
+        "failed",
+        `a value Vimma fetched from the site does not fit the operation (${e.message}): use the ` +
+          "site's pages",
+      );
+    }
     throw e;
   }
 }
@@ -849,7 +866,10 @@ async function recordedSignIn(
   }
   if (answer === "withdrawn") throw denied("cancelled");
   if (answer === "failed") {
-    throw new AgentError("failed", `the user's answer for ${name} could not be kept`);
+    throw new AgentError(
+      "failed",
+      `the user's answer for ${name} could not be kept: call it again to ask once more`,
+    );
   }
   if (answer === "unanswered") {
     marks.unanswered.add(name);
@@ -1143,7 +1163,7 @@ async function recordedSend(
   ) {
     tellNotSignedIn(conn, service);
   }
-  throw new AgentError("failed", sent.error);
+  throw new AgentError("failed", nextStep(sent.error, LATER));
 }
 
 /**
@@ -1172,14 +1192,15 @@ async function proposeRecorded(
     await ask(conn, "agent-api-propose", named, state, rid);
     refuseProposal(conn, named);
     AgentGate.note(conn, tool, named, "stopped", "not asked");
-    throw new AgentError(prepared.args ? "invalid-args" : "failed", prepared.error);
+    if (prepared.args) throw new AgentError("invalid-args", prepared.error);
+    throw new AgentError("failed", nextStep(prepared.error, TELL));
   }
   if (ApiHost.isOff(args.name)) {
     await ask(conn, "agent-api-propose", named, state, rid);
     throw new AgentError("failed", offApi(args.name));
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was asked");
+    throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
   }
   const conversation = isBuiltinConn(conn);
   const widen = prepared.current !== null;
@@ -1212,10 +1233,14 @@ async function proposeRecorded(
   const keeping = outcome.choice === "keep" && offersKeep({ tool, what });
   if (!trying && !keeping && (widen || !asReads)) {
     AgentGate.note(conn, tool, what, "stopped", "no answer");
-    throw new AgentError("failed", "the user did not answer whether to try or keep it");
+    throw new AgentError(
+      "failed",
+      "the user did not answer whether to try or keep it: ask the user before you propose it " +
+        "again",
+    );
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was tried");
+    throw new AgentError("failed", "the connection closed, so nothing was tried: call it again");
   }
   const done = trying
     ? ApiHost.tryRecorded(prepared, conn, state.agent?.client ?? "an agent")
@@ -1227,7 +1252,7 @@ async function proposeRecorded(
       });
   if ("error" in done) {
     AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
-    throw new AgentError("failed", done.error);
+    throw new AgentError("failed", nextStep(done.error, TELL));
   }
   AgentGate.note(conn, tool, what, trying ? "tried" : "added");
   // Behaviour 18: the keep's notice says what it turned on and how to turn it off.
@@ -1269,8 +1294,8 @@ function sharedRefusal(conn: ConnId, name: string) {
   return new AgentError(
     "invalid-args",
     `${name} is kept with the agent workspace's sign-in for every conversation, which this ` +
-      "conversation's pages do not have: the user records it again in the agent workspace " +
-      `with :api record ${name}`,
+      "conversation's pages do not have; only the user can record it again in the agent " +
+      `workspace, with :api record ${name}`,
   );
 }
 
@@ -1302,7 +1327,9 @@ async function startRecording(
   // Behaviour 47: `[mcp] api_propose = "off"` refuses a start, as it refuses a proposal, since an
   // agent's recording leads to one (decision 35).
   const refusal = proposeRefusal();
-  if (refusal) throw new AgentError("failed", refusal === PROPOSE_OFF ? RECORD_OFF : refusal);
+  if (refusal) {
+    throw new AgentError("failed", refusal === PROPOSE_OFF ? RECORD_OFF : nextStep(refusal, TELL));
+  }
   const agent = agentWorkspace(conn);
   const { tab } = findAgentTab(agent, id, conn);
   const checked = ApiRecorder.checkTab(tab, name);
@@ -1323,10 +1350,13 @@ async function startRecording(
     // grant this asks nothing. Every other refusal comes first, so which one an agent gets
     // never depends on whether something records. The text names neither its name nor its site.
     await askNoting(conn, state, rid, what, task, false);
-    throw new AgentError("failed", checked.error);
+    throw new AgentError(
+      "failed",
+      nextStep(checked.error, "wait for it to end, then call vimma_api_record again"),
+    );
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was asked");
+    throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
   }
   // Behaviour 48, decision 30: every time, under any grant; a checkpoint, so its yes makes no
   // grant, and only `y` or a no answers it.
@@ -1337,7 +1367,10 @@ async function startRecording(
     AgentGate.note(conn, RECORD_TOOL, what, "stopped", "changed");
     // The yes showed no notice of its own (agent-ui.mjs), so the user learns nothing runs.
     AgentGate.notify(`recording ${name} did not start: ${why}`);
-    return new AgentError("failed", `${why}; nothing was recorded`);
+    return new AgentError(
+      "failed",
+      `${why}, so nothing was recorded: call vimma_api_record again, or do the task on the site's pages`,
+    );
   };
   if (!AgentGate.isConnected(conn)) throw fail("the connection closed");
   const refusedNow = proposeRefusal();
@@ -1411,7 +1444,11 @@ async function stopRecordingOf(conn: ConnId) {
   // agent's own) came first while it waited.
   const now = ApiRecorder.running?.by === conn && (await ApiRecorder.stopSettled("agent"));
   const last = ApiRecorder.lastOf(conn);
-  if (!last) throw new AgentError("failed", "no recording that you started runs");
+  if (!last)
+    throw new AgentError(
+      "failed",
+      "no recording that you started runs: start one with vimma_api_record",
+    );
   // Logged when it ended a recording: a stop asks nothing, so a row for each call would let an
   // agent push other rows out of the bounded log.
   if (now) {
@@ -1503,7 +1540,7 @@ function refuseProposal(conn: ConnId, what?: Record<string, unknown>) {
     const why = refusal === PROPOSE_OFF ? "proposals off" : "config.toml not read";
     AgentGate.note(conn, "vimma_api_propose", what, "stopped", why);
   }
-  throw new AgentError("failed", refusal);
+  throw new AgentError("failed", nextStep(refusal, TELL));
 }
 
 /** @param service  one that signs in, with no token for its base */
@@ -1513,7 +1550,7 @@ const noToken = ({ name, auth }: Pick<ApiService, "name" | "auth">) =>
 
 /** @param name  a service name the validator accepted */
 const noApi = (name: string) =>
-  `no service ${name} in Vimma: vimma_api_find with no arguments lists the services`;
+  `no service ${name} in Vimma: call vimma_api_find with no arguments to list the services`;
 /**
  * agent-apis behaviour 58, decision 51: a service the user turned off, said so that an agent that
  * used it earlier stops instead of proposing it again.
@@ -1650,56 +1687,17 @@ async function callWithKey(
 
 /** A tried service reads only (agent-apis behaviour 31, decision 35). */
 const triedReadsOnly = (name: string, what: string) =>
-  `${name} is tried and reads only: ${what} changes something. Tell the user to keep it with ` +
-  `:api keep ${name} and turn on its writes, if they want this`;
+  `${name} is tried and reads only, and ${what} changes something; only the user can turn on its ` +
+  `writes, by keeping it with :api keep ${name}`;
 
 /**
  * A write that only a widening the agent tries adds (recorded-apis behaviour 19), with what the
  * user does to give it writes: the keep turns them on or names `:api set` (behaviour 18).
  */
 const widenedReadsOnly = (name: string, id: string) =>
-  `${id} is in ${name} only through a widening that is tried, which reads only: it changes ` +
-  `something. Tell the user to keep the widening with :api keep ${name} and turn on its writes ` +
-  "if they are off, if they want this";
-
-/**
- * Counts one save of `conn` against SAVE_RATE and SAVES_PER_CONNECTION (agent-export behaviour
- * 12), before anything is checked, asked or sent, whether then answered yes or no; a `save_as`
- * counts as a vimma_save does, so that a granted agent cannot raise save questions, each holding
- * a file's text, at the read rate (the review of Delivery 3). Throws `busy` over either.
- * @param name  the name asked for
- */
-function takeSave(conn: ConnId, name: unknown) {
-  const named = { name, detail: `"${name}"` };
-  if (!saves.take(conn, Date.now())) {
-    AgentGate.note(conn, SAVE_TOOL, named, "busy");
-    throw rateDenied(saves, conn, "saves (vimma_save, save_as)");
-  }
-  const made = saveCounts.get(conn) ?? 0;
-  if (made >= SAVES_PER_CONNECTION) {
-    AgentGate.note(conn, SAVE_TOOL, named, "busy");
-    throw new AgentError(
-      "denied",
-      `this agent has saved ${SAVES_PER_CONNECTION} files, the most one connection may`,
-      "busy",
-    );
-  }
-  saveCounts.set(conn, made + 1);
-}
-
-/**
- * The agent download folder a save writes to, checked now (M12), or the refusal M12 gives,
- * said and logged as a vimma_save's is (docs/specs/agent-export.md behaviour 8).
- * @param name  the name asked for
- */
-async function saveFolderOrRefuse(conn: ConnId, name: string) {
-  const folder = await AgentDownloads.saveFolder();
-  if (!folder.problem) return folder;
-  const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
-  AgentGate.note(conn, SAVE_TOOL, { name, detail: `"${name}"` }, "failed");
-  AgentGate.notify(`refused saving "${name}": ${why}`);
-  throw new AgentError("failed", why);
-}
+  `${id} is in ${name} only through a widening that is tried, which reads only, and it changes ` +
+  `something; only the user can turn on its writes, by keeping the widening with :api keep ` +
+  `${name}`;
 
 /**
  * A read's reply saved whole with `save_as` (docs/specs/agent-export.md behaviours 14 to 17,
@@ -1739,7 +1737,7 @@ async function saveReply(
   const unsaved = (why: string) => AgentGate.note(conn, tool, what, "replied", `${status}, ${why}`);
   let folder;
   try {
-    folder = await saveFolderOrRefuse(conn, file.name);
+    folder = await AgentDownloads.saveFolderOrRefuse(conn, file.name);
   } catch (e) {
     unsaved("not saved");
     throw e;
@@ -1762,10 +1760,16 @@ async function saveReply(
     // Behaviour 14: a no refuses the file, not the call, which was allowed and sent; any other
     // end of the question (a timeout, a mute) says so too (the review of Delivery 3).
     if (e instanceof AgentError && e.reason === "user") {
-      throw new AgentError("failed", "the user declined to save the reply");
+      throw new AgentError(
+        "failed",
+        "the user declined to save the reply: call it with save_as again only if they ask you to",
+      );
     }
     if (e instanceof AgentError && e.code === "denied") {
-      throw new AgentError("failed", `the read was sent and nothing was saved: ${e.message}`);
+      throw new AgentError(
+        "failed",
+        `the read was sent and nothing was saved (${e.message}): ask the user before you save it again`,
+      );
     }
     throw e;
   }
@@ -1781,7 +1785,10 @@ async function saveReply(
     AgentGate.note(conn, SAVE_TOOL, asked, "stopped", "not saved");
     unsaved("not saved");
     AgentGate.notify(`deleted "${shownName}": ${e.message}`);
-    throw new AgentError("failed", `the file was not saved: ${e.message}`);
+    throw new AgentError(
+      "failed",
+      `the file was not saved (${e.message}): ask the user before you save it again`,
+    );
   }
   AgentGate.notify(
     downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
@@ -1901,7 +1908,11 @@ async function apiBatch(
   const indexed = await ApiHost.index(service.name, { owner: conn });
   // Turned off while its description downloaded: refused before the question (M84).
   if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
-  if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+  if ("error" in indexed)
+    throw new AgentError(
+      "failed",
+      `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+    );
   let requests: readonly Readonly<import("../core/api-request.mjs").ApiRequest>[];
   try {
     requests = buildBatch(service, indexed.index, args.calls);
@@ -2005,7 +2016,8 @@ async function recordedBatch(
   const tried = ApiHost.isTried(name, conn);
   const rc = await ApiHost.recordedCall(name, conn);
   if (ApiHost.isOff(name)) return refuse("failed", offApi(name), OFF_WHY);
-  if ("error" in rc) return refuse("failed", `${name}: ${rc.error}`, UNREAD_WHY);
+  if ("error" in rc)
+    return refuse("failed", nextStep(`${name}: ${rc.error}`, TELL_OR_SITE), UNREAD_WHY);
   // agent-apis behaviour 31: a batch holds writes only, and a try reads only.
   if (tried) {
     return refuse("invalid-args", triedReadsOnly(name, "a batch of writes"), readsOnlyWhy(name));
@@ -2315,7 +2327,11 @@ async function sendBatch(
     if ("result" in sent) {
       const result = sent.result;
       // A batch takes no save_as (docs/specs/agent-export.md decision 12): no reply is a file.
-      if (result.save || result.page) throw new AgentError("failed", "a batch saves no reply");
+      if (result.save || result.page)
+        throw new AgentError(
+          "failed",
+          "a batch saves no reply: call the operation on its own with save_as",
+        );
       AgentGate.note(conn, tool, row, "replied", String(result.status));
       items.push(
         result.status >= 400
@@ -2459,7 +2475,11 @@ const COMMANDS = {
       // marked, from the description Vimma recorded.
       const found = await ApiHost.recordedFind(args.service, conn);
       if (!found) throw new AgentError("failed", noApi(args.service));
-      if ("error" in found) throw new AgentError("failed", `${args.service}: ${found.error}`);
+      if ("error" in found)
+        throw new AgentError(
+          "failed",
+          `${args.service} cannot be used now (${found.error}): tell the user, or use its pages`,
+        );
       try {
         return recordedFindResult(args.service, found.index, args, {
           only: found.only,
@@ -2468,7 +2488,7 @@ const COMMANDS = {
           stale: found.stale,
         });
       } catch (e) {
-        if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
+        if (e instanceof ApiAgentError) throw new AgentError("failed", nextStep(e.message, FIND));
         throw e;
       }
     }
@@ -2478,12 +2498,15 @@ const COMMANDS = {
     // agent is told so in its own words, never the command that turns the service on.
     if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) {
-      throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+      throw new AgentError(
+        "failed",
+        `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+      );
     }
     try {
       return findResult(service, indexed.index, args);
     } catch (e) {
-      if (e instanceof ApiAgentError) throw new AgentError("failed", e.message);
+      if (e instanceof ApiAgentError) throw new AgentError("failed", nextStep(e.message, FIND));
       throw e;
     }
   },
@@ -2536,7 +2559,11 @@ const COMMANDS = {
     }
     const indexed = await ApiHost.index(service.name, { owner: conn });
     if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
-    if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    if ("error" in indexed)
+      throw new AgentError(
+        "failed",
+        `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+      );
     const op = indexed.index.operations.find((o) => o.id === args.operation);
     if (op && !isRead(op, service.readOps)) {
       // A write has its own count (behaviour 47), and no longer counts towards api_per_minute.
@@ -2567,7 +2594,7 @@ const COMMANDS = {
         `save_as saves a read's reply, and ${args.operation} changes something: call it without save_as`,
       );
     }
-    if (args.save_as !== undefined) takeSave(conn, args.save_as);
+    if (args.save_as !== undefined) AgentDownloads.takeSave(conn, args.save_as, rateDenied);
     // The question is made from the request that will be sent, and the gate keeps its own
     // frozen copy of it (M62): what is asked is what is sent (decision 16).
     let what: ReturnType<typeof callWhat> & { whole?: string; more?: unknown };
@@ -2679,7 +2706,7 @@ const COMMANDS = {
       // agent-export behaviour 8: a folder M12 refuses costs no request. Checked after the
       // call's question, so that an agent the user has not allowed learns nothing of the folder
       // and makes no notice (M1; the review of Delivery 3).
-      if (args.save_as !== undefined) await saveFolderOrRefuse(conn, args.save_as);
+      if (args.save_as !== undefined) await AgentDownloads.saveFolderOrRefuse(conn, args.save_as);
       // recorded-apis decision 50: counted for the pay question as it is let go.
       if (covered) {
         counted = true;
@@ -2773,7 +2800,7 @@ const COMMANDS = {
       return sent.result;
     }
     AgentGate.note(conn, tool, what, "stopped", stopWhy(sent.net));
-    throw new AgentError("failed", sent.error);
+    throw new AgentError("failed", nextStep(sent.error, LATER));
   },
   /**
    * A service the agent found, proposed for apis/ (docs/specs/agent-apis.md behaviours 22
@@ -2865,10 +2892,10 @@ const COMMANDS = {
     refuseProposal(conn, before);
     if ("error" in prepared) {
       AgentGate.note(conn, tool, before, "stopped", "not asked");
-      throw new AgentError("failed", prepared.error);
+      throw new AgentError("failed", nextStep(prepared.error, TELL));
     }
     if (!AgentGate.isConnected(conn)) {
-      throw new AgentError("failed", "the connection closed; nothing was asked");
+      throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
     }
     // agent-apis behaviour 55: the hint names how long a try lasts, the conversation of Vimma's
     // own agent or the connection of an MCP client. Behaviour 36: the purpose and the operations
@@ -2887,7 +2914,11 @@ const COMMANDS = {
     // is refused here too, rather than taken for the lasting answer.
     if (outcome.choice !== "try" && outcome.choice !== "keep") {
       AgentGate.note(conn, tool, what, "stopped", "no answer");
-      throw new AgentError("failed", "the user did not answer whether to try or keep it");
+      throw new AgentError(
+        "failed",
+        "the user did not answer whether to try or keep it: ask the user before you propose it " +
+          "again",
+      );
     }
     const trying = outcome.choice === "try";
     const done = trying
@@ -2896,11 +2927,11 @@ const COMMANDS = {
     // The connection may have closed while the question waited: its try would have no owner.
     if (trying && !("error" in done) && !AgentGate.isConnected(conn)) {
       ApiHost.endTriesOf(conn);
-      throw new AgentError("failed", "the connection closed; nothing was tried");
+      throw new AgentError("failed", "the connection closed, so nothing was tried: call it again");
     }
     if ("error" in done) {
       AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
-      throw new AgentError("failed", done.error);
+      throw new AgentError("failed", nextStep(done.error, TELL));
     }
     AgentGate.note(conn, tool, what, trying ? "tried" : "added");
     // Behaviours 25 and 31: the connection that proposed it is not asked at its first call,
@@ -2947,7 +2978,7 @@ const COMMANDS = {
     { name, content }: AgentArgs["agent-save"],
     rid: number | undefined,
   ) {
-    takeSave(conn, name);
+    AgentDownloads.takeSave(conn, name, rateDenied);
     let file;
     try {
       file = prepareSave(name, content, {
@@ -2957,7 +2988,7 @@ const COMMANDS = {
       if (e instanceof SaveError) throw new AgentError("invalid-args", e.message);
       throw e;
     }
-    const folder = await saveFolderOrRefuse(conn, name);
+    const folder = await AgentDownloads.saveFolderOrRefuse(conn, name);
     const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
     const what = saveWhat(file, { name: shownName, dir: folder.shown });
     await ask(conn, "agent-save", what, state, rid, { always: true });
@@ -2972,7 +3003,10 @@ const COMMANDS = {
       if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
       AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
       AgentGate.notify(`deleted "${shownName}": ${e.message}`);
-      throw new AgentError("failed", `the file was not saved: ${e.message}`);
+      throw new AgentError(
+        "failed",
+        `the file was not saved (${e.message}): ask the user before you save it again`,
+      );
     }
     AgentGate.notify(
       downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),

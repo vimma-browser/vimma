@@ -483,7 +483,8 @@ add_task(async function a_change_during_the_batch_stops_it_there() {
     Assert.equal(r.result?.complete, false);
     Assert.equal(
       r.result?.summary,
-      "the batch stopped at request 2 of 3 (failed): 1 sent before it, 1 not sent",
+      "the batch stopped at request 2 of 3 (failed): 1 sent before it, 1 not sent: check its " +
+        "line below before you call again",
     );
     Assert.deepEqual(headers(r.result), [
       `1. sent: POST ${SERVICE_URL}?n=1`,
@@ -537,12 +538,13 @@ add_task(async function a_timeout_is_reported_as_outcome_unknown() {
       const r = await c.response(id);
       Assert.equal(
         r.result?.summary,
-        "the batch stopped at request 2 of 3 (outcome unknown): 1 sent before it, 1 not sent",
+        "the batch stopped at request 2 of 3 (outcome unknown): 1 sent before it, 1 not sent: " +
+          "check its line below before you call again",
       );
       Assert.equal(
         r.result?.items?.[1]?.header,
         "2. outcome unknown: example.com did not answer within 2 s, and the service may have " +
-          "made the change: read it before you send this write again",
+          "made the change: check with a read whether it did before you send this write again",
       );
       Assert.equal(r.result?.items?.[2]?.header, "3. not sent");
       // A single write that times out says the same.

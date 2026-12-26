@@ -38,7 +38,9 @@ import {
   agentElementList,
   filterAgentElements,
   fillRefusal,
+  pressRefusal,
   labelAgentElements,
+  labelRefusal,
 } from "../core/agent-act.mjs";
 import { isPayStep, pageText, statedTotal } from "../core/agent-checkpoint.mjs";
 import { AGENT_WAITS } from "../core/agent-wait.mjs";
@@ -50,10 +52,19 @@ import { NOT_LOADED, errorPageText, loadErrorOf } from "../core/load-errors.mjs"
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
-import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { ActTarget, FillTarget, PressKey, PressTarget } from "../core/agent-act.mjs";
+import type { InspectFacts } from "../core/agent-inspect.mjs";
+import type { OffscreenCount } from "../core/hints.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
 
 const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
+
+/**
+ * Why an element of the agent's list is no longer there: its frame shows another document (a
+ * new page loaded), or the page removed it (agent-browser-parity behaviour 3).
+ */
+const goneOf = (target: HintTarget) =>
+  target.bc.currentWindowGlobal === target.wg ? "gone" : "new-page";
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -217,6 +228,14 @@ function linkSite(browser: MozTabBrowser, href: string | undefined): string | un
  * for the last to settle (F16).
  */
 const running: WeakMap<MozBrowser, Promise<unknown>> = new WeakMap();
+
+/**
+ * The frames of each tab whose rich text editors an agent's fill wrote in (agent-browser-parity
+ * P15): a click in another frame asks them what is still there, since a page's script may send
+ * it from there (security.md M28, M97).
+ */
+// Keyed by the tab's browser id, which a browser swapped into another window keeps.
+const editorFrames: Map<number, Set<CanonicalBrowsingContext>> = new Map();
 
 /** The top document's id. */
 const docOf = (browser: MozBrowser) =>
@@ -480,6 +499,33 @@ export const AgentAct = {
   },
 
   /**
+   * The text the agent's fills inserted in rich text editors of the tab's frames other than
+   * `target`'s (agent-browser-parity P15), one reply a frame, null for one that did not say in
+   * time; only the frames a fill wrote an editor in are asked.
+   */
+  async typedElsewhere(browser: MozBrowser, target: HintTarget): Promise<(SentFields | null)[]> {
+    const frames = editorFrames.get(browser.browserId);
+    if (!frames) return [];
+    for (const bc of frames) if (bc.isDiscarded) frames.delete(bc);
+    if (!frames.size) editorFrames.delete(browser.browserId);
+    const others = [...frames].filter((bc) => bc !== target.bc);
+    if (!others.length) return [];
+    const replies = await AgentActors.agentTypedEditors(others, COLLECT_TIMEOUT_MS);
+    return replies.map((r) =>
+      r
+        ? {
+            ...r,
+            fields: r.fields.map((f) => ({
+              ...f,
+              name: wf(f.name),
+              ...(f.value !== undefined ? { value: wf(f.value) } : {}),
+            })),
+          }
+        : null,
+    );
+  },
+
+  /**
    * The password and payment card fields `browser`'s page shows, for a show's or a payment's
    * question (docs/specs/agent-task-sites.md T7).
    */
@@ -520,15 +566,21 @@ export const AgentAct = {
     label: string,
   ): Promise<{ element: ActTarget } | { refused: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
-      return { refused: "elements are clicked only on http and https pages" };
+      return {
+        refused: "elements are clicked only on http and https pages: open one with vimma_open",
+      };
     }
     const element = await bounded(AgentActors.agentInspect(target), null, COLLECT_TIMEOUT_MS);
-    if (!element) return { refused: "the page did not answer in time" };
+    if (!element) return { refused: "the page did not answer in time: try again" };
+    if (!element.alive) return { refused: labelRefusal(label, goneOf(target)) };
     const refused = actRefusal(label, element, linkWhere(browser, element.href));
     if (refused) return { refused };
     // A destination cut to the child's cap could not be shown, nor matched at its request.
     if (element.submit && element.submit.action.length >= ELEMENT_REPLY_CAPS.action) {
-      return { refused: "that form's destination is too long to show; nothing was asked" };
+      return {
+        refused:
+          "that form's destination is too long to show, so nothing was asked: tell the user, who can send it in Vimma",
+      };
     }
     // Page strings for the question, as the list shows them (security.md M31).
     const text = cutTo(
@@ -541,6 +593,87 @@ export const AgentAct = {
   },
 
   /**
+   * The element a label names, as it is now, if an agent may send it `key` (docs/specs/
+   * agent-browser-parity.md P16; security.md M108): only on an http or https page, never to a
+   * password, one-time-code, payment card or file field, nor to an element the page removed,
+   * hid or disabled; what the question shows, with Enter's submission, or why it is refused.
+   * Nothing on the page changes.
+   */
+  async pressable(
+    browser: MozTabBrowser,
+    target: HintTarget,
+    label: string,
+    key: PressKey,
+  ): Promise<{ element: PressTarget } | { refused: string }> {
+    if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
+      return {
+        refused: "keys go only to elements of http and https pages: open one with vimma_open",
+      };
+    }
+    const element = await bounded(
+      AgentActors.agentPressTarget(target, key),
+      null,
+      COLLECT_TIMEOUT_MS,
+    );
+    if (!element) return { refused: "the page did not answer in time: try again" };
+    if (!element.alive) return { refused: labelRefusal(label, goneOf(target)) };
+    const refused = pressRefusal(label, element, key);
+    if (refused) return { refused };
+    // A destination cut to the child's cap could not be shown, nor matched at its request.
+    if (element.submit && element.submit.action.length >= ELEMENT_REPLY_CAPS.action) {
+      return {
+        refused: "that form's destination is too long to show; no key was sent: ask the user",
+      };
+    }
+    // Page strings for the question, as the list shows them (security.md M31).
+    const text = cutTo(
+      shown(element.text ?? "")
+        .replace(/\s+/g, " ")
+        .trim(),
+      AGENT_ELEMENTS.text,
+    );
+    return { element: { ...element, text } };
+  },
+
+  /**
+   * Whether the element a label names is still in its document and rendered, for an image of it
+   * (agent-browser-parity behaviour 9): the refusal of a label that no longer works, or null.
+   * Nothing on the page changes.
+   */
+  async shown(target: HintTarget, label: string): Promise<string | null> {
+    const element = await bounded(AgentActors.agentInspect(target), null, COLLECT_TIMEOUT_MS);
+    if (!element) return "the page did not answer in time: try again";
+    if (!element.alive) return labelRefusal(label, goneOf(target));
+    return element.hidden ? labelRefusal(label, "hidden") : null;
+  },
+
+  /**
+   * The fixed facts about the element a label names, for an agent's `vimma_inspect`
+   * (docs/specs/agent-browser-parity.md P22; security.md M105): only on an http or https page,
+   * as a click's, and only while it is still the element listed; a hidden one is read, since
+   * whether it shows is one of the facts. Its frame is given COLLECT_TIMEOUT_MS to answer, so a
+   * page's process that never answers cannot hold the call. Nothing on the page changes.
+   */
+  async inspect(
+    browser: MozTabBrowser,
+    target: HintTarget,
+    label: string,
+  ): Promise<{ facts: InspectFacts } | { refused: string }> {
+    if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
+      return {
+        refused: "elements are inspected only on http and https pages: open one with vimma_open",
+      };
+    }
+    const facts = await bounded(AgentActors.agentFacts(target), undefined, COLLECT_TIMEOUT_MS);
+    if (facts === undefined) return { refused: "the page did not answer in time: try again" };
+    if (facts === null) {
+      return { refused: "Vimma could not read this element: call vimma_elements again" };
+    }
+    if (!facts.alive) return { refused: labelRefusal(label, goneOf(target)) };
+    return { facts };
+  },
+
+  /**
    * The element a label names, as it is now, if an agent may hover it (docs/specs/hover.md
    * decision 9; security.md M67): only on an http or https page, and only while it is still the
    * element listed; nothing else about it is refused, since a hover does none of what makes
@@ -550,13 +683,18 @@ export const AgentAct = {
   async hoverable(
     browser: MozTabBrowser,
     target: HintTarget,
+    label: string,
   ): Promise<{ element: { kind: string; text: string } } | { refused: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
-      return { refused: "elements are hovered only on http and https pages" };
+      return {
+        refused: "elements are hovered only on http and https pages: open one with vimma_open",
+      };
     }
     const element = await bounded(AgentActors.agentInspect(target), null, COLLECT_TIMEOUT_MS);
-    if (!element) return { refused: "the page did not answer in time" };
-    if (!element.alive) return { refused: "that element is gone: call vimma_elements again" };
+    if (!element) return { refused: "the page did not answer in time: try again" };
+    if (!element.alive) return { refused: labelRefusal(label, goneOf(target)) };
+    // agent-browser-parity behaviour 4: nothing the page does not show is hovered.
+    if (element.hidden) return { refused: labelRefusal(label, "hidden") };
     // The list's kind (hover for what only hovering does something with); its text as now, as
     // the list shows page strings (security.md M31).
     const kind = target.info?.kind ?? element.kind ?? "click";
@@ -575,17 +713,23 @@ export const AgentAct = {
    * (up to 20 s), a dialog it opened, or the user starting to use the tab; when none came, what
    * changed in place (`changed`).
    * @param asked `submit`: the submission the question named; `hover`: hover the element
-   *   instead (docs/specs/hover.md decision 9); `still`: whether it may still run
+   *   instead (docs/specs/hover.md decision 9); `still`: whether it may still run; `double`: a
+   *   double-click (agent-browser-parity P17), whose result says `once` when the page let only
+   *   its first press run
    */
   activate(
     browser: MozTabBrowser,
     target: HintTarget,
     asked: {
+      label: string;
       submit: { method: string; action: string } | null;
       href: string | null;
       inUse: () => boolean;
       hover?: boolean;
+      press?: PressKey;
       still?: () => boolean;
+      typed?: number;
+      double?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -596,6 +740,7 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        once?: true;
       }
   > {
     const last = running.get(browser) ?? Promise.resolve();
@@ -618,19 +763,25 @@ export const AgentAct = {
     browser: MozTabBrowser,
     target: HintTarget,
     {
+      label,
       submit,
       href,
       inUse,
       hover = false,
+      press,
       still = () => true,
       typed,
+      double = false,
     }: {
+      label: string;
       submit: { method: string; action: string } | null;
       href: string | null;
       inUse: () => boolean;
       hover?: boolean;
+      press?: PressKey;
       still?: () => boolean;
       typed?: number;
+      double?: boolean;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -641,15 +792,24 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        once?: true;
       }
   > {
     const before = { ...pageOf(browser), title: titleOf(browser) };
     // A hover is marked too, with no submission allowed: one its handlers try is stopped (M67).
     const marked = await bounded(AgentActors.agentMark(browser, submit), false, COLLECT_TIMEOUT_MS);
-    if (!marked) return { refused: "the page did not answer in time" };
+    if (!marked) return { refused: "the page did not answer in time: try again" };
     // Checked again just before the step is sent: it may have waited behind another step.
-    if (!still()) return { refused: "the hover was released before it ran; nothing was hovered" };
-    if (hover && inUse()) return { refused: "the user started using the tab; nothing was hovered" };
+    if (!still())
+      return {
+        refused:
+          "the hover was released before it ran, so nothing was hovered: call vimma_hover again",
+      };
+    if (hover && inUse())
+      return {
+        refused:
+          "the user started using the tab, so nothing was hovered: try again later, or work in another agent tab",
+      };
     const dialogs = watchDialogs(browser);
     try {
       // The child clicks nothing once this call has stopped waiting for its answer.
@@ -657,13 +817,20 @@ export const AgentAct = {
       const reply = await bounded(
         hover
           ? AgentActors.agentHover(target, { until })
-          : AgentActors.agentActivate(target, { submit, href, until, typed }),
+          : press
+            ? AgentActors.agentPress(target, { key: press, submit, until, typed })
+            : AgentActors.agentActivate(target, { submit, href, until, typed, double }),
         "gone",
         COLLECT_TIMEOUT_MS,
       );
-      if (reply === "gone") return { refused: "that element is gone: call vimma_elements again" };
+      if (reply === "hidden") return { refused: labelRefusal(label, reply) };
+      if (reply === "gone") return { refused: labelRefusal(label, goneOf(target)) };
       if (reply === "changed") {
-        return { refused: "the element changed since it was asked about; nothing was clicked" };
+        return {
+          refused: press
+            ? "the element changed since it was asked about; no key was sent: call vimma_elements again"
+            : "the element changed since it was asked about; nothing was clicked: call vimma_elements again",
+        };
       }
       const stopped = await this.waitForPage(browser, before, dialogs, inUse, target);
       const outcome =
@@ -675,15 +842,22 @@ export const AgentAct = {
         // The page's handlers of the mouse events ran: what they tried to submit is still said.
         return {
           refused: hover
-            ? "the element went away before it was hovered; nothing was hovered"
-            : "the element changed as it was clicked; nothing was clicked",
+            ? "the element went away before it was hovered; nothing was hovered: call vimma_elements again"
+            : press
+              ? "the element changed as the key was sent; no key was sent: call vimma_elements again"
+              : "the element changed as it was clicked; nothing was clicked: call vimma_elements again",
           ...(blocked.length ? { blocked: blocked[0] } : {}),
         };
       }
       const changed = stopped ? null : await this.changesAfter(browser, before, dialogs, target);
       // A submission the page tried by itself during that wait was stopped too: it is said.
       blocked.push(...AgentActors.agentSettle(browser));
-      const after = afterStep(browser, before, dialogs.dialog, blocked, stopped);
+      const after = {
+        ...afterStep(browser, before, dialogs.dialog, blocked, stopped),
+        // agent-browser-parity P17: the second press of a double-click did not run; a frame's
+        // `once` for a single click is not believed.
+        ...(double && outcome === "once" ? { once: true as const } : {}),
+      };
       return after.navigated || after.loading || !changed ? after : { ...after, changed };
     } finally {
       // On every path: no allowance outlives its call.
@@ -897,14 +1071,17 @@ export const AgentAct = {
     value: string | boolean,
   ): Promise<{ field: FillTarget; name: string } | { refused: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
-      return { refused: "fields are filled only on http and https pages" };
+      return {
+        refused: "fields are filled only on http and https pages: open one with vimma_open",
+      };
     }
     const field = await bounded(
       AgentActors.agentInspectFill(target, value),
       null,
       COLLECT_TIMEOUT_MS,
     );
-    if (!field) return { refused: "the page did not answer in time" };
+    if (!field) return { refused: "the page did not answer in time: try again" };
+    if (!field.alive) return { refused: labelRefusal(label, goneOf(target)) };
     const refused = fillRefusal(label, field, value);
     if (refused) return { refused };
     // The field's name for the question, as the list shows page text (security.md M31).
@@ -946,16 +1123,27 @@ export const AgentAct = {
     const before = pageOf(browser);
     // No submission is allowed while the fields are set: only the last step's (F15, F16).
     const marked = await bounded(AgentActors.agentMark(browser, null), false, COLLECT_TIMEOUT_MS);
-    if (!marked) return { refused: "the page did not answer in time", filled: 0 };
+    if (!marked) return { refused: "the page did not answer in time: try again", filled: 0 };
     const dialogs = watchDialogs(browser);
     let filled = 0;
     const reset: string[] = [];
-    /** The call stops at `label`: what happened, and how far it got. */
-    const stop = (why: string, label?: string) => {
+    /**
+     * The call stops at `label`: what happened, how far it got, and `next`, the step after it.
+     * `refusal`: a whole refusal, whose own next step stays last (agent-browser-parity
+     * behaviour 2).
+     */
+    const stop = (
+      why: string,
+      label?: string,
+      refusal = false,
+      next = "call vimma_elements again before the next fill",
+    ) => {
       const blocked = AgentActors.agentSettle(browser);
       const n = `${filled} of ${steps.length} field${steps.length === 1 ? " was" : "s were"}`;
+      const at = refusal ? why.lastIndexOf(": ") : -1;
+      const [what, step] = at < 0 ? [why, next] : [why.slice(0, at), why.slice(at + 2)];
       return {
-        refused: `${label ? `field "${label}" ` : ""}${why}; ${n} filled, nothing more was done`,
+        refused: `${label ? `field "${label}" ` : ""}${what}; ${n} filled, nothing more was done: ${step}`,
         filled,
         changed: true,
         navigated: docOf(browser) !== before.doc,
@@ -972,7 +1160,23 @@ export const AgentAct = {
           stopped = "in-use";
           break;
         }
-        if (!still()) return stop("the tab changed since the user was asked");
+        if (!still())
+          return stop(
+            "the tab changed since the user was asked",
+            undefined,
+            false,
+            "list the tabs again with vimma_tabs",
+          );
+        // Noted before the set: a click in another frame asks this one what it holds (P15).
+        if (step.expect.field === "editable") {
+          // Tabs whose frames are all gone (closed) are forgotten here.
+          for (const [id, set] of editorFrames) {
+            if ([...set].every((bc) => bc.isDiscarded)) editorFrames.delete(id);
+          }
+          let frames = editorFrames.get(browser.browserId);
+          if (!frames) editorFrames.set(browser.browserId, (frames = new Set()));
+          frames.add(step.target.bc);
+        }
         // The child sets nothing once this call has stopped waiting for its answer.
         const until = Date.now() + COLLECT_TIMEOUT_MS - 1000;
         const reply = await bounded(
@@ -980,7 +1184,10 @@ export const AgentAct = {
           "gone",
           COLLECT_TIMEOUT_MS,
         );
-        if (reply === "gone") return stop("is gone", step.label);
+        if (reply === "gone" || reply === "hidden") {
+          const cause = reply === "hidden" ? reply : goneOf(step.target);
+          return stop(labelRefusal(step.label, cause), undefined, true);
+        }
         if (reply === "changed") return stop("changed since the user was asked", step.label);
         let outcome = "pending";
         const start = Date.now();
@@ -1002,7 +1209,13 @@ export const AgentAct = {
         // The question showed the values the form would send: the page's own are not those.
         if (reset.length) return stop("was put back by the page; the form was not sent", reset[0]);
         if (inUse()) stopped = "in-use";
-        else if (!still()) return stop("the tab changed before the form was sent");
+        else if (!still())
+          return stop(
+            "the tab changed before the form was sent",
+            undefined,
+            false,
+            "list the tabs again with vimma_tabs",
+          );
         else if (!AgentActors.agentAllow(browser, submit.submit)) {
           return stop("the page changed before the form was sent");
         } else {
@@ -1073,9 +1286,13 @@ export const AgentAct = {
   },
 
   /**
-   * The elements on screen in `tab`, labelled, as the reply's `elements`, `dropped` and
-   * `repeated`, with the labels for AgentDrive.remember once the caller has checked the tab
-   * again; or why nothing is listed. `query` and `kinds` keep only the matching elements
+   * The elements on screen in `tab`, labelled, as the reply's `elements`, `dropped`,
+   * `repeated` and `offscreen` (how many more are above and below, when any are), and with a
+   * `query` its matches anywhere on the page, those off screen marked and at most
+   * AGENT_ELEMENTS.offscreen, `offscreen` then counting the matches past them
+   * (agent-browser-parity P14), with the
+   * labels for AgentDrive.remember once the caller has checked the tab again; or why nothing is
+   * listed. `query` and `kinds` keep only the matching elements
    * (builtin-agent B2); `seen` gives the lines of the connection's last list of the page's origin,
    * which this one leaves out (agent-speed S4). `site` and `lines` are what the caller keeps for
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never
@@ -1100,6 +1317,7 @@ export const AgentAct = {
         elements: string;
         dropped: number;
         repeated: string[];
+        offscreen?: OffscreenCount;
         site: string;
         lines: string[];
         labels: Map<string, HintTarget>;
@@ -1110,21 +1328,31 @@ export const AgentAct = {
     // Firefox's error page, named as such (issue #643): "not an http page" sent models back to
     // the same open.
     const failed = AgentAct.loadError(browser);
-    if (failed) return { refused: `${NOT_LOADED}${errorPageText(failed)}` };
+    if (failed)
+      return {
+        refused: `${NOT_LOADED}${errorPageText(failed)}: load another address with vimma_open, or tell the user`,
+      };
     if (!onTheWeb(browser.contentPrincipal)) {
-      return { refused: "elements are listed only on http and https pages" };
+      return {
+        refused: "elements are listed only on http and https pages: open one with vimma_open",
+      };
     }
     const late = new Promise((resolve) => lazy.setTimeout(resolve, COLLECT_TIMEOUT_MS, null));
+    const offscreen: OffscreenCount = { above: 0, below: 0 };
     const collected = await Promise.race([
       VimmaActors.collectHints(browser, "hint.follow", {
         agent: true,
         elements: true,
+        offscreen,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
         hoverToo: !!kinds?.includes("hover"),
+        // agent-browser-parity P14: a query reaches the whole page; each frame matches what it
+        // finds off screen, and the list matches everything again below.
+        ...(query !== undefined ? { query, ...(kinds ? { kinds } : {}) } : {}),
       }),
       late,
     ]);
-    if (!collected) return { refused: "the page did not answer in time" };
+    if (!collected) return { refused: "the page did not answer in time: try again" };
     const targets = (collected as HintTarget[]).filter((t) => t.info);
     const top = browser.browsingContext?.currentWindowGlobal;
     const site = siteOf(top?.documentPrincipal);
@@ -1138,10 +1366,23 @@ export const AgentAct = {
         info: hint.info as NonNullable<HintTarget["info"]>,
         form: hint.form,
         ...(frame ? { frame } : {}),
+        ...(hint.offscreen ? { offscreen: true as const } : {}),
         hint,
       };
     });
     const labelled = labelAgentElements(items);
+    // P14: the matches off screen past the list's room, of all frames together, are counted
+    // with those each frame left out, and not as dropped, which is of the screen's.
+    let pastRoom = 0;
+    if (query !== undefined) {
+      const kept = new Set(labelled.elements.map((e) => e.target));
+      for (const item of items) {
+        if (!item.offscreen || kept.has(item)) continue;
+        pastRoom++;
+        if (item.rect.y < 0) offscreen.above++;
+        else offscreen.below++;
+      }
+    }
     const elements = filterAgentElements(labelled.elements, { query, kinds });
     // Only for the elements the list keeps: a page may have thousands of links.
     if (!hrefs) {
@@ -1162,8 +1403,13 @@ export const AgentAct = {
     // The reply is one line: elements past its room are left out, and their labels too.
     return {
       elements: wrapUntrusted(wf(list.text)),
-      dropped: labelled.dropped + list.omitted,
+      dropped: labelled.dropped - pastRoom + list.omitted,
       repeated: list.repeated,
+      // Nothing off screen is said by saying nothing (behaviour 8); a query's search that
+      // stopped at its limit says so (P14).
+      ...(offscreen.above + offscreen.below > 0 || (query !== undefined && offscreen.capped)
+        ? { offscreen }
+        : {}),
       site: listedAs,
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),

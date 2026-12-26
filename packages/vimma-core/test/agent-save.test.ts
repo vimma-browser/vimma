@@ -3,7 +3,7 @@
 // content (CSV and TSV from rows, JSON from a value), the checks before the question, and the
 // words of the question's values and the tool's result line.
 import { describe, expect, test } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   MAX_SAVE_NAME,
   SAVE_EXTENSIONS,
@@ -72,8 +72,8 @@ describe("a save's name", () => {
     expect(saveCandidate("a.b.md", 2)).toBe("a.b (2).md");
   });
 
-  test("fuzz: a file name never leaves the folder", () => {
-    fc.assert(
+  test("fuzz: a file name never leaves the folder", async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 120 }), fc.nat(9999), (raw, n) => {
         const name = `${raw}.txt`;
         if (saveNameProblem(name) !== null) return;
@@ -130,9 +130,9 @@ describe("csv", () => {
     expect(refusal("a.csv", [["a"], { a: 1 }])).toMatch(/all arrays or all objects/);
   });
 
-  test("fuzz: a csv cell never starts with a formula character unquoted", () => {
+  test("fuzz: a csv cell never starts with a formula character unquoted", async () => {
     const formula = /^[=+\-@\t\r\n＝＋－＠]/;
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.oneof(fc.string(), fc.constantFrom("=1", "+1", "-1", "@x", "\tx", "＝1")),
         (raw) => {

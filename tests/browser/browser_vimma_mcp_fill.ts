@@ -6,8 +6,8 @@
 // tab by their labels from `vimma_elements`, in the background, as Firefox's form autofill fills
 // them: `setUserInput` for text, the option and `input` and `change` for a select, `click()` for
 // a checkbox or radio, never focusing the field (F12; security.md M25). Password, payment card,
-// one-time-code and file fields, hidden, disabled and read-only fields and rich text editors are
-// refused before anything is asked, and a field that turns sensitive after the question stops the
+// one-time-code and file fields, hidden, disabled and read-only fields and rich text editors
+// named as one of those secrets are refused before anything is asked, and a field that turns sensitive after the question stops the
 // call (F13; M27). A fill that submits asks every time, also under a grant, and a page that
 // submits by itself after a fill is stopped (F15, F16; M28). The values are in the question and
 // in `:mcp log` (F14; M32), fills share the clicks' rate (F26), and a tab the user is typing in
@@ -296,10 +296,12 @@ addTidyTask(async function test_fill_refuses_password_card_otp_and_file_fields()
     [by.Upload, "/etc/passwd", `field "${by.Upload}" is a file field; Vimma never fills it`],
     [by.Readonly, "x", `field "${by.Readonly}" is read-only`],
     [by.Off, "x", `field "${by.Off}" is disabled`],
-    [by.Rich, "x", `label "${by.Rich}" is a rich text editor`],
+    // A rich text editor is filled since agent-browser-parity P15
+    // (browser_vimma_agent_parity_editor.ts), but never one named as a secret.
+    [by["Rich PIN"], "1234", `field "${by["Rich PIN"]}" is a password field; Vimma never fills it`],
     [by.Plain, "x", `label "${by.Plain}" is a button, not a field: use vimma_activate`],
-    [by.Free, false, `field "${by.Free}" is a radio button: to unselect it`],
-    [by.Remember, "yes", `field "${by.Remember}" is a checkbox: its value is true or false`],
+    [by.Free, false, `field "${by.Free}" is a radio button, which a fill cannot unselect`],
+    [by.Remember, "yes", `field "${by.Remember}" is a checkbox: pass true or false as its value`],
     [by.Name, "a\nb", `field "${by.Name}" is one line`],
     [by.Country, "Norway", `select "${by.Country}" has no option with the value or text "Norway"`],
     [by.Day, "tomorrow", `field "${by.Day}" does not take "tomorrow" as a date`],

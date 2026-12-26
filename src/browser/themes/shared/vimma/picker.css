@@ -93,6 +93,17 @@
     grid-template-columns: 8ch 1fr max-content;
   }
 
+  /* `:mcp sites` (docs/specs/agent-browser-parity.md behaviour 14): what a row is, the grant,
+     site or button, then how long it lasts; the button's destination shown whole enough to
+     tell two forms of one site apart. */
+  &#vimma-mcp-sites {
+    width: min(calc(72rem * var(--vimma-font-scale, 1)), calc(100vw - 4rem));
+  }
+
+  &#vimma-mcp-sites .vimma-picker-row {
+    grid-template-columns: 7ch minmax(0, 1fr) minmax(0, calc(36rem * var(--vimma-font-scale, 1)));
+  }
+
   /* `:messages` (issue #1686) as `:mcp log`, and each notice whole: it is there to be read
      again, so a long one wraps instead of being cut. */
   &#vimma-messages {

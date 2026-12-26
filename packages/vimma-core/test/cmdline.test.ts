@@ -149,7 +149,11 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":agent_prompt", run("agent_prompt", "mcp.answer")],
     [":about", run("about", "tab.new", { text: "about:vimma" })],
     [":vimma", run("about", "tab.new", { text: "about:vimma" })],
-    [":bug", run("bug", "tab.new", { text: "about:vimma#bug" })],
+    // Issue #2533: the bug form, the feature form, and the version to read or copy.
+    [":bug", run("bug", "app.report_bug")],
+    [":feature", run("feature", "app.request_feature")],
+    [":version", run("version", "app.version")],
+    [":ver", run("version", "app.version")],
     [":open example.com", run("open", "page.open", { text: "example.com" })],
     ["  :  open   example.com  ", run("open", "page.open", { text: "example.com" })],
     [":TABNEW", run("tabnew", "tab.new")],
@@ -205,6 +209,20 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
 
   test("actions take no arguments", () => {
     expect(errorOf(":scroll_down 3").code).toBe("unexpected-argument");
+  });
+
+  // Issue #2533: the new names take no abbreviation that ran, or was refused, before them.
+  test(":f, :b and :bu run what they did; :v stays ambiguous", () => {
+    expect(parseCommandLine(":f cmd_print")).toEqual(
+      run("firefox", "firefox.command", { text: "cmd_print" }),
+    );
+    expect(parseCommandLine(":b")).toEqual(run("tabsearch", "goto.picker"));
+    expect(parseCommandLine(":bu")).toEqual(run("bug", "app.report_bug"));
+    expect(errorOf(":v").code).toBe("ambiguous-command");
+    expect(errorOf(":fe")).toMatchObject({
+      code: "unknown-command",
+      suggestions: ["feature"],
+    });
   });
 
   test("an ambiguous dotted id is unknown", () => {
@@ -289,7 +307,12 @@ describe("command table", () => {
   });
 
   test(":q's action says the last pane closes the tab", () => {
-    expect(getAction("close_pane")?.description).toBe("Close pane; the last pane closes the tab");
+    expect(getAction("break_pane")?.description).toBe(
+      "Take the pane out of the split (its tab stays open); the last pane closes the tab",
+    );
+    expect(COMMANDS.find((c) => c.name === "q")?.description).toBe(
+      "Take the pane out of the split (the last pane closes the tab)",
+    );
   });
 
   test("PENDING_ACTIONS are exactly the missing ones, not yet in actions.mjs", () => {
@@ -359,9 +382,9 @@ describe("completeCommandLine", () => {
   test("an empty word lists commands then actions, cut at limit", () => {
     const all = completeCommandLine(":", { limit: 1000 }).candidates;
     const commandCount = COMMANDS.reduce((n, c) => n + 1 + c.aliases.length, 0);
-    // setup, restart, settings (#1414), messages (#1686) and tutor (docs/specs/tutor.md): their
-    // command runs the action of that name.
-    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 5);
+    // setup, restart, settings (#1414), messages (#1686), tutor (docs/specs/tutor.md) and version
+    // (#2533): their command runs the action of that name.
+    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 6);
     expect(all.slice(0, commandCount).every((c) => c.kind === "command")).toBe(true);
     expect(values("")).toHaveLength(20);
     expect(values("", { limit: 3 })).toEqual(["open", "tabnew", "tabrename"]);

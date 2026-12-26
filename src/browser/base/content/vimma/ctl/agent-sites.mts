@@ -3,15 +3,17 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The sites a task starts with, on the host side (docs/specs/agent-task-sites.md; security.md
-// M95): those the user named in a conversation or gave it a tab of, the services of `apis/` and
-// the default search engine, worked out here as registrable domains; and the guard that stops a
-// redirect of a load an agent addressed itself to a site outside them (T6). The sites the user
-// answers yes for are `agent-commands.mts`'s and the gate's (T3): this module never imports the
-// gate.
+// M95): those the user named in a conversation or gave it a tab of, the services of `apis/`, the
+// default search engine and the hosts of config.toml's `[mcp] sites` (agent-browser-parity P24,
+// M107), worked out here as registrable domains; the sites of the addresses and of the plans
+// (P23, M109) the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
+// redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
+// holds are the gate's (T5): this module never imports the gate.
 
 import { hostsInText } from "../core/task-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
+import { McpHost, TASK_SITES_TOPIC } from "../host/mcp-ops.mjs";
 
 import type { ConnId } from "../core/agent.mjs";
 
@@ -47,35 +49,165 @@ export function siteOfUrl(url: string) {
 const userSites: Map<ConnId, Set<string>> = new Map();
 
 /**
+ * The named sites `d` in `:mcp sites` ended (docs/specs/agent-browser-parity.md behaviour 14): a
+ * conversation reads its earlier messages again at each send, and those must not bring one back;
+ * a new message that names it does.
+ */
+const endedSites: Map<ConnId, Set<string>> = new Map();
+
+const told = () => Services.obs.notifyObservers(null, TASK_SITES_TOPIC);
+
+/**
  * The user sent `text` to conversation `conn`: the hosts it names are the task's sites for as
  * long as the conversation is open (T2).
+ * @param options  `restored`: a message sent before, read again, which brings back no site `d`
+ *   ended
  */
-export function noteUserText(conn: ConnId, text: string) {
-  for (const host of hostsInText(text)) noteUserSite(conn, siteOfHost(host));
+export function noteUserText(conn: ConnId, text: string, { restored = false } = {}) {
+  for (const host of hostsInText(text)) noteUserSite(conn, siteOfHost(host), { restored });
 }
 
 /** The user gave conversation `conn` a tab on `site` (T2). */
-export function noteUserSite(conn: ConnId, site: string) {
+export function noteUserSite(conn: ConnId, site: string, { restored = false } = {}) {
   if (!site) return;
+  const ended = endedSites.get(conn);
+  if (ended?.has(site)) {
+    if (restored) return;
+    ended.delete(site);
+  }
   const sites = userSites.get(conn) ?? new Set();
+  if (sites.has(site)) return;
   sites.add(site);
   userSites.set(conn, sites);
+  told();
 }
 
-/** The conversation is gone. */
+/**
+ * The sites of the addresses the user answered yes on each connection, with or without a grant
+ * (T3), for as long as it lasts: the user saw each of them.
+ */
+const yesSites: Map<ConnId, Set<string>> = new Map();
+
+/** The user answered yes to a question of `conn` that showed an address on `site` (T3). */
+export function noteAnsweredSite(conn: ConnId, site: string) {
+  if (!site) return;
+  const sites = yesSites.get(conn) ?? new Set();
+  if (sites.has(site)) return;
+  sites.add(site);
+  yesSites.set(conn, sites);
+  told();
+}
+
+/** Whether the user answered yes to an address on `site` for `conn` (T3). */
+export function isAnsweredSite(conn: ConnId, site: string) {
+  return !!yesSites.get(conn)?.has(site);
+}
+
+/**
+ * The sites of the plans the user answered yes on each connection (agent-browser-parity P23), for
+ * as long as it lasts, as an answered address's (T3): the question showed each of them.
+ */
+const plannedSites: Map<ConnId, Set<string>> = new Map();
+
+/** The user answered yes to a plan of `conn` that named `sites` (P23). */
+export function notePlannedSites(conn: ConnId, sites: readonly string[]) {
+  const mine = plannedSites.get(conn) ?? new Set();
+  const before = mine.size;
+  for (const site of sites) if (site) mine.add(site);
+  plannedSites.set(conn, mine);
+  if (mine.size !== before) told();
+}
+
+/** Whether a plan of `conn` the user answered yes named `site` (P23). */
+export function isPlannedSite(conn: ConnId, site: string) {
+  return !!plannedSites.get(conn)?.has(site);
+}
+
+/**
+ * The sites `conn`'s task holds outside its grant, for `:mcp sites`
+ * (docs/specs/agent-browser-parity.md behaviour 14), and `d` on one of their rows, handed to the
+ * host below, as host/ may not import ctl/ (ADR-026 decision 4).
+ */
+export const TaskSites = {
+  /**
+   * Those answered yes (T3), those of a plan answered yes (P23) and those named in a
+   * conversation or given a tab of (T2).
+   */
+  of(conn: ConnId) {
+    return {
+      answered: [...(yesSites.get(conn) ?? [])],
+      planned: [...(plannedSites.get(conn) ?? [])],
+      named: [...(userSites.get(conn) ?? [])],
+      config: [...configSites()],
+    };
+  },
+
+  /** Whether `site` is one of `[mcp] sites` in config.toml as last read (P24). */
+  inConfig: (site: string) => configSites().has(site),
+
+  /**
+   * Whether `site` is every task's (the default search engine's, a service's in force for
+   * `conn`): `d` cannot take it away, so the list leaves it out.
+   */
+  everyTask,
+
+  /**
+   * `site` is no longer one of `conn`'s task by an answer or by its name in a conversation, and a
+   * name in an earlier message does not bring it back; what the grant holds is the gate's to end.
+   * @returns whether it was
+   */
+  end(conn: ConnId, site: string) {
+    const answered = !!yesSites.get(conn)?.delete(site);
+    const planned = !!plannedSites.get(conn)?.delete(site);
+    const named = !!userSites.get(conn)?.delete(site);
+    const ended = endedSites.get(conn) ?? new Set();
+    ended.add(site);
+    endedSites.set(conn, ended);
+    if (answered || planned || named) told();
+    return answered || planned || named;
+  },
+};
+
+McpHost.useTaskSites(TaskSites);
+
+/** The connection or the conversation is gone. */
 export function forgetUserSites(conn: ConnId) {
   userSites.delete(conn);
+  yesSites.delete(conn);
+  plannedSites.delete(conn);
+  endedSites.delete(conn);
+}
+
+/**
+ * The sites of config.toml's `[mcp] sites` as last read (agent-browser-parity P24): each host's
+ * registrable domain, so a host stands for its whole site as a host named in a message does (T2),
+ * and a page's site is compared with it whole, never by suffix. Read at each check, so a new read
+ * of the file applies to the next call; a file with errors leaves `[mcp]` unknown and lists none.
+ */
+function configSites(): Set<string> {
+  const sites: Set<string> = new Set();
+  for (const host of McpHost.config?.sites ?? []) {
+    const site = siteOfHost(host);
+    if (site) sites.add(site);
+  }
+  return sites;
 }
 
 /**
  * Whether `site` is one of the sites every task of `conn` starts with (T2): one the user named in
- * the conversation or gave it a tab of, a site of a service in force for it (a recorded service's
- * site, the host of a service's `base`, its `sites`), or the default search engine's. The gate
- * holds the others (T3).
+ * the conversation or gave it a tab of, one of `[mcp] sites` (P24), a site of a service in force
+ * for it (a recorded service's site, the host of a service's `base`, its `sites`), or the default
+ * search engine's. The gate holds the others (T3). Only the site question reads this: a grant and
+ * every checkpoint are asked as before (M107).
  */
 export function startsWith(conn: ConnId, site: string) {
   if (!site) return false;
-  if (userSites.get(conn)?.has(site)) return true;
+  return !!userSites.get(conn)?.has(site) || configSites().has(site) || everyTask(conn, site);
+}
+
+/** Whether `site` is the default search engine's or a service's in force for `conn` (T2). */
+function everyTask(conn: ConnId, site: string) {
+  if (!site) return false;
   const search = SearchHost.defaultHost;
   if (search && site === siteOfHost(search)) return true;
   return ApiHost.servicesFor(conn).some(

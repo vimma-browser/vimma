@@ -190,7 +190,35 @@ it at full size (M31). [hover](../specs/hover.md) adds `vimma_hover` (an element
 hovered as a mouse resting on it would, with untrusted events and a `:hover` lock, asked and
 limited as a click, so that a control the page shows only under the mouse can be listed and
 clicked: M67), in force, and `vimma_elements` lists what only hovering does something with when
-its `kinds` ask for `hover`.
+its `kinds` ask for `hover`. [agent-browser-parity](../specs/agent-browser-parity.md) adds
+`vimma_wait` (a wait of at most 30 s until a text is on an agent tab's page or an element on its
+screen matches a query, asked, granted and logged as a read, with its own rate, and returning
+only which appeared: M32, M98), and `vimma_console`'s `pattern`, `limit` and `levels` (the last
+adding the page's `console.info` and `console.log` calls) with the redaction of secrets in every
+string a console read returns (M99), and the agent tab mark (`◇` on the tab line and
+`◇ claude-code working here` in the status bar while an allowed call acts in an agent tab and
+for 3 s after, drawn by the browser window outside the page: M100), and `:mcp sites` (each
+connected agent's grant, its task's sites and the buttons `a` allowed, one row each, with `d` to
+end one: M101), and `vimma_batch` (several steps in one MCP call, each sent to the browser by
+`vimma-ctl mcp` as a request of its own once the step before is answered, so that the gate asks,
+counts and logs every step as if it came alone: M102), and `vimma_console`'s `requests: "all"`
+(the tab's last 100 requests that did not fail beside its failed ones, each only its method,
+status, type and redacted address: M103), and `vimma_elements`' `query` over the whole page
+(its matches off screen, at most 50, by the off-screen count's rules and only what scrolling
+reaches, each scrolled into view and checked again, a click reaching it included, before an
+agent's step acts on it: M104), and `vimma_inspect` (a fixed set of facts about one element a
+label of the agent's current list names, read by the browser's own code in that element's frame,
+never a value, and the page's words inside the untrusted-content delimiters: M105), and
+`[mcp] sites` in config.toml (hosts whose sites start every task's sites, removing the new-site
+question there and nothing else: M107),
+`vimma_press` (one key of a fixed set, `Enter`, `Escape`, `Tab`, `Space` or an arrow, sent to one
+labelled element as the page's own untrusted key events, asked and limited as a click, never to a
+secret or file field, with `Enter`'s form submission asked as that form's: M108),
+`vimma_plan` (a task and its sites in one question, asked every time, whose yes adds the sites to
+the task's and nothing else: M109), and
+`vimma_activate`'s `count: 2` (a double-click: the click's press twice and an untrusted
+`dblclick`, asked as one click and refused where its second click would load, send or pay
+again: M110), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -210,9 +238,10 @@ over its own network without Vimma anyway. A step that may pay, a form submissio
 personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence.md)), a write
 through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
 them under one question (M85), a show, a
-file Vimma's own agent saves or an API reply an agent saves with `save_as` (M75), a
+file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75) or a screenshot it
+saves with `save_as` (M106), a plan's task and sites (M109), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
-M28, M33, M75). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
+M28, M33, M75, M106, M109). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site for 50 sends until the grant
 ends) that shows
@@ -292,7 +321,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M33, M75); another connection's grant **never** covers it. A
+  that always ask (M11, M13, M19, M28, M33, M75, M106, M109); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -586,10 +615,17 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`a part of another shape is a broken protocol, never text for the model`](../../packages/vimma-core/test/agent-results.test.ts)
 - M8. A yes **must** stand only for the tab and URL asked about: if the tab left the agent
   workspace or navigated since, the request is denied (`changed`) and nothing is read, loaded
-  or closed; a read checks again after collecting everything, just before it replies.
+  or closed; a read checks again after collecting everything, just before it replies. A
+  `vimma_open` returns once its tab shows the page it loaded (that document current and the tab's
+  address changed to it), or once its load ended with no new document, within the load time
+  limit, so the agent's next call is asked about the page it opened, not the one before.
   [`test_the_yes_stands_for_what_was_asked`](../../tests/browser/browser_vimma_mcp_agent.ts),
   [`test_the_read_checks_last`](../../tests/browser/browser_vimma_mcp_agent.ts),
-  [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.ts)
+  [`test_confinement_edges`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`open_into_a_tab_returns_on_the_new_page`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`open_in_a_new_tab_returns_on_its_page`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`open_that_loads_no_page_returns_when_the_load_ends`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`open_of_another_site_into_a_tab_returns_on_its_page`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
 - M10. Pages in the agent container, and in every conversation's container (M80), **must** get
   no permission prompt and no permission given
   elsewhere: site permissions are kept per container (`permissions.isolateBy.userContext`,
@@ -933,13 +969,18 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   unanswered (Vimma's idle limit does not close a connection with a request in flight), and
   `agent-cancel` is not counted (issue #693); a withdrawal that cannot be sent ends the connection, and every call waiting on it fails as on any dropped connection, so no call waits on an id a new connection numbers again. Its 16 is a bound on the calls the client waits
   for; a withdrawn call Vimma never answers holds its place in flight, and the held calls then
-  end at their own deadlines.
+  end at their own deadlines. So that a read does not sit in flight that long, each question
+  `vimma_elements`, `vimma_read_page` and `vimma_screenshot` put to a page's process has a time
+  limit in Vimma (5 s; `answered` in `ctl/agent-waits.mts`): on a page whose process never
+  answers (a hung content process, or one without Vimma's actor) a list or read ends with what
+  it has, and a screenshot, whose scroll checks then fail, is refused (issue #2600).
   [`a_withdrawn_call_counts_in_flight_until_vimma_answers_it`](../../tools/vimma-ctl/tests/mcp.rs),
   [`an_expired_call_counts_in_flight_until_vimma_answers_it`](../../tools/vimma-ctl/tests/mcp.rs),
   [`an_unanswered_ping_counts_in_flight`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_cancelled_held_call_never_reaches_vimma`](../../tools/vimma-ctl/tests/mcp.rs),
   [`a_held_call_ends_at_its_deadline`](../../tools/vimma-ctl/tests/mcp.rs),
   [`sixteen_calls_wait_at_most_sent_and_held_together`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`test_reads_end_when_the_page_never_answers`](../../tests/browser/browser_vimma_agent_unanswered.ts),
   [`a count of 100, 33 actions, 513 characters and a 257-character query are refused`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`agent-keys: a tab and 1 to 512 characters of keys, no control characters`](../../packages/vimma-core/test/control-v2.test.ts),
   [`at most 30 agent-keys per connection a minute, in OpenRate's class`](../../packages/vimma-core/test/agent-gate.test.ts),
@@ -1091,7 +1132,10 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   are, to this connection, that tab, the top document still shown at the same URL and, for an
   element in a frame, that frame's document still shown, but with no time limit: a label lasts
   until the page navigates, its document changes, a new list or `f` replaces it, or its element
-  leaves the page, each of which refuses it (`stale labels` or `that element is gone`). An
+  leaves the page, each of which refuses it with one wording that names the label and what
+  the page did (`is gone`, `is hidden`, `is of an earlier page`, or `is not in your last
+vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) behaviours 2
+  and 3). An
   element counts as on the page only while it is connected and still belongs to the document
   it was listed in, so one the page adopts into another document (a frame of its own) is gone
   too. The child holds each listed element by reference, so a label can only ever name the
@@ -1223,18 +1267,38 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   ever was a password field, one the page draws as dots (`-webkit-text-security`), one whose
   autocomplete field name is `current-password`, `new-password`, `one-time-code` or any `cc-*`,
   or one form autofill's heuristics take for a payment card field (every field of its group when
-  they fail). Nor a file field, a hidden, disabled or read-only field, an editable root, or a
-  value a field does not take (a line break outside a text area, an option a select does not
+  they fail). Nor a rich text editor named as one of those by its accessible name, title,
+  placeholder, id or `name` (password, passcode, PIN, one-time, verification or 2FA code, card
+  number, CVC, CVV, expiry, in English: core's `editorSecretOf`, which the parent runs again on
+  the caption the child reports), with such an `autocomplete` attribute, or drawn as dots; the
+  list marks such an editor `sensitive`. The names are a best effort: a region named in another
+  language, or labelled only by text beside it, is not recognised, as a text field labelled
+  "Password" is not. Only an editor's root (an editable element under no editable parent in the
+  flattened tree) is filled; an element inside an editor, such as a link, is not a field. Nor a file field, a hidden, disabled or read-only field
+  (`aria-readonly` and `aria-disabled` on an editor), or a value a field does not take (a line break outside a text area, an option a select does not
   have or only in a disabled group, a date, number or range that does not parse or is out of
-  bounds). These are refused before anything is asked, and the parent counts a password input
+  bounds), nor a field the page no longer renders, also when it hides it after the question
+  (agent-browser-parity behaviour 4). A select's refusal names at most 20 of its options that
+  can be chosen, with their values and texts, and how many more there are (behaviour 5); they
+  are the page's own words, inside the result's untrusted part as the element list's options
+  are, and Vimma's fixed next step follows that part, so no option's text stands as the step.
+  These are refused before anything is asked, and the parent counts a password input
   and a sensitive autocomplete name whatever the child says. In the field's own
   frame the child checks again, when the yes comes and once more just before the set, that the
   field is still set the same way, of the same type and not sensitive; a field that changed
   stops the call, says how many fields were filled, and is not set. The one call of
   `setUserInput` (text fields and text areas) sits behind those checks, and no code the agent
-  role reaches gives an input a file. A select is set to its option alone (a multiple select
+  role reaches gives an input a file. A rich text editor ([agent-browser-parity](../specs/agent-browser-parity.md)
+  P15) is set behind the same checks by selecting its contents and having the document's own
+  editor insert the value over them (`nsIEditor.insertText`, or `deleteSelection` for an empty
+  value): the text goes in as text, never as markup, as one undoable change with a trusted
+  `beforeinput` and `input` of type `insertText`, and the page's editor may take it over in
+  `beforeinput`. No key event is sent. The selection focuses the editor in Firefox, so the
+  page's own selection and then the focus the window had are put back at once (a page shown in
+  a focused window sees the focus come and go); Vimma's own count of
+  the user's typing ignores that insertion, so it never makes the tab look in use. A select is set to its option alone (a multiple select
   loses its other options) and ends the choice as its popup does (`userFinishedInteracting`); a checkbox or radio is clicked, with no user
-  activation (M26). Nothing is focused and no key event is sent. At most 32 fields a call, each
+  activation (M26). No field is left focused and no key event is sent. At most 32 fields a call, each
   value at most 1,024 characters with no control character but a line break and no character
   that draws nothing (format, zero-width, bidirectional and tag characters, variation
   selectors, fillers), which could hide text from the question; checked in `vimma-ctl mcp` and
@@ -1254,11 +1318,20 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_fill_sets_values_and_fires_input_and_change`](../../tests/browser/browser_vimma_mcp_fill.ts),
   [`agent_fills_never_set_a_file`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`password, payment card and one-time-code fields are never filled`](../../packages/vimma-core/test/agent-act.test.ts),
-  [`file fields, rich text editors, hidden, disabled and read-only fields are refused`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`file fields, hidden, disabled and read-only fields are refused`](../../packages/vimma-core/test/agent-act.test.ts),
   [`a value of the wrong kind, a line break in one line, a value that does not parse`](../../packages/vimma-core/test/agent-act.test.ts),
   [`fill_limits_are_tool_errors`](../../tools/vimma-ctl/src/mcp/args.rs),
   [`fill_values_with_invisible_characters_are_tool_errors`](../../tools/vimma-ctl/src/mcp/args.rs),
-  [`vimma_fill: each field and value in the question, how many in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  [`vimma_fill: each field and value in the question, how many in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`fill_refuses_hidden_field`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`select_refusal_lists_its_options`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`fill_inserts_into_rich_text_without_key_events`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`editor_secrets_are_never_filled`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`fill_refuses_an_editor_the_page_hid`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`fill_refuses_an_element_inside_an_editor`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`fill_in_a_shown_tab_leaves_the_focus_where_it_was`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`an editor named or marked as a secret is never filled, by the caption the child reports`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`a page cannot close the delimiters early in an option`](../../packages/vimma-core/test/agent-refusals.test.ts)
 - M28. A click that submits a form (a submit button or a submit or image input in a form whose
   method is not `dialog`, the element itself, the button it is in or its label's control, judged
   as the element Gecko clicks: where shadow roots forward the label's control with a reference
@@ -1276,7 +1349,11 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   organisation, one form autofill's address heuristics infer, or `type=email` or `tel`; a
   failure of the heuristics marks every field), or free text (a textarea or a text-like input other than `type=search`
   whose value is not empty and not a quantity of at most three ASCII digits, read on the raw
-  value so digits of other scripts or forms never pass); or a form whose fields the page did not say
+  value so digits of other scripts or forms never pass, and the text an agent's fill inserted
+  in a rich text editor of the same document, inside the form, in a shadow root or outside any
+  form, or of another frame of the tab, which the question names by the editor and shows, since
+  the page's script may send it with the form; a frame the agent wrote an editor in that does
+  not say in time makes the form not known whole; agent-browser-parity P15); or a form whose fields the page did not say
   in time, that sends more than the 64 fields besides hidden ones the child reads, or one of whose
   values is longer than the child reads of it; or a form that sends an entry none of its HTML
   fields accounts for (a form-associated custom element's, whose name and value the page's script
@@ -1485,7 +1562,14 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   the tab's (by registrable domain, mcp-drive D18; the agent follows it with `vimma_keys`, which
   asks as `vimma_open`), a link that is not http, https or `javascript:`, a text field, a select,
   an editable root, a file field (each also through its `<label>`, judged past a shadow root's
-  reference target as in M28), a disabled control and a label of `f`'s link list. A click that
+  reference target as in M28), a disabled control and a label of `f`'s link list. It **must**
+  refuse an element the page no longer renders (`display: none` on it or an ancestor,
+  `visibility: hidden`, a hidden `<iframe>` around its frame (one in another process once that page has applied its
+  style), or no box of a pixel or more on it
+  or its first child), before the question and again in the
+  child just before the click, and click nothing in its place
+  ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour 4), because a click
+  dispatched on a hidden element reaches handlers the user cannot see the page offer. A click that
   loads a page takes a slot of the load rate (M3), and no click is made while that rate is used
   up.
   [`test_activate_refuses_fields_files_disabled_and_other_sites`](../../tests/browser/browser_vimma_mcp_activate.ts),
@@ -1494,7 +1578,11 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`a gone element, a field, a select, a file field, a disabled control are refused`](../../packages/vimma-core/test/agent-act.test.ts),
   [`a link to another site is refused: vimma_keys follows it (M29)`](../../packages/vimma-core/test/agent-act.test.ts),
   [`a link to something other than a web page is refused`](../../packages/vimma-core/test/agent-act.test.ts),
-  [`anything malformed or over its cap is refused`](../../packages/vimma-core/test/agent-act.test.ts)
+  [`anything malformed or over its cap is refused`](../../packages/vimma-core/test/agent-act.test.ts),
+  [`activate_refuses_hidden_element`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`activate_refuses_element_hidden_while_asked`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`activate_refuses_element_in_a_hidden_frame`](../../tests/browser/browser_vimma_agent_parity_refusals.ts),
+  [`a hidden element is refused before what else it is: nothing is asked about it`](../../packages/vimma-core/test/agent-refusals.test.ts)
 - M30. `agent-console` (mcp-forms F22, F23) **must not** evaluate code, call a page function,
   start the DevTools server, the Remote Agent or Marionette, or read a property of a page object.
   It reads only what Firefox keeps whether or not anyone asks: each frame's child reads its
@@ -1627,7 +1715,15 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   escaped as `\u003c`, `\u2028`, `\u2029`), so no page string can spell a delimiter; texts and
   captions are cut at 80 characters, values at 256, hrefs and form actions at 2,048 after their
   user name and password are removed (M21), at most 50
-  options a select; the rest are dropped and counted, and the reply's URL and title are capped. The child's description
+  options a select; the rest are dropped and counted, and the reply's URL and title are capped.
+  The list may end with how many elements of its kinds are wholly above and below the screen
+  ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour 8): two whole numbers and
+  a flag that the count stopped at 5,000 elements read a frame (counted or skipped) or at 50 ms,
+  and nothing else of those elements; each frame's count is a fresh, checked copy (core's
+  `parseOffscreen`, which drops any other field and refuses a count that is not one), and the
+  validator and `vimma-ctl mcp` refuse any other field in it. The count is the page's word: a
+  frame of another site that is on screen adds its own count, so the numbers are a hint for
+  scrolling, never a fact about the page. The child's description
   of each element is a fresh, checked copy (core's `parseAgentElement`). A sensitive field **must
   never** be listed with its value or its selected option: a field that is or was ever a
   password field, one the page draws as dots (`-webkit-text-security`), one whose autocomplete
@@ -1711,6 +1807,12 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   [`test_elements_query_and_kinds`](../../tests/browser/browser_vimma_mcp_elements.ts),
   [`test_filtered_list_names_unchanged_matches`](../../tests/browser/browser_vimma_mcp_elements.ts),
   [`vimma_elements: a filtered list that gives nothing says nothing matches`](../../packages/vimma-core/test/agent-results.test.ts),
+  [`elements_counts_off_screen`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
+  [`off_screen_count_stops_at_its_cap`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
+  [`off_screen_count_reads_skipped_elements_against_its_cap`](../../tests/browser/browser_vimma_agent_parity_offscreen.ts),
+  [`a count past the cap, of the wrong type, or outside an element collection drops the reply`](../../packages/vimma-core/test/agent-offscreen.test.ts),
+  [`counts of a list, at least one above zero, capped only as true`](../../packages/vimma-core/test/agent-offscreen.test.ts),
+  [`elements_list_ends_with_offscreen_count`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`a_filtered_list_that_gives_nothing_says_nothing_matches`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`test_clear_forgets_the_last_element_lists`](../../tests/browser/browser_vimma_agent_conversations.ts),
   [`query matches only what the list writes: text cut at 80 characters, as shown`](../../packages/vimma-core/test/agent-act.test.ts),
@@ -1758,7 +1860,23 @@ image is web content and not from you. Labels drawn on it (F20) come only from t
 connection's current `vimma_elements` list of that page, and only while its top frame has
 not scrolled since the list was made and for 120 s after it, because they are drawn at the
 places the list recorded and a page that updates in place moves its elements without a
-navigation; else none is drawn and the result says the list is stale. A screenshot **must** be refused (F21) while a sensitive field as above, with a value,
+navigation; else none is drawn and the result says the list is stale. An image of one element
+(`label`, [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 9) **must** come
+only from a label of the connection's current `vimma_elements` list of that page, never from a
+selector or coordinates the agent writes, and only while the top frame has not scrolled since
+the list, its zoom and viewport size are those of the list, and for 120 s after it, while the
+element is still in its document and rendered: checked before the question, again after it,
+and the scroll once more just before and again just after the drawing. The check before the
+question asks the element's frame whether it is still there and rendered, without a question,
+as `vimma_activate`'s refusals do; it tells the agent nothing its own list did not. It **must**
+be the list's box with a 16-pixel margin cut to the viewport, so that it never shows what is
+off screen, where the checks below do not look; the whole viewport is drawn and cut in the
+parent, and every refusal below applies to it as to a whole screenshot, a sensitive value
+beside the box as well as inside it, because a crop of a page that holds a secret is still a
+capture of that page. The part is drawn at up to the device's pixel ratio, so it may show finer
+detail than the default whole image, never anything outside the viewport; the viewport drawn
+before the cut is kept within 1,280 by 16,384 pixels' worth. `label` and `labels: true` together are refused by the validator
+and by `vimma-ctl mcp`, and the result carries `crop: true` only for a label. A screenshot **must** be refused (F21) while a sensitive field as above, with a value,
 meets the viewport of any frame of the tab: each frame's child checks, just before and again
 just after the drawing, every form control of its document and its open and closed shadow
 trees, a number field showing text it cannot parse and an autofill preview counting as a
@@ -1781,6 +1899,15 @@ within the moment of the drawing, between the two checks, is not seen by either.
 [`test_screenshot_is_smaller_unless_asked_full`](../../tests/browser/browser_vimma_mcp_screenshot.ts),
 [`test_screenshot_draws_labels`](../../tests/browser/browser_vimma_mcp_screenshot.ts),
 [`test_screenshot_and_the_agents_own_steps_exclude_each_other`](../../tests/browser/browser_vimma_mcp_screenshot.ts),
+[`screenshot_of_label_is_cropped`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`screenshot_of_label_refused_beside_password`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`screenshot_of_label_refuses_a_label_that_moved`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`screenshot_of_label_checks_again_after_the_question`](../../tests/browser/browser_vimma_agent_parity_shot.ts),
+[`cut to the viewport: nothing beyond the screen is drawn`](../../packages/vimma-core/test/agent-shot-label.test.ts),
+[`the whole viewport drawn first stays within the largest image`](../../packages/vimma-core/test/agent-shot-label.test.ts),
+[`never a selector, an area, or a label with labels`](../../packages/vimma-core/test/agent-shot-label.test.ts),
+[`screenshot_takes_a_label_of_the_list`](../../tools/vimma-ctl/src/mcp/args.rs),
+[`a_screenshot_of_a_label_says_it_is_of_that_element`](../../tools/vimma-ctl/src/mcp/render.rs),
 [`the scale: at most 1,280 pixels wide, at most the device pixel ratio`](../../packages/vimma-core/test/agent-act.test.ts),
 [`labels at their element's corner, scaled; those off the image are left out`](../../packages/vimma-core/test/agent-act.test.ts),
 [`agent-screenshot: the image, its size, the page, and the labels drawn`](../../packages/vimma-core/test/control-v2.test.ts),
@@ -1801,7 +1928,7 @@ the page's own and can carry tokens it put there; they come only from the agent'
 [`console_lists_as_untrusted_content`](../../tools/vimma-ctl/src/mcp/render.rs)
 
 - M32. More than 30 `agent-elements` calls, 30 `agent-activate`, `agent-fill` and `agent-hover`
-  calls together (M67), 12 `agent-screenshot` calls, or 30 `agent-console` calls, of one connection a minute (mcp-forms F21, F26), counted when asked and before the
+  calls together (M67), 12 `agent-screenshot` calls, 30 `agent-console` calls, 30 `agent-wait` calls (M98), or 30 `agent-inspect` calls (M105), of one connection a minute (mcp-forms F21, F26), counted when asked and before the
   question, **must** be denied as `busy`, so a grant cannot flood a page and a refused call
   cannot loop; an `agent-open`, `agent-activate` or `agent-fill` asked with `elements` counts
   as an `agent-elements` call as well (issue #584), and with those used up it is denied as
@@ -1825,7 +1952,11 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`at most 30 agent-console per connection a minute`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`vimma_console can be granted, and its grant covers the other tools`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`test_console_under_a_grant_notice_log_and_rate`](../../tests/browser/browser_vimma_mcp_console.ts),
-  [`vimma_console: the tab in the question, the page in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts)
+  [`vimma_console: the tab in the question, the page in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts),
+  [`its own rate: 30 calls a minute per connection`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`wait_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`its own rate: 30 calls a minute per connection`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`inspect_has_its_own_rate_and_log`](../../tests/browser/browser_vimma_agent_parity_inspect.ts)
 - M33. A payment step (mcp-checkpoints C6) **must** ask under any grant, with only `y` and `n`
   (`x` is a plain no; `a` is no answer there and an allowance of M28 **never** covers it), and
   its yes **never** makes, lengthens or ends a grant; its no denies that step only. The pay
@@ -1956,7 +2087,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_workspace_gone_during_the_write_holds_agents_off`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
   [`a_redraw_during_the_load_after_a_refusal_keeps_the_cursor_on_off`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
   [`a_redraw_with_no_ticket_takes_none`](../../tests/browser/browser_vimma_setup_v2_privacy.ts),
-  [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.js),
+  [`the_page_cannot_name_a_key_or_value`](../../tests/browser/browser_vimma_setup_v2_flow.ts),
   [`agent_role_cannot_open_setup`](../../tests/browser/browser_vimma_setup.ts)
 - M66. Tab sleep ([tab-sleep](../specs/tab-sleep.md) decision 8) **must not** unload an agent
   workspace tab while an agent connection is open, so that a tab id an agent was given never
@@ -2014,7 +2145,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   `vimma_fill`, with all their checks. A list asked with `kinds` `hover` adds elements that
   only hovering does something with (a hover listener, a `title`, a text block), never one
   inside a rich text editor (M31); `vimma_activate` on one of them is checked as any click (its
-  closest button or link decides what it submits or follows, M28, M29). A hover **must** be
+  closest button or link decides what it submits or follows, M28, M29). An element the page no
+  longer renders is refused as for a click (M29), before the question and again when the hover
+  runs. A hover **must** be
   asked, granted, logged with its element and denied `in-use` as a click is (before the
   question, after the yes, and again just before its step is sent, since it may have waited
   behind another step on the tab), also while you hold your own hover (`gh`) in the tab, which
@@ -2049,7 +2182,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`test_agent_hover_lists_nothing_inside_an_editor`](../../tests/browser/browser_vimma_mcp_hover.ts),
   [`agent-hover: a tab with a label or release: true, never both, never neither`](../../packages/vimma-core/test/control-v2.test.ts),
   [`vimma_hover: the element in the question, what it hovered in the notice`](../../packages/vimma-core/test/agent-prompt.test.ts),
-  [`each asking agent command is one MCP tool; hello and ping are not`](../../packages/vimma-core/test/agent-gate.test.ts)
+  [`each asking agent command is one MCP tool; hello and ping are not`](../../packages/vimma-core/test/agent-gate.test.ts),
+  [`hover_refuses_hidden_element`](../../tests/browser/browser_vimma_agent_parity_refusals.ts)
 - M68. Agents **never** see or open a tab in a temporary container
   ([temporary-containers](../specs/temporary-containers.md) decisions 7 and 17): its container is
   not the agent workspace's, so M2 keeps it out of every agent command, and `ctrl+b t`, `:tmp`,
@@ -3805,8 +3939,9 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   sites of the tabs the user gave it; the site of the address each question of the connection
   the user answered yes showed, before or during a grant, for as long as the connection lasts
   (not a show or a checkpoint);
-  the sites of the services in force for the connection in `apis/`; and the default search
-  engine's. An agent's reply, page text, a followed link and the other tabs a connection sees
+  the sites of the services in force for the connection in `apis/`; the default search
+  engine's; those of `[mcp] sites` in config.toml (M107); and those of a plan the user answered
+  yes, for as long as the connection lasts (M109). An agent's reply, page text, a followed link and the other tabs a connection sees
   when its grant is made **never** add one. A call that a grant let run without its
   own question (a grant made or released while it waited) asks for its site before it runs.
   Without a grant nothing changes (M1). Following a link the page offers (M18, M29), back,
@@ -3843,7 +3978,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   leads to no other document (`javascript:`, or the same page with another fragment), that is not
   a payment step **must** ask as a checkpoint, also under a grant
   ([agent-typed-sends](../specs/agent-typed-sends.md) Y1 to Y5), when the element's document holds
-  a field the agent's fills set there whose value is not empty, is not the value a click the
+  a field the agent's fills set there, or a rich text editor they wrote in there or in another
+  frame of the tab (agent-browser-parity P15), whose value is not empty, is not the value a click the
   user allowed sent, and holds free text or a person's identity, contact or address as M28
   judges a form's fields (`type=search` and a quantity of at most three digits excepted; boxes
   and options left out), or when the page does not say in time what they hold. The question
@@ -3859,11 +3995,608 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   before any click; a script that sends from a link to another document, from a clickable that
   is not a button (an option, a tab), or on a hover; another document of the same site; another
   button that sends values a click the user allowed already sent; a choice among saved values,
-  which types nothing; text the user typed.
+  which types nothing; text the user typed; a fill in another frame of the tab that comes while
+  the question waits, which the yes does not see (the click names only its own frame's fills).
   [`the question of a script-sent click after a fill (Y2, Y3)`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`which typed values are consequential (Y1): the form rule of K2`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`test_a_click_after_typing_asks_as_a_form_and_a_allows_it_here`](../../tests/browser/browser_vimma_agent_typed_sends.ts),
+  [`inserted_text_asks_the_send_question`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`editor_text_counts_wherever_the_editor_is`](../../tests/browser/browser_vimma_agent_parity_editor.ts),
+  [`withOtherFrames: editors the agent wrote in elsewhere in the tab`](../../packages/vimma-core/test/typed-sends.test.ts),
   [`test_vimma_s_own_agent_asks_the_same`](../../tests/browser/browser_vimma_agent_typed_sends.ts)
+- M98. An agent's wait (`agent-wait`, `vimma_wait`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 10) is a read: it **must**
+  be asked, granted, logged and noticed as `vimma_read_page` is, under its own rate (M32), and
+  only on an http or https page of the agent workspace. It takes a text, an element list's
+  `query` or both, each 1 to 200 characters of one line with no control or invisible character,
+  and a timeout of 1 to 30 s, never a selector or script (P3, P8); the validator and
+  `vimma-ctl mcp` refuse anything else before it reaches the page. A connection runs one wait at
+  a time; a second meanwhile is refused as `busy`. Each look **must** run in the page's own
+  processes through Vimma's actor, keep nothing (no element list, no labels, no hint state of the
+  user's or the agent's), and answer within 2 s: the text's look sends back only whether it was
+  found, and the query's the elements an element list's walk gets, which the parent filters and
+  drops; the
+  result **must** carry only the page's address and title (as M7 and M21 give them), which of the
+  asked things was found or none, and the time waited, never page text, so that a wait tells the
+  agent no more than a read or an element list of the page it was allowed would. The text
+  **must** be looked for only in the top document's rendered text (`innerText`, and none when its
+  body is not rendered, since `innerText` then gives the whole `textContent`), as a read reads
+  only the top document: hidden text, field values and every frame's text never match. The query
+  **must** be matched only against the elements an element list would show, found by the same
+  walk (visible frames, clipped by their embedders, to the same depth; never an extension's
+  frame, M92) in a mode that keeps nothing, and against their text, caption or name, never a
+  value or a label. The tab **must** still show the document asked about (M8, and the same
+  window global, so a reload or a form sent back to the same address counts as a change) before
+  and after each look: a change ends the wait as `changed`, and nothing of the new document is
+  reported. A wait ends when its connection closes, and stops looking when the user presses the
+  login key on the tab, ending as `in-use` (M93). Not covered: a page that shows a text only
+  between two looks.
+  [`something to wait for, and nothing but these`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`the result: the page, what was found or null, and the time waited`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`agent-wait is the tool vimma_wait`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`the question names the tab, and the notice the page`](../../packages/vimma-core/test/agent-wait-for.test.ts),
+  [`wait_takes_a_text_a_query_and_a_timeout`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_wait_says_what_appeared_or_that_the_time_ran_out`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`wait_is_read_only_and_bounded`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`wait_returns_on_text`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_returns_on_element`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_times_out_as_result`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_ends_when_the_page_moves`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_reads_the_top_documents_text_only`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_sees_only_what_a_list_or_read_would`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_ends_when_the_page_reloads`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_runs_one_at_a_time`](../../tests/browser/browser_vimma_agent_parity_wait.ts),
+  [`wait_stops_for_a_login`](../../tests/browser/browser_vimma_agent_parity_wait.ts)
+- M99. A console read's filters and redaction (`agent-console`, `vimma_console`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 11, P9). `pattern` (1 to 200
+  characters of one line, no control or invisible character), `limit` (1 to 100) and `levels`
+  (some of `error`, `warn`, `info` and `log`, each once; `error` and `warn` without it) are
+  checked by the validator and by `vimma-ctl mcp`, and only choose among the entries M30 already
+  allows: `info` and `log` add only the page's own `console.info` and `console.log` calls, read
+  as M30 reads its `console.error` calls, and each frame answers only the levels asked, which the
+  parent checks again. Every string of a result **must** be redacted before it leaves Vimma: each
+  entry's message and file, each failed request's address, and the page's own address and title.
+  Redacted are the value of a parameter or a key whose name, decoded (percent-escapes, nested
+  ones included, JavaScript and JSON escapes, HTML character references), made NFKC, stripped of
+  invisible characters and kept to its letters and digits, holds `token`, `key`, `secret`,
+  `pass`, `pwd`, `auth`, `sess`, `sig`, `code`, `cookie`, `cred`, `jwt`, `otp`, `cvv`, `cvc` or
+  `csc`, in a query, a fragment, a form body, a cookie string, a log line (spaces around `=`, a
+  quoted value, a value with encoded separators), an address inside another one's parameter
+  (encoded once or more), quoted logged JSON (any key) or an object literal, or after a colon
+  without a space (but a host's port); an `Authorization`, `Proxy-Authorization`, `Cookie` or
+  `Set-Cookie` header to the end of its line, quotes included; a user name and password in an
+  address inside a message; an authorization scheme's credential (`Bearer`, `Basic`, `Digest`,
+  `Token`, `Negotiate`); a JSON Web Token, whole or cut short; the keys of well-known services by
+  their own shape (AWS access keys, GitHub tokens, `sk-` secret keys, Slack tokens, Google API
+  keys); and 13 to 19 digits of any script, with up to three spaces, dots, dashes, slashes,
+  underscores or commas between them, that pass the Luhn check as a payment card number does,
+  also beside other digits. A quoted key's value is hidden whatever its length (a number in
+  logged JSON), and so is an unquoted one under a name with a part other than `code`, `auth`,
+  `sess` or `sig`; under those, an unquoted value needs six characters, so `code: 500` stays. The text is made NFKC and
+  stripped of invisible characters first, so a fullwidth or zero-width spelling cannot slip past.
+  A message **must** be redacted before it is cut, in the child before it answers and again in
+  the parent, so a secret the cut splits is hidden whole; a text cut before it is redacted (at
+  four times the kept length, or a console call's joined arguments) **must** lose its last word
+  and the card-like digit groups before it, invisible characters not counting, so padding cannot
+  move the cut into a secret and leave a part too short for its shape; an address is redacted
+  after the user name and password are stripped (M30) and again after its cut, and a run of
+  digits at the end of what was read or cut is dropped. The parent and each frame **must** choose
+  the newest entries before they redact them, so a page that logs a great deal from many frames
+  costs a bounded number of redactions and cannot hold the parent process up, and every pattern
+  **must** run in time linear in the text's length. A failed request's address **must** be logged redacted,
+  so no secret of it is kept in memory. `pattern` **must** be matched only against the redacted
+  text a line shows, so it cannot tell whether a hidden value holds its words. Request and
+  response headers and bodies are never read (M30). Not covered, because the match is by name and
+  shape: a secret under another name or of no known shape (a cookie named `sid`, an unlabelled
+  token in a path, a key inside percent-encoded or HTML-escaped JSON, the second word of an
+  unquoted value, credentials in an address without a scheme, a short lower-case bearer
+  credential of letters only), which is returned as the page wrote it; and a value that only
+  looks like a secret (a long number that passes the Luhn check, the rest of a line after
+  `cookie:`), which is hidden too. `log` and `info` reach the calls where apps most often write user
+  data, so the agent gets them only when it asks for those levels.
+  [`redaction by a parameter's name (P9)`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a name or separator written in another encoding is still read`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`an address inside a parameter, encoded once or twice, loses its secrets`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a JSON Web Token, whole, in an address or cut short`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number beside other digits or with other separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a quoted value, spaces around =, and a value with encoded separators`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`invisible padding before a cut cannot leave part of a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`an address-like run of colons is redacted in bounded time`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a number under a secret key, and a short security code`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a card number with other separators, other digits, or digits after it`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`only the newest are checked and redacted, so a noisy page costs little`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a payment card number that passes the Luhn check`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`a secret that the cut splits is not shown in part`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`pattern never matches a redacted value, so it cannot probe a secret`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`pattern, limit and levels, checked`](../../packages/vimma-core/test/agent-console-filters.test.ts),
+  [`console_calls_become_agent_commands`](../../tools/vimma-ctl/src/mcp/command.rs),
+  [`no_match_is_a_result_not_an_error`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`console_takes_pattern_limit_and_levels`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`console_pattern_limit_levels`](../../tests/browser/browser_vimma_agent_parity_console.ts),
+  [`console_redacts_secrets`](../../tests/browser/browser_vimma_agent_parity_console.ts)
+- M100. The agent tab mark ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour
+  13, P11, P25). While a call of an agent acts in an agent tab its question names, or in the tab
+  its `vimma_open` opened, and for 3 s after the call ends, that tab's entry in the tab line
+  carries `◇` and the status bar of a window that shows the tab says `◇ <agent> working here`.
+  The mark **must** start only once the gate allowed the call in a tab its connection may use
+  (`agentTab`, after the login wait's check of M93): a call whose question waits, is denied or
+  withdrawn, marks nothing, so the mark never claims work the user did not allow, and a call
+  cannot mark a tab of another workspace. It **must** end 3 s after the call ends however it
+  ends, a refusal or an error included (so a refusal after the yes, such as a rate, leaves 3 s of
+  mark where nothing ran), and at once when the tab closes or moves to another window. A
+  connection **must not** have two agent requests in flight under one id: the second is refused
+  (`request id … is in flight`), as for a ticket, so a quick request cannot end the mark of a
+  long one under the same id. While two agents act in one tab, the bar names one that still
+  acts. Both marks **must** be drawn by the browser window in its own document, never in the
+  page: a page can neither hide, cover, imitate nor detect them, and what the agent reads and
+  screenshots is unchanged (P11). The agent is named as its questions name it (`actingName`, the
+  name it gave with control characters, line breaks and direction overrides made spaces, `an
+agent` when nothing visible is left, a built-in conversation by its program without its
+  title), set as text in first-strong isolates, so it cannot reorder the words after it: a
+  claim, never proof (decision 4), so an agent that names itself after another is shown under
+  that name, as in its questions. The mark keeps only the agent's name and the tab, never page
+  text, and is not reported over the control socket. It is static, so it reads the same under
+  reduced motion. Not covered: a tab a call reaches without naming it (a pop-up or a new tab a
+  click or a followed link opens) is not marked, and a call whose page never answers keeps its
+  tab marked until it ends or the tab closes, so the mark can under-report and outlast work, but
+  never mark a tab no allowed call reached.
+  [`a tab is marked while a call acts in it, and for 3 s after the call ends`](../../packages/vimma-core/test/agent-marks.test.ts),
+  [`a control character in the name is no line break or direction change on the bar`](../../packages/vimma-core/test/agent-marks.test.ts),
+  [`tab_marks_agent_at_work`](../../tests/browser/browser_vimma_agent_parity_mark.ts),
+  [`mark_is_outside_the_page`](../../tests/browser/browser_vimma_agent_parity_mark.ts),
+  [`mark_lasts_for_each_call`](../../tests/browser/browser_vimma_agent_parity_mark.ts),
+  [`the agent named is one that still acts: a short call of another does not take its place`](../../packages/vimma-core/test/agent-marks.test.ts),
+  [`a name of nothing visible is an agent, not a blank on the bar`](../../packages/vimma-core/test/agent-marks.test.ts)
+- M101. `:mcp sites` ([agent-browser-parity](../specs/agent-browser-parity.md) behaviour 14)
+  lists, for each connected agent, its grant and how long it lasts, the sites its task may use
+  (those the user answered yes, named in a conversation or gave it a tab of, and those `y` added
+  to the grant), and the buttons `a always here` allowed with their sends left. `d` on a row ends
+  that one allowance: the grant's row ends the grant and every allowance it held, a site's row
+  removes the site from the task by every source that held it, so writing there asks again, and
+  a button's row ends that button's allowance, so its next send asks again. A site `d` ended
+  **must not** come back from a conversation's earlier messages, which are read again at each
+  send; only a new message that names it, or a new yes, adds it again. The list **must** be the
+  browser window's own, opened by `:mcp sites` in that window, and **must not** be reachable
+  through the agent role or any MCP tool, so an agent can neither read nor change it; its only
+  action **must** take allowances away, never give one. Every row is read from the gate and the
+  task's sites when the list opens and again whenever either changes, and `d` acts on what the
+  row's id names at the moment of the key, for that one connection: a grant that already ran out
+  is reported as none to end, and a row left on screen after its allowance ended can at most end
+  a later allowance of the same connection under the same key, which only takes away. Agent
+  names are shown as their questions show them (a claim, decision 4, so two agents may show the
+  same name), and a button's text and a destination are page text made one line without
+  control, bidirectional or invisible characters, so a page cannot reorder the row or hide what
+  it allows; a site and a destination's scheme and host are shown whole, so a long name keeps
+  the suffix that says whose it is, and only a destination's path and a button's text are cut.
+  The search engine's site and the sites of the services in force are every task's: `d` cannot
+  take them away, so they are not listed, whatever else also holds them. A token service's cover
+  (agent-apis behaviour 16) and the standing write allowances `m` makes are not listed either,
+  and end with the grant. The grant of a connection that closed and waits for its session to
+  reconnect (mcp-session-grants S3) is not listed, since its agent is gone; `:mcp revoke` ends it.
+  [`ending one allowance leaves the grant and the others; the next send asks again`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`page text in a button is one line, without characters that reorder it`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`a long destination keeps its host and is cut in its path`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`mcp_sites_lists_and_ends`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`mcp_sites_named_site_stays_ended`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`a site every task has (the search engine's, a service's) is not listed, whatever else holds it`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`a site is shown whole, so a long name keeps its suffix`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`a destination's long host is never cut; only its path is`](../../packages/vimma-core/test/mcp-sites.test.ts),
+  [`a grant already run out is no grant to end`](../../packages/vimma-core/test/mcp-sites.test.ts)
+- M102. A batch (`vimma_batch`, [agent-browser-parity](../specs/agent-browser-parity.md)
+  behaviour 12, P10) **must** change only how many steps an agent sends in one MCP call, never
+  what any step may do. `vimma-ctl mcp` runs it and **must** send each step to the browser as an
+  ordinary agent request of its own, on the agent connection, only after the step before it was
+  answered, so that the browser cannot tell a step from a call that came alone: the gate asks,
+  grants, counts against the rates (M32), logs and marks (M100) every step, and the pay and
+  send-form checkpoints (M28, M33), the question for a site the task has not used (M95), the
+  tab's document check (M8) and every refusal of the step's tool apply to it unchanged. The browser has
+  no batch command. A batch **must** stop at the first step that fails, is denied or is refused,
+  and send no later step; a step waiting on a question waits for its answer, and its yes covers
+  that step only. Every step's arguments **must** be checked as its tool's call is, the whole
+  batch before any step is sent, and a batch **must** be refused whole when it holds more than 20
+  steps, a step with bad arguments, a tool that does not exist, another `vimma_batch`, or a tool
+  that hands the tab or a decision to the user or runs the user's code (`vimma_show`,
+  `vimma_bookmarklet`, `vimma_api_propose`, `vimma_api_record`); a step that leaves out its tab
+  is checked again with the real tab when it runs, and stops the batch there if refused. A
+  `vimma_api_call` step with `calls` is one step: its up to 20 writes are asked and limited as
+  that call's are alone (agent-apis behaviour 38), so a batch can carry up to 400 writes, each
+  under its service's questions. No step **must** start, or leave `vimma-ctl`'s queue, once the
+  batch has run 60 s; a step already sent runs to its end under its own limits. A batch whose
+  results pass 4 MB runs no further step, since its reply is held until it ends. A step without a
+  `tab` works in the tab the step before it named or opened, which names no tab the agent could
+  not have named itself; a label is the connection's current element list's, as for any call, so
+  a label from a page the tab has left is refused by the step that uses it (M25). Cancelling the
+  batch withdraws the question of the step it waits on and sends no further step. The result
+  keeps every result that ran whole, each under a line naming its step, and says which step
+  stopped the batch and which were not run. Not covered: a page that misleads an agent now gets
+  up to 20 steps per model turn, so what bounds it is the per-call gate, the checkpoints and the
+  rates, as it was for 20 calls sent one after another.
+  [`a_batch_runs_each_step_as_its_own_call_in_order`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_step_is_sent_only_once_the_one_before_is_answered`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`batch_keeps_earlier_results_on_denial`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`an_error_midway_stops_the_batch`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_that_cannot_run_never_reaches_vimma`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_starts_no_step_after_its_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_cancelled_batch_withdraws_its_step_and_runs_no_more`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_held_step_is_not_sent_after_the_batch_s_time_runs_out`](../../tools/vimma-ctl/tests/mcp.rs),
+  [`a_batch_stops_once_its_results_pass_their_cap`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`every_tool_is_either_a_step_or_refused`](../../tools/vimma-ctl/src/mcp/batch.rs),
+  [`vimma_batch is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts)
+- M103. A console read's `requests: "all"` (`agent-console`, `vimma_console`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) behaviour 11, P18) adds the agent
+  tab's requests that did not fail to its failed ones (M30), and nothing else: it is checked by
+  the validator and by `vimma-ctl mcp`, which refuse any other value, and it runs under the same
+  question, grant, rate and log as any console read (M32). The requests are logged by the same
+  `http-on-stop-request` observer as the failed ones, only for a tab of the agent workspace's
+  container, never a private window's, an add-on's request or a frame of an add-on's (M30), only
+  while MCP is on, in memory, and dropped as the failed ones are. Each entry **must** hold only
+  the method, the HTTP status when there is one, Firefox's content type, a preload mark and the
+  time beside the address, and, for one that ended without failing or succeeding (cancelled,
+  handed to a download), the channel's status name; a redirect's leg **must not** be listed, since
+  a cross-site hop is hidden from the page's own script and the target's channel is listed
+  anyway; a request or response header, a body, a cookie, a timing or a
+  response size **must never** be read or returned. The address **must** be stripped of its user
+  name and password and redacted (M99) as it is logged, so no secret of it is kept in memory, and
+  again as it is listed; `pattern` matches only the redacted line (M99). Each tab keeps at most
+  the last 100 requests that did not fail, apart from its last 100 failed ones, one entry per
+  channel across both (a channel that fails after it stopped well counts as failed, and one that
+  stops again fills the status it lacked), so a page
+  that makes many calls cannot push its failures out of a read without `requests`, and a read
+  lists at most the newest 100 of the two together, within M99's caps on count and size. No
+  content process is asked for them: the parent's observer is the only source. Not covered, as
+  for M99: a secret under another name or of no known shape in an address (a token as a path
+  segment, a webhook's secret path) is returned as the page wrote it; and the addresses and
+  statuses show which sites the page called, cross-site ones included, also a cross-site
+  subresource's status that the page's own script cannot read.
+  [`a request that did not fail is logged apart from the failed ones`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`one entry per channel: a channel that fails after it stopped well counts as failed`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`at most AGENT_CONSOLE.log of each kind are kept, the newest`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`a redirect's leg is not listed; a cancelled or handed-off one says so`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`a channel that stops again fills the status it lacked`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`a page of many requests costs the parent little`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`only "all" is taken`](../../packages/vimma-core/test/agent-console-requests.test.ts),
+  [`console_calls_become_agent_commands`](../../tools/vimma-ctl/src/mcp/command.rs),
+  [`console_takes_requests_all`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`console_names_all_requests`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`console_requests_all_redacts`](../../tests/browser/browser_vimma_agent_parity_console.ts)
+- M104. A list asked with a `query` (`agent-elements` and a step's list,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P14) reaches the whole page and
+  nothing more than a list may see: each frame the list reaches (M25; a frame that is itself off
+  screen, hidden or past the list's depth is not asked) **must** give, after what is on screen,
+  only the elements the off-screen count counts (behaviour 8), wholly above or below its
+  viewport, rendered (`checkVisibility` with its `visibility`), and matched by the list's own
+  rule over their text, caption and name, never a value (builtin-agent B2), then described by
+  the list's own code, so a sensitive field is marked as such and shows no value (M31). Of
+  those, it **must** give only what a person could reach by scrolling, since the list's hit test
+  cannot run off screen: nothing outside the page's modal dialog, inert or taking no pointer
+  events, wholly outside an ancestor that clips its overflow without scrolling, or before the
+  page's start. Whether something covers it is known only once it is in view (below). A frame
+  **must** give at most 50, each marked `offscreen`, and only to a list asked with a query; the
+  parent **must** refuse a frame's whole reply that gives more, or gives one marked so to any
+  other collection, and **must** list at most 50 of all frames together, counting the rest. A
+  frame's search **must** stop at 5,000 elements read or 200 ms, matching included, and say so,
+  so that a page cannot make the list slow; the time is checked between elements, and the
+  match reads only an element's kind, text, caption and name, never its form or the card-field
+  heuristics. The query's words reach the frame's content process, which matches them; page
+  script never sees them. The labels are the list's (M25): bound to the page,
+  document and frame that listed them, refused in one wording once the page loaded anew or the
+  element left it. An agent's click, hover or fill of such an element **must** first scroll it
+  into the middle of its frame's viewport, only when none of it is on screen, then check again
+  that a click there reaches it (part of it in the viewport, and a hit test finding it), that
+  it is rendered and that it is still what the question showed (its link, its submission and,
+  for a field, its kind; not its text), refusing it as `hidden` or `changed` and acting on
+  nothing otherwise; the press checks all of it once more, the hit test included, since the
+  page saw the scroll and may cover the element in answer (M26-M28). The scroll is
+  the only change it makes before the step: no focus, no event of Vimma's own. `vimma_keys`
+  with `label` (`agent-keys`) scrolls such an element into view the same way and acts on
+  nothing, asked, granted, counted and logged as the call's keys are, its step shown as
+  `label` and the label in the question (M20), and refused while you use the tab (D13). An image
+  of such a label (`vimma_screenshot` with `label`) is refused until it is on screen and listed
+  again (F21). Not covered: a page that watches its own scroll position learns that an agent
+  scrolled it, as it would of a person, and may change what it shows in answer; the check
+  before the press is what holds then.
+  [`query_lists_off_screen_matches_capped_at_50`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`plain_list_stays_the_viewport`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`activate_scrolls_an_off_screen_match_into_view`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`activate_refuses_an_off_screen_match_hidden_after_the_list`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`fill_scrolls_an_off_screen_field_into_view`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`keys_label_scrolls_an_off_screen_match_into_view`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`query_search_stops_at_its_read_cap`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`query_search_stops_at_its_time_limit`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`query_skips_what_scrolling_cannot_reach`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`query_skips_what_a_modal_dialog_covers`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`keys_label_refuses_a_covered_match`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`more than 50 off screen from one frame drops its reply`](../../packages/vimma-core/test/agent-page-query.test.ts),
+  [`kept, marked, only for an element collection asked with a query`](../../packages/vimma-core/test/agent-page-query.test.ts),
+  [`keys_take_a_label_to_scroll_into_view`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`query_list_reaches_the_whole_page`](../../tools/vimma-ctl/src/mcp/render.rs)
+- M105. An agent's inspect (`agent-inspect`, `vimma_inspect`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P22) is a read: it **must** be asked,
+  granted, logged and noticed as `vimma_read_page` is, under its own rate (M32), and only on an
+  http or https page of the agent workspace and an element whose document is one. It takes a tab
+  and a label of the connection's current `vimma_elements` list of that page (M25), never a
+  selector, an expression or a list of facts to read (P3, P8); the validator and `vimma-ctl mcp`
+  refuse anything else before it reaches the browser. The label **must** be checked before the
+  question, so that a label that names nothing asks nothing, and again after it, and refused in
+  the one refusal form when it is of an earlier page or list or its element left the page; an
+  element the page hid since the list is read and said not to be visible. The facts **must** be
+  read by Vimma's actor in the element's own frame (a frame of another site as the list reaches
+  it, never an extension's, M92), from fixed lists in Vimma's code: the tag; the `id`, `class`,
+  `role`, `href`, `type`, `name` and `disabled` attributes and at most 30 `aria-*` ones, each
+  value cut at 200 characters and a link's address at 2,048 after its user name and password
+  are removed (the frame sends up to 8,193, so that an `@` past the cut is still seen); the box in its frame's CSS pixels;
+  whether it is rendered (behaviour 4's test); and the computed `display`, `visibility`,
+  `color`, `background-color` and `font-size`, each cut at 64. Never a value, a text, another
+  attribute or style, or anything the agent names, so that no page code runs and nothing the
+  page holds for the user is read. A sensitive field (a password, payment card or one-time-code
+  field, or a rich text editor that says it is one, as `vimma_fill` knows them, M27) **must** be
+  named as such and **must** give only the aria- attributes that state its state
+  (`aria-disabled`, `aria-hidden`, `aria-invalid`, `aria-readonly`, `aria-required`): never an
+  `aria-value*` attribute, which holds a control's current value, nor an aria- text such as a
+  label, which a masked field may fill with its last digits. The parent **must** check the frame's reply against those lists and
+  bounds and refuse the whole reply that holds anything else, and the frame is given 5 s to
+  answer, so a page's process that never answers ends the call with a refusal. The tag and the
+  attribute and style values are the page's: they **must** reach the agent only inside the
+  untrusted-content delimiters, shown as page strings are (M31: NFKC, no invisible characters,
+  no literal `<` or line separator, a link without its user name and password, M21), and both
+  renderers refuse a result with any other field or a box, visibility or secret of another
+  shape. The tab **must** still show the page asked about before the facts are read and once
+  they are (M8). Not covered: an attribute value the page itself fills with something secret,
+  such as a token in an `id` or a link's address, reaches the agent as a list's would; and a
+  custom widget that is no form field (a `div` with `role="textbox"`) is no sensitive field, so
+  its aria- attributes are given.
+  [`these attributes and aria-* ones, these styles, and bounds on each`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`any other attribute, style or field is a malformed reply, never passed on`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`carries no aria-value* attribute, which holds a control's current value`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`carries only the aria- attributes that state its state, never a text of the page's`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`a link's user name is dropped even when its @ is past what is shown (M21)`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`inspect_drops_a_long_links_user_name`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`no page string can spell a delimiter or a line of its own (M31)`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`a tab and a label of the agent's list, nothing else`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`nothing else, and the page's words only inside the delimiters`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`the question names the tab, and the notice the element and the page`](../../packages/vimma-core/test/agent-inspect.test.ts),
+  [`inspect_takes_a_tab_and_a_label`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`an_inspect_says_what_vimma_saw_then_wraps_the_pages_facts`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`inspect_is_read_only_and_takes_only_a_label`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`inspect_returns_only_the_fixed_facts`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_never_returns_a_sensitive_value`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_refuses_a_label_that_no_longer_names_its_element`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_reads_a_frame_as_the_list_shows_it`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_gives_at_most_30_aria_attributes`](../../tests/browser/browser_vimma_agent_parity_inspect.ts),
+  [`inspect_ends_when_the_page_never_answers`](../../tests/browser/browser_vimma_agent_parity_inspect.ts)
+- M106. A screenshot saved with `save_as` (`agent-screenshot`, `vimma_screenshot`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P19) is a file of M75, which every
+  agent may ask for: its name **must** be a base name under M75's rules that ends in `.png`, in
+  lower case, checked by the protocol validator in the browser before anything is asked or
+  counted (`vimma-ctl mcp` checks it first, with a table of the format characters), so a path, a separator, a leading dot or dash or a hidden character never
+  reaches the folder, which the agent cannot choose. It counts against M75's save rates before
+  anything is asked, whether then answered yes or no, so that a granted agent cannot raise save
+  questions at the screenshot rate. The screenshot itself is asked, granted, counted, drawn and
+  refused as any screenshot is (M31, M32, F21): a sensitive value on screen, a frame Vimma cannot
+  check or an extension's frame refuses it before the file is asked, and a `label` crop or drawn
+  labels are saved as they would be returned. Once the image is made, the save **must** ask every
+  time, under any grant, as a checkpoint with `y` and `n` only, as M75's: `▲`, the page's host as
+  the URL parser gives it, the name Vimma will use, `image/png`, the size in bytes and pixels,
+  `element sd` for a label's crop or `with labels` when labels are drawn, and the folder; `:mcp request` has no text to show for it. The image **must** be a PNG of at most
+  16 MiB (a larger one is refused before the question, naming `label` as the next step), written
+  after the yes as M75 writes a file: to the quarantine folder of M12 checked again, as a hidden
+  `.part` with an exclusive create and mode 0600, through M13's checks of its first bytes and
+  ClamAV, then under the first name not in use, never over a file, link or folder, and listed as
+  a finished agent download that Vimma never opens. The agent **must** receive only one line
+  with the name used, the pixels, the size and the folder, never the image; a no writes nothing
+  and returns `the user declined to save the screenshot`, with the next step, as a `failed`
+  error rather than `denied`: the screenshot was allowed and taken, and a client that retries a
+  denial after a wait must not take it again for a file the user refused. Inside
+  `vimma_batch` a screenshot step with `save_as` is a call of its own (M102), so its file is asked
+  as it would be alone. With `save_as`, the tool's annotations say it is neither read-only nor
+  idempotent. Not covered: the user approves the file without seeing the image, which holds
+  whatever the page showed (personal details on a signed-in page among it, though never a
+  password or card value); the PNG is Vimma's own encoding of the page's pixels, with no chunk
+  of the page's, and the user opens it with a program of their choosing.
+  [`save_as_asks_every_time`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_stays_in_the_agent_download_folder`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`save_as_is_refused_as_a_screenshot_is`](../../tests/browser/browser_vimma_agent_parity_shot_save.ts),
+  [`a path, a hidden or dashed name, another type or a control character is refused`](../../packages/vimma-core/test/agent-shot-save.test.ts),
+  [`screenshot_takes_save_as_a_png_name_never_a_path`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_saved_screenshot_is_one_line_and_no_image`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`a_screenshot_step_saves_as_its_own_call`](../../tools/vimma-ctl/src/mcp/batch.rs)
+- M107. `[mcp] sites` in config.toml ([agent-browser-parity](../specs/agent-browser-parity.md)
+  P24; [08-config-toml](08-config-toml.md) F17) names hosts whose sites start every agent task's
+  sites, so that under a grant an address or text an agent writes there raises no question for
+  its site (M95). It **must** remove that question and nothing else: without a grant every call
+  asks as before (M1), it gives no grant and no allowance of a grant, and the pay and send-form
+  checkpoints (M28, M33), the show question (M19), the downloads that ask and every refusal
+  apply on a listed site unchanged. Since a listed site is one of the task's, the show and pay
+  questions do not add M96's ` · a site this task has not used` for it, and a redirect of an
+  agent's own load to it is not stopped (T6), as for any task site; the agent could open it
+  without the question anyway. Only the user's config.toml, or a file it imports, **may**
+  list a site: no agent command, MCP tool, page or control command writes `[mcp]`. Each entry
+  **must** be a host name as written, kept lower case and, for an international name, in its
+  ASCII form, so a look-alike written in another script is another site; it stands for its
+  registrable domain (eTLD+1, as a host named in a message does, T2), and a page's site **must**
+  equal it whole, never by suffix or prefix, so `evil-example.com` and
+  `example.com.attacker.example` are not `example.com`. An entry with a wildcard, a scheme or
+  path, a port, a user name, a `%`, an empty label, a label that starts or ends with a hyphen,
+  whitespace or a control character, or one the URL parser would rewrite (`1.2`, `0x7f.0.0.1`, a
+  fullwidth letter or dot, a joiner or a variation selector, checked label by label: an ASCII
+  label must come out as written and an international one as its own `xn--` label), **must** be
+  left out with a warning that quotes it with its quotes, marks and invisible characters escaped, and the rest of the file applies; a
+  value that is not a list of strings is an error, so the config last loaded stays in force
+  (F2). A name that is itself a public suffix (`github.io`) matches only a page at that exact
+  name, never a host under it. A host covers every port of its site, so `localhost` covers every
+  local service. A new read of the file applies at the next call, and `:mcp sites` (M101) lists each
+  listed site under every connected agent as `config`, apart from the sites the user named or
+  answered; `d` on such a row **must** give nothing: it ends the site's other sources (an answer,
+  a name, the grant's `y`), which only takes away, and says to remove the site from the file.
+  Not covered: a site the user lists is a site every agent may write to under its grant for as
+  long as it is listed, which is the user's own statement; an attacker who can edit config.toml
+  can already change far more (F1).
+  [`config_sites_skip_only_the_site_question`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`an entry that is not a host name is reported and left out; the rest apply`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`an international name is kept in its ASCII form, so a look-alike is another site`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a value that is not a list of strings is an error, and the file is not applied`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a warning shows an entry's control characters escaped`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a warning escapes what could fake its quotes or hide in them`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
+  [`a site of [mcp] sites is listed apart, whatever else holds it, and d explains it (P24)`](../../packages/vimma-core/test/mcp-sites.test.ts)
+- M108. An agent's key (`agent-press`, `vimma_press`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P16) **must** be one of `Enter`,
+  `Escape`, `Tab`, `Space`, `ArrowUp`, `ArrowDown`, `ArrowLeft` and `ArrowRight`, one per call,
+  with no modifier and no text; the protocol validator and `vimma-ctl mcp` refuse any other key,
+  a chord, a character or a count before anything is asked. It takes a tab and a label of the
+  connection's current `vimma_elements` list of that page (M25), and **must** be checked,
+  asked, granted, counted under the click rate and logged as `vimma_activate` on that element
+  is (M26, M32), only on an http or https page of the agent workspace, and refused before the
+  question, naming the next step, when the element is gone, hidden or disabled, or when it is,
+  or is part of, a password, one-time-code or payment card field (as `vimma_fill` knows them,
+  M27: also a field the page draws as dots or marks with such an `autocomplete`, the control a
+  `<label>` names, and a rich text editor whose name says it is one) or a file field. The key
+  **must** be sent by Vimma's actor in the element's own frame as the page's own events, built
+  with the page's `KeyboardEvent` and dispatched as page script would (`keydown`, a `keypress`
+  only for `Enter` and `Space` after an unprevented `keydown`, `keyup`), so that they are
+  untrusted: Firefox runs no default action of theirs but one, so nothing is typed, no button
+  is pressed and the focus does not move, and the browser window's keys, in another process,
+  never see them. The one is a link's: Firefox follows the link an `Enter` keypress passes
+  through, untrusted or not (`Element::PostHandleEventForLinks`), so `Enter` to an element in a
+  link, found on the flattened tree through shadow roots, **must** be refused before the
+  question and gets no keypress if the page put it in a link since, so that a link is followed
+  only by `vimma_activate`, which checks where it goes (M29, F10). Vimma itself **must** run only one default action:
+  `Enter`'s submission of a field's form as Firefox makes it (the form's default button, or the
+  form when this is its only single-line field), only when the page prevented neither event,
+  and only to the method and destination the question named. That submission **must** be
+  asked every time, under any grant, as the form's own (M28, M29; mcp-consequence K1 to K5,
+  with the allowance naming the key); on a page that may pay, every key **must** be asked as a
+  payment (M28); after the agent typed in the document, `Enter` and `Space` without a
+  submission of their own **must** ask as a script's send (M97). A submission the page's own key
+  handler starts without such a question is stopped and logged as a click's (M28), and the
+  element is checked again just before the `keydown`, so a page that changed it since the
+  question gets no key, and again after the page's `keydown` and `keypress` handlers ran, so
+  that a field a handler adds to the form, or a secret or link it puts the element in, gets no
+  keypress or submission. Not covered: what a page's own key handler does with a key it receives
+  is the page's, as with a click: a handler may act on `Enter` or `Space` as on a button, which
+  is why those ask after typing and on a page that may pay (`Tab`, `Escape` and the arrows do
+  not ask after typing, since pages move and close with them rather than send); and a page
+  that reads only trusted keys ignores these, and the agent is told nothing changed.
+  [`page_keys_refuse_text_and_modifiers: the set is fixed and none of it types`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`page_keys_refuse_text_and_modifiers: text, a chord or a key outside the set is refused`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`never a password, one-time-code, payment card or file field`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`enter_in_a_form_field_asks_as_its_submission: the form's checkpoint names the key`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`a key after typing asks as a script's send, naming the key`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`a key on a page that may pay names the key`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`page_keys_refuse_text_and_modifiers`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`press_takes_one_key_of_the_fixed_set`](../../tools/vimma-ctl/src/mcp/tool_list.rs),
+  [`a_press_names_its_key_and_what_the_key_changed`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`page_keys_reach_key_only_widgets`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`page_keys_type_nothing`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`enter_in_a_form_field_asks_as_its_submission`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`enter_after_typing_asks_the_send_question`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`a_form_the_page_submits_on_a_key_is_stopped`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`page_keys_never_reach_secret_fields`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`page_keys_refuse_a_hidden_element`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`enter_on_a_link_is_refused: Firefox follows a link on Enter, untrusted or not`](../../packages/vimma-core/test/agent-press.test.ts),
+  [`enter_on_a_link_is_refused`](../../tests/browser/browser_vimma_agent_parity_keys.ts),
+  [`enter_rechecks_its_form_after_the_pages_key_handlers`](../../tests/browser/browser_vimma_agent_parity_keys.ts)
+- M109. A plan (`agent-plan`, `vimma_plan`, [agent-browser-parity](../specs/agent-browser-parity.md)
+  P23) states a task in one line and the sites it will use, so that the user answers once for
+  them. It **must** ask every time, under any grant, whatever the caller passes: the gate's queue
+  treats `vimma_plan` as asking always, and no allowance or cover lets it run unasked. `y`
+  allows it without a grant; asked with no grant in force, `a` (or a count before it) makes the
+  connection's grant as `a` on any question does, and lets the calls of that connection that a
+  grant covers and that were waiting run (M1); asked under a grant, its hint offers no `a`, and
+  `a` answers as `y` does, even if the grant ended while the question waited; neither adds an allowance key
+  (`site:` or a form's), so no checkpoint is answered by it. `n` denies it and counts towards the
+  minute's mute; `x` ignores the agent until it reconnects. Its yes **must** add the plan's sites
+  to the task's sites (M95) for as long as the connection lasts, as an answered address's site
+  is (T3), and nothing else: without a grant every call asks (M1), and the pay and send-form
+  checkpoints (M28, M33), the show question (M19), the downloads that ask, the questions of the
+  API tools and every refusal apply on a site of the plan unchanged; a site outside the plan asks
+  once (M95). As a task site, a site of the plan is not called new in the show and pay questions
+  (M96), and a redirect of an agent's own load to it is not stopped, as for any task site. The
+  question **must** show what the yes allows: every site, in bold, as its registrable domain
+  (eTLD+1, the host itself for a name without one), which is what M95 compares, before the
+  task, which follows in quotes as the agent's own words, isolated, with Vimma's unsafe
+  characters replaced, so that a task cannot reorder the line or push a site out of it. The task
+  **must** be one line of 1 to 120 characters with no control, format (bidi, zero-width), line
+  or paragraph separator, private or unassigned character; a plan names 1 to 10 sites, each a
+  host name as `[mcp] sites` takes one (M107: no scheme, path, port, user name, wildcard or `%`,
+  and no name the URL parser would rewrite), and **must not** name a single-label host
+  (`localhost`), a host under a local suffix (`localhost`, `localdomain`, `local`, `home.arpa`,
+  `internal`, `intranet`, `lan`, `corp`, `home`, `private`), a host under no public suffix the
+  Public Suffix List knows (a router's own suffix), a public suffix itself (`co.uk`,
+  `github.io`, which many unrelated sites share), or an address of numbers, since a yes given by habit must not let an agent write
+  to the user's own devices unasked; only the user's config.toml lists one. Each is refused in
+  behaviour 2's form before anything is asked. At most 6 plans a minute for each connection,
+  counted before the question. A plan's sites end with the connection, on `d` in `:mcp sites`
+  (M101), which lists each as `in its plan, until the agent quits`, and never outlast it: they
+  are held in memory only and never parked for a reconnect. `:mcp revoke` and `ctrl+b shift+a`
+  end the grant and leave them, as they leave an answered address's site (T3): without a grant
+  they skip nothing, and with the connection's next grant they skip the site question again. Vimma's own agent has no plan: the
+  browser answers `agent-plan` from a `builtin:` connection as an unknown command, since its
+  user's messages name its task and sites (T2). Its `:mcp log` row holds the task as the title
+  and the sites. `vimma_batch` refuses it as a step, so that the user reads it alone; that is vimma-ctl's
+  rule, not a boundary, since a client on the socket sends `agent-plan` alone anyway and it
+  asks every time. Not covered: the task is the agent's claim,
+  which Vimma does not check against its later steps (P12), so an agent that names a site for one
+  purpose may write there for another; the user decides on the sites the line shows, and a site
+  the plan names is one the agent could have opened after one site question anyway. A public
+  name that resolves to the user's own network (a rebinding service such as `nip.io`, or a
+  router's name under a real top-level domain such as `fritz.box`) is taken as a site, as it is
+  by the site question.
+  [`plan_adds_its_sites_and_leaves_checkpoints`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`under a grant a plan still asks, whatever the caller passed`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`without a grant, a makes the grant and lets the connection's waiting calls run`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a under a grant in force keeps the grant's end; no new grant is made`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a plan's a adds no allowance: a site question and a checkpoint still ask`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a task is one line of plain text, at most MAX_PLAN_TASK characters`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a local name or an address of numbers is refused: only the user's own file lists one`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`Vimma's words and every site first, in bold, then the agent's task in quotes`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`the task cannot reorder or break the line`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`under a grant the hint offers no grant, since a keeps the one in force`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a plan asked under a grant is answered by a as by y, even once the grant has ended`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a quote in the task cannot close the task's quotes and speak as Vimma`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`vimma_plan is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts),
+  [`plan_takes_a_task_and_its_sites`](../../tools/vimma-ctl/src/mcp/args.rs)
+- M110. An agent's double-click (`agent-activate` with `count: 2`, `vimma_activate`'s `count`,
+  [agent-browser-parity](../specs/agent-browser-parity.md) P17) is one click step: it **must**
+  be refused, checked, asked, granted, counted (one of the 30 clicks a minute, M32), logged and
+  noticed as a single click of the same element is (M25 to M29, M33), with the question, the
+  notice and the `:mcp log` row naming it a double-click, so that what the user allows is what
+  runs. The validator and `vimma-ctl mcp` **must** take a count of 1 or 2 and nothing else, so
+  that no call asks for more clicks than one yes shows. A double-click on an element whose second
+  click would repeat what one yes allowed **must** be refused before the question, in behaviour
+  2's form: a button that may pay (mcp-checkpoints C6), a button that submits a form (F15), a
+  click that asks as a script's send of what the agent typed (agent-typed-sends Y2), and a link
+  to another document. A link stays on its page only when it runs the page's script or names a
+  fragment of its own frame's document; one without a fragment loads that document again. The
+  child **must** refuse a double-click sent with a submission all the same and click nothing. The
+  second press **must** run in a task of its own after the first and be checked again as the
+  first was (the element still on its page, still what the question showed, a click still
+  reaching it, no fill since the question, Y4, the call's time not up), and also against the
+  element as the first press found it: its kind, its words as the payment check reads them, and
+  whether its document shows a payment card field, so that a button that turns into a payment
+  after the first click, or a page that adds card fields, gets no second press. It **must not**
+  run when any check fails, and the result then says that only the first click ran; the parent
+  **must** believe that only of a double-click. The `dblclick` **must** be dispatched as the
+  page's own script would (untrusted, M26), after the second press and only while the element is
+  on its page, so that the double-click gives the page no user activation and no browser default
+  action such as a text selection. The allowance for a submission (M28) is never opened for a
+  double-click, so a form the page submits after either press is stopped as the page's own. Not
+  covered: a page's script may do on a double-click what a click on a submit button would (send
+  data with `fetch`), which no question names unless the agent typed into the page first (Y2),
+  as for a single click; card fields that appear only in another frame of the tab after the
+  first press are not seen by the second press's check.
+  [`activate_count_2_double_clicks`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_2_refuses_what_a_second_click_repeats`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_2_refuses_a_click_that_may_send_what_was_typed`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_2_skips_a_second_click_that_would_pay`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_2_says_when_the_second_click_did_not_run`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`activate_count_1_is_a_single_click`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`the_child_refuses_a_double_click_sent_with_a_submission`](../../tests/browser/browser_vimma_agent_parity_double.ts),
+  [`is 1 or 2, nothing else`](../../packages/vimma-core/test/agent-double.test.ts),
+  [`a submission, a payment, a link to another page and a typed send, each with its next step`](../../packages/vimma-core/test/agent-double.test.ts),
+  [`the question, the notice and the transcript say double-click`](../../packages/vimma-core/test/agent-double.test.ts),
+  [`activate_takes_count_2_for_a_double_click`](../../tools/vimma-ctl/src/mcp/args.rs),
+  [`a_double_click_says_so_and_when_only_one_click_ran`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`activate_takes_count_for_a_double_click`](../../tools/vimma-ctl/src/mcp/tool_list.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**
@@ -3944,7 +4677,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   used, the rows or lines, the size, the folder and, for a `.csv` file without `fields`, its
   columns as the header would show keys (printable, at most 24 characters each, the rest
   counted), never a value of the reply; a no writes nothing and returns
-  `the user declined to save the reply`, a question that ends otherwise says that the read was
+  `the user declined to save the reply: call it with save_as again only if they ask you to`, a
+  question that ends otherwise says that the read was
   sent and nothing was saved, and neither returns any of the reply. The
   call's `:mcp log` row gains the file's name and size. A service's pages
   ([agent-export](../specs/agent-export.md) behaviours 19 to 24, decisions 18 and 23): the

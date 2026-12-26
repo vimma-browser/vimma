@@ -11,6 +11,7 @@ import {
   TERMINAL_PAGE,
   vimmaOpenEnv,
   OPENER_ID,
+  openerBuildArgs,
   openerInfoPlist,
   refuseOutsideCi,
   smokeConfig,
@@ -57,6 +58,15 @@ describe("the link opener app", () => {
     expect(plist).toContain(`<key>CFBundleIdentifier</key>\n  <string>${OPENER_ID}</string>`);
     expect(plist).toContain(`<key>CFBundleExecutable</key>\n  <string>${OPENER_EXE}</string>`);
     expect(plist).toContain("<key>LSUIElement</key>\n  <true/>");
+  });
+
+  it("is built for macOS 13 and later, not for the toolchain's own SDK version", () => {
+    const args = openerBuildArgs("/out/link-opener", "/repo/link-opener.swift");
+    const target = args.indexOf("-target");
+    expect(target).toBeGreaterThanOrEqual(0);
+    expect(args[target + 1]).toBe("arm64-apple-macos13.0");
+    expect(args.slice(-1)).toEqual(["/repo/link-opener.swift"]);
+    expect(args[args.indexOf("-o") + 1]).toBe("/out/link-opener");
   });
 });
 

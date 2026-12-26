@@ -110,7 +110,9 @@ describe("bookmarkletDecision (B6, B7, B13)", () => {
   test.each([...BELOW_AGENT])("an agent is refused at %s, naming the setting", (setting) => {
     expect(bookmarkletDecision({ url: JS, setting, by: "agent", where })).toEqual({
       kind: "refuse",
-      text: 'bookmarklets are off for agents: [bookmarks] bookmarklets = "agent" in config.toml allows them',
+      text:
+        'bookmarklets are off for agents: ask the user to set [bookmarks] bookmarklets = "agent" ' +
+        "in config.toml",
     });
   });
 
@@ -134,7 +136,10 @@ describe("bookmarkletDecision (B6, B7, B13)", () => {
   test("an agent never opens even an ordinary bookmark through it: agents only run bookmarklets", () => {
     expect(
       bookmarkletDecision({ url: "https://a.example/", setting: "agent", by: "agent", where }),
-    ).toEqual({ kind: "refuse", text: "only a bookmarklet can be run" });
+    ).toEqual({
+      kind: "refuse",
+      text: "only a bookmarklet can be run: pass the title of one of the user's bookmarklets",
+    });
   });
 
   test("an unknown setting is treated as none", () => {

@@ -17,21 +17,24 @@
    withShopRecording, showShopTab, startShopRecording, shopStatusText, untilShopStopped,
    addShopTask */
 
-const { ApiRecorder: ShopRecorder } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
-);
-const { WorkspaceStore: ShopWorkspaces } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
-);
-const { WindowWorkspaces: ShopWindowWorkspaces } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
-);
-const { ConfigHost: ShopConfigHost } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
-);
-const { VimmaControl: ShopControl } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
-);
+const ShopRecorder: VimmaModules["chrome://browser/content/vimma/services/ApiRecorder.sys.mjs"]["ApiRecorder"] =
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
+  ).ApiRecorder;
+const ShopWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"] =
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
+  ).WorkspaceStore;
+const ShopWindowWorkspaces: VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"] =
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
+  ).WindowWorkspaces;
+const ShopConfigHost: VimmaModules["chrome://browser/content/vimma/config/ConfigHost.sys.mjs"]["ConfigHost"] =
+  ChromeUtils.importESModule("chrome://browser/content/vimma/config/ConfigHost.sys.mjs").ConfigHost;
+const ShopControl: VimmaModules["chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs"]["VimmaControl"] =
+  ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
+  ).VimmaControl;
 
 type ShopSeenRecording =
   import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").SeenRecording;

@@ -150,7 +150,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     raw: true,
     endsChain: "title",
   }),
-  cmd("q", "none", "pane.close", "Close pane (the last one closes the tab)", {
+  cmd("q", "none", "pane.close", "Take the pane out of the split (the last pane closes the tab)", {
     aliases: ["quit"],
   }),
   cmd("vsplit", "none", "pane.split_vertical", "Split right", { aliases: ["vs"] }),
@@ -277,9 +277,12 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("tutor", "optional", "app.tutor", "The tutorial: learn the keys (or open lesson N)", {
     aliases: ["tutorial"],
   }),
-  cmd("bug", "none", "tab.new", "Copy a redacted about:vimma report", {
-    text: "about:vimma#bug",
+  // Issue #2533: GitHub's forms and the version. `:feature` only in full, so `:f` stays `:firefox`.
+  cmd("bug", "none", "app.report_bug", "Report a bug: opens the form, copies a redacted report"),
+  cmd("feature", "none", "app.request_feature", "Request a feature: opens the form on GitHub", {
+    exact: true,
   }),
+  cmd("version", "none", "app.version", "Vimma's and Firefox's versions (enter copies them)"),
   // docs/specs/addon-manager.md. Without a name, :addon asks on the command line.
   cmd("addons", "none", "addons.picker", "Add-on picker"),
   cmd("addon", "optional", "addons.popup", "Open an add-on's popup (Tab completes names)", {
@@ -316,7 +319,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "mcp",
     "optional",
     "mcp.command",
-    "Agents (MCP): on, off, revoke, forget, log; without: the status",
+    "Agents (MCP): on, off, revoke, forget, log, sites; without: the status",
   ),
   // docs/specs/vimma-mcp.md decision 29 D: full control (vimma.control.enabled) for a while.
   cmd(

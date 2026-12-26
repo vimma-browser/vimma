@@ -28,6 +28,7 @@ interface FirefoxServices {
   eTLD: {
     getBaseDomain(uri: unknown, additionalParts?: number): string;
     getBaseDomainFromHost(host: string, additionalParts?: number): string;
+    getKnownPublicSuffixFromHost(host: string): string;
   };
   focus: nsIFocusManager;
   // engine/caps/nsIScriptSecurityManager.idl
@@ -60,6 +61,8 @@ interface FirefoxServices {
     ): { readonly preferredURI: { spec: string } | null };
   };
   appinfo: nsIXULRuntime;
+  // engine/xpcom/base/nsSystemInfo.cpp, an nsIPropertyBag: throws for a property it has not set
+  sysinfo: { getProperty(name: string): unknown };
   perms: nsIPermissionManager;
   // engine/toolkit/components/startup/public/nsIAppStartup.idl
   startup: {
@@ -154,6 +157,14 @@ interface nsIFocusManager {
   readonly focusedContentBrowsingContext: CanonicalBrowsingContext | null;
   readonly activeWindow: Window | null;
   clearFocus(window: Window): void;
+  /** The element with focus in `window`, which keeps one while it is not the active window. */
+  getFocusedElementForWindow(
+    window: Window,
+    deep: boolean,
+    focusedWindow: { value?: Window | null },
+  ): Element | null;
+  setFocus(element: Element, flags: number): void;
+  readonly FLAG_NOSCROLL: number;
   /** Whether `element` (or a descendant it delegates to) can take focus; flushes frames. */
   elementIsFocusable(element: Element, flags: number): boolean;
 }
@@ -525,6 +536,8 @@ interface nsIDocShell extends nsISupports {
    * a top-level window's. */
   readonly chromeEventHandler: EventTarget | null;
   doCommand(command: string): void;
+  /** The HTMLEditor of a document with an editable region or in design mode, else null. */
+  readonly editor: nsIEditor | null;
 }
 
 // engine/dom/base/nsISelectionController.idl (the members copy mode uses)
@@ -1434,7 +1447,11 @@ interface BrowserWindow extends ChromeWindow {
   DownloadURL(url: string, fileName: string | null, initiatingDocument: Document): void;
   // browser-addons.js: the extensions button's code.
   readonly gUnifiedExtensions: UnifiedExtensions;
-  readonly BrowserAddonUI: { manageAddon(addonId: string, source?: string): Promise<void> };
+  readonly BrowserAddonUI: {
+    manageAddon(addonId: string, source?: string): Promise<void>;
+    /** Opens about:addons at `view` (`addons://detail/<id>/preferences`, browser-addons.js). */
+    openAddonsMgr(view?: string): Promise<Window>;
+  };
 }
 
 // engine/toolkit/modules/PopupNotifications.sys.mjs (the members Vimma reads)
@@ -1558,6 +1575,9 @@ interface CanonicalBrowsingContext extends BrowsingContext {
   getAllBrowsingContextsInSubtree(): CanonicalBrowsingContext[];
   /** The chrome window the context is in; null once it has none. */
   readonly topChromeWindow: ChromeWindow | null;
+  /** The window of the document its embedder element is in: the parent frame's for a frame, a
+   * tab's chrome window, or a page that holds a <browser> of its own (about:addons). */
+  readonly embedderWindowGlobal: WindowGlobalParent | null;
   /**
    * An app window's context only: kept active while minimized or occluded. The setter throws
    * on any other.
@@ -1642,6 +1662,10 @@ interface nsIEditor {
   readonly selection: Selection;
   readonly rootElement: Element;
   endOfDocument(): void;
+  /** Replaces the selection with the text, as typing does (EditorBase::InsertTextAsAction). */
+  insertText(text: string): void;
+  /** Deletes the selection; `action` and `stripWrappers` are nsIEditor's constants. */
+  deleteSelection(action: number, stripWrappers: number): void;
 }
 // engine/dom/base/nsISelectionController.idl
 interface nsISelectionController {
@@ -2301,6 +2325,39 @@ interface PlacesUtilsApi {
     addListener(types: string[], listener: (events: unknown[]) => void): void;
     removeListener(types: string[], listener: (events: unknown[]) => void): void;
   };
+  /** A read-only connection to places.sqlite (PlacesUtils.sys.mjs, promiseDBConnection). */
+  promiseDBConnection(): Promise<PlacesReadConnection>;
+  // engine/toolkit/components/places/PlacesUtils.sys.mjs, keywords: one URL per keyword, trimmed
+  // and lower-cased; `source` is forwarded to observers and Sync.
+  readonly keywords: {
+    fetch(keyword: string): Promise<{ keyword: string; url: URL; postData: string | null } | null>;
+    /** Every keyword of a URL, each passed to `onResult` (PlacesUtils.sys.mjs, keywords.fetch). */
+    fetch(
+      info: { url: string },
+      onResult: (entry: { keyword: string; url: URL; postData: string | null }) => void,
+    ): Promise<unknown>;
+    insert(entry: {
+      keyword: string;
+      url: string;
+      postData?: string;
+      source?: number;
+    }): Promise<void>;
+    remove(entry: { keyword: string; source?: number }): Promise<void>;
+    /** Reads the cache again from the database. */
+    invalidateCachedKeywords(): Promise<unknown>;
+  };
+  // engine/toolkit/components/places/TaggingService.sys.mjs: a URL's tags, set and removed at once.
+  readonly tagging: {
+    tagURI(uri: nsIURI, tags: string[], source?: number): void;
+    untagURI(uri: nsIURI, tags: string[] | null, source?: number): void;
+  };
+}
+// mozIStorageAsyncConnection as Sqlite.sys.mjs wraps it: rows of a statement, by column name.
+interface PlacesReadConnection {
+  executeCached(
+    sql: string,
+    params?: object,
+  ): Promise<{ getResultByName(name: string): unknown }[]>;
 }
 // promiseBookmarksTree's items; `title` and `uri` are unset where the item has none.
 interface PlacesTreeItem {
@@ -2333,6 +2390,8 @@ interface PlacesBookmarksApi {
   };
   /** The first bookmark that matches, null for none. */
   fetch(guidOrInfo: string | { url: string }): Promise<PlacesBookmarkInfo | null>;
+  /** Every bookmark of a URL, each passed to `onResult`. */
+  fetch(info: { url: string }, onResult: (b: PlacesBookmarkInfo) => void): Promise<unknown>;
   insert(info: {
     parentGuid: string;
     guid?: string;
@@ -2486,6 +2545,8 @@ interface SearchServiceApi {
   getDefault(): Promise<SearchEngine>;
   readonly defaultEngine: SearchEngine | null;
   getEngineById(id: string): SearchEngine | null;
+  /** The engine one of whose aliases is `alias`, without regard to case; null for none. */
+  getEngineByAlias(alias: string): Promise<SearchEngine | null>;
   addUserEngine(formInfo: { name: string; url: string; alias?: string }): Promise<UserSearchEngine>;
   removeEngine(engine: SearchEngine, changeReason: number): Promise<void>;
   setDefault(engine: SearchEngine, changeReason: number): Promise<void>;
@@ -2675,6 +2736,10 @@ interface XPCOMClasses {
 
 // The interface ids Vimma names, with the constants it and its tests read.
 interface XPCOMInterfaces {
+  nsIEditor: nsIJSIID<nsIEditor> & {
+    readonly eNone: number;
+    readonly eStrip: number;
+  };
   nsIAboutModule: nsIJSIID<nsIAboutModule> & {
     readonly ALLOW_SCRIPT: number;
     readonly IS_SECURE_CHROME_UI: number;
@@ -2848,6 +2913,7 @@ interface XPCOMInterfaces {
     readonly STATE_CERT_USER_OVERRIDDEN: number;
     readonly STATE_IS_BROKEN: number;
     readonly STATE_IS_DOCUMENT: number;
+    readonly STATE_IS_NETWORK: number;
     readonly STATE_IS_SECURE: number;
     readonly STATE_IS_WINDOW: number;
     readonly STATE_START: number;

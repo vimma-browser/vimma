@@ -1,7 +1,7 @@
 // docs/specs/mcp-checkpoints.md: what makes a step a payment step (C5, C6), the total a payment
 // question quotes (C7), and the fields a form's question lists (Behaviour 4), in core.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   PAY_PHRASES,
   TOTAL_COLUMNS,
@@ -173,18 +173,18 @@ describe("a payment step (C5, C6)", () => {
     for (const p of PAY_PHRASES) expect(p, p).toBe(p.normalize("NFKC").toLowerCase().trim());
   });
 
-  test("property: a phrase of the list, with any text around it apart by a space, matches", () => {
+  test("property: a phrase of the list, with any text around it apart by a space, matches", async () => {
     const word = fc.stringMatching(/^[a-zA-Z0-9äöå ,.!?-]{0,12}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...PAY_PHRASES), word, word, (phrase, a, b) =>
         hasPayPhrase(`${a} ${phrase.toUpperCase()} ${b}`),
       ),
     );
   });
 
-  test("property: a phrase with a letter glued to either end does not match by itself", () => {
+  test("property: a phrase with a letter glued to either end does not match by itself", async () => {
     const single = PAY_PHRASES.filter((p) => !p.includes(" "));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...single), fc.constantFrom("x", "q", "z"), (phrase, c) => {
         const glued = `${c}${phrase}${c}`;
         // Unless the glued word is itself on the list (none is).

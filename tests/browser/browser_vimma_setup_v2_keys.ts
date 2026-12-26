@@ -20,6 +20,11 @@ const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
 
+// macOS shows Option and Command as opt and cmd; the line written keeps alt (#2565).
+const MAC = Services.appinfo.OS === "Darwin";
+const ALT = MAC ? "opt" : "alt";
+const MODS = MAC ? "ctrl, opt or cmd" : "ctrl, alt or meta";
+
 /** @returns the step's text as the page shows it */
 const stepText = (doc: Document): string => found(doc.getElementById("v2-text")).textContent ?? "";
 
@@ -103,7 +108,7 @@ add_task(async function prefix_step_records_a_key_and_esc_goes_back_to_the_list(
   // q, s and h are keys being chosen now: refused, and the page stays.
   await press(doc, "q");
   Assert.equal(recordedKey(doc), "q");
-  Assert.ok(refusal(doc).includes("needs ctrl, alt or meta"), refusal(doc));
+  Assert.ok(refusal(doc).includes(`needs ${MODS}`), refusal(doc));
   Assert.equal(step(doc), "prefix_key", "q did not leave");
   Assert.equal(VimmaHost._lastChords.length, recent, "the keys pressed are not kept by Vimma");
   await press(doc, "KEY_Escape");
@@ -181,7 +186,7 @@ add_task(async function a_non_latin_alt_key_is_taken_and_keys_nobody_types_say_w
   await press(doc, "KEY_F2");
   Assert.equal(
     refusal(doc),
-    "f2: the prefix works in every mode, so it needs ctrl, alt or meta with it, such as ctrl+a.",
+    `f2: the prefix works in every mode, so it needs ${MODS} with it, such as ctrl+a.`,
   );
   await press(doc, "KEY_Escape");
   Assert.ok(!(await IOUtils.exists(configFile())), "nothing written");
@@ -207,21 +212,24 @@ add_task(async function a_pressed_prefix_writes_one_line_and_later_steps_name_it
     ["[keys]", 'prefix = "alt+w"'],
     "one key, under its table",
   );
-  Assert.ok(found(ConfigHost.keymap).keysFor("show_keybinds").includes("alt+w ?"), "applied live");
+  Assert.ok(
+    found(ConfigHost.keymap).keysFor("show_keybinds").includes(`${ALT}+w ?`),
+    "applied live",
+  );
   Assert.ok(found(doc.getElementById("v2-last")).textContent.includes('prefix = "alt+w"'));
   // Back on the prefix step, the prefix just saved is the second row, in force.
   await press(doc, "h");
   await atStep(doc, "prefix_key");
-  Assert.equal(current(doc), "Your own: alt+w", "the prefix just saved is in force");
-  Assert.deepEqual(prefixRows(doc), ["ctrl+b ? lists every key", "alt+w ? lists every key"]);
-  Assert.ok(stepText(doc).includes("alt+w ? lists them now"), stepText(doc));
+  Assert.equal(current(doc), `Your own: ${ALT}+w`, "the prefix just saved is in force");
+  Assert.deepEqual(prefixRows(doc), ["ctrl+b ? lists every key", `${ALT}+w ? lists every key`]);
+  Assert.ok(stepText(doc).includes(`${ALT}+w ? lists them now`), stepText(doc));
   // Every step drawn from now on names its keys with the new prefix.
   const kbds: string[] = [];
   for (const id of BUILT_STEPS) {
     const view = await SetupHost.stepView(tab.linkedBrowser, id);
     for (const part of view?.text ?? []) if (part.tag === "kbd") kbds.push(part.text);
   }
-  Assert.ok(kbds.includes("alt+w ?"), kbds.join(", "));
+  Assert.ok(kbds.includes(`${ALT}+w ?`), kbds.join(", "));
   Assert.ok(!kbds.some((k) => k.startsWith("ctrl+b ")), `no old prefix: ${kbds.join(", ")}`);
   await closeFlow(tab);
   await removeConfig();

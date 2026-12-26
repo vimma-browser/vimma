@@ -11,31 +11,46 @@
  */
 
 import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
-import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
-import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.ts";
+import { dropCutTail, redactCut, redactUrl } from "./agent-redact.ts";
+import {
+  DEFAULT_HINT_CHARS,
+  OFFSCREEN_QUERY_MAX,
+  hintLabels,
+  orderTargets,
+} from "../page/hints.ts";
+import { wrapUntrusted } from "./agent.ts";
+import {
+  ELEMENT_KINDS,
+  ELEMENT_REPLY_CAPS,
+  editorSecretOf,
+  isSensitiveAutocomplete,
+} from "./agent-element.ts";
 
 // The console read's URLs go through the same stripper as every other URL the agent sees.
 export { agentUrl };
 
 export {
   ELEMENT_KINDS,
+  editorSecretOf,
   isSensitiveAutocomplete,
   isSubmitControl,
   parseAgentElement,
   parseAgentForms,
 } from "./agent-element.ts";
 
-import type { AgentElementInfo } from "./agent-element.ts";
+import type { AgentElementInfo, ElementOption } from "./agent-element.ts";
 
 /**
  * F5: at most `max` targets a list, each text and caption cut at `text`, each value at `value`,
  * each href at `href` characters, at most `options` options a select and `forms` forms a list,
- * at most `bytes` of the reply line. Labels last while their page and element do
+ * at most `bytes` of the reply line, and with a `query` at most `offscreen` matches off screen
+ * besides (agent-browser-parity P14). Labels last while their page and element do
  * (`labelsCurrent`); a screenshot draws them (F20) only for `drawMs`, because their rects are
  * those of the list and a page that updates in place moves its elements without a navigation.
  */
 export const AGENT_ELEMENTS = Object.freeze({
   max: AGENT_LINKS.max,
+  offscreen: OFFSCREEN_QUERY_MAX,
   text: AGENT_LINKS.text,
   value: 256,
   href: AGENT_LINKS.href,
@@ -50,10 +65,12 @@ export const AGENT_ELEMENTS = Object.freeze({
  * link, and for a link that leaves the page's site its `site` (the host it goes to, or the scheme
  * of a link that is no web page, as the parent decides it for F10); the host of the frame of
  * another site it is in, and its form (`key`: the frame and the form's index there, which tells
- * two forms apart across frames).
+ * two forms apart across frames). `offscreen`: a match of a `query` wholly above or below the
+ * screen (agent-browser-parity P14).
  */
 export type AgentElementTarget = {
   rect: { x: number; y: number; width: number; height: number };
+  offscreen?: true;
   href?: string;
   site?: string;
   info: AgentElementInfo;
@@ -62,14 +79,29 @@ export type AgentElementTarget = {
 };
 
 /**
- * The elements with their labels (F5): in reading order, at most AGENT_ELEMENTS.max, labelled
- * over the default hint characters as `f`'s links are; the rest dropped and counted.
+ * The elements with their labels (F5): those on screen in reading order, at most
+ * AGENT_ELEMENTS.max, then those a `query` found off screen (agent-browser-parity P14), in
+ * reading order too, at most AGENT_ELEMENTS.offscreen, labelled over the default hint characters
+ * as `f`'s links are; the rest dropped and counted. A list with nothing off screen is labelled
+ * exactly as `f`'s links.
  */
 export function labelAgentElements<
-  T extends { rect: { x: number; y: number; width: number; height: number } },
+  T extends { rect: { x: number; y: number; width: number; height: number }; offscreen?: true },
 >(targets: readonly T[]): { elements: { label: string; target: T }[]; dropped: number } {
-  const { links, dropped } = labelAgentLinks(targets);
-  return { elements: links, dropped };
+  const off = targets.filter((t) => t.offscreen);
+  if (!off.length) {
+    const { links, dropped } = labelAgentLinks(targets);
+    return { elements: links, dropped };
+  }
+  const kept = [
+    ...orderTargets(targets.filter((t) => !t.offscreen)).slice(0, AGENT_ELEMENTS.max),
+    ...orderTargets(off).slice(0, AGENT_ELEMENTS.offscreen),
+  ];
+  const labels = hintLabels(kept.length, DEFAULT_HINT_CHARS);
+  return {
+    elements: kept.map((target, i) => ({ label: labels[i]!, target })),
+    dropped: targets.length - kept.length,
+  };
 }
 
 /** @param max  one line, shown as the list shows page text */
@@ -90,7 +122,7 @@ const valueText = (s: unknown, max: number) => cutTo(shown(String(s ?? "")), max
  * escaped too, so a value cannot look like a line of its own (security.md M31). JSON.parse reads
  * them back as they were.
  */
-const jsonLine = (o: unknown) =>
+export const jsonLine = (o: unknown) =>
   JSON.stringify(o)
     .replaceAll("<", "\\u003c")
     .replaceAll("\u2028", "\\u2028")
@@ -120,8 +152,8 @@ function elementObject(
   for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
     if (i[key]) o[key] = true;
   }
-  // JSON.stringify leaves out a key whose value is undefined: no `checked` or `form` is written
-  // when there is none.
+  // JSON.stringify leaves out a key whose value is undefined: no `checked`, `form` or
+  // `offscreen` is written when there is none.
   o.checked = i.checked;
   if (i.sensitive) {
     // F6: never a value or which option is chosen.
@@ -136,6 +168,7 @@ function elementObject(
   }
   if (!i.sensitive && i.selected !== undefined) o.selected = line(i.selected, max.text);
   o.form = form;
+  o.offscreen = t.offscreen ? true : undefined;
   return o;
 }
 
@@ -143,28 +176,40 @@ function elementObject(
 const words = (s: string) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? [];
 
 /**
- * The elements a list's filters keep (builtin-agent B2, agent-speed Behaviour 4): with `kinds`,
- * those of these kinds; with `query`, those whose label, text, caption or name holds every word
+ * Whether an element passes a list's filters (builtin-agent B2, agent-speed Behaviour 4): with
+ * `kinds`, it is of one of them; with `query`, its label, text, caption or name holds every word
  * of it, NFKC and case-folded, as the list writes them (cut at AGENT_ELEMENTS.text). A value is
- * never matched, so a query cannot probe a field's contents, sensitive or not. Labels are those of the whole page: a filter only leaves lines out.
+ * never matched, so a query cannot probe a field's contents, sensitive or not. A frame that
+ * looks for matches off screen (agent-browser-parity P14) has no labels yet and gives none.
+ */
+export function agentElementMatches(
+  info: AgentElementInfo,
+  { query, kinds }: { query?: string; kinds?: readonly string[] },
+  label = "",
+): boolean {
+  if (kinds !== undefined && !kinds.includes(info.kind)) return false;
+  const wanted = query === undefined ? [] : words(query);
+  // Stryker disable next-line ConditionalExpression: a shortcut only: every() of no words is true too
+  if (!wanted.length) return true;
+  // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
+  // list does not show.
+  const max = AGENT_ELEMENTS.text;
+  const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
+    .join("\n")
+    .toLowerCase();
+  return wanted.every((w) => hay.includes(w));
+}
+
+/**
+ * The elements a list's filters keep (agentElementMatches, with each element's label). Labels
+ * are those of the whole page: a filter only leaves lines out.
  */
 export function filterAgentElements<
   E extends { label: string; target: { info: AgentElementInfo } },
->(elements: readonly E[], { query, kinds }: { query?: string; kinds?: readonly string[] }): E[] {
-  const wanted = query === undefined ? [] : words(query);
-  const of = kinds === undefined ? null : new Set(kinds);
-  return elements.filter(({ label, target: { info } }) => {
-    if (of && !of.has(info.kind)) return false;
-    // Stryker disable next-line ConditionalExpression: a shortcut only: every() of no words is true too
-    if (!wanted.length) return true;
-    // What the list writes of them, cut and cleaned as `line` does: a query probes nothing the
-    // list does not show.
-    const max = AGENT_ELEMENTS.text;
-    const hay = [label, line(info.text, max), line(info.caption, max), line(info.name, max)]
-      .join("\n")
-      .toLowerCase();
-    return wanted.every((w) => hay.includes(w));
-  });
+>(elements: readonly E[], filters: { query?: string; kinds?: readonly string[] }): E[] {
+  return elements.filter(({ label, target: { info } }) =>
+    agentElementMatches(info, filters, label),
+  );
 }
 
 /**
@@ -290,6 +335,8 @@ export type ActSubmit = { method: string; action: string; fields: number };
 export type ActTarget = {
   /** Still in its document (F4). */
   alive: boolean;
+  /** In its document but not rendered (agent-browser-parity behaviour 4). */
+  hidden?: boolean;
   /** One of ELEMENT_KINDS. */
   kind?: string;
   text?: string;
@@ -336,9 +383,10 @@ export function parseActTarget(value: unknown): ActTarget | null {
       if (!isText(v.type, ELEMENT_REPLY_CAPS.type)) return null;
       out.type = v.type;
     }
-    if (v.disabled !== undefined) {
-      if (typeof v.disabled !== "boolean") return null;
-      if (v.disabled) out.disabled = true;
+    for (const key of ["disabled", "hidden"] as const) {
+      if (v[key] === undefined) continue;
+      if (typeof v[key] !== "boolean") return null;
+      if (v[key]) out[key] = true;
     }
     if (v.field !== undefined) {
       if (!isOneOf(ACT_FIELDS, v.field)) return null;
@@ -374,6 +422,46 @@ export function parseActTarget(value: unknown): ActTarget | null {
   }
 }
 
+/** At most this many of a select's options are named when a fill's value is none of them. */
+export const AGENT_SELECT_OPTIONS = 20;
+
+/** The next step for a control the page has disabled for now. */
+const ONCE_ENABLED = "call vimma_elements again once the page enables it";
+
+/**
+ * Why a label of the agent's element list no longer names an element it may act on: the page
+ * removed the element, hid it, or loaded a new page, or the label is in no list of this page.
+ */
+export type LabelCause =
+  "gone" | "hidden" | "new-page" | "unlisted" | "moved" | "off-screen" | "elsewhere";
+
+const LABEL_CAUSES: Readonly<Record<LabelCause, string>> = Object.freeze({
+  gone: "is gone (the page removed it)",
+  hidden: "is hidden (the page hid it after the list)",
+  "new-page": "is of an earlier page (a new page loaded)",
+  unlisted: "is not in your last vimma_elements list of this page",
+  // agent-browser-parity behaviour 9: an image of one element is cut at the box its list gave.
+  moved:
+    "may have moved (the page scrolled, zoomed or resized after the list, or the list is over 2 " +
+    "minutes old)",
+  "off-screen": "is not on screen (the page moved it out of view)",
+  // P14: a query's match off screen, for what needs it on screen (an image of it).
+  elsewhere: "is off screen (the list found it elsewhere on the page)",
+});
+
+/** The next step of a cause, where it is not to list again. */
+const LABEL_NEXT: Readonly<Partial<Record<LabelCause, string>>> = Object.freeze({
+  elsewhere: "scroll it into view with vimma_keys and its label, then call vimma_elements again",
+});
+
+/**
+ * The one refusal of a label that no longer works, the same from every tool
+ * (agent-browser-parity behaviours 2 and 3): the label, what the page did, and the next step.
+ */
+export function labelRefusal(label: string, cause: LabelCause): string {
+  return `label "${label}" ${LABEL_CAUSES[cause]}: ${LABEL_NEXT[cause] ?? "call vimma_elements again"}`;
+}
+
 /**
  * Why a click on `t` is refused, before anything is asked (F4, F9, F10; security.md M29), or
  * null when it may be asked. `crossSite`: its link goes to another site than the tab's, which
@@ -385,23 +473,63 @@ export function actRefusal(
   t: ActTarget,
   { crossSite, otherScheme = false }: { crossSite: boolean; otherScheme?: boolean },
 ): string | null {
-  if (!t.alive) return "that element is gone: call vimma_elements again";
+  if (!t.alive) return labelRefusal(label, "gone");
+  if (t.hidden) return labelRefusal(label, "hidden");
   if (t.field === "file") {
     return `label "${label}" is a file field; Vimma never clicks it: ask the user to choose the file`;
   }
   if (t.field === "select") return `label "${label}" is a select: use vimma_fill`;
   if (t.field) return `label "${label}" is a field: use vimma_fill`;
-  if (t.disabled) return `label "${label}" is disabled`;
-  if (otherScheme) return "that link does not go to a web page; Vimma does not click it";
+  if (t.disabled) return `label "${label}" is disabled: ${ONCE_ENABLED}`;
+  if (otherScheme) {
+    return `label "${label}" is a link that does not go to a web page: ask the user to open it`;
+  }
   if (crossSite) return "that link goes to another site: follow it with vimma_keys";
   return null;
 }
 
 /**
- * What a click is, for `:mcp log` and its question (F28): the label, the kind and the text, and
- * for a submit its method, destination and number of fields.
+ * Why a double-click on an element is refused, before anything is asked
+ * (agent-browser-parity P17; security.md M110), or null when it is asked as a click is. Its
+ * second click would repeat what the first did: pay again (`pay`), send the form again
+ * (`submit`), send what the agent typed again from a page's script (`typed`, agent-typed-sends
+ * Y2), or load the page again (`leaves`: a link to another document), and one yes must not
+ * stand for two of those.
  */
-export function actDetail(label: string, t: ActTarget): string {
+export function doubleRefusal(
+  label: string,
+  {
+    submit,
+    pay,
+    leaves,
+    typed,
+  }: { submit: boolean; pay: boolean; leaves: boolean; typed: boolean },
+): string | null {
+  const next = "call vimma_activate without count";
+  if (pay) return `label "${label}" may pay, which a double-click would do twice: ${next}`;
+  if (submit) {
+    return `label "${label}" submits a form, which a double-click would send twice: ${next}`;
+  }
+  if (typed) {
+    return `label "${label}" may send what was typed into the page, which a double-click would send twice: ${next}`;
+  }
+  if (leaves) {
+    return `label "${label}" is a link to another page, which a double-click would load twice: ${next}`;
+  }
+  return null;
+}
+
+/**
+ * What a click is, for `:mcp log` and its question (F28): the label, the kind and the text, and
+ * for a submit its method, destination and number of fields; `count` 2 names a double-click
+ * (agent-browser-parity P17).
+ */
+export function actDetail(label: string, t: ActTarget, count: 1 | 2 = 1): string {
+  const detail = clickDetail(label, t);
+  return count === 2 ? `${detail} · double-click` : detail;
+}
+
+function clickDetail(label: string, t: ActTarget): string {
   const text = cutTo(
     shown(String(t.text ?? ""))
       .replace(/\s+/g, " ")
@@ -489,6 +617,8 @@ const SECRETS: Record<string, string> = {
 export type FillTarget = {
   /** Still in its document (F4). */
   alive: boolean;
+  /** In its document but not rendered (agent-browser-parity behaviour 4). */
+  hidden?: boolean;
   /** One of ELEMENT_KINDS. */
   kind?: string;
   /** One of FILL_FIELDS. */
@@ -504,6 +634,12 @@ export type FillTarget = {
   checked?: boolean;
   /** The value asked for parses for the field, or names an option. */
   accepts?: boolean;
+  /**
+   * A select that has no option for the value: the first AGENT_SELECT_OPTIONS options that can
+   * be chosen, and how many more there are (agent-browser-parity behaviour 5).
+   */
+  options?: ElementOption[];
+  more?: number;
   /** Where the field's form goes when submitted with its default button (F15). */
   submit?: ActSubmit;
 };
@@ -542,10 +678,27 @@ export function parseFillTarget(value: unknown): FillTarget | null {
       if (typeof v.secret !== "string" || !Object.hasOwn(SECRETS, v.secret)) return null;
       out.secret = v.secret;
     }
-    for (const key of ["disabled", "readonly", "checked", "accepts"]) {
+    for (const key of ["disabled", "hidden", "readonly", "checked", "accepts"]) {
       if (v[key] === undefined) continue;
       if (typeof v[key] !== "boolean") return null;
       if (v[key] || key === "checked" || key === "accepts") out[key] = v[key];
+    }
+    if (v.options !== undefined) {
+      if (!Array.isArray(v.options) || v.options.length > AGENT_SELECT_OPTIONS) return null;
+      const options: ElementOption[] = [];
+      for (const o of [...v.options]) {
+        if (typeof o !== "object" || o === null) return null;
+        const { value: ov, text: ot } = o as Record<string, unknown>;
+        if (!isText(ov, ELEMENT_REPLY_CAPS.text) || !isText(ot, ELEMENT_REPLY_CAPS.text)) {
+          return null;
+        }
+        options.push({ value: ov, text: ot });
+      }
+      out.options = options;
+    }
+    if (v.more !== undefined) {
+      if (!Number.isSafeInteger(v.more) || (v.more as number) < 0) return null;
+      out.more = v.more;
     }
     if (v.submit !== undefined) {
       // Stryker disable next-line StringLiteral: only the submit of this check is read, never its text
@@ -577,9 +730,13 @@ const shownValue = (s: unknown) => cutTo(String(s).replace(/\s+/g, " "), AGENT_E
  * sensitive, whatever the child says.
  */
 export function fillRefusal(label: string, t: FillTarget, value: string | boolean): string | null {
-  if (!t.alive) return "that element is gone: call vimma_elements again";
+  if (!t.alive) return labelRefusal(label, "gone");
+  if (t.hidden) return labelRefusal(label, "hidden");
   const secret =
-    t.secret ?? secretOf(t.autocomplete) ?? (t.type === "password" ? "password" : undefined);
+    t.secret ??
+    secretOf(t.autocomplete) ??
+    (t.type === "password" ? "password" : undefined) ??
+    (t.field === "editable" ? editorSecretOf(t.caption) : undefined);
   if (secret) {
     const why = Object.hasOwn(SECRETS, secret) ? SECRETS[secret] : "sensitive";
     return `field "${label}" is a ${why} field; Vimma never fills it: ask the user to type it`;
@@ -587,37 +744,64 @@ export function fillRefusal(label: string, t: FillTarget, value: string | boolea
   switch (t.field) {
     case "file":
       return `field "${label}" is a file field; Vimma never fills it: ask the user to choose the file`;
-    case "editable":
-      return `label "${label}" is a rich text editor; Vimma does not fill those`;
     case "none":
       return `label "${label}" is a ${t.kind}, not a field: use vimma_activate`;
     case "hidden":
-      return `field "${label}" is hidden`;
+      return `field "${label}" is a hidden input; Vimma does not fill it: fill the fields the page shows`;
   }
-  if (t.disabled) return `field "${label}" is disabled`;
-  if (t.readonly) return `field "${label}" is read-only`;
+  if (t.disabled) return `field "${label}" is disabled: ${ONCE_ENABLED}`;
+  if (t.readonly) {
+    return `field "${label}" is read-only: set it through the page's own control with vimma_activate`;
+  }
   if (t.field === "checkbox") {
     return typeof value === "boolean"
       ? null
-      : `field "${label}" is a checkbox: its value is true or false`;
+      : `field "${label}" is a checkbox: pass true or false as its value`;
   }
   if (t.field === "radio") {
     if (value === true) return null;
     return value === false
-      ? `field "${label}" is a radio button: to unselect it, fill another of its group with true`
-      : `field "${label}" is a radio button: its value is true`;
+      ? `field "${label}" is a radio button, which a fill cannot unselect: fill another of its group with true`
+      : `field "${label}" is a radio button: pass true as its value`;
   }
-  if (typeof value !== "string") return `field "${label}" takes text, not true or false`;
-  if (t.field !== "textarea" && value.includes("\n")) {
-    return `field "${label}" is one line: its value must not contain a line break`;
+  if (typeof value !== "string") {
+    return `field "${label}" takes text, not true or false: pass its value as a string`;
+  }
+  // A text area and a rich text editor take lines (P15).
+  if (t.field !== "textarea" && t.field !== "editable" && value.includes("\n")) {
+    return `field "${label}" is one line: pass a value without a line break`;
   }
   if (t.accepts === false) {
     return t.field === "select"
-      ? `select "${label}" has no option with the value or text "${shownValue(value)}"`
-      : `field "${label}" does not take "${shownValue(value)}" as a ${t.type ?? "value"}`;
+      ? selectRefusal(label, value, t)
+      : `field "${label}" does not take "${shownValue(value)}" as a ${t.type ?? "value"}: pass a value in the field's own format`;
   }
   return null;
 }
+
+/**
+ * A select's refusal of a value it has no option for (agent-browser-parity behaviour 5): its
+ * options with their values and texts, so that the next call can name one without listing the
+ * page again; at most AGENT_SELECT_OPTIONS of them, then how many more. The options are the
+ * page's words, so they go inside the untrusted-content delimiters (security.md M7), each on one
+ * line and cut as the element list cuts its texts, and the fixed next step follows them.
+ */
+function selectRefusal(label: string, value: string, t: FillTarget): string {
+  const refused = `select "${label}" has no option with the value or text "${shownValue(value)}"`;
+  if (!t.options) return `${refused}: call vimma_elements to see its options`;
+  if (!t.options.length && !t.more) return `${refused}: ask the user, it has no option to choose`;
+  const listed = t.options.map((o) => `"${pageWords(o.value)}" (${pageWords(o.text)})`);
+  const more = t.more ? `, and ${t.more} more not shown` : "";
+  // The options before the next step, which is Vimma's own and last (behaviour 2), so that an
+  // option's words, a colon among them, can never be read as the step.
+  return (
+    `${refused}; it has these options\n${wrapUntrusted(listed.join(", "))}\neach as ` +
+    `"value" (text)${more}: fill one of them by its value or text`
+  );
+}
+
+/** @param s  a page's string, shown in a refusal on one line, as the element list shows it */
+const pageWords = (s: string) => cutTo(shown(s).replace(/\s+/g, " ").trim(), AGENT_ELEMENTS.text);
 
 /**
  * What a fill is, for `:mcp log` (F14, F28): each field's label, name and value in full (the
@@ -638,6 +822,104 @@ export function fillDetail(
   if (!submit) return what;
   const { method, action, fields: n } = submit;
   return `${what} → ${method.toUpperCase()} ${action} (${n} field${n === 1 ? "" : "s"})`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// `vimma_press` (docs/specs/agent-browser-parity.md P16; security.md M108).
+
+/**
+ * The keys an agent may send to one labelled element, and no other: none types text and none
+ * takes a modifier, because the widgets that react only to keys (Enter in a search or chat box,
+ * Escape to close a layer, arrows in a list box, Space on a toggle, Tab to accept a suggestion)
+ * need no more, and any key or chord would reach a page's shortcuts. `vimma-ctl`'s mcp/args.rs
+ * holds the same list.
+ */
+export const PRESS_KEYS = Object.freeze([
+  "Enter",
+  "Escape",
+  "Tab",
+  "Space",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+] as const);
+export type PressKey = (typeof PRESS_KEYS)[number];
+
+/** Whether `v` is one of PRESS_KEYS, as written there: no other spelling and no chord. */
+export const isPressKey = (v: unknown): v is PressKey => isOneOf(PRESS_KEYS, v);
+
+type KeyFields = { key: string; code: string; keyCode: number };
+
+/**
+ * The fields of each key's `keydown` and `keyup`, as a US keyboard's press with no modifier
+ * gives them, and of its `keypress` for the two keys Firefox sends one to a page for (Enter and
+ * a printable key: Space). The events are the page's own, untrusted, so Firefox runs none of
+ * their default actions: a Space types nothing and an arrow moves no caret (security.md M108).
+ */
+export const PRESS_KEY_EVENTS: Readonly<
+  Record<PressKey, KeyFields & { keypress?: { keyCode: number; charCode: number } }>
+> = Object.freeze({
+  Enter: { key: "Enter", code: "Enter", keyCode: 13, keypress: { keyCode: 13, charCode: 0 } },
+  Escape: { key: "Escape", code: "Escape", keyCode: 27 },
+  Tab: { key: "Tab", code: "Tab", keyCode: 9 },
+  Space: { key: " ", code: "Space", keyCode: 32, keypress: { keyCode: 0, charCode: 32 } },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+});
+
+/**
+ * The element now, as its frame's child sees it just before a key: a click's account of it
+ * (its kind, text, state and the field it is), with the secret it reaches (the element, the
+ * control of the `<label>` it is in, or the rich text editor it is part of) and, for Enter in
+ * a field that submits its form so, that submission in place of a click's.
+ */
+export type PressTarget = ActTarget & { secret?: "password" | "code" | "card" };
+
+/**
+ * A child's account of an element before a key, checked like any reply from a content process:
+ * a fresh copy with only the known fields, or null when anything is wrong.
+ */
+export function parsePressTarget(value: unknown): PressTarget | null {
+  const base = parseActTarget(value);
+  if (!base?.alive) return base;
+  const secret = (value as Record<string, unknown>).secret;
+  if (secret === undefined) return base;
+  if (typeof secret !== "string" || !Object.hasOwn(SECRETS, secret)) return null;
+  return { ...base, secret: secret as PressTarget["secret"] };
+}
+
+/**
+ * Why `key` to `t` is refused, before anything is asked (P16; security.md M108), or null when it
+ * may be asked: never to a password, one-time-code, payment card or file field, nor to an element
+ * the page removed, hid or disabled, and never `Enter` to an element in a link, which Firefox
+ * follows on an Enter keypress even when the page dispatched it (Element::PostHandleEventForLinks)
+ * and which `vimma_activate` checks as a link. Any other field, editor, button or link takes a
+ * key, which types nothing.
+ */
+export function pressRefusal(label: string, t: PressTarget, key: PressKey): string | null {
+  if (!t.alive) return labelRefusal(label, "gone");
+  if (t.hidden) return labelRefusal(label, "hidden");
+  const secret = t.secret ?? (t.type === "password" ? "password" : undefined);
+  if (secret) {
+    const why = Object.hasOwn(SECRETS, secret) ? SECRETS[secret] : "sensitive";
+    return `field "${label}" is a ${why} field; Vimma never sends it keys: ask the user to type it`;
+  }
+  if (t.field === "file") {
+    return `field "${label}" is a file field; Vimma never sends it keys: ask the user to choose the file`;
+  }
+  if (t.disabled) return `label "${label}" is disabled: ${ONCE_ENABLED}`;
+  if (key === "Enter" && t.href !== undefined) {
+    return `label "${label}" is in a link, which Enter would follow: click it with vimma_activate`;
+  }
+  return null;
+}
+
+/** What a key is, for `:mcp log` and its question: the key, then the element as a click's. */
+export function pressDetail(label: string, key: PressKey, t: ActTarget): string {
+  return `${key} on ${actDetail(label, t)}`;
 }
 
 /**
@@ -722,13 +1004,65 @@ export function screenshotLabels(
   return out;
 }
 
+/**
+ * `vimma_screenshot` with `label` (agent-browser-parity behaviour 9): the margin, in the top
+ * frame's CSS pixels, around the element's box, so that the image shows what is next to it.
+ */
+export const AGENT_SCREENSHOT_CROP = Object.freeze({ margin: 16 });
+
+/**
+ * The part of the viewport an image of one element shows (behaviour 9): its box as its list gave
+ * it, with `margin` on every side, its edges rounded outwards to whole pixels and cut to the
+ * viewport, so that nothing off screen is drawn (F21 checks only what is on screen); null when
+ * none of the box is on screen.
+ * @param rect  the element's, in the top frame's CSS pixels
+ * @param viewport  its size in the same pixels
+ */
+export function screenshotCrop(
+  rect: { x: number; y: number; width: number; height: number },
+  viewport: { width: number; height: number },
+  margin: number = AGENT_SCREENSHOT_CROP.margin,
+): { x: number; y: number; width: number; height: number } | null {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  // Written so that NaN anywhere is "not on screen".
+  const shown = right > 0 && bottom > 0 && rect.x < viewport.width && rect.y < viewport.height;
+  if (!shown) return null;
+  const x = Math.max(0, Math.floor(rect.x - margin));
+  const y = Math.max(0, Math.floor(rect.y - margin));
+  const width = Math.min(viewport.width, Math.ceil(right + margin)) - x;
+  const height = Math.min(viewport.height, Math.ceil(bottom + margin)) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+/**
+ * The scale an image of one element is drawn at (behaviour 9): the part's own, as screenshotScale
+ * gives it for the part's size in the chrome's pixels, so that a small element is drawn at the
+ * device's pixels; but the whole viewport is drawn at that scale before it is cut, so never
+ * more than keeps that drawing within AGENT_SCREENSHOT's largest image, width times height
+ * pixels. Null when there is nothing to draw.
+ * @param part  the part's size in the chrome's CSS pixels (the page's times its zoom)
+ * @param viewport  the viewport's, in the same pixels
+ */
+export function screenshotCropScale(
+  part: { width: number; height: number },
+  viewport: { width: number; height: number },
+  dpr: number,
+  maxWidth: number,
+): number | null {
+  const fit = screenshotScale(part.width, dpr, part.height, maxWidth);
+  const area = viewport.width * viewport.height;
+  if (fit === null || !(area > 0)) return null;
+  return Math.min(fit, Math.sqrt((AGENT_SCREENSHOT.width * AGENT_SCREENSHOT.height) / area));
+}
+
 // ---------------------------------------------------------------------------------------------
 // `vimma_console` (F22-F24; security.md M30, M31).
 
 /**
- * F24: at most `errors` errors and `requests` failed requests a reply, each message cut at
- * `message` and each URL or file at `url` characters, the two lists at most `bytes` of the
- * reply line; at most `log` failed requests kept per agent tab.
+ * F24: at most `errors` errors and `requests` requests a reply, each message cut at `message`
+ * and each URL or file at `url` characters, the two lists at most `bytes` of the reply line; at
+ * most `log` failed requests and `log` requests that did not fail kept per agent tab (P18).
  */
 export const AGENT_CONSOLE = Object.freeze({
   errors: 100,
@@ -741,6 +1075,28 @@ export const AGENT_CONSOLE = Object.freeze({
 });
 
 /** Where an error entry comes from: a script error's category, or the page's own console call. */
+/**
+ * The levels of entry a read may ask for (agent-browser-parity behaviour 11): errors and warnings
+ * by default, and the page's console.info and console.log calls when asked, which a page writes
+ * far more of.
+ */
+export const CONSOLE_LEVELS = Object.freeze(["error", "warn", "info", "log"]);
+
+/** What a read lists unless it asks for other levels. */
+export const DEFAULT_CONSOLE_LEVELS = Object.freeze(["error", "warn"]);
+
+export type ConsoleLevel = "error" | "warn" | "info" | "log";
+
+/** CONSOLE_LEVELS, whose `includes` takes any value and tells one of its words. */
+type LevelList = { includes(v: unknown): v is ConsoleLevel } & typeof CONSOLE_LEVELS;
+
+/** Whether `v` is one of CONSOLE_LEVELS. */
+export const isConsoleLevel = (v: unknown): v is ConsoleLevel =>
+  (CONSOLE_LEVELS as LevelList).includes(v);
+
+/** The most entries a read's `limit` may ask for. */
+export const CONSOLE_LIMIT_MAX = 100;
+
 export const CONSOLE_SOURCES = Object.freeze([
   "script",
   "console",
@@ -837,19 +1193,22 @@ export function consoleArgsText(args: unknown): string {
   // joining stops, once there is more than a message's worth (the caller cuts it to size).
   const room = 2 * AGENT_CONSOLE.message;
   let out = "";
+  let cut = false;
   for (let i = 0; i < args.length && out.length < room; i++) {
     const v = args[i];
     const type = typeof v;
     let text: string;
-    // Stryker disable next-line MethodExpression: bounds the work only; the joined text is cut to room below
-    if (type === "string") text = (v as string).slice(0, room);
-    else if (v === null) text = "null";
+    if (type === "string") {
+      cut ||= (v as string).length > room;
+      text = (v as string).slice(0, room);
+    } else if (v === null) text = "null";
     else if (type === "number" || type === "boolean" || type === "bigint" || type === "undefined") {
       text = String(v);
     } else text = `[${type}]`;
     out = out ? `${out} ${text}` : text;
   }
-  return out.slice(0, room);
+  // A text cut here loses its last run of word characters (P9): it may be part of a secret.
+  return out.length > room || cut ? dropCutTail(out.slice(0, room)) : out;
 }
 
 /**
@@ -883,7 +1242,7 @@ export function requestFailure(
  * when it was logged (ms since the epoch).
  */
 export type ConsoleEntry = {
-  level: "error" | "warn";
+  level: ConsoleLevel;
   source: (typeof CONSOLE_SOURCES)[number];
   message: string;
   file: string;
@@ -893,7 +1252,7 @@ export type ConsoleEntry = {
 };
 
 /**
- * One failed request: method, URL, status or error, Firefox's content type of the request, whether
+ * One request: method, URL, status or error, Firefox's content type of the request, whether
  * Firefox made it as a preload (#1798), time. A preload is `<link rel=preload>` or the HTML
  * parser's speculative load of a resource the markup names; when it fails before its element
  * asks for it, the element requests the URL again, which is another entry without the mark.
@@ -960,6 +1319,83 @@ export function logFailedRequest(
   }
 }
 
+/**
+ * A tab's requests as two logs (agent-browser-parity P18): `failed` (F22) and `ok`, the requests
+ * that did not fail, each kept to its own last AGENT_CONSOLE.log entries, so that a page of many
+ * successful requests never pushes its failures out of a plain read.
+ */
+export type RequestLogs = { failed: RequestLog; ok: RequestLog };
+
+export function newRequestLogs(): RequestLogs {
+  return { failed: newRequestLog(), ok: newRequestLog() };
+}
+
+/** Drops a channel's entry from a log. */
+function forgetChannel(log: RequestLog, channel: number) {
+  const entry = log.channels.get(channel);
+  if (!entry) return;
+  log.channels.delete(channel);
+  const at = log.entries.indexOf(entry);
+  if (at >= 0) log.entries.splice(at, 1);
+}
+
+/**
+ * Logs one stop of a request in its tab's logs, one entry per channel across both (P18): a
+ * failed stop as logFailedRequest does, taking the channel out of `ok` should it have stopped
+ * well before (a cancel after the stop); a stop that did not fail in `ok`, unless the channel
+ * already failed, keeping its first time.
+ */
+export function logRequestStop(
+  logs: RequestLogs,
+  entry: RequestEntry,
+  channel: number,
+  failed: boolean,
+  max: number = AGENT_CONSOLE.log,
+): void {
+  if (failed) {
+    forgetChannel(logs.ok, channel);
+    logFailedRequest(logs.failed, entry, channel, max);
+    return;
+  }
+  if (logs.failed.channels.has(channel)) return;
+  // A second stop of the same channel fills what the first lacked, as a service worker's
+  // interception does: Firefox redirects to its channel under the same id.
+  logFailedRequest(logs.ok, entry, channel, max);
+}
+
+/** The status of a request that did not fail, when it has one (P18). */
+export function succeededStatus(status: unknown): { status?: number } {
+  return Number.isInteger(status) && (status as number) >= 100 && (status as number) <= 999
+    ? { status: status as number }
+    : {};
+}
+
+/**
+ * What a stop that did not fail lists beside its address (P18): its status, and the channel's
+ * status name when it ended another way (cancelled, handed to a download), so the agent does not
+ * take it for a success; null for a redirect's leg, which is not listed, since a cross-site hop
+ * is hidden from the page's script and the target's own channel is listed anyway.
+ */
+export function unfailedFields(
+  status: unknown,
+  error: string | null,
+): { status?: number; error?: string } | null {
+  if (error === "NS_BINDING_REDIRECTED") return null;
+  return { ...succeededStatus(status), ...(error ? { error } : {}) };
+}
+
+/**
+ * The requests a read lists, newest first: the failed ones, and with `all` those that did not
+ * fail too (P18). Each log is in the order its requests stopped, so a request of the same
+ * millisecond as another comes before it when it stopped later; consoleLists' sort by time keeps
+ * that order. Between the two logs, a tie lists the request that did not fail first.
+ */
+export function tabRequests(logs: RequestLogs, all: boolean): RequestEntry[] {
+  const failed = [...logs.failed.entries].reverse();
+  if (!all) return failed;
+  return [...[...logs.ok.entries].reverse(), ...failed].sort((a, b) => b.time - a.time);
+}
+
 const isCountOf = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /** CONSOLE_SOURCES, whose `includes` takes any value and tells one of its words. */
@@ -972,21 +1408,70 @@ type SourceList = { includes(v: unknown): v is ConsoleEntry["source"] } & typeof
 export function parseConsoleEntry(raw: unknown): ConsoleEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  if (r.level !== "error" && r.level !== "warn") return null;
+  if (!isConsoleLevel(r.level)) return null;
   if (!(CONSOLE_SOURCES as SourceList).includes(r.source)) return null;
   if (typeof r.message !== "string" || typeof r.file !== "string") return null;
   if (!isCountOf(r.line) || !isCountOf(r.column) || !isCountOf(r.time)) return null;
   return {
     level: r.level,
     source: r.source,
-    // Sliced first: a content process's string of any size is never spread whole.
-    // Stryker disable next-line MethodExpression: bounds the work only; 4,000 code units hold over 1,000 code points, so cutTo cuts the same
-    message: cutTo(r.message.slice(0, 4 * AGENT_CONSOLE.message), AGENT_CONSOLE.message),
-    file: agentUrl(r.file, AGENT_CONSOLE.url),
+    // Redacted before it is cut (P9), so a secret the cut splits is hidden whole; redactCut
+    // reads at most 4,000 code units of a content process's string of any size.
+    message: redactCut(r.message, AGENT_CONSOLE.message),
+    file: redactUrl(r.file, AGENT_CONSOLE.url),
     line: r.line,
     column: r.column,
     time: r.time,
   };
+}
+
+/**
+ * The newest `max` error entries after `since` of the raw entries the frames and the parent's
+ * console service gave (F24; agent-browser-parity P9): only entries with a valid time are
+ * considered, and of those only the newest 2 × `max` are checked and redacted (parseConsoleEntry),
+ * so a page of many frames that log without end costs the parent at most that many redactions.
+ * Only the `levels` asked are kept: a child's answer is checked, never trusted. A message both a
+ * child and the parent hold is listed once, the newest. `left` counts the frames' entries
+ * (`raws`) after `since` that are not listed: those not checked, and those checked, valid and not
+ * a repeat. The parent's own (`parents`) choose with them but are not counted as left out, since
+ * a frame counts what it left out itself and the parent holds copies of a frame's script errors.
+ */
+export function newestConsoleEntries(
+  raws: readonly unknown[],
+  since: number,
+  max: number,
+  levels: readonly string[] = CONSOLE_LEVELS,
+  parents: readonly unknown[] = [],
+): { entries: ConsoleEntry[]; left: number } {
+  const own = new Set(parents);
+  const after = [...raws, ...parents]
+    .filter((r): r is { time: number; level: unknown } => {
+      if (!r || typeof r !== "object") return false;
+      const { time, level } = r as { time?: unknown; level?: unknown };
+      return isCountOf(time) && time > since && levels.includes(level as string);
+    })
+    .sort((a, b) => b.time - a.time);
+  const checked = after.slice(0, 2 * max);
+  const seen = new Set<string>();
+  const unique: ConsoleEntry[] = [];
+  const uniqueRaws: unknown[] = [];
+  for (const raw of checked) {
+    const entry = parseConsoleEntry(raw);
+    if (!entry) continue;
+    const key = JSON.stringify(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(entry);
+    uniqueRaws.push(raw);
+  }
+  const entries = unique.slice(0, max);
+  const listed = new Set(entries);
+  const counted = (list: readonly { time: number }[]) => list.filter((r) => !own.has(r));
+  const left =
+    counted(after).length -
+    counted(checked).length +
+    unique.filter((e, i) => !listed.has(e) && !own.has(uniqueRaws[i])).length;
+  return { entries, left };
 }
 
 /**
@@ -1004,34 +1489,61 @@ export function newestEntries<T extends { time: number }>(
     .slice(0, max);
 }
 
-const errorLine = (e: ConsoleEntry) =>
-  jsonLine({
-    level: e.level,
-    source: e.source,
-    message: valueText(e.message, AGENT_CONSOLE.message),
-    file: agentUrl(e.file, AGENT_CONSOLE.url),
-    line: e.line,
-    column: e.column,
-    time: e.time,
-  });
+/** What an error entry's line shows, every string redacted (P9). */
+const errorFields = (e: ConsoleEntry) => ({
+  level: e.level,
+  source: e.source,
+  message: valueText(redactCut(e.message, AGENT_CONSOLE.message), AGENT_CONSOLE.message),
+  file: redactUrl(e.file, AGENT_CONSOLE.url),
+  line: e.line,
+  column: e.column,
+  time: e.time,
+});
 
-const requestLine = (r: RequestEntry) =>
-  jsonLine({
-    method: line(r.method, 16),
-    url: agentUrl(r.url, AGENT_CONSOLE.url),
-    // JSON.stringify leaves out an undefined status.
-    status: r.status,
-    ...(r.error !== undefined ? { error: line(r.error, 64) } : {}),
-    type: line(r.type, 32),
-    ...(r.preload === true ? { preload: true } : {}),
-    time: r.time,
-  });
+/** What a request entry's line shows, its address redacted (P9). */
+const requestFields = (r: RequestEntry) => ({
+  method: line(r.method, 16),
+  url: redactUrl(r.url, AGENT_CONSOLE.url),
+  // JSON.stringify leaves out an undefined status.
+  status: r.status,
+  ...(r.error !== undefined ? { error: line(r.error, 64) } : {}),
+  type: line(r.type, 32),
+  ...(r.preload === true ? { preload: true } : {}),
+  time: r.time,
+});
 
 /**
- * The two lists of a reply (F22, F24; security.md M31): the entries newer than `since`, newest
- * first, at most AGENT_CONSOLE.errors and AGENT_CONSOLE.requests, one JSON object a line; past
+ * Whether a line's fields hold every word of `wanted` (behaviour 11), NFKC and case-folded, in
+ * what the line shows, its time left out: the redacted text, so a pattern cannot tell whether a
+ * hidden value holds its words.
+ */
+const holds = (fields: Record<string, unknown>, wanted: readonly string[]) => {
+  if (!wanted.length) return true;
+  const hay = Object.entries(fields)
+    .filter(([k, v]) => k !== "time" && v !== undefined)
+    .map(([, v]) => String(v))
+    .join("\n")
+    .normalize("NFKC")
+    .toLowerCase();
+  return wanted.every((w) => hay.includes(w));
+};
+
+/** A read's filters (behaviour 11): the words its entries must hold, how many, which levels. */
+export type ConsoleFilters = {
+  pattern?: string;
+  limit?: number;
+  levels?: readonly string[];
+  /** `"all"` adds the requests that did not fail (P18). */
+  requests?: "all";
+};
+
+/**
+ * The two lists of a reply (F22, F24; behaviour 11; security.md M31, M99): the entries newer than
+ * `since` of the asked levels (DEFAULT_CONSOLE_LEVELS unless `levels`) that hold every word of
+ * `pattern`, newest first, at most AGENT_CONSOLE.errors and AGENT_CONSOLE.requests, and at most
+ * `limit` of the two together, one JSON object a line with every string redacted (P9); past
  * `maxBytes` of the two JSON-encoded texts together the oldest entries of either are left out.
- * Every entry left out is counted in `dropped`. The browser wraps each text in the
+ * Every entry left out that matched is counted in `dropped`. The browser wraps each text in the
  * untrusted-content delimiters.
  */
 export function consoleLists(
@@ -1039,23 +1551,36 @@ export function consoleLists(
   requests: readonly RequestEntry[],
   since: number,
   maxBytes: number,
+  { pattern, limit, levels = DEFAULT_CONSOLE_LEVELS }: ConsoleFilters = {},
 ): { errors: string; requests: string; dropped: number } {
   const newest = (a: { time: number }, b: { time: number }) => b.time - a.time;
-  const e = errors.filter((x) => x.time > since).sort(newest);
-  const r = requests.filter((x) => x.time > since).sort(newest);
+  const wanted = pattern === undefined ? [] : words(pattern);
+  const asked = new Set(levels);
+  const e = errors
+    .filter((x) => x.time > since && asked.has(x.level))
+    .map((x) => ({ time: x.time, fields: errorFields(x) }))
+    .filter((x) => holds(x.fields, wanted))
+    .sort(newest);
+  const r = requests
+    .filter((x) => x.time > since)
+    .map((x) => ({ time: x.time, fields: requestFields(x) }))
+    .filter((x) => holds(x.fields, wanted))
+    .sort(newest);
   const total = e.length + r.length;
   const shownE = e
     .slice(0, AGENT_CONSOLE.errors)
-    .map((x) => ({ time: x.time, text: errorLine(x), e: true }));
+    .map((x) => ({ time: x.time, text: jsonLine(x.fields), e: true }));
   const shownR = r
     .slice(0, AGENT_CONSOLE.requests)
-    .map((x) => ({ time: x.time, text: requestLine(x), e: false }));
+    .map((x) => ({ time: x.time, text: jsonLine(x.fields), e: false }));
+  const most = limit === undefined ? Infinity : limit;
   const encoder = new TextEncoder();
   // Each line counts with its \n (2 bytes in JSON); newest first across both lists.
   let bytes = 4;
   const outE: string[] = [];
   const outR: string[] = [];
   for (const x of [...shownE, ...shownR].sort(newest)) {
+    if (outE.length + outR.length >= most) break;
     const cost = encoder.encode(JSON.stringify(x.text)).length - 2 + 2;
     if (bytes + cost > maxBytes) break;
     bytes += cost;

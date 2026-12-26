@@ -130,7 +130,7 @@ describe("the built-in agent reads the result (B16)", () => {
       content: [
         {
           type: "text",
-          text: "Vimma's answer broke the control protocol: Vimma's result does not say ran.",
+          text: "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result does not say ran): tell the user, since Vimma and vimma-ctl may be of different releases.",
         },
       ],
     });

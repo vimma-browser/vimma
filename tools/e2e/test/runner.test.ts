@@ -282,11 +282,12 @@ describe("runScenarios", () => {
 });
 
 describe("the default budget", () => {
-  // The slowest CI suites ran at about 9.4 s of wall time a scenario, start and quit included:
-  // 300.1 s for 32 scenarios on #1884, 299.0 s for 32 on #1874 (the mochitest job's e2e step,
-  // 2026-12-01 and 02). A suite whose committed scenarios no longer fit at that pace times out at
-  // random on the slowest runners; this fails first, in the pull request that adds the scenario.
-  const WORST_SECONDS_PER_SCENARIO = 9.5;
+  // The slowest CI suite ran at about 10.7 s of wall time a scenario, start and quit included:
+  // 451 s for the first 42 of 47 scenarios on #2596 (2026-12-25), where 7.5 minutes ran out
+  // before the last five; earlier, 300.1 s for 32 on #1884. A suite whose committed scenarios no
+  // longer fit at that pace times out at random on the slowest runners; this fails first, in the
+  // pull request that adds the scenario.
+  const WORST_SECONDS_PER_SCENARIO = 11;
 
   it("fits every committed scenario at the slowest measured CI pace", () => {
     const dir = fileURLToPath(new URL("../../../tests/e2e/scenarios/", import.meta.url));

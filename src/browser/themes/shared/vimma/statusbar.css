@@ -74,6 +74,54 @@
   font-weight: bold;
 }
 
+/* The load's line along the bar's top edge (docs/specs/statusbar-load-progress.md decisions 9 to
+   11): inside the bar's box, so it never covers the page or the notices above the bar; 2px that
+   scale with the text like the bar's height. The module sets its width and state. */
+.vimma-sb-progress {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 0;
+  height: round(up, calc(2px * var(--vimma-font-scale, 1)), 1px);
+  background-color: var(--vimma-accent);
+  pointer-events: none;
+  /* settles between two of Firefox's progress notifications, at least 160 ms apart */
+  transition: width 250ms linear;
+
+  /* Reduced motion: no transition here or in a state below (docs/specs/m7-a11y.md behaviour 5,
+     checked by tools/test/chrome-css.test.ts), and the module removes the line at the end of a
+     load without the done or stopped state (statusbar-load-progress behaviour 9). */
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+  }
+
+  &[state="done"] {
+    opacity: 0;
+    transition:
+      width 300ms linear,
+      opacity 300ms linear;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
+  }
+
+  &[state="stopped"] {
+    opacity: 0;
+    transition: opacity 300ms linear;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none !important;
+    }
+  }
+
+  /* a tab switch or a new load: no slide from the old width */
+  &[instant] {
+    transition: none;
+  }
+}
+
 .vimma-sb-live,
 .vimma-sb-probe,
 .vimma-sb-sr {

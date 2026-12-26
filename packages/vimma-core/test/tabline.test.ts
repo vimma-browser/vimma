@@ -1,6 +1,6 @@
 // docs/specs/tab-line.md: what the tab line says, how it fits a width, and gb's labels.
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { TABLINE_SETTINGS, TABLINE_WIDTH } from "../src/config/defaults.ts";
 import {
   fitTabLine,
@@ -150,6 +150,26 @@ describe("tabLineEntries", () => {
     expect(lineWidth(fit)).toBeLessThanOrEqual(14);
   });
 
+  // docs/specs/agent-browser-parity.md behaviour 13: an agent acts in the tab, or did in the
+  // last 3 s.
+  test("a tab an agent acts in carries ◇ in its fixed columns", () => {
+    const entries = tabLineEntries(
+      [row(1, "mail"), row(2, "checkout at the shop", { active: true }), row(3, "docs")],
+      [],
+      new Set(["t2", "t9"]),
+    );
+    expect(entries.map((e) => e.agent)).toEqual([undefined, true, undefined]);
+    expect(tabLineEntries([row(1, "mail")], []).map((e) => e.agent)).toEqual([undefined]);
+    // "◇" and a space, kept when the name is cut, so the mark survives a narrow line.
+    const plain = { number: 2, name: "", pane: false, playing: false };
+    expect(itemWidth({ ...plain, agent: true })).toBe(itemWidth(plain) + 2);
+    const fit = fitTabLine(entries, { width: 22, nameWidth: 14 });
+    const marked = fit.items.find((i) => i.tabId === "t2");
+    expect(marked?.agent).toBe(true);
+    expect(marked?.name.endsWith("…")).toBe(true);
+    expect(lineWidth(fit)).toBeLessThanOrEqual(22);
+  });
+
   test("tabs shown in a pane of the shown split are marked (decision 11)", () => {
     const entries = tabLineEntries([row(1, "a"), row(2, "b"), row(3, "c")], ["t1", "t3"]);
     expect(entries.map((e) => e.pane)).toEqual([true, false, true]);
@@ -223,8 +243,8 @@ describe("fitTabLine", () => {
     });
   });
 
-  test("any names, marks, count and width: the current tab shows, counts add up, it never overflows, and no hidden neighbour would fit", () => {
-    fc.assert(
+  test("any names, marks, count and width: the current tab shows, counts add up, it never overflows, and no hidden neighbour would fit", async () => {
+    await fc.assert(
       fc.property(
         fc.array(tabArb, { minLength: 1, maxLength: 150 }),
         fc.integer({ min: 30, max: 300 }),
@@ -316,8 +336,8 @@ describe("fitTabLine with a hold", () => {
     expect(shown(fit)).toEqual([1, 2, 3, 4]);
   });
 
-  test("any valid hold: the current tab shows, counts add up, it never overflows", () => {
-    fc.assert(
+  test("any valid hold: the current tab shows, counts add up, it never overflows", async () => {
+    await fc.assert(
       fc.property(
         fc.array(tabArb, { minLength: 1, maxLength: 150 }),
         fc.integer({ min: 30, max: 300 }),
@@ -677,8 +697,8 @@ describe("labels in a narrow line (decision 13)", () => {
     }
   });
 
-  test("any names, count, width and typed prefix: only matching tabs from the first, counts add up, never wider, full", () => {
-    fc.assert(
+  test("any names, count, width and typed prefix: only matching tabs from the first, counts add up, never wider, full", async () => {
+    await fc.assert(
       fc.property(
         fc.array(tabArb, { minLength: 1, maxLength: 300 }),
         fc.integer({ min: 30, max: 300 }),

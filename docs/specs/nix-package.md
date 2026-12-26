@@ -1,7 +1,7 @@
 # Spec: nix-package
 
-Status: accepted (sub-PRs 1 to 4 built: the `nix` install type and its update steps, `vimma.nix`
-as a release asset, the tag-ref guard, and `nix.yml`) · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
+Status: implemented (sub-PRs 1 to 5; 0.1.35 is the first release `nix.yml` pushed to
+`vimma-browser/nix`) · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
 `tools/package/nixpkgs.json` (new), `tools/package/package.ts`, `tools/package/test/`,
 `.github/workflows/` (`nix.yml` new, `release.yml`, `pkgbuild.yml`, and the tag-ref guard of
 decision 13), `tools/test/workflow-tag-refs.test.ts` (new),
@@ -78,6 +78,9 @@ a security release without a step by hand.
    make `vimma-vimma.desktop` the default browser, as for the `.deb` (#855), and Vimma stays the
    default across updates. **Not checked yet:** the implementing pull request checks both on
    NixOS.
+   (Since changed: still not checked on a NixOS desktop. Sub-PR 5 checked the published
+   0.1.35 package in the official `nixos/nix` container, where there is no desktop to make
+   Vimma the default of; Make Default stays a hand check for a NixOS machine.)
 7. **Updates.** Firefox's updater is off, with no "Your browser is being managed by your
    organization" banner. Vimma's update check is on: the status bar announces a new release,
    `about:vimma` names the install type, and `:update` shows the steps for Nix (decision 7).
@@ -86,6 +89,8 @@ a security release without a step by hand.
    generation; quitting Vimma and starting it again runs the new one (decision 7).
    **Not checked yet:** this follows from `restartPlan()` (Research), and the implementing pull
    request checks it on NixOS.
+   (Since changed: still not checked on NixOS, for the same reason; the guide, limits.md and
+   `:update` say to quit and start Vimma after an update, as decided.)
 9. **A rollback meets the downgrade protection.** Started from a generation older than the one
    that last used the profile, Vimma stops at Firefox's prompt that the profile was used by a
    newer version instead of opening it. The guide says how to go back on purpose. The rollback
@@ -1162,6 +1167,13 @@ repository or ref.
 - A flake input with `nixos-rebuild switch`.
 - A rollback with `nixos-rebuild switch --rollback` or `nix profile rollback` (behaviour 9).
 - The first published release's push (behaviour 10).
+
+(Since changed: the first push, 0.1.35's, succeeded (behaviour 10). In the official `nixos/nix`
+container (Nix 2.36.1), `nix profile add github:vimma-browser/nix#vimma` named the element `vimma`,
+`nix profile upgrade vimma` ran against it, `default.nix` through `fetchTarball` built the same
+store path, `vimma --version` printed `Vimma 0.1.35 · Firefox 162.0.1`, and Vimma started under
+Xvfb with about:vimma's install type `Nix` (behaviours 1, 2 and 7, decision 7). The checks that
+need a NixOS desktop, a Wayland session or a second release are still hand checks.)
 
 ## Docs and changelog
 

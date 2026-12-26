@@ -515,3 +515,207 @@ add_task(async function the_export_bang_question_ignores_a_key_typed_as_it_appea
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), old, "nothing replaced");
   await reset();
 });
+
+// Behaviour 12 for an export: nothing a private window made or changed is written, by any of
+// the routes an export reads Places on.
+
+const MIRRORED = [
+  "[bookmarks.kept]",
+  '"docs/Guide" = "https://vimma.dev/docs"',
+  '"Calendar" = "https://calendar.example.com/"',
+  '"Mail" = "https://mail.example.com/"',
+  "",
+].join("\n");
+const FROM_PRIVATE = /secret|private\.example/;
+
+/** Runs `fn` with a private window focused, so that its changes count as that window's. */
+async function inPrivate(fn: () => Promise<void>) {
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  await SimpleTest.promiseFocus(priv);
+  try {
+    await fn();
+  } finally {
+    await BrowserTestUtils.closeWindow(priv);
+    await SimpleTest.promiseFocus(window);
+  }
+}
+
+/** Until everything a change started has run: no burst or settle waiting, and the queue idle. */
+async function quiet() {
+  const idle = () => mirror.burstTimer === null && mirror.settleTimer === null;
+  await waitUntil(idle, "no burst or settle waiting");
+  await mirror.tick(true);
+  await mirror.settledRuns();
+  await waitUntil(idle, "and none after the run");
+  await mirror.settledRuns();
+}
+
+/** The guid of the top-level toolbar folder `name`. */
+async function topFolderGuid(name: string) {
+  const bar = (await PlacesUtils.promiseBookmarksTree(toolbarGuid)) as Node;
+  return ((bar.children ?? []).find((c) => c.title === name) as Node).guid;
+}
+
+/** The titles of the bookmarks of `url`. */
+async function titlesOf(url: string) {
+  const titles: string[] = [];
+  await PlacesUtils.bookmarks.fetch({ url }, (b: { title: string }) => titles.push(b.title));
+  return titles;
+}
+
+add_task(async function export_bang_leaves_out_a_bookmark_a_private_window_made() {
+  await IOUtils.writeUTF8(bookmarksFile, MIRRORED);
+  await untilTopFolder("kept");
+  const kept = await topFolderGuid("kept");
+  await inPrivate(async () => {
+    await PlacesUtils.bookmarks.insert({
+      parentGuid: kept,
+      url: "https://private.example/",
+      title: "secret",
+    });
+    await quiet();
+  });
+  Assert.equal(mirror.base?.local?.length, 1, "a run listed it as a private window's");
+  Assert.ok(!FROM_PRIVATE.test(await IOUtils.readUTF8(bookmarksFile)), "and wrote none of it");
+
+  await exportBang();
+  const text = await IOUtils.readUTF8(bookmarksFile);
+  Assert.ok(!FROM_PRIVATE.test(text), `the export writes none of it: ${JSON.stringify(text)}`);
+  Assert.stringContains(text, '"Mail" = "https://mail.example.com/"', "the other lines are");
+  Assert.stringContains(
+    shownNoticeText(),
+    "1 made or changed in a private window",
+    "and the notice counts what it left out",
+  );
+  await quiet();
+  Assert.ok(!FROM_PRIVATE.test(await IOUtils.readUTF8(bookmarksFile)), "nor does the run after");
+  Assert.deepEqual(await titlesOf("https://private.example/"), ["secret"], "Firefox keeps it");
+  await reset();
+});
+
+for (const mode of [null, "vimma", "none"]) {
+  add_task(async function export_bang_of_a_file_with_an_error_writes_no_private_change() {
+    await IOUtils.writeUTF8(configFile, mode ? `[bookmarks]\nwrite_back = "${mode}"\n` : "");
+    await ConfigHost.reload();
+    const outside = await PlacesUtils.bookmarks.insert({
+      parentGuid: unfiledGuid,
+      url: "https://private.example/moved",
+      title: "elsewhere",
+    });
+    await IOUtils.writeUTF8(bookmarksFile, MIRRORED);
+    await untilTopFolder("kept");
+    const kept = await topFolderGuid("kept");
+    // The file stops reading, so no run handles what follows: export! is the way to repair it.
+    await IOUtils.writeUTF8(bookmarksFile, `${MIRRORED}broken\n`);
+    await quiet();
+    Assert.equal(mirror.paused?.why, "error", `${mode}: the file is paused`);
+    const mail = (await PlacesUtils.bookmarks.fetch({ url: "https://mail.example.com/" })) as {
+      guid: string;
+    };
+    await inPrivate(async () => {
+      await PlacesUtils.bookmarks.update({ guid: mail.guid, title: "secret title" });
+      await PlacesUtils.bookmarks.insert({
+        parentGuid: kept,
+        url: "https://private.example/new",
+        title: "secret new",
+      });
+      await PlacesUtils.bookmarks.update({ guid: outside.guid, parentGuid: kept, index: 0 });
+    });
+
+    await exportBang();
+    const text = await IOUtils.readUTF8(bookmarksFile);
+    Assert.ok(!FROM_PRIVATE.test(text), `${mode}: none of it is written: ${JSON.stringify(text)}`);
+    Assert.stringContains(
+      text,
+      '"Mail" = "https://mail.example.com/"',
+      `${mode}: the renamed bookmark is written as its line had it`,
+    );
+    await quiet();
+    await quiet();
+    const after = await IOUtils.readUTF8(bookmarksFile);
+    Assert.ok(!FROM_PRIVATE.test(after), `${mode}: nor by the run after: ${JSON.stringify(after)}`);
+    for (const c of await IOUtils.getChildren(dir)) {
+      if (!PathUtils.filename(c).startsWith("bookmarks.toml.bak")) continue;
+      Assert.ok(!FROM_PRIVATE.test(await IOUtils.readUTF8(c)), `${mode}: nor into a backup`);
+    }
+    // What a private window added stays in Firefox under "all"; under the other values the run
+    // puts it back as it does every change made in Firefox (Behaviour 14).
+    Assert.equal(
+      (await titlesOf("https://private.example/new")).length,
+      mode ? 0 : 1,
+      `${mode}: Firefox has the added bookmark as the mirror leaves it`,
+    );
+    Assert.deepEqual(
+      await titlesOf("https://mail.example.com/"),
+      ["Mail"],
+      `${mode}: and the rename is put back`,
+    );
+    await reset();
+  });
+}
+
+/**
+ * A quit and a start while the file has an error and a private window's rename waits in the
+ * profile: `act` runs after the start, before Places is ready and the marks are read again.
+ * Returns once `act` has ended and the start has finished.
+ */
+async function afterARestart(act: (ready: () => void) => Promise<void>) {
+  await IOUtils.writeUTF8(bookmarksFile, MIRRORED);
+  await untilTopFolder("kept");
+  await IOUtils.writeUTF8(bookmarksFile, `${MIRRORED}broken\n`);
+  await quiet();
+  Assert.equal(mirror.paused?.why, "error", "the file is paused");
+  const mail = (await PlacesUtils.bookmarks.fetch({ url: "https://mail.example.com/" })) as {
+    guid: string;
+  };
+  await inPrivate(async () => {
+    await PlacesUtils.bookmarks.update({ guid: mail.guid, title: "secret title" });
+  });
+  await mirror.privateSaved;
+  const init = mirror.initComplete;
+  let release: () => void = () => {};
+  mirror.deactivate();
+  mirror.initComplete = () => new Promise<void>((r) => (release = r));
+  mirror.activate();
+  try {
+    await act(() => release());
+  } finally {
+    mirror.initComplete = init;
+    release();
+    await mirror.settledRuns();
+  }
+  return mail.guid;
+}
+
+add_task(async function export_bang_right_after_a_start_waits_for_the_kept_marks() {
+  await afterARestart(async (ready) => {
+    const said = mirror.exportFile(window, true);
+    await mirror.settledRuns();
+    Assert.ok(!promptOpen(), "nothing is asked before the start has read what the profile kept");
+    ready();
+    await waitUntil(() => promptOpen(), "export! asks once it has");
+    await pastSettle();
+    EventUtils.synthesizeKey("y");
+    Assert.stringContains(await said, "bookmarks.toml written", "and writes");
+  });
+  const text = await IOUtils.readUTF8(bookmarksFile);
+  Assert.ok(!FROM_PRIVATE.test(text), `none of the rename is written: ${JSON.stringify(text)}`);
+  Assert.stringContains(text, '"Mail" = "https://mail.example.com/"', "its line is");
+  await reset();
+});
+
+add_task(async function forget_right_after_a_start_waits_for_the_kept_marks() {
+  let done = false;
+  const mail = await afterARestart(async (ready) => {
+    const said = mirror.forget().then((s: string) => {
+      done = true;
+      return s;
+    });
+    await mirror.settledRuns();
+    Assert.ok(!done, "nothing is forgotten before the start has read what the profile kept");
+    ready();
+    Assert.stringContains(await said, "forgotten", "forget goes on once it has");
+  });
+  Assert.deepEqual(mirror.base?.local, [mail], "the renamed bookmark is listed as a private one");
+  await reset();
+});

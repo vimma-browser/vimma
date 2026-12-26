@@ -45,6 +45,7 @@ import type { SplitItem } from "../core/splits.mjs";
 import type { BookmarkItem } from "../core/bookmark-open.mjs";
 import type { ApiItem, PickState, ViewLine } from "../core/api-list.mjs";
 import type { LogFilter } from "../core/agent-prompt.mjs";
+import type { AllowanceItem } from "../core/mcp-sites.mjs";
 /**
  * `hint`: the keys that act in the view; `pick`: a seen list's or a kept recorded service's, from
  * which PICK_KEY opens the picker of its operations; `kept`: the kept service's
@@ -56,6 +57,7 @@ export const WORKSPACE_PICKER_ID = "vimma-workspace-picker";
 export const ADDON_PICKER_ID = "vimma-addon-picker";
 export const COMMAND_PICKER_ID = "vimma-command-picker";
 export const MCP_LOG_ID = "vimma-mcp-log";
+export const MCP_SITES_ID = "vimma-mcp-sites";
 export const MESSAGES_ID = "vimma-messages";
 export const PERMISSION_PICKER_ID = "vimma-permission-picker";
 export const POPUP_PICKER_ID = "vimma-popup-picker";
@@ -101,6 +103,8 @@ interface PickerHost {
   download?: (key: string, id: string) => void;
   /** a key on a service file's row of `:api list`; the picker stays open unless the host closes it */
   api?: (key: string, id: string) => void;
+  /** `d` on a row of `:mcp sites`; the picker stays open */
+  allowance?: (id: string) => void;
 }
 
 /**
@@ -282,6 +286,20 @@ export const MCP_LOG: PickerLook = {
   empty: "No agent calls since :mcp on.",
 };
 
+/**
+ * `:mcp sites` (docs/specs/agent-browser-parity.md behaviour 14): each connected agent under its
+ * name, its grant, its task's sites and the buttons `a` allowed; `d` ends the selected one.
+ */
+export const MCP_SITES: PickerLook = {
+  id: MCP_SITES_ID,
+  title: "Agent grants and sites",
+  listLabel: "Each connected agent's grant, its task's sites and its allowed buttons",
+  hint: "d end · j/k move · / search · Esc close",
+  cells: (item: AllowanceItem) => [item.what, item.detail],
+  empty: "No agent is connected.",
+  heading: (item: AllowanceItem) => item.heading,
+};
+
 /** `:messages` (issue #1686): the window's last notices, newest first. */
 export const MESSAGES: PickerLook = {
   id: MESSAGES_ID,
@@ -452,6 +470,7 @@ export class GotoPicker {
     if (effect?.type === "permission") this.host.permission?.(effect.op, effect.id);
     if (effect?.type === "download") this.host.download?.(effect.key, effect.id);
     if (effect?.type === "api") this.host.api?.(effect.key, effect.id);
+    if (effect?.type === "allowance") this.host.allowance?.(effect.id);
   }
 
   /**

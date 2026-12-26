@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { buildIndex } from "../src/api/openapi-index.ts";
 import { readDescription } from "../src/api/recorded-description.ts";
@@ -654,9 +654,9 @@ describe("properties of every description", () => {
     expect(validOpenApi(param)).toBe(false);
   });
 
-  test("the document is OpenAPI 3.1, and each schema in it is JSON Schema 2020-12", () => {
+  test("the document is OpenAPI 3.1, and each schema in it is JSON Schema 2020-12", async () => {
     expectValid(exported());
-    fc.assert(
+    await fc.assert(
       fc.property(recordedDescription(), (raw) => {
         const r = readDescription(JSON.stringify(raw));
         if (!("description" in r)) throw new Error(r.error);
@@ -682,7 +682,7 @@ describe("properties of every description", () => {
     );
   });
 
-  test("every string of the document is a fixed word or a string of the description", () => {
+  test("every string of the document is a fixed word or a string of the description", async () => {
     const fixed = new Set([
       ...strings({
         openapi: OPENAPI_VERSION,
@@ -704,7 +704,7 @@ describe("properties of every description", () => {
         .split(" "),
       ...["graphql", "method", "same path on another host", "same path"],
     ]);
-    fc.assert(
+    await fc.assert(
       fc.property(recordedDescription(), (raw) => {
         const r = readDescription(JSON.stringify(raw));
         if (!("description" in r)) throw new Error(r.error);
@@ -746,8 +746,8 @@ describe("properties of every description", () => {
     );
   });
 
-  test("no schema holds a keyword that states a value", () => {
-    fc.assert(
+  test("no schema holds a keyword that states a value", async () => {
+    await fc.assert(
       fc.property(recordedDescription(), (raw) => {
         const r = readDescription(JSON.stringify(raw));
         if (!("description" in r)) throw new Error(r.error);
@@ -763,8 +763,8 @@ describe("properties of every description", () => {
     );
   });
 
-  test("the document indexes: buildIndex gives the same ids, methods and paths", () => {
-    fc.assert(
+  test("the document indexes: buildIndex gives the same ids, methods and paths", async () => {
+    await fc.assert(
       fc.property(recordedDescription(), (raw) => {
         const r = readDescription(JSON.stringify(raw));
         if (!("description" in r)) throw new Error(r.error);
@@ -785,8 +785,8 @@ describe("properties of every description", () => {
 
   test(
     "any description readDescription accepts exports without throwing",
-    () => {
-      fuzz(
+    async () => {
+      await fuzz(
         "recorded export",
         fc.property(recordedDescription(12), (raw) => {
           const r = readDescription(JSON.stringify(raw));

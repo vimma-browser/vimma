@@ -12,6 +12,7 @@
 import { nfkc } from "../text/strings.ts";
 import { CLI_IDS } from "./agent-cli.ts";
 import { isSiteKey } from "./task-sites.ts";
+import { PLAN_TOOL } from "./agent-plan.ts";
 
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";
@@ -31,13 +32,15 @@ export type McpCommand =
   | { kind: "revoke" }
   | { kind: "log"; filter?: string }
   | { kind: "request" }
+  | { kind: "sites" }
   | { kind: "refuse"; text: string };
 
 /**
- * `:mcp [on|off|revoke|forget|log [<text>]|request]` (`log`: docs/specs/mcp-drive.md D14, its
+ * `:mcp [on|off|revoke|forget|log [<text>]|request|sites]` (`log`: docs/specs/mcp-drive.md D14, its
  * filter docs/specs/agent-apis.md behaviour 62; `request`:
  * the waiting question's whole text, such as a save's file, docs/specs/agent-export.md
- * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8).
+ * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8; `sites`: what
+ * each agent is allowed, docs/specs/agent-browser-parity.md behaviour 14).
  */
 export function parseMcpCommand(text: string | undefined): McpCommand {
   const [
@@ -50,10 +53,13 @@ export function parseMcpCommand(text: string | undefined): McpCommand {
   if (!word) return { kind: "status" };
   // docs/specs/agent-apis.md behaviour 62: the rest of the line is the filter, as typed.
   if (word === "log" && rest.length) return { kind: "log", filter: rest.join(" ") };
-  if (!rest.length && ["on", "off", "forget", "revoke", "log", "request"].includes(word)) {
-    return { kind: word as "on" | "off" | "forget" | "revoke" | "log" | "request" };
+  if (!rest.length && ["on", "off", "forget", "revoke", "log", "request", "sites"].includes(word)) {
+    return { kind: word as "on" | "off" | "forget" | "revoke" | "log" | "request" | "sites" };
   }
-  return { kind: "refuse", text: ":mcp takes on, off, revoke, forget, log [<text>] or request" };
+  return {
+    kind: "refuse",
+    text: ":mcp takes on, off, revoke, forget, log [<text>], request or sites",
+  };
 }
 
 export type McpSwitchState = {
@@ -212,6 +218,10 @@ export const AGENT_TOOLS = Object.freeze({
   "agent-console": "vimma_console",
   "agent-bookmarklet": "vimma_bookmarklet",
   "agent-hover": "vimma_hover",
+  "agent-wait": "vimma_wait",
+  "agent-inspect": "vimma_inspect",
+  "agent-plan": PLAN_TOOL,
+  "agent-press": "vimma_press",
   "agent-api-find": "vimma_api_find",
   "agent-api-call": "vimma_api_call",
   "agent-api-propose": "vimma_api_propose",
@@ -288,8 +298,8 @@ export const ELEMENTS_RATE = Object.freeze({ max: 30, ms: 60_000 });
 
 /**
  * `agent-activate` requests per connection in any window of `ms` (mcp-forms F26, security.md
- * M32), counted when asked, and shared with `agent-fill` and `agent-hover` (docs/specs/hover.md
- * decision 9, M67): a grant runs clicks unasked and must
+ * M32), counted when asked, and shared with `agent-fill`, `agent-hover` (docs/specs/hover.md
+ * decision 9, M67) and `agent-press` (agent-browser-parity P16, M108): a grant runs clicks unasked and must
  * not flood a page, and a refused call must not loop.
  */
 export const ACT_RATE = Object.freeze({ max: 30, ms: 60_000 });
@@ -305,6 +315,23 @@ export const SCREENSHOT_RATE = Object.freeze({ max: 12, ms: 60_000 });
  * M32), counted when asked.
  */
 export const CONSOLE_RATE = Object.freeze({ max: 30, ms: 60_000 });
+/**
+ * `agent-wait` requests per connection in any window of `ms` (agent-browser-parity behaviour
+ * 10), counted when asked: its own rate, as a read's, so that waits never take a list's or a
+ * click's place.
+ */
+export const WAIT_RATE = Object.freeze({ max: 30, ms: 60_000 });
+/**
+ * `agent-inspect` requests per connection in any window of `ms` (agent-browser-parity P22),
+ * counted when asked: its own rate, as a read's, so that inspects never take a list's place.
+ */
+export const INSPECT_RATE = Object.freeze({ max: 30, ms: 60_000 });
+/**
+ * `agent-plan` requests per connection in any window of `ms` (agent-browser-parity P23, security.md
+ * M109), counted when asked, as a show's: a plan asks every time, so a refused one must not be
+ * put to the user again in a loop.
+ */
+export const PLAN_RATE = Object.freeze({ max: 6, ms: 60_000 });
 
 /**
  * `[mcp] api_per_minute`'s default and bounds' window: the reads a minute of a service the user
@@ -924,7 +951,10 @@ export class AgentQueue {
       grants = false,
     }: { always?: boolean; covered?: true | string; grants?: boolean } = {},
   ): Admission {
-    const always = asked || ALWAYS_ASK.includes(tool);
+    // agent-browser-parity P23: a plan asks every time, under a grant too, and no cover lets it
+    // run unasked, whatever the caller passed; its `a` grants as the first call's question's does.
+    const plan = tool === PLAN_TOOL;
+    const always = asked || plan || ALWAYS_ASK.includes(tool);
     const c = this.conns.get(conn);
     if (!c) return { kind: "deny", reason: "busy" };
     // Only `x` mutes for good (decision 13): the agent is told which mute it met, since waiting
@@ -933,7 +963,7 @@ export class AgentQueue {
       return { kind: "deny", reason: c.mutedUntil === Infinity ? "ignored" : "muted" };
     }
     if (c.grant && c.grant <= now) setGrant(c, 0);
-    const cover = ALWAYS_ASK.includes(tool) ? undefined : covered;
+    const cover = ALWAYS_ASK.includes(tool) || plan ? undefined : covered;
     if (c.grant && (!always || isCovered(c, cover))) {
       if (always && typeof cover === "string") countSends(c, cover);
       return { kind: "run", grant: { conn, until: c.grant } };
@@ -943,7 +973,9 @@ export class AgentQueue {
       return { kind: "deny", reason: "busy" };
     }
     const id = this.nextId++;
-    const grantable = grants && always && typeof cover === "string";
+    // A plan's `a` grants only when the caller asks it to: the browser does so when no grant is
+    // in force, as the question's hint offers `a` only then (agent-browser-parity P23).
+    const grantable = grants && (plan || (always && typeof cover === "string"));
     // agent-chat-v2 V1: a checkpoint (a question the conversation's grant does not cover) asked
     // by a conversation of the chat waits until the user answers. A harmless form (`covered`
     // true) and a token service's read (`grantable`) run under the grant, so asked without one
@@ -1056,8 +1088,8 @@ export class AgentQueue {
     if (
       answer.kind === "grant" &&
       request.grants &&
-      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`)
-      typeof request.covered === "string"
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`) or for a plan asked with `grants`
+      (typeof request.covered === "string" || request.tool === PLAN_TOOL)
     ) {
       // agent-apis behaviour 16: `a` on a token service's read covers that service until the
       // grant ends, making the grant when there is none; a grant already in force keeps its end.
@@ -1066,14 +1098,16 @@ export class AgentQueue {
       const made = !c.grant;
       const until = made ? now + Math.max(1, answer.minutes) * 60_000 : c.grant;
       if (made) setGrant(c, until);
-      const key = request.covered;
-      (c.allowed ??= new Set()).add(key);
+      // A plan (agent-browser-parity P23) adds no allowance: its sites are the host's to note.
+      const key = typeof request.covered === "string" ? request.covered : undefined;
+      if (key !== undefined) (c.allowed ??= new Set()).add(key);
       // The same connection's waiting calls this grant now covers run: page tools when the grant
       // is new, and the same service's reads.
       const released = this.queue.filter(
         (r) =>
           r.conn === request.conn &&
-          ((made && (!r.always || r.covered === true)) || (r.always && r.covered === key)),
+          ((made && (!r.always || r.covered === true)) ||
+            (key !== undefined && r.always && r.covered === key)),
       );
       for (const r of released) this.#drop(r.id);
       return {
@@ -1157,14 +1191,17 @@ export class AgentQueue {
   }
 
   /**
-   * End `conn`'s grant only (`ctrl+Enter`, stopping a conversation: builtin-agent B18).
-   * @returns whether there was one
+   * End `conn`'s grant only (`ctrl+Enter`, stopping a conversation: builtin-agent B18; `d` in
+   * `:mcp sites`).
+   * @param now  a grant that ran out before it was no grant to end
+   * @returns whether there was one in force
    */
-  endGrant(conn: ConnId): boolean {
+  endGrant(conn: ConnId, now = 0): boolean {
     const c = this.conns.get(conn);
     if (!c || !c.grant) return false;
+    const was = c.grant > now;
     setGrant(c, 0);
-    return true;
+    return was;
   }
 
   /**
@@ -1283,6 +1320,34 @@ export class AgentQueue {
       if (had) n++;
     }
     return n;
+  }
+
+  /**
+   * The allowances `conn`'s grant in force at `now` holds (`:mcp sites`,
+   * docs/specs/agent-browser-parity.md behaviour 14): each key `a` or a site's `y` made, in the
+   * order made, with the sends a form's allowance has left (mcp-form-count FC1).
+   */
+  allowances(conn: ConnId, now: number): { key: string; left?: number }[] {
+    const c = this.conns.get(conn);
+    if (!c || !(c.grant > now)) return [];
+    // Stryker disable next-line ArrayDeclaration: no key in place of a missing set
+    return [...(c.allowed ?? [])].map((key) => {
+      const left = c.sends?.get(key);
+      return left === undefined ? { key } : { key, left };
+    });
+  }
+
+  /**
+   * Ends one allowance of `conn`'s grant (`d` in `:mcp sites`, behaviour 14): what it allowed
+   * asks again; the grant and its other allowances stay.
+   * @returns whether it held one under `key`
+   */
+  endAllowance(conn: ConnId, key: string): boolean {
+    const c = this.conns.get(conn);
+    if (!c?.allowed?.has(key)) return false;
+    c.allowed.delete(key);
+    c.sends?.delete(key);
+    return true;
   }
 
   /**

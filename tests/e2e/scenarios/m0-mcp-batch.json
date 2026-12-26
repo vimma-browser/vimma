@@ -1,0 +1,333 @@
+{
+  "name": "m0-mcp-batch",
+  "description": "docs/specs/agent-browser-parity.md behaviour 12, P10: the real vimma-ctl mcp runs vimma_batch on a real build, each step sent to Vimma as a call of its own. Under a grant, a batch opens form.html, lists it, fills its email and name fields and clicks its submit button, which asks the send-form question as a call alone would; n stops the batch there, with the earlier results kept and the step not run listed. A batch that lists form.html, then loads long.html and clicks a label of the list stops at the click, refused as a label of an earlier page. The same first batch answered y runs every step, its last listing the tab on form-sent.html. The window stays on main with its own page selected.",
+  "timeoutSeconds": 120,
+  "steps": [
+    {
+      "wait-for-state": {
+        "workspace": "main"
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "open": "fixture:long.html"
+    },
+    {
+      "wait-for-state": {
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "hold": true
+    },
+    {
+      "mcp": {
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-11-25",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "claude-code",
+            "version": "2.1.0"
+          }
+        },
+        "as": "init"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "init",
+        "expect": {
+          "result": {
+            "protocolVersion": "2025-11-25"
+          }
+        }
+      }
+    },
+    {
+      "mcp": {
+        "method": "notifications/initialized"
+      }
+    },
+    {
+      "keys": ": m c p space o n enter"
+    },
+    {
+      "sleep": 0.5
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_open",
+          "arguments": {
+            "url": "fixture:long.html"
+          }
+        },
+        "as": "open1"
+      }
+    },
+    {
+      "wait-for-state": {
+        "notice": false,
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      }
+    },
+    {
+      "keys": "1 5 a"
+    },
+    {
+      "mcp-result": {
+        "of": "open1",
+        "expect": {
+          "result": {
+            "content": [
+              {
+                "type": "text"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_batch",
+          "arguments": {
+            "steps": [
+              {
+                "tool": "vimma_open",
+                "args": {
+                  "url": "fixture:form.html",
+                  "tab": "$open1.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace"
+                }
+              },
+              {
+                "tool": "vimma_elements"
+              },
+              {
+                "tool": "vimma_fill",
+                "args": {
+                  "fields": [
+                    {
+                      "label": "a",
+                      "value": "ada@example.com"
+                    },
+                    {
+                      "label": "s",
+                      "value": "Ada Lovelace"
+                    }
+                  ]
+                }
+              },
+              {
+                "tool": "vimma_activate",
+                "args": {
+                  "label": "f"
+                }
+              },
+              {
+                "tool": "vimma_tabs"
+              }
+            ]
+          }
+        },
+        "as": "refused"
+      }
+    },
+    {
+      "wait-for-state": {
+        "notice": false,
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "keys": "n"
+    },
+    {
+      "mcp-result": {
+        "of": "refused",
+        "expect": {
+          "result": {
+            "isError": true
+          }
+        },
+        "contains": [
+          "[step 1 of 5: vimma_open]",
+          "[step 2 of 5: vimma_elements]",
+          "[step 3 of 5: vimma_fill]",
+          "[step 4 of 5: vimma_activate, which stopped the batch]",
+          "step 4 of 5 (vimma_activate) did not succeed, so step 5 (vimma_tabs) was not run"
+        ]
+      }
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_batch",
+          "arguments": {
+            "steps": [
+              {
+                "tool": "vimma_open",
+                "args": {
+                  "url": "fixture:form.html",
+                  "tab": "$open1.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace"
+                }
+              },
+              {
+                "tool": "vimma_elements"
+              },
+              {
+                "tool": "vimma_open",
+                "args": {
+                  "url": "fixture:long.html",
+                  "tab": "$open1.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace"
+                }
+              },
+              {
+                "tool": "vimma_activate",
+                "args": {
+                  "label": "f"
+                }
+              },
+              {
+                "tool": "vimma_tabs"
+              }
+            ]
+          }
+        },
+        "as": "stale"
+      }
+    },
+    {
+      "mcp-result": {
+        "of": "stale",
+        "expect": {
+          "result": {
+            "isError": true
+          }
+        },
+        "contains": [
+          "[step 4 of 5: vimma_activate, which stopped the batch]",
+          "earlier page",
+          "step 4 of 5 (vimma_activate) did not succeed, so step 5 (vimma_tabs) was not run"
+        ]
+      }
+    },
+    {
+      "sleep": 1.8
+    },
+    {
+      "mcp": {
+        "method": "tools/call",
+        "params": {
+          "name": "vimma_batch",
+          "arguments": {
+            "steps": [
+              {
+                "tool": "vimma_open",
+                "args": {
+                  "url": "fixture:form.html",
+                  "tab": "$open1.result.content.0.text~ in tab (\\w+) of Vimma's agent workspace"
+                }
+              },
+              {
+                "tool": "vimma_elements"
+              },
+              {
+                "tool": "vimma_fill",
+                "args": {
+                  "fields": [
+                    {
+                      "label": "a",
+                      "value": "ada@example.com"
+                    },
+                    {
+                      "label": "s",
+                      "value": "Ada Lovelace"
+                    }
+                  ]
+                }
+              },
+              {
+                "tool": "vimma_activate",
+                "args": {
+                  "label": "f"
+                }
+              },
+              {
+                "tool": "vimma_tabs"
+              }
+            ]
+          }
+        },
+        "as": "sent"
+      }
+    },
+    {
+      "wait-for-state": {
+        "notice": false,
+        "agent": {
+          "waiting": 1,
+          "armed": true
+        }
+      },
+      "timeoutSeconds": 20
+    },
+    {
+      "keys": "y"
+    },
+    {
+      "mcp-result": {
+        "of": "sent",
+        "expect": {
+          "jsonrpc": "2.0"
+        },
+        "contains": ["[step 4 of 5: vimma_activate]", "[step 5 of 5: vimma_tabs]", "form-sent.html"]
+      }
+    },
+    {
+      "assert-state": {
+        "workspace": "main",
+        "tabs": [
+          {},
+          {
+            "selected": true,
+            "title": "long top navigate"
+          }
+        ]
+      }
+    },
+    {
+      "keys": ": m c p space o f f enter"
+    }
+  ]
+}

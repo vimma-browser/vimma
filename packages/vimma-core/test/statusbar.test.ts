@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   WORKSPACE_COLOR_TOKENS,
   displayUrl,
@@ -312,6 +312,38 @@ describe("status bar segments", () => {
     expect(texts(statusSegments({ ...base, pane: { index: 1, count: 2 } })).pane).toBe("pane 1/2");
   });
 
+  // docs/specs/statusbar-load-progress.md behaviours 3 and 5.
+  test("the load percentage reads NN% and keeps the loading segment's place in a narrow bar", () => {
+    expect(texts(statusSegments({ ...base, loading: true, progress: 0.99 })).loading).toBe("99%");
+    const input: StatusInput = {
+      mode: "normal",
+      loading: true,
+      progress: 0.42,
+      tab: {
+        index: 1,
+        count: 2,
+        title: "A rather long page title",
+        url: "https://www.example.com/some/long/path",
+        origin: { host: "www.example.com", base: "example.com" },
+      },
+    };
+    const segs = statusSegments(input);
+    for (let w = 1; w <= statusWidth(segs) + 1; w++) {
+      const fit = fitStatus(segs, w);
+      const ids = fit.map((s) => s.id);
+      const at = `${w}: ${fit.map((s) => s.text).join("|")}`;
+      // The URL gives way before the percentage.
+      if (ids.includes("url")) expect(ids, at).toContain("loading");
+      // The percentage gives way before the title is cut.
+      const title = fit.find((s) => s.id === "title");
+      if (title && title.text !== "A rather long page title") {
+        expect(ids, at).not.toContain("loading");
+      }
+      const loading = fit.find((s) => s.id === "loading");
+      if (loading) expect(loading.text, at).toBe("42%");
+    }
+  });
+
   test("a hidden view (side-panel-unsplit decision 27): split N hidden, dim, cut first", () => {
     const segs = statusSegments({ ...base, pane: { index: 2, count: 3, hidden: true } });
     expect(texts(segs).pane).toBe("split 3 hidden");
@@ -509,6 +541,37 @@ describe("status bar segments", () => {
     expect(fitted).not.toContain("url");
   });
 
+  // docs/specs/agent-browser-parity.md behaviour 13, P25: who acts in the tab the window shows,
+  // static and in the agent segment's colour, beside it.
+  test("◇ claude-code working here while an agent acts in the selected tab", () => {
+    const agent = { waiting: 0, minutes: Infinity, ran: false };
+    expect(statusSegments({ ...base, agent }).some((s) => s.id === "agent-here")).toBe(false);
+    const all = statusSegments({ ...base, agent, agentHere: "claude-code" });
+    const here = all.find((s) => s.id === "agent-here");
+    expect(here).toMatchObject({
+      text: "◇ \u2068claude-code\u2069 working here",
+      fg: "--vimma-text-cyan",
+      bg: null,
+      side: "right",
+      cut: "end",
+    });
+    expect(here?.dot).toBeUndefined();
+    // Just before the agent segment, which it does not replace: a question waiting still shows.
+    const ids = all.map((s) => s.id);
+    expect(ids.indexOf("agent-here")).toBe(ids.indexOf("agent") - 1);
+    const asked = statusSegments({ ...base, agent: { ...agent, waiting: 1 }, agentHere: "x" });
+    expect(asked.find((s) => s.id === "agent")?.text).toBe("◇ agent 1?");
+    // It outlasts the title and the URL, and gives way to the workspace and the agent segment,
+    // its agent's name cut first.
+    const p = (id: string) => all.find((s) => s.id === id) as Segment;
+    expect(p("agent-here").priority).toBeLessThan(p("title").priority);
+    expect(p("agent-here").priority).toBeGreaterThan(p("agent").priority);
+    const long = statusSegments({ ...base, agent, agentHere: "a".repeat(80) });
+    const fitted = fitStatus(long, 60).find((s) => s.id === "agent-here");
+    expect(fitted?.text.startsWith("◇ \u2068aaa")).toBe(true);
+    expect(fitted?.text.endsWith("…")).toBe(true);
+  });
+
   test("displayUrl drops http(s) and a lone trailing slash", () => {
     expect(displayUrl("https://github.com/")).toBe("github.com");
     expect(displayUrl("http://a.org/b/")).toBe("a.org/b/");
@@ -578,7 +641,7 @@ describe("truncation", () => {
     expect(renderBar(input, 0)).toEqual([]);
   });
 
-  test("properties: fits, keeps mode and order, gives way least important first", () => {
+  test("properties: fits, keeps mode and order, gives way least important first", async () => {
     const seg = fc.record({
       text: fc.string({
         unit: fc.constantFrom("a", "b", " ", "家", "e\u0301", "😀"),
@@ -590,7 +653,7 @@ describe("truncation", () => {
       cut: fc.constantFrom("end", "middle", "none"),
       side: fc.constantFrom("left", "right"),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 1, maxLength: 8 }),
         fc.array(seg, { maxLength: 8 }),
@@ -699,10 +762,10 @@ describe("status bar with the toolbar hidden", () => {
     expect(texts(statusSegments(hidden)).url).toBe("github.com");
   });
 
-  test("with the toolbar shown the segments are exactly today's, whatever the new inputs say", () => {
+  test("with the toolbar shown the segments are exactly today's, whatever the new inputs say", async () => {
     const security = fc.constantFrom("secure", "insecure", "neutral", undefined);
     const url = fc.constantFrom("http://a.org/", "https://b.org/x", "about:vimma", null);
-    fc.assert(
+    await fc.assert(
       fc.property(
         security,
         fc.boolean(),
@@ -823,9 +886,9 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     expect(truncateUrl("about:preferences#privacy", 12, null)).toBe("about:prefe…");
   });
 
-  test("property: at any width the URL is whole, keeps its base domain, or is gone with the title", () => {
+  test("property: at any width the URL is whole, keeps its base domain, or is gone with the title", async () => {
     const label = fc.stringMatching(/^[a-z0-9-]{1,12}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(label, { minLength: 0, maxLength: 6 }),
         fc.array(label, { minLength: 1, maxLength: 2 }),
@@ -988,9 +1051,9 @@ describe("the security cues outrank the kept URL", () => {
     }
   });
 
-  test("property: from 40 to 160 columns the cues stay, the URL shows, the URL never cuts the mode", () => {
+  test("property: from 40 to 160 columns the cues stay, the URL shows, the URL never cuts the mode", async () => {
     const label = fc.stringMatching(/^[a-z0-9]{1,63}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(label, { maxLength: 3 }),
         label,

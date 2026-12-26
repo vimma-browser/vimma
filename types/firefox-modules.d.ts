@@ -28,6 +28,18 @@ interface VimmaModules {
   "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs": { ctypes: CtypesModule };
   // engine/toolkit/components/places/PlacesUtils.sys.mjs
   "resource://gre/modules/PlacesUtils.sys.mjs": { PlacesUtils: PlacesUtilsApi };
+  // engine/browser/components/places/PlacesUIUtils.sys.mjs: the class every bookmark editor of
+  // Firefox saves through and the function that opens every bookmark dialog, both of which the
+  // bookmarks.toml mirror replaces to note the editor's window (config/BookmarksFile.sys.mts).
+  "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs": {
+    PlacesUIUtils: {
+      BookmarkState: new (options: { autosave?: boolean }) => { save(): Promise<string> };
+      showBookmarkDialog(
+        info: { bookmarkState?: unknown },
+        parent?: Window | null,
+      ): Promise<string | undefined>;
+    };
+  };
   // engine/browser/components/places/PlacesBrowserStartup.sys.mjs: set once Places' browser
   // start-up (its restore included) is done and places-browser-init-complete was notified.
   "moz-src:///browser/components/places/PlacesBrowserStartup.sys.mjs": {
@@ -91,6 +103,11 @@ interface VimmaModules {
       /** The reopened tab; throws for an index the source has no closed tab at. */
       undoCloseTab(source: Window, index: number, targetWindow?: Window): MozTabbrowserTab;
       forgetClosedTab(source: Window, index: number): void;
+      /** Throws for a closedId no window has a closed tab with. */
+      forgetClosedTabById(
+        closedId: number,
+        source?: Window | { sourceWindowId: string } | { includePrivate: boolean },
+      ): void;
       forgetClosedWindow(index: number): void;
     };
   };

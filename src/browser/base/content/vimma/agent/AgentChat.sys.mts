@@ -605,7 +605,11 @@ async function runTool(
 ) {
   const mapped = toolCommand(name, args);
   if (!mapped) {
-    return failureResult({ kind: "refused", code: "invalid-args", message: `no tool ${name}` });
+    return failureResult({
+      kind: "refused",
+      code: "failed",
+      message: `there is no tool ${name}: call one of the tools listed`,
+    });
   }
   const rid = nextRid++;
   // The checks a socket request gets (control protocol 2), before anything is asked.
@@ -615,7 +619,7 @@ async function runTool(
   );
   if (!check.valid) {
     const message = check.errors.map((e) => e.replace(/^args\./, "")).join("; ");
-    return failureResult({ kind: "refused", code: "invalid-args", message });
+    return failureResult({ kind: "refused", code: "invalid-args", message }, name);
   }
   let failure = await runOnce(c, name, args, mapped, rid, signal);
   if ("content" in failure) return failure;
@@ -872,7 +876,10 @@ export const AgentChat = {
       c.asking = ask;
       // docs/specs/agent-task-sites.md T2: the hosts the user names in the conversation, a
       // message restored from an earlier session included, are sites of its tasks.
-      for (const m of c.stored) if (m.kind === "user") noteUserText(c.conn, m.text);
+      // A site `d` ended in `:mcp sites` stays ended until a new message names it.
+      for (const m of c.stored) {
+        if (m.kind === "user") noteUserText(c.conn, m.text, { restored: true });
+      }
       noteUserText(c.conn, text);
       return ask ? AgentGate.endGrant(c.conn) : AgentGate.grantConnection(c.conn);
     };

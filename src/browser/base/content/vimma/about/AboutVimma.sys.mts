@@ -21,7 +21,6 @@ import { ConfigHost } from "../config/ConfigHost.sys.mjs";
 import { ENABLED_PREF, VimmaControl } from "../ctl/VimmaControl.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
-import { tutorHiddenNames } from "../host/tutor-ops.mjs";
 import { ControlHost } from "../host/control-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
@@ -379,7 +378,6 @@ export const AboutVimma = {
       ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
     const configPath = ConfigHost.path;
     const named = (e: ConfigError) => formatConfigError(e, e.file ?? ConfigHost.errorsPath);
-    const hiddenNames = tutorHiddenNames();
     const theme = ThemeHost.status;
     // A normal window's page lists no private window (private-workspace decision 8b).
     const windows = (lazy.BrowserWindowTracker.orderedWindows as BrowserWindow[]).filter(
@@ -423,15 +421,12 @@ export const AboutVimma = {
           formatConfigError(e, e.filePath ?? ConfigHost.errorsPath),
         ),
       },
-      bindings: bindingTable(keymap)
-        // docs/specs/tutor.md behaviour 7: no tutor row while its feature is off.
-        .filter((r) => !hiddenNames.includes(r.name))
-        .map((r) => ({
-          name: r.name,
-          group: r.group,
-          bindings: r.bindings,
-          overridden: r.overridden,
-        })),
+      bindings: bindingTable(keymap).map((r) => ({
+        name: r.name,
+        group: r.group,
+        bindings: r.bindings,
+        overridden: r.overridden,
+      })),
       theme: {
         ...theme,
         name:
@@ -463,6 +458,13 @@ export const AboutVimma = {
    */
   workspaceNotes(data: AboutData): string[] {
     return workspaceReport(data.workspaces).slice(1);
+  },
+
+  /**
+   * The report of `win` as it is now, for `:bug` (HostServices, so without `this`).
+   */
+  async reportNow(win: BrowserWindow): Promise<string> {
+    return AboutVimma.report(await AboutVimma.collect(win));
   },
 
   /**

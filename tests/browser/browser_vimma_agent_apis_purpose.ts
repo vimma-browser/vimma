@@ -247,7 +247,8 @@ add_task(async function a_base_the_description_does_not_name_is_refused_without_
     Assert.equal(
       r.error?.message,
       `the description at ${SPEC} does not name https://example.com as its server, so base is ` +
-        "not the service's own address; nothing was asked",
+        "not the service's own address; nothing was asked: correct base and call " +
+        "vimma_api_propose again",
     );
     Assert.equal(await descriptions(), 1, "the description was read to check it");
     // A description that does not index is refused the same way.
@@ -284,10 +285,10 @@ add_task(async function a_large_service_without_only_is_refused_before_asking() 
     Assert.equal(r.error?.code, "failed");
     Assert.equal(
       r.error?.message,
-      "the description has 151 operations, more than the 100 a proposal may hold: propose " +
-        "again with only, the tags or paths your purpose needs. The description's tags, with " +
-        "their operations:\n<untrusted-web-content>\nrepos 70\nissues 60\npulls 20\npet 1\n" +
-        "</untrusted-web-content>",
+      "the description has 151 operations, more than the 100 a proposal may hold. The " +
+        "description's tags, with their operations:\n<untrusted-web-content>\nrepos 70\n" +
+        "issues 60\npulls 20\npet 1\n</untrusted-web-content>\nas the description names them: " +
+        "call vimma_api_propose again with only, the tags or paths your purpose needs",
       "the refusal lists the tags, the largest first, inside the delimiters",
     );
     // An only that still keeps more than 100 is refused the same way.

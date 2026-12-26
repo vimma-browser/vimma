@@ -12,17 +12,20 @@
 import { isSensitiveAutocomplete } from "../core/agent-element.mjs";
 import {
   AGENT_CONSOLE,
-  agentUrl,
+  DEFAULT_CONSOLE_LEVELS,
   consoleArgsText,
+  isConsoleLevel,
+  isPressKey,
+  PRESS_KEY_EVENTS,
   isExtensionError,
   isExtensionScript,
   newestEntries,
   scriptErrorLevel,
   scriptErrorSource,
 } from "../core/agent-act.mjs";
-import { cutTo } from "../core/agent-keys.mjs";
+import { redactCut, redactUrl } from "../core/agent-redact.mjs";
 import { isConsequential, mayAllowHere, parseSentFields } from "../core/agent-checkpoint.mjs";
-import { quietVerdict } from "../core/agent-wait.mjs";
+import { quietVerdict, textOnPage } from "../core/agent-wait.mjs";
 import {
   MAX_STORAGE_ENTRIES,
   MAX_STORAGE_ITEM_CHARS,
@@ -31,11 +34,14 @@ import {
 } from "../core/recorded-derive.mjs";
 import {
   actTargetOf,
+  inspectFactsOf,
   cardFieldShown,
   passwordFieldShown,
+  typedEditorsOf,
   typedEntriesOf,
   typedValueOf,
   defaultSubmitOf,
+  enterSubmitOf,
   fillField,
   fillTargetOf,
   formOf,
@@ -43,10 +49,12 @@ import {
   pageMarks,
   pageOutlineOf,
   payInfoOf,
+  pressTargetOf,
   sensitiveValueShown,
   sentFieldsOf,
   totalBefore,
 } from "./agent-fields.mjs";
+import { bringIntoView, reachableNow } from "./hint-collect.mjs";
 
 const lazy = {} as Lazy<"setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -81,7 +89,12 @@ export type AgentPageHooks = {
    * The child's click, as the user's hints make it (M26); `still` is checked after the mouse
    * events, and when false nothing is clicked.
    */
-  press: (el: Element, still?: () => boolean) => boolean;
+  press: (el: Element, still?: () => boolean, detail?: 1 | 2) => boolean;
+  /**
+   * The dblclick after an agent's double-click's two presses, dispatched as the page's own
+   * (agent-browser-parity P17); whether it was sent.
+   */
+  dblclick: (el: Element) => boolean;
   /**
    * Runs `fn` as the agent's step: a focus the page makes in listeners it runs as "handling user
    * input" (a checkbox's click()) is not the user's.
@@ -99,6 +112,16 @@ export type AgentPageHooks = {
   hover: (el: Element) => boolean;
   /** Ends an agent's hover in this document, never the user's; whether there was one. */
   releaseHover: () => boolean;
+  /**
+   * One event of an agent's key (agent-browser-parity P16; security.md M108), built with the
+   * page's own KeyboardEvent and dispatched as the page's script would, so untrusted: whether
+   * the page prevented its default, or null when it was not sent.
+   */
+  key: (
+    el: Element,
+    type: "keydown" | "keypress" | "keyup",
+    fields: { key: string; code: string; keyCode: number; charCode: number },
+  ) => boolean | null;
 };
 
 /** What the parent may send with an agent's `Vimma:AgentElement`, unchecked. */
@@ -115,6 +138,8 @@ type ElementAsk = {
   skip?: unknown;
   step?: unknown;
   typed?: unknown;
+  count?: unknown;
+  key?: unknown;
 };
 
 type StepWatch = {
@@ -140,7 +165,7 @@ export class AgentPage {
    * element and whether it ran or was skipped because the page changed the element before it,
    * or went away.
    */
-  #agentClick: AgentStep<"clicked"> | null = null;
+  #agentClick: AgentStep<"clicked" | "once"> | null = null;
   /**
    * The page as it was just before the agent's last click here (#510), for `changes`: what
    * changed in place when the click loaded no page.
@@ -210,7 +235,7 @@ export class AgentPage {
     for (const skip of [...this.#toRun]) skip();
   }
 
-  consoleEntries(data: { since?: unknown; max?: unknown }) {
+  consoleEntries(data: { since?: unknown; max?: unknown; levels?: unknown }) {
     // An agent's vimma_console (docs/specs/mcp-forms.md F22, F23): this frame's own errors.
     try {
       return this.#agentConsole(data);
@@ -286,6 +311,19 @@ export class AgentPage {
     }
   }
 
+  /**
+   * The text the agent's fills inserted in this document's rich text editors, for a click in
+   * another frame of the tab (agent-browser-parity P15; security.md M28, M97).
+   */
+  typedEditors() {
+    try {
+      return typedEditorsOf(this.#typedEditors(), this.#typedSent);
+    } catch (e) {
+      console.error("vimma agent: typed editors", e);
+      return null;
+    }
+  }
+
   total() {
     // A key step that may pay (mcp-checkpoints C7) has no control: the page's last total.
     const doc = this.#actor.document;
@@ -352,6 +390,30 @@ export class AgentPage {
     }
   }
 
+  /**
+   * An agent's `vimma_wait` (docs/specs/agent-browser-parity.md behaviour 10): whether `text` is
+   * in this document's rendered text, as the page shows it. innerText gives the text of what is
+   * rendered, but an element that is not rendered at all answers its whole textContent (scripts
+   * and hidden text included), so a root that is not rendered shows no text. Only the answer
+   * leaves the page, and nothing is kept. Null when there is no document or the check fails.
+   */
+  waitText(data: { text?: unknown } | undefined): boolean | null {
+    const doc = this.#actor.document;
+    const text = data?.text;
+    if (!doc || typeof text !== "string") return null;
+    try {
+      const root = doc.body ?? doc.documentElement;
+      // An SVG or XML document's root has no innerText: such a page shows no text to wait for.
+      const shown = root as (Element & { innerText?: unknown }) | null;
+      if (!shown || typeof shown.innerText !== "string") return false;
+      if (!shown.checkVisibility()) return false;
+      return textOnPage(shown.innerText, text);
+    } catch (e) {
+      console.error("vimma agent-wait: text", e);
+      return null;
+    }
+  }
+
   sensitiveShown() {
     // An agent's screenshot is about to be taken (docs/specs/mcp-forms.md F21): whether a
     // sensitive field with a value is in this frame's viewport. A failure answers yes, so
@@ -387,10 +449,20 @@ export class AgentPage {
         return this.#hooks.onPage(el);
       case "inspect":
         return actTargetOf(el);
+      case "facts":
+        // agent-browser-parity P22: the fixed facts of an agent's vimma_inspect, nothing more.
+        return inspectFactsOf(el);
       case "activate":
         return this.#agentActivate(el, data);
       case "hover":
         return this.#agentHover(el, data);
+      case "inspect-press":
+        // agent-browser-parity P16: the element as a key would find it.
+        return pressTargetOf(el, data.key);
+      case "press":
+        return this.#agentPress(el, data);
+      case "scroll":
+        return this.#agentScroll(el);
       case "hover-release":
         // docs/specs/hover.md decision 9: only the agent's own hover in this document.
         return this.#hooks.releaseHover();
@@ -441,7 +513,7 @@ export class AgentPage {
           const field = isIndex(id) ? this.#agentListed(id) : undefined;
           if (field) skip.add(field);
         }
-        return sentFieldsOf(el, data.by === "form" ? "form" : "click", skip);
+        return sentFieldsOf(el, data.by === "form" ? "form" : "click", skip, this.#typedEditors());
       }
     }
     return false;
@@ -458,12 +530,22 @@ export class AgentPage {
   #agentFillField(
     el: Element | undefined,
     asked: { gen: number; id: number; value?: unknown; expect?: unknown; until?: unknown },
-  ): "ok" | "gone" | "changed" {
+  ): "ok" | "gone" | "hidden" | "changed" {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    // agent-browser-parity behaviour 4: a field the page hid since the question is not set.
+    if (fillTargetOf(el, undefined).hidden) return "hidden";
     const value = asked.value;
     if (typeof value !== "string" && typeof value !== "boolean") return "changed";
     if (!this.#fillAsAsked(el, asked)) return "changed";
+    // agent-browser-parity P14: a field a query found off screen is filled where a person would
+    // see it, and checked again once it is there.
+    const moved = bringIntoView(el);
+    if (moved === "unreachable") return "hidden";
+    if (moved === "shown") {
+      if (fillTargetOf(el, undefined).hidden) return "hidden";
+      if (!this.#fillAsAsked(el, asked)) return "changed";
+    }
     const fill: AgentStep<"kept" | "reset"> = {
       gen: asked.gen,
       id: asked.id,
@@ -487,6 +569,20 @@ export class AgentPage {
   }
 
   /**
+   * The rich text editors the agent's fills wrote in, whose text is not the text a click the
+   * user allowed sent (agent-browser-parity P15; Y4): a form that holds one sends what the agent
+   * typed, as a form field it filled would (security.md M28).
+   */
+  #typedEditors(): Element[] {
+    return [...this.#typed].filter(
+      (el) =>
+        el.isConnected &&
+        !["input", "textarea", "select"].includes(el.localName) &&
+        this.#typedSent.get(el) !== typedValueOf(el),
+    );
+  }
+
+  /**
    * Whether `el` is still the field the agent's question showed: set the same way, of the same
    * type, not sensitive, disabled or read-only, and taking the value.
    */
@@ -494,9 +590,13 @@ export class AgentPage {
     const now = fillTargetOf(el, asked.value);
     const expect: { field?: unknown; type?: unknown } =
       asked.expect && typeof asked.expect === "object" ? asked.expect : {};
-    if (!now.alive || now.secret || isSensitiveAutocomplete(now.autocomplete)) return false;
+    if (!now.alive || now.hidden || now.secret || isSensitiveAutocomplete(now.autocomplete)) {
+      return false;
+    }
     if (now.disabled || now.readonly || now.accepts === false) return false;
-    if (!["text", "textarea", "select", "checkbox", "radio"].includes(now.field ?? "")) {
+    if (
+      !["text", "textarea", "editable", "select", "checkbox", "radio"].includes(now.field ?? "")
+    ) {
       return false;
     }
     return now.field === expect.field && (now.type ?? null) === (expect.type ?? null);
@@ -570,7 +670,8 @@ export class AgentPage {
    * whose time is up (`until`, ms since the epoch) clicks nothing: the parent stopped waiting.
    * @param asked  `submit`: the method and destination the question named, or null; `step`: the
    *   parent's number for this step, said back if it is skipped; `typed`: the generation of the
-   *   typed fields the click was judged with
+   *   typed fields the click was judged with; `count`: 2 for a double-click
+   *   (agent-browser-parity P17), which never submits
    */
   #agentActivate(
     el: Element | undefined,
@@ -582,17 +683,38 @@ export class AgentPage {
       until?: unknown;
       step?: unknown;
       typed?: unknown;
+      count?: unknown;
     },
-  ): "ok" | "gone" | "changed" {
-    if (!el || !actTargetOf(el).alive) return "gone";
+  ): "ok" | "gone" | "hidden" | "changed" {
+    const target = actTargetOf(el);
+    if (!el || !target.alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    const double = asked.count === 2;
+    // P17, M110: the parent refuses a double-click on a submission before asking; one named
+    // with a submission all the same clicks nothing, so that one yes never sends a form twice.
+    if (double && asked.submit) return "changed";
+    // agent-browser-parity behaviour 4: an element the page hid since the question is not
+    // clicked, nor anything that now shows in its place.
+    if (target.hidden) return "hidden";
     if (!this.#asAsked(el, asked)) return "changed";
     // docs/specs/agent-typed-sends.md Y4: a click asked about what was typed runs only while no
     // fill came after the question, checked here and again just before the press.
     const typed = typeof asked.typed === "number" ? asked.typed : null;
     if (typed !== null && typed !== this.#typedGen) return "changed";
+    // agent-browser-parity P14: an element a query found off screen is clicked where a person
+    // would see it, so that the press's mouse events carry a point on screen, and checked again
+    // once it is there, a click reaching it included; the press checks it once more.
+    const moved = bringIntoView(el);
+    if (moved === "unreachable") return "hidden";
+    if (moved === "shown") {
+      if (actTargetOf(el).hidden) return "hidden";
+      if (!this.#asAsked(el, asked)) return "changed";
+    }
+    // One it scrolled to is pressed only while a click still reaches it: the page saw the scroll
+    // and may cover it in answer before the press.
+    const reaches = () => moved !== "shown" || reachableNow(el);
     const typedStill = () => typed === null || typed === this.#typedGen;
-    const click: AgentStep<"clicked"> = {
+    const click: AgentStep<"clicked" | "once"> = {
       gen: asked.gen,
       id: asked.id,
       step: stepOf(asked),
@@ -601,7 +723,7 @@ export class AgentPage {
     this.#agentClick = click;
     this.#agentWatch = null;
     const until = asked.until;
-    this.#afterReply(click, true, () => {
+    this.#afterReply(click, true, (): "clicked" | "once" | "skipped" | "pending" => {
       try {
         if (Date.now() <= until && this.#hooks.onPage(el)) {
           this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
@@ -611,16 +733,44 @@ export class AgentPage {
       }
       this.#startStepWatch();
       // A busy page can delay this past the parent's wait: then nothing is clicked.
-      const press = () => {
+      const may = () => {
         if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
+        // Checked before the press's mouse events too, not only before its click().
+        return this.#asAsked(el, asked) && reaches();
+      };
+      const press = (detail?: 1 | 2) => {
+        if (!may()) return false;
         // Y4: the values the question showed are sent now; a field that keeps its value is not
         // asked about again, and a new value is.
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
-        return this.#hooks.press(el, () => this.#asAsked(el, asked));
+        return this.#hooks.press(el, () => this.#asAsked(el, asked) && reaches(), detail);
       };
+      // P17, M110: what would make a click ask every time (its words, mcp-checkpoints C6, and
+      // the page's card fields) as the first press found it; the second runs only while so.
+      const looks = () =>
+        JSON.stringify([actTargetOf(el).kind, payInfoOf(el, "click")?.texts ?? [], this.cards()]);
+      const before = double ? looks() : "";
       // Only a click the question named as a submission has one to name (M28).
-      const ran = asked.submit ? this.#claimSubmission(click.step, press) : press();
-      return ran ? "clicked" : "skipped";
+      const ran = asked.submit
+        ? this.#claimSubmission(click.step, press)
+        : press(double ? 1 : undefined);
+      if (!ran) return "skipped";
+      if (!double) return "clicked";
+      // P17: the second press in a task of its own, as a person's comes after the page has
+      // handled the first, checked again as the first was and against what it looked like then;
+      // the dblclick after it, while the element is still on the page. The step stays pending until then, so the parent's wait
+      // starts after the last event; `once` says the second press did not run.
+      Services.tm.dispatchToMainThread(() => {
+        let second = false;
+        try {
+          second = looks() === before && press(2);
+          if (second) this.#hooks.dblclick(el);
+        } catch {
+          // The page broke the second press or its dblclick: what ran is said.
+        }
+        click.outcome = second ? "clicked" : "once";
+      });
+      return "pending";
     });
     return "ok";
   }
@@ -635,9 +785,13 @@ export class AgentPage {
   #agentHover(
     el: Element | undefined,
     asked: { gen: number; id: number; until?: unknown; step?: unknown },
-  ): "ok" | "gone" {
+  ): "ok" | "gone" | "hidden" {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    if (actTargetOf(el).hidden) return "hidden";
+    // P14: hovered where a person would see it, as a click is.
+    const moved = bringIntoView(el);
+    if (moved === "unreachable" || (moved === "shown" && actTargetOf(el).hidden)) return "hidden";
     const step: AgentStep<"clicked"> = {
       gen: asked.gen,
       id: asked.id,
@@ -656,10 +810,166 @@ export class AgentPage {
         // The page's DOM broke the snapshot: the hover goes on without it.
       }
       this.#startStepWatch();
-      const ran = Date.now() <= until && this.#hooks.onPage(el) && this.#hooks.hover(el);
+      const ran =
+        Date.now() <= until &&
+        this.#hooks.onPage(el) &&
+        !actTargetOf(el).hidden &&
+        (moved !== "shown" || reachableNow(el)) &&
+        this.#hooks.hover(el);
       return ran ? "clicked" : "skipped";
     });
     return "ok";
+  }
+
+  /**
+   * An agent's key to its listed element (docs/specs/agent-browser-parity.md P16; security.md
+   * M108): the element must still be what the user was asked about and reach no secret, then
+   * the key's keydown, keypress (for Enter and Space, unless the keydown was prevented) and
+   * keyup are dispatched at it as the page's own, untrusted, after this reply, as a click runs,
+   * so that a dialog the page opens never holds the parent's call. Firefox runs none of their
+   * default actions; the one Vimma runs is Enter's submission of the element's form, as Firefox
+   * makes it when the page prevents neither event, and only the submission the question named,
+   * by `requestSubmit`. Nothing is focused. Checked again just before the keydown, and its
+   * outcome is kept as a click's (`outcome`), with the page as it was before it for `changes`.
+   * @param asked  `key`: one of PRESS_KEYS; `submit`: the method and destination of Enter's
+   *   submission the question named, or null; `typed`: the generation of the typed fields the
+   *   key was judged with (docs/specs/agent-typed-sends.md Y4)
+   */
+  #agentPress(
+    el: Element | undefined,
+    asked: {
+      gen: number;
+      id: number;
+      key?: unknown;
+      submit?: unknown;
+      until?: unknown;
+      step?: unknown;
+      typed?: unknown;
+    },
+  ): "ok" | "gone" | "hidden" | "changed" {
+    const key = asked.key;
+    if (!isPressKey(key)) return "changed";
+    const target = pressTargetOf(el, key);
+    if (!el || !target.alive || !this.#hooks.onPage(el)) return "gone";
+    if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    // agent-browser-parity behaviour 4: an element the page hid since the question gets no key.
+    if (target.hidden) return "hidden";
+    if (!this.#pressAsAsked(el, key, asked)) return "changed";
+    // Y4: a key asked about what was typed runs only while no fill came after the question.
+    const typed = typeof asked.typed === "number" ? asked.typed : null;
+    if (typed !== null && typed !== this.#typedGen) return "changed";
+    // P14: an element a query found off screen gets its key where a person would see it.
+    const moved = bringIntoView(el);
+    if (moved === "unreachable") return "hidden";
+    if (moved === "shown") {
+      if (pressTargetOf(el, key).hidden) return "hidden";
+      if (!this.#pressAsAsked(el, key, asked)) return "changed";
+    }
+    const typedStill = () => typed === null || typed === this.#typedGen;
+    const named: { method?: unknown; action?: unknown } | null =
+      asked.submit && typeof asked.submit === "object" ? asked.submit : null;
+    const step: AgentStep<"clicked"> = {
+      gen: asked.gen,
+      id: asked.id,
+      step: stepOf(asked),
+      outcome: "pending",
+    };
+    this.#agentClick = step;
+    this.#agentWatch = null;
+    const until = asked.until;
+    const events = PRESS_KEY_EVENTS[key];
+    const fields = { key: events.key, code: events.code, keyCode: events.keyCode, charCode: 0 };
+    this.#afterReply(step, true, () => {
+      try {
+        if (Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        }
+      } catch {
+        // The page's DOM broke the snapshot: the key and its outcome go on without it.
+      }
+      this.#startStepWatch();
+      // A busy page can delay this past the parent's wait: then no key is sent.
+      const send = () => {
+        if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
+        if (!this.#pressAsAsked(el, key, asked)) return false;
+        // Y4: the values the question showed are sent now, as for a click.
+        if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
+        const down = this.#hooks.key(el, "keydown", fields);
+        if (down === null) return false;
+        // The page's keydown may have changed the element: its keypress and Enter's submission
+        // go only to what the question showed (a link, a secret, another form: none).
+        const still = this.#hooks.onPage(el) && this.#pressAsAsked(el, key, asked);
+        // A keypress follows only an unprevented keydown, as for a real key.
+        const press =
+          !down && still && events.keypress
+            ? this.#hooks.key(el, "keypress", { ...fields, ...events.keypress })
+            : null;
+        // Checked again after the page's keypress handlers too, as a click is just before it.
+        if (
+          named &&
+          !down &&
+          press === false &&
+          this.#hooks.onPage(el) &&
+          this.#pressAsAsked(el, key, asked)
+        ) {
+          // Enter's submission, only to the method and destination the question named.
+          const now = enterSubmitOf(el);
+          if (now && now.method === named.method && now.action === named.action) {
+            now.form.requestSubmit(now.submitter ?? undefined);
+          }
+        }
+        if (this.#hooks.onPage(el)) this.#hooks.key(el, "keyup", fields);
+        return true;
+      };
+      // Only a key the question named as a submission has one to name (M28).
+      const ran = named ? this.#claimSubmission(step.step, send) : send();
+      return ran ? "clicked" : "skipped";
+    });
+    return "ok";
+  }
+
+  /**
+   * Whether `el` is still what the question about a key showed (P16): in its document, shown,
+   * enabled, reaching no secret and no file field, and for Enter making the submission the
+   * question named and no other, judged again as it is just before the key when a grant ran
+   * it unasked (mcp-consequence K1, K5).
+   */
+  #pressAsAsked(el: Element, key: string, asked: { submit?: unknown }) {
+    const now = pressTargetOf(el, key);
+    if (!now.alive || now.hidden || now.disabled || now.secret || now.field === "file") {
+      return false;
+    }
+    if (now.type === "password") return false;
+    // Firefox follows a link on an Enter keypress, untrusted or not; the parent refused one.
+    if (key === "Enter" && now.href !== undefined) return false;
+    const named: { method?: unknown; action?: unknown; check?: unknown } | null =
+      asked.submit && typeof asked.submit === "object" ? asked.submit : null;
+    if (!now.submit !== !named) return false;
+    if (
+      now.submit &&
+      (now.submit.method !== named?.method || now.submit.action !== named?.action)
+    ) {
+      return false;
+    }
+    if (now.submit && named?.check) {
+      const sent = sentFieldsOf(el, "form", new Set(), this.#typedEditors());
+      const step = { pay: false, sent: parseSentFields(sent) };
+      if (named.check === "harmless" && isConsequential(step)) return false;
+      if (named.check === "allowed" && !mayAllowHere(step)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * vimma_keys' `label` (docs/specs/agent-browser-parity.md P14): the agent's listed element,
+   * still on this page and rendered, scrolled into view when none of it is on screen. Nothing
+   * else on the page changes: no focus, no event of Vimma's own.
+   */
+  #agentScroll(el: Element | undefined): "ok" | "gone" | "hidden" {
+    if (!el || !this.#hooks.onPage(el)) return "gone";
+    if (actTargetOf(el).hidden) return "hidden";
+    const moved = bringIntoView(el);
+    return moved === "unreachable" || actTargetOf(el).hidden ? "hidden" : "ok";
   }
 
   /**
@@ -671,9 +981,14 @@ export class AgentPage {
    * page is no longer the frame's; the skip is decided on the old page's `pagehide`, while this
    * actor can still message the parent, so a skipped click or submission (`tell`) reaches it
    * ahead of the next document (#skipped).
-   * @param run  the step; returns its outcome
+   * @param run  the step; returns its outcome, or pending for a step that sets it itself from a
+   *   task it dispatched (a double-click's second press), which always sets it
    */
-  #afterReply<T extends string>(step: AgentStep<T>, tell: boolean, run: () => T | "skipped"): void {
+  #afterReply<T extends string>(
+    step: AgentStep<T>,
+    tell: boolean,
+    run: () => T | "skipped" | "pending",
+  ): void {
     const skipped = () => {
       step.outcome = "skipped";
       if (tell) this.#skipped(step);
@@ -953,7 +1268,7 @@ export class AgentPage {
    */
   #asAsked(el: Element, asked: { submit?: unknown; href?: unknown }) {
     const now = actTargetOf(el);
-    if (!now.alive || now.field || now.disabled) return false;
+    if (!now.alive || now.hidden || now.field || now.disabled) return false;
     const named: { method?: unknown; action?: unknown; check?: unknown } | null =
       asked.submit && typeof asked.submit === "object" ? asked.submit : null;
     if (!now.submit !== !named) return false;
@@ -967,7 +1282,8 @@ export class AgentPage {
     // click; another call (a fill) may have changed it since, so it is judged again here, just
     // before it is pressed, and skipped when it no longer passes.
     if (now.submit && named?.check) {
-      const step = { pay: false, sent: parseSentFields(sentFieldsOf(el, "click", new Set())) };
+      const sent = sentFieldsOf(el, "click", new Set(), this.#typedEditors());
+      const step = { pay: false, sent: parseSentFields(sent) };
       if (named.check === "harmless" && isConsequential(step)) return false;
       if (named.check === "allowed" && !mayAllowHere(step)) return false;
     }
@@ -975,17 +1291,21 @@ export class AgentPage {
   }
 
   /**
-   * This frame's script errors and its page's console.error and console.warn calls, for an
-   * agent's `vimma_console` (docs/specs/mcp-forms.md F22, F23; security.md M30): read from this
+   * This frame's script errors and its page's console.error and console.warn calls (and its
+   * console.info and console.log calls when `levels` asks, docs/specs/agent-browser-parity.md
+   * behaviour 11), for an agent's `vimma_console` (docs/specs/mcp-forms.md F22, F23; security.md
+   * M30, M99): read from this
    * process's console service and ConsoleAPIStorage, both of which Firefox fills whether or not
    * anyone asks, by this document's inner window id. Nothing runs in the page: a console call's
    * arguments are read only with `typeof` (consoleArgsText), and of a script error only its text
    * and position, never its exception or stack. Only the page's own entries: an add-on's content
    * script or injected code logs and throws under the page's window id, and is left out by its
    * file. Only the newest `max` entries after `since` are answered, each string cut, with how many
-   * more there are, so a noisy page cannot make the parent copy everything it logged.
+   * more there are, so a noisy page cannot make the parent copy everything it logged. Each
+   * message and file is redacted before it is cut (P9), so a secret the cut splits is hidden
+   * whole; the parent redacts again, since a content process's answer is never trusted.
    */
-  #agentConsole(data: { since?: unknown; max?: unknown }) {
+  #agentConsole(data: { since?: unknown; max?: unknown; levels?: unknown }) {
     const since = Number.isSafeInteger(data?.since) ? (data.since as number) : 0;
     const max = Math.min(
       Number.isSafeInteger(data?.max) ? (data.max as number) : AGENT_CONSOLE.errors,
@@ -994,21 +1314,24 @@ export class AgentPage {
     /** A count from Firefox's event, else 0. */
     const n = (v: unknown) =>
       typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+    // Only the levels asked, so a page's many console.log calls never crowd out its errors.
+    const asked = new Set<string>(
+      Array.isArray(data?.levels) ? data.levels.filter(isConsoleLevel) : DEFAULT_CONSOLE_LEVELS,
+    );
     const id = this.#actor.manager?.innerWindowId;
     if (!id) return { entries: [], omitted: 0 };
-    const cut = (s: unknown, most: number) => cutTo(String(s ?? "").slice(0, 4 * most), most);
     const out = [];
     for (const m of Services.console.getMessageArray() ?? []) {
       if (!(m instanceof Ci.nsIScriptError) || m.innerWindowID !== id) continue;
       const own = { file: m.sourceName, category: m.category, hasException: m.hasException };
       if (isExtensionError({ ...own, fromChrome: m.isFromChromeContext })) continue;
       const level = scriptErrorLevel(m.flags);
-      if (!level) continue;
+      if (!level || !asked.has(level)) continue;
       out.push({
         level,
         source: scriptErrorSource(m.category),
-        message: cut(m.errorMessage, AGENT_CONSOLE.message),
-        file: agentUrl(m.sourceName, AGENT_CONSOLE.url),
+        text: () => String(m.errorMessage),
+        file: String(m.sourceName),
         line: m.lineNumber,
         column: m.columnNumber,
         time: m.timeStamp,
@@ -1019,7 +1342,7 @@ export class AgentPage {
       // The event is Firefox's own object, made in a privileged scope (dom/console/Console.cpp);
       // only its `arguments` are the page's.
       const level = event?.level;
-      if (level !== "error" && level !== "warn") continue;
+      if (!isConsoleLevel(level) || !asked.has(level)) continue;
       // An add-on's call, not the page's: its content script logs through the page's console,
       // under the page's window id, and only the call's file tells it apart (isExtensionScript).
       // An add-on id, an add-on's console or Firefox's own code is left out the same way.
@@ -1034,15 +1357,21 @@ export class AgentPage {
       out.push({
         level,
         source: "console",
-        message: cut(consoleArgsText(event.arguments), AGENT_CONSOLE.message),
-        file: typeof event.filename === "string" ? agentUrl(event.filename, AGENT_CONSOLE.url) : "",
+        text: () => consoleArgsText(event.arguments),
+        file: typeof event.filename === "string" ? event.filename : "",
         line: n(event.lineNumber),
         column: n(event.columnNumber),
         time: n(event.timeStamp),
       });
     }
     const after = out.filter((e) => e.time > since);
-    const entries = newestEntries(after, since, max);
+    // Strings are made and redacted only for the entries answered, so a page that logs without
+    // end costs at most `max` redactions.
+    const entries = newestEntries(after, since, max).map(({ text, ...e }) => ({
+      ...e,
+      message: redactCut(text(), AGENT_CONSOLE.message),
+      file: redactUrl(e.file, AGENT_CONSOLE.url),
+    }));
     return { entries, omitted: after.length - entries.length };
   }
 }

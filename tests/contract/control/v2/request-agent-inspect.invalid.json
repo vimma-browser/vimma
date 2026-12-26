@@ -1,0 +1,14 @@
+{
+  "description": "An inspect never takes a selector or an expression (agent-browser-parity P22, P3, P8)",
+  "kind": "request",
+  "message": {
+    "type": "request",
+    "id": 16,
+    "command": "agent-inspect",
+    "args": {
+      "tab": "12",
+      "label": "sd",
+      "expression": "document.cookie"
+    }
+  }
+}

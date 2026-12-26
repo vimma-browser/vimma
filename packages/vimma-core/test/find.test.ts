@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   findCountText,
   findStatusText,
@@ -22,8 +22,8 @@ describe("smartcase", () => {
     expect(isCaseSensitive(query)).toBe(sensitive);
   });
 
-  test("a lower-cased query is never case-sensitive", () => {
-    fc.assert(fc.property(fc.string(), (s) => !isCaseSensitive(s.toLowerCase())));
+  test("a lower-cased query is never case-sensitive", async () => {
+    await fc.assert(fc.property(fc.string(), (s) => !isCaseSensitive(s.toLowerCase())));
   });
 });
 
@@ -129,8 +129,8 @@ describe("parseScrollPosition", () => {
     expect(parseScrollPosition(raw)).toBeNull();
   });
 
-  test("never throws, and only ever returns finite numbers or null", () => {
-    fc.assert(
+  test("never throws, and only ever returns finite numbers or null", async () => {
+    await fc.assert(
       fc.property(fc.anything(), (raw) => {
         const p = parseScrollPosition(raw);
         return p === null || (Number.isFinite(p.x) && Number.isFinite(p.y));

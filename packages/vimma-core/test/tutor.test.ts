@@ -33,6 +33,7 @@ import { getAction } from "../src/keys/actions.ts";
 import { COMMANDS } from "../src/keys/cmdline.ts";
 import { MODES } from "../src/keys/modes.ts";
 import { parseConfig } from "../src/config/config.ts";
+import { MAC_KEYS } from "../src/config/defaults.ts";
 import { parseBinding } from "../src/keys/keys.ts";
 
 import type { Keymap } from "../src/keys/keymap.ts";
@@ -263,7 +264,7 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
         "zoom [normal]",
         "next_layout [normal]",
         "close_tab [normal]",
-        "close_pane [normal]",
+        "break_pane [normal]",
       ],
       [
         "new_workspace [normal]",
@@ -581,7 +582,8 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
   ] as const)("under the defaults every taught key is in force (%s)", (_, keymap) => {
     for (const l of LESSONS) {
       for (const k of l.keys) {
-        expect(taughtKeys(keymap, k).length, `${l.n}: ${k.action}`).toBe(k.teach.length);
+        const teach = (keymap.source.mac && k.mac) || k.teach;
+        expect(taughtKeys(keymap, k).length, `${l.n}: ${k.action}`).toBe(teach.length);
       }
     }
   });
@@ -679,7 +681,7 @@ describe("lesson 7's text follows the panes (behaviour 24, decision 25)", () => 
     expect(kbds(backLine(remapped, "right"))).toEqual(["ctrl+a l", "ctrl+a h"]);
   });
 
-  test("the practice panes close with their tabs, never with close_pane on one pane", () => {
+  test("the practice panes close with their tabs, never with break_pane on one pane", () => {
     const close = lessonText(lesson(7), linux).steps.find((s) => s.id === "close")?.text ?? "";
     expect(kbds(close)).toEqual(["ctrl+b shift+x"]);
     expect(close).toMatch(/not here/);
@@ -693,9 +695,20 @@ describe("the lesson text (decision 15)", () => {
     expect(LESSONS.map((l) => ({ n: l.n, ...lessonText(l, keymap) }))).toMatchSnapshot();
   });
 
-  test("macOS's text is Linux's: the lessons ask for keys that are the same on both", () => {
+  test("macOS's text is Linux's but for Firefox's address bar key, cmd+l there (#2561, #2565)", () => {
     const strip = (km: Keymap) => JSON.stringify(LESSONS.map((l) => lessonText(l, km)));
-    expect(strip(mac)).toBe(strip(linux));
+    expect(strip(mac)).toBe(strip(linux).replace("<kbd>ctrl+l</kbd>", "<kbd>cmd+l</kbd>"));
+    expect(kbds(lessonText(lesson(4), linux).steps[0]?.text ?? "")).toEqual(["I", "ctrl+l"]);
+    expect(kbds(lessonText(lesson(4), mac).steps[0]?.text ?? "")).toEqual(["I", "cmd+l"]);
+  });
+
+  test("on macOS a taught modifier key of an action MAC_KEYS changes is its cmd key", () => {
+    for (const l of LESSONS) {
+      for (const k of l.keys.filter((x) => x.action in MAC_KEYS)) {
+        const chords = taughtKeys(mac, k).filter((s) => !s.includes(" ") && s.includes("+"));
+        for (const c of chords) expect(c, `lesson ${l.n} ${k.action}`).toMatch(/^cmd\+/);
+      }
+    }
   });
 
   test("every placeholder is filled under the defaults", () => {
@@ -924,7 +937,7 @@ describe("the checks (decision 10, behaviour 11)", () => {
   });
 
   // Open question 1, answered A: a pane left showing a tab the reader had is closed with
-  // close_pane, which keeps the tab, and the lesson ends with no practice tab.
+  // break_pane, which keeps the tab, and the lesson ends with no practice tab.
   test("lesson 7: a pane showing the reader's tab is named, and closing it finishes", () => {
     const own = ["x", "tutor"];
     const all = [...own, "p1", "p2"];

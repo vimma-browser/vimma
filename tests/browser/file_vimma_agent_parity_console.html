@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Parity console fixture</title>
+  </head>
+  <body>
+    <h1>Parity console fixture</h1>
+    <script>
+      // docs/specs/agent-browser-parity.md behaviour 11: entries of every level, some that share
+      // words, and secrets of every kind P9 names, each marked SECRET so the test can look for
+      // any part of one in what an agent reads.
+      console.log("plain log line");
+      console.info("plain info line");
+      console.log("saved draft 7");
+      console.error("save failed: draft 7");
+      console.warn("slow response");
+      console.error("login with token=TOKSECRET1 failed");
+      console.error("sending Authorization: Bearer BEARERSECRET1abc");
+      console.warn("jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlU0VDUkVU");
+      console.log('{"password":"PWSECRET1","user":"ann"}');
+      console.info("card 4111 1111 1111 1111 declined");
+      console.error("cookie sessionid=COOKIESECRET1; theme=dark");
+      console.error("next=https%3A%2F%2Fa.example%2Fcb%3Fcode%3DCODESECRET1%26s%3D1");
+      console.error("\uff54\uff4f\uff4b\uff45\uff4e=FULLWIDTHSECRET1");
+      console.error("to\u200bken=ZEROWIDTHSECRET1");
+      // A token the message's cut at 1,000 characters would split.
+      console.error(`${"x".repeat(985)} eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ5In0.Q1VUU0VDUkVUc2ln`);
+      fetch("file_vimma_agent_console.sjs?status=500&access_token=REQSECRET1&page=2");
+      setTimeout(() => {
+        throw new Error("auth failed for api_key=THROWSECRET1");
+      }, 0);
+    </script>
+  </body>
+</html>

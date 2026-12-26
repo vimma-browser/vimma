@@ -274,8 +274,6 @@ they test.
 
 The scripts at the top of `tools/` are the `npm run` entry points (`build.ts`, `start.ts`,
 `mochitest.ts`, `sync-core.ts`, `sync-tests.ts`, `gen-docs.ts` and others).
-`mochitest-same-program.ts` proves that converting a mochitest to TypeScript changes no test
-([ADR-029](docs/adr/029-mochitests-typescript-erased.md), decision 11).
 
 ## Dependency direction
 
@@ -299,7 +297,7 @@ both on every import form (`import`, `ChromeUtils.importESModule`, lazy getter m
 
 A lower layer reaches a higher one through an observer topic, a callback or an interface object
 passed in, as `host/runners.mts` is passed the host. The commands of higher folders the host runs
-(`:route add`, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
+(`:route add`, `:bug`'s report, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
 picker's agent mark) come from `host/host-services.mts`, which `vimma.js` fills, once,
 before the first window's host starts; so do the agent CLIs, the API keys and `config.toml`'s
 refusal and setup write, which the host hands the agent chat window (`ui/agent-chat.mts`) when
@@ -382,7 +380,7 @@ the tests that enforce it. In short:
 | Contract    | Control protocol, config, state and workspace files                    | `tests/contract/`, read by vimma-core's tests; the protocol fixtures by vimma-ctl's too         |
 | Rust        | vimma-ctl                                                              | `cargo test`, `cargo clippy -- -D warnings`                                                     |
 | Browser     | The host on a real build: keys, actions, UI, actors, workspaces, panes | Mochitests on an artifact build, every pull request (`e2e.yml`)                                 |
-| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 7.5 minutes                                 |
+| End to end  | A real build driven through the socket, with screenshots               | `tools/e2e`; 0.5 % pixel tolerance, the suite under 10 minutes                                  |
 | Performance | Key-to-action in core; key-to-paint in the window                      | `tools/bench`: under 50 µs per key and no regression above 10 %; `browser_vimma_perf.ts`        |
 | Mutation    | Whether core's tests catch changes                                     | Stryker weekly (`mutation.yml`); survivors go to one tracking issue                             |
 | Sites       | Real websites                                                          | Recorded pages on every pull request; live sites nightly, as a report (`sites.yml`)             |

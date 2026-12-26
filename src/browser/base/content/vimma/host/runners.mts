@@ -68,6 +68,7 @@ import {
   switchFromPrivate,
   togglePrivate,
 } from "./private-ops.mjs";
+import { reportBug, requestFeature, showVersion } from "./issue-ops.mjs";
 import { restartAsking } from "./restart.mjs";
 import { runRoute } from "./route-ops.mjs";
 import { runApi } from "./api-ops.mjs";
@@ -638,7 +639,11 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       const said = openWhatsNew(s);
       if (said) s.notice.show(said, { error: true });
     },
-    // `:tutor [N]` (docs/specs/tutor.md behaviour 1), behind its feature pref.
+    // `:bug`, `:feature` and `:version` (issue #2533).
+    "app.report_bug": (s: WindowState) => reportBug(s),
+    "app.request_feature": (s: WindowState) => requestFeature(s),
+    "app.version": (s: WindowState) => showVersion(s),
+    // `:tutor [N]` (docs/specs/tutor.md behaviour 1).
     "app.tutor": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const said = openTutor(s, text);
@@ -805,7 +810,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "setup.open": (s: WindowState) => openOrSay(s, "about:vimma-setup", "tab"),
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
     "config.edit": (s: WindowState) => Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
-    // `:mcp [on|off|forget|log [<text>]|request]` (docs/specs/vimma-mcp.md): agents and the agent
+    // `:mcp [on|off|forget|log [<text>]|request|sites]` (docs/specs/vimma-mcp.md): agents and the agent
     // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
     "mcp.command": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
@@ -819,6 +824,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
             s.notice.show("mcp: that question is no longer waiting"),
           ),
         s.private,
+        () => s.mcpSites.open(),
       );
       if (said) s.notice.show(said);
     },

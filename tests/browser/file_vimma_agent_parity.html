@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_agent_parity_refusals.ts: buttons and fields that the test hides
+   - after vimma_elements has listed them, in each way a page hides an element (display: none,
+   - visibility: hidden, a hidden ancestor, an empty box, a hidden frame around it), a link drawn
+   - with display: contents that stays shown, and two selects: one of three options,
+   - one disabled, and one of 25. The page records each click, hover and input it sees.
+   - Everything fits the test window. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Parity agent fixture</title>
+    <style>
+      body {
+        margin: 4px;
+        font: 12px sans-serif;
+      }
+      p {
+        margin: 2px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      <button id="gone" type="button">Display none</button>
+      <button id="invisible" type="button">Visibility hidden</button>
+      <span id="box"><button id="inner" type="button">Inside a hidden box</button></span>
+      <button id="squash" type="button">Empty box</button>
+      <button id="stays" type="button">Stays shown</button>
+      <a id="contents" href="#contents" style="display: contents"><span>Contents link</span></a>
+    </p>
+    <p>
+      <iframe
+        id="frame"
+        title="Framed"
+        style="width: 200px; height: 40px; border: 0"
+        srcdoc="<button id='framed' type='button' onclick='parent.seen.push(&quot;click framed&quot;)'>Framed button</button>"
+      ></iframe>
+    </p>
+    <p>
+      <input id="name" aria-label="Name" />
+      <input id="city" aria-label="City" />
+    </p>
+    <p>
+      <select id="country" aria-label="Country">
+        <option value="se">Sweden</option>
+        <option value="fi">Finland</option>
+        <option value="dk" disabled>Denmark</option>
+      </select>
+      <select id="many" aria-label="Many"></select>
+    </p>
+    <script>
+      window.seen = [];
+      const many = document.getElementById("many");
+      for (let i = 1; i <= 25; i++) many.add(new Option(`Option ${i}`, `v${i}`));
+      for (const type of ["click", "mouseover", "input"]) {
+        document.addEventListener(type, (e) => {
+          if (e.target.id) window.seen.push(`${type} ${e.target.id}`);
+        });
+      }
+    </script>
+  </body>
+</html>

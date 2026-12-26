@@ -230,6 +230,9 @@ support-files = ["head_vimma_control.js", "file_vimma_slow.sjs"]
 ["browser_vimma_statusbar.js"]
 support-files = ["file_vimma_title.html"]
 
+["browser_vimma_statusbar_progress.js"]
+support-files = ["file_vimma_progress.sjs", "file_vimma_title.html"]
+
 ["browser_vimma_search.js"]
 support-files = ["file_vimma_search_post.sjs"]
 
@@ -314,6 +317,8 @@ support-files = ["file_vimma_extension_signin.sjs"]
 
 ["browser_vimma_workspace_ops.js"]
 
+["browser_vimma_mac_key_names.js"]
+
 ["browser_vimma_mcp.js"]
 
 ["browser_vimma_mcp_agent.js"]
@@ -374,6 +379,101 @@ support-files = [
   "file_vimma_extension_frame.html",
   "head_vimma_control.js",
   "head_vimma_extension_frames.js",
+]
+
+["browser_vimma_agent_parity_query.js"]
+support-files = [
+  "file_vimma_agent_parity.html",
+  "file_vimma_agent_parity_query.html",
+  "file_vimma_agent_parity_query_traps.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_double.js"]
+support-files = [
+  "file_vimma_agent_dblclick.html",
+  "file_vimma_agent_page.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_editor.js"]
+support-files = [
+  "file_vimma_agent_parity_editor.html",
+  "file_vimma_agent_parity_editor_frame.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_keys.js"]
+support-files = [
+  "file_vimma_agent_parity_keys.html",
+  "file_vimma_agent_parity_keys_secret.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_offscreen.js"]
+support-files = [
+  "file_vimma_agent_parity.html",
+  "file_vimma_agent_parity_long.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_console.js"]
+support-files = [
+  "file_vimma_agent_parity_console.html",
+  "file_vimma_agent_parity_requests.html",
+  "file_vimma_agent_console.sjs",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_inspect.js"]
+support-files = [
+  "file_vimma_agent_inspect.html",
+  "file_vimma_agent_inspect_frame.html",
+  "file_vimma_agent_parity.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_wait.js"]
+support-files = [
+  "file_vimma_agent_parity.html",
+  "file_vimma_agent_slow.sjs",
+  "file_vimma_agent_wait.html",
+  "file_vimma_agent_wait_frame.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_shot.js"]
+support-files = [
+  "file_vimma_agent_shot.html",
+  "file_vimma_agent_shot_card.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_shot_save.js"]
+support-files = [
+  "file_vimma_agent_shot.html",
+  "file_vimma_agent_shot_card.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_mark.js"]
+support-files = [
+  "file_vimma_agent_wait.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_sites.js"]
+support-files = [
+  "file_vimma_agent_basket_form.html",
+  "file_vimma_agent_page.html",
+  "head_vimma_control.js",
+]
+
+["browser_vimma_agent_parity_refusals.js"]
+support-files = [
+  "file_vimma_agent_page.html",
+  "file_vimma_agent_parity.html",
+  "head_vimma_control.js",
 ]
 
 ["browser_vimma_mcp_activate.js"]
@@ -647,6 +747,9 @@ support-files = ["file_vimma_agent_coop.sjs", "head_vimma_control.js"]
 ["browser_vimma_agent_load_error.js"]
 support-files = ["head_vimma_control.js"]
 
+["browser_vimma_agent_unanswered.js"]
+support-files = ["file_vimma_agent_links.html", "file_vimma_agent_page.html", "head_vimma_control.js"]
+
 ["browser_vimma_agent_typed_sends.js"]
 support-files = ["file_vimma_agent_script_send.html", "head_vimma_control.js"]
 
@@ -754,7 +857,13 @@ support-files = ["file_vimma_insert_scroll.html"]
 
 ["browser_vimma_bookmarks_file_outside.js"]
 
+["browser_vimma_bookmarks_file_panel.js"]
+
+["browser_vimma_bookmarks_file_meta.js"]
+
 ["browser_vimma_bookmarks_export.js"]
+
+["browser_vimma_bookmark_keywords_kept.js"]
 
 ["browser_vimma_bookmarklets.js"]
 support-files = ["file_vimma_bookmarklet_page.html", "head_vimma_control.js"]
@@ -826,6 +935,8 @@ run-if = ["os == 'linux'"] # ln -s for the omarchy-theme-set symlink swap
 ["browser_vimma_about.js"]
 support-files = ["file_vimma_agent_apis_propose.sjs", "head_vimma_apis.js"]
 
+["browser_vimma_issue_forms.js"]
+
 ["browser_vimma_licence.js"]
 
 ["browser_vimma_omarchy_hook.js"]
@@ -839,6 +950,8 @@ support-files = ["file_vimma_reader_article.html"]
 
 ["browser_vimma_addons.js"]
 support-files = ["file_vimma_addon_updates.json"]
+
+["browser_vimma_addon_options_esc.js"]
 
 ["browser_vimma_addon_popup_theme.js"]
 

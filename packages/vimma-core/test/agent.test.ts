@@ -31,13 +31,13 @@ describe(":mcp words", () => {
     expect(parseMcpCommand("LOG claude  code")).toEqual({ kind: "log", filter: "claude code" });
     expect(parseMcpCommand("on now")).toEqual({
       kind: "refuse",
-      text: ":mcp takes on, off, revoke, forget, log [<text>] or request",
+      text: ":mcp takes on, off, revoke, forget, log [<text>], request or sites",
     });
     // docs/specs/agent-apis.md Delivery 8: the waiting write through an API, whole.
     expect(parseMcpCommand("request")).toEqual({ kind: "request" });
     expect(parseMcpCommand("maybe")).toEqual({
       kind: "refuse",
-      text: ":mcp takes on, off, revoke, forget, log [<text>] or request",
+      text: ":mcp takes on, off, revoke, forget, log [<text>], request or sites",
     });
   });
 });
