@@ -1298,6 +1298,8 @@ export const AgentAct = {
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never
    * changes another element's label; only the elements the list gave can be clicked by theirs.
    * Without `hrefs`, links are listed without their hrefs (lean-page-reading Design 12).
+   * `keep` is the generation of the collection the agent's current labels name, which the frames
+   * keep beside this one; `matched` how many elements the filters kept, given or left out.
    */
   async elements(
     tab: MozTabbrowserTab,
@@ -1306,11 +1308,13 @@ export const AgentAct = {
       kinds,
       hrefs = true,
       seen,
+      keep,
     }: {
       query?: string;
       kinds?: string[];
       hrefs?: boolean;
       seen?: (site: string) => Set<string> | undefined;
+      keep?: number;
     } = {},
   ): Promise<
     | {
@@ -1321,6 +1325,7 @@ export const AgentAct = {
         site: string;
         lines: string[];
         labels: Map<string, HintTarget>;
+        matched: number;
       }
     | { refused: string }
   > {
@@ -1344,6 +1349,7 @@ export const AgentAct = {
         agent: true,
         elements: true,
         offscreen,
+        ...(keep !== undefined ? { keep } : {}),
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
         hoverToo: !!kinds?.includes("hover"),
         // agent-browser-parity P14: a query reaches the whole page; each frame matches what it
@@ -1413,6 +1419,7 @@ export const AgentAct = {
       site: listedAs,
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),
+      matched: elements.length,
     };
   },
 };

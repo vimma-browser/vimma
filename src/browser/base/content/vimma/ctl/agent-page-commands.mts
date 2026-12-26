@@ -436,13 +436,20 @@ async function pageElements(
   still: () => void,
   { query, kinds, hrefs, full = false }: ListOptions = {},
 ): Promise<
-  | { elements: string; dropped: number; repeated?: string[]; offscreen?: OffscreenCount }
+  | {
+      elements: string;
+      dropped: number;
+      repeated?: string[];
+      offscreen?: OffscreenCount;
+      kept?: true;
+    }
   | { refused: string }
 > {
   // Where the page is scrolled before the list is made: labels are drawn on a screenshot only
   // while it has not moved since (F20).
   const scroll = await answered(VimmaActors.scrollPosition(tab.linkedBrowser), null);
   const view = AgentDrive.viewOf(tab.linkedBrowser);
+  const keep = AgentDrive.listedGen(conn, tab.linkedBrowser);
   let listed;
   try {
     listed = await AgentAct.elements(tab, {
@@ -450,6 +457,7 @@ async function pageElements(
       kinds,
       hrefs,
       seen: (site) => (full ? undefined : listedSites.get(conn, site)),
+      ...(keep !== undefined ? { keep } : {}),
     });
   } catch (e) {
     // Fixed text: an error's message could carry the page's words past the untrusted header.
@@ -462,14 +470,22 @@ async function pageElements(
   }
   if ("refused" in listed) return listed;
   still();
-  AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll, view);
-  if (listed.site) listedSites.set(conn, listed.site, listed.lines);
-  return {
+  const common = {
     elements: listed.elements,
     dropped: listed.dropped,
     ...(listed.repeated.length ? { repeated: listed.repeated } : {}),
     ...(listed.offscreen ? { offscreen: listed.offscreen } : {}),
   };
+  // agent-browser-parity P14, since changed: filters that match nothing leave the agent's labels
+  // as they were, so a search that found nothing does not cost the list before it. Its labels
+  // are still checked at each use: their page, document and element (M25).
+  if ((query !== undefined || kinds !== undefined) && listed.matched === 0) {
+    const kept = AgentDrive.listedGen(conn, tab.linkedBrowser) === keep && keep !== undefined;
+    return { ...common, ...(kept ? { kept: true as const } : {}) };
+  }
+  AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll, view);
+  if (listed.site) listedSites.set(conn, listed.site, listed.lines);
+  return common;
 }
 
 /**

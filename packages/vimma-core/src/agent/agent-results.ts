@@ -289,6 +289,14 @@ function wrappedList(list: unknown, dropped: unknown) {
 type Filter = boolean | "query";
 
 /**
+ * The last line of a filtered list that matched nothing while the agent had a list of the page
+ * (agent-browser-parity P14, since changed): its labels still work, so it need not list again.
+ */
+const KEPT_NOTE =
+  "(your labels from the list before this one still stand: a list that matches nothing " +
+  "replaces none of them)";
+
+/**
  * An element list as items (agent-speed S3, S4): the intro, the list as Vimma wrapped it, and
  * the labels it left out as in the conversation's last list of the site, which are Vimma's words.
  */
@@ -327,6 +335,13 @@ function listItems(tab: string, filtered: Filter, result: AgentResult): ToolCont
           : offscreenNote(result.offscreen, filtered),
       ),
     );
+  }
+  if (result.kept !== undefined) {
+    // agent-browser-parity P14, since changed: said last, since it is what the agent acts on.
+    if (result.kept !== true || !none) {
+      throw new Broken("Vimma's result keeps the earlier labels with a list that is not empty");
+    }
+    items.push(item(KEPT_NOTE));
   }
   return items;
 }

@@ -627,6 +627,7 @@ export const VimmaActors = {
       probe = false,
       query: listQuery,
       kinds,
+      keep,
     }: {
       agent?: boolean;
       elements?: boolean;
@@ -638,6 +639,11 @@ export const VimmaActors = {
       /** An agent's list: its query, which reaches the whole page, and its kinds (P14). */
       query?: string;
       kinds?: readonly string[];
+      /**
+       * An agent's list: the generation of the collection its current labels name, which each
+       * frame keeps beside the new one (agent-browser-parity P14, since changed).
+       */
+      keep?: number;
     } = {},
   ): Promise<HintTarget[]> {
     const gen = ++hintGen;
@@ -754,6 +760,7 @@ export const VimmaActors = {
           hover,
           ...(agent && elements && hoverToo ? { hoverToo: true } : {}),
           ...(agent && elements && probe ? { probe: true } : {}),
+          ...(agent && elements && !probe && keep !== undefined ? { keep } : {}),
           ...(whole ? { query: listQuery, ...(kinds ? { kinds: [...kinds] } : {}) } : {}),
           ...(filter ? { filterTexts: true } : {}),
         });

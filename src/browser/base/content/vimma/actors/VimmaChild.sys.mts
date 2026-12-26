@@ -84,6 +84,7 @@ export type ChildMessage =
         hover?: boolean;
         hoverToo?: boolean;
         filterTexts?: boolean;
+        keep?: number;
       };
     }
   | {
@@ -1432,6 +1433,7 @@ export class VimmaChild extends JSWindowActorChild {
     probe?: boolean;
     query?: unknown;
     kinds?: unknown;
+    keep?: unknown;
   }) {
     const gen = data?.gen;
     const win = this.contentWindow;
@@ -1494,7 +1496,7 @@ export class VimmaChild extends JSWindowActorChild {
     // An agent's collection is never followed through the user's targets: the user's targets of
     // this frame stay as they were, and an agent's elements are kept apart.
     if (elements) {
-      if (!probe) this.#agent.listed = { gen, els: targets.map((t) => new WeakRef(t.el)) };
+      if (!probe) this.#agent.store({ gen, els: targets.map((t) => new WeakRef(t.el)) }, data.keep);
     } else if (!texts) {
       this.#hints = {
         gen,

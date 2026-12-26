@@ -1135,7 +1135,11 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   leaves the page, each of which refuses it with one wording that names the label and what
   the page did (`is gone`, `is hidden`, `is of an earlier page`, or `is not in your last
 vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) behaviours 2
-  and 3). An
+  and 3). A list whose `query` or `kinds` match nothing replaces nothing: the labels before it
+  stay, under every check above, and the result says so (`kept`). For that, each frame keeps the
+  collection those labels name beside the new one, until the next list; the parent sends
+  a frame only labels of the connection's current list, so the kept collection never names an
+  element the agent was not shown (P14, since changed). An
   element counts as on the page only while it is connected and still belongs to the document
   it was listed in, so one the page adopts into another document (a frame of its own) is gone
   too. The child holds each listed element by reference, so a label can only ever name the

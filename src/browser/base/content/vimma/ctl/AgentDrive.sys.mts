@@ -356,6 +356,19 @@ export const AgentDrive = {
   },
 
   /**
+   * The generation of the collection behind the connection's current `vimma_elements` list of
+   * the page now in `browser`, while it has a label; else undefined. A list whose filters match
+   * nothing leaves that list as it was (agent-browser-parity P14, since changed), so the frames
+   * keep its collection beside the new one.
+   */
+  listedGen(conn: unknown, browser: Browser): number | undefined {
+    const session = this.current(conn, browser);
+    if (session?.source !== "elements") return undefined;
+    for (const target of session.byLabel.values()) return target.gen;
+    return undefined;
+  },
+
+  /**
    * The element a label of the connection's last `vimma_elements` on the page now in `browser`
    * names (mcp-forms F3), for `vimma_activate` and `vimma_fill`; or why there is none. Only a `vimma_elements`
    * list's labels are clicked: it showed the agent each element's kind and details.
