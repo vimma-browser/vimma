@@ -1534,6 +1534,8 @@ interface BrowsingContext {
   readonly originAttributes: { readonly userContextId: number; readonly privateBrowsingId: number };
   readonly id: number;
   readonly parent: BrowsingContext | null;
+  /** The context that opened it (window.open), while that one lives (BrowsingContext.webidl). */
+  readonly opener: BrowsingContext | null;
   readonly top: BrowsingContext;
   /** The frames of its current document (BrowsingContext::Children, its current WindowContext's). */
   readonly children: readonly BrowsingContext[];

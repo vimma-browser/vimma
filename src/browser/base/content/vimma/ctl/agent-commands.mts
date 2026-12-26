@@ -477,7 +477,9 @@ function closeTabsOf(mine: (tab: Tab) => boolean): { closed: number; kept: numbe
       tabs.map((tab) => ({
         tab,
         mine: mine(tab),
-        handed: AgentHandoff.marked(tab),
+        // Handed over until its lock ends (M112), not only until the first visit, so that a
+        // checkout the user is paying in, and left for a moment, stays.
+        handed: AgentHandoff.what(tab) !== null,
         selected: !!tab.selected,
       })),
     ),
@@ -515,7 +517,8 @@ function closeTabsOf(mine: (tab: Tab) => boolean): { closed: number; kept: numbe
 function endSession(key: string, who: string) {
   ending.delete(key);
   if ([...live.values()].some((l) => l.key === key)) return;
-  const { closed, kept } = closeTabsOf((tab) => sessionOfTab(tab) === key);
+  // A tab the user gave a conversation since is that conversation's now.
+  const { closed, kept } = closeTabsOf((tab) => sessionOfTab(tab) === key && ownerOf(tab) === null);
   forgetSession(key);
   const notice = tabsEndNotice(who, closed, kept);
   if (notice) AgentGate.notify(notice);

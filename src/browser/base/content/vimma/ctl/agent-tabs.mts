@@ -551,6 +551,12 @@ function shownUrls(tab: Tab): string[] {
 function isIdle(tab: Tab): boolean {
   if (ownerOf(tab) !== null || sessions.sessionOf(tab) !== null) return false;
   if (tab.hasAttribute("busy") || loadingUrl(tab.linkedBrowser)) return false;
+  // A tab a page opened keeps that page as its opener, which could navigate it under the agent;
+  // a new tab has none.
+  if (tab.openerTab || tab.linkedBrowser?.browsingContext?.opener) return false;
+  // A shown new tab whose address bar has the focus is one the user is about to type in.
+  const win = tab.ownerDocument?.defaultView as unknown as Win | null;
+  if (tab.selected && win?.gURLBar?.focused) return false;
   return idleHistory(shownUrls(tab));
 }
 

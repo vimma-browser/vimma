@@ -379,6 +379,67 @@ addTidyTask(async function test_a_handed_off_tab_and_the_selected_tab_are_kept()
   Assert.ok(!gone(selected), "and so does the one they look at");
 });
 
+addTidyTask(async function test_a_visited_checkout_is_kept_until_its_lock_ends() {
+  await mcp(true);
+  const c = await agentClient();
+  await grant(c);
+  const conn = AgentGate.grants()[0]?.conn;
+  const checkout = tabOf((await openNew(c, `${PAGE}?checkout`)).tab);
+  const closed = tabOf((await openNew(c, `${PAGE}?other`)).tab);
+  AgentHandoff.hand(conn, checkout, { site: "example.com" });
+  // The user goes there, starts paying, and steps away for a moment (to find a code).
+  ww().switchTo({ id: agent().id });
+  gBrowser.selectedTab = checkout;
+  await waitUntil(() => gBrowser.selectedTab === checkout, "the user is at the checkout");
+  ww().switchTo({ id: mainId() });
+  Assert.ok(!AgentHandoff.marked(checkout), "visited: no longer marked");
+  Assert.notEqual(AgentHandoff.what(checkout), null, "but its lock holds");
+  c.close();
+  await waitForNotice("closed 1 tab of claude-code · kept 1 it left for you");
+  Assert.ok(gone(closed), "the rest is closed");
+  Assert.ok(!gone(checkout), "the checkout the user is paying in stays");
+});
+
+addTidyTask(async function test_a_new_tab_the_user_is_typing_in_is_not_idle() {
+  const idle = await idleAgentTab();
+  ww().switchTo({ id: agent().id });
+  gBrowser.selectedTab = idle;
+  gURLBar.focus();
+  await waitUntil(() => gURLBar.focused, "the user is in the address bar");
+  await mcp(true);
+  const c = await agentClient();
+  await grant(c);
+  const r = await openNew(c, PAGE);
+  Assert.notEqual(r.tab, idOf(idle), "the open does not take the tab the user is typing in");
+  Assert.equal(r.idle, undefined, "and opens a new one");
+  Assert.ok(gURLBar.focused, "the address bar keeps the focus");
+});
+
+addTidyTask(async function test_a_tab_a_page_opened_is_not_idle() {
+  ww().switchTo({ id: agent().id });
+  const shared = agent().userContextId;
+  const page = gBrowser.addTab(PAGE, {
+    userContextId: shared,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  await BrowserTestUtils.browserLoaded(page.linkedBrowser, false, PAGE);
+  const opened = gBrowser.addTab("about:blank", {
+    userContextId: shared,
+    openerBrowser: page.linkedBrowser,
+    triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+  });
+  for (const t of agentTabs()) if (t !== opened && t !== page) BrowserTestUtils.removeTab(t);
+  gBrowser.selectedTab = opened;
+  await waitUntil(() => gBrowser.selectedTab === opened, "the opened tab is shown");
+  ww().switchTo({ id: mainId() });
+  await mcp(true);
+  const c = await agentClient();
+  await grant(c);
+  const r = await openNew(c, `${PAGE}?mine`);
+  Assert.notEqual(r.tab, idOf(opened), "a tab a page opened is not the idle tab");
+  Assert.equal(r.idle, undefined, "the open adds a tab");
+});
+
 addTidyTask(async function test_the_last_tab_is_blanked_not_closed() {
   await mcp(true);
   const c = await agentClient();

@@ -2843,7 +2843,7 @@ first request asks you, and `a` lets it work without asking until it quits, exce
 - **Tabs close when the agent quits.** When an agent's session ends (its tool quit, and it did
   not reconnect within two minutes, as after a laptop's sleep), Vimma closes the tabs it opened
   and says `closed 3 tabs of claude-code · kept 1 it left for you`. It keeps a tab it handed you
-  that you have not visited yet (a checkout to pay), the tab you are looking at in the agent
+  until you have finished there (a checkout to pay), the tab you are looking at in the agent
   workspace, and the workspace's last tab, which shows the start page again so that the next
   agent starts there. Ending a grant (`ctrl+b shift+a`, `:mcp revoke`) closes nothing, since the
   agent may ask again.
