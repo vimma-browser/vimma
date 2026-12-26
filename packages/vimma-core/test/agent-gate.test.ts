@@ -96,6 +96,8 @@ describe("the tools", () => {
       "agent-inspect": "vimma_inspect",
       // agent-browser-parity P23: asked every time, under a grant too.
       "agent-plan": "vimma_plan",
+      // docs/specs/agent-browser-parity.md P16: a key is asked as a click.
+      "agent-press": "vimma_press",
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
       "agent-api-propose": "vimma_api_propose",

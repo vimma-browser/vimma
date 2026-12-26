@@ -823,6 +823,7 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
             tool.filtered(),
             result,
         )?),
+        ToolCall::Press { .. } => ok(press_text(tool, result)?),
         ToolCall::Fill { tab, fields, .. } => ok(fill_text(
             tab,
             fields.len(),
@@ -875,10 +876,15 @@ fn plan_text(result: &Value) -> Result<String, String> {
                 Value::String(s) => Ok(s.as_str()),
                 _ => Err("Vimma's plan result has a site that is not a string".to_string()),
             })
-            .collect::<Result<Vec<_>, _>>()?
-            .join(", "),
+            .collect::<Result<Vec<_>, _>>()?,
         _ => return Err("Vimma's plan result has no sites".into()),
     };
+    let are = if sites.len() == 1 {
+        "is this task's site"
+    } else {
+        "are this task's sites"
+    };
+    let sites = sites.join(", ");
     let grant = match result.get("granted") {
         Some(Value::Bool(true)) => {
             "You have a grant: carry on with the task without checking in before each call."
@@ -887,7 +893,7 @@ fn plan_text(result: &Value) -> Result<String, String> {
         _ => return Err("Vimma's plan result does not say whether a grant is in force".into()),
     };
     Ok(format!(
-        "The user allowed your plan: {sites} are this task's sites until you quit, so an \
+        "The user allowed your plan: {sites} {are} until you quit, so an \
          address you write there is not asked about as a new site. {grant} An address you write on another site \
          still asks once. Paying, sending a form with text or personal details, showing a page \
          and some downloads still ask every time."
@@ -1503,6 +1509,7 @@ fn with_load_error(tool: &ToolCall, result: &Value, out: Value) -> Result<Value,
     .ok_or("Vimma's result has an unknown load error")?;
     let tab = match tool {
         ToolCall::Activate { tab, .. }
+        | ToolCall::Press { tab, .. }
         | ToolCall::Fill { tab, .. }
         | ToolCall::Hover { tab, .. } => tab.as_str(),
         _ => field(result, "tab")?,
@@ -2140,6 +2147,27 @@ fn activate_text(
     after_step(tab, asked, filtered, result, lines)
 }
 
+/// `vimma_press`'s result (agent-browser-parity P16): the page after the key, as after a click.
+fn press_text(tool: &ToolCall, result: &Value) -> Result<Vec<Value>, String> {
+    let ToolCall::Press {
+        tab, label, key, ..
+    } = tool
+    else {
+        return Err("not a press".into());
+    };
+    let lines = vec![format!(
+        "Pressed {key} on {label} in tab {tab} of Vimma's agent workspace, in the background."
+    )];
+    step_after(
+        tab,
+        tool.step_asked(),
+        tool.filtered(),
+        result,
+        lines,
+        Step::Press,
+    )
+}
+
 /// `vimma_hover`'s result (docs/specs/hover.md decision 9): a release says whether there was a
 /// hover to end; a hover, that it holds and how it ends, then the page after it, what changed
 /// in place in a hover's words.
@@ -2245,11 +2273,13 @@ fn fill_text(
 }
 
 /// Which step's words say what changed in place: a hover's say what it may have revealed rather
-/// than what a click did (docs/specs/hover.md decision 9).
+/// than what a click did (docs/specs/hover.md decision 9), and a key's name the key
+/// (agent-browser-parity P16).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Click,
     Hover,
+    Press,
 }
 
 /// What a step that loaded no page changed in place (#510), from Vimma's fixed words; a fill
@@ -2266,6 +2296,9 @@ fn in_place(changed: Option<&Value>, listed: bool, step: Step) -> Result<String,
         let what = match word {
             Value::String(w) if w == "element" && step == Step::Hover => {
                 "the hovered element changed"
+            }
+            Value::String(w) if w == "element" && step == Step::Press => {
+                "the element the key went to changed"
             }
             Value::String(w) if w == "element" => "the clicked element changed",
             Value::String(w) if w == "elements" => "other listed elements changed or went away",
@@ -2301,16 +2334,26 @@ fn in_place(changed: Option<&Value>, listed: bool, step: Step) -> Result<String,
             )
         });
     }
+    let (done, again) = if step == Step::Press {
+        ("key", "pressing it again")
+    } else {
+        ("click", "clicking again")
+    };
+    let did = if step == Step::Press {
+        "pressing it again"
+    } else {
+        "clicking it again"
+    };
     Ok(if said.is_empty() {
         format!(
-            "No new page loaded, and nothing on the page changed within 2 seconds of the click. \
+            "No new page loaded, and nothing on the page changed within 2 seconds of the {done}. \
              Its effect may come later or not at all: check with {check} or vimma_read_page \
-             before clicking again."
+             before {again}."
         )
     } else {
         format!(
-            "No new page loaded, but the page changed in place after the click: {}. {see} to \
-             see whether the click did what you meant before clicking it again.",
+            "No new page loaded, but the page changed in place after the {done}: {}. {see} to \
+             see whether the {done} did what you meant before {did}.",
             said.join("; ")
         )
     })
@@ -2829,6 +2872,12 @@ mod tests {
             texts(&r)
                 .join("")
                 .contains("The user gave no grant, so each call still asks them."),
+            "{r}"
+        );
+        assert!(
+            texts(&r)
+                .join("")
+                .starts_with("The user allowed your plan: shop.example is this task's site until"),
             "{r}"
         );
         for bad in [
@@ -3750,6 +3799,46 @@ mod tests {
             elements,
             filters: ListFilters::default(),
         })
+    }
+
+    // agent-browser-parity P16: a key's result names the key and the element, and what changed
+    // in place in a key's words, never a click's, so that an agent does not read it as a click.
+    #[test]
+    fn a_press_names_its_key_and_what_the_key_changed() {
+        let call = legacy_call(ToolCall::Press {
+            tab: "12".into(),
+            label: "sd".into(),
+            key: "ArrowDown".into(),
+            elements: false,
+            filters: ListFilters::default(),
+            read: false,
+        });
+        let result = |extra: &str| {
+            parse(&format!(
+                r#"{{"url":"https://example.com/fruit","title":"Fruit","loading":false,
+                "navigated":false{extra}}}"#
+            ))
+            .unwrap()
+        };
+        let t = texts(&tool_result(
+            &call,
+            Ok(&result(r#","changed":["element"]"#)),
+        ));
+        assert_eq!(
+            t[1],
+            "Pressed ArrowDown on sd in tab 12 of Vimma's agent workspace, in the background.\n\
+             No new page loaded, but the page changed in place after the key: the element the \
+             key went to changed. Call vimma_elements to see whether the key did what you meant \
+             before pressing it again."
+        );
+        let quiet = texts(&tool_result(&call, Ok(&result(r#","changed":[]"#))));
+        assert_eq!(
+            quiet[1],
+            "Pressed ArrowDown on sd in tab 12 of Vimma's agent workspace, in the background.\n\
+             No new page loaded, and nothing on the page changed within 2 seconds of the key. \
+             Its effect may come later or not at all: check with vimma_elements or \
+             vimma_read_page before pressing it again."
+        );
     }
 
     // docs/specs/hover.md decision 9: the page after the hover under the untrusted header, that

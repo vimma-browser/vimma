@@ -646,10 +646,13 @@ function loginHold(conn: ConnId, command: string, id: unknown): (result: unknown
  */
 function planSuffixProblem(entry: string, host: string): string | null {
   const quoted = quotedEntry(entry);
-  let known = "";
+  let known: string;
   try {
     known = Services.eTLD.getKnownPublicSuffixFromHost(host);
-  } catch {}
+  } catch {
+    // An unreadable host has no known suffix.
+    known = "";
+  }
   if (!known) {
     return `${quoted} in sites is not under a public domain: a plan names public sites; open it with vimma_open, which asks the user`;
   }

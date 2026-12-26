@@ -261,6 +261,7 @@ impl ToolCall {
             ToolCall::Wait { .. } => "vimma_wait",
             ToolCall::Inspect { .. } => "vimma_inspect",
             ToolCall::Plan { .. } => "vimma_plan",
+            ToolCall::Press { .. } => "vimma_press",
             ToolCall::Bookmarklet { .. } => "vimma_bookmarklet",
             ToolCall::Hover { .. } => "vimma_hover",
             ToolCall::ApiFind { .. } => "vimma_api_find",
@@ -285,6 +286,7 @@ impl ToolCall {
             | ToolCall::Console { tab, .. }
             | ToolCall::Wait { tab, .. }
             | ToolCall::Inspect { tab, .. }
+            | ToolCall::Press { tab, .. }
             | ToolCall::Hover { tab, .. }
             | ToolCall::Bookmarklet { tab, .. }
             | ToolCall::ApiRecord(RecordAction::Start { tab, .. }) => Some(tab),
@@ -306,6 +308,7 @@ impl ToolCall {
             ToolCall::Open { filters, .. }
             | ToolCall::Elements { filters, .. }
             | ToolCall::Activate { filters, .. }
+            | ToolCall::Press { filters, .. }
             | ToolCall::Fill { filters, .. }
             | ToolCall::Hover { filters, .. } => {
                 if filters.query.is_some() {
@@ -326,6 +329,7 @@ impl ToolCall {
         match self {
             ToolCall::Open { elements, read, .. }
             | ToolCall::Activate { elements, read, .. }
+            | ToolCall::Press { elements, read, .. }
             | ToolCall::Fill { elements, read, .. } => (*elements, *read),
             ToolCall::Hover { elements, .. } => (*elements, false),
             _ => (false, false),
@@ -370,21 +374,7 @@ impl ToolCall {
                 flag_into(&mut args, "full", *full);
                 ("agent-elements", Value::Object(args))
             }
-            ToolCall::Activate {
-                tab,
-                label,
-                elements,
-                filters,
-                read,
-            } => {
-                let mut args = BTreeMap::from([
-                    ("tab".to_string(), text(tab)),
-                    ("label".into(), text(label)),
-                ]);
-                list_into(&mut args, *elements, filters);
-                flag_into(&mut args, "read", *read);
-                ("agent-activate", Value::Object(args))
-            }
+            ToolCall::Activate { .. } | ToolCall::Press { .. } => element_step_command(self),
             ToolCall::Fill {
                 tab,
                 fields,
@@ -461,6 +451,47 @@ fn list_into(args: &mut BTreeMap<String, Value>, elements: bool, filters: &ListF
         flag_into(args, "elements", true);
         filters.insert_into(args);
     }
+}
+
+/// A click's command (mcp-forms F8) and a key's (agent-browser-parity P16): the tab, the label
+/// and a key's key, then the list and the read after it.
+fn element_step_command(call: &ToolCall) -> (&'static str, Value) {
+    let (command, tab, label, key, elements, filters, read) = match call {
+        ToolCall::Activate {
+            tab,
+            label,
+            elements,
+            filters,
+            read,
+        } => ("agent-activate", tab, label, None, elements, filters, read),
+        ToolCall::Press {
+            tab,
+            label,
+            key,
+            elements,
+            filters,
+            read,
+        } => (
+            "agent-press",
+            tab,
+            label,
+            Some(key),
+            elements,
+            filters,
+            read,
+        ),
+        _ => unreachable!("element_step_command is called for a click or a key only"),
+    };
+    let mut args = BTreeMap::from([
+        ("tab".to_string(), text(tab)),
+        ("label".into(), text(label)),
+    ]);
+    if let Some(key) = key {
+        args.insert("key".into(), text(key));
+    }
+    list_into(&mut args, *elements, filters);
+    flag_into(&mut args, "read", *read);
+    (command, Value::Object(args))
 }
 
 /// `agent-wait`'s arguments (agent-browser-parity behaviour 10): each one only when given, so
@@ -1162,6 +1193,8 @@ mod tests {
             ("agent-inspect", "vimma_inspect"),
             // docs/specs/agent-browser-parity.md P23.
             ("agent-plan", "vimma_plan"),
+            // docs/specs/agent-browser-parity.md P16.
+            ("agent-press", "vimma_press"),
             // docs/specs/agent-apis.md behaviours 10, 11 and 22.
             ("agent-api-find", "vimma_api_find"),
             ("agent-api-call", "vimma_api_call"),

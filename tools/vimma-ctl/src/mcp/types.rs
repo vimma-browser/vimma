@@ -157,6 +157,16 @@ pub enum ToolCall {
         tab: String,
         label: String,
     },
+    /// agent-browser-parity P16: one key of a fixed set sent to the element a label of
+    /// `Elements` names, the page after it as after a click.
+    Press {
+        tab: String,
+        label: String,
+        key: String,
+        elements: bool,
+        filters: ListFilters,
+        read: bool,
+    },
     /// agent-browser-parity P23: a task in one line and the sites it will use, asked of the user
     /// in one question.
     Plan {

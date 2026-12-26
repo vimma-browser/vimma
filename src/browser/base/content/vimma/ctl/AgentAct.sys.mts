@@ -38,6 +38,7 @@ import {
   agentElementList,
   filterAgentElements,
   fillRefusal,
+  pressRefusal,
   labelAgentElements,
   labelRefusal,
 } from "../core/agent-act.mjs";
@@ -51,7 +52,7 @@ import { NOT_LOADED, errorPageText, loadErrorOf } from "../core/load-errors.mjs"
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
-import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { ActTarget, FillTarget, PressKey, PressTarget } from "../core/agent-act.mjs";
 import type { InspectFacts } from "../core/agent-inspect.mjs";
 import type { OffscreenCount } from "../core/hints.mjs";
 import type { SentFields } from "../core/agent-checkpoint.mjs";
@@ -587,6 +588,49 @@ export const AgentAct = {
   },
 
   /**
+   * The element a label names, as it is now, if an agent may send it `key` (docs/specs/
+   * agent-browser-parity.md P16; security.md M108): only on an http or https page, never to a
+   * password, one-time-code, payment card or file field, nor to an element the page removed,
+   * hid or disabled; what the question shows, with Enter's submission, or why it is refused.
+   * Nothing on the page changes.
+   */
+  async pressable(
+    browser: MozTabBrowser,
+    target: HintTarget,
+    label: string,
+    key: PressKey,
+  ): Promise<{ element: PressTarget } | { refused: string }> {
+    if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
+      return {
+        refused: "keys go only to elements of http and https pages: open one with vimma_open",
+      };
+    }
+    const element = await bounded(
+      AgentActors.agentPressTarget(target, key),
+      null,
+      COLLECT_TIMEOUT_MS,
+    );
+    if (!element) return { refused: "the page did not answer in time: try again" };
+    if (!element.alive) return { refused: labelRefusal(label, goneOf(target)) };
+    const refused = pressRefusal(label, element, key);
+    if (refused) return { refused };
+    // A destination cut to the child's cap could not be shown, nor matched at its request.
+    if (element.submit && element.submit.action.length >= ELEMENT_REPLY_CAPS.action) {
+      return {
+        refused: "that form's destination is too long to show; no key was sent: ask the user",
+      };
+    }
+    // Page strings for the question, as the list shows them (security.md M31).
+    const text = cutTo(
+      shown(element.text ?? "")
+        .replace(/\s+/g, " ")
+        .trim(),
+      AGENT_ELEMENTS.text,
+    );
+    return { element: { ...element, text } };
+  },
+
+  /**
    * Whether the element a label names is still in its document and rendered, for an image of it
    * (agent-browser-parity behaviour 9): the refusal of a label that no longer works, or null.
    * Nothing on the page changes.
@@ -673,7 +717,9 @@ export const AgentAct = {
       href: string | null;
       inUse: () => boolean;
       hover?: boolean;
+      press?: PressKey;
       still?: () => boolean;
+      typed?: number;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -711,6 +757,7 @@ export const AgentAct = {
       href,
       inUse,
       hover = false,
+      press,
       still = () => true,
       typed,
     }: {
@@ -719,6 +766,7 @@ export const AgentAct = {
       href: string | null;
       inUse: () => boolean;
       hover?: boolean;
+      press?: PressKey;
       still?: () => boolean;
       typed?: number;
     },
@@ -747,14 +795,20 @@ export const AgentAct = {
       const reply = await bounded(
         hover
           ? AgentActors.agentHover(target, { until })
-          : AgentActors.agentActivate(target, { submit, href, until, typed }),
+          : press
+            ? AgentActors.agentPress(target, { key: press, submit, until, typed })
+            : AgentActors.agentActivate(target, { submit, href, until, typed }),
         "gone",
         COLLECT_TIMEOUT_MS,
       );
       if (reply === "hidden") return { refused: labelRefusal(label, reply) };
       if (reply === "gone") return { refused: labelRefusal(label, goneOf(target)) };
       if (reply === "changed") {
-        return { refused: "the element changed since it was asked about; nothing was clicked" };
+        return {
+          refused: press
+            ? "the element changed since it was asked about; no key was sent: call vimma_elements again"
+            : "the element changed since it was asked about; nothing was clicked",
+        };
       }
       const stopped = await this.waitForPage(browser, before, dialogs, inUse, target);
       const outcome =
@@ -767,7 +821,9 @@ export const AgentAct = {
         return {
           refused: hover
             ? "the element went away before it was hovered; nothing was hovered"
-            : "the element changed as it was clicked; nothing was clicked",
+            : press
+              ? "the element changed as the key was sent; no key was sent: call vimma_elements again"
+              : "the element changed as it was clicked; nothing was clicked",
           ...(blocked.length ? { blocked: blocked[0] } : {}),
         };
       }

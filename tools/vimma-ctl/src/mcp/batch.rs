@@ -32,7 +32,7 @@ pub(super) const NOT_IN_A_BATCH: [&str; 6] = [
 ];
 
 /// The tools a step names, in the tool list's order: every tool but those of [`NOT_IN_A_BATCH`].
-pub(super) const BATCH_TOOLS: [&str; 15] = [
+pub(super) const BATCH_TOOLS: [&str; 16] = [
     "vimma_tabs",
     "vimma_read_page",
     "vimma_open",
@@ -46,12 +46,13 @@ pub(super) const BATCH_TOOLS: [&str; 15] = [
     "vimma_hover",
     "vimma_wait",
     "vimma_inspect",
+    "vimma_press",
     "vimma_api_find",
     "vimma_api_call",
 ];
 
 /// The tools whose `tab` a step may leave out, to work in the tab of the step before it.
-const TAB_TOOLS: [&str; 11] = [
+const TAB_TOOLS: [&str; 12] = [
     "vimma_read_page",
     "vimma_close_tab",
     "vimma_keys",
@@ -63,6 +64,7 @@ const TAB_TOOLS: [&str; 11] = [
     "vimma_hover",
     "vimma_wait",
     "vimma_inspect",
+    "vimma_press",
 ];
 
 /// A tab id that only stands in while a step without one is checked: its real tab is known only
