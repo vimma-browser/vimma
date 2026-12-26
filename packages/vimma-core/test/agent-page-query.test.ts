@@ -126,6 +126,17 @@ describe("parseHintReply: the matches off screen of a query", () => {
     ).toBeNull();
   });
 
+  // P14, since changed: a frame says when it still holds the collection the agent's labels
+  // name, so the parent says those labels stand only when every frame that answered does.
+  test("a frame's kept collection: only true, only in an element list", () => {
+    const kept = { ...reply([target(1)]), kept: true };
+    expect(parseHintReply(kept, { elements: true })?.kept).toBe(true);
+    expect(parseHintReply(reply([target(1)]), { elements: true })?.kept).toBeUndefined();
+    expect(parseHintReply({ ...kept, kept: "yes" }, { elements: true })).toBeNull();
+    expect(parseHintReply({ ...kept, kept: false }, { elements: true })).toBeNull();
+    expect(parseHintReply({ targets: [], frames: [], ms: 0, kept: true })).toBeNull();
+  });
+
   test("more than 50 off screen from one frame drops its reply", () => {
     const many = Array.from({ length: OFFSCREEN_QUERY_MAX + 1 }, (_, i) =>
       target(i, { offscreen: true }),
@@ -189,6 +200,65 @@ describe("the end of a list asked with a query", () => {
       "No element in tab 9 of Vimma's agent workspace matches your query and kinds, on screen " +
         "or off it: list again with other words or without a query and kinds.",
     );
+  });
+
+  // P14, since changed: filters that match nothing leave the agent's earlier labels of the page
+  // as they were, and the result says so, so that the agent does not list again to get them back.
+  test("a list that matches nothing says when the earlier labels still stand", () => {
+    const empty = { ...page, elements: wrapUntrusted(""), dropped: 0 };
+    const kept = texts(
+      toolResult("vimma_elements", { tab: "9", query: "nothing" }, { ...empty, kept: true }),
+    );
+    expect(kept.at(-1)).toBe(
+      "(your labels from the list before this one still stand: a list that matches nothing " +
+        "replaces none of them)",
+    );
+    const kinds = texts(
+      toolResult("vimma_elements", { tab: "9", kinds: ["field"] }, { ...empty, kept: true }),
+    );
+    expect(kinds.at(-1)).toBe(kept.at(-1));
+    // Without it, nothing is said of labels: there was no list of the page to keep.
+    const none = texts(toolResult("vimma_elements", { tab: "9", query: "nothing" }, empty));
+    expect(none.join("\n")).not.toContain("still stand");
+    // Kept with a list that gave elements, or without a filter, is not Vimma's.
+    expect(
+      toolResult(
+        "vimma_elements",
+        { tab: "9", query: "go" },
+        {
+          ...page,
+          elements: list,
+          dropped: 0,
+          kept: true,
+        },
+      ).isError,
+    ).toBe(true);
+    expect(toolResult("vimma_elements", { tab: "9" }, { ...empty, kept: true }).isError).toBe(true);
+  });
+
+  test("a step's kept labels come only with its list", () => {
+    const after = { url: "https://shop.example/", title: "Shop", loading: false, navigated: false };
+    const asked = { tab: "9", label: "a", elements: true, query: "nothing" };
+    expect(
+      toolResult("vimma_activate", asked, { ...after, unlisted: "loading", kept: true }).isError,
+    ).toBe(true);
+    const kept = toolResult("vimma_activate", asked, {
+      ...after,
+      elements: wrapUntrusted(""),
+      dropped: 0,
+      kept: true,
+    });
+    expect(texts(kept).at(-1)).toContain("still stand");
+  });
+
+  test("the protocol takes kept only as true, with an empty list", () => {
+    const ok = (result: unknown) => ({ type: "response", id: 1, ok: true, result });
+    const errorsOf = (result: Record<string, unknown>) =>
+      validateMessage(ok({ ...page, dropped: 0, ...result }), { command: "agent-elements" }).errors;
+    expect(errorsOf({ elements: wrapUntrusted(""), kept: true })).toEqual([]);
+    const wrong = ["result.kept must be true, and comes only with a list that gave no element"];
+    expect(errorsOf({ elements: wrapUntrusted(""), kept: false })).toEqual(wrong);
+    expect(errorsOf({ elements: list, kept: true })).toEqual(wrong);
   });
 
   test("the protocol takes a count of nothing only as a stopped search", () => {

@@ -4288,7 +4288,8 @@ focus and hint mode.
 - **Only what it is looking for.** `query` lists only the elements whose label, text, caption or
   name holds every word of it (`"oat drink"`, ignoring case), and `kinds` only buttons, fields,
   links and the like; both work with `elements` on a step too. A query never matches a field's
-  value.
+  value. A list that matches nothing keeps the labels of the agent's list before it, and says
+  so, so a search that finds nothing does not cost the agent a call to list the page again.
 - **A control anywhere on a long page, in one call.** A `query` searches the whole page, not
   only the screen, so "find the checkout button" takes one call however far down it is. Its
   matches off screen come after those on screen, each marked `"offscreen": true`, at most 50 of
