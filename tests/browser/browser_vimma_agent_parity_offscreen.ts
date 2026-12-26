@@ -40,6 +40,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_parity_long.html`;
 const SHORT = `${DIR}file_vimma_agent_parity.html`;
+const EDGES = `${DIR}file_vimma_agent_parity_edges.html`;
 
 const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
@@ -107,6 +108,7 @@ const textsOf = (elements: string) =>
   elements
     .split("\n")
     .slice(1, -1)
+    .filter((l) => l)
     .map((l) => JSON.parse(l))
     .filter((e) => "label" in e)
     .map((e) => e.text || e.caption || e.name);
@@ -152,6 +154,44 @@ addTidyTask(async function step_list_counts_off_screen() {
   Assert.ok(o.ok, `the open runs: ${o.error?.message}`);
   const listed = o.result as { offscreen?: unknown };
   Assert.deepEqual(listed.offscreen, { above: 0, below: 13 }, "the step's list counts too");
+});
+
+// Only what scrolling brings into view is counted (#2617): a page that cannot scroll says
+// nothing is above it, however its skip links and fixed layers are placed, while a box that
+// scrolls on its own still counts what is below its end. A ribbon partly over the top edge is
+// on screen, so it is listed. A query finds what the count counts, and nothing else.
+addTidyTask(async function elements_counts_only_what_scrolling_reaches() {
+  await mcp(true);
+  const tab = await openAgentTab(EDGES);
+  const { c, r } = await granted(tab);
+  const texts = textsOf(r.result.elements);
+  Assert.ok(texts.includes("Start here"), "the page is listed");
+  Assert.ok(texts.includes("Ribbon link"), "so is the ribbon partly over the top edge");
+  Assert.deepEqual(
+    r.result.offscreen,
+    { above: 0, below: 1 },
+    "neither skip link nor the bottom sheet is counted; the inner box's last button is",
+  );
+
+  for (const query of ["skip", "sheet button"]) {
+    const q = await c.call("agent-elements", { tab: idOf(tab), query, full: true });
+    Assert.deepEqual(textsOf(q.result.elements), [], `the query "${query}" finds nothing`);
+    Assert.ok(!("offscreen" in q.result), `and counts nothing for "${query}"`);
+  }
+  const q = await c.call("agent-elements", { tab: idOf(tab), query: "inner end", full: true });
+  Assert.deepEqual(textsOf(q.result.elements), ["Inner end"], "the inner box's button is found");
+
+  // Scrolled down a page made tall: what scrolling up brings back is above, the fixed layers
+  // still are not.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    const tall = doc.createElement("div");
+    tall.style.height = "400vh";
+    doc.body.append(tall);
+    content.scrollTo(0, doc.documentElement.scrollHeight);
+  });
+  const end = await c.call("agent-elements", { tab: idOf(tab), full: true });
+  Assert.deepEqual(end.result.offscreen, { above: 3, below: 0 }, "the start, ribbon, inner end");
 });
 
 /** Adds 6,000 empty buttons to the page in `tab`, all below its first screen. */

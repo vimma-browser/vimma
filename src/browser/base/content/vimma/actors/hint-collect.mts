@@ -290,26 +290,51 @@ function boxOnScreen(win: Window, el: Element, vw: number, vh: number): Rect | n
   return width >= 1 && height >= 1 ? { x, y, width, height } : undefined;
 }
 
+/** A point in a frame's viewport, in CSS pixels: x, then y. */
+type Point = [number, number];
+
 /**
  * Whether a click at some point of `rect` lands on `el`: the centre, then the four corners
  * one pixel in. A fixed header or a modal over it fails all five. The viewport hit test above
- * cannot tell this: it reports everything under the area, covered or not.
+ * cannot tell this: it reports everything under the area, covered or not. A rotated or skewed
+ * element, such as a corner ribbon partly off the screen, may cover none of these points of its
+ * bounding box, so its own drawn boxes are tried too (turnedPoints).
  */
 function unoccluded(el: Element, rect: Rect): boolean {
   const root = el.getRootNode() as Document | ShadowRoot;
   const { x, y, width: w, height: h } = rect;
-  const points = [
+  const points: Point[] = [
     [x + w / 2, y + h / 2],
     [x + 1, y + 1],
     [x + w - 1, y + 1],
     [x + 1, y + h - 1],
     [x + w - 1, y + h - 1],
   ];
-  for (const [px, py] of points) {
-    const hit = root.elementFromPoint(px as number, py as number);
-    if (hit && (hit === el || el.contains(hit))) return true;
+  const lands = ([px, py]: Point) => {
+    const hit = root.elementFromPoint(px, py);
+    return !!hit && (hit === el || el.contains(hit));
+  };
+  return points.some(lands) || turnedPoints(el, rect).some(lands);
+}
+
+/**
+ * Points inside `el`'s drawn boxes that are not upright rectangles (a transform turned or skewed
+ * them), and inside `rect`: each box's centre, and the points a quarter of the way from each of
+ * its corners to the centre. None for an upright element, so that only a turned one costs more
+ * hit tests. The boxes are in its document's viewport pixels (getBoxQuads' default), as `rect`.
+ */
+function turnedPoints(el: Element, rect: Rect): Point[] {
+  const out: Point[] = [];
+  const quads = (el as Element & { getBoxQuads(): DOMQuad[] }).getBoxQuads();
+  for (const { p1, p2, p3, p4 } of quads) {
+    if (p1.y === p2.y && p2.x === p3.x && p3.y === p4.y && p4.x === p1.x) continue;
+    const cx = (p1.x + p2.x + p3.x + p4.x) / 4;
+    const cy = (p1.y + p2.y + p3.y + p4.y) / 4;
+    out.push([cx, cy]);
+    for (const p of [p1, p2, p3, p4]) out.push([p.x + (cx - p.x) * 0.75, p.y + (cy - p.y) * 0.75]);
   }
-  return false;
+  const { x, y, width: w, height: h } = rect;
+  return out.filter(([px, py]) => px >= x && px < x + w && py >= y && py < y + h);
 }
 
 /**
@@ -575,7 +600,9 @@ const OFFSCREEN_MAX_MS = 50;
  * with, are not counted: finding them reads every element of the page, which the list does only
  * on screen. Nor are elements in shadow trees. An element in the viewport's band, but left out
  * of the list (covered, scrolled away sideways or inside a scrolled box) is neither above nor
- * below. Every element the selector gives is one of at most OFFSCREEN_MAX_READS reads, skipped
+ * below, and one no scrolling brings into view (scrollReaches: placed before the page's start,
+ * in a fixed layer moved off the viewport) is not counted, so that the count never sends an agent
+ * scrolling for it. Every element the selector gives is one of at most OFFSCREEN_MAX_READS reads, skipped
  * or counted, and the whole count takes at most OFFSCREEN_MAX_MS, so that a page of many or
  * deeply nested elements cannot make the list slow or time it out; past either the count is
  * `capped`.
@@ -613,8 +640,7 @@ const OFFSCREEN_QUERY_MAX_MS = 200;
  * `limits.ms`, matching included, so that a page of many elements cannot make the list slow;
  * past either it is `capped`, and its counts are a floor. Beyond the count's rules, only what a
  * person could reach by scrolling is given (reachable): nothing behind a modal dialog, inert,
- * taking no pointer events, clipped away by a box that does not scroll, or placed before the
- * page's start.
+ * taking no pointer events, or clipped away by a box that does not scroll.
  * @param win  the frame's content window, its layout flushed by the collection before
  * @param matches  whether an element passes the list's query and kinds, by its description
  * @param limits  only a test gives other ones, to check each limit apart from the other
@@ -667,36 +693,122 @@ const REACH_MAX_DEPTH = 256;
  * it: the on-screen list's hit test (onScreenElements, unoccluded) cannot run on what is off
  * screen, so what it rules out is ruled out from the style and boxes: an element outside the
  * page's modal dialog, inert or taking no pointer events, wholly outside an ancestor that clips
- * its overflow without scrolling (a collapsed menu, a box of no height), or before the page's
- * start where no scroll reaches (a trap for bots). Whether something covers it there is known
- * only once it is in view, where a step checks it (bringIntoView).
+ * its overflow without scrolling (a collapsed menu, a box of no height). What no scroll reaches
+ * at all (a trap for bots placed before the page's start) the walk has left out already
+ * (scrollReaches). Whether something covers it there is known only once it is in view, where a
+ * step checks it (bringIntoView).
  */
 function reachable(win: Window, el: Element, box: DOMRect, modal: Element | null): boolean {
   if (modal && !modal.contains(el)) return false;
   if (el.closest("[inert]")) return false;
   if (win.getComputedStyle(el)?.pointerEvents === "none") return false;
   const doc = win.document;
-  let scrolls = false;
   let depth = 0;
   for (let p = parentOf(el); p && p !== doc.body && p !== doc.documentElement; p = parentOf(p)) {
     if (++depth > REACH_MAX_DEPTH) break;
     const style = win.getComputedStyle(p);
     if (!style) continue;
     const { overflowX: x, overflowY: y } = style;
-    const scrolling = (o: string) => o === "auto" || o === "scroll";
-    if (scrolling(x) || scrolling(y)) {
-      scrolls = true;
-      continue;
-    }
+    if (scrolling(x) || scrolling(y)) continue;
     if (x === "visible" && y === "visible") continue;
     const r = p.getBoundingClientRect();
     const outY = y !== "visible" && (box.bottom <= r.top || box.top >= r.bottom);
     const outX = x !== "visible" && (box.right <= r.left || box.left >= r.right);
     if (outY || outX) return false;
   }
-  // Before the page's start (above its top or left of its left edge), only a box that scrolls
-  // on its own can bring it into view.
-  return scrolls || (box.bottom + win.scrollY > 0 && box.right + win.scrollX > 0);
+  return true;
+}
+
+/** Overflow values with which a person can scroll a box (overlay is Gecko's alias of auto). */
+const scrolling = (o: string) => o === "auto" || o === "scroll" || o === "overlay";
+
+/**
+ * What a person's scrolling moves an element with: the page, a box between it and the page
+ * that scrolls on its own, or nothing, for an element in a `position: fixed` layer.
+ */
+type Mover = "page" | "box" | "fixed";
+
+/**
+ * The part of the page that scrolling it can show, in this frame's viewport pixels now: from
+ * its start to its end, which is the viewport where the page cannot scroll.
+ */
+function pageReach(win: Window, vw: number, vh: number) {
+  const root = win.document.scrollingElement;
+  if (!root) return { top: 0, left: 0, bottom: vh, right: vw };
+  return {
+    top: root.scrollTopMin - root.scrollTop,
+    left: root.scrollLeftMin - root.scrollLeft,
+    bottom: root.scrollTopMax - root.scrollTop + vh,
+    right: root.scrollLeftMax - root.scrollLeft + vw,
+  };
+}
+
+/**
+ * Whether scrolling can bring `el`, off screen with its first box `box`, into view (#2617): one
+ * the page moves must lie within what the page scrolls to (pageReach), so a skip link placed
+ * above the page's start, or anything past a page that cannot scroll, is out of reach. One in a
+ * fixed layer moved off the viewport (a skip link at a negative top, a bottom sheet moved below
+ * the screen) never comes into view by scrolling. One in a box that scrolls on its own is taken
+ * to be within reach, as that box's own scroll may show it.
+ * @param movers  what moves each element already looked up, shared across one walk, so that
+ *   the ancestors of many elements are each read once
+ */
+function scrollReaches(
+  win: Window,
+  el: Element,
+  box: DOMRect,
+  reach: ReturnType<typeof pageReach>,
+  movers: Map<Element, Mover>,
+): boolean {
+  const mover = moverOf(win, el, movers);
+  if (mover === "box") return true;
+  if (mover === "fixed") return false;
+  return (
+    box.bottom > reach.top &&
+    box.top < reach.bottom &&
+    box.right > reach.left &&
+    box.left < reach.right
+  );
+}
+
+/** What moves `el` when a person scrolls (Mover), from its own position and its ancestors'. */
+function moverOf(win: Window, el: Element, movers: Map<Element, Mover>): Mover {
+  if (win.getComputedStyle(el)?.position === "fixed") return "fixed";
+  const doc = win.document;
+  const chain: Element[] = [];
+  let mover: Mover = "page";
+  let depth = 0;
+  // An ancestor's entry is what moves the elements inside it: its own scroll first, since a
+  // box that scrolls inside a fixed layer still brings its contents into view.
+  for (let p = parentOf(el); p && p !== doc.documentElement; p = parentOf(p)) {
+    const known = movers.get(p);
+    if (known) {
+      mover = known;
+      break;
+    }
+    if (++depth > REACH_MAX_DEPTH) break;
+    chain.push(p);
+    const style = win.getComputedStyle(p);
+    if (!style) continue;
+    // Only a box with something to scroll: <body>, whose overflow the viewport takes, never
+    // has any, nor has a box that fits its contents.
+    const room =
+      p.scrollTopMax > 0 || p.scrollLeftMax > 0 || p.scrollTopMin < 0 || p.scrollLeftMin < 0;
+    if (
+      p !== doc.scrollingElement &&
+      room &&
+      (scrolling(style.overflowX) || scrolling(style.overflowY))
+    ) {
+      mover = "box";
+      break;
+    }
+    if (style.position === "fixed") {
+      mover = "fixed";
+      break;
+    }
+  }
+  for (const p of chain) movers.set(p, mover);
+  return mover;
 }
 
 /**
@@ -709,7 +821,9 @@ function walkOffScreen(
   limits: { reads: number; ms: number },
   visit: (el: Element, where: "above" | "below", box: DOMRect) => void,
 ): boolean {
-  const { vh } = viewportSize(win);
+  const { vw, vh } = viewportSize(win);
+  const reach = pageReach(win, vw, vh);
+  const movers = new Map<Element, Mover>();
   const until = ChromeUtils.now() + limits.ms;
   let reads = 0;
   for (const el of win.document.querySelectorAll(COUNTED)) {
@@ -728,6 +842,7 @@ function walkOffScreen(
     const box = firstBox(el);
     const where = !box ? null : box.bottom <= 0 ? "above" : box.top >= vh ? "below" : null;
     if (!where || !el.checkVisibility({ visibilityProperty: true })) continue;
+    if (!scrollReaches(win, el, box as DOMRect, reach, movers)) continue;
     visit(el, where, box as DOMRect);
   }
   return false;

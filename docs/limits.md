@@ -183,8 +183,12 @@ the [user guide](guide.md); planned work is on the
   links and the elements a page marks as clickable (a role, a `tabindex`, an `onclick`), but not
   those that only a script's listener or a pointer cursor makes clickable, nor elements in shadow
   trees, nor those of a frame that is itself off screen. It reads at most 5,000 elements a frame,
-  counted or skipped, for at most 50 ms, and then says "at least". An element inside a box the
-  page scrolls is counted by where it is on the screen, and a frame counts against its own
+  counted or skipped, for at most 50 ms, and then says "at least". It leaves out what scrolling
+  the page cannot bring into view (placed before the page's start or past its end, or in a
+  `position: fixed` layer), but tells a fixed layer only by `position: fixed` on the element or
+  an ancestor, so a fixed element inside a transformed ancestor, which scrolls with the page,
+  is left out too. An element inside a box the page scrolls is counted by where it is on the
+  screen, and a frame counts against its own
   viewport, so elements below a frame's own scroll are counted as below while scrolling the page
   may not bring them into view, and those of a tall frame partly on screen may be missed.
 - `vimma_elements` with a `query` finds off screen what the count above counts, by the same
