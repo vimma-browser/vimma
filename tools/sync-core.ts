@@ -86,10 +86,16 @@ const LINE_BREAK = /[\n\r\u2028\u2029]/;
  */
 function firstUnblanked(source: string, out: string): number {
   const n = Math.min(source.length, out.length);
+  const semicolons = new Set<number>();
   for (let i = 0; i < n; i++) {
     const a = source[i] ?? "";
     const b = out[i] ?? "";
-    if (b !== a && !(b === " " && !LINE_BREAK.test(a))) return i;
+    if (b === a || (b === " " && !LINE_BREAK.test(a))) continue;
+    if (b === ";" && declarationSemicolon(source, out, i, semicolons)) {
+      semicolons.add(i);
+      continue;
+    }
+    return i;
   }
   if (source.length !== out.length) return n;
   // Half of a surrogate pair blanked leaves the other half alone, which is written to disk as
@@ -101,18 +107,138 @@ function firstUnblanked(source: string, out: string): number {
   return -1;
 }
 
+/**
+ * The first word of each declaration amaro 2 erases whole in Vimma's code: `import type`,
+ * `export type` and `export interface`, a type alias, an interface, a function overload, and a
+ * namespace that holds only types.
+ */
+const DECLARATION =
+  /^(?:export|import|type|interface|function|namespace)(?![\p{ID_Continue}$\u200C\u200D])/u;
+
+/**
+ * Whether the `;` at `out[i]` is the one amaro 2 writes over the first character of a
+ * declaration it erases, so that the statements around it stay apart (`f() {}` and a `(` on the
+ * line after the declaration would otherwise run together). It is accepted only in the layout
+ * amaro writes it in, read in the source as well as in `out`, so that a stripper cannot make the
+ * layout by blanking: the source character is the first letter of a DECLARATION word that opens
+ * its line (indentation aside); the rest of that line of `out` is blank; no line break but `\n`
+ * comes between it and the line above; and the nearest line above that is neither blank nor a
+ * comment is the same in the source and in `out` and ends in `}` (CLOSING_LINE), or is a
+ * script's `"use strict";` with nothing but comments above it, or there is none (the top of the
+ * module, unless a string statement follows, which the `;` would keep from being a directive);
+ * or that line holds only an accepted `;` in the same column (the declaration before, erased the
+ * same way). A `;` there is an empty statement where the source already ends one: a word at the
+ * start of a line cannot continue an expression that ends in `}`, and the `;` cannot be the body
+ * of an `if`, a loop or a label, whose heads do not end in `}`. Any other `;` is a changed
+ * character, as before.
+ * @param semicolons  the offsets of the `;` accepted so far
+ */
+function declarationSemicolon(
+  source: string,
+  out: string,
+  i: number,
+  semicolons: ReadonlySet<number>,
+): boolean {
+  const start = out.lastIndexOf("\n", i - 1) + 1;
+  const endAt = out.indexOf("\n", i);
+  const end = endAt < 0 ? out.length : endAt;
+  if (!/^[ \t]*$/.test(source.slice(start, i))) return false;
+  if (!DECLARATION.test(source.slice(i, i + 12))) return false;
+  if (!/^ *$/.test(out.slice(i + 1, end))) return false;
+  const above = codeLineAbove(out, start);
+  if (above === undefined) return false;
+  // A `\r`, U+2028 or U+2029 ends a line (and a `//` comment) where the scan above sees none.
+  if (/[\r\u2028\u2029]/.test(source.slice(above ?? 0, end))) return false;
+  if (above === null) {
+    return codeLineAbove(source, start) === null && !/["']/.test(nextCode(out, end));
+  }
+  const text = out.slice(above, out.indexOf("\n", above));
+  const code = text.trim();
+  if (code === ";") {
+    const column = text.indexOf(";");
+    return column === i - start && semicolons.has(above + column);
+  }
+  if (codeLineAbove(source, start) !== above || !source.startsWith(text, above)) return false;
+  if (CLOSING_LINE.test(code)) return true;
+  return DIRECTIVE.test(code) && codeLineAbove(source, above) === null;
+}
+
+/**
+ * A line of code that ends in `}` and holds no comment, string or template substitution, so that
+ * its `}` is code (`}`, `class Broken extends Error {}`).
+ */
+const CLOSING_LINE = /^(?!.*(?:\/\/|\/\*|\$\{))[^"'`]*\}$/;
+
+/** A script's `"use strict";`, which a `;` after it leaves a directive. */
+const DIRECTIVE = /^(["'])use strict\1;$/;
+
+/**
+ * The offset of the nearest line above the line at `start` that is neither blank nor a comment;
+ * null when there is none (the top of the module); undefined when a comment's lines cannot be
+ * told apart from code (a block comment that shares a line with code, or holds a second `/*`),
+ * which refuses the `;`.
+ */
+function codeLineAbove(text: string, start: number): number | null | undefined {
+  let end = start - 1;
+  while (end >= 0) {
+    const from = text.lastIndexOf("\n", end - 1) + 1;
+    const line = text.slice(from, end).trim();
+    if (line === "" || line.startsWith("//")) {
+      end = from - 1;
+      continue;
+    }
+    if (!line.endsWith("*/")) return from;
+    // A block comment: back to the line it opens on, which must hold nothing before it, and
+    // nothing may follow its first `*/` or open another `/*` inside it.
+    let open = from;
+    while (!text.slice(open, end).trimStart().startsWith("/*")) {
+      if (open === 0) return undefined;
+      open = text.lastIndexOf("\n", open - 2) + 1;
+    }
+    const comment = text.slice(open, end).trim();
+    if (comment.indexOf("*/", 2) !== comment.length - 2 || comment.includes("/*", 2)) {
+      return undefined;
+    }
+    end = open - 1;
+  }
+  return null;
+}
+
+/** The first character of code at or after `from`, past blanks and comments, or "" at the end. */
+function nextCode(text: string, from: number): string {
+  let j = from;
+  while (j < text.length) {
+    if (/\s/.test(text[j] ?? "")) j++;
+    else if (text.startsWith("//", j)) {
+      const rest = text.slice(j).search(/[\n\r\u2028\u2029]/);
+      if (rest < 0) return "";
+      j += rest;
+    } else if (text.startsWith("/*", j)) {
+      const close = text.indexOf("*/", j + 2);
+      if (close < 0) return "";
+      j = close + 2;
+    } else return text[j] ?? "";
+  }
+  return "";
+}
+
 /** A surrogate code unit that is not half of a pair (with the u flag, pairs are one character). */
 const LONE_SURROGATE = /\p{Cs}/u;
 
 /**
  * A TypeScript module's text with its types erased by `strip`, checked to be the source with some
  * characters replaced by spaces and nothing else: same length, same line breaks, every other
- * character in its place. A fault in the stripper, or a compromised one, can then only remove
- * text, never add any to what Firefox loads. A removal can still change the program (a blanked
- * `!`, or comment delimiters blanked so the comment's text runs), so it has to pass the parser
- * and the tests that run the erased copy, as ADR-027 decision 4 says. amaro
- * itself moves text in two layouts, refused here too: a return type on its own line before `=>`
- * (it moves the `)`) and a type alias after a line without a semicolon (it adds one).
+ * character in its place, but for the `;` amaro 2 writes over the first character of a declaration
+ * it erases on a line of its own after a `}`, after a script's `"use strict";` or at the top of
+ * the module (declarationSemicolon).
+ * A fault in the stripper, or a compromised one, can then only remove text, and add at most an
+ * empty statement where the source already ends one, never code, to what Firefox loads. A removal
+ * can still change the program (a blanked `!`, or comment delimiters blanked so the comment's text
+ * runs), so it has to pass the parser and the tests that run the erased copy, as ADR-027 decision
+ * 4 says. amaro itself moves or adds text in other layouts, refused here too: a return type on its
+ * own line before `=>` (it moves the `)`), and a `;` over a declaration after a line that ends in
+ * neither `;` nor `}`, at the top of a function body, before a script's directive, or with code
+ * or a comment after its first line.
  * @param file  the module's path, for messages: relative to packages/vimma-core/src, or to vimma/
  *   for a browser module (tools/sync-browser.ts)
  * @param strip  the stripper; tests pass a faulty one
@@ -144,7 +270,9 @@ export function stripTypes(
     throw new Error(
       `${tool}: ${file}:${line}:${column}: the erased text is not only blanks over the ` +
         "source (a character was added, changed or moved), so it is not what was reviewed. " +
-        "Keep a return type on the line of its `)` and end the line before a type alias with `;`",
+        "Keep a return type on the line of its `)`, end the line before a type alias with `;`, " +
+        "and start a type declaration on its own line, after a statement and not first in a " +
+        "function body",
     );
   }
   return out;

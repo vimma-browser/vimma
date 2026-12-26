@@ -209,7 +209,7 @@ describe("TypeScript under tools/ (ADR-025)", () => {
       expect(enumMessages[0]).toMatchObject({
         fatal: true,
         line: 1,
-        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+        message: expect.stringMatching(/enum declarations are not supported in type stripping/),
       });
     });
 
@@ -260,7 +260,7 @@ describe("TypeScript under tools/ (ADR-025)", () => {
       expect(enumMessages[0]).toMatchObject({
         fatal: true,
         line: 1,
-        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+        message: expect.stringMatching(/enum declarations are not supported in type stripping/),
       });
     });
 
@@ -301,7 +301,7 @@ describe("TypeScript under tools/ (ADR-025)", () => {
         fatal: true,
         line: 2,
         column: 8,
-        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+        message: expect.stringMatching(/enum declarations are not supported in type stripping/),
       });
     });
   });

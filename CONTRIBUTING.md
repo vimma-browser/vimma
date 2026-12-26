@@ -327,8 +327,8 @@ vimma-core's modules are `.ts`; they moved from `.mjs` with JSDoc one folder per
 stays `.mjs`. Firefox still loads JavaScript: `npm run
 sync-core` replaces each `.ts` module's types with spaces and writes `core/<name>.mjs`, so a stack
 trace's line and column point at the same place in the `.ts` file. It fails when the erased text
-differs from the source by anything but blanks, or when the stripper (amaro) meets syntax it
-cannot erase. The code under `src/browser/base/content/vimma/` is `.mts`, erased in the same way
+differs from the source by anything but blanks and the `;` amaro writes over a declaration it
+erases (below), or when the stripper (amaro) meets syntax it cannot erase. The code under `src/browser/base/content/vimma/` is `.mts`, erased in the same way
 ("TypeScript in the browser code" below).
 
 Writing a core module in TypeScript:
@@ -338,8 +338,13 @@ Writing a core module in TypeScript:
 - Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
   no `<T>x` cast (amaro rejects it). `packages/vimma-core/tsconfig.json` sets
   `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first. sync-core also refuses
-  two layouts in which amaro moves text instead of blanking it: a return type on its own line
-  before `=>`, and a type alias after a line without a semicolon.
+  layouts in which amaro moves or adds text instead of blanking it: a return type on its own line
+  before `=>`, and a type declaration after a line without a semicolon, at the top of a function
+  body, or with a comment after its first line. amaro writes a `;` over the first letter of a
+  type declaration (`type`, `interface`, `import type`, `export type`, an overload, a namespace of
+  types) that follows a
+  `}` or opens the module; sync-core accepts that `;` only on a line of its own (ADR-027,
+  decision 4).
 - A relative import names the real file, `./x.ts` or `../keys/x.ts`, because Node runs core
   unbuilt from the tools that import it; sync-core rewrites it to the flat `./x.mjs`. A type-only
   import is `import type`.
@@ -417,8 +422,10 @@ Writing a browser module in TypeScript:
 - Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
   no `<T>x` cast (amaro rejects it; write `x as T`). The root `tsconfig.json` sets
   `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first.
-  Keep a return type on the line of its `)` and end the line before a type alias with `;`: in
-  the other layouts amaro moves text instead of blanking it, and the step refuses the file.
+  Keep a return type on the line of its `)`, end the line before a type alias with `;`, and
+  start a type declaration on its own line, after a statement and not first in a function body:
+  in the other layouts amaro moves or adds text instead of blanking it, and the step refuses the
+  file.
 - A class field is declared with `declare` (`declare keys: string[];`): a plain `keys: string[];`
   survives erasure as a property definition and changes the program.
 - The root `tsconfig.json`, which every type-check configuration extends, sets `strict`,

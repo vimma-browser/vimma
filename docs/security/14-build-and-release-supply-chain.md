@@ -1206,10 +1206,22 @@ of the same commit read it too, so a tree without it could not be released anywa
   only blank text: on every run, sync-core checks that the output is the source with some
   characters replaced by U+0020, the same length in UTF-16 code units and the same line breaks,
   with every other character in its place and no surrogate pair split, and stops the build
-  otherwise. A fault in the stripper, or a compromised one, can then only remove text and
-  **never** adds code that is not in the reviewed file. **⚠ limit:** a removal can still change
-  what runs: a blanked `!` inverts a condition, and blanked comment or string delimiters turn
-  reviewed comment text into code. Such a change has to pass the parser and the tests that run
+  otherwise. The one other character it accepts is the `;` amaro 2 writes over the first letter
+  of a declaration it erases, and only in that layout, read in the source as well as the output
+  so that blanking cannot make it: the source has `export`, `import`, `type`, `interface`,
+  `function` or `namespace` first on its line; the rest of that line of the output is blank; only
+  `\n` ends the lines involved; and the nearest line above that is not blank or a comment is
+  the same in source and output and ends in a `}` with no comment, string or template
+  substitution on it, or is a script's `"use strict";` with only comments above it, or holds
+  only such a `;` in the same column, or does not exist and no string statement follows. Such a
+  `;` is an empty statement where the source already ends one (a word at the start of a line
+  never continues an expression that ends in `}`, and a `}` never leaves a statement body open),
+  so it adds no code. A fault in the stripper, or
+  a compromised one, can then only remove text and **never** adds code that is not in the
+  reviewed file. **⚠ limit:** a removal can still change what runs: a blanked `!` inverts a
+  condition, and blanked comment or string delimiters turn reviewed comment text into code;
+  inside a template literal whose text has a line ending in `}`, an accepted `;` changes the text
+  as a blank would. Such a change has to pass the parser and the tests that run
   the erased copy (the mochitests and the e2e scenarios load it), which is the backstop, as
   ADR-027 decision 4 says. The stripper is `amaro` in strip-only mode (the engine Node itself
   uses), locked in `package-lock.json` and a release-path root (B3), so its updates wait for a
@@ -1219,9 +1231,12 @@ of the same commit read it too, so a tree without it could not be released anywa
   it would copy without erasing. The `.d.mts` files that let the browser code's tsc read the
   source's types are not packed: jar.mn packs `core/**/*.mjs`. The browser code itself never
   imports a `.ts` file. Firefox loads amaro's erasure while the unit tests (Vite) and the tools
-  (Node) erase the same source themselves; a test compares amaro's syntax tree with Node's.
+  (Node) erase the same source themselves; a test compares amaro's syntax tree with Node's,
+  empty statements aside.
   [`flatCore writes keys/keys.ts as keys.mjs, the source with its types blanked`](../../tools/test/sync-core.test.ts),
   [`refuses an erasure that does more than blank characters`](../../tools/test/sync-core.test.ts),
+  [`accepts the semicolon amaro writes over a declaration that opens the module or follows a brace`](../../tools/test/sync-core.test.ts),
+  [`refuses a semicolon where amaro writes none, and any other character in its place`](../../tools/test/sync-core.test.ts),
   [`stripTypes refuses syntax that is not erasable, naming the file and line`](../../tools/test/sync-core.test.ts),
   [`refuses a default export in a .ts module, which the shim cannot pass on`](../../tools/test/sync-core.test.ts),
   [`refuses a TypeScript file under vendor/, which would be copied without erasure`](../../tools/test/sync-core.test.ts),
@@ -1237,7 +1252,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   `vimma/erased/<path>.mjs`, a git-ignored folder that `jar.mn` packages under the module's own
   URL (the packaging rule, `12-agents-mcp.md`). It calls sync-core's `stripTypes`, so the erasure
   **must** pass the same blanks-only check as B24, with the same ⚠ limit: what Firefox loads is
-  the reviewed `.mts` file with spaces over its types, and nothing is rewritten afterwards. A
+  the reviewed `.mts` file with spaces over its types (and amaro's `;` where B24 accepts it), and
+  nothing is rewritten afterwards. A
   module whose erasure fails loses its erased copy, so the text of an earlier run **never** stays
   loadable, and the step stops with the file, line and column. The step **must** remove every
   file under `erased/` that has no `.mts` source and every dangling link under
