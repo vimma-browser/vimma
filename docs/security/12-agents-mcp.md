@@ -210,7 +210,8 @@ agent's step acts on it: M104), and `vimma_inspect` (a fixed set of facts about 
 label of the agent's current list names, read by the browser's own code in that element's frame,
 never a value, and the page's words inside the untrusted-content delimiters: M105), and
 `[mcp] sites` in config.toml (hosts whose sites start every task's sites, removing the new-site
-question there and nothing else: M107), in force.
+question there and nothing else: M107), and `vimma_plan` (a task and its sites in one question,
+asked every time, whose yes adds the sites to the task's and nothing else: M108), in force.
 
 [mcp-grants](../specs/mcp-grants.md) makes a grant cover every agent tool of its connection: a grant
 given in answer to any question, a read included, lets that agent open URLs, follow links, press
@@ -231,9 +232,9 @@ personal details, a secret or a file ([mcp-consequence](../specs/mcp-consequence
 through a service of `apis/` (M72; but for those a standing allowance of M86 or M89 covers) or a batch of
 them under one question (M85), a show, a
 file Vimma's own agent saves, an API reply an agent saves with `save_as` (M75) or a screenshot it
-saves with `save_as` (M106), a
+saves with `save_as` (M106), a plan's task and sites (M108), a
 dangerous or unscanned download and a page's own download still ask under any grant (M11, M13, M19,
-M28, M33, M75, M106). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
+M28, M33, M75, M106, M108). [mcp-checkpoints](../specs/mcp-checkpoints.md) makes sending a form and paying checkpoints:
 one `y` or `n` (and, on a form that is not a payment, sends no secret or file and whose fields Vimma
 read in time and in full number, `a` for that button on that site for 50 sends until the grant
 ends) that shows
@@ -313,7 +314,7 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
 
 - M1. Every agent command but `agent-hello`, `agent-ping` and `agent-cancel` **must** wait for
   your yes, or run under an unexpired grant of that connection, which covers every tool but those
-  that always ask (M11, M13, M19, M28, M33, M75, M106); another connection's grant **never** covers it. A
+  that always ask (M11, M13, M19, M28, M33, M75, M106, M108); another connection's grant **never** covers it. A
   waiting call a grant releases **must** be logged as run under the grant, and the grant's
   notice **must** count it, since the user never saw it asked. One more command asks nothing:
   an agent's stop of the recording it asked for (`agent-api-record` with `stop`, M94), since it
@@ -3931,7 +3932,8 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   the user answered yes showed, before or during a grant, for as long as the connection lasts
   (not a show or a checkpoint);
   the sites of the services in force for the connection in `apis/`; the default search
-  engine's; and those of `[mcp] sites` in config.toml (M107). An agent's reply, page text, a followed link and the other tabs a connection sees
+  engine's; those of `[mcp] sites` in config.toml (M107); and those of a plan the user answered
+  yes, for as long as the connection lasts (M108). An agent's reply, page text, a followed link and the other tabs a connection sees
   when its grant is made **never** add one. A call that a grant let run without its
   own question (a grant made or released while it waited) asks for its site before it runs.
   Without a grant nothing changes (M1). Following a link the page offers (M18, M29), back,
@@ -4428,6 +4430,53 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`a warning shows an entry's control characters escaped`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`a warning escapes what could fake its quotes or hide in them`](../../packages/vimma-core/test/config-mcp-sites.test.ts),
   [`a site of [mcp] sites is listed apart, whatever else holds it, and d explains it (P24)`](../../packages/vimma-core/test/mcp-sites.test.ts)
+- M108. A plan (`agent-plan`, `vimma_plan`, [agent-browser-parity](../specs/agent-browser-parity.md)
+  P23) states a task in one line and the sites it will use, so that the user answers once for
+  them. It **must** ask every time, under any grant, whatever the caller passes: the gate's queue
+  treats `vimma_plan` as asking always, and no allowance or cover lets it run unasked. `y`
+  allows it without a grant; `a` (or a count before it) makes the connection's grant as `a` on
+  any question does when it has none, lets the calls of that connection that a grant covers and
+  that were waiting run (M1), and keeps a grant in force as it is; neither adds an allowance key
+  (`site:` or a form's), so no checkpoint is answered by it. `n` denies it and counts towards the
+  minute's mute; `x` ignores the agent until it reconnects. Its yes **must** add the plan's sites
+  to the task's sites (M95) for as long as the connection lasts, as an answered address's site
+  is (T3), and nothing else: without a grant every call asks (M1), and the pay and send-form
+  checkpoints (M28, M33), the show question (M19), the downloads that ask, the questions of the
+  API tools and every refusal apply on a site of the plan unchanged; a site outside the plan asks
+  once (M95). As a task site, a site of the plan is not called new in the show and pay questions
+  (M96), and a redirect of an agent's own load to it is not stopped, as for any task site. The
+  question **must** show what the yes allows: every site, in bold, as its registrable domain
+  (eTLD+1, the host itself for a name without one), which is what M95 compares, before the
+  task, which follows in quotes as the agent's own words, isolated, with Vimma's unsafe
+  characters replaced, so that a task cannot reorder the line or push a site out of it. The task
+  **must** be one line of 1 to 120 characters with no control, format (bidi, zero-width), line
+  or paragraph separator, private or unassigned character; a plan names 1 to 10 sites, each a
+  host name as `[mcp] sites` takes one (M107: no scheme, path, port, user name, wildcard or `%`,
+  and no name the URL parser would rewrite), and **must not** name a single-label host
+  (`localhost`) or an address of numbers, since a yes given by habit must not let an agent write
+  to the user's own devices unasked; only the user's config.toml lists one. Each is refused in
+  behaviour 2's form before anything is asked. At most 6 plans a minute for each connection,
+  counted before the question. A plan's sites end with the connection, on `d` in `:mcp sites`
+  (M101), which lists each as `in its plan, until the agent quits`, and never outlast it: they
+  are held in memory only and never parked for a reconnect. Vimma's own agent has no plan: the
+  browser answers `agent-plan` from a `builtin:` connection as an unknown command, since its
+  user's messages name its task and sites (T2). Its `:mcp log` row holds the task as the title
+  and the sites. `vimma_batch` refuses it as a step. Not covered: the task is the agent's claim,
+  which Vimma does not check against its later steps (P12), so an agent that names a site for one
+  purpose may write there for another; the user decides on the sites the line shows, and a site
+  the plan names is one the agent could have opened after one site question anyway.
+  [`plan_adds_its_sites_and_leaves_checkpoints`](../../tests/browser/browser_vimma_agent_parity_sites.ts),
+  [`under a grant a plan still asks, whatever the caller passed`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`without a grant, a makes the grant and lets the connection's waiting calls run`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a under a grant in force keeps the grant's end; no new grant is made`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a plan's a adds no allowance: a site question and a checkpoint still ask`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a task is one line of plain text, at most MAX_PLAN_TASK characters`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`a local name or an address of numbers is refused: only the user's own file lists one`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`Vimma's words and every site first, in bold, then the agent's task in quotes`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`the task cannot reorder or break the line`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`under a grant the hint offers no grant, since a keeps the one in force`](../../packages/vimma-core/test/agent-plan.test.ts),
+  [`vimma_plan is offered to MCP agents only`](../../packages/vimma-core/test/agent-tools.test.ts),
+  [`plan_takes_a_task_and_its_sites`](../../tools/vimma-ctl/src/mcp/args.rs)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

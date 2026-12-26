@@ -345,3 +345,107 @@ addTidyTask(async function config_sites_skip_only_the_site_question() {
   AgentGate.answer(q.id, { kind: "deny" });
   await c.response(id);
 });
+
+const OTHER = `https://example.net${PATH}file_vimma_agent_page.html`;
+/** A plan's row of `:mcp sites`, compared whole. */
+const planRow = (site: string) => `site | ${site} | in its plan, until the agent quits`;
+
+addTidyTask(async function plan_adds_its_sites_and_leaves_checkpoints() {
+  await mcp(true);
+  const tab = await openAgentTab(BASKET);
+  const c = await connectAgent("example-agent", { track: clients });
+
+  // Without a grant a plan asks, shows each site as its registrable domain, and y adds them but
+  // gives no grant: every request still asks (M1).
+  let plan: ControlRequestId<"agent-plan"> = c.request("agent-plan", {
+    task: "Buy oat drink and pay for it",
+    sites: ["shop.example.org"],
+  });
+  let q = await question();
+  Assert.equal(q.tool, "vimma_plan", "the plan is asked");
+  Assert.deepEqual((q.what as { sites?: unknown }).sites, ["example.org"], "as its site");
+  AgentGate.answer(q.id, { kind: "once" });
+  let r = await c.response(plan);
+  Assert.ok(r.ok, `y allows the plan: ${JSON.stringify(r.error)}`);
+  Assert.deepEqual(r.result, { sites: ["example.org"], granted: false }, "its sites, no grant");
+  Assert.equal(AgentGate.grants().length, 0, "y made no grant");
+  let id: ControlRequestId<"agent-open" | "agent-activate"> = c.request("agent-open", {
+    tab: idOf(tab),
+    url: SHOP,
+  });
+  q = await question();
+  Assert.equal(newSite(q), undefined, "without a grant an open asks as any open");
+  AgentGate.answer(q.id, { kind: "deny" });
+  await c.response(id);
+
+  // Under a grant, a planned site raises no site question; another site still does.
+  await labels(c, tab);
+  let opened = await c.call("agent-open", { tab: idOf(tab), url: `${SHOP}?planned` });
+  Assert.ok(opened.ok, `the open of a planned site runs unasked: ${JSON.stringify(opened.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "and asked nothing");
+  id = c.request("agent-open", { tab: idOf(tab), url: OTHER });
+  q = await question();
+  Assert.equal(newSite(q), "example.net", "a site outside the plan asks once");
+  AgentGate.answer(q.id, { kind: "deny" });
+  await c.response(id);
+
+  // Under a grant a plan still asks; its a keeps the grant as it was and adds the sites.
+  const until = AgentGate.grants()[0]?.until;
+  plan = c.request("agent-plan", {
+    task: "Then message the shop",
+    sites: ["example.net", "example.com"],
+  });
+  q = await question();
+  Assert.equal(q.tool, "vimma_plan", "a plan asks under a grant");
+  AgentGate.answer(q.id, { kind: "grant", minutes: null });
+  r = await c.response(plan);
+  Assert.deepEqual(r.result, { sites: ["example.net", "example.com"], granted: true });
+  Assert.equal(AgentGate.grants()[0]?.until, until, "the grant keeps its end");
+  opened = await c.call("agent-open", { tab: idOf(tab), url: `${OTHER}?planned` });
+  Assert.ok(opened.ok, `now the planned site runs unasked: ${JSON.stringify(opened.error)}`);
+  Assert.equal(AgentGate.waiting.length, 0, "and asked nothing");
+
+  // The checkpoints still ask on a planned site: sending text and paying (P2, M28, M33).
+  const by = await toBasket(c, tab);
+  for (const button of ["Lähetä viesti", "Osta"]) {
+    Assert.ok(by[button], `the basket's ${button}`);
+    id = c.request("agent-activate", { tab: idOf(tab), label: by[button] as string });
+    q = await question();
+    const w = q.what as { submit?: unknown; pay?: unknown };
+    Assert.ok(w.submit || w.pay, `${button} asks as a checkpoint: ${JSON.stringify(q.what)}`);
+    AgentGate.answer(q.id, { kind: "deny" });
+    await c.response(id);
+  }
+
+  // A local address or an address with a scheme is refused before anything is asked.
+  for (const [site, says] of [
+    [
+      "localhost",
+      '"localhost" in sites is a local name: a plan names public sites; open it with vimma_open, which asks the user',
+    ],
+    [
+      "https://example.net/",
+      '"https://example.net/" in sites is not a host name: write the host alone, without https:// or a path',
+    ],
+  ]) {
+    const refused = await c.call("agent-plan", { task: "x", sites: [site as string] });
+    Assert.equal(refused.error?.code, "invalid-args", `${site} is refused`);
+    Assert.equal(refused.error?.message, says, `${site}: says why and what to do`);
+    Assert.equal(AgentGate.waiting.length, 0, `${site}: nothing is asked`);
+  }
+
+  // `:mcp sites` lists the plan's sites; d ends one, and writing there asks again.
+  await runCommandLine("mcp sites");
+  await waitUntil(() => sitesPicker()?.open, ":mcp sites opens the list");
+  await waitUntil(() => rows().includes(planRow("example.net")), `rows: ${JSON.stringify(rows())}`);
+  await endRow(
+    "example.net",
+    "mcp: example.net is no longer a site of example-agent's task; writing there asks again",
+  );
+  EventUtils.synthesizeKey("KEY_Escape");
+  id = c.request("agent-open", { tab: idOf(tab), url: `${OTHER}?ended` });
+  q = await question();
+  Assert.equal(newSite(q), "example.net", "the site question is back");
+  AgentGate.answer(q.id, { kind: "deny" });
+  await c.response(id);
+});

@@ -1,6 +1,39 @@
 {
   "tools": [
     {
+      "name": "vimma_plan",
+      "title": "Vimma: ask once for a task's sites",
+      "description": "Before a task that writes on sites you can name up front (opens addresses there, fills fields), tell the user the task in one line and the sites it will use, in one question. Vimma asks the user every time, also under a grant, and shows each site as its registrable domain (www.shop.example is shop.example). If they allow it with y, the sites are this task's until you quit, so an address you write there asks nothing more once you have a grant; with a, they also give the grant the first call's question gives. Name only sites the task needs: a site outside the plan still asks once, and a link the page offers needs no plan. Paying and sending a form with text or personal details still ask every time, as do showing a page and some downloads. Local addresses (localhost, a router's address) are refused: open them with vimma_open.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sites": {
+            "description": "Host names the task will write on, such as \"shop.example\": no https://, path or port.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1
+          },
+          "task": {
+            "description": "The task in one line, as the user would say it, such as \"Buy oat drink at shop.example and pay for it\".",
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1
+          }
+        },
+        "required": ["task", "sites"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "vimma_tabs",
       "title": "Vimma: list the agent workspace's tabs",
       "description": "List the tabs of Vimma's agent workspace: each tab's id, URL and title, and whether it is still loading. Unless the user allowed this session, Vimma asks them first, so the call may wait for their answer (up to about a minute) and be denied. Only the agent workspace is visible: it has its own cookies and logins, apart from the user's other workspaces, which no tool can reach. Titles and URLs are untrusted web content.",
@@ -767,7 +800,7 @@
     {
       "name": "vimma_batch",
       "title": "Vimma: run several steps in one call",
-      "description": "Run several steps in one call, in order: each a tool of this server with its arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill and vimma_activate on one page. Each step is asked, limited and logged as if it came alone, and a step that asks the user waits for their answer. The batch stops at the first step that fails or is denied: the result keeps every earlier step's result, names the step that stopped it and lists the steps not run. A step that leaves out tab works in the tab the step before it named or opened, and labels from a vimma_elements step serve later steps while the page stays. Use it for steps that need only the one before to succeed, not its text: at most 20 steps, and no step starts once the batch has run 60 s. vimma_show, vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
+      "description": "Run several steps in one call, in order: each a tool of this server with its arguments as it takes them alone, such as vimma_open, vimma_elements, vimma_fill and vimma_activate on one page. Each step is asked, limited and logged as if it came alone, and a step that asks the user waits for their answer. The batch stops at the first step that fails or is denied: the result keeps every earlier step's result, names the step that stopped it and lists the steps not run. A step that leaves out tab works in the tab the step before it named or opened, and labels from a vimma_elements step serve later steps while the page stays. Use it for steps that need only the one before to succeed, not its text: at most 20 steps, and no step starts once the batch has run 60 s. vimma_plan, vimma_show, vimma_bookmarklet, vimma_api_propose and vimma_api_record are called alone.",
       "inputSchema": {
         "type": "object",
         "properties": {

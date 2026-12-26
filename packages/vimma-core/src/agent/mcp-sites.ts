@@ -27,7 +27,8 @@ const NAME_COLUMNS = 60;
  * for the whole connection; `allowed`: the keys its grant holds (AgentQueue.allowances);
  * `answered`: the sites of addresses the user answered yes, which last as long as the connection
  * (agent-task-sites T3); `named`: the sites the user named in a conversation or gave it a tab of
- * (T2); `everyTask`: whether a site is every task's (the default search engine's, a service's),
+ * (T2); `planned`: the sites of the agent's plans the user answered yes, which last as long as
+ * the connection too (agent-browser-parity P23); `everyTask`: whether a site is every task's (the default search engine's, a service's),
  * which `d` cannot take away and which is therefore not listed; `config`: the sites of
  * config.toml's `[mcp] sites` (P24), every task's too, but listed apart, since the user put them
  * there and may want to see them.
@@ -39,6 +40,7 @@ export type SitesAgent = {
   allowed: readonly { key: string; left?: number }[];
   answered: readonly string[];
   named: readonly string[];
+  planned?: readonly string[];
   everyTask?: (site: string) => boolean;
   config?: readonly string[];
 };
@@ -144,6 +146,7 @@ export function sitesItems(agents: readonly SitesAgent[], now: number): Allowanc
       if (isSiteKey(key)) sites.set(key.slice("site:".length), "allowed until the grant ends");
     }
     for (const site of a.answered) sites.set(site, "allowed until the agent quits");
+    for (const site of a.planned ?? []) sites.set(site, "in its plan, until the agent quits");
     for (const site of a.named) sites.set(site, "named in the conversation");
     const config = new Set(a.config ?? []);
     for (const site of config) sites.set(site, CONFIG_DETAIL);

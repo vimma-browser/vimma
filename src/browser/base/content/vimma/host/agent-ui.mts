@@ -18,6 +18,7 @@ import {
   deniedNotice,
   FULL_CONTROL,
   grantNotice,
+  planNotice,
   isCheckpoint,
   isRecordAsk,
   isProposal,
@@ -38,6 +39,7 @@ import {
 } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { isBuiltinConn } from "../core/agent.mjs";
+import { PLAN_TOOL } from "../core/agent-plan.mjs";
 import { builtinStatus } from "../core/agent-chat.mjs";
 import { allowanceStatus } from "../core/api-allowance.mjs";
 import { AgentGate } from "./AgentGate.sys.mjs";
@@ -349,6 +351,13 @@ function onGate(event: GateEvent | undefined) {
     (event?.kind === "answered" && event.answer === "once" && isRecordAsk(event.question));
   if (event && w && !quiet) {
     if (
+      event.kind === "answered" &&
+      (event.answer === "once" || event.answer === "grant") &&
+      event.question.tool === PLAN_TOOL
+    ) {
+      // agent-browser-parity P23: the plan's sites are the task's, with the grant `a` made.
+      w.notice(planNotice(event.question, event.length, event.released ?? 0));
+    } else if (
       event.kind === "answered" &&
       event.answer === "grant" &&
       (event.length || event.question.what?.token === true)

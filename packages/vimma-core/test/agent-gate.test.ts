@@ -94,6 +94,8 @@ describe("the tools", () => {
       "agent-wait": "vimma_wait",
       // docs/specs/agent-browser-parity.md P22: an inspect is asked as a read.
       "agent-inspect": "vimma_inspect",
+      // agent-browser-parity P23: asked every time, under a grant too.
+      "agent-plan": "vimma_plan",
       "agent-api-find": "vimma_api_find",
       "agent-api-call": "vimma_api_call",
       "agent-api-propose": "vimma_api_propose",
@@ -358,7 +360,9 @@ describe("grants (decisions 20-22, mcp-grants G1)", () => {
       resolved: [{ id: a.id, allow: true }],
       grant: { conn: 1, until: 15 * MIN },
     });
-    for (const tool of Object.values(AGENT_TOOLS).filter((t) => !ALWAYS_ASK.includes(t))) {
+    // A plan asks under any grant (agent-browser-parity P23, agent-plan.test.ts).
+    const covered = (t: string) => !ALWAYS_ASK.includes(t) && t !== "vimma_plan";
+    for (const tool of Object.values(AGENT_TOOLS).filter(covered)) {
       expect(q.ask(1, tool, 15 * MIN - 1000)).toEqual({
         kind: "run",
         grant: { conn: 1, until: 15 * MIN },

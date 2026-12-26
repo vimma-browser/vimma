@@ -224,6 +224,12 @@ the [user guide](guide.md); planned work is on the
   characters and a link's address at 2,048. It knows a sensitive field as `vimma_fill` does
   (below), so it gives every `aria-` attribute of a custom widget that is no form field, such as
   a `div` with `role="textbox"`, even one that holds a value the page typed there.
+- `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
+  at most 6 times a minute for each agent. Each site is a public host name: a plan that names
+  `localhost`, a single-label name or an address of numbers is refused, so such a site asks on
+  its own unless `[mcp] sites` lists it. The task is the agent's own words; Vimma shows it and
+  does not check that the agent's steps fit it, so a step on a site of the plan that has nothing
+  to do with the task runs as any step on a task site.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a
   password field by its type (or a past type, or dots drawn by the page): a text field merely
   labelled "Password" or "Code" is filled like any other, with its value shown in the question.
