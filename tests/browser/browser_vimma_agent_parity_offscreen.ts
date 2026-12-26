@@ -40,6 +40,7 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const PAGE = `${DIR}file_vimma_agent_parity_long.html`;
 const SHORT = `${DIR}file_vimma_agent_parity.html`;
+const EDGES = `${DIR}file_vimma_agent_parity_edges.html`;
 
 const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
@@ -107,6 +108,7 @@ const textsOf = (elements: string) =>
   elements
     .split("\n")
     .slice(1, -1)
+    .filter((l) => l)
     .map((l) => JSON.parse(l))
     .filter((e) => "label" in e)
     .map((e) => e.text || e.caption || e.name);
@@ -152,6 +154,106 @@ addTidyTask(async function step_list_counts_off_screen() {
   Assert.ok(o.ok, `the open runs: ${o.error?.message}`);
   const listed = o.result as { offscreen?: unknown };
   Assert.deepEqual(listed.offscreen, { above: 0, below: 13 }, "the step's list counts too");
+});
+
+// Only what scrolling brings into view is counted (#2617): a page that cannot scroll says
+// nothing is above it, however its skip links and fixed layers are placed, while a box that
+// scrolls on its own still counts what is below its end. A ribbon partly over the top edge is
+// on screen, so it is listed. A query finds what the count counts, and nothing else.
+addTidyTask(async function elements_counts_only_what_scrolling_reaches() {
+  await mcp(true);
+  const tab = await openAgentTab(EDGES);
+  const { c, r } = await granted(tab);
+  const texts = textsOf(r.result.elements);
+  Assert.ok(texts.includes("Start here"), "the page is listed");
+  Assert.ok(texts.includes("Ribbon link"), "so is the ribbon partly over the top edge");
+  Assert.deepEqual(
+    r.result.offscreen,
+    { above: 0, below: 1 },
+    "neither skip link nor the bottom sheet is counted; the inner box's last button is",
+  );
+
+  for (const query of ["skip", "sheet button"]) {
+    const q = await c.call("agent-elements", { tab: idOf(tab), query, full: true });
+    Assert.deepEqual(textsOf(q.result.elements), [], `the query "${query}" finds nothing`);
+    Assert.ok(!("offscreen" in q.result), `and counts nothing for "${query}"`);
+  }
+  const q = await c.call("agent-elements", { tab: idOf(tab), query: "inner end", full: true });
+  Assert.deepEqual(textsOf(q.result.elements), ["Inner end"], "the inner box's button is found");
+
+  // Scrolled down a page made tall: what scrolling up brings back is above, the fixed layers
+  // still are not.
+  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+    const doc = content.document;
+    const tall = doc.createElement("div");
+    tall.style.height = "400vh";
+    doc.body.append(tall);
+    content.scrollTo(0, doc.documentElement.scrollHeight);
+  });
+  const end = await c.call("agent-elements", { tab: idOf(tab), full: true });
+  Assert.deepEqual(end.result.offscreen, { above: 3, below: 0 }, "the start, ribbon, inner end");
+});
+
+/** The frame's own off-screen count of the page in `tab` once `build` has rebuilt it. */
+const countAfter = (tab: MozTabbrowserTab, build: (doc: Document) => void) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [build.toString()], (source: string) => {
+    const doc = content.document;
+    // eslint-disable-next-line no-eval -- the test's own builder, sent as text to the page
+    content.eval(`(${source})`)(doc);
+    const { countOffScreen } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/actors/hint-collect.mjs",
+    );
+    return countOffScreen(content);
+  });
+
+// What scrolls the page in an app's layout is a box, not the document (#2617): what that box
+// holds counts, through a shadow tree's slot too, while a skip link that escapes the box to
+// the page's start, and a panel that scrolls but sits in a fixed layer off the screen, do not.
+addTidyTask(async function off_screen_count_follows_what_scrolls() {
+  const tab = await openAgentTab(SHORT);
+  const slotted = await countAfter(tab, (doc) => {
+    doc.head.innerHTML = "<style>html,body{margin:0;height:100%;overflow:hidden}</style>";
+    doc.body.innerHTML = '<x-scroller style="display:block;height:100vh"></x-scroller>';
+    const host = doc.querySelector("x-scroller") as HTMLElement;
+    host.attachShadow({ mode: "open" }).innerHTML =
+      '<div style="overflow:auto;height:100%"><slot></slot></div>';
+    for (let i = 0; i < 50; i++) {
+      const b = doc.createElement("button");
+      b.textContent = `Item ${i}`;
+      b.style.cssText = "display:block;height:200px";
+      host.append(b);
+    }
+  });
+  Assert.equal(slotted.above, 0, "nothing above the slotted list");
+  Assert.ok(slotted.below > 40, `its items below are counted: ${slotted.below}`);
+
+  const escaped = await countAfter(tab, (doc) => {
+    doc.head.innerHTML =
+      "<style>html,body{margin:0;height:100%;overflow:hidden}#app{height:100%;overflow:auto}</style>";
+    doc.body.innerHTML =
+      '<div id="app"><a href="#m" style="position:absolute;top:-10em">Skip to content</a>' +
+      '<div style="height:300vh"><button id="m">Main</button></div></div>';
+  });
+  Assert.deepEqual(escaped, { above: 0, below: 0 }, "the skip link above the start is not counted");
+
+  // Containment, like position, makes the box the containing block of what is placed in it.
+  const contained = await countAfter(tab, (doc) => {
+    doc.head.innerHTML =
+      "<style>html,body{margin:0;height:100%;overflow:hidden}#app{height:100%;overflow:auto;contain:strict}</style>";
+    doc.body.innerHTML =
+      '<div id="app"><div style="height:300vh"></div>' +
+      '<a href="#" style="position:absolute;top:200vh">Far link</a></div>';
+  });
+  Assert.deepEqual(contained, { above: 0, below: 1 }, "the contained box's far link is counted");
+
+  const drawer = await countAfter(tab, (doc) => {
+    doc.head.innerHTML = "<style>html,body{margin:0}</style>";
+    const links = Array.from({ length: 40 }, () => '<a href="#" style="display:block">L</a>');
+    doc.body.innerHTML =
+      '<p><button>Main</button></p><nav style="position:fixed;top:0;left:0;width:250px;' +
+      `height:100px;overflow-y:auto;transform:translateY(200vh)">${links.join("")}</nav>`;
+  });
+  Assert.deepEqual(drawer, { above: 0, below: 0 }, "the off-screen drawer's links are not");
 });
 
 /** Adds 6,000 empty buttons to the page in `tab`, all below its first screen. */

@@ -443,6 +443,12 @@ interface Window {
   /** engine/dom/webidl/Window.webidl (chrome-only): runs `callback` once no style or layout
    * flush is pending, and resolves with what it returns. */
   promiseDocumentFlushed<T>(callback: () => T): Promise<T>;
+  /** The root's scroll range (Window.webidl; the minimums chrome-only), negative where the
+   * scroll origin is at the end, as in a right-to-left page. */
+  readonly scrollMinX: number;
+  readonly scrollMinY: number;
+  readonly scrollMaxX: number;
+  readonly scrollMaxY: number;
 }
 
 // engine/dom/chrome-webidl/JSWindowActor.webidl
