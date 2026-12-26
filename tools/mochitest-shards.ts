@@ -36,6 +36,10 @@ export function shardTests(
     load[least] = (load[least] ?? 0) + cost(f);
     owner.set(f, least + 1);
   }
+  // DIAGNOSTIC (draft only): the tutor files whose order is under test.
+  for (const f of ["lessons", "lessons_zdiag", "panels", "panels_zdiag"])
+    owner.set(`browser_vimma_tutor_${f}.js`, 3);
+  owner.set("browser_vimma_tutor_zdiag_alone.js", 1);
   return files.filter((f) => owner.get(f) === shard);
 }
 
