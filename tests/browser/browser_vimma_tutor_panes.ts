@@ -105,30 +105,28 @@ async function lessonSeven(order: Order) {
   const practice = gBrowser.tabs.filter((t) => !own.includes(t));
   Assert.equal(practice.length, 2, "two practice tabs");
 
-  // DIAGNOSTIC (draft only): what selects which tab, and what gets focus, without flushing layout.
+  // DIAGNOSTIC (draft only): cheap records; a stack only for a selection outside a press.
   const t0 = performance.now();
-  const log: string[] = [
-    `activeWin=${Services.focus.activeWindow === window} sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)}`,
-  ];
-  const stack = () =>
-    (new Error().stack ?? "").split("\n").slice(1, 24).map((l) => l.replace(/@.*\//, "@")).join(" < ");
+  const log: string[] = [];
+  let pressing = false;
+  const ms = () => Math.round(performance.now() - t0);
   const onSelect = () =>
-    log.push(`${Math.round(performance.now() - t0)} TabSelect ${gBrowser.tabs.indexOf(gBrowser.selectedTab)} :: ${stack()}`);
+    log.push(
+      `${ms()} TabSelect ${gBrowser.tabs.indexOf(gBrowser.selectedTab)}` +
+        (pressing ? " (in press)" : ` :: ${new Error().stack}`),
+    );
   const onFocus = (e: Event) => {
-    const t = ((e as unknown as { originalTarget: Element }).originalTarget ?? e.target) as Element;
-    const which = t.localName === "browser" ? gBrowser.tabs.findIndex((x) => x.linkedBrowser === t) : -1;
-    log.push(`${Math.round(performance.now() - t0)} focus ${t.localName ?? "window"}#${t.id ?? ""} tab=${which} active=${Services.focus.activeWindow === window}`);
+    const t = (e as unknown as { originalTarget: Element }).originalTarget as Element;
+    log.push(`${ms()} focus ${t?.localName}#${t?.id} ${pressing ? "(in press)" : ""}`);
   };
-  const onKey = (e: KeyboardEvent) =>
-    log.push(`${Math.round(performance.now() - t0)} ${e.type} ${e.key} ctrl=${e.ctrlKey} target=${(e.target as Element).localName}#${(e.target as Element).id}`);
   window.addEventListener("TabSelect", onSelect);
   window.addEventListener("focus", onFocus, true);
-  window.addEventListener("keydown", onKey, true);
-  window.addEventListener("activate", () => log.push(`${Math.round(performance.now() - t0)} activate`));
-  window.addEventListener("deactivate", () => log.push(`${Math.round(performance.now() - t0)} deactivate`));
   for (let i = 0; i < 3 && gBrowser.selectedTab !== tab; i++) {
-    log.push(`${Math.round(performance.now() - t0)} press ${i} sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)}`);
+    log.push(`${ms()} press ${i} sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)}`);
+    pressing = true;
     prefixed("h");
+    pressing = false;
+    log.push(`${ms()} pressed ${i} sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)}`);
     await TestUtils.waitForTick();
   }
   try {
@@ -136,11 +134,9 @@ async function lessonSeven(order: Order) {
   } finally {
     window.removeEventListener("TabSelect", onSelect);
     window.removeEventListener("focus", onFocus, true);
-    window.removeEventListener("keydown", onKey, true);
-    const { PaneViews: PV } = ChromeUtils.importESModule("chrome://browser/content/vimma/split/PaneView.mjs");
-    const p = PV.get(window)?.panes;
-    log.push(`end sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)} focus=${p?.focus} mru=${p?.mru} active=${Services.focus.activeWindow === window}`);
-    for (const l of log) info(`DIAG2 ${l}`);
+    const p = PaneViews.get(window)?.panes;
+    log.push(`end sel=${gBrowser.tabs.indexOf(gBrowser.selectedTab)} focus=${p?.focus} mru=${p?.mru}`);
+    for (const l of log) info(`DIAG3 ${l}`);
   }
   prefixed("z");
   await waitUntil(() => seven().includes("7.zoom"), "ctrl+b z zoomed it: ticked");
