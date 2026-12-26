@@ -18,7 +18,12 @@ const list = wrapUntrusted('{"label":"a"}');
 /** The protocol failure a malformed result becomes: the whole result, an error. */
 const broke = (why: string) => ({
   isError: true,
-  content: [{ type: "text", text: `Vimma's answer broke the control protocol: ${why}.` }],
+  content: [
+    {
+      type: "text",
+      text: `Vimma could not do it: Vimma's answer broke the control protocol (${why}): tell the user, since Vimma and vimma-ctl may be of different releases.`,
+    },
+  ],
 });
 
 /** A step's result: a click on a page that loaded nothing new. */
@@ -710,7 +715,13 @@ describe("refusals the same call meets again", () => {
 
   test("only an error result, by its first text", () => {
     expect(isFinalRefusal(error("The user denied this request in Vimma."))).toBe(true);
-    expect(isFinalRefusal(error("Vimma refused the arguments: tab 3 is not a tab."))).toBe(true);
+    expect(
+      isFinalRefusal(
+        error(
+          "Vimma could not do it: the arguments were refused (tab 3 is not a tab): correct them and call the tool again.",
+        ),
+      ),
+    ).toBe(true);
     expect(isFinalRefusal(error("The user denied this request in Vimma. Twice."))).toBe(false);
     expect(
       isFinalRefusal({
@@ -759,7 +770,7 @@ describe("refusals in vimma-ctl's words", () => {
       "Vimma could not do it: no such tab.",
     );
     expect(failureText({ kind: "refused", code: "busy", message: "the queue is full" })).toBe(
-      "Vimma answered with an error: busy: the queue is full.",
+      "Vimma could not do it: Vimma answered with an error (busy: the queue is full): tell the user what it said.",
     );
   });
 
@@ -775,7 +786,9 @@ describe("refusals in vimma-ctl's words", () => {
         message: "x",
         retryAfterMs: 5000,
       } as Failure),
-    ).toBe("Vimma answered with an error: busy: x.");
+    ).toBe(
+      "Vimma could not do it: Vimma answered with an error (busy: x): tell the user what it said.",
+    );
     expect(
       failureText({ kind: "denied", reason: "busy", message: "at most 10", retryAfterMs: 1 }),
     ).toBe(

@@ -615,7 +615,7 @@ async function runTool(
   );
   if (!check.valid) {
     const message = check.errors.map((e) => e.replace(/^args\./, "")).join("; ");
-    return failureResult({ kind: "refused", code: "invalid-args", message });
+    return failureResult({ kind: "refused", code: "invalid-args", message }, name);
   }
   let failure = await runOnce(c, name, args, mapped, rid, signal);
   if ("content" in failure) return failure;

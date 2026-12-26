@@ -272,7 +272,10 @@ add_task(async function a_no_writes_nothing_and_returns_no_part_of_the_reply() {
     AgentGate.answer(q.id, { kind: "deny" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "failed");
-    Assert.equal(r.error?.message, "the user declined to save the reply");
+    Assert.equal(
+      r.error?.message,
+      "the user declined to save the reply: save it again only if they ask you to",
+    );
     Assert.ok(!JSON.stringify(r).includes("Rex"), "no part of the reply");
     Assert.deepEqual(await filesIn(), [], "nothing is written");
     c.close();

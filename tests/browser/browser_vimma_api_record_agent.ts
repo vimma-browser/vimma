@@ -352,7 +352,10 @@ addShopTask(async function the_refusals_come_before_the_question() {
     });
     Assert.equal(errorOf(busy), RUNS);
     const stopNone = await c.call("agent-api-record", { action: "stop" });
-    Assert.equal(errorOf(stopNone), "no recording that you started runs");
+    Assert.equal(
+      errorOf(stopNone),
+      "no recording that you started runs: start one with vimma_api_record",
+    );
     Assert.equal(ApiRecorder.running?.name, "mine", "the user's recording runs on");
     c.close();
 
@@ -418,7 +421,10 @@ addShopTask(async function a_tab_that_left_the_site_while_asked_records_nothing(
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(asked);
     Assert.equal(r.error?.code, "failed");
-    Assert.ok(/nothing was recorded$/.test(errorOf(r)), errorOf(r));
+    Assert.ok(
+      /, so nothing was recorded: call vimma_api_record again/.test(errorOf(r)),
+      errorOf(r),
+    );
     Assert.strictEqual(ApiRecorder.running, null, "nothing records");
     Assert.equal(ApiRecorder.seen("shop"), null, "and no seen list was left");
     await waitUntil(

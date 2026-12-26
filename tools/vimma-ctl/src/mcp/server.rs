@@ -12,7 +12,7 @@ use super::args::{
 };
 use super::batch::Batch;
 use super::instructions::INSTRUCTIONS;
-use super::render::{finish, tool_error};
+use super::render::{finish, refused_args, tool_error};
 use super::tool_list::tools;
 use super::types::{Action, Call, ClientLabel, Era, ToolCall};
 use super::{
@@ -389,10 +389,7 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
             Ok(batch) => Action::Batch(batch),
             Err(why) => Action::Reply(respond(
                 id,
-                finish(
-                    era,
-                    tool_error(&format!("Invalid arguments for vimma_batch: {why}.")),
-                ),
+                finish(era, tool_error(&refused_args(&why, Some("vimma_batch")))),
             )),
         };
     }
@@ -413,10 +410,7 @@ fn tools_call(id: &Value, era: Era, params: &BTreeMap<String, Value>) -> Action 
         }),
         Err(why) => Action::Reply(respond(
             id,
-            finish(
-                era,
-                tool_error(&format!("Invalid arguments for {name}: {why}.")),
-            ),
+            finish(era, tool_error(&refused_args(&why, Some(name)))),
         )),
     }
 }

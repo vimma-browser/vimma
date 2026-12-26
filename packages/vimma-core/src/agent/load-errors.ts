@@ -59,6 +59,12 @@ export const LOAD_ERRORS = Object.freeze({
 export const NOT_LOADED = "the page did not load: ";
 
 /**
+ * The next step after a page that did not load (agent-browser-parity behaviour 2): the same call
+ * meets the same error page, so the agent goes elsewhere or asks.
+ */
+export const LOAD_NEXT = "load another address with vimma_open, or tell the user";
+
+/**
  * A load error in Vimma's words, as the model reads it (mcp/render.rs, `with_load_error`).
  * @param code  a LOAD_ERRORS code
  */

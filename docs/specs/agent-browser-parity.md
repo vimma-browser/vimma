@@ -1,7 +1,7 @@
 # Spec: agent-browser-parity
 
 Status: accepted (deliveries 1 to 12, 14, 16 and 17 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P16, P19, P22, P24, and behaviour 2 for
-the refusals of `vimma_activate`, `vimma_hover`, `vimma_fill` and `vimma_screenshot`'s `label`; the other tools' refusals and `vimma-ctl mcp`'s own errors still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+every refusal the agent commands write and every error `vimma-ctl mcp` words itself; the API tools' service messages from `packages/vimma-core/src/api/` and `ApiHost` still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
 `agent-tools.ts`, `agent-tools-data.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,
@@ -78,7 +78,14 @@ commits to. What deliveries 9 to 17 add is stated in decisions P14 to P25.
 2. Every refusal and error of an agent tool **must** have one form: what was refused, a colon,
    and the next step, naming the tool or argument to use, as in
    `that element is gone: call vimma_elements again`. The same cause **must** read the same from
-   every tool.
+   every tool. (Since delivered: every refusal that is not a denial reads
+   `Vimma could not do it: <cause>: <next step>.`, and a refusal of the arguments, by vimma-ctl
+   or by Vimma,
+   `Vimma could not do it: the arguments were refused (<why>): correct them and call <tool> again.`,
+   with the reason in brackets so that its own colons stay in the cause. The
+   denials, the rate limit and the wait that is treated as a denial keep their words, because
+   an agent and the tools that read its results tell the user's no from a failure by them. The
+   refusals that older specs quote keep their causes and gain the next step after a colon.)
 3. A refused element names its label and, when the cause is the page, what the page did: the
    element was removed, hidden, covered by another element, or the page loaded anew.
 4. `vimma_activate`, `vimma_hover` and `vimma_fill` **must** refuse an element that is no longer

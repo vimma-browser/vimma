@@ -55,11 +55,15 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const SHOT = `${DIR}file_vimma_agent_shot.html`;
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
-const SENSITIVE = "a payment or password field on screen has a value; Vimma does not capture it";
-const UNCHECKED = "Vimma could not check every frame of this page for payment fields";
+const SENSITIVE =
+  "a payment or password field on screen has a value; Vimma does not capture it: call " +
+  "vimma_read_page to read the page instead";
+const UNCHECKED =
+  "Vimma could not check every frame of this page for payment fields: call vimma_read_page " +
+  "to read the page instead";
 const EXTENSION_FRAME =
   "an extension has a frame of its own on this page, such as a password manager's menu; " +
-  "Vimma takes no screenshot of the page while it is there";
+  "Vimma takes no screenshot of the page while it is there: try again once it has closed";
 
 registerCleanupFunction(async () => {
   AgentDrive._drawMs = null;
@@ -318,7 +322,11 @@ add_task(async function test_screenshot_fits_the_reply_line() {
   r = await screenshot(c, tab, { full: true });
   AgentShot._base64Max = null;
   Assert.equal(r.error?.code, "failed", "a screenshot too large for the reply is refused");
-  Assert.equal(r.error?.message, "the screenshot is too large", "and says so");
+  Assert.equal(
+    r.error?.message,
+    "the screenshot is too large: call vimma_screenshot with label for one element of the page",
+    "and says so",
+  );
   Assert.equal(AgentGate.log[0].outcome, "failed", ":mcp log says it failed");
   c.close();
   BrowserTestUtils.removeTab(tab);
@@ -419,7 +427,7 @@ add_task(async function test_screenshot_refused_while_a_sensitive_value_is_on_sc
     SpecialPowers.spawn(tab.linkedBrowser, [], () => content.scrollTo(0, 30));
   r = await screenshot(c, tab);
   AgentShot._beforeDraw = null;
-  Assert.equal(r.error?.message, "the page scrolled while the screenshot was taken; try again");
+  Assert.equal(r.error?.message, "the page scrolled while the screenshot was taken: try again");
   c.close();
   BrowserTestUtils.removeTab(tab);
   await mcp(false);
@@ -462,7 +470,7 @@ add_task(async function test_screenshot_and_the_agents_own_steps_exclude_each_ot
   Assert.equal(shot?.error?.code, "failed", "a screenshot meanwhile is refused");
   Assert.equal(
     shot?.error?.message,
-    "the agent is acting on this tab; try again when that call is done",
+    "the agent is acting on this tab: try again when that call is done",
   );
   c.close();
   BrowserTestUtils.removeTab(tab);
@@ -489,7 +497,10 @@ add_task(async function test_screenshot_only_of_agent_tabs() {
   let x = await c.call("agent-screenshot", { tab: idOf(about) });
   Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   Assert.equal(x.error?.code, "failed", "an about: page is refused");
-  Assert.equal(x.error?.message, "screenshots are taken only of http and https pages");
+  Assert.equal(
+    x.error?.message,
+    "screenshots are taken only of http and https pages: open one with vimma_open",
+  );
   BrowserTestUtils.removeTab(about);
   // A frame Vimma cannot check refuses, and says so.
   const framed = await openAgentTab(`${SHOT}?dataframe`);

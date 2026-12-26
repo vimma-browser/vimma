@@ -328,7 +328,8 @@ addTidyTask(async function test_two_conversations_see_only_their_tabs() {
   Assert.ok(list.includes("?b") && !list.includes("?a"), "and not a's");
   Assert.equal(
     read,
-    `Vimma refused the arguments: tab ${tabA} is not a tab of the agent workspace.`,
+    `Vimma could not do it: the arguments were refused (tab ${tabA} is not a tab of the ` +
+      "agent workspace): correct them and call vimma_read_page again.",
     "a's tab is refused as a tab outside the agent workspace (B17)",
   );
 });

@@ -861,6 +861,11 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     one of `section`, `find` and `offset` comes in a call;
     [lean-page-reading](lean-page-reading.md) Design 9.) An unknown tool, a missing `name`, or
     `arguments` that is not an object is `-32602`. The browser checks everything again; this only fails early.
+    (Since changed: a refusal of the arguments, by vimma-ctl or by the browser, reads
+    `Vimma could not do it: the arguments were refused (<why>): correct them and call <tool> again.`,
+    because every refusal has one form, the cause, a colon and the next step, so that an agent
+    finds the next step in the same place
+    ([agent-browser-parity](agent-browser-parity.md) behaviour 2).)
 39. **Failures are tool errors that say what to do.**
 
     | Failure                                     | Text (start)                                                                                               |
@@ -884,6 +889,14 @@ Found necessary in the security reviews of the protocol (#176) and the question 
     (Since changed: `denied` `ignored`, a connection the user muted with `x`, reads `The user
 muted this agent in Vimma until it reconnects. Stop, and ask …`; issue
     [#1786](https://github.com/vimma-browser/vimma/issues/1786).)
+
+    (Since changed: every failure in this table that is not a denial starts
+    `Vimma could not do it: `, then the cause, a colon and the next step, as in
+    `Vimma could not do it: MCP is off in Vimma: run :mcp on in Vimma (and answer y), then try again.`,
+    because one form lets an agent read every refusal the same way
+    ([agent-browser-parity](agent-browser-parity.md) behaviour 2). The denials, the rate limit
+    and the 310 s wait keep their words, so that an agent and the tools reading its results tell
+    the user's no from a failure.)
 
 40. **One connection, opened at the first call.** `initialize` and `tools/list` need no running
     Vimma, so the agent tool starts the server cleanly whatever Vimma's state. The first

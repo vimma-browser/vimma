@@ -54,7 +54,9 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const SHOT = `${DIR}file_vimma_agent_shot.html`;
-const SENSITIVE = "a payment or password field on screen has a value; Vimma does not capture it";
+const SENSITIVE =
+  "a payment or password field on screen has a value; Vimma does not capture it: call " +
+  "vimma_read_page to read the page instead";
 /** A PNG file's first eight bytes. */
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 

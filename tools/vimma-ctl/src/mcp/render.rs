@@ -67,7 +67,7 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
                 after.as_secs()
             ))
         }
-        Err(failure) => tool_error(&failure_text(failure)),
+        Err(failure) => tool_error(&failure_text_of(failure, Some(call.tool.name()))),
     };
     respond(&call.id, finish(call.era, result))
 }
@@ -78,13 +78,14 @@ const API_CHANGED: &str = "The service's file or its token changed after the use
                            vimma_api_find, then call it again.";
 
 /// An API tool while the browser has no API commands (agent-apis decision 33).
-const API_OFF: &str = "This Vimma has no APIs for agents: it is older than vimma-ctl, or a \
-                       release that kept them behind vimma.feature.agent_apis in about:config, \
-                       turned off. Work through the service's pages instead.";
+const API_OFF: &str = "Vimma could not do it: this Vimma has no APIs for agents (it is older \
+                       than vimma-ctl, or a release that kept them behind \
+                       vimma.feature.agent_apis in about:config, turned off): work through the \
+                       service's pages instead.";
 
-const RECORD_OFF: &str = "This Vimma cannot record a site's API for an agent: it is older than \
-                          vimma-ctl. Do the task on the site's pages, and tell the user that \
-                          :api record <name> records it.";
+const RECORD_OFF: &str = "Vimma could not do it: this Vimma cannot record a site's API for an \
+                          agent (it is older than vimma-ctl): do the task on the site's pages, \
+                          and tell the user that :api record <name> records it.";
 
 /// vimma-core's `API_SERVICE`, for a name Vimma puts in a result.
 fn is_service_name(s: &str) -> bool {
@@ -2448,9 +2449,29 @@ fn sentence(message: &str) -> String {
     }
 }
 
+/// The start of every refusal that is not a denial (agent-browser-parity behaviour 2): the
+/// cause follows, then a colon and the next step.
+pub const COULD_NOT: &str = "Vimma could not do it: ";
+
+/// A refusal of a call's arguments, by vimma-ctl or by Vimma: `why` in brackets, so that its own
+/// colons stay inside the cause, then the next step that names the tool.
+#[must_use]
+pub fn refused_args(why: &str, tool: Option<&str>) -> String {
+    let why = why.strip_suffix('.').unwrap_or(why);
+    let tool = tool.unwrap_or("the tool");
+    format!("{COULD_NOT}the arguments were refused ({why}): correct them and call {tool} again.")
+}
+
 /// The text a failure becomes, for the model and the user reading along.
 #[must_use]
 pub fn failure_text(failure: &Failure) -> String {
+    failure_text_of(failure, None)
+}
+
+/// [`failure_text`] of a call to `tool`, which a refusal of its arguments names. A denial keeps
+/// its own words, so that the agent and the tools reading its results tell the user's no from a
+/// failure; every other failure is the cause, a colon and the next step.
+fn failure_text_of(failure: &Failure, tool: Option<&str>) -> String {
     match failure {
         Failure::Denied { reason, waited } => match reason.as_str() {
             "user" => "The user denied this request in Vimma.".to_string(),
@@ -2487,51 +2508,53 @@ pub fn failure_text(failure: &Failure) -> String {
             retry_after.as_millis().div_ceil(1000)
         ),
         Failure::Refused { code, message } => match code.as_str() {
-            "invalid-args" => format!("Vimma refused the arguments: {}", sentence(message)),
-            "failed" => format!("Vimma could not do it: {}", sentence(message)),
+            "invalid-args" => refused_args(message, tool),
+            "failed" => format!("{COULD_NOT}{}", sentence(message)),
             "unknown-command" => format!(
-                "This Vimma does not know the command ({message}); update Vimma to match this \
-                 vimma-ctl."
+                "{COULD_NOT}this Vimma does not know the command ({message}): update Vimma to \
+                 match this vimma-ctl."
             ),
             _ => format!(
-                "Vimma answered with an error: {code}: {}",
-                sentence(message)
+                "{COULD_NOT}Vimma answered with an error ({code}: {}): tell the user what it said.",
+                message.strip_suffix('.').unwrap_or(message)
             ),
         },
         Failure::NotRunning(detail) => format!(
-            "Vimma is not running, or its MCP is off: start Vimma and run :mcp on in it (answer \
-             y), then try again. ({detail})"
+            "{COULD_NOT}Vimma is not running, or its MCP is off ({detail}): start Vimma and run \
+             :mcp on in it (answer y), then try again."
         ),
         Failure::TaskEnded(detail) => format!(
-            "this task's connection to Vimma has ended: the user stopped the task, or it \
-             finished. Do not try again, and stop here. ({detail})"
+            "{COULD_NOT}this task's connection to Vimma has ended, since the user stopped the \
+             task or it finished ({detail}): stop here, and do not try again."
         ),
-        Failure::McpOff => "MCP is off in Vimma: run :mcp on in Vimma (and answer y), then try \
-                            again."
-            .to_string(),
+        Failure::McpOff => format!(
+            "{COULD_NOT}MCP is off in Vimma: run :mcp on in Vimma (and answer y), then try again."
+        ),
         Failure::TooOld(protocol) => {
-            format!("This Vimma is too old for MCP (protocol {protocol}); update Vimma.")
+            format!("{COULD_NOT}this Vimma is too old for MCP (protocol {protocol}): update Vimma.")
         }
-        Failure::Busy => "Vimma's control socket is busy (too many connections); try again in a \
-                          moment."
-            .to_string(),
-        Failure::TooMany => {
-            "Too many calls are waiting for the user in Vimma; wait for them to be \
-                             answered, then try again."
-                .to_string()
-        }
-        Failure::Dropped => {
-            "The connection to Vimma closed before it answered (Vimma quit, or MCP \
-                             was turned off). If Vimma is still running, the next call connects \
-                             again and keeps this session's grant if it comes within two minutes; \
-                             otherwise it asks again."
-                .to_string()
-        }
+        Failure::Busy => format!(
+            "{COULD_NOT}Vimma's control socket is busy (too many connections): try again in a \
+             moment."
+        ),
+        Failure::TooMany => format!(
+            "{COULD_NOT}too many calls are waiting for the user in Vimma: wait for them to be \
+             answered, then try again."
+        ),
+        Failure::Dropped => format!(
+            "{COULD_NOT}the connection to Vimma closed before it answered (Vimma quit, or MCP \
+             was turned off): try again if Vimma is still running, and the next call connects \
+             again and keeps this session's grant if it comes within two minutes; otherwise it \
+             asks again."
+        ),
         Failure::NoAnswer(after) => format!(
             "Vimma did not answer within {} s; treated as denied.",
             after.as_secs()
         ),
-        Failure::Protocol(why) => format!("Vimma's answer broke the control protocol: {why}."),
+        Failure::Protocol(why) => format!(
+            "{COULD_NOT}Vimma's answer broke the control protocol ({why}): tell the user, since \
+             Vimma and vimma-ctl may be of different releases."
+        ),
     }
 }
 
@@ -2542,7 +2565,7 @@ mod tests {
     use crate::mcp::test_support::*;
     use crate::mcp::{
         Action, ConsoleFilters, FillField, FillValue, ListFilters, META_SERVER, Protocol, ReadPart,
-        RecordAction,
+        RecordAction, tools,
     };
     use std::time::Duration;
 
@@ -3866,8 +3889,8 @@ mod tests {
         );
         assert_eq!(
             tool_error_text(&r),
-            "This Vimma does not know the command (unknown command agent-hover); update Vimma \
-             to match this vimma-ctl."
+            "Vimma could not do it: this Vimma does not know the command (unknown command \
+             agent-hover): update Vimma to match this vimma-ctl."
         );
     }
 
@@ -4118,15 +4141,15 @@ mod tests {
             (Failure::McpOff, "MCP is off in Vimma: run :mcp on"),
             (
                 Failure::TooOld(1),
-                "This Vimma is too old for MCP (protocol 1)",
+                "this Vimma is too old for MCP (protocol 1)",
             ),
             (
                 Failure::NotRunning("no file".into()),
                 "Vimma is not running",
             ),
             (Failure::Busy, "busy"),
-            (Failure::TooMany, "Too many"),
-            (Failure::Dropped, "The connection to Vimma closed"),
+            (Failure::TooMany, "too many"),
+            (Failure::Dropped, "the connection to Vimma closed"),
             // mcp-session-grants S3: a reconnect within two minutes keeps the session's grant.
             (
                 Failure::Dropped,
@@ -4144,7 +4167,7 @@ mod tests {
             (Failure::Protocol("bad".into()), "bad"),
         ];
         for (failure, says) in cases {
-            let text = failure_text(&failure);
+            let text = failure_text_of(&failure, Some("vimma_tabs"));
             assert!(text.contains(says), "{failure:?}: {text}");
             let r = tool_result(&legacy_call(ToolCall::Tabs), Err(&failure));
             assert_eq!(tool_error_text(&r), text);
@@ -4166,11 +4189,13 @@ mod tests {
         );
         assert_eq!(
             failure_text(&refused("invalid-args", "such as user.login.")),
-            "Vimma refused the arguments: such as user.login."
+            "Vimma could not do it: the arguments were refused (such as user.login): correct \
+             them and call the tool again."
         );
         assert_eq!(
             failure_text(&refused("other", "it broke.")),
-            "Vimma answered with an error: other: it broke."
+            "Vimma could not do it: Vimma answered with an error (other: it broke): tell the \
+             user what it said."
         );
         assert_eq!(
             failure_text(&refused("failed", "no such tab")),
@@ -5239,9 +5264,9 @@ mod tests {
             );
             assert_eq!(
                 tool_error_text(&r),
-                "This Vimma has no APIs for agents: it is older than vimma-ctl, or a release \
-                 that kept them behind vimma.feature.agent_apis in about:config, turned off. \
-                 Work through the service's pages instead."
+                "Vimma could not do it: this Vimma has no APIs for agents (it is older than \
+                 vimma-ctl, or a release that kept them behind vimma.feature.agent_apis in \
+                 about:config, turned off): work through the service's pages instead."
             );
         }
     }
@@ -5705,5 +5730,221 @@ mod tests {
             let r = tool_result(&call, Ok(&result(bad)));
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
+    }
+
+    /// The verbs a next step starts with (agent-browser-parity behaviour 2): what the agent does
+    /// after a refusal, named by a tool or an argument, or by what to ask the user.
+    const NEXT_STEPS: &[&str] = &[
+        "ask", "call", "close", "correct", "do", "fill", "give", "list", "load", "name", "open",
+        "pass", "run", "start", "stop", "tell", "try", "update", "wait", "work",
+    ];
+
+    /// Why `text` is not Vimma's refusal form, `Vimma could not do it: <cause>: <next step>.`
+    /// with the next step after the last colon and space, starting with one of [`NEXT_STEPS`].
+    fn refusal_form(text: &str) -> Result<(), String> {
+        let rest = text
+            .strip_prefix("Vimma could not do it: ")
+            .ok_or_else(|| format!("no refusal prefix: {text}"))?;
+        if !text.ends_with('.') {
+            return Err(format!("no full stop: {text}"));
+        }
+        let (cause, step) = rest
+            .rsplit_once(": ")
+            .ok_or_else(|| format!("no next step: {text}"))?;
+        if cause.trim().is_empty() {
+            return Err(format!("no cause: {text}"));
+        }
+        let verb = step.split([' ', ',']).next().unwrap_or_default();
+        if !NEXT_STEPS.contains(&verb) {
+            return Err(format!("{verb:?} starts no next step: {text}"));
+        }
+        Ok(())
+    }
+
+    /// Every failure vimma-ctl words, alone and as a tool's result, and a result of the wrong
+    /// shape.
+    fn failure_refusals() -> Vec<String> {
+        let refused = |code: &str, message: &str| Failure::Refused {
+            code: code.into(),
+            message: message.into(),
+        };
+        let failures = [
+            refused("failed", "that element is gone: call vimma_elements again"),
+            refused("invalid-args", "url scheme must be http or https"),
+            refused(
+                "invalid-args",
+                "save_as saves a read's reply: call it without save_as.",
+            ),
+            refused("unknown-command", "unknown command agent-inspect"),
+            refused("bad-request", "agent-hello was already sent"),
+            Failure::NotRunning("no discovery file".into()),
+            Failure::TaskEnded("connection refused".into()),
+            Failure::McpOff,
+            Failure::TooOld(1),
+            Failure::Busy,
+            Failure::TooMany,
+            Failure::Dropped,
+            Failure::Protocol("Vimma's result has no url".into()),
+        ];
+        let mut texts = Vec::new();
+        for failure in &failures {
+            texts.push(failure_text(failure));
+            let r = tool_result(&legacy_call(ToolCall::Tabs), Err(failure));
+            texts.push(tool_error_text(&r));
+        }
+        let r = tool_result(&legacy_call(ToolCall::Tabs), Ok(&Value::Null));
+        texts.push(tool_error_text(&r));
+        // The API tools of a Vimma without them.
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for (name, arguments) in [
+            ("vimma_api_find", "{}"),
+            (
+                "vimma_api_record",
+                r#"{"action":"start","tab":"3","name":"shop"}"#,
+            ),
+        ] {
+            let Action::Call(call) = handle(&mut p, &call_line(3, name, arguments)) else {
+                panic!("{name}: not a call");
+            };
+            let r = tool_result(&call, Err(&refused("unknown-command", "unknown command")));
+            texts.push(tool_error_text(&r));
+        }
+        texts
+    }
+
+    /// Each tool's own argument checks: an unknown argument, none at all, and each argument
+    /// with values of the wrong kind. A refusal that does not name its tool is marked so.
+    fn argument_refusals() -> Vec<String> {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let Value::Array(listed) = tools() else {
+            panic!("tools is a list")
+        };
+        let wrong = [
+            r#"{"x":1}"#,
+            "[{}]",
+            "-1",
+            "1.5",
+            "\"\"",
+            "\"\\u0000\"",
+            "true",
+            "null",
+            "[]",
+        ];
+        let mut texts = Vec::new();
+        for tool in &listed {
+            let Some(Value::String(name)) = tool.get("name") else {
+                panic!("{tool}")
+            };
+            let Value::Object(props) = at(tool, &["inputSchema", "properties"]) else {
+                panic!("{name}")
+            };
+            let mut cases = vec![r#"{"surely_unknown":1}"#.to_string(), "{}".to_string()];
+            for prop in props.keys() {
+                for value in wrong {
+                    cases.push(format!(r#"{{"{prop}":{value}}}"#));
+                    if prop != "tab" {
+                        cases.push(format!(r#"{{"tab":"3","{prop}":{value}}}"#));
+                    }
+                }
+            }
+            for arguments in cases {
+                let Action::Reply(r) = handle(&mut p, &call_line(4, name, &arguments)) else {
+                    continue;
+                };
+                let text = tool_error_text(&r);
+                if text.contains(&format!("call {name} again")) {
+                    texts.push(text);
+                } else {
+                    texts.push(format!("{text} (does not name {name})"));
+                }
+            }
+        }
+        texts
+    }
+
+    /// A batch's own refusals: of its steps' arguments, and of a step with no tab to run in.
+    fn batch_refusals() -> Vec<String> {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let mut texts = Vec::new();
+        for arguments in [
+            r#"{"steps":[{"tool":"vimma_open","args":{"url":5}}]}"#,
+            r#"{"steps":[{"tool":"vimma_nothing","args":{}}]}"#,
+            r#"{"steps":[{"tool":"vimma_read_page","args":{}}]}"#,
+            "{}",
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(5, "vimma_batch", arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            texts.push(tool_error_text(&r));
+        }
+        // An open whose result names no tab leaves the next step without one.
+        let steps = r#"{"steps":[{"tool":"vimma_open","args":{"url":"https://a.example/"}},{"tool":"vimma_read_page","args":{}}]}"#;
+        let Action::Batch(mut batch) = handle(&mut p, &call_line(6, "vimma_batch", steps)) else {
+            panic!("not a batch");
+        };
+        let Some(Ok(open)) = batch.next_call() else {
+            panic!("no first step");
+        };
+        let done = parse(r#"{"result":{"content":[{"type":"text","text":"Opened."}]}}"#).unwrap();
+        assert!(batch.record(Some(&open), &done, None));
+        let Some(Err(why)) = batch.next_call() else {
+            panic!("the second step ran");
+        };
+        texts.push(why);
+        texts
+    }
+
+    // agent-browser-parity behaviour 2: every refusal and error vimma-ctl mcp words itself, and
+    // every code of Vimma's that it words, reads as the cause, a colon and the next step.
+    #[test]
+    fn every_refusal_has_cause_colon_next_step() {
+        let mut texts = failure_refusals();
+        let arguments = argument_refusals();
+        assert!(
+            arguments.len() > 200,
+            "only {} argument refusals walked",
+            arguments.len()
+        );
+        texts.extend(arguments);
+        texts.extend(batch_refusals());
+        let mut bad: Vec<String> = texts.iter().filter_map(|t| refusal_form(t).err()).collect();
+        bad.dedup();
+        assert!(
+            bad.is_empty(),
+            "{} not in the form:\n{}",
+            bad.len(),
+            bad.join("\n")
+        );
+    }
+
+    // agent-browser-parity behaviour 2: the user's no and the other denials keep their own
+    // words, so that an agent and the tools that read them tell a denial from a failure.
+    #[test]
+    fn a_denial_keeps_its_words() {
+        for (failure, says) in [
+            (
+                Failure::Denied {
+                    reason: "user".into(),
+                    waited: Duration::from_secs(3),
+                },
+                "The user denied this request in Vimma.",
+            ),
+            (
+                Failure::NoAnswer(Duration::from_secs(310)),
+                "Vimma did not answer within 310 s; treated as denied.",
+            ),
+        ] {
+            assert_eq!(failure_text(&failure), says);
+        }
+        assert!(
+            failure_text(&Failure::RateLimited {
+                message: "at most 30".into(),
+                retry_after: Duration::from_secs(2),
+            })
+            .starts_with("Vimma's rate limit for this agent: ")
+        );
     }
 }
