@@ -194,6 +194,58 @@ addTidyTask(async function elements_counts_only_what_scrolling_reaches() {
   Assert.deepEqual(end.result.offscreen, { above: 3, below: 0 }, "the start, ribbon, inner end");
 });
 
+/** The frame's own off-screen count of the page in `tab` once `build` has rebuilt it. */
+const countAfter = (tab: MozTabbrowserTab, build: (doc: Document) => void) =>
+  SpecialPowers.spawn(tab.linkedBrowser, [build.toString()], (source: string) => {
+    const doc = content.document;
+    // eslint-disable-next-line no-eval -- the test's own builder, sent as text to the page
+    content.eval(`(${source})`)(doc);
+    const { countOffScreen } = ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/actors/hint-collect.mjs",
+    );
+    return countOffScreen(content);
+  });
+
+// What scrolls the page in an app's layout is a box, not the document (#2617): what that box
+// holds counts, through a shadow tree's slot too, while a skip link that escapes the box to
+// the page's start, and a panel that scrolls but sits in a fixed layer off the screen, do not.
+addTidyTask(async function off_screen_count_follows_what_scrolls() {
+  const tab = await openAgentTab(SHORT);
+  const slotted = await countAfter(tab, (doc) => {
+    doc.head.innerHTML = "<style>html,body{margin:0;height:100%;overflow:hidden}</style>";
+    doc.body.innerHTML = '<x-scroller style="display:block;height:100vh"></x-scroller>';
+    const host = doc.querySelector("x-scroller") as HTMLElement;
+    host.attachShadow({ mode: "open" }).innerHTML =
+      '<div style="overflow:auto;height:100%"><slot></slot></div>';
+    for (let i = 0; i < 50; i++) {
+      const b = doc.createElement("button");
+      b.textContent = `Item ${i}`;
+      b.style.cssText = "display:block;height:200px";
+      host.append(b);
+    }
+  });
+  Assert.equal(slotted.above, 0, "nothing above the slotted list");
+  Assert.ok(slotted.below > 40, `its items below are counted: ${slotted.below}`);
+
+  const escaped = await countAfter(tab, (doc) => {
+    doc.head.innerHTML =
+      "<style>html,body{margin:0;height:100%;overflow:hidden}#app{height:100%;overflow:auto}</style>";
+    doc.body.innerHTML =
+      '<div id="app"><a href="#m" style="position:absolute;top:-10em">Skip to content</a>' +
+      '<div style="height:300vh"><button id="m">Main</button></div></div>';
+  });
+  Assert.deepEqual(escaped, { above: 0, below: 0 }, "the skip link above the start is not counted");
+
+  const drawer = await countAfter(tab, (doc) => {
+    doc.head.innerHTML = "<style>html,body{margin:0}</style>";
+    const links = Array.from({ length: 40 }, () => '<a href="#" style="display:block">L</a>');
+    doc.body.innerHTML =
+      '<p><button>Main</button></p><nav style="position:fixed;top:0;left:0;width:250px;' +
+      `height:100px;overflow-y:auto;transform:translateY(200vh)">${links.join("")}</nav>`;
+  });
+  Assert.deepEqual(drawer, { above: 0, below: 0 }, "the off-screen drawer's links are not");
+});
+
 /** Adds 6,000 empty buttons to the page in `tab`, all below its first screen. */
 const addButtonsBelow = (tab: MozTabbrowserTab) =>
   SpecialPowers.spawn(tab.linkedBrowser, [], () => {

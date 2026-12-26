@@ -186,8 +186,9 @@ the [user guide](guide.md); planned work is on the
   counted or skipped, for at most 50 ms, and then says "at least". It leaves out what scrolling
   the page cannot bring into view (placed before the page's start or past its end, or in a
   `position: fixed` layer), but tells a fixed layer only by `position: fixed` on the element or
-  an ancestor, so a fixed element inside a transformed ancestor, which scrolls with the page,
-  is left out too. An element inside a box the page scrolls is counted by where it is on the
+  an ancestor, so a fixed element inside an ancestor that a `transform`, `filter`,
+  `perspective`, `will-change` or `contain` makes its containing block, which scrolls with the
+  page, is left out too. An element inside a box the page scrolls is counted by where it is on the
   screen, and a frame counts against its own
   viewport, so elements below a frame's own scroll are counted as below while scrolling the page
   may not bring them into view, and those of a tall frame partly on screen may be missed.
