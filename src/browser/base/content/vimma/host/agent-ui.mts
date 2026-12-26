@@ -315,6 +315,9 @@ function sync() {
   const waiting = AgentGate.waiting;
   const head = waiting[0] ?? null;
   for (const id of alerted) if (!waiting.some((q) => q.id === id)) alerted.delete(id);
+  // A hand-off line holds no question back (M112): it gives up its place before the question
+  // looks for one, and comes back once nothing waits.
+  if (head) closeLine();
   if (current && current.id !== head?.id) close();
   // A chat window opened or closed on the conversation that asks moves its question.
   const inSlot = head ? slotWindow(head.conn) : null;

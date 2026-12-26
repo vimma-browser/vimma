@@ -4704,6 +4704,7 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_the_end_of_the_grant_ends_the_lock`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_a_handed_over_tab_refuses_a_hover`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_a_second_ctrl_b_shift_a_ends_the_grants_while_a_tab_waits`](../../tests/browser/browser_vimma_mcp_handoff.ts),
+  [`test_a_question_that_comes_while_the_line_is_open_takes_its_place`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_desktop_notification_names_no_site_or_amount`](../../tests/browser/browser_vimma_mcp_handoff.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves

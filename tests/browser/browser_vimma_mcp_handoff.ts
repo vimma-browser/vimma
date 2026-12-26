@@ -440,6 +440,30 @@ addTidyTask(async function test_the_handover_line_switches_only_on_y() {
   await waitUntil(() => segment() !== "▲ agent 1 for you", "and the count");
 });
 
+// M112: the line holds no question back. A question that comes while it is open takes its
+// place, and the line comes back once nothing waits.
+addTidyTask(async function test_a_question_that_comes_while_the_line_is_open_takes_its_place() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const c = await agentClient();
+  const by = await labels(c, tab);
+  await c.call("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
+  await waitUntil(lineOpen, "the line opens");
+  AgentGate.revoke();
+  const id = c.request("agent-elements", { tab: idOf(tab), full: true });
+  await waitUntil(() => AgentGate.waiting.length === 1, "a question waits");
+  await waitUntil(
+    () => lineOpen() && !lineText().includes("left you a payment"),
+    "the question shows in the line's place",
+  );
+  AgentGate.answer(AgentGate.waiting[0].id, { kind: "once" });
+  Assert.ok((await c.response(id)).ok, "and is answered");
+  await waitUntil(
+    () => lineOpen() && lineText().includes("left you a payment"),
+    "the hand-off line comes back",
+  );
+});
+
 // Review of M112: the one-key stop (M5) never waits on a visit: a second ctrl+b shift+a while
 // the hand-off line is open ends the grants.
 addTidyTask(async function test_a_second_ctrl_b_shift_a_ends_the_grants_while_a_tab_waits() {
