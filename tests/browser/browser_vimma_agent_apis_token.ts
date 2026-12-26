@@ -831,7 +831,7 @@ add_task(async function the_token_is_in_no_result_log_or_console_line() {
     });
     Assert.equal(
       refused.r.result?.problem,
-      "the token was refused (401): tell the user to run :api token gh",
+      "the token was refused (401): tell the user to run :api token gh to set it again",
     );
     Assert.ok(!holdsToken(JSON.stringify(refused.r)));
     Assert.ok(!holdsToken(consoleText()), "no console line holds the token");
@@ -1002,7 +1002,7 @@ add_task(
       });
       Assert.equal(
         refused.r.result?.problem,
-        "the token was refused (401): tell the user to run :api token gq",
+        "the token was refused (401): tell the user to run :api token gq to set it again",
       );
       const failed = await callAsked(c, {
         service: "gq",

@@ -225,6 +225,9 @@ starts (behaviour 66, decision 57); and about:vimma counts the services (behavio
     service's pages"), 401 ("the token was refused: tell the user to run `:api token <name>`"),
     429 (the wait the service asks for), a timeout after 30 s, a reply over 5 MiB. A 4xx reply's
     body is returned as untrusted content, since it usually says which argument was wrong.
+    (Since changed: every failure and problem line reads as the cause, a colon and the next
+    step, as [agent-browser-parity](agent-browser-parity.md) behaviour 2 states; the 401 one
+    ends `tell the user to run :api token <name> to set it again`.)
 
 ### Questions, grants and the log
 

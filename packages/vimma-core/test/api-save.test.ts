@@ -112,7 +112,9 @@ describe("the file (behaviours 15 and 16)", () => {
       expect(refused(text), text).toThrow(ApiReplyError);
       expect(refused(text), text).toThrow(words);
     }
-    expect(refused("[]")).toThrow("the reply is an empty list: there is nothing to save");
+    expect(refused("[]")).toThrow(
+      "the reply is an empty list, so there is nothing to save: call it without save_as",
+    );
   });
 
   test("a .json file holds the reply after fields with two-space indents", () => {

@@ -727,7 +727,11 @@ add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
     });
     Assert.equal(bad.result.status, 400, "a 4xx comes back as a result");
     Assert.stringContains(bad.result.body, "status must be available or sold");
-    Assert.equal(bad.result.problem, "the service refused the arguments (400): its reply says why");
+    Assert.equal(
+      bad.result.problem,
+      "the service refused the arguments (400), and its reply says why: correct them, then call " +
+        "it again",
+    );
     const png = await callAsked(c, {
       service: "fixture",
       operation: "listPets",
@@ -742,7 +746,10 @@ add_task(async function a_read_returns_the_reply_marked_untrusted_and_capped() {
       operation: "listPets",
       args: { case: "status", code: 429 },
     });
-    Assert.equal(busy.result.problem, "the service asks to wait 30 s before the next call (429)");
+    Assert.equal(
+      busy.result.problem,
+      "the service asks to wait 30 s before the next call (429): wait that long, then call it again",
+    );
 
     const rows = AgentGate.log.filter((e: GateLogRow) => e.tool === "vimma_api_call");
     Assert.ok(

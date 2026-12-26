@@ -57,6 +57,10 @@ const { descriptionText } = ChromeUtils.importESModule(
 );
 
 const READS = ["get-api-basket", "get-api-search", "get-api-session", "get-api-products-p1"];
+/** A call from a container without the site's cookie (recorded-apis behaviour 24). */
+const NO_SIGN_IN =
+  "Vimma has no sign-in for the site in the agent workspace: sign in on the site's page in the agent " +
+  "workspace first";
 const WRITE = "post-api-basket-items";
 /** The shopping list's writes (shopDescription's `list`), which need no derived value. */
 const LIST_WRITE = "post-api-list-items";
@@ -289,7 +293,7 @@ addShopTask(async function a_container_without_a_cookie_sends_nothing() {
     const r = await c.call("agent-api-call", { service: "shop", operation: "get-api-basket" });
     AgentGate.removeListener(onGate);
     Assert.equal(r.error?.code, "failed");
-    Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+    Assert.equal(r.error?.message, NO_SIGN_IN);
     Assert.equal(AgentGate.waiting.length, asked, "nothing asked");
     Assert.deepEqual(ran, [
       "shop-agent did not call the shop API at example.com: not signed in on example.com in the " +
@@ -330,7 +334,7 @@ addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
       Assert.deepEqual(told, [], "nothing said before the answer");
       AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
       const r = await c.response(id);
-      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.equal(r.error?.message, NO_SIGN_IN);
       Assert.deepEqual(told, [
         "the shop API at example.com was not called: not signed in on example.com in the agent " +
           "workspace",
@@ -353,7 +357,7 @@ addShopTask(async function cookies_gone_while_the_question_waited_send_nothing()
     signOutShop(shopAgentContainer());
     AgentGate.answer((AgentGate.waiting[0] as AskedQuestion).id, { kind: "once" });
     const r = await c.response(id);
-    Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+    Assert.equal(r.error?.message, NO_SIGN_IN);
     Assert.deepEqual(await usersSeen(), [], "nothing was sent");
     c.close();
   });
@@ -466,7 +470,7 @@ addShopTask(async function a_service_recorded_with_a_cookie_still_needs_one() {
         operation: "get-api-search",
         args: { q: "bread" },
       });
-      Assert.equal(r.error?.message, "sign in on the site's page in the agent workspace first");
+      Assert.equal(r.error?.message, NO_SIGN_IN);
       Assert.equal((await shopLog()).length, before, "nothing was sent");
       c.close();
     } finally {

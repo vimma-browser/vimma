@@ -1126,9 +1126,11 @@ async function keepWidened(
 ): Promise<{ operations: number; notice: string } | { error: string }> {
   const p = prepared.proposal;
   if (apiTries.revokedSince(prepared.revokes)) {
-    return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
+    return { error: `${REVOKED}; nothing was written: ${ASK_AGAIN}` };
   }
-  const changedNow = { error: `${p.name} changed while the user was asked; nothing was written` };
+  const changedNow = {
+    error: `${p.name} changed while the user was asked; nothing was written: ${PROPOSE_AGAIN}`,
+  };
   const kept = serviceNamed(p.name);
   const base = prepared.base;
   if (!kept || !base || !sameService(kept, base) || !prepared.current) return changedNow;
@@ -1226,6 +1228,24 @@ function endTries(which: (t: Try) => boolean): number {
 }
 const changed = (service: ApiService) =>
   `${service.name}'s file or its token changed after the user was asked; nothing was sent`;
+
+/*
+ * The next steps of the failures an agent gets from here (agent-browser-parity behaviour 2): each
+ * names a tool, or what to tell or ask the user, never a service's or a page's words.
+ */
+/** `:mcp revoke` ended every try and grant while a question waited. */
+const REVOKED = "the user ended every agent's grant and try meanwhile";
+const ASK_AGAIN = "ask the user before you propose it again";
+const PROPOSE_AGAIN = "call vimma_api_propose again";
+const AFTER_OTHER = "call vimma_api_propose again once that try ends";
+const TAKEN_NOW = "call vimma_api_find to use that one, or vimma_api_propose with another name";
+const LIST_SERVICES = "call vimma_api_find with no arguments to list the services";
+const TELL = "tell the user";
+const TELL_OR_PAGES = "tell the user, or use the service's pages";
+const TELL_OR_SITE = "tell the user, or use the site's pages";
+const LATER = "try again later, or use the service's pages";
+/** `apis/` is read at startup: before its first read nothing can be written. */
+const SOON = "try again in a moment";
 
 /**
  * Whether the service in force is still `asked`, the entry a request was built from: every key
@@ -2149,7 +2169,7 @@ function recordedRefusal(
 ): CallOutcome | null {
   const off = (why: string) => ({
     net: "off",
-    error: `${asked.name}: ${why}; nothing was sent`,
+    error: `${asked.name}: ${why}; nothing was sent: use the site's pages`,
   });
   const r = request.recorded;
   const site = asked.site;
@@ -2291,7 +2311,7 @@ async function fetchParams(
     if (!isOwnHost(site, host)) {
       return {
         net: "off",
-        error: `${asked.name}: ${what} is not the site's own; nothing was sent`,
+        error: `${asked.name}: ${what} is not the site's own; nothing was sent: use the site's pages`,
       };
     }
     const got = await ApiRecorder.pageStorage(userContextId, host, keys);
@@ -2827,21 +2847,23 @@ export const ApiHost = {
   async prepareProposal(p: Proposal): Promise<PreparedProposal | { error: string }> {
     // A keep could not be written: refused before the download and the question, as writeKept
     // would refuse it after the user's `k`.
-    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
+    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked: ${SOON}` };
     if (rows.length >= MAX_SERVICES) {
       return {
-        error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
+        error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked: ${TELL}`,
       };
     }
     const revoked = apiTries.revision;
     const indexed = await proposalIndex(p.spec);
     if (Cu.isInAutomation) await ApiHost._afterProposalDownloadForTests?.();
-    if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
+    if ("error" in indexed)
+      return { error: `${indexed.error}; nothing was asked: ${TELL_OR_PAGES}` };
     if (!namesBase(indexed.entry.index, p, { registrable })) {
       return {
         error:
           `the description at ${p.spec} does not name ${p.origin} as its server, so base is not ` +
-          "the service's own address; nothing was asked",
+          "the service's own address; nothing was asked: correct base and call vimma_api_propose " +
+          "again",
       };
     }
     // Behaviour 54: the operations its servers place elsewhere than base are not proposed.
@@ -2886,14 +2908,14 @@ export const ApiHost = {
     by: string,
   ): { operations: number } | { error: string } {
     if (serviceNamed(p.name) || ApiHost.takenNames.includes(p.name)) {
-      return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
+      return { error: `Vimma has a service named ${p.name} now; nothing was tried: ${TAKEN_NOW}` };
     }
     if (apiTries.revokedSince(prepared.revokes)) {
-      return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
+      return { error: `${REVOKED}; nothing was tried: ${ASK_AGAIN}` };
     }
     const service = triedService(p, { proposed: true });
     if (!service)
-      return { error: "the service would not read back as proposed; nothing was tried" };
+      return { error: `the service would not read back as proposed; nothing was tried: ${TELL}` };
     apiTries.start(p.name, { service, entry: prepared.entry, owner, by, proposed: true });
     return { operations: prepared.scope.kept };
   },
@@ -2915,7 +2937,7 @@ export const ApiHost = {
   ): Promise<PreparedRecorded | { error: string; args?: true }> {
     const { name } = args;
     const revoked = apiTries.revision;
-    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
+    if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked: ${SOON}` };
     const kept = serviceNamed(name);
     const t = kept ? null : liveTry(name, owner);
     const taken = {
@@ -2929,12 +2951,12 @@ export const ApiHost = {
     if (kept) {
       if (!isRecorded(kept)) return taken;
       const r = await keptRecorded(kept);
-      if ("error" in r) return { error: `${name}: ${r.error}; nothing was asked` };
+      if ("error" in r) return { error: `${name}: ${r.error}; nothing was asked: ${TELL_OR_SITE}` };
       description = r.description;
       current = liveWidening(name, owner)?.service ?? kept;
       if (apiTries.widenedByOther(name, owner, kept)) {
         return {
-          error: `another agent is trying a wider ${name} now; propose it again once that ends`,
+          error: `another agent is trying a wider ${name} now, so nothing was asked: ${AFTER_OTHER}`,
         };
       }
     } else if (t && t.owner === owner && t.description) {
@@ -2948,7 +2970,7 @@ export const ApiHost = {
       constants = seen?.constants ?? null;
       if (description && rows.length >= MAX_SERVICES) {
         return {
-          error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
+          error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked: ${TELL}`,
         };
       }
     }
@@ -3030,9 +3052,11 @@ export const ApiHost = {
   ): { operations: number } | { error: string } {
     const p = prepared.proposal;
     if (apiTries.revokedSince(prepared.revokes)) {
-      return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
+      return { error: `${REVOKED}; nothing was tried: ${ASK_AGAIN}` };
     }
-    const changedNow = { error: `${p.name} changed while the user was asked; nothing was tried` };
+    const changedNow = {
+      error: `${p.name} changed while the user was asked; nothing was tried: ${PROPOSE_AGAIN}`,
+    };
     const operations = p.only.length;
     if (prepared.tried) {
       const t = prepared.tried;
@@ -3042,7 +3066,8 @@ export const ApiHost = {
         ...p,
         values: { headers: t.service.headers, defaults: t.service.defaults ?? [], more: 0 },
       });
-      if (!service) return { error: "the service would not read back widened; nothing was tried" };
+      if (!service)
+        return { error: `the service would not read back widened; nothing was tried: ${TELL}` };
       apiTries.reshape(t, service);
       return { operations };
     }
@@ -3054,7 +3079,9 @@ export const ApiHost = {
         return changedNow;
       }
       if (apiTries.widenedByOther(p.name, owner, kept)) {
-        return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
+        return {
+          error: `another agent widened ${p.name} meanwhile; nothing was tried: ${AFTER_OTHER}`,
+        };
       }
       apiTries.widen(p.name, {
         base: kept,
@@ -3065,13 +3092,13 @@ export const ApiHost = {
       return { operations };
     }
     if (serviceNamed(p.name) || ApiHost.takenNames.includes(p.name)) {
-      return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
+      return { error: `Vimma has a service named ${p.name} now; nothing was tried: ${TAKEN_NOW}` };
     }
     // A new recording of the name replaced the seen list while the question waited.
     if (ApiRecorder.seen(p.name)?.description !== prepared.description) return changedNow;
     const service = recordedTriedService(p);
     if (!service)
-      return { error: "the service would not read back as proposed; nothing was tried" };
+      return { error: `the service would not read back as proposed; nothing was tried: ${TELL}` };
     apiTries.start(p.name, {
       service,
       entry: {
@@ -3111,7 +3138,9 @@ export const ApiHost = {
     const p = prepared.proposal;
     if (prepared.current) {
       if (!prepared.keeps || !prepared.base || searchesAsReads) {
-        return { error: "this widening is kept with :api keep; nothing was written" };
+        return {
+          error: "this widening is kept with :api keep; nothing was written: tell the user",
+        };
       }
       return keepWidened(prepared, owner);
     }
@@ -3119,14 +3148,17 @@ export const ApiHost = {
     if (searchesAsReads && (!readOps.length || readOps.join() !== shown.join())) {
       return {
         error:
-          "the searches to keep as reads are not the ones the question named; nothing was written",
+          "the searches to keep as reads are not the ones the question named; nothing was " +
+          `written: ${PROPOSE_AGAIN}`,
       };
     }
     if (apiTries.revokedSince(prepared.revokes)) {
-      return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
+      return { error: `${REVOKED}; nothing was written: ${ASK_AGAIN}` };
     }
     if (ApiRecorder.seen(p.name)?.description !== prepared.description) {
-      return { error: `${p.name} changed while the user was asked; nothing was written` };
+      return {
+        error: `${p.name} changed while the user was asked; nothing was written: ${PROPOSE_AGAIN}`,
+      };
     }
     // The labels are checked as the picker's are (relabelRefusal), so that `r` labels nothing
     // the user could not label there.
@@ -3137,7 +3169,9 @@ export const ApiHost = {
           p.values,
         )
       : null;
-    if (picked && "error" in picked) return { error: `${picked.error}; nothing was written` };
+    if (picked && "error" in picked) {
+      return { error: `${picked.error}; nothing was written: ${TELL}` };
+    }
     const written = await writeRecorded(p, prepared.description, { readOps });
     if ("error" in written) return written;
     const kept = serviceNamed(p.name);
@@ -4246,12 +4280,12 @@ export const ApiHost = {
     await loadRecorded();
     const kept = serviceNamed(name);
     let got: { index: ApiIndex; description: RecordedDescription } | { error: string };
-    if (kept) got = isRecorded(kept) ? await keptRecorded(kept) : { error: noService(name) };
+    // The agent's words for a name with no recording, which `:api` words its own way.
+    const none = { error: `${noService(name)}: ${LIST_SERVICES}` };
+    if (kept) got = isRecorded(kept) ? await keptRecorded(kept) : none;
     else {
       const t = liveTry(name, owner);
-      got = t?.description
-        ? { index: t.entry.index, description: t.description }
-        : { error: noService(name) };
+      got = t?.description ? { index: t.entry.index, description: t.description } : none;
     }
     if ("error" in got) return got;
     return {
@@ -4425,7 +4459,10 @@ export const ApiHost = {
     // question from; buildRequest freezes it, and this shallow check only keeps a later caller
     // in Vimma from handing in a request it changed.
     if (!Object.isFrozen(request)) {
-      return { net: "off", error: `${asked.name}: the request is not as asked; nothing was sent` };
+      return {
+        net: "off",
+        error: `${asked.name}: the request is not as asked; nothing was sent: call it again`,
+      };
     }
     if (asked.name !== request.service || !still())
       return { net: "changed", error: changed(asked) };
@@ -4450,7 +4487,7 @@ export const ApiHost = {
       if (!underBase(request.url, service)) {
         return {
           net: "off",
-          error: `${service.name}: the address is not under its base; nothing was sent`,
+          error: `${service.name}: the address is not under its base; nothing was sent: ${TELL}`,
         };
       }
       // A try of `:api add` holds its token in memory (behaviour 45); a kept service's is stored.
@@ -4474,7 +4511,7 @@ export const ApiHost = {
           url = sentUrl(request, service.tokenQuery, token);
         } catch (e) {
           if (!(e instanceof ApiRequestError)) throw e;
-          return { net: "off", error: `${service.name}: ${e.message}` };
+          return { net: "off", error: `${service.name}: ${e.message}: ${TELL}` };
         }
         secrets = token;
       } else {
@@ -4502,7 +4539,9 @@ export const ApiHost = {
         const host = new URL(request.url).host;
         return {
           net: "unresolved",
-          error: `${host} did not resolve${refused.kind === "timeout" ? " in time" : ""}; nothing was sent`,
+          error:
+            `${host} did not resolve${refused.kind === "timeout" ? " in time" : ""}; nothing was ` +
+            `sent: ${LATER}`,
         };
       }
       if (refused) return ApiHost.shaped(request, refused, { fields, maxChars, serviceMax });
@@ -4647,7 +4686,7 @@ export const ApiHost = {
       if (net.kind === "timeout" && !sent) {
         return {
           net: "unresolved",
-          error: `${new URL(to).host} did not resolve in time; nothing was sent`,
+          error: `${new URL(to).host} did not resolve in time; nothing was sent: ${LATER}`,
         };
       }
       if (sent) {
@@ -4794,7 +4833,9 @@ export const ApiHost = {
             const fail = (net: string, why: string) => {
               failed ??= {
                 net,
-                error: `page ${n} of ${service.name}'s reply failed: ${why}; nothing was saved`,
+                error:
+                  `page ${n} of ${service.name}'s reply failed (${why}); nothing was saved: ` +
+                  "call it again later, or call it without save_as",
               };
               return new Error(failed.error);
             };
@@ -4805,7 +4846,10 @@ export const ApiHost = {
               throw new Error(refusal.message);
             }
             if (follow && !follow.live()) {
-              failed = { net: "closed", error: "the connection closed; nothing was saved" };
+              failed = {
+                net: "closed",
+                error: "the connection closed; nothing was saved: call it again",
+              };
               throw new Error(failed.error);
             }
             if (!still()) {
@@ -5554,12 +5598,13 @@ export const ApiHost = {
     const indexed = kept
       ? await keptIndex(kept, false)
       : { index: t ? serviceIndex(t.entry.index, t.service) : undefined };
-    if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
+    if ("error" in indexed)
+      return { error: `${indexed.error}; nothing was asked: ${TELL_OR_PAGES}` };
     const widen = widening(indexed.index as ApiIndex, current, p);
     if ("taken" in widen || "error" in widen) return widen;
     if (kept && apiTries.widenedByOther(p.name, owner, kept)) {
       return {
-        error: `another agent is trying a wider ${p.name} now; propose it again once that ends`,
+        error: `another agent is trying a wider ${p.name} now, so nothing was asked: ${AFTER_OTHER}`,
       };
     }
     return {
@@ -5588,9 +5633,11 @@ export const ApiHost = {
     by: string,
   ): { operations: number } | { error: string } {
     if (apiTries.revokedSince(prepared.revokes)) {
-      return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
+      return { error: `${REVOKED}; nothing was tried: ${ASK_AGAIN}` };
     }
-    const changedNow = { error: `${p.name} changed while the user was asked; nothing was tried` };
+    const changedNow = {
+      error: `${p.name} changed while the user was asked; nothing was tried: ${PROPOSE_AGAIN}`,
+    };
     const operations = prepared.widen.scope.inForce + prepared.widen.scope.added;
     const values = {
       name: p.name,
@@ -5603,7 +5650,8 @@ export const ApiHost = {
     if (t) {
       if (!apiTries.unchanged(p.name, t, owner, prepared.current)) return changedNow;
       const service = triedService(values, { proposed: t.proposed, signIn: signInAs(t.service) });
-      if (!service) return { error: "the service would not read back widened; nothing was tried" };
+      if (!service)
+        return { error: `the service would not read back widened; nothing was tried: ${TELL}` };
       apiTries.reshape(t, service);
       return { operations };
     }
@@ -5614,7 +5662,9 @@ export const ApiHost = {
       return changedNow;
     }
     if (apiTries.widenedByOther(p.name, owner, kept)) {
-      return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
+      return {
+        error: `another agent widened ${p.name} meanwhile; nothing was tried: ${AFTER_OTHER}`,
+      };
     }
     apiTries.widen(p.name, {
       base: kept,

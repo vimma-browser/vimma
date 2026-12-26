@@ -635,11 +635,12 @@ describe("media types at their edges", () => {
         refused(() => reply({ contentType: type, text: "[1]" })),
         type,
       ).toMatch(
-        /^The reply is (application\/\*|of another type), 3 characters: Vimma returns JSON and text replies only\.$/,
+        /^The reply is (application\/\*|of another type), 3 characters, and Vimma returns JSON and text replies only: use the service's pages\.$/,
       );
     }
     expect(refused(() => reply({ contentType: "application/x+jsonp", text: "x" }))).toBe(
-      "The reply is application/*, 1 characters: Vimma returns JSON and text replies only.",
+      "The reply is application/*, 1 characters, and Vimma returns JSON and text replies only: " +
+        "use the service's pages.",
     );
   });
 
@@ -860,7 +861,7 @@ describe("a save's page and the file it joins into", () => {
   test("a page is refused for a bad name, a size over 5 MiB, a type that is not JSON and bad JSON", () => {
     expect(refused(() => page({ name: "rows.txt" }))).toBe("save_as must end in .csv or .json");
     expect(refused(() => page({ text: "x".repeat(MAX_REPLY_BYTES + 1) }))).toBe(
-      "The reply is over 5 MiB (5,242,881 characters).",
+      "The reply is over 5 MiB (5,242,881 characters): ask for less (a filter or a smaller page).",
     );
     const notJson = (what: string) =>
       `save_as needs a JSON reply, and this one ${what}: call without save_as`;
@@ -921,7 +922,7 @@ describe("a save's page and the file it joins into", () => {
       "save_as must end in .csv or .json",
     );
     expect(refused(() => joinSave([], { ...at, name: "rows.json" }))).toBe(
-      "the reply is an empty list: there is nothing to save",
+      "the reply is an empty list, so there is nothing to save: call it without save_as",
     );
   });
 
@@ -957,7 +958,8 @@ describe("a save's page and the file it joins into", () => {
   test("a file that spells the token only once folded is refused", () => {
     const pages = [page({ name: "rows.csv", text: JSON.stringify([{ a: 1, b: "２" }]) })];
     expect(refused(() => joinSave(pages, { ...at, name: "rows.csv", token: '1,"2"' }))).toBe(
-      "the file would hold the service's token, which Vimma never writes: nothing was saved",
+      "the file would hold the service's token, which Vimma never writes, so nothing was saved: " +
+        "call it again with fields that leave the token out",
     );
   });
 

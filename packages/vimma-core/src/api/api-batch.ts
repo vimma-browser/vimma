@@ -531,7 +531,7 @@ export function batchResult(items: readonly BatchItem[]): {
   return {
     summary:
       `the batch stopped at request ${stop + 1} of ${n} (${why}): ${stop} sent before it, ` +
-      `${n - stop - 1} not sent`,
+      `${n - stop - 1} not sent: check its line below before you call again`,
     items: lines,
     complete: false,
   };

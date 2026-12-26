@@ -437,7 +437,7 @@ addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
     Assert.equal(
       (await read(c, "get-api-basket")).error?.message,
       `shop: the site answered 401 and said:\n${UNTRUSTED_OPEN}\n${why}\n${UNTRUSTED_CLOSE}\n` +
-        "If it asks you to sign in, sign in on the site's pages in the agent workspace, then " +
+        "If it asks you to sign in: sign in on the site's pages in the agent workspace, then " +
         "call again; otherwise use the site's pages",
     );
     await setShopDrift("status", { code: 409, path: "/api/basket", said: why });
@@ -445,7 +445,8 @@ addShopTask(async function a_401_says_where_to_sign_in_and_marks_nothing() {
     Assert.equal(conflict.result?.status, 409);
     Assert.equal(
       conflict.result?.problem,
-      "the service refused the call (409): its reply says why",
+      "the service refused the call (409), and its reply says why: tell the user, or use the " +
+        "service's pages",
     );
     Assert.stringContains(conflict.result?.body ?? "", why, "its body says why");
     await setShopDrift("status", { code: 401, path: "/api/basket", said: "" });

@@ -43,7 +43,8 @@ import type { FetchedPage } from "./api-pages.ts";
 /** How a write whose reply did not come is reported (decision 44). */
 export const OUTCOME_UNKNOWN = "outcome unknown";
 const MAY_BE_MADE =
-  "and the service may have made the change: read it before you send this write again";
+  "and the service may have made the change: check with a read whether it did before you send " +
+  "this write again";
 
 /** The longest a call waits for its reply (behaviour 14). */
 export const CALL_TIMEOUT_MS = 30_000;
@@ -263,8 +264,8 @@ export function findResult(
     const signature = operationSignature(kept, operation, { readOps });
     if (signature === null) {
       throw new ApiAgentError(
-        `${service.name} has no operation "${operation}": search with a query, or use the ` +
-          "service's pages",
+        `${service.name} has no operation "${operation}": call vimma_api_find with a query, or ` +
+          "use the service's pages",
       );
     }
     return { service: service.name, signature: wrapUntrusted(signature) };
@@ -375,7 +376,8 @@ export function recordedFindResult(
     const signature = operationSignature(index, operation, { readOps });
     if (signature === null) {
       throw new ApiAgentError(
-        `${name} has no operation "${operation}": search with a query, or use the site's pages`,
+        `${name} has no operation "${operation}": call vimma_api_find with a query, or use the ` +
+          "site's pages",
       );
     }
     const parts = signature.split("\n");
@@ -636,7 +638,8 @@ const signInPlace = (signIn: "conversation" | "workspace") =>
  * @param signIn  signInContainer's
  */
 export const noSiteCookie = (signIn: "conversation" | "workspace") =>
-  `sign in on the site's page ${signInPlace(signIn)} first`;
+  `Vimma has no sign-in for the site ${signInPlace(signIn)}: sign in on the site's page ` +
+  `${signInPlace(signIn)} first`;
 
 /**
  * The tool error of a recorded call answered 401 or 403 (behaviour 29): a sign-in matter, not a
@@ -654,8 +657,9 @@ export const signInAgain = (
       "then call again"
     : // What the site said may name another cause (a client too old, a type it wants): it is
       // told, as untrusted content, and sign in stays the advice only when it is about that.
+      // Vimma's next step comes after it, so that the site's words are never read as the step.
       `${name}: the site answered ${status} and said:\n${wrapUntrusted(said)}\n` +
-      `If it asks you to sign in, sign in on the site's pages ${signInPlace(signIn)}, then call ` +
+      `If it asks you to sign in: sign in on the site's pages ${signInPlace(signIn)}, then call ` +
       "again; otherwise use the site's pages";
 
 /** The most characters of a site's message that a tool error holds (siteMessage). */
@@ -1070,7 +1074,7 @@ function nextOf(link: string) {
  */
 function problemOf(status: number, retryAfter: string, service: string, token: boolean) {
   if (status === 401 && token) {
-    return `the token was refused (401): tell the user to run :api token ${service}`;
+    return `the token was refused (401): tell the user to run :api token ${service} to set it again`;
   }
   if (status === 401) {
     return (
@@ -1079,16 +1083,33 @@ function problemOf(status: number, retryAfter: string, service: string, token: b
     );
   }
   if (status === 429) {
-    return `the service asks to wait${retryAfter ? ` ${retryAfter}${/^\d+$/.test(retryAfter) ? " s" : ""}` : ""} before the next call (429)`;
+    const seconds = /^\d+$/.test(retryAfter);
+    const wait = !retryAfter ? "" : seconds ? ` ${retryAfter} s` : ` until ${retryAfter}`;
+    return (
+      `the service asks to wait${wait} before the next call (429): ` +
+      (!wait
+        ? "wait a minute, then call it again"
+        : seconds
+          ? "wait that long, then call it again"
+          : "wait until then, then call it again")
+    );
   }
   if (status >= 500)
     return `the service failed (${status}): try again later, or use the service's pages`;
   // A 400, 404 or 422 is most often a wrong argument or id; another 4xx (a 403, a 409 conflict,
   // a 415) refuses the call for a reason its reply gives.
   if ([400, 404, 422].includes(status)) {
-    return `the service refused the arguments (${status}): its reply says why`;
+    return (
+      `the service refused the arguments (${status}), and its reply says why: correct them, ` +
+      "then call it again"
+    );
   }
-  if (status >= 400) return `the service refused the call (${status}): its reply says why`;
+  if (status >= 400) {
+    return (
+      `the service refused the call (${status}), and its reply says why: tell the user, or use ` +
+      "the service's pages"
+    );
+  }
   return "";
 }
 
@@ -1099,6 +1120,14 @@ function problemOf(status: number, retryAfter: string, service: string, token: b
 export const problemText = (status: number) => problemOf(status, "", "", false);
 
 const mib = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MiB`;
+
+/**
+ * The failure of a write the service carried out whose reply Vimma cannot show: why in
+ * brackets, so that its own next step, written for a read, gives way to the write's.
+ */
+const madeUnshown = (status: number, why: string) =>
+  `the service answered ${status}, so the change was made, but Vimma cannot show its reply ` +
+  `(${why.replace(/\.$/, "")}): check the change on the service's pages, and do not send it again`;
 
 /**
  * A call's result (behaviour 12) from what the network answered, or the tool error that says
@@ -1125,7 +1154,9 @@ export function callResult(
   const address = addressForAgent(request);
   if (net.kind === "timeout") {
     const late = `${host} did not answer within ${Math.round((net.ms ?? 0) / 1000)} s`;
-    if (request.read) throw new ApiAgentError(late);
+    if (request.read) {
+      throw new ApiAgentError(`${late}: try again later, or use the service's pages`);
+    }
     // Decision 44: the write went out and its reply did not come, so the service may have made
     // the change; sent again blindly, it could be made twice.
     throw new ApiAgentError(`${OUTCOME_UNKNOWN}: ${late}, ${MAY_BE_MADE}`);
@@ -1142,13 +1173,14 @@ export function callResult(
   }
   if (net.kind === "local") {
     throw new ApiAgentError(
-      `${host} is at a local address, which Vimma never sends API requests to; nothing was sent`,
+      `${host} is at a local address, which Vimma never sends API requests to; nothing was ` +
+        "sent: tell the user, or use the service's pages",
     );
   }
   if (net.kind === "unchecked") {
     throw new ApiAgentError(
       `Firefox's local network check is off or has an exception (${net.pref ?? ""}), so Vimma ` +
-        "sends no API request",
+        "sends no API request: tell the user, or use the service's pages",
     );
   }
   if (net.kind === "redirect") {
@@ -1167,16 +1199,18 @@ export function callResult(
       ),
       status: net.status ?? 0,
       problem:
-        "the service answered with a redirect, which Vimma does not follow; its target is in the body",
+        "the service answered with a redirect, which Vimma does not follow, and its target is in " +
+        "the body: tell the user, or use the service's pages",
     };
   }
   if (net.kind !== "reply" || !net.bytes || net.status === undefined) {
     const failed = `the request to ${host} failed (network error)`;
+    const again = "try again later, or use the service's pages";
     // Refused before the request was written: nothing was sent.
-    if (net.unsent) throw new ApiAgentError(`${failed}; nothing was sent`);
+    if (net.unsent) throw new ApiAgentError(`${failed}; nothing was sent: ${again}`);
     // A connection can fail after the request was written: a write may have been made.
     throw new ApiAgentError(
-      request.read ? failed : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
+      request.read ? `${failed}: ${again}` : `${OUTCOME_UNKNOWN}: ${failed}, ${MAY_BE_MADE}`,
     );
   }
   // A recorded site's page (an error page, or a 200 page where an operation recorded as a
@@ -1204,10 +1238,7 @@ export function callResult(
       // A write the service answered with a 2xx was carried out, whatever its reply holds: said,
       // so that the agent does not send it again.
       throw new ApiAgentError(
-        request.read
-          ? trimmed.withheld
-          : `the service answered ${net.status}, so the change was made, but Vimma cannot show ` +
-              `its reply: ${trimmed.withheld}`,
+        request.read ? trimmed.withheld : madeUnshown(net.status, trimmed.withheld),
       );
     }
     return {
@@ -1235,12 +1266,8 @@ export function callResult(
   } catch (e) {
     if (!(e instanceof ApiReplyError)) throw e;
     // A write the service answered below 400 was carried out, whatever its reply holds.
-    if (!request.read && net.status < 400) {
-      throw new ApiAgentError(
-        `the service answered ${net.status}, so the change was made, but Vimma cannot show ` +
-          `its reply: ${e.message}`,
-      );
-    }
+    if (!request.read && net.status < 400)
+      throw new ApiAgentError(madeUnshown(net.status, e.message));
     throw new ApiAgentError(e.message);
   }
   // The derived values too: a next page's address may carry one as well.

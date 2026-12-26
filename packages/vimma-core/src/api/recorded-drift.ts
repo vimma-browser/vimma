@@ -215,8 +215,8 @@ export function driftStep(
  * @param name  the service's @param operation  its id
  */
 export const staleError = (name: string, operation: string) =>
-  `${operation} of ${name} no longer matches the site: Vimma refuses it until the user records ` +
-  `${name} again (:api record ${name}). Use the site's pages`;
+  `${operation} of ${name} no longer matches the site, and Vimma refuses it until the user ` +
+  `records ${name} again (:api record ${name}): use the site's pages`;
 
 /**
  * `:api`'s `stale (2 operations)`.

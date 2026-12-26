@@ -235,7 +235,7 @@ export function scopeProblem(
   { widened = null }: { widened?: readonly string[] | null } = {},
 ): string | null {
   const { kept, total } = proposalScope(index, widened ?? p.only);
-  if (total === 0) return "the description has no operation";
+  if (total === 0) return "the description has no operation: use the service's pages";
   // Every entry must keep an operation: an entry the description does not have would put the
   // agent's own text in the question, where it could read as Vimma's (review of Delivery 11).
   const dead = p.only.find((e) => selectOperations(index, [e]).operations.length === 0);
@@ -255,9 +255,11 @@ export function scopeProblem(
   const listed = tagged
     ? "The description's tags, with their operations"
     : "The first segments of the description's paths, with their operations";
+  // The list before the next step, which is Vimma's own and last (agent-browser-parity
+  // behaviour 2), so that the description's words are never read as the step.
   return (
-    `${head}: propose again with only, the tags or paths your purpose needs. ${listed}:\n` +
-    wrapUntrusted(lines.join("\n"))
+    `${head}. ${listed}:\n${wrapUntrusted(lines.join("\n"))}\nas the description names them: ` +
+    "call vimma_api_propose again with only, the tags or paths your purpose needs"
   );
 }
 

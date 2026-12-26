@@ -255,7 +255,7 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
     Assert.equal(
       r.error?.message,
       `${NAME}:${server.port} is at a local address, which Vimma never sends API requests to; ` +
-        "nothing was sent",
+        "nothing was sent: tell the user, or use the service's pages",
     );
     await waitUntil(
       () => server.seen.closed === server.seen.accepted,
