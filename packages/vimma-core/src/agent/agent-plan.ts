@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// `vimma_plan` (docs/specs/agent-browser-parity.md P23; security.md M108): an agent states its
+// `vimma_plan` (docs/specs/agent-browser-parity.md P23; security.md M109): an agent states its
 // task in one line and the sites it will use, and the user answers once. The question shows the
 // sites as the agent's claim; `y` or `a` answers as the first call's question does, and the
 // sites join the task's sites (agent-task-sites T3), so that writing there raises no site
@@ -44,13 +44,32 @@ export function planTaskProblem(task: unknown): string | null {
   return null;
 }
 
+/**
+ * Names that reach the user's own machine or network, never a public site: special-use names
+ * (RFC 6761 `localhost`, RFC 6762 `local`, RFC 8375 `home.arpa`, ICANN's `internal`) and the
+ * private-use ones routers and companies commonly set up. Firefox resolves `*.localhost` to the
+ * machine itself (network.dns.native-is-localhost).
+ */
+const LOCAL_SUFFIXES = Object.freeze([
+  "localhost",
+  "localdomain",
+  "local",
+  "home.arpa",
+  "internal",
+  "intranet",
+  "lan",
+  "corp",
+  "home",
+  "private",
+]);
+
 /** An IPv4 address, or a name of numbers and dots the URL parser reads as one. */
 const NUMBERS = /^[0-9.]+$/;
 
 /**
  * An entry of a plan's `sites`: a host name as `[mcp] sites` takes one (configSiteHost), in its
- * ASCII form, or why it is not one, in behaviour 2's form. A local name (no dot) or an address of
- * numbers is refused: a plan is the agent's claim, and a yes by habit must not let an agent write
+ * ASCII form, or why it is not one, in behaviour 2's form. A local name (no dot, or under a local
+ * suffix) or an address of numbers is refused: a plan is the agent's claim, and a yes by habit must not let an agent write
  * to the user's own devices unasked; the user's config.toml can list one (P24).
  */
 export function planSiteHost(entry: string): { host: string } | { problem: string } {
@@ -68,7 +87,8 @@ export function planSiteHost(entry: string): { host: string } | { problem: strin
       problem: `${quoted} in sites is an address of numbers: a plan names sites by their names; open it with vimma_open, which asks the user`,
     };
   }
-  if (!found.host.includes(".")) {
+  const host = found.host;
+  if (!host.includes(".") || LOCAL_SUFFIXES.some((s) => host === s || host.endsWith(`.${s}`))) {
     return {
       problem: `${quoted} in sites is a local name: a plan names public sites; open it with vimma_open, which asks the user`,
     };

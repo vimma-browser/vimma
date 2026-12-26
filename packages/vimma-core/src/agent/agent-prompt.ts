@@ -1809,7 +1809,8 @@ export function questionLine(
     });
     parts.push(
       { text: " as its task's sites · its task, in its own words: \"" },
-      { text: clean(w.task), isolate: "auto" },
+      // A straight quote in the task would close Vimma's quotes and let it speak as Vimma.
+      { text: clean(w.task).replaceAll('"', "”"), isolate: "auto" },
       { text: '"' },
     );
     // Under a grant, `a` keeps the grant in force as it is, so the hint offers none.

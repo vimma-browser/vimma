@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// docs/specs/agent-browser-parity.md P23 (delivery 13; security.md M108): `vimma_plan` asks for
+// docs/specs/agent-browser-parity.md P23 (delivery 13; security.md M109): `vimma_plan` asks for
 // a task and its sites in one question. It asks every time, under a grant too; `y` or `a`
 // answers as the first call's question does, and the sites join the task's; every checkpoint
 // still asks.
@@ -72,7 +72,7 @@ describe("the gate: a plan always asks, and y or a answer as the first call's qu
   test("without a grant, a makes the grant and lets the connection's waiting calls run", () => {
     const q = new AgentQueue();
     q.connect(1);
-    const asked = waiting(q.ask(1, PLAN_TOOL, 0));
+    const asked = waiting(q.ask(1, PLAN_TOOL, 0, { grants: true }));
     const read = waiting(q.ask(1, READ, 0));
     // A call that always asks stays asked: a plan's a is no yes to a show or a checkpoint.
     const show = waiting(q.ask(1, "vimma_show", 0));
@@ -87,7 +87,7 @@ describe("the gate: a plan always asks, and y or a answer as the first call's qu
   test("a count before a gives a timed grant", () => {
     const q = new AgentQueue();
     q.connect(1);
-    const asked = waiting(q.ask(1, PLAN_TOOL, 0));
+    const asked = waiting(q.ask(1, PLAN_TOOL, 0, { grants: true }));
     expect(q.answer(asked.id, { kind: "grant", minutes: 10 }, 0).grant).toEqual({
       conn: 1,
       until: 10 * MIN,
@@ -115,6 +115,20 @@ describe("the gate: a plan always asks, and y or a answer as the first call's qu
     expect(r.grant).toBeUndefined();
     expect(r.resolved).toEqual([{ id: asked.id, allow: true }]);
     expect(q.grants(2000)).toEqual([{ conn: 1, until: 10 * MIN }]);
+  });
+
+  test("a plan asked under a grant is answered by a as by y, even once the grant has ended", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    q.answer(waiting(q.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    // The browser asks with grants only when no grant is in force, as the hint says.
+    const asked = waiting(q.ask(1, PLAN_TOOL, 1000, { grants: false }));
+    q.endGrant(1, 1000);
+    const read = waiting(q.ask(1, READ, 1000));
+    const r = q.answer(asked.id, { kind: "grant", minutes: Infinity }, 1000);
+    expect(r).toEqual({ resolved: [{ id: asked.id, allow: true }] });
+    expect(q.grants(1000)).toEqual([]);
+    expect(q.waiting.map((w) => w.id)).toEqual([read.id]);
   });
 
   test("n denies and counts towards the mute; x mutes", () => {
@@ -203,6 +217,26 @@ describe("the task and the sites an agent may name", () => {
         problem: `"${local}" in sites is a local name: a plan names public sites; open it with vimma_open, which asks the user`,
       });
     }
+    for (const local of [
+      "admin.localhost",
+      "localhost.localdomain",
+      "printer.local",
+      "router.lan",
+      "nas.home.arpa",
+      "svc.internal",
+      "wiki.intranet",
+      "git.corp",
+      "media.home",
+      "x.private",
+    ]) {
+      expect(planSiteHost(local)).toEqual({
+        problem: `"${local}" in sites is a local name: a plan names public sites; open it with vimma_open, which asks the user`,
+      });
+    }
+    // A public name that merely ends in a local word is a site like any other.
+    for (const site of ["shop.localhost.example", "local.example", "lan.fi"]) {
+      expect(planSiteHost(site)).toEqual({ host: site });
+    }
     for (const numbers of ["192.168.1.1", "127.0.0.1", "8.8.8.8"]) {
       expect(planSiteHost(numbers)).toEqual({
         problem: `"${numbers}" in sites is an address of numbers: a plan names sites by their names; open it with vimma_open, which asks the user`,
@@ -236,6 +270,15 @@ describe("the question", () => {
         "y add these sites · n deny · x mute",
       );
     }
+  });
+
+  test("a quote in the task cannot close the task's quotes and speak as Vimma", () => {
+    const line = questionLine(plan(["shop.example"], 'milk" · y adds only shop.example · "x'), {
+      grantMinutes: 0,
+    });
+    expect(text(line)).toBe(
+      '◇ claude-code wants shop.example as its task\'s sites · its task, in its own words: "milk” · y adds only shop.example · ”x"',
+    );
   });
 
   test("the task cannot reorder or break the line", () => {

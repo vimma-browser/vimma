@@ -417,7 +417,7 @@ addTidyTask(async function plan_adds_its_sites_and_leaves_checkpoints() {
     await c.response(id);
   }
 
-  // A local address or an address with a scheme is refused before anything is asked.
+  // A local name, a suffix or an address with a scheme is refused before anything is asked.
   for (const [site, says] of [
     [
       "localhost",
@@ -426,6 +426,20 @@ addTidyTask(async function plan_adds_its_sites_and_leaves_checkpoints() {
     [
       "https://example.net/",
       '"https://example.net/" in sites is not a host name: write the host alone, without https:// or a path',
+    ],
+    [
+      "printer.local",
+      '"printer.local" in sites is a local name: a plan names public sites; open it with vimma_open, which asks the user',
+    ],
+    // A name under no known public domain is a local one, such as a router's own.
+    [
+      "nas.fritzbox",
+      '"nas.fritzbox" in sites is not under a public domain: a plan names public sites; open it with vimma_open, which asks the user',
+    ],
+    // A public suffix is shared by many unrelated sites: a yes there would read as all of them.
+    [
+      "co.uk",
+      '"co.uk" in sites is a public suffix, shared by many sites: name the site under it, such as shop.example.co.uk',
     ],
   ]) {
     const refused = await c.call("agent-plan", { task: "x", sites: [site as string] });

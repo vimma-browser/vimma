@@ -356,7 +356,7 @@ const COMMANDS = {
   },
   /**
    * A task and the sites it will use, asked in one question (docs/specs/agent-browser-parity.md
-   * P23, security.md M108): every time, under a grant too; `y` or `a` answers as the first
+   * P23, security.md M109): every time, under a grant too; `y` or `a` answers as the first
    * call's question does, and the sites join the task's for as long as the connection lasts, so
    * that writing there raises no site question (M95). Nothing else: every checkpoint, the show
    * question and the downloads that ask still ask. Each site is shown as its registrable domain,
@@ -376,6 +376,8 @@ const COMMANDS = {
     for (const entry of sites) {
       const found = planSiteHost(entry);
       if ("problem" in found) throw new AgentError("invalid-args", found.problem);
+      const problem = planSuffixProblem(entry, found.host);
+      if (problem) throw new AgentError("invalid-args", problem);
       const site = siteOfHost(found.host);
       if (!site) {
         throw new AgentError(
@@ -398,7 +400,8 @@ const COMMANDS = {
       throw rateDenied(planCalls, conn, "vimma_plan calls");
     }
     // The gate asks a plan under any grant and lets its `a` make the grant (core AgentQueue).
-    await ask(conn, "agent-plan", what, state, rid, { always: true, grants: true });
+    // `a` makes a grant only when none is in force as the plan is asked, as its hint says.
+    await ask(conn, "agent-plan", what, state, rid, { always: true, grants: !what.granted });
     notePlannedSites(conn, shown);
     return { sites: shown, granted: granted(conn) };
   },
@@ -633,6 +636,29 @@ function loginHold(conn: ConnId, command: string, id: unknown): (result: unknown
       }
     }
   };
+}
+
+/**
+ * Why a plan's host is no site of its own, or null: a name under no known public domain is a
+ * local network's (a router's `fritzbox`, a company's own suffix), and a public suffix itself
+ * (`co.uk`, `github.io`) is shared by many unrelated sites, so a yes to it would read as one to
+ * all of them (agent-browser-parity P23, security.md M109).
+ */
+function planSuffixProblem(entry: string, host: string): string | null {
+  const quoted = quotedEntry(entry);
+  let known = "";
+  try {
+    known = Services.eTLD.getKnownPublicSuffixFromHost(host);
+  } catch {}
+  if (!known) {
+    return `${quoted} in sites is not under a public domain: a plan names public sites; open it with vimma_open, which asks the user`;
+  }
+  try {
+    Services.eTLD.getBaseDomainFromHost(host);
+  } catch {
+    return `${quoted} in sites is a public suffix, shared by many sites: name the site under it, such as shop.example.co.uk`;
+  }
+  return null;
 }
 
 /**

@@ -888,7 +888,7 @@ fn plan_text(result: &Value) -> Result<String, String> {
     };
     Ok(format!(
         "The user allowed your plan: {sites} are this task's sites until you quit, so an \
-         address you write there asks nothing more. {grant} An address you write on another site \
+         address you write there is not asked about as a new site. {grant} An address you write on another site \
          still asks once. Paying, sending a form with text or personal details, showing a page \
          and some downloads still ask every time."
     ))
@@ -2815,7 +2815,8 @@ mod tests {
         assert_eq!(
             texts(&r).join(""),
             "The user allowed your plan: shop.example, pay.example are this task's sites until \
-             you quit, so an address you write there asks nothing more. You have a grant: carry \
+             you quit, so an address you write there is not asked about as a new site. You have \
+             a grant: carry \
              on with the task without checking in before each call. An address you write on \
              another site still asks once. Paying, sending a form with text or personal details, \
              showing a page and some downloads still ask every time."

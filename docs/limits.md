@@ -226,8 +226,11 @@ the [user guide](guide.md); planned work is on the
   a `div` with `role="textbox"`, even one that holds a value the page typed there.
 - `vimma_plan` takes a task of at most 120 characters on one line and at most 10 sites, and asks
   at most 6 times a minute for each agent. Each site is a public host name: a plan that names
-  `localhost`, a single-label name or an address of numbers is refused, so such a site asks on
-  its own unless `[mcp] sites` lists it. The task is the agent's own words; Vimma shows it and
+  `localhost`, a single-label name, a common local suffix, a name under no public domain, a
+  public suffix or an address of numbers is refused, so such a site asks on its own unless
+  `[mcp] sites` lists it. A public name that leads to your own network (a router's name under a
+  real top-level domain such as `fritz.box`, or a service such as `nip.io` that answers with any
+  address) is taken as a site. The task is the agent's own words; Vimma shows it and
   does not check that the agent's steps fit it, so a step on a site of the plan that has nothing
   to do with the task runs as any step on a task site.
 - `vimma_fill` knows a one-time-code field by its `autocomplete="one-time-code"` only, and a

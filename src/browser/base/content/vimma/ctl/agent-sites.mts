@@ -6,7 +6,7 @@
 // M95): those the user named in a conversation or gave it a tab of, the services of `apis/`, the
 // default search engine and the hosts of config.toml's `[mcp] sites` (agent-browser-parity P24,
 // M107), worked out here as registrable domains; the sites of the addresses and of the plans
-// (P23, M108) the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
+// (P23, M109) the user answered yes, for as long as the connection lasts (T3); and the guard that stops a
 // redirect of a load an agent addressed itself to a site outside them (T6). The sites a grant
 // holds are the gate's (T5): this module never imports the gate.
 

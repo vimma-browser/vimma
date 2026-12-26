@@ -6245,8 +6245,9 @@ you answer once for all of them instead of once for each site as it reaches it:
   request still asks. Under one, paying, sending a form with text or personal details, showing
   you a page and the downloads that ask still ask on a site of the plan, and a site the plan
   does not name asks once, as before.
-- **Public sites only.** A plan that names `localhost`, a single-label name or an address of
-  numbers is refused, so that a yes by habit never lets an agent write to a device on your own
+- **Public sites only.** A plan that names `localhost`, a name such as `printer.local` or
+  `router.lan`, a name under no public domain, an address of numbers or a shared suffix such as
+  `co.uk` is refused, so that a yes by habit never lets an agent write to a device on your own
   network; list such a site in [`config.toml`](#sites-every-task-starts-with) if you want it
   there.
 - **`:mcp sites` shows them** under the agent, `in its plan, until the agent quits`; `d` on one

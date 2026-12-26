@@ -327,7 +327,7 @@ export const WAIT_RATE = Object.freeze({ max: 30, ms: 60_000 });
 export const INSPECT_RATE = Object.freeze({ max: 30, ms: 60_000 });
 /**
  * `agent-plan` requests per connection in any window of `ms` (agent-browser-parity P23, security.md
- * M108), counted when asked, as a show's: a plan asks every time, so a refused one must not be
+ * M109), counted when asked, as a show's: a plan asks every time, so a refused one must not be
  * put to the user again in a loop.
  */
 export const PLAN_RATE = Object.freeze({ max: 6, ms: 60_000 });
@@ -972,7 +972,9 @@ export class AgentQueue {
       return { kind: "deny", reason: "busy" };
     }
     const id = this.nextId++;
-    const grantable = plan || (grants && always && typeof cover === "string");
+    // A plan's `a` grants only when the caller asks it to: the browser does so when no grant is
+    // in force, as the question's hint offers `a` only then (agent-browser-parity P23).
+    const grantable = grants && (plan || (always && typeof cover === "string"));
     // agent-chat-v2 V1: a checkpoint (a question the conversation's grant does not cover) asked
     // by a conversation of the chat waits until the user answers. A harmless form (`covered`
     // true) and a token service's read (`grantable`) run under the grant, so asked without one
@@ -1085,7 +1087,7 @@ export class AgentQueue {
     if (
       answer.kind === "grant" &&
       request.grants &&
-      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`) or for a plan
+      // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by ask(), which queues `grants` only with a string key (`grantable`) or for a plan asked with `grants`
       (typeof request.covered === "string" || request.tool === PLAN_TOOL)
     ) {
       // agent-apis behaviour 16: `a` on a token service's read covers that service until the
