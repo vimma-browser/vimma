@@ -650,6 +650,11 @@ export type HintReply = {
   ms: number;
   forms?: AgentForm[];
   offscreen?: OffscreenCount;
+  /**
+   * An agent's list: the frame still holds the collection the agent's labels name, beside this
+   * one (agent-browser-parity P14, since changed).
+   */
+  kept?: true;
 };
 
 /**
@@ -771,6 +776,8 @@ export function parseHintReply(
     const offscreen = rawOffscreen === undefined ? undefined : parseOffscreen(rawOffscreen);
     // Only an agent's element collection counts what is off screen.
     if (offscreen === null || (offscreen && !elements)) return null;
+    const kept = (value as Record<string, unknown>).kept;
+    if (kept !== undefined && (kept !== true || !elements)) return null;
     if (!Array.isArray(targets) || targets.length > HINT_REPLY_MAX_TARGETS) return null;
     if (!Array.isArray(frames) || frames.length > HINT_REPLY_MAX_FRAMES) return null;
     const outTargets: ReplyTarget[] = [];
@@ -882,6 +889,7 @@ export function parseHintReply(
     const reply: HintReply = { targets: outTargets, frames: outFrames, ms };
     if (forms) reply.forms = forms;
     if (offscreen) reply.offscreen = offscreen;
+    if (kept) reply.kept = true;
     return reply;
   } catch {
     return null;

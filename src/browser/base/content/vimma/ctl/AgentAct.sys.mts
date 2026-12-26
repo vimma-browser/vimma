@@ -1299,7 +1299,9 @@ export const AgentAct = {
    * changes another element's label; only the elements the list gave can be clicked by theirs.
    * Without `hrefs`, links are listed without their hrefs (lean-page-reading Design 12).
    * `keep` is the generation of the collection the agent's current labels name, which the frames
-   * keep beside this one; `matched` how many elements the filters kept, given or left out.
+   * keep beside this one; `matched` how many elements the filters kept, given or left out;
+   * `answered` whether the top frame answered this collection, and `kept` whether every frame
+   * that answered still holds the collection of `keep`.
    */
   async elements(
     tab: MozTabbrowserTab,
@@ -1326,6 +1328,8 @@ export const AgentAct = {
         lines: string[];
         labels: Map<string, HintTarget>;
         matched: number;
+        answered: boolean;
+        kept: boolean;
       }
     | { refused: string }
   > {
@@ -1344,12 +1348,14 @@ export const AgentAct = {
     }
     const late = new Promise((resolve) => lazy.setTimeout(resolve, COLLECT_TIMEOUT_MS, null));
     const offscreen: OffscreenCount = { above: 0, below: 0 };
+    const held = { answered: false, kept: keep !== undefined };
     const collected = await Promise.race([
       VimmaActors.collectHints(browser, "hint.follow", {
         agent: true,
         elements: true,
         offscreen,
         ...(keep !== undefined ? { keep } : {}),
+        held,
         // docs/specs/hover.md decision 10: only a list that asks for them has hover targets.
         hoverToo: !!kinds?.includes("hover"),
         // agent-browser-parity P14: a query reaches the whole page; each frame matches what it
@@ -1420,6 +1426,8 @@ export const AgentAct = {
       lines: list.lines,
       labels: new Map(list.given.map((l) => [l.label, l.target.hint])),
       matched: elements.length,
+      answered: held.answered,
+      kept: held.kept,
     };
   },
 };

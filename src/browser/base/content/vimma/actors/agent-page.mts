@@ -239,12 +239,14 @@ export class AgentPage {
 
   /**
    * Makes `listed` the agent's last collection here, keeping the one of generation `keep`, the
-   * list the parent's labels name now, should the new list leave those labels as they were.
+   * list the parent's labels name now, should the new list leave those labels as they were;
+   * whether this frame had it to keep.
    */
-  store(listed: { gen: number; els: WeakRef<Element>[] }, keep: unknown) {
+  store(listed: { gen: number; els: WeakRef<Element>[] }, keep: unknown): boolean {
     const was = [this.#agentEls, this.#agentKept].find((c) => isIndex(keep) && c?.gen === keep);
     this.#agentKept = was ?? null;
     this.#agentEls = listed;
+    return !!was;
   }
 
   /** The agent's collection of generation `gen` here, the last or the kept one; else null. */
@@ -750,8 +752,8 @@ export class AgentPage {
     const until = asked.until;
     this.#afterReply(click, true, (): "clicked" | "once" | "skipped" | "pending" => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          const listed = this.#collection(asked.gen) ?? this.#agentEls;
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
           this.#agentWatch = {
             gen: asked.gen,
             id: asked.id,
@@ -833,8 +835,8 @@ export class AgentPage {
     const until = asked.until;
     this.#afterReply(step, true, () => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          const listed = this.#collection(asked.gen) ?? this.#agentEls;
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
           this.#agentWatch = {
             gen: asked.gen,
             id: asked.id,
@@ -916,8 +918,8 @@ export class AgentPage {
     const fields = { key: events.key, code: events.code, keyCode: events.keyCode, charCode: 0 };
     this.#afterReply(step, true, () => {
       try {
-        if (Date.now() <= until && this.#hooks.onPage(el)) {
-          const listed = this.#collection(asked.gen) ?? this.#agentEls;
+        const listed = this.#collection(asked.gen);
+        if (listed && Date.now() <= until && this.#hooks.onPage(el)) {
           this.#agentWatch = {
             gen: asked.gen,
             id: asked.id,

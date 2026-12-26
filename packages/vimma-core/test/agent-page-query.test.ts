@@ -126,6 +126,17 @@ describe("parseHintReply: the matches off screen of a query", () => {
     ).toBeNull();
   });
 
+  // P14, since changed: a frame says when it still holds the collection the agent's labels
+  // name, so the parent says those labels stand only when every frame that answered does.
+  test("a frame's kept collection: only true, only in an element list", () => {
+    const kept = { ...reply([target(1)]), kept: true };
+    expect(parseHintReply(kept, { elements: true })?.kept).toBe(true);
+    expect(parseHintReply(reply([target(1)]), { elements: true })?.kept).toBeUndefined();
+    expect(parseHintReply({ ...kept, kept: "yes" }, { elements: true })).toBeNull();
+    expect(parseHintReply({ ...kept, kept: false }, { elements: true })).toBeNull();
+    expect(parseHintReply({ targets: [], frames: [], ms: 0, kept: true })).toBeNull();
+  });
+
   test("more than 50 off screen from one frame drops its reply", () => {
     const many = Array.from({ length: OFFSCREEN_QUERY_MAX + 1 }, (_, i) =>
       target(i, { offscreen: true }),
@@ -223,6 +234,21 @@ describe("the end of a list asked with a query", () => {
       ).isError,
     ).toBe(true);
     expect(toolResult("vimma_elements", { tab: "9" }, { ...empty, kept: true }).isError).toBe(true);
+  });
+
+  test("a step's kept labels come only with its list", () => {
+    const after = { url: "https://shop.example/", title: "Shop", loading: false, navigated: false };
+    const asked = { tab: "9", label: "a", elements: true, query: "nothing" };
+    expect(
+      toolResult("vimma_activate", asked, { ...after, unlisted: "loading", kept: true }).isError,
+    ).toBe(true);
+    const kept = toolResult("vimma_activate", asked, {
+      ...after,
+      elements: wrapUntrusted(""),
+      dropped: 0,
+      kept: true,
+    });
+    expect(texts(kept).at(-1)).toContain("still stand");
   });
 
   test("the protocol takes kept only as true, with an empty list", () => {

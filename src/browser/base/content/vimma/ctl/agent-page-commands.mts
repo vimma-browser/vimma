@@ -449,7 +449,9 @@ async function pageElements(
   // while it has not moved since (F20).
   const scroll = await answered(VimmaActors.scrollPosition(tab.linkedBrowser), null);
   const view = AgentDrive.viewOf(tab.linkedBrowser);
-  const keep = AgentDrive.listedGen(conn, tab.linkedBrowser);
+  // Only a filtered list may leave the labels as they were: an unfiltered one replaces them.
+  const filtered = query !== undefined || kinds !== undefined;
+  const keep = filtered ? AgentDrive.listedGen(conn, tab.linkedBrowser) : undefined;
   let listed;
   try {
     listed = await AgentAct.elements(tab, {
@@ -479,8 +481,16 @@ async function pageElements(
   // agent-browser-parity P14, since changed: filters that match nothing leave the agent's labels
   // as they were, so a search that found nothing does not cost the list before it. Its labels
   // are still checked at each use: their page, document and element (M25).
-  if ((query !== undefined || kinds !== undefined) && listed.matched === 0) {
-    const kept = AgentDrive.listedGen(conn, tab.linkedBrowser) === keep && keep !== undefined;
+  if (filtered && listed.matched === 0) {
+    // A collection the page never answered, or a newer one overtook, found nothing because it
+    // never looked: not a search that matched nothing.
+    if (!listed.answered) {
+      return { refused: "the page did not answer in time: try again" };
+    }
+    // Said only while every frame that answered still holds them: another conversation's list
+    // of the same tab takes the frames' collection.
+    const kept =
+      listed.kept && keep !== undefined && AgentDrive.listedGen(conn, tab.linkedBrowser) === keep;
     return { ...common, ...(kept ? { kept: true as const } : {}) };
   }
   AgentDrive.remember(conn, tab.linkedBrowser, listed.labels, "elements", scroll, view);
@@ -528,7 +538,13 @@ async function stepList(
   filters: ListOptions,
 ): Promise<
   { url: string; title: string } & (
-    | { elements: string; dropped: number; repeated?: string[]; offscreen?: OffscreenCount }
+    | {
+        elements: string;
+        dropped: number;
+        repeated?: string[];
+        offscreen?: OffscreenCount;
+        kept?: true;
+      }
     | { unlisted: string; loadError?: string }
   )
 > {

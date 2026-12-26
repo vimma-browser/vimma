@@ -1495,8 +1495,11 @@ export class VimmaChild extends JSWindowActorChild {
     const targets = whole ? [...shown, ...whole.found] : shown;
     // An agent's collection is never followed through the user's targets: the user's targets of
     // this frame stay as they were, and an agent's elements are kept apart.
+    let kept = false;
     if (elements) {
-      if (!probe) this.#agent.store({ gen, els: targets.map((t) => new WeakRef(t.el)) }, data.keep);
+      if (!probe) {
+        kept = this.#agent.store({ gen, els: targets.map((t) => new WeakRef(t.el)) }, data.keep);
+      }
     } else if (!texts) {
       this.#hints = {
         gen,
@@ -1536,6 +1539,9 @@ export class VimmaChild extends JSWindowActorChild {
       })),
       frames: frames.map((f) => ({ id: f.bc.id, rect: f.rect })),
       ...(described ? { forms: described.forms, ...(offscreen ? { offscreen } : {}) } : {}),
+      // agent-browser-parity P14, since changed: the parent says the agent's labels stand only
+      // when every frame that answered still holds them.
+      ...(kept ? { kept: true } : {}),
       ms: ChromeUtils.now() - t0,
     };
   }

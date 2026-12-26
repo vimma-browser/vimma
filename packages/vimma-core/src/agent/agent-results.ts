@@ -1272,6 +1272,9 @@ function stepList(
   if (!hasList && result.repeated !== undefined) {
     throw new Broken("Vimma's result has repeated labels without an element list");
   }
+  if (!hasList && result.kept !== undefined) {
+    throw new Broken("Vimma's result keeps the earlier labels without an element list");
+  }
   if (!asked) {
     if (hasList || unlisted !== undefined) {
       throw new Broken("Vimma's result has an element list other than asked");

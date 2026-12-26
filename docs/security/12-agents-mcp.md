@@ -1128,7 +1128,8 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   nothing on the page (no click, no focus, no event). It lists nothing on a page that is not http
   or https. Each frame's child keeps the agent's elements apart from the user's hint targets, so
   a list never cancels the user's hint mode in the same window and never takes the user's targets
-  from the page; its labels replace the connection's last `f` on that tab and are bound as M18's
+  from the page; its labels replace the connection's last `f` on that tab (but for a list that
+  matches nothing, below) and are bound as M18's
   are, to this connection, that tab, the top document still shown at the same URL and, for an
   element in a frame, that frame's document still shown, but with no time limit: a label lasts
   until the page navigates, its document changes, a new list or `f` replaces it, or its element
@@ -1136,10 +1137,15 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   the page did (`is gone`, `is hidden`, `is of an earlier page`, or `is not in your last
 vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) behaviours 2
   and 3). A list whose `query` or `kinds` match nothing replaces nothing: the labels before it
-  stay, under every check above, and the result says so (`kept`). For that, each frame keeps the
-  collection those labels name beside the new one, until the next list; the parent sends
-  a frame only labels of the connection's current list, so the kept collection never names an
-  element the agent was not shown (P14, since changed). An
+  stay, under every check above, and the result says so (`kept`). For that, a filtered list
+  asks each frame to keep the collection those labels name beside the new one, until a later
+  list; the parent sends a frame only labels of the connection's current list, so the kept
+  collection never names an element the agent was not shown. `kept` is said only when the top
+  frame answered and every frame that answered still holds that collection, so another
+  conversation's list of the same tab, which takes the frames' collection, is never hidden
+  behind it; a collection the top frame never answered is refused as not answered in time,
+  not reported as a search that matched nothing ([agent-browser-parity](../specs/agent-browser-parity.md)
+  P14, since changed). An
   element counts as on the page only while it is connected and still belongs to the document
   it was listed in, so one the page adopts into another document (a frame of its own) is gone
   too. The child holds each listed element by reference, so a label can only ever name the
@@ -1171,6 +1177,10 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`test_f_follows_only_links_from_an_elements_list`](../../tests/browser/browser_vimma_mcp_elements.ts),
   [`test_labels_of_a_gone_element_are_refused`](../../tests/browser/browser_vimma_mcp_elements.ts),
   [`test_element_labels_last_while_their_element_is_there`](../../tests/browser/browser_vimma_mcp_activate.ts),
+  [`filter_matching_nothing_keeps_the_earlier_labels`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`filter_with_a_match_replaces_the_labels`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`a_kept_label_is_refused_once_its_page_changed`](../../tests/browser/browser_vimma_agent_parity_query.ts),
+  [`kept_is_not_said_once_another_list_took_the_tab`](../../tests/browser/browser_vimma_agent_parity_query.ts),
   [`test_screenshot_draws_labels`](../../tests/browser/browser_vimma_mcp_screenshot.ts),
   [`an element list's labels last as long as their page, however slow the agent`](../../packages/vimma-core/test/agent-keys.test.ts),
   [`agent-elements: a tab and no other field`](../../packages/vimma-core/test/control-v2.test.ts),

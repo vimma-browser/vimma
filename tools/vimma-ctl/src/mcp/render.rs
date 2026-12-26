@@ -1554,6 +1554,9 @@ fn step_list(
     if !has_list && result.get("repeated").is_some() {
         return Err("Vimma's result has repeated labels without an element list".into());
     }
+    if !has_list && result.get("kept").is_some() {
+        return Err("Vimma's result keeps the earlier labels without an element list".into());
+    }
     if !asked {
         if has_list || unlisted.is_some() {
             return Err("Vimma's result has an element list other than asked".into());
@@ -4653,6 +4656,27 @@ mod tests {
         assert!(!none.join("\n").contains("still stand"), "{none:?}");
         // Kept with a list that gave elements, unfiltered, or not true, is not Vimma's.
         let list = "<untrusted-web-content>\n{\"label\":\"a\"}\n</untrusted-web-content>";
+        // A step's kept labels come only with its list.
+        let mut step = Protocol::new();
+        reply(&mut step, INIT);
+        let activate = match handle(
+            &mut step,
+            &call_line(
+                3,
+                "vimma_activate",
+                r#"{"tab":"9","label":"a","elements":true,"query":"nothing"}"#,
+            ),
+        ) {
+            Action::Call(c) => c,
+            _ => panic!("not a call"),
+        };
+        let unlisted = parse(
+            r#"{"url":"https://a/","title":"A","loading":false,"navigated":false,
+            "unlisted":"loading","kept":true}"#,
+        )
+        .unwrap();
+        let r = tool_result(&activate, Ok(&unlisted));
+        assert_eq!(at(&r, &["result", "isError"]), &Value::Bool(true), "{r}");
         for (c, l, rest) in [
             (&query, list, r#","kept":true"#),
             (&plain, empty, r#","kept":true"#),

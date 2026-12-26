@@ -464,3 +464,54 @@ addTidyTask(async function a_kept_label_is_refused_once_its_page_changed() {
   );
   Assert.deepEqual(await seen(tab), [], "nothing was clicked");
 });
+
+// Two lists that match nothing in a row keep the same labels, and a step's list does as its own.
+addTidyTask(async function kept_labels_last_through_empty_lists_and_step_lists() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c, r } = await granted(tab);
+  const start = byText(r.result.elements, "Start here")?.label as string;
+  const top = byText(r.result.elements, "Top link")?.label as string;
+  for (const query of ["no such words", "nor these"]) {
+    const none = await c.call("agent-elements", { tab: idOf(tab), query });
+    Assert.equal(none.result.kept, true, `${query}: kept`);
+  }
+  const a = await c.call("agent-activate", {
+    tab: idOf(tab),
+    label: start,
+    elements: true,
+    query: "no such words",
+  });
+  Assert.ok(a.ok, `the earlier label clicks: ${a.error?.message}`);
+  const step = a.result as { elements: string; kept?: true };
+  Assert.deepEqual(entriesOf(step.elements), [], "the step's list matches nothing");
+  Assert.equal(step.kept, true, "and keeps the labels");
+  await waitUntil(async () => (await seen(tab)).includes("click start"), "clicked");
+  // A list with a match after them replaces the labels.
+  const q = await c.call("agent-elements", { tab: idOf(tab), query: "start here", full: true });
+  Assert.ok(byText(q.result.elements, "Start here"), "the match is listed");
+  const b = await c.call("agent-activate", { tab: idOf(tab), label: top });
+  Assert.equal(
+    b.error?.message,
+    `label "${top}" is not in your last vimma_elements list of this page: ` +
+      "call vimma_elements again",
+    "a label of the lists before is refused",
+  );
+});
+
+// Another conversation's list of the same tab takes the frames' collection: an empty list then
+// cannot keep the first conversation's labels, and does not say it does.
+addTidyTask(async function kept_is_not_said_once_another_list_took_the_tab() {
+  await mcp(true);
+  const tab = await openAgentTab();
+  const { c, r } = await granted(tab);
+  const start = byText(r.result.elements, "Start here")?.label as string;
+  const other = await granted(tab);
+  Assert.ok(other.r.result.elements, "the other conversation lists the tab");
+  const none = await c.call("agent-elements", { tab: idOf(tab), query: "no such words" });
+  Assert.ok(none.ok, `the query runs: ${none.error?.message}`);
+  Assert.ok(!("kept" in none.result), "the earlier labels are not said to stand");
+  const a = await c.call("agent-activate", { tab: idOf(tab), label: start });
+  Assert.ok(!a.ok, "and the earlier label is refused");
+  Assert.deepEqual(await seen(tab), [], "nothing was clicked");
+});
