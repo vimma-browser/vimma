@@ -3437,6 +3437,7 @@ and output, connects to Vimma as an agent (never with full control), and offers 
 | `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.                           |
 | `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                 |
 | `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                               |
+| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                  |
 | `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                     |
 | `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                   |
 | `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                          |
@@ -4414,6 +4415,28 @@ element, as a click's does:
   element, when the agent disconnects, and when you start using the tab (a key in it or a mouse
   move over it). With `vimma_show`, you see the hovered page and `agent hover · general` in the
   status bar.
+
+#### Pressing a key on a page
+
+Some controls react only to keys: a search or chat box that sends on `Enter`, a list box or a
+menu moved with the arrows, a slider, a pop-up that closes on `Escape`. `vimma_press` lets an
+agent press one of `Enter`, `Escape`, `Tab`, `Space` and the arrows on an element of its
+`vimma_elements` list, in the background. The question names the element and the key:
+`◇ claude-code wants vimma_press: 2 "Shop" shop.example  sd field "Search"  key Enter`.
+
+- **Asked as a click.** The first key asks unless you allowed the session, a grant covers it,
+  each is a row in `:mcp log`, and keys share the 30 a minute with clicks, fills and hovers. A
+  key is never sent while you are using the tab.
+- **Nothing is typed.** The page gets the key as untrusted events, never a letter or a modifier,
+  so it can move a list or close a menu, but no text goes into a field and nothing is focused.
+  `Enter` on a link is refused, since it would follow the link: the agent clicks links with
+  `vimma_activate`. Text still goes in with `vimma_fill`.
+- **`Enter` that sends a form asks as the form.** `Enter` in a form's field submits it, as yours
+  would, and that is asked every time, with what the form sends, as a click on its button is. On
+  a page that may take a payment, every key asks as a payment, and after the agent typed in the
+  page, `Enter` and `Space` ask before they send what it typed.
+- **Never your secrets.** A key never goes to a password, payment card, one-time-code or file
+  field.
 
 #### Filling in a form
 

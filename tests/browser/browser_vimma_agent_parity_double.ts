@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/agent-browser-parity.md, delivery 15 (P17). `vimma_activate` with `count: 2`
 // double-clicks: the click's press twice on the same element, then a dblclick event, asked and
-// logged as one click and named as a double-click (security.md M108). A link to another page, a
+// logged as one click and named as a double-click (security.md M109). A link to another page, a
 // form's submit button and a button that may pay are refused before anything is asked, since
 // their second click would load, send or pay again. A page that changes the element after the
 // first click gets no second one, and the result says so.
@@ -237,7 +237,7 @@ addTidyTask(async function activate_count_1_is_a_single_click() {
 });
 
 addTidyTask(async function activate_count_2_skips_a_second_click_that_would_pay() {
-  // M108: the second press is checked again as the first was, and also for what would make a
+  // M109: the second press is checked again as the first was, and also for what would make a
   // single click ask every time: the element's words and the page's card fields.
   await mcp(true);
   const tab = await openAgentTab();
@@ -258,7 +258,7 @@ addTidyTask(async function activate_count_2_skips_a_second_click_that_would_pay(
 });
 
 addTidyTask(async function activate_count_2_refuses_a_click_that_may_send_what_was_typed() {
-  // M108, agent-typed-sends Y2: a script's button after the agent typed asks every time, since
+  // M109, agent-typed-sends Y2: a script's button after the agent typed asks every time, since
   // it may send the text; a double-click there would send it twice.
   await mcp(true);
   const tab = await openAgentTab();
@@ -279,7 +279,7 @@ addTidyTask(async function activate_count_2_refuses_a_click_that_may_send_what_w
 });
 
 add_task(async function the_child_refuses_a_double_click_sent_with_a_submission() {
-  // M108: the parent never sends one; a double-click named with a submission clicks nothing,
+  // M109: the parent never sends one; a double-click named with a submission clicks nothing,
   // while the same click without count is taken, so the setup is one a single click passes.
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     const r = await SpecialPowers.spawn(browser, [], async () => {
@@ -310,6 +310,7 @@ add_task(async function the_child_refuses_a_double_click_sent_with_a_submission(
         hover: () => false,
         releaseHover: () => false,
         dblclick: () => false,
+        key: () => null,
       });
       agent.listed = { gen: 4, els: [new WeakRef(send)] };
       const click = {

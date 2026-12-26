@@ -509,6 +509,47 @@ pub(super) fn inspect_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCa
     })
 }
 
+/// agent-browser-parity P16: the keys `vimma_press` sends, written as here, and no other: none
+/// types text and none takes a modifier (vimma-core's `PRESS_KEYS`).
+pub(crate) const PRESS_KEYS: [&str; 8] = [
+    "Enter",
+    "Escape",
+    "Tab",
+    "Space",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+];
+
+/// agent-browser-parity P16: a tab, a label and one key of [`PRESS_KEYS`], with the list and the
+/// overview after it as a click takes them; never text, a chord or a count.
+pub(super) fn press_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
+    only(
+        arguments,
+        &[
+            "tab", "label", "key", "elements", "query", "kinds", "hrefs", "read",
+        ],
+    )?;
+    let tab = tab_arg(arguments.get("tab"))?;
+    let label = label_arg(arguments.get("label"))?;
+    let key = match arguments.get("key") {
+        Some(Value::String(key)) if PRESS_KEYS.contains(&key.as_str()) => key.clone(),
+        _ => return Err(format!("key must be one of {}", PRESS_KEYS.join(", "))),
+    };
+    let elements = flag_arg(arguments, "elements")?;
+    let filters = step_filters(arguments, elements)?;
+    let read = flag_arg(arguments, "read")?;
+    Ok(ToolCall::Press {
+        tab,
+        label,
+        key,
+        elements,
+        filters,
+        read,
+    })
+}
+
 /// The longest bookmark title `vimma_bookmarklet` takes, in characters (vimma-core's
 /// `MAX_BOOKMARKLET_NAME`).
 pub(super) const MAX_BOOKMARKLET_NAME: usize = 1024;
@@ -2153,6 +2194,79 @@ mod tests {
             ),
         ] {
             let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_inspect", arguments)) else {
+                panic!("{arguments}: reached Vimma");
+            };
+            let t = tool_error_text(&r);
+            assert!(t.contains(says), "{arguments}: {t}");
+        }
+    }
+
+    // agent-browser-parity P16: vimma_press sends one key of a fixed set to one label of the
+    // agent's list, with the list and the overview after it as a click takes them; text, a
+    // chord, a modifier or a key outside the set is a tool error that never reaches Vimma.
+    #[test]
+    fn page_keys_refuse_text_and_modifiers() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        for key in PRESS_KEYS {
+            let arguments = format!(r#"{{"tab":"12","label":"sd","key":"{key}"}}"#);
+            let Action::Call(call) = handle(&mut p, &call_line(5, "vimma_press", &arguments))
+            else {
+                panic!("{key}: not a call");
+            };
+            assert_eq!(call.tool.name(), "vimma_press");
+            assert_eq!(call.tool.command().0, "agent-press");
+            assert_eq!(
+                call.tool.command().1.to_string(),
+                format!(r#"{{"key":"{key}","label":"sd","tab":"12"}}"#)
+            );
+        }
+        let Action::Call(call) = handle(
+            &mut p,
+            &call_line(
+                5,
+                "vimma_press",
+                r#"{"tab":"12","label":"sd","key":"Enter","elements":true,"query":"x","read":true}"#,
+            ),
+        ) else {
+            panic!("not a call");
+        };
+        assert_eq!(
+            call.tool.command().1.to_string(),
+            r#"{"elements":true,"hrefs":false,"key":"Enter","label":"sd","query":"x","read":true,"tab":"12"}"#
+        );
+        let one_of = "key must be one of Enter, Escape, Tab, Space, ArrowUp, ArrowDown, \
+                      ArrowLeft, ArrowRight";
+        for (arguments, says) in [
+            (r#"{"tab":"12","label":"sd"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"a"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":" "}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"enter"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"Ctrl+Enter"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"<C-a>"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"Shift+Tab"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":"Backspace"}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":13}"#, one_of),
+            (r#"{"tab":"12","label":"sd","key":["Enter"]}"#, one_of),
+            (
+                r#"{"tab":"12","label":"sd","key":"Enter","text":"hi"}"#,
+                "unknown argument \"text\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","key":"Enter","modifiers":["ctrl"]}"#,
+                "unknown argument \"modifiers\"",
+            ),
+            (
+                r#"{"tab":"12","label":"sd","key":"Enter","count":3}"#,
+                "unknown argument \"count\"",
+            ),
+            (
+                r#"{"tab":"12","key":"Enter"}"#,
+                "label must be 1 to 3 of the characters",
+            ),
+            (r#"{"label":"sd","key":"Enter"}"#, "tab must be"),
+        ] {
+            let Action::Reply(r) = handle(&mut p, &call_line(6, "vimma_press", arguments)) else {
                 panic!("{arguments}: reached Vimma");
             };
             let t = tool_error_text(&r);

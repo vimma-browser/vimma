@@ -18,6 +18,8 @@ import {
   isAgentLabel,
   CONSOLE_LIMIT_MAX,
   isConsoleLevel,
+  isPressKey,
+  PRESS_KEYS,
 } from "../agent/agent-act.ts";
 import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem, screenshotSaveAsProblem } from "../agent/agent-save.ts";
@@ -28,7 +30,7 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.ts";
 import { MODES } from "../keys/modes.ts";
-import type { ConsoleLevel } from "../agent/agent-act.ts";
+import type { ConsoleLevel, PressKey } from "../agent/agent-act.ts";
 import { STEPS } from "../system/setup-steps.ts";
 import { LESSONS } from "../system/tutor.ts";
 
@@ -57,7 +59,8 @@ export const RESERVED_COMMANDS = Object.freeze(["list-tabs", "screenshot", "relo
  * or releases the connection's hover (docs/specs/hover.md decision 9). `agent-wait` waits until a
  * text is on an agent tab's page or an element there matches a query, for at most 30 s
  * (docs/specs/agent-browser-parity.md behaviour 10). `agent-inspect` reads fixed facts about one
- * element by its label (agent-browser-parity P22). `agent-api-find` lists the
+ * element by its label (agent-browser-parity P22). `agent-press` sends one key of a fixed set to
+ * one element by its label (agent-browser-parity P16). `agent-api-find` lists the
  * services of `apis/`, searches one's operations or gives one's signature, and
  * `agent-api-call` sends one operation's request (docs/specs/agent-apis.md behaviours 9 to 11),
  * and `agent-api-propose` asks the user to add a service to `apis/` (behaviour 22).
@@ -86,6 +89,7 @@ export const AGENT_COMMANDS = Object.freeze([
   "agent-hover",
   "agent-wait",
   "agent-inspect",
+  "agent-press",
   "agent-api-find",
   "agent-api-call",
   "agent-api-propose",
@@ -598,6 +602,22 @@ function checkAgentActivateArgs(args: Obj, errors: string[]) {
 }
 
 /**
+ * `agent-press` (agent-browser-parity P16): a label from the connection's list and one key of
+ * PRESS_KEYS, written as there: never text, a chord or a modifier; with the list and the read
+ * after it as after a click.
+ */
+function checkAgentPressArgs(args: Obj, errors: string[]) {
+  noExtraFields(args, ["tab", "label", "key", ...STEP_LIST_ARGS, "read"], errors, "args.");
+  checkTabArg(args, errors);
+  checkElementsFlag(args, errors);
+  checkReadFlag(args, errors);
+  if (!isAgentLabel(args.label)) {
+    errors.push(`label must be 1 to 3 of the hint characters ${DEFAULT_HINT_CHARS}`);
+  }
+  if (!isPressKey(args.key)) errors.push(`key must be one of ${PRESS_KEYS.join(", ")}`);
+}
+
+/**
  * `agent-hover` (docs/specs/hover.md decision 9): a label from the connection's list, with the
  * list after it as after a click, or `release: true` alone; one of the two, never both.
  */
@@ -954,6 +974,7 @@ function checkRequest(m: Obj, errors: string[]) {
   else if (command === "agent-activate") checkAgentActivateArgs(args, errors);
   else if (command === "agent-fill") checkAgentFillArgs(args, errors);
   else if (command === "agent-hover") checkAgentHoverArgs(args, errors);
+  else if (command === "agent-press") checkAgentPressArgs(args, errors);
   else if (command === "agent-api-find") checkAgentApiFindArgs(args, errors);
   else if (command === "agent-api-call") checkAgentApiCallArgs(args, errors);
   else if (command === "agent-api-propose") checkAgentApiProposeArgs(args, errors);
@@ -1116,6 +1137,7 @@ export type AgentArgs = {
   };
   "agent-wait": TabArgs & { text?: string; query?: string; timeout?: number };
   "agent-inspect": TabArgs & { label: string };
+  "agent-press": TabArgs & StepListArgs & { label: string; key: PressKey; read?: boolean };
   "agent-bookmarklet": TabArgs & { name: string };
   "agent-hover": TabArgs &
     StepListArgs &
@@ -1364,6 +1386,11 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     const count = args.count === 2 ? { count: 2 as const } : {};
     return typeof args.label === "string"
       ? { command, args: { tab, label: args.label, ...list, ...read, ...count } }
+      : null;
+  }
+  if (command === "agent-press") {
+    return typeof args.label === "string" && isPressKey(args.key)
+      ? { command, args: { tab, label: args.label, key: args.key, ...list, ...read } }
       : null;
   }
   if (command === "agent-hover") {
@@ -2265,6 +2292,7 @@ export const API_HINT_COMMANDS = Object.freeze([
   "agent-keys",
   "agent-elements",
   "agent-activate",
+  "agent-press",
   "agent-fill",
   "agent-hover",
   "agent-screenshot",
@@ -2405,11 +2433,14 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
   } else if (command === "agent-elements") {
     checkElementsResult(result, errors);
   } else if (command === "agent-activate") {
-    // agent-browser-parity P17: a double-click the page let only the first click of run.
+    // agent-browser-parity P17: a double-click whose second press did not run.
     checkActivateResult(result, errors, [...STEP_READ_FIELDS, "once"]);
     if ("once" in result && result.once !== true) {
       errors.push("result.once must be true when present");
     }
+  } else if (command === "agent-press") {
+    // agent-browser-parity P16: a key's result is a click's.
+    checkActivateResult(result, errors, STEP_READ_FIELDS);
   } else if (command === "agent-fill") {
     checkFillResult(result, errors);
   } else if (command === "agent-hover") {

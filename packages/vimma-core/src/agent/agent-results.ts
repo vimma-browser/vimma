@@ -61,6 +61,7 @@ export const TOOL_COMMANDS = Object.freeze({
   vimma_hover: "agent-hover",
   vimma_wait: "agent-wait",
   vimma_inspect: "agent-inspect",
+  vimma_press: "agent-press",
   vimma_api_find: "agent-api-find",
   vimma_api_call: "agent-api-call",
   vimma_api_propose: "agent-api-propose",
@@ -106,7 +107,13 @@ export function toolCommand(
 }
 
 /** The steps that return an element list with `elements: true` (issue #584). */
-const LIST_STEPS = new Set(["agent-open", "agent-activate", "agent-fill", "agent-hover"]);
+const LIST_STEPS = new Set([
+  "agent-open",
+  "agent-activate",
+  "agent-press",
+  "agent-fill",
+  "agent-hover",
+]);
 
 /** The arguments of a read that ask for something other than the overview. */
 const READ_WHOLE_OR_PART = ["section", "find", "offset", "format"];
@@ -836,6 +843,11 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       return afterStep(tab, { elements, read }, filtered, result, [
         activateLine(tab, String(args.label ?? ""), args.count === 2, result),
       ]);
+    case "vimma_press":
+      // agent-browser-parity P16: the page after a key, as after a click.
+      return afterStep(tab, { elements, read }, filtered, result, [
+        `Pressed ${args.key} on ${args.label} in tab ${tab} of Vimma's agent workspace, in the background.`,
+      ]);
     case "vimma_hover":
       // Stryker disable next-line StringLiteral: agent-hover's validator refuses a hover with neither a label nor release, and a release's result carries `released`, so only a hover, which has a label, reads it
       return hoverText(tab, String(args.label ?? ""), elements, filtered, result);
@@ -1292,7 +1304,7 @@ function openItems(
 }
 
 /** The tools whose step reads the page it leaves the tab on with `read` (Design 13). */
-const STEP_READS = new Set(["vimma_open", "vimma_activate", "vimma_fill"]);
+const STEP_READS = new Set(["vimma_open", "vimma_activate", "vimma_press", "vimma_fill"]);
 
 /**
  * What a step was asked to return besides its own result: its element list (issue #584) and

@@ -15,6 +15,8 @@ import {
   DEFAULT_CONSOLE_LEVELS,
   consoleArgsText,
   isConsoleLevel,
+  isPressKey,
+  PRESS_KEY_EVENTS,
   isExtensionError,
   isExtensionScript,
   newestEntries,
@@ -39,6 +41,7 @@ import {
   typedEntriesOf,
   typedValueOf,
   defaultSubmitOf,
+  enterSubmitOf,
   fillField,
   fillTargetOf,
   formOf,
@@ -46,6 +49,7 @@ import {
   pageMarks,
   pageOutlineOf,
   payInfoOf,
+  pressTargetOf,
   sensitiveValueShown,
   sentFieldsOf,
   totalBefore,
@@ -108,6 +112,16 @@ export type AgentPageHooks = {
   hover: (el: Element) => boolean;
   /** Ends an agent's hover in this document, never the user's; whether there was one. */
   releaseHover: () => boolean;
+  /**
+   * One event of an agent's key (agent-browser-parity P16; security.md M108), built with the
+   * page's own KeyboardEvent and dispatched as the page's script would, so untrusted: whether
+   * the page prevented its default, or null when it was not sent.
+   */
+  key: (
+    el: Element,
+    type: "keydown" | "keypress" | "keyup",
+    fields: { key: string; code: string; keyCode: number; charCode: number },
+  ) => boolean | null;
 };
 
 /** What the parent may send with an agent's `Vimma:AgentElement`, unchecked. */
@@ -125,6 +139,7 @@ type ElementAsk = {
   step?: unknown;
   typed?: unknown;
   count?: unknown;
+  key?: unknown;
 };
 
 type StepWatch = {
@@ -441,6 +456,11 @@ export class AgentPage {
         return this.#agentActivate(el, data);
       case "hover":
         return this.#agentHover(el, data);
+      case "inspect-press":
+        // agent-browser-parity P16: the element as a key would find it.
+        return pressTargetOf(el, data.key);
+      case "press":
+        return this.#agentPress(el, data);
       case "scroll":
         return this.#agentScroll(el);
       case "hover-release":
@@ -670,7 +690,7 @@ export class AgentPage {
     if (!el || !target.alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     const double = asked.count === 2;
-    // P17, M108: the parent refuses a double-click on a submission before asking; one named
+    // P17, M109: the parent refuses a double-click on a submission before asking; one named
     // with a submission all the same clicks nothing, so that one yes never sends a form twice.
     if (double && asked.submit) return "changed";
     // agent-browser-parity behaviour 4: an element the page hid since the question is not
@@ -725,7 +745,7 @@ export class AgentPage {
         if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
         return this.#hooks.press(el, () => this.#asAsked(el, asked) && reaches(), detail);
       };
-      // P17, M108: what would make a click ask every time (its words, mcp-checkpoints C6, and
+      // P17, M109: what would make a click ask every time (its words, mcp-checkpoints C6, and
       // the page's card fields) as the first press found it; the second runs only while so.
       const looks = () =>
         JSON.stringify([actTargetOf(el).kind, payInfoOf(el, "click")?.texts ?? [], this.cards()]);
@@ -799,6 +819,145 @@ export class AgentPage {
       return ran ? "clicked" : "skipped";
     });
     return "ok";
+  }
+
+  /**
+   * An agent's key to its listed element (docs/specs/agent-browser-parity.md P16; security.md
+   * M108): the element must still be what the user was asked about and reach no secret, then
+   * the key's keydown, keypress (for Enter and Space, unless the keydown was prevented) and
+   * keyup are dispatched at it as the page's own, untrusted, after this reply, as a click runs,
+   * so that a dialog the page opens never holds the parent's call. Firefox runs none of their
+   * default actions; the one Vimma runs is Enter's submission of the element's form, as Firefox
+   * makes it when the page prevents neither event, and only the submission the question named,
+   * by `requestSubmit`. Nothing is focused. Checked again just before the keydown, and its
+   * outcome is kept as a click's (`outcome`), with the page as it was before it for `changes`.
+   * @param asked  `key`: one of PRESS_KEYS; `submit`: the method and destination of Enter's
+   *   submission the question named, or null; `typed`: the generation of the typed fields the
+   *   key was judged with (docs/specs/agent-typed-sends.md Y4)
+   */
+  #agentPress(
+    el: Element | undefined,
+    asked: {
+      gen: number;
+      id: number;
+      key?: unknown;
+      submit?: unknown;
+      until?: unknown;
+      step?: unknown;
+      typed?: unknown;
+    },
+  ): "ok" | "gone" | "hidden" | "changed" {
+    const key = asked.key;
+    if (!isPressKey(key)) return "changed";
+    const target = pressTargetOf(el, key);
+    if (!el || !target.alive || !this.#hooks.onPage(el)) return "gone";
+    if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
+    // agent-browser-parity behaviour 4: an element the page hid since the question gets no key.
+    if (target.hidden) return "hidden";
+    if (!this.#pressAsAsked(el, key, asked)) return "changed";
+    // Y4: a key asked about what was typed runs only while no fill came after the question.
+    const typed = typeof asked.typed === "number" ? asked.typed : null;
+    if (typed !== null && typed !== this.#typedGen) return "changed";
+    // P14: an element a query found off screen gets its key where a person would see it.
+    const moved = bringIntoView(el);
+    if (moved === "unreachable") return "hidden";
+    if (moved === "shown") {
+      if (pressTargetOf(el, key).hidden) return "hidden";
+      if (!this.#pressAsAsked(el, key, asked)) return "changed";
+    }
+    const typedStill = () => typed === null || typed === this.#typedGen;
+    const named: { method?: unknown; action?: unknown } | null =
+      asked.submit && typeof asked.submit === "object" ? asked.submit : null;
+    const step: AgentStep<"clicked"> = {
+      gen: asked.gen,
+      id: asked.id,
+      step: stepOf(asked),
+      outcome: "pending",
+    };
+    this.#agentClick = step;
+    this.#agentWatch = null;
+    const until = asked.until;
+    const events = PRESS_KEY_EVENTS[key];
+    const fields = { key: events.key, code: events.code, keyCode: events.keyCode, charCode: 0 };
+    this.#afterReply(step, true, () => {
+      try {
+        if (Date.now() <= until && this.#hooks.onPage(el)) {
+          this.#agentWatch = { gen: asked.gen, id: asked.id, before: this.#pageMarks(asked.id) };
+        }
+      } catch {
+        // The page's DOM broke the snapshot: the key and its outcome go on without it.
+      }
+      this.#startStepWatch();
+      // A busy page can delay this past the parent's wait: then no key is sent.
+      const send = () => {
+        if (Date.now() > until || !this.#hooks.onPage(el) || !typedStill()) return false;
+        if (!this.#pressAsAsked(el, key, asked)) return false;
+        // Y4: the values the question showed are sent now, as for a click.
+        if (typed !== null) for (const f of this.#typed) this.#typedSent.set(f, typedValueOf(f));
+        const down = this.#hooks.key(el, "keydown", fields);
+        if (down === null) return false;
+        // The page's keydown may have changed the element: its keypress and Enter's submission
+        // go only to what the question showed (a link, a secret, another form: none).
+        const still = this.#hooks.onPage(el) && this.#pressAsAsked(el, key, asked);
+        // A keypress follows only an unprevented keydown, as for a real key.
+        const press =
+          !down && still && events.keypress
+            ? this.#hooks.key(el, "keypress", { ...fields, ...events.keypress })
+            : null;
+        // Checked again after the page's keypress handlers too, as a click is just before it.
+        if (
+          named &&
+          !down &&
+          press === false &&
+          this.#hooks.onPage(el) &&
+          this.#pressAsAsked(el, key, asked)
+        ) {
+          // Enter's submission, only to the method and destination the question named.
+          const now = enterSubmitOf(el);
+          if (now && now.method === named.method && now.action === named.action) {
+            now.form.requestSubmit(now.submitter ?? undefined);
+          }
+        }
+        if (this.#hooks.onPage(el)) this.#hooks.key(el, "keyup", fields);
+        return true;
+      };
+      // Only a key the question named as a submission has one to name (M28).
+      const ran = named ? this.#claimSubmission(step.step, send) : send();
+      return ran ? "clicked" : "skipped";
+    });
+    return "ok";
+  }
+
+  /**
+   * Whether `el` is still what the question about a key showed (P16): in its document, shown,
+   * enabled, reaching no secret and no file field, and for Enter making the submission the
+   * question named and no other, judged again as it is just before the key when a grant ran
+   * it unasked (mcp-consequence K1, K5).
+   */
+  #pressAsAsked(el: Element, key: string, asked: { submit?: unknown }) {
+    const now = pressTargetOf(el, key);
+    if (!now.alive || now.hidden || now.disabled || now.secret || now.field === "file") {
+      return false;
+    }
+    if (now.type === "password") return false;
+    // Firefox follows a link on an Enter keypress, untrusted or not; the parent refused one.
+    if (key === "Enter" && now.href !== undefined) return false;
+    const named: { method?: unknown; action?: unknown; check?: unknown } | null =
+      asked.submit && typeof asked.submit === "object" ? asked.submit : null;
+    if (!now.submit !== !named) return false;
+    if (
+      now.submit &&
+      (now.submit.method !== named?.method || now.submit.action !== named?.action)
+    ) {
+      return false;
+    }
+    if (now.submit && named?.check) {
+      const sent = sentFieldsOf(el, "form", new Set(), this.#typedEditors());
+      const step = { pay: false, sent: parseSentFields(sent) };
+      if (named.check === "harmless" && isConsequential(step)) return false;
+      if (named.check === "allowed" && !mayAllowHere(step)) return false;
+    }
+    return true;
   }
 
   /**

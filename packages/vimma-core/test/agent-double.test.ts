@@ -2,7 +2,7 @@
 // double-clicks. The command takes a count of 1 or 2 and nothing else; the question, the notice
 // and the log name a double-click; a link to another page, a form's submit button and a button
 // that may pay are refused for one, since the second click would repeat what the first did; and
-// the result says when the page let only the first click run (security.md M108).
+// the result says when the page let only the first click run (security.md M109).
 import { describe, expect, test } from "vitest";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 import { actDetail, doubleRefusal } from "../src/agent/agent-act.ts";

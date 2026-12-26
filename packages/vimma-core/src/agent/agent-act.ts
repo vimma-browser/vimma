@@ -490,7 +490,7 @@ export function actRefusal(
 
 /**
  * Why a double-click on an element is refused, before anything is asked
- * (agent-browser-parity P17; security.md M108), or null when it is asked as a click is. Its
+ * (agent-browser-parity P17; security.md M109), or null when it is asked as a click is. Its
  * second click would repeat what the first did: pay again (`pay`), send the form again
  * (`submit`), send what the agent typed again from a page's script (`typed`, agent-typed-sends
  * Y2), or load the page again (`leaves`: a link to another document), and one yes must not
@@ -817,6 +817,104 @@ export function fillDetail(
   if (!submit) return what;
   const { method, action, fields: n } = submit;
   return `${what} → ${method.toUpperCase()} ${action} (${n} field${n === 1 ? "" : "s"})`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// `vimma_press` (docs/specs/agent-browser-parity.md P16; security.md M108).
+
+/**
+ * The keys an agent may send to one labelled element, and no other: none types text and none
+ * takes a modifier, because the widgets that react only to keys (Enter in a search or chat box,
+ * Escape to close a layer, arrows in a list box, Space on a toggle, Tab to accept a suggestion)
+ * need no more, and any key or chord would reach a page's shortcuts. `vimma-ctl`'s mcp/args.rs
+ * holds the same list.
+ */
+export const PRESS_KEYS = Object.freeze([
+  "Enter",
+  "Escape",
+  "Tab",
+  "Space",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+] as const);
+export type PressKey = (typeof PRESS_KEYS)[number];
+
+/** Whether `v` is one of PRESS_KEYS, as written there: no other spelling and no chord. */
+export const isPressKey = (v: unknown): v is PressKey => isOneOf(PRESS_KEYS, v);
+
+type KeyFields = { key: string; code: string; keyCode: number };
+
+/**
+ * The fields of each key's `keydown` and `keyup`, as a US keyboard's press with no modifier
+ * gives them, and of its `keypress` for the two keys Firefox sends one to a page for (Enter and
+ * a printable key: Space). The events are the page's own, untrusted, so Firefox runs none of
+ * their default actions: a Space types nothing and an arrow moves no caret (security.md M108).
+ */
+export const PRESS_KEY_EVENTS: Readonly<
+  Record<PressKey, KeyFields & { keypress?: { keyCode: number; charCode: number } }>
+> = Object.freeze({
+  Enter: { key: "Enter", code: "Enter", keyCode: 13, keypress: { keyCode: 13, charCode: 0 } },
+  Escape: { key: "Escape", code: "Escape", keyCode: 27 },
+  Tab: { key: "Tab", code: "Tab", keyCode: 9 },
+  Space: { key: " ", code: "Space", keyCode: 32, keypress: { keyCode: 0, charCode: 32 } },
+  ArrowUp: { key: "ArrowUp", code: "ArrowUp", keyCode: 38 },
+  ArrowDown: { key: "ArrowDown", code: "ArrowDown", keyCode: 40 },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", keyCode: 37 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", keyCode: 39 },
+});
+
+/**
+ * The element now, as its frame's child sees it just before a key: a click's account of it
+ * (its kind, text, state and the field it is), with the secret it reaches (the element, the
+ * control of the `<label>` it is in, or the rich text editor it is part of) and, for Enter in
+ * a field that submits its form so, that submission in place of a click's.
+ */
+export type PressTarget = ActTarget & { secret?: "password" | "code" | "card" };
+
+/**
+ * A child's account of an element before a key, checked like any reply from a content process:
+ * a fresh copy with only the known fields, or null when anything is wrong.
+ */
+export function parsePressTarget(value: unknown): PressTarget | null {
+  const base = parseActTarget(value);
+  if (!base?.alive) return base;
+  const secret = (value as Record<string, unknown>).secret;
+  if (secret === undefined) return base;
+  if (typeof secret !== "string" || !Object.hasOwn(SECRETS, secret)) return null;
+  return { ...base, secret: secret as PressTarget["secret"] };
+}
+
+/**
+ * Why `key` to `t` is refused, before anything is asked (P16; security.md M108), or null when it
+ * may be asked: never to a password, one-time-code, payment card or file field, nor to an element
+ * the page removed, hid or disabled, and never `Enter` to an element in a link, which Firefox
+ * follows on an Enter keypress even when the page dispatched it (Element::PostHandleEventForLinks)
+ * and which `vimma_activate` checks as a link. Any other field, editor, button or link takes a
+ * key, which types nothing.
+ */
+export function pressRefusal(label: string, t: PressTarget, key: PressKey): string | null {
+  if (!t.alive) return labelRefusal(label, "gone");
+  if (t.hidden) return labelRefusal(label, "hidden");
+  const secret = t.secret ?? (t.type === "password" ? "password" : undefined);
+  if (secret) {
+    const why = Object.hasOwn(SECRETS, secret) ? SECRETS[secret] : "sensitive";
+    return `field "${label}" is a ${why} field; Vimma never sends it keys: ask the user to type it`;
+  }
+  if (t.field === "file") {
+    return `field "${label}" is a file field; Vimma never sends it keys: ask the user to choose the file`;
+  }
+  if (t.disabled) return `label "${label}" is disabled: ${ONCE_ENABLED}`;
+  if (key === "Enter" && t.href !== undefined) {
+    return `label "${label}" is in a link, which Enter would follow: click it with vimma_activate`;
+  }
+  return null;
+}
+
+/** What a key is, for `:mcp log` and its question: the key, then the element as a click's. */
+export function pressDetail(label: string, key: PressKey, t: ActTarget): string {
+  return `${key} on ${actDetail(label, t)}`;
 }
 
 /**

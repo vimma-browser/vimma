@@ -39,6 +39,9 @@ the [user guide](guide.md); planned work is on the
 - An agent's hover (`vimma_hover`) sends the page untrusted events, so a page that acts only on a
   real pointer's events (`isTrusted`) ignores them; what the page's style shows on hover still
   appears. A page that reads the pointer's path over time sees one move at the element's centre.
+- An agent's key (`vimma_press`) is one of `Enter`, `Escape`, `Tab`, `Space` and the arrows, sent
+  to the page as untrusted events: a page that acts only on real keys (`isTrusted`) ignores it,
+  and a field gets no text from it. Shortcuts with a modifier are out of an agent's reach.
 - The command line has no `:set`, ranges or counts, and does not complete URLs. Its history lasts
   until Vimma quits.
 - Firefox's shortcuts on keys Vimma uses (`ctrl+w`, `ctrl+u`, `ctrl+h`, `ctrl+d`, `ctrl+o`,
