@@ -29,7 +29,8 @@ const KEEPS_RUNS: Record<string, { keeps: "ordered" | "no-group"; reason: string
   // pending run that a newer one replaces, so it has no group at all.
   "key-guard.yml": {
     keeps: "no-group",
-    reason: "a seconds-long required check, judged by the labels of each run's own event",
+    reason:
+      "a seconds-long required check that passes only on the labels of its own event and of the pull request when it runs",
   },
 };
 

@@ -80,8 +80,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   "Mozilla's release key", and removes it if a later push changes the key again, since the label
   stays on the pull request across pushes. Every run of the check finishes (no concurrency group
   cancels one), so a run passes only when both its own event and the pull request, read with a
-  read-only token when the run starts, carry the label: a run started before the label was
-  removed fails too. The check runs the base branch's copy of the script,
+  read-only token when the step runs, carry the label: a run started before the label was
+  removed fails too. A failed read of the labels fails the check, whatever the pull request
+  changes. The check runs the base branch's copy of the script,
   and is skipped only on a merged pull request: release-please relabels a merged release pull
   request after its branch is deleted. A skipped job reports success, which is safe only once
   merged, because the head is already in `main`. A label change on a closed, unmerged pull
