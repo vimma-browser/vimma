@@ -8,7 +8,7 @@
 //! rate-limits and logs every step exactly as if it came alone. Nothing here reaches Vimma; this
 //! checks the steps, says which comes next and puts the results together.
 
-use super::render::{COULD_NOT, refused_args};
+use super::render::{COULD_NOT, refused_own_args};
 use super::server::{check_tool, respond};
 use super::types::{Call, Era, ToolCall};
 use super::{BATCH_TIME, MAX_BATCH_RESULT, MAX_BATCH_STEPS, object, text};
@@ -161,7 +161,7 @@ impl Batch {
                 era: Era::Legacy,
                 tool,
             }),
-            Some(Err(why)) => Err(refused_args(&why, Some(&step.tool))),
+            Some(Err(why)) => Err(refused_own_args(&why, Some(&step.tool))),
             None => Err(format!(
                 "{COULD_NOT}there is no tool {}: call one of the tools listed.",
                 step.tool

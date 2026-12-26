@@ -274,7 +274,7 @@ add_task(async function a_no_writes_nothing_and_returns_no_part_of_the_reply() {
     Assert.equal(r.error?.code, "failed");
     Assert.equal(
       r.error?.message,
-      "the user declined to save the reply: save it again only if they ask you to",
+      "the user declined to save the reply: call it with save_as again only if they ask you to",
     );
     Assert.ok(!JSON.stringify(r).includes("Rex"), "no part of the reply");
     Assert.deepEqual(await filesIn(), [], "nothing is written");
@@ -441,7 +441,8 @@ add_task(async function a_save_question_that_times_out_says_the_read_was_sent() 
       Assert.equal(r.error?.code, "failed");
       Assert.equal(
         r.error?.message,
-        "the read was sent and nothing was saved: no answer in Vimma in time; treated as denied",
+        "the read was sent and nothing was saved (no answer in Vimma in time; treated as denied): " +
+          "ask the user before you save it again",
       );
       Assert.ok(!JSON.stringify(r).includes("Rex"), "no part of the reply");
       Assert.deepEqual(await filesIn(), []);

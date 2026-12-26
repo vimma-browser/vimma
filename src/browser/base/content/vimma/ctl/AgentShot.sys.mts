@@ -51,11 +51,12 @@ export const SHOT_REFUSALS = Object.freeze({
     "a payment or password field on screen has a value; Vimma does not capture it: call " +
     "vimma_read_page to read the page instead",
   unchecked:
-    "Vimma could not check every frame of this page for payment fields: call vimma_read_page " +
-    "to read the page instead",
+    "not every frame of this page could be checked for payment fields: call vimma_read_page to " +
+    "read the page instead",
   extensionFrame:
     "an extension has a frame of its own on this page, such as a password manager's menu; " +
-    "Vimma takes no screenshot of the page while it is there: try again once it has closed",
+    "Vimma takes no screenshot of the page while it is there: ask the user to close it, then " +
+    "try again",
   notWeb: "screenshots are taken only of http and https pages: open one with vimma_open",
   scrolled: "the page scrolled while the screenshot was taken: try again",
   acting: "the agent is acting on this tab: try again when that call is done",

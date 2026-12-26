@@ -270,7 +270,9 @@ other lines are from each tool's documentation; sub-PR 4 runs them against real 
    - A new version and not a v1 addition: the hello is strict, so a new hello field breaks an
      old server; and a role changes what a connection may do, not only what commands exist.
      Against an older Vimma, `vimma-ctl mcp` says "This Vimma is too old for MCP (protocol 1)",
-     which is clearer than a `bad-request`.
+     which is clearer than a `bad-request`. (Since changed: it reads
+     "Vimma could not do it: this Vimma is too old for MCP (protocol 1): update Vimma.", as
+     decision 39's note says.)
    - The discovery file gains `"roles": ["agent"]`, `["full"]` or both (in that order), so a
      client can say "MCP is off in Vimma" without connecting. `protocol` there becomes 2.
    - A hello with a role the server has off is refused with the code `role-off` and closed. The

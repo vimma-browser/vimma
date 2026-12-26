@@ -48,7 +48,7 @@ import { ACTIVATE_CHANGES } from "../core/control.mjs";
 import { ELEMENT_REPLY_CAPS } from "../core/agent-element.mjs";
 import { cutTo, shown } from "../core/agent-keys.mjs";
 import { wrapUntrusted } from "../core/agent.mjs";
-import { LOAD_NEXT, NOT_LOADED, errorPageText, loadErrorOf } from "../core/load-errors.mjs";
+import { NOT_LOADED, errorPageText, loadErrorOf } from "../core/load-errors.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
@@ -1115,18 +1115,23 @@ export const AgentAct = {
     const dialogs = watchDialogs(browser);
     let filled = 0;
     const reset: string[] = [];
-    /** The call stops at `label`: what happened, and how far it got. */
-    /** `refusal`: a whole refusal, whose next step stays last (agent-browser-parity behaviour 2). */
-    const stop = (why: string, label?: string, refusal = false) => {
+    /**
+     * The call stops at `label`: what happened, how far it got, and `next`, the step after it.
+     * `refusal`: a whole refusal, whose own next step stays last (agent-browser-parity
+     * behaviour 2).
+     */
+    const stop = (
+      why: string,
+      label?: string,
+      refusal = false,
+      next = "call vimma_elements again before the next fill",
+    ) => {
       const blocked = AgentActors.agentSettle(browser);
       const n = `${filled} of ${steps.length} field${steps.length === 1 ? " was" : "s were"}`;
       const at = refusal ? why.lastIndexOf(": ") : -1;
-      const [what, next] =
-        at < 0
-          ? [why, ": call vimma_elements again before the next fill"]
-          : [why.slice(0, at), why.slice(at)];
+      const [what, step] = at < 0 ? [why, next] : [why.slice(0, at), why.slice(at + 2)];
       return {
-        refused: `${label ? `field "${label}" ` : ""}${what}; ${n} filled, nothing more was done${next}`,
+        refused: `${label ? `field "${label}" ` : ""}${what}; ${n} filled, nothing more was done: ${step}`,
         filled,
         changed: true,
         navigated: docOf(browser) !== before.doc,
@@ -1143,7 +1148,13 @@ export const AgentAct = {
           stopped = "in-use";
           break;
         }
-        if (!still()) return stop("the tab changed since the user was asked");
+        if (!still())
+          return stop(
+            "the tab changed since the user was asked",
+            undefined,
+            false,
+            "list the tabs again with vimma_tabs",
+          );
         // Noted before the set: a click in another frame asks this one what it holds (P15).
         if (step.expect.field === "editable") {
           // Tabs whose frames are all gone (closed) are forgotten here.
@@ -1186,7 +1197,13 @@ export const AgentAct = {
         // The question showed the values the form would send: the page's own are not those.
         if (reset.length) return stop("was put back by the page; the form was not sent", reset[0]);
         if (inUse()) stopped = "in-use";
-        else if (!still()) return stop("the tab changed before the form was sent");
+        else if (!still())
+          return stop(
+            "the tab changed before the form was sent",
+            undefined,
+            false,
+            "list the tabs again with vimma_tabs",
+          );
         else if (!AgentActors.agentAllow(browser, submit.submit)) {
           return stop("the page changed before the form was sent");
         } else {
@@ -1299,7 +1316,10 @@ export const AgentAct = {
     // Firefox's error page, named as such (issue #643): "not an http page" sent models back to
     // the same open.
     const failed = AgentAct.loadError(browser);
-    if (failed) return { refused: `${NOT_LOADED}${errorPageText(failed)}: ${LOAD_NEXT}` };
+    if (failed)
+      return {
+        refused: `${NOT_LOADED}${errorPageText(failed)}: load another address with vimma_open, or tell the user`,
+      };
     if (!onTheWeb(browser.contentPrincipal)) {
       return {
         refused: "elements are listed only on http and https pages: open one with vimma_open",

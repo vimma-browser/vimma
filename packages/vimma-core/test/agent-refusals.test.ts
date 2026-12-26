@@ -12,6 +12,7 @@ import {
 } from "../src/agent/agent-act.ts";
 import { wrapUntrusted } from "../src/agent/agent.ts";
 import {
+  NEXT_STEPS,
   failureResult,
   failureText,
   isFinalRefusal,
@@ -208,9 +209,49 @@ describe("one refusal form for every failure the built-in agent words (behaviour
     expect(isFinalRefusal(failed)).toBe(false);
   });
 
-  test("the user's no keeps its words", () => {
+  test("the user's no keeps its words, and no denial reads as a failure", () => {
     expect(failureText({ kind: "denied", reason: "user" })).toBe(
       "The user denied this request in Vimma.",
     );
+    for (const reason of [
+      "user",
+      "timeout",
+      "busy",
+      "muted",
+      "ignored",
+      "changed",
+      "cancelled",
+      "in-use",
+      "x",
+    ]) {
+      expect(failureText({ kind: "denied", reason, waitedS: 50 })).not.toMatch(
+        /^Vimma could not do it: /,
+      );
+      expect(failureText({ kind: "denied", reason }, "vimma_api_call")).not.toMatch(
+        /^Vimma could not do it: /,
+      );
+    }
+  });
+
+  test("an older Vimma's unknown command says to update it, as vimma-ctl does", () => {
+    expect(
+      failureText({ kind: "refused", code: "unknown-command", message: "unknown command agent-x" }),
+    ).toBe(
+      "Vimma could not do it: this Vimma does not know the command (unknown command agent-x): " +
+        "update Vimma to match this vimma-ctl.",
+    );
+  });
+
+  test("a message of Vimma's is passed on as it is, so its own words carry the next step", () => {
+    // Vimma's refusals each end in their next step (tools/test/agent-refusal-form.test.ts);
+    // the built-in agent adds none of its own.
+    expect(failureText({ kind: "refused", code: "failed", message: "no such tab" })).toBe(
+      "Vimma could not do it: no such tab.",
+    );
+  });
+
+  test("the next step's verbs are vimma-ctl's (render.rs, NEXT_STEPS)", () => {
+    expect(NEXT_STEPS).toContain("call");
+    expect(NEXT_STEPS).toContain("scroll");
   });
 });

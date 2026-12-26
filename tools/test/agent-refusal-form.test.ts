@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { transformSync } from "amaro";
 import * as espree from "espree";
 import { describe, expect, it } from "vitest";
+import { NEXT_STEPS } from "../../packages/vimma-core/src/agent/agent-results.ts";
 
 // docs/specs/agent-browser-parity.md behaviour 2: every refusal of an agent tool is what was
 // refused, a colon and the next step, as in `that element is gone: call vimma_elements again`.
@@ -23,42 +24,20 @@ const VIMMA = "src/browser/base/content/vimma/";
 /** The agent commands and the page actors they ask, where the page and tab tools refuse. */
 const FOLDERS = ["ctl", "actors"];
 
-/** The verbs a next step starts with: what the agent does next, by a tool or an argument. */
-export const NEXT_STEPS = [
-  "ask",
-  "call",
-  "check",
-  "close",
-  "correct",
-  "do",
-  "fill",
-  "follow",
-  "give",
-  "leave",
-  "list",
-  "load",
-  "name",
-  "open",
-  "pass",
-  "run",
-  "save",
-  "set",
-  "start",
-  "stop",
-  "tell",
-  "try",
-  "update",
-  "use",
-  "wait",
-  "work",
-];
+/**
+ * A next step that is a value: a fill's stop puts its fixed step, or the refusal's own, after
+ * what it filled (AgentAct.sys.mts, `stop`, whose fixed steps this walk reads as its defaults).
+ */
+const FILL_STOP = /nothing more was done: …$/;
 
 /** Why `text` is not a cause, a colon and a next step, or null when it is. */
 export function refusalForm(text: string): string | null {
   const at = text.lastIndexOf(": ");
   if (at <= 0) return "no colon before a next step";
+  if (FILL_STOP.test(text)) return null;
   const step = text.slice(at + 2);
   const verb = step.split(/[ ,]/)[0] ?? "";
+  if (step.endsWith("…")) return "ends in a value, not a next step";
   if (!NEXT_STEPS.includes(verb)) return `"${verb}" starts no next step`;
   return null;
 }
@@ -81,6 +60,13 @@ function words(node: Node | undefined, consts: Map<string, Node>): string | null
   if (node.type === "Identifier" && consts.has(node.name as string)) {
     return words(consts.get(node.name as string), consts);
   }
+  // A builder of the module, `const noApi = (name) => \`…\``, called: its text.
+  if (node.type === "CallExpression" && (node.callee as Node).type === "Identifier") {
+    const made = consts.get((node.callee as Node).name as string);
+    if (made?.type === "ArrowFunctionExpression" && (made.body as Node).type !== "BlockStatement") {
+      return words(made.body as Node, consts);
+    }
+  }
   return null;
 }
 
@@ -93,8 +79,7 @@ function choices(node: Node | undefined, consts: Map<string, Node>): string[] {
     ];
   }
   const text = words(node, consts);
-  // A text that ends in a value is left out: its next step is that value's, made elsewhere.
-  return text === null || text.endsWith("…") ? [] : [text];
+  return text === null ? [] : [text];
 }
 
 type Found = { where: string; text: string };
@@ -107,17 +92,28 @@ function refusals(file: string): Found[] {
     sourceType: "module",
     loc: true,
   }) as unknown as Node;
+  // Every const of the module, in any function: a name declared more than once is not read.
   const consts = new Map<string, Node>();
-  for (const statement of program.body as Node[]) {
-    const declaration =
-      statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
-    const d = declaration as Node | null;
-    if (d?.type !== "VariableDeclaration" || d.kind !== "const") continue;
-    for (const v of d.declarations as Node[]) {
-      const id = v.id as Node;
-      if (id.type === "Identifier" && v.init) consts.set(id.name as string, v.init as Node);
+  const twice = new Set<string>();
+  const declared = (node: unknown): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(declared);
+    const n = node as Node;
+    if (n.type === "VariableDeclaration" && n.kind === "const") {
+      for (const v of n.declarations as Node[]) {
+        const id = v.id as Node;
+        if (id.type !== "Identifier" || !v.init) continue;
+        const name = id.name as string;
+        if (consts.has(name)) twice.add(name);
+        consts.set(name, v.init as Node);
+      }
     }
-  }
+    for (const [key, value] of Object.entries(n)) {
+      if (key !== "loc" && key !== "range") declared(value);
+    }
+  };
+  declared(program);
+  for (const name of twice) consts.delete(name);
   const found: Found[] = [];
   const at = (node: Node) => `${file}:${(node.loc as { start: { line: number } }).start.line}`;
   // A table of refusals (`SHOT_REFUSALS`), whole or inside `Object.freeze`.
@@ -174,7 +170,8 @@ describe("every refusal of the agent tools is a cause, a colon and the next step
 
   it("walks the refusals of the agent commands' modules", () => {
     const all = modules().flatMap(refusals);
-    expect(all.length).toBeGreaterThan(40);
+    // 119 when this was written: a walk that suddenly finds far fewer has stopped reading them.
+    expect(all.length).toBeGreaterThanOrEqual(110);
     const bad = all
       .map(({ where, text }) => ({ where, text, why: refusalForm(text) }))
       .filter((r) => r.why !== null)

@@ -1273,8 +1273,8 @@ function sharedRefusal(conn: ConnId, name: string) {
   return new AgentError(
     "invalid-args",
     `${name} is kept with the agent workspace's sign-in for every conversation, which this ` +
-      "conversation's pages do not have: the user records it again in the agent workspace " +
-      `with :api record ${name}`,
+      "conversation's pages do not have; only the user can record it again in the agent " +
+      `workspace, with :api record ${name}`,
   );
 }
 
@@ -1661,17 +1661,17 @@ async function callWithKey(
 
 /** A tried service reads only (agent-apis behaviour 31, decision 35). */
 const triedReadsOnly = (name: string, what: string) =>
-  `${name} is tried and reads only: ${what} changes something. Tell the user to keep it with ` +
-  `:api keep ${name} and turn on its writes, if they want this`;
+  `${name} is tried and reads only, and ${what} changes something; only the user can turn on its ` +
+  `writes, by keeping it with :api keep ${name}`;
 
 /**
  * A write that only a widening the agent tries adds (recorded-apis behaviour 19), with what the
  * user does to give it writes: the keep turns them on or names `:api set` (behaviour 18).
  */
 const widenedReadsOnly = (name: string, id: string) =>
-  `${id} is in ${name} only through a widening that is tried, which reads only: it changes ` +
-  `something. Tell the user to keep the widening with :api keep ${name} and turn on its writes ` +
-  "if they are off, if they want this";
+  `${id} is in ${name} only through a widening that is tried, which reads only, and it changes ` +
+  `something; only the user can turn on its writes, by keeping the widening with :api keep ` +
+  `${name}`;
 
 /**
  * A read's reply saved whole with `save_as` (docs/specs/agent-export.md behaviours 14 to 17,
@@ -1736,11 +1736,14 @@ async function saveReply(
     if (e instanceof AgentError && e.reason === "user") {
       throw new AgentError(
         "failed",
-        "the user declined to save the reply: save it again only if they ask you to",
+        "the user declined to save the reply: call it with save_as again only if they ask you to",
       );
     }
     if (e instanceof AgentError && e.code === "denied") {
-      throw new AgentError("failed", `the read was sent and nothing was saved: ${e.message}`);
+      throw new AgentError(
+        "failed",
+        `the read was sent and nothing was saved (${e.message}): ask the user before you save it again`,
+      );
     }
     throw e;
   }
@@ -1756,7 +1759,10 @@ async function saveReply(
     AgentGate.note(conn, SAVE_TOOL, asked, "stopped", "not saved");
     unsaved("not saved");
     AgentGate.notify(`deleted "${shownName}": ${e.message}`);
-    throw new AgentError("failed", `the file was not saved: ${e.message}`);
+    throw new AgentError(
+      "failed",
+      `the file was not saved (${e.message}): ask the user before you save it again`,
+    );
   }
   AgentGate.notify(
     downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
@@ -1876,7 +1882,11 @@ async function apiBatch(
   const indexed = await ApiHost.index(service.name, { owner: conn });
   // Turned off while its description downloaded: refused before the question (M84).
   if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
-  if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+  if ("error" in indexed)
+    throw new AgentError(
+      "failed",
+      `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+    );
   let requests: readonly Readonly<import("../core/api-request.mjs").ApiRequest>[];
   try {
     requests = buildBatch(service, indexed.index, args.calls);
@@ -2438,7 +2448,11 @@ const COMMANDS = {
       // marked, from the description Vimma recorded.
       const found = await ApiHost.recordedFind(args.service, conn);
       if (!found) throw new AgentError("failed", noApi(args.service));
-      if ("error" in found) throw new AgentError("failed", `${args.service}: ${found.error}`);
+      if ("error" in found)
+        throw new AgentError(
+          "failed",
+          `${args.service} cannot be used now (${found.error}): tell the user, or use its pages`,
+        );
       try {
         return recordedFindResult(args.service, found.index, args, {
           only: found.only,
@@ -2457,7 +2471,10 @@ const COMMANDS = {
     // agent is told so in its own words, never the command that turns the service on.
     if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) {
-      throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+      throw new AgentError(
+        "failed",
+        `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+      );
     }
     try {
       return findResult(service, indexed.index, args);
@@ -2515,7 +2532,11 @@ const COMMANDS = {
     }
     const indexed = await ApiHost.index(service.name, { owner: conn });
     if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
-    if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    if ("error" in indexed)
+      throw new AgentError(
+        "failed",
+        `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+      );
     const op = indexed.index.operations.find((o) => o.id === args.operation);
     if (op && !isRead(op, service.readOps)) {
       // A write has its own count (behaviour 47), and no longer counts towards api_per_minute.
@@ -2955,7 +2976,10 @@ const COMMANDS = {
       if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
       AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
       AgentGate.notify(`deleted "${shownName}": ${e.message}`);
-      throw new AgentError("failed", `the file was not saved: ${e.message}`);
+      throw new AgentError(
+        "failed",
+        `the file was not saved (${e.message}): ask the user before you save it again`,
+      );
     }
     AgentGate.notify(
       downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),

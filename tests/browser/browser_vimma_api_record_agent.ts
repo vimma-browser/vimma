@@ -422,7 +422,9 @@ addShopTask(async function a_tab_that_left_the_site_while_asked_records_nothing(
     const r = await c.response(asked);
     Assert.equal(r.error?.code, "failed");
     Assert.ok(
-      /, so nothing was recorded: call vimma_api_record again/.test(errorOf(r)),
+      /, so nothing was recorded: call vimma_api_record again, or do the task on the site's pages$/.test(
+        errorOf(r),
+      ),
       errorOf(r),
     );
     Assert.strictEqual(ApiRecorder.running, null, "nothing records");

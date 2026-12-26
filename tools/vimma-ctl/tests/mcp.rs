@@ -1710,23 +1710,23 @@ fn a_batch_that_cannot_run_never_reaches_vimma() {
             one(&format!(
                 r#"{{"tool":"vimma_batch","args":{{"steps":[{open}]}}}}"#
             )),
-            "step 2: vimma_batch cannot run inside a batch: call it alone",
+            "step 2: vimma_batch cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_show","args":{"tab":"13"}}"#),
-            "step 2: vimma_show cannot run inside a batch: call it alone",
+            "step 2: vimma_show cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_bookmarklet","args":{"tab":"13","name":"x"}}"#),
-            "step 2: vimma_bookmarklet cannot run inside a batch: call it alone",
+            "step 2: vimma_bookmarklet cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_api_propose","args":{}}"#),
-            "step 2: vimma_api_propose cannot run inside a batch: call it alone",
+            "step 2: vimma_api_propose cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_api_record","args":{"action":"stop"}}"#),
-            "step 2: vimma_api_record cannot run inside a batch: call it alone",
+            "step 2: vimma_api_record cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_send_keys"}"#),
@@ -1765,7 +1765,8 @@ fn a_batch_that_cannot_run_never_reaches_vimma() {
         let text = &content_texts(&r)[0];
         assert!(
             text.starts_with("Vimma could not do it: the arguments were refused (")
-                && text.ends_with("): correct them and call vimma_batch again.")
+                && (text.ends_with("): correct them and call vimma_batch again.")
+                    || text.ends_with("): call it alone."))
                 && text.contains(says),
             "{arguments}: {text}"
         );

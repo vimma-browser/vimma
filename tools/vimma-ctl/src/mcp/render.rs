@@ -2453,6 +2453,31 @@ fn sentence(message: &str) -> String {
 /// cause follows, then a colon and the next step.
 pub const COULD_NOT: &str = "Vimma could not do it: ";
 
+/// The verbs a next step starts with (agent-browser-parity behaviour 2): what the agent does
+/// after a refusal, named by a tool or an argument, or by what to ask the user. vimma-core's
+/// `NEXT_STEPS` (agent-results.ts) holds the same words.
+pub const NEXT_STEPS: &[&str] = &[
+    "ask", "call", "check", "close", "correct", "do", "fill", "follow", "give", "leave", "list",
+    "load", "name", "open", "pass", "run", "save", "scroll", "set", "start", "stop", "tell", "try",
+    "update", "use", "wait", "work",
+];
+
+/// vimma-ctl's own refusal of a call's arguments: when its check names a next step after its
+/// last colon, that step stays last and the rest is the reason; otherwise as [`refused_args`].
+/// Only vimma-ctl's fixed words are split so: a reason from Vimma may hold a service's or a
+/// description's words, which never become the next step.
+#[must_use]
+pub fn refused_own_args(why: &str, tool: Option<&str>) -> String {
+    let why = why.strip_suffix('.').unwrap_or(why);
+    if let Some((cause, step)) = why.rsplit_once(": ") {
+        let verb = step.split([' ', ',']).next().unwrap_or_default();
+        if NEXT_STEPS.contains(&verb) {
+            return format!("{COULD_NOT}the arguments were refused ({cause}): {step}.");
+        }
+    }
+    refused_args(why, tool)
+}
+
 /// A refusal of a call's arguments, by vimma-ctl or by Vimma: `why` in brackets, so that its own
 /// colons stay inside the cause, then the next step that names the tool.
 #[must_use]
@@ -5732,13 +5757,6 @@ mod tests {
         }
     }
 
-    /// The verbs a next step starts with (agent-browser-parity behaviour 2): what the agent does
-    /// after a refusal, named by a tool or an argument, or by what to ask the user.
-    const NEXT_STEPS: &[&str] = &[
-        "ask", "call", "close", "correct", "do", "fill", "give", "list", "load", "name", "open",
-        "pass", "run", "start", "stop", "tell", "try", "update", "wait", "work",
-    ];
-
     /// Why `text` is not Vimma's refusal form, `Vimma could not do it: <cause>: <next step>.`
     /// with the next step after the last colon and space, starting with one of [`NEXT_STEPS`].
     fn refusal_form(text: &str) -> Result<(), String> {
@@ -5814,7 +5832,7 @@ mod tests {
     }
 
     /// Each tool's own argument checks: an unknown argument, none at all, and each argument
-    /// with values of the wrong kind. A refusal that does not name its tool is marked so.
+    /// with values of the wrong kind.
     fn argument_refusals() -> Vec<String> {
         let mut p = Protocol::new();
         reply(&mut p, INIT);
@@ -5853,12 +5871,7 @@ mod tests {
                 let Action::Reply(r) = handle(&mut p, &call_line(4, name, &arguments)) else {
                     continue;
                 };
-                let text = tool_error_text(&r);
-                if text.contains(&format!("call {name} again")) {
-                    texts.push(text);
-                } else {
-                    texts.push(format!("{text} (does not name {name})"));
-                }
+                texts.push(tool_error_text(&r));
             }
         }
         texts
@@ -5920,6 +5933,43 @@ mod tests {
         );
     }
 
+    // agent-browser-parity behaviour 2: an argument check that names its own next step keeps it
+    // last, so that the closing step never contradicts it; the reason stays in brackets.
+    #[test]
+    fn an_argument_refusal_keeps_its_own_next_step() {
+        let mut p = Protocol::new();
+        reply(&mut p, INIT);
+        let steps = r#"{"steps":[{"tool":"vimma_open","args":{"url":"https://a.example/"}},{"tool":"vimma_show","args":{}}]}"#;
+        let Action::Reply(r) = handle(&mut p, &call_line(5, "vimma_batch", steps)) else {
+            panic!("reached Vimma");
+        };
+        assert_eq!(
+            tool_error_text(&r),
+            "Vimma could not do it: the arguments were refused (step 2: vimma_show cannot run \
+             inside a batch): call it alone."
+        );
+        assert_eq!(
+            refused_args("a: b", Some("vimma_open")),
+            "Vimma could not do it: the arguments were refused (a: b): correct them and call \
+             vimma_open again."
+        );
+    }
+
+    // The next steps' verbs are the built-in agent's too (agent-results.ts, `NEXT_STEPS`), so that
+    // both read a refusal's next step alike.
+    #[test]
+    fn next_steps_are_the_built_in_agents() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/vimma-core/src/agent/agent-results.ts");
+        let source = std::fs::read_to_string(path).unwrap();
+        let start = source
+            .find("export const NEXT_STEPS = [")
+            .expect("NEXT_STEPS");
+        let list = &source[start..start + source[start..].find("];").unwrap()];
+        let words: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+        assert_eq!(words, NEXT_STEPS);
+    }
+
     // agent-browser-parity behaviour 2: the user's no and the other denials keep their own
     // words, so that an agent and the tools that read them tell a denial from a failure.
     #[test]
@@ -5939,6 +5989,24 @@ mod tests {
         ] {
             assert_eq!(failure_text(&failure), says);
         }
+        for reason in [
+            "user",
+            "timeout",
+            "busy",
+            "muted",
+            "ignored",
+            "changed",
+            "cancelled",
+            "in-use",
+            "other",
+        ] {
+            let text = failure_text(&Failure::Denied {
+                reason: reason.into(),
+                waited: Duration::from_secs(50),
+            });
+            assert!(!text.starts_with(COULD_NOT), "{reason}: {text}");
+        }
+        assert!(!API_CHANGED.starts_with(COULD_NOT));
         assert!(
             failure_text(&Failure::RateLimited {
                 message: "at most 30".into(),

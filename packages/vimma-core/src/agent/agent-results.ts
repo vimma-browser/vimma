@@ -1854,6 +1854,40 @@ function afterStep(
   ];
 }
 
+/**
+ * The verbs a next step starts with (agent-browser-parity behaviour 2), as vimma-ctl's
+ * `NEXT_STEPS` (mcp/render.rs), which a cargo test keeps equal to this list.
+ */
+export const NEXT_STEPS = [
+  "ask",
+  "call",
+  "check",
+  "close",
+  "correct",
+  "do",
+  "fill",
+  "follow",
+  "give",
+  "leave",
+  "list",
+  "load",
+  "name",
+  "open",
+  "pass",
+  "run",
+  "save",
+  "scroll",
+  "set",
+  "start",
+  "stop",
+  "tell",
+  "try",
+  "update",
+  "use",
+  "wait",
+  "work",
+];
+
 /** The start of a refusal of the call's arguments (mcp/render.rs, `refused_args`). */
 const REFUSED_ARGS = `${COULD_NOT}the arguments were refused (`;
 
@@ -1980,6 +2014,11 @@ export function failureText(failure: Failure, tool?: string) {
       return refusedArgs(failure.message, tool);
     case "failed":
       return `${COULD_NOT}${sentence(failure.message)}`;
+    case "unknown-command":
+      return (
+        `${COULD_NOT}this Vimma does not know the command (${failure.message}): update Vimma ` +
+        "to match this vimma-ctl."
+      );
     default:
       return (
         `${COULD_NOT}Vimma answered with an error (${failure.code}: ` +

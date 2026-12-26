@@ -1243,7 +1243,7 @@ function takeSave(
 async function saveFolderOrRefuse(conn: ConnId, name: string) {
   const folder = await AgentDownloads.saveFolder();
   if (!folder.problem) return folder;
-  const why = `the agent download folder ${folder.shown} is not usable: ${folder.problem}`;
+  const why = `the agent download folder ${folder.shown} is not usable (${folder.problem}): tell the user`;
   AgentGate.note(conn, SAVE_TOOL, { name, detail: `"${name}"` }, "failed");
   AgentGate.notify(`refused saving "${name}": ${why}`);
   throw new AgentError("failed", why);
