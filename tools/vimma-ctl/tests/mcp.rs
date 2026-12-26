@@ -512,7 +512,7 @@ fn a_protocol_1_vimma_is_too_old() {
     let r = mcp.call(2, "vimma_tabs", "{}");
     assert!(is_error(&r));
     assert!(
-        content_texts(&r)[0].contains("This Vimma is too old for MCP (protocol 1)"),
+        content_texts(&r)[0].contains("this Vimma is too old for MCP (protocol 1): update Vimma"),
         "{r}"
     );
     let (code, _) = mcp.finish();
@@ -531,7 +531,7 @@ fn mcp_off_says_to_run_mcp_on_without_connecting() {
     let r = mcp.call(2, "vimma_tabs", "{}");
     assert!(is_error(&r));
     assert!(
-        content_texts(&r)[0].starts_with("MCP is off in Vimma: run :mcp on"),
+        content_texts(&r)[0].starts_with("Vimma could not do it: MCP is off in Vimma: run :mcp on"),
         "{r}"
     );
     assert_eq!(
@@ -562,7 +562,7 @@ fn role_off_at_the_hello_says_mcp_is_off() {
     mcp.next();
     let r = mcp.call(2, "vimma_tabs", "{}");
     assert!(
-        content_texts(&r)[0].starts_with("MCP is off in Vimma"),
+        content_texts(&r)[0].starts_with("Vimma could not do it: MCP is off in Vimma"),
         "{r}"
     );
     mcp.finish();
@@ -577,7 +577,7 @@ fn not_running_says_to_start_vimma() {
     let r = mcp.call(2, "vimma_tabs", "{}");
     assert!(is_error(&r));
     assert!(
-        content_texts(&r)[0].starts_with("Vimma is not running"),
+        content_texts(&r)[0].starts_with("Vimma could not do it: Vimma is not running"),
         "{r}"
     );
     mcp.finish();
@@ -619,7 +619,7 @@ fn a_dropped_connection_fails_the_waiting_call_and_the_next_call_reconnects() {
     let r = mcp.next();
     assert_eq!(id_of(&r), 2);
     assert!(
-        content_texts(&r)[0].starts_with("The connection to Vimma closed"),
+        content_texts(&r)[0].starts_with("Vimma could not do it: the connection to Vimma closed"),
         "{r}"
     );
     let r = mcp.call(3, "vimma_tabs", "{}");
@@ -1485,7 +1485,7 @@ fn sixteen_calls_wait_at_most_sent_and_held_together() {
     let refused = &lines[1];
     assert_eq!(id_of(refused), 18, "the 17th call: {refused}");
     assert!(
-        content_texts(refused)[0].starts_with("Too many"),
+        content_texts(refused)[0].starts_with("Vimma could not do it: too many calls"),
         "{refused}"
     );
     thread::sleep(Duration::from_millis(200));
@@ -1710,28 +1710,28 @@ fn a_batch_that_cannot_run_never_reaches_vimma() {
             one(&format!(
                 r#"{{"tool":"vimma_batch","args":{{"steps":[{open}]}}}}"#
             )),
-            "step 2: vimma_batch cannot run inside a batch: call it alone",
+            "step 2: vimma_batch cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_show","args":{"tab":"13"}}"#),
-            "step 2: vimma_show cannot run inside a batch: call it alone",
+            "step 2: vimma_show cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_bookmarklet","args":{"tab":"13","name":"x"}}"#),
-            "step 2: vimma_bookmarklet cannot run inside a batch: call it alone",
+            "step 2: vimma_bookmarklet cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_api_propose","args":{}}"#),
-            "step 2: vimma_api_propose cannot run inside a batch: call it alone",
+            "step 2: vimma_api_propose cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_api_record","args":{"action":"stop"}}"#),
-            "step 2: vimma_api_record cannot run inside a batch: call it alone",
+            "step 2: vimma_api_record cannot run inside a batch",
         ),
         // agent-browser-parity P23: a plan asks the user every time, so it is called alone.
         (
             one(r#"{"tool":"vimma_plan","args":{"task":"x","sites":["a.example"]}}"#),
-            "step 2: vimma_plan cannot run inside a batch: call it alone",
+            "step 2: vimma_plan cannot run inside a batch",
         ),
         (
             one(r#"{"tool":"vimma_send_keys"}"#),
@@ -1769,7 +1769,10 @@ fn a_batch_that_cannot_run_never_reaches_vimma() {
         assert!(is_error(&r), "{arguments}: {r}");
         let text = &content_texts(&r)[0];
         assert!(
-            text.starts_with("Invalid arguments for vimma_batch: ") && text.contains(says),
+            text.starts_with("Vimma could not do it: the arguments were refused (")
+                && (text.ends_with("): correct them and call vimma_batch again.")
+                    || text.ends_with("): call it alone."))
+                && text.contains(says),
             "{arguments}: {text}"
         );
     }

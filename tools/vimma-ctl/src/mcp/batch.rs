@@ -8,6 +8,7 @@
 //! rate-limits and logs every step exactly as if it came alone. Nothing here reaches Vimma; this
 //! checks the steps, says which comes next and puts the results together.
 
+use super::render::{COULD_NOT, refused_own_args};
 use super::server::{check_tool, respond};
 use super::types::{Call, Era, ToolCall};
 use super::{BATCH_TIME, MAX_BATCH_RESULT, MAX_BATCH_STEPS, object, text};
@@ -149,7 +150,7 @@ impl Batch {
         if step.follows {
             let Some(tab) = &self.tab else {
                 return Some(Err(format!(
-                    "no tab for {}: name its tab, since no step before it named or opened one",
+                    "{COULD_NOT}no step before {} named or opened a tab: name its tab.",
                     step.tool
                 )));
             };
@@ -162,8 +163,11 @@ impl Batch {
                 era: Era::Legacy,
                 tool,
             }),
-            Some(Err(why)) => Err(format!("Invalid arguments for {}: {why}.", step.tool)),
-            None => Err(format!("there is no tool {}", step.tool)),
+            Some(Err(why)) => Err(refused_own_args(&why, Some(&step.tool))),
+            None => Err(format!(
+                "{COULD_NOT}there is no tool {}: call one of the tools listed.",
+                step.tool
+            )),
         })
     }
 

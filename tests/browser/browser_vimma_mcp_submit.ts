@@ -297,7 +297,7 @@ addTidyTask(async function test_a_skipped_submit_lets_no_later_submission_throug
     const r = await activate(c, tab, by[button]);
     Assert.equal(
       r.error?.message,
-      "the element changed as it was clicked; nothing was clicked",
+      "the element changed as it was clicked; nothing was clicked: call vimma_elements again",
       `${how}: the click was skipped`,
     );
     Assert.equal(await sent, Cr.NS_BINDING_ABORTED, `${how}: the page's submission was cancelled`);

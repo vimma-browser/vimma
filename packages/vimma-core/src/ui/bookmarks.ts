@@ -418,7 +418,11 @@ export function bookmarkKind(url: string): "openable" | "bookmarklet" | "refused
 
 /** Why an agent's run is refused below `"agent"` (bookmarklets B13); it names the setting. */
 export const AGENTS_OFF =
-  'bookmarklets are off for agents: [bookmarks] bookmarklets = "agent" in config.toml allows them';
+  'bookmarklets are off for agents: ask the user to set [bookmarks] bookmarklets = "agent" in ' +
+  "config.toml";
+/** An agent's run of a bookmark that is not a bookmarklet (agent-browser-parity behaviour 2). */
+export const AGENT_NOT_BOOKMARKLET =
+  "only a bookmarklet can be run: pass the title of one of the user's bookmarklets";
 /** Why a bookmarklet does not open in a new tab or pane (B7), naming what runs it instead. */
 const RUNS_HERE = Object.freeze({
   panel: "a bookmarklet runs in this page: Enter runs it",
@@ -461,7 +465,7 @@ export function bookmarkletDecision({
         };
   if (by === "agent") {
     if (setting !== "agent") return { kind: "refuse", text: AGENTS_OFF };
-    if (kind !== "bookmarklet") return { kind: "refuse", text: "only a bookmarklet can be run" };
+    if (kind !== "bookmarklet") return { kind: "refuse", text: AGENT_NOT_BOOKMARKLET };
     return runHere();
   }
   if (kind === "openable") return { kind: "open" };

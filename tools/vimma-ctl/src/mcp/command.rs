@@ -949,7 +949,11 @@ mod tests {
                 panic!("{arguments}: reached Vimma");
             };
             let t = tool_error_text(&r);
-            assert!(t.starts_with("Invalid arguments for vimma_console"), "{t}");
+            assert!(
+                t.starts_with("Vimma could not do it: the arguments were refused (")
+                    && t.ends_with("): correct them and call vimma_console again."),
+                "{t}"
+            );
             assert!(t.contains(says), "{arguments}: {t}");
         }
     }
@@ -989,7 +993,8 @@ mod tests {
             };
             let t = tool_error_text(&r);
             assert!(
-                t.starts_with("Invalid arguments for vimma_screenshot"),
+                t.starts_with("Vimma could not do it: the arguments were refused (")
+                    && t.ends_with("): correct them and call vimma_screenshot again."),
                 "{t}"
             );
             assert!(t.contains(says), "{arguments}: {t}");

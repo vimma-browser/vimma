@@ -368,19 +368,19 @@ describe("the built-in agent's vimma_inspect", () => {
   test("a result of another shape is a protocol failure, never text for the model", () => {
     const broke = (extra: object) => texts(inspect(extra))[0];
     expect(broke({ value: "hunter2" })).toBe(
-      "Vimma's answer broke the control protocol: Vimma's result has fields an inspect does not give.",
+      "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result has fields an inspect does not give): tell the user, since Vimma and vimma-ctl may be of different releases.",
     );
     expect(broke({ element: '{"tag":"button"}' })).toBe(
-      "Vimma's answer broke the control protocol: Vimma's result has no element inside the delimiters.",
+      "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result has no element inside the delimiters): tell the user, since Vimma and vimma-ctl may be of different releases.",
     );
     expect(broke({ visible: "yes" })).toBe(
-      "Vimma's answer broke the control protocol: Vimma's result has no visible.",
+      "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result has no visible): tell the user, since Vimma and vimma-ctl may be of different releases.",
     );
     expect(broke({ box: { x: 1, y: 1, width: -1, height: 1 } })).toBe(
-      "Vimma's answer broke the control protocol: Vimma's result has no box.",
+      "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result has no box): tell the user, since Vimma and vimma-ctl may be of different releases.",
     );
     expect(broke({ secret: "token" })).toBe(
-      "Vimma's answer broke the control protocol: Vimma's result has a malformed secret.",
+      "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result has a malformed secret): tell the user, since Vimma and vimma-ctl may be of different releases.",
     );
   });
 });

@@ -211,7 +211,7 @@ async function widenService(
     throw new AgentError("failed", prepared.error);
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was asked");
+    throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
   }
   const what = proposeWhat(proposal, {
     lifetime: isBuiltinConn(conn) ? "conversation" : "connection",
@@ -223,10 +223,13 @@ async function widenService(
   // Decision 48: only `t` answers a widening (the gate refuses `k` there too).
   if (outcome.choice !== "try") {
     AgentGate.note(conn, tool, what, "stopped", "no answer");
-    throw new AgentError("failed", "the user did not answer whether to try it");
+    throw new AgentError(
+      "failed",
+      "the user did not answer whether to try it: ask the user before you propose it again",
+    );
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was tried");
+    throw new AgentError("failed", "the connection closed, so nothing was tried: call it again");
   }
   const done = ApiHost.tryWidening(proposal, prepared, conn, state.agent?.client ?? "an agent");
   if ("error" in done) {
@@ -344,7 +347,11 @@ function recordedContainer(
   const shared = WorkspaceStore.agent?.userContextId;
   if (signIn === "workspace") {
     if (typeof shared !== "number" || shared <= 0) {
-      throw new AgentError("failed", "there is no agent workspace in Vimma (containers off?)");
+      throw new AgentError(
+        "failed",
+        "there is no agent workspace in Vimma (containers off?): ask the user to turn " +
+          "containers on, then try again",
+      );
     }
     return { signIn, userContextId: shared };
   }
@@ -751,7 +758,7 @@ async function withFetched(
     }
     throw new AgentError(
       "failed",
-      "error" in got ? got.error : `${service.name}: nothing was sent`,
+      "error" in got ? got.error : `${service.name}: nothing was sent: try again in a moment`,
     );
   }
   try {
@@ -839,7 +846,10 @@ async function recordedSignIn(
   }
   if (answer === "withdrawn") throw denied("cancelled");
   if (answer === "failed") {
-    throw new AgentError("failed", `the user's answer for ${name} could not be kept`);
+    throw new AgentError(
+      "failed",
+      `the user's answer for ${name} could not be kept: call it again to ask once more`,
+    );
   }
   if (answer === "unanswered") {
     marks.unanswered.add(name);
@@ -1169,7 +1179,7 @@ async function proposeRecorded(
     throw new AgentError("failed", offApi(args.name));
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was asked");
+    throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
   }
   const conversation = isBuiltinConn(conn);
   const widen = prepared.current !== null;
@@ -1202,10 +1212,14 @@ async function proposeRecorded(
   const keeping = outcome.choice === "keep" && offersKeep({ tool, what });
   if (!trying && !keeping && (widen || !asReads)) {
     AgentGate.note(conn, tool, what, "stopped", "no answer");
-    throw new AgentError("failed", "the user did not answer whether to try or keep it");
+    throw new AgentError(
+      "failed",
+      "the user did not answer whether to try or keep it: ask the user before you propose it " +
+        "again",
+    );
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was tried");
+    throw new AgentError("failed", "the connection closed, so nothing was tried: call it again");
   }
   const done = trying
     ? ApiHost.tryRecorded(prepared, conn, state.agent?.client ?? "an agent")
@@ -1259,8 +1273,8 @@ function sharedRefusal(conn: ConnId, name: string) {
   return new AgentError(
     "invalid-args",
     `${name} is kept with the agent workspace's sign-in for every conversation, which this ` +
-      "conversation's pages do not have: the user records it again in the agent workspace " +
-      `with :api record ${name}`,
+      "conversation's pages do not have; only the user can record it again in the agent " +
+      `workspace, with :api record ${name}`,
   );
 }
 
@@ -1316,7 +1330,7 @@ async function startRecording(
     throw new AgentError("failed", checked.error);
   }
   if (!AgentGate.isConnected(conn)) {
-    throw new AgentError("failed", "the connection closed; nothing was asked");
+    throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
   }
   // Behaviour 48, decision 30: every time, under any grant; a checkpoint, so its yes makes no
   // grant, and only `y` or a no answers it.
@@ -1327,7 +1341,10 @@ async function startRecording(
     AgentGate.note(conn, RECORD_TOOL, what, "stopped", "changed");
     // The yes showed no notice of its own (agent-ui.mjs), so the user learns nothing runs.
     AgentGate.notify(`recording ${name} did not start: ${why}`);
-    return new AgentError("failed", `${why}; nothing was recorded`);
+    return new AgentError(
+      "failed",
+      `${why}, so nothing was recorded: call vimma_api_record again, or do the task on the site's pages`,
+    );
   };
   if (!AgentGate.isConnected(conn)) throw fail("the connection closed");
   const refusedNow = proposeRefusal();
@@ -1401,7 +1418,11 @@ async function stopRecordingOf(conn: ConnId) {
   // agent's own) came first while it waited.
   const now = ApiRecorder.running?.by === conn && (await ApiRecorder.stopSettled("agent"));
   const last = ApiRecorder.lastOf(conn);
-  if (!last) throw new AgentError("failed", "no recording that you started runs");
+  if (!last)
+    throw new AgentError(
+      "failed",
+      "no recording that you started runs: start one with vimma_api_record",
+    );
   // Logged when it ended a recording: a stop asks nothing, so a row for each call would let an
   // agent push other rows out of the bounded log.
   if (now) {
@@ -1503,7 +1524,7 @@ const noToken = ({ name, auth }: Pick<ApiService, "name" | "auth">) =>
 
 /** @param name  a service name the validator accepted */
 const noApi = (name: string) =>
-  `no service ${name} in Vimma: vimma_api_find with no arguments lists the services`;
+  `no service ${name} in Vimma: call vimma_api_find with no arguments to list the services`;
 /**
  * agent-apis behaviour 58, decision 51: a service the user turned off, said so that an agent that
  * used it earlier stops instead of proposing it again.
@@ -1640,17 +1661,17 @@ async function callWithKey(
 
 /** A tried service reads only (agent-apis behaviour 31, decision 35). */
 const triedReadsOnly = (name: string, what: string) =>
-  `${name} is tried and reads only: ${what} changes something. Tell the user to keep it with ` +
-  `:api keep ${name} and turn on its writes, if they want this`;
+  `${name} is tried and reads only, and ${what} changes something; only the user can turn on its ` +
+  `writes, by keeping it with :api keep ${name}`;
 
 /**
  * A write that only a widening the agent tries adds (recorded-apis behaviour 19), with what the
  * user does to give it writes: the keep turns them on or names `:api set` (behaviour 18).
  */
 const widenedReadsOnly = (name: string, id: string) =>
-  `${id} is in ${name} only through a widening that is tried, which reads only: it changes ` +
-  `something. Tell the user to keep the widening with :api keep ${name} and turn on its writes ` +
-  "if they are off, if they want this";
+  `${id} is in ${name} only through a widening that is tried, which reads only, and it changes ` +
+  `something; only the user can turn on its writes, by keeping the widening with :api keep ` +
+  `${name}`;
 
 /**
  * A read's reply saved whole with `save_as` (docs/specs/agent-export.md behaviours 14 to 17,
@@ -1713,10 +1734,16 @@ async function saveReply(
     // Behaviour 14: a no refuses the file, not the call, which was allowed and sent; any other
     // end of the question (a timeout, a mute) says so too (the review of Delivery 3).
     if (e instanceof AgentError && e.reason === "user") {
-      throw new AgentError("failed", "the user declined to save the reply");
+      throw new AgentError(
+        "failed",
+        "the user declined to save the reply: call it with save_as again only if they ask you to",
+      );
     }
     if (e instanceof AgentError && e.code === "denied") {
-      throw new AgentError("failed", `the read was sent and nothing was saved: ${e.message}`);
+      throw new AgentError(
+        "failed",
+        `the read was sent and nothing was saved (${e.message}): ask the user before you save it again`,
+      );
     }
     throw e;
   }
@@ -1732,7 +1759,10 @@ async function saveReply(
     AgentGate.note(conn, SAVE_TOOL, asked, "stopped", "not saved");
     unsaved("not saved");
     AgentGate.notify(`deleted "${shownName}": ${e.message}`);
-    throw new AgentError("failed", `the file was not saved: ${e.message}`);
+    throw new AgentError(
+      "failed",
+      `the file was not saved (${e.message}): ask the user before you save it again`,
+    );
   }
   AgentGate.notify(
     downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),
@@ -1852,7 +1882,11 @@ async function apiBatch(
   const indexed = await ApiHost.index(service.name, { owner: conn });
   // Turned off while its description downloaded: refused before the question (M84).
   if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
-  if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+  if ("error" in indexed)
+    throw new AgentError(
+      "failed",
+      `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+    );
   let requests: readonly Readonly<import("../core/api-request.mjs").ApiRequest>[];
   try {
     requests = buildBatch(service, indexed.index, args.calls);
@@ -2266,7 +2300,11 @@ async function sendBatch(
     if ("result" in sent) {
       const result = sent.result;
       // A batch takes no save_as (docs/specs/agent-export.md decision 12): no reply is a file.
-      if (result.save || result.page) throw new AgentError("failed", "a batch saves no reply");
+      if (result.save || result.page)
+        throw new AgentError(
+          "failed",
+          "a batch saves no reply: call the operation on its own with save_as",
+        );
       AgentGate.note(conn, tool, row, "replied", String(result.status));
       items.push(
         result.status >= 400
@@ -2410,7 +2448,11 @@ const COMMANDS = {
       // marked, from the description Vimma recorded.
       const found = await ApiHost.recordedFind(args.service, conn);
       if (!found) throw new AgentError("failed", noApi(args.service));
-      if ("error" in found) throw new AgentError("failed", `${args.service}: ${found.error}`);
+      if ("error" in found)
+        throw new AgentError(
+          "failed",
+          `${args.service} cannot be used now (${found.error}): tell the user, or use its pages`,
+        );
       try {
         return recordedFindResult(args.service, found.index, args, {
           only: found.only,
@@ -2429,7 +2471,10 @@ const COMMANDS = {
     // agent is told so in its own words, never the command that turns the service on.
     if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
     if ("error" in indexed) {
-      throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+      throw new AgentError(
+        "failed",
+        `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+      );
     }
     try {
       return findResult(service, indexed.index, args);
@@ -2487,7 +2532,11 @@ const COMMANDS = {
     }
     const indexed = await ApiHost.index(service.name, { owner: conn });
     if (ApiHost.isOff(service.name)) throw new AgentError("failed", offApi(service.name));
-    if ("error" in indexed) throw new AgentError("failed", `${service.name}: ${indexed.error}`);
+    if ("error" in indexed)
+      throw new AgentError(
+        "failed",
+        `${service.name} cannot be used now (${indexed.error}): tell the user, or use its pages`,
+      );
     const op = indexed.index.operations.find((o) => o.id === args.operation);
     if (op && !isRead(op, service.readOps)) {
       // A write has its own count (behaviour 47), and no longer counts towards api_per_minute.
@@ -2819,7 +2868,7 @@ const COMMANDS = {
       throw new AgentError("failed", prepared.error);
     }
     if (!AgentGate.isConnected(conn)) {
-      throw new AgentError("failed", "the connection closed; nothing was asked");
+      throw new AgentError("failed", "the connection closed, so nothing was asked: call it again");
     }
     // agent-apis behaviour 55: the hint names how long a try lasts, the conversation of Vimma's
     // own agent or the connection of an MCP client. Behaviour 36: the purpose and the operations
@@ -2838,7 +2887,11 @@ const COMMANDS = {
     // is refused here too, rather than taken for the lasting answer.
     if (outcome.choice !== "try" && outcome.choice !== "keep") {
       AgentGate.note(conn, tool, what, "stopped", "no answer");
-      throw new AgentError("failed", "the user did not answer whether to try or keep it");
+      throw new AgentError(
+        "failed",
+        "the user did not answer whether to try or keep it: ask the user before you propose it " +
+          "again",
+      );
     }
     const trying = outcome.choice === "try";
     const done = trying
@@ -2847,7 +2900,7 @@ const COMMANDS = {
     // The connection may have closed while the question waited: its try would have no owner.
     if (trying && !("error" in done) && !AgentGate.isConnected(conn)) {
       ApiHost.endTriesOf(conn);
-      throw new AgentError("failed", "the connection closed; nothing was tried");
+      throw new AgentError("failed", "the connection closed, so nothing was tried: call it again");
     }
     if ("error" in done) {
       AgentGate.note(conn, tool, what, "stopped", trying ? "not tried" : "not written");
@@ -2923,7 +2976,10 @@ const COMMANDS = {
       if (!(e instanceof AgentDownloads.SaveRefused)) throw e;
       AgentGate.note(conn, SAVE_TOOL, what, "stopped", "not saved");
       AgentGate.notify(`deleted "${shownName}": ${e.message}`);
-      throw new AgentError("failed", `the file was not saved: ${e.message}`);
+      throw new AgentError(
+        "failed",
+        `the file was not saved (${e.message}): ask the user before you save it again`,
+      );
     }
     AgentGate.notify(
       downloadSavedNotice({ name: written.saved, dir: folder.shown, scan: written.scan }),

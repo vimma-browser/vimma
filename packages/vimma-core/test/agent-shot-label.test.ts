@@ -184,7 +184,7 @@ describe("the built-in agent's vimma_screenshot with label", () => {
       content: [
         {
           type: "text",
-          text: "Vimma's answer broke the control protocol: Vimma's result is of another part of the page than asked.",
+          text: "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result is of another part of the page than asked): tell the user, since Vimma and vimma-ctl may be of different releases.",
         },
       ],
     };
@@ -195,7 +195,7 @@ describe("the built-in agent's vimma_screenshot with label", () => {
       content: [
         {
           type: "text",
-          text: "Vimma's answer broke the control protocol: Vimma's result has a malformed crop flag.",
+          text: "Vimma could not do it: Vimma's answer broke the control protocol (Vimma's result has a malformed crop flag): tell the user, since Vimma and vimma-ctl may be of different releases.",
         },
       ],
     });

@@ -299,7 +299,7 @@ addTidyTask(async function test_a_redirect_of_an_agents_own_load_to_a_new_site_i
     Assert.equal(r.error?.code, "failed", `the open fails: ${JSON.stringify(r)}`);
     Assert.equal(
       r.error?.message,
-      "Vimma stopped a redirect to example.org, a site this task has not used; open that " +
+      "Vimma stopped a redirect to example.org, a site this task has not used: open that " +
         "address with vimma_open to ask the user",
       "and names the site it was sent to",
     );

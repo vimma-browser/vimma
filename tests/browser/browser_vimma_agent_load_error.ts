@@ -101,7 +101,8 @@ add_task(async function test_builtin_open_names_the_error_page() {
         e.code === "failed" &&
         e.message ===
           "the page did not load: Firefox showed its error page, the address uses a port the " +
-            "browser blocks (deniedPortAccess)",
+            "browser blocks (deniedPortAccess): load another address with vimma_open, or tell " +
+            "the user",
       "vimma_elements says the page did not load",
     );
     BrowserTestUtils.removeTab(tab);

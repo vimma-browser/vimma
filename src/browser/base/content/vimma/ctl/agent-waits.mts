@@ -35,7 +35,7 @@ export function within<T>(ms: number, promise: Promise<T>): Promise<T> {
   return Promise.race([
     promise,
     sleep(ms).then(() => {
-      throw new AgentError("failed", "reading the page took too long");
+      throw new AgentError("failed", "reading the page took too long: try again in a moment");
     }),
   ]);
 }

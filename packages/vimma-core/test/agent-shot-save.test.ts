@@ -222,7 +222,12 @@ describe("the built-in agent's vimma_screenshot with save_as", () => {
   test("a file not asked for, or an image when a file was, is a protocol failure", () => {
     const broke = (why: string) => ({
       isError: true,
-      content: [{ type: "text", text: `Vimma's answer broke the control protocol: ${why}.` }],
+      content: [
+        {
+          type: "text",
+          text: `Vimma could not do it: Vimma's answer broke the control protocol (${why}): tell the user, since Vimma and vimma-ctl may be of different releases.`,
+        },
+      ],
     });
     expect(toolResult("vimma_screenshot", { tab: "9" }, { ...page, saved })).toEqual(
       broke("Vimma's result is a saved file, which was not asked for"),
