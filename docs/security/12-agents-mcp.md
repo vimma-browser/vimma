@@ -4630,7 +4630,7 @@ agent` when nothing visible is left, a built-in conversation by its program with
   label or keys and the host, never by the page's words, which reach the model only inside the
   untrusted-content delimiters (M7), and say that the tab is left open for the user. The
   refusal **must** raise a hand-off (M112), log a `:mcp log` row `refused (a payment, handed to
-  you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does not recognise
+you)`, and leave the agent's grant as it was. Not covered: a checkout Vimma does not recognise
   (no card field shown and a button worded otherwise, or pay words with no stated total) runs
   under the grant as M33 already said of the first; a total is the page's own claim; a write
   through a service that reads as paying is a later delivery's (agent-one-question decision 7)
@@ -4647,12 +4647,11 @@ agent` when nothing visible is left, a built-in conversation by its program with
   [`test_place_order_with_no_card_field_and_no_total_runs`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_built_in_agent_is_refused_a_payment_too`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`no_agent_answer_or_grant_runs_a_payment_step`](../../tests/browser/browser_vimma_mcp_handoff.ts)
-- M112. A hand-off ([agent-one-question](../specs/agent-one-question.md) behaviour 7, decision
-  10) **must** be drawn by Vimma outside the page: `▲` on the tab's entry in the tab line until
+- M112. A hand-off ([agent-one-question](../specs/agent-one-question.md) behaviour 7, decision 10) **must** be drawn by Vimma outside the page: `▲` on the tab's entry in the tab line until
   the user selects the tab, a notice in the window that asks naming the agent, the step's site,
   the button's words or the keys and the total the page states, a line where questions open,
   `▲ claude-code left you a payment: 2 "Kassa · Shop" shop.example` with `y go to the tab · n
-  later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisited, and, while
+later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisited, and, while
   Vimma is not in front, a desktop notification that names no site, amount or URL. The line
   **must** open only under M4's rules (never while the user types or in a field, never taking
   focus, armed before a key answers it), only while no question waits or shows, so that it

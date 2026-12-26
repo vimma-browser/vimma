@@ -789,11 +789,7 @@ export function statusSegments(input: StatusInput): Segment[] {
         id: "agent",
         text,
         // The warning colour of a write's question, whose `▲` it repeats (mcp-checkpoints C3).
-        fg: ran
-          ? "--vimma-mode-normal-fg"
-          : warn
-            ? "--vimma-text-yellow"
-            : "--vimma-text-cyan",
+        fg: ran ? "--vimma-mode-normal-fg" : warn ? "--vimma-text-yellow" : "--vimma-text-cyan",
         ...(allowance ? { label: `agent writes allowed: ${allowance.replace(/^▲ /, "")}` } : {}),
         bg: ran ? "--vimma-mode-normal" : null,
         dot: ran,

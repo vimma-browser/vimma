@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: accepted · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: accepted (delivery 1, the payment refusal and the hand-off, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,
@@ -110,8 +110,12 @@ model assumes, so it can ask less, not more.
    and hands it over (behaviour 7). The tool result says:
 
    ```text
-   Vimma does not let an agent pay: "Vahvista tilaus" on shop.example is a payment step. The tab is left open for the user, who has been told. Tell the user the items and the total, do not look for another way to pay, and go on with other work or end the task.
+   label "s" on shop.example is a payment step, and Vimma never lets an agent pay; the tab is left open for the user, who has been told: tell the user the items and the total, do not look for another way to pay, and go on with other work or end the task
    ```
+
+   It names the agent's own label (or, for `vimma_keys`, its keys), not the button's words,
+   because the words are the page's text, which reaches an agent only inside the untrusted-content
+   delimiters (M7); and it ends with its next step, as every refusal does.
 
 6. **An agent never sends a secret.** A step that sends a form holding a password, payment
    card or one-time-code field with a value, or a file field with a file, **must not** run for
@@ -137,7 +141,8 @@ model assumes, so it can ask less, not more.
    - From the hand-off until the user has selected the tab and a page has loaded in it
      afterwards, the tab is closed, or the grant ends, the agent's clicks, fills, key presses
      and `vimma_keys` in that tab are refused with
-     `this tab is handed to the user; work in another tab or wait`. Reads are not refused.
+     `this tab is handed to the user: try another tab, or wait until the user has been there`,
+     which ends with its next step as every refusal does. Reads are not refused.
    - One hand-off is announced for a tab at a time: a second refused step there repeats the
      tool result and announces nothing.
 

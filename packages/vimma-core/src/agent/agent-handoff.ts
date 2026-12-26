@@ -91,13 +91,14 @@ export function handoffNotice(w: HandoffWhat): string {
   );
 }
 
-/** The line a hand-off opens where questions open (behaviour 7), in the warning glyph. */
+/** The line a hand-off opens where questions open (behaviour 7); its glyph and verb in the warning colour. */
 export function handoffLine(w: HandoffWhat): { parts: Part[]; hint: string; label: string } {
   const place = Number.isInteger(w.index) ? `${w.index} ` : "";
   const parts: Part[] = [
-    { text: `${CHECKPOINT_GLYPH} ` },
+    { text: `${CHECKPOINT_GLYPH} `, warn: true },
     { text: clean(w.who) || "an agent", isolate: "auto" },
-    { text: ` left you a payment: ${place}"` },
+    { text: " left you a payment", warn: true },
+    { text: `: ${place}"` },
     { text: cut(w.title), isolate: "auto" },
     { text: '" ' },
     { text: clean(w.host), strong: true, isolate: "ltr" },

@@ -92,6 +92,16 @@
       <input id="volume" name="volume" type="range" min="0" max="10" aria-label="Volume" />
     </p>
     <script>
+      // ?nocards: the card form and the secrets form's fields hidden (form autofill's heuristics
+      // read the latter's other fields as card fields once its card field is gone), for tests that
+      // send a form, which a page that shows card fields never lets an agent do
+      // (agent-one-question decision 4). The secrets form's button stays.
+      if (location.search.includes("nocards")) {
+        document.getElementById("pay").hidden = true;
+        for (const el of document.querySelectorAll("#secrets input, #secrets [contenteditable]")) {
+          el.hidden = true;
+        }
+      }
       window.events = [];
       for (const el of document.querySelectorAll("input, select, textarea")) {
         for (const type of ["input", "change", "focus", "keydown"]) {

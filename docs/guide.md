@@ -3424,30 +3424,30 @@ so they are not set up by endpoint: see
 `vimma-ctl mcp` is the MCP server your agent's tool starts. It speaks MCP over its standard input
 and output, connects to Vimma as an agent (never with full control), and offers twenty-two tools:
 
-| Tool                | What the agent can do                                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.                          |
-| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                                          |
-| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.                |
-| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                  |
-| `vimma_close_tab`   | Close one of its tabs.                                                                                               |
-| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.             |
-| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                 |
-| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.              |
+| Tool                | What the agent can do                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `vimma_plan`        | Ask you once for [its task and the sites it will use](#an-agents-plan); it asks every time.                                  |
+| `vimma_tabs`        | List the agent workspace's tabs: id, address, title, whether it is loading.                                                  |
+| `vimma_read_page`   | Read a tab's overview, then a section, words or a range of its text, marked as untrusted web content.                        |
+| `vimma_open`        | Open an http or https address in a new background tab there, or in one of its tabs.                                          |
+| `vimma_close_tab`   | Close one of its tabs.                                                                                                       |
+| `vimma_keys`        | Scroll, find text, follow a link, go back and forward or up a level in one of its tabs, with Vimma keys.                     |
+| `vimma_show`        | Show you one of its tabs: your window switches to the agent workspace, and `ctrl+^` brings you back.                         |
+| `vimma_elements`    | List the buttons, fields and links on screen in one of its tabs, with labels; never a password's value.                      |
 | `vimma_activate`    | Click or double-click a button, link or checkbox from that list; forms with text or personal details ask, paying is refused. |
-| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                  |
-| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.                         |
-| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.                           |
-| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                 |
-| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                               |
-| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                  |
-| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                     |
-| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                   |
-| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                          |
-| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                |
-| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                               |
-| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                       |
-| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                |
+| `vimma_fill`        | Fill fields from that list, never passwords, card numbers, one-time codes or files.                                          |
+| `vimma_screenshot`  | See what one of its tabs shows, as an image, with that list's labels drawn on it if it asks.                                 |
+| `vimma_console`     | Read one of its tabs' script errors, console messages and requests, with secrets redacted.                                   |
+| `vimma_bookmarklet` | Run one of your bookmarklets in one of its tabs, by title, only if you allow it; it asks every time.                         |
+| `vimma_hover`       | Hover an element from that list, so the page shows what it shows only under the mouse.                                       |
+| `vimma_press`       | Press `Enter`, `Escape`, `Tab`, `Space` or an arrow on an element from that list; it types nothing.                          |
+| `vimma_wait`        | Wait up to 30 s until a text or a matching element is on one of its tabs' pages.                                             |
+| `vimma_inspect`     | Read fixed facts about one element from that list: tag, a few attributes, box, visibility, styles.                           |
+| `vimma_api_find`    | List the [APIs you set up](#apis-for-agents), and find an operation of one.                                                  |
+| `vimma_api_call`    | Call an operation of such an API; a call that changes something asks.                                                        |
+| `vimma_api_propose` | Ask you to add a service's API, to try or to keep; it asks every time.                                                       |
+| `vimma_api_record`  | Ask you to [record a site's API](#telling-an-agent-to-record-a-sites-api); it asks every time.                               |
+| `vimma_batch`       | Run [several of these steps in one call](#several-steps-in-one-call), each asked as if it came alone.                        |
 
 1. Use the `vimma-ctl` that came with Vimma, so it is updated with it: it is on your `PATH`
    from the `.deb`, the `.rpm`, the Arch Linux package and Homebrew; for the tarball, the

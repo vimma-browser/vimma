@@ -83,11 +83,16 @@ describe("what the user is told (behaviour 7)", () => {
       "claude-code",
       "Kassa · Shop",
     ]);
+    // The glyph and the verb stand out in the warning colour, as a checkpoint's do.
+    expect(line.parts.filter((p) => p.warn).map((p) => p.text)).toEqual([
+      "▲ ",
+      " left you a payment",
+    ]);
   });
 
   test("text a page or an agent chose cannot break the line", () => {
     const line = handoffLine({ ...what, title: "A\nB\u202Ec", who: "x\u0000y" });
-    expect(line.label).not.toMatch(/[\n\u0000\u202E]/);
+    for (const ch of ["\n", "\u0000", "\u202E"]) expect(line.label).not.toContain(ch);
   });
 
   test("the desktop notification names no site or amount", () => {
@@ -172,7 +177,7 @@ describe("the hand-offs (behaviour 7, decision 10)", () => {
     expect(h.waiting()).toEqual(["t1"]);
   });
 
-  test("property: no sequence of events locks a tab never handed, or leaves a closed one", () => {
+  test("property: no sequence of events locks a tab never handed, or leaves a closed one", async () => {
     const ev = fc.oneof(
       fc.record({ k: fc.constant("hand"), t: fc.constantFrom("a", "b") }),
       fc.record({ k: fc.constant("later"), t: fc.constantFrom("a", "b", "c") }),
@@ -180,7 +185,7 @@ describe("the hand-offs (behaviour 7, decision 10)", () => {
       fc.record({ k: fc.constant("loaded"), t: fc.constantFrom("a", "b", "c") }),
       fc.record({ k: fc.constant("closed"), t: fc.constantFrom("a", "b", "c") }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(ev, { maxLength: 30 }), (events) => {
         const h = new Handoffs<string>();
         const closed = new Set<string>();

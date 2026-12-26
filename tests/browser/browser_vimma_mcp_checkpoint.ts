@@ -7,7 +7,7 @@
 // buttons with no pay words run unasked. A payment step is refused, not asked, since
 // docs/specs/agent-one-question.md (security.md M111): browser_vimma_mcp_handoff.ts tests it.
 
-/* global contextOf, waitUntil, shownNoticeText, question -- from head.js */
+/* global waitUntil, shownNoticeText, question -- from head.js */
 
 "use strict";
 
@@ -284,7 +284,7 @@ addTidyTask(async function test_a_buy_form_pays_only_where_the_page_states_a_tot
     () => tab.linkedBrowser.currentURI.spec.includes("order=1"),
     "and sends its form",
   );
-  by = await backToBasket(c, tab);
+  await backToBasket(c, tab);
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const p = content.document.createElement("p");
     p.textContent = "Total 9,90 €";
