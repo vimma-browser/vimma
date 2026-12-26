@@ -92,7 +92,9 @@ deletes it.
   [`every agent tool has its command, and nothing else does`](../../packages/vimma-core/test/agent-results.test.ts)
 - M36. A conversation **must** see and act only on the agent tabs it owns (opened, given, or
   opened from one it owns) and **must** be refused another tab with the error a tab outside the
-  agent workspace gets; an MCP agent **must** see and act only on the agent tabs no conversation
+  agent workspace gets (of those, it closes only the tabs it opened, never one the user gave it,
+  M113; its first open reuses the idle tab reopened in its container, M6; a task's end closes
+  the tabs that task opened, M115); an MCP agent **must** see and act only on the agent tabs no conversation
   owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and when
   its opener closes; its rules are vimma-core's `TabOwners` (`agent/agent-owners.ts`), which
   `ctl/agent-tabs.mts` builds over the tab elements, so the core tests cited here test the code

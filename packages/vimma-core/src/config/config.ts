@@ -85,6 +85,7 @@ import { hasControl } from "../text/strings.ts";
 import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
+import { MAX_TABS } from "../agent/agent-owners.ts";
 import { configSiteHost, quotedEntry } from "../agent/task-sites.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
@@ -291,6 +292,7 @@ export type McpConfig = {
   clamavMaxAgeDays: number;
   openPerMinute: number;
   loadPerMinute: number;
+  maxTabs?: number;
   apiPerMinute?: number;
   apiPropose?: "ask" | "off";
   saveMaxChars?: number;
@@ -482,6 +484,8 @@ const MCP_KEYS = [
   "clamav_max_age_days",
   "open_per_minute",
   "load_per_minute",
+  // docs/specs/agent-one-question.md behaviour 16: the tabs one agent session may hold open.
+  "max_tabs",
   // docs/specs/agent-apis.md behaviour 4: the most API calls of one agent connection a minute.
   "api_per_minute",
   // docs/specs/agent-apis.md behaviour 22: whether an agent may propose a service.
@@ -506,6 +510,8 @@ export const MCP_BOUNDS = Object.freeze({
   // which an agent's own round trips are slower than the limit and it would bound nothing.
   openPerMinute: Object.freeze({ min: 1, max: 600 }),
   loadPerMinute: Object.freeze({ min: 1, max: 600 }),
+  // docs/specs/agent-one-question.md decision 16.
+  maxTabs: Object.freeze({ min: MAX_TABS.min, max: MAX_TABS.max }),
   // docs/specs/agent-apis.md decision 17: the same bounds, for the same reasons.
   apiPerMinute: Object.freeze({ min: 1, max: 600 }),
   // docs/specs/agent-export.md decision 17: 1,000 keeps a save useful; 5,000,000 keeps the text,
@@ -1373,6 +1379,8 @@ function validateMcp(
               : "apiPerMinute"
         ];
       integer(path, v, min, top, " (per minute)");
+    } else if (key === "max_tabs") {
+      integer(path, v, MCP_BOUNDS.maxTabs.min, MCP_BOUNDS.maxTabs.max);
     } else if (Object.hasOwn(RECORDED_CAP_KEYS, key)) {
       const { field, unit } = RECORDED_CAP_KEYS[key as keyof typeof RECORDED_CAP_KEYS];
       const { min, max: top } = MCP_BOUNDS[field];
@@ -1745,6 +1753,7 @@ function resolveMcp(mcp: UserConfig["mcp"]): McpConfig {
     clamavMaxAgeDays: mcp?.clamav_max_age_days ?? d.clamav_max_age_days,
     openPerMinute: mcp?.open_per_minute ?? d.open_per_minute,
     loadPerMinute: mcp?.load_per_minute ?? d.load_per_minute,
+    maxTabs: mcp?.max_tabs ?? d.max_tabs,
     apiPerMinute: mcp?.api_per_minute ?? API_RATE.max,
     apiPropose: mcp?.api_propose === "off" ? "off" : "ask",
     saveMaxChars: mcp?.save_max_chars ?? d.save_max_chars,

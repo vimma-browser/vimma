@@ -2829,6 +2829,24 @@ first request asks you, and `a` lets it work without asking until it quits, exce
   an agent tab: the link gets a new tab in that workspace. A password-reset or login link is then
   never in reach of an agent. What you open while in the agent workspace (`ctrl+t`, `:open`, the
   address bar, a bookmark) stays there.
+- **An agent keeps its tabs in order.** Its first page loads into the tab you find on switching
+  to the agent workspace (a new tab or start page that has shown nothing else), so watching a
+  task shows the task, not a blank tab beside it; the agent's result says
+  `loaded into the agent workspace's open tab`. Neither the window nor the workspace you are in
+  changes. After that, each new tab it opens opens in the background, and its result says how
+  many it holds (`you have 3 tabs open: close those you no longer need`). One agent holds at most
+  `[mcp] max_tabs` tabs it opened (6 by default, 1 to 30): the next open is refused with the
+  list of its tabs, so it closes one or loads into one. An agent closes only the tabs it opened
+  (and those their pages opened); a tab you opened in the agent workspace, or another agent's,
+  stays open, and `vimma_tabs` marks each tab as `yours` or `the user's`. `:mcp` names the tabs
+  each connected agent holds.
+- **Tabs close when the agent quits.** When an agent's session ends (its tool quit, and it did
+  not reconnect within two minutes, as after a laptop's sleep), Vimma closes the tabs it opened
+  and says `closed 3 tabs of claude-code · kept 1 it left for you`. It keeps a tab it handed you
+  that you have not visited yet (a checkout to pay), the tab you are looking at in the agent
+  workspace, and the workspace's last tab, which shows the start page again so that the next
+  agent starts there. Ending a grant (`ctrl+b shift+a`, `:mcp revoke`) closes nothing, since the
+  agent may ask again.
 - **Its pages open no tabs or windows of their own.** Pop-ups are blocked there, and a link you
   ctrl-click (cmd-click on macOS), shift-click or middle-click in an agent tab opens nothing,
   because a page can script those clicks while you are using it; the status bar says so, at most
@@ -2844,7 +2862,7 @@ two rows are the key that answers a request and the switch for full control.
 
 | Command          | What it does                                                                                                                                                                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `:mcp`           | Says whether agents are on or off, which workspace is theirs, and how many agents, questions and grants.                                                                                                                        |
+| `:mcp`           | Says whether agents are on or off, which workspace is theirs, how many agents, questions and grants, and the tabs each agent holds.                                                                                             |
 | `:mcp on`        | Asks `Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N`, then turns them on.                                                                                                                |
 | `:mcp off`       | Turns MCP agents off and ends their grants, without a question, until `:mcp on` or a restart, whatever `config.toml` says; not [Vimma's own agent](#vimmas-own-agent).                                                          |
 | `:mcp revoke`    | Ends every grant you gave agents, at once.                                                                                                                                                                                      |
@@ -3105,7 +3123,13 @@ Each conversation has its own tabs in the agent workspace (those it opened, thos
 and those its pages opened); it cannot see another conversation's tabs or an MCP agent's.
 It works in one tab where it can: it loads each next page into the tab it already uses, opens
 another only to see two pages at once, and closes the tabs it opened before it ends the task,
-except one it leaves for you to see or finish, such as a checkout to pay, which it names.
+except one it leaves for you to see or finish, such as a checkout to pay, which it names. Its
+first page of a conversation goes into the tab you find on switching to the agent workspace,
+reopened in the conversation's own container. When a task ends, Vimma closes the tabs that task
+opened that are still open, but the one its agent used last (`gt` goes to it, and the next task
+carries on there), a tab it handed you and the tab you are looking at; the transcript says
+`closed 2 tabs of this task`. The agent can close only the tabs it opened, never one you gave
+it.
 
 - **Giving it a page.** `P` (or `:agent give`) asks, then moves the selected tab to the agent
   workspace, where it is reopened in the conversation's own container, without its history and
@@ -4061,7 +4085,8 @@ with the rest of your computer.
 - reaches only the agent workspace's tabs. It cannot list, read or close tabs of your other
   workspaces or private windows, and never sees their cookies or logins: the agent workspace's
   container has its own. A tab you share is reopened there, so the agent gets the page, not
-  your session.
+  your session. In the agent workspace it closes only the tabs it opened, never yours or another
+  agent's, and holds at most `[mcp] max_tabs` of them.
 - cannot press keys in your window, read Vimma's state, or open a page anywhere else. It
   connects with the agent role only, and `vimma-ctl mcp` never asks for full control.
   `vimma_keys` runs a fixed set of Vimma's page keys in an agent tab
@@ -6113,6 +6138,9 @@ on it.
 - `ctrl+b shift+a` with nothing waiting, or `:mcp revoke`: ends every grant now, without a
   second question. The agents stay connected, and their next requests ask. `ctrl+b shift+a`
   also stops the running tasks of [Vimma's own agent](#vimmas-own-agent).
+- Quitting the agent's tool: once it has not reconnected for two minutes, Vimma closes the tabs
+  it opened, but a tab it handed you, the tab you are looking at in the agent workspace and the
+  workspace's last tab ([An agent keeps its tabs in order](#agent-workspace)).
 - `x` on a question: denies everything that agent asked and ignores it until it reconnects. Its
   calls are refused with a reply that says you muted it until it reconnects.
 - `:mcp off`: disconnects every MCP agent and ends their grants; `vimma-ctl mcp` then answers

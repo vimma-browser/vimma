@@ -16,7 +16,15 @@
 // 12), and after the yes the tab and URL must still be the ones asked about, or nothing happens
 // (decision 19, agent-tabs.mts's stillAsAsked, called by each page command).
 
-import { AGENT_TOOLS, CallRate, PLAN_RATE, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
+import {
+  AGENT_TOOLS,
+  CallRate,
+  PLAN_RATE,
+  RECONNECT_MS,
+  isBuiltinConn,
+  mcpClientName,
+} from "../core/agent.mjs";
+import { planTabsEnd, tabsEndNotice } from "../core/agent-owners.mjs";
 import { PLAN_TOOL, planSiteHost, planTaskProblem } from "../core/agent-plan.mjs";
 import { siteServices } from "../core/api-agent.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
@@ -29,6 +37,9 @@ import { AgentDrive } from "./AgentDrive.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentDownloads } from "./AgentDownloads.sys.mjs";
 import { AgentTabMarks } from "../host/agent-marks.mjs";
+import { AgentHandoff } from "../host/agent-handoff.mjs";
+import { McpHost } from "../host/mcp-ops.mjs";
+import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { actingName } from "../core/agent-prompt.mjs";
 import { AgentError, denied, loginWaits } from "./agent-errors.mjs";
 import { LoginGuard } from "../host/login-guard.mjs";
@@ -38,9 +49,17 @@ import {
   describeTab,
   findAgentTab,
   forgetOwners,
+  forgetSession,
   isAgentTab,
+  isKeyTab,
   lastTabOf,
   markedTabs,
+  ownTabs,
+  sessionOfTab,
+  setSession,
+  startTask,
+  taskKey,
+  workspaceTabs,
   // Renamed: AgentTabOwners' give and release call them, beside its own `release`.
   own as ownTab,
   ownerOf,
@@ -319,6 +338,7 @@ const COMMANDS = {
       ...(via ? { via } : {}),
     };
     AgentGate.connect(conn, state.agent, session);
+    sessionBegins(conn, actingName(state.agent, conn));
     // An older vimma-ctl keeps its own tools, since every command is checked here all the same;
     // the user learns why an agent lacks newer ones (spec ship-vimma-ctl, decision 6).
     // Once per client name and version a session, so a client that reconnects, or opens
@@ -417,8 +437,129 @@ export function forgetListedSites(conn: ConnId) {
   listedSites.forget(conn);
 }
 
+/**
+ * Each MCP connection's session of tabs (docs/specs/agent-one-question.md behaviour 17): its key,
+ * the name its notice gives it, and whether a reconnect of its `vimma-ctl mcp` process may claim
+ * it within the window of M5.
+ */
+const live: Map<ConnId, { key: string; who: string; parked: boolean }> = new Map();
+/** The sessions whose connection closed, each with the timer that ends it. */
+const ending: Map<string, number> = new Map();
+
+/** For tests only (Cu.isInAutomation): the reconnect window a session's end waits, in ms. */
+export const AgentTabEnds = { _windowMsForTests: null as number | null };
+
+const endWindow = () =>
+  Cu.isInAutomation && AgentTabEnds._windowMsForTests !== null
+    ? AgentTabEnds._windowMsForTests
+    : RECONNECT_MS;
+
+/** MCP connection `conn` said hello: its session's tabs are its own, a pending end withdrawn. */
+function sessionBegins(conn: ConnId, who: string) {
+  const session = AgentGate.sessionOf(conn);
+  const key = setSession(conn, session);
+  live.set(conn, { key, who, parked: session !== undefined });
+  const timer = ending.get(key);
+  if (timer !== undefined) {
+    lazy.clearTimeout(timer);
+    ending.delete(key);
+  }
+}
+
+/**
+ * Closes the tabs of the agent workspace that `mine` names, as a session's or a task's end does
+ * (behaviour 17, core planTabsEnd): but for a tab handed to the user and not yet visited and a
+ * tab the user is looking at, and with a window's last one blanked instead of closed.
+ */
+function closeTabsOf(mine: (tab: Tab) => boolean): { closed: number; kept: number } {
+  const plan = planTabsEnd(
+    workspaceTabs().map(({ tabs }) =>
+      tabs.map((tab) => ({
+        tab,
+        mine: mine(tab),
+        handed: AgentHandoff.marked(tab),
+        selected: !!tab.selected,
+      })),
+    ),
+  );
+  const shared = WorkspaceStore.agent?.userContextId;
+  let closed = 0;
+  for (const tab of [...plan.close, ...plan.blank]) {
+    const win = tab.ownerDocument?.defaultView as unknown as Win | null;
+    if (!win || win.closed || tab.closing) continue;
+    if (plan.blank.includes(tab)) {
+      // The workspace's last tab: a start page takes its place, in the workspace's own
+      // container, so that the next task finds an idle tab (decision 17).
+      const ww = WindowWorkspaces.get(win);
+      if (!ww || shared === null || shared === undefined) continue;
+      ww.quietly(() =>
+        win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
+          userContextId: shared,
+          tabIndex: tab.index + 1,
+          inBackground: true,
+          skipAnimation: true,
+        }),
+      );
+    }
+    win.gBrowser.removeTab(tab, {
+      closeWindowWithLastTab: false,
+      skipPermitUnload: true,
+      animate: false,
+    });
+    closed++;
+  }
+  return { closed, kept: plan.keep.length };
+}
+
+/** Session `key` ended, unless a reconnect claimed it: Vimma closes the tabs it opened. */
+function endSession(key: string, who: string) {
+  ending.delete(key);
+  if ([...live.values()].some((l) => l.key === key)) return;
+  const { closed, kept } = closeTabsOf((tab) => sessionOfTab(tab) === key);
+  forgetSession(key);
+  const notice = tabsEndNotice(who, closed, kept);
+  if (notice) AgentGate.notify(notice);
+}
+
+/**
+ * MCP connection `conn` closed: its session ends now, or, when a reconnect of its `vimma-ctl mcp`
+ * process may claim it, once the window of M5 has passed without one (decision 17).
+ */
+function sessionCloses(conn: ConnId) {
+  const s = live.get(conn);
+  if (!s) return;
+  live.delete(conn);
+  if ([...live.values()].some((l) => l.key === s.key)) return;
+  if (!s.parked) endSession(s.key, s.who);
+  else if (!ending.has(s.key)) {
+    ending.set(
+      s.key,
+      lazy.setTimeout(() => endSession(s.key, s.who), endWindow()),
+    );
+  }
+}
+
+// docs/specs/agent-one-question.md behaviour 19: `:mcp` names each connected agent's open tabs.
+McpHost.useAgentTabs(() => {
+  const seen = new Set<string>();
+  const out: { who: string; ids: string[] }[] = [];
+  for (const [conn, l] of live) {
+    if (seen.has(l.key)) continue;
+    seen.add(l.key);
+    let ids: string[] = [];
+    try {
+      ids = ownTabs(agentWorkspace(conn), conn).map((t) => tabId(t));
+    } catch {
+      // no agent workspace: no tabs
+    }
+    out.push({ who: l.who, ids });
+  }
+  return out;
+});
+
 /** The connection closed: forget its opens and loads. */
 export function forgetAgentConnection(conn: ConnId) {
+  sessionCloses(conn);
   signInTasks.delete(conn);
   forgetUserSites(conn);
   opens.forget(conn);
@@ -548,6 +689,24 @@ export const AgentTabOwners = {
   }): Promise<number[]> {
     await WorkspaceStore.init();
     return WorkspaceStore.cleanConversationContainers(ids);
+  },
+  /**
+   * A task of conversation `conn` begins (docs/specs/agent-one-question.md behaviour 17): the tabs
+   * its agent opens from now on are this task's, and so is the tab the last task used last.
+   */
+  taskStarted(conn: ConnId) {
+    startTask(conn, this.lastTab(conn));
+  },
+  /**
+   * The task of conversation `conn` ended: Vimma closes the tabs it opened, but the one its agent
+   * used last, a tab handed to the user and the tab the user is looking at (behaviour 17).
+   * @returns the transcript's notice, or null when nothing was closed or kept
+   */
+  taskEnded(conn: ConnId): string | null {
+    const key = taskKey(conn);
+    const last = this.lastTab(conn);
+    const { closed, kept } = closeTabsOf((tab) => tab !== last && isKeyTab(tab, key));
+    return tabsEndNotice("this task", closed, kept);
   },
   /** The conversation's agent tab it used last, or null. */
   lastTab(conn: ConnId): Tab | null {

@@ -18,6 +18,7 @@ import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
 import { TAB_SEARCH_CLOSED_DEFAULT } from "../ui/tabsearch-closed.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
+import { MAX_TABS } from "../agent/agent-owners.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
@@ -145,6 +146,7 @@ export type UserConfig = {
     clamav_max_age_days?: number;
     open_per_minute?: number;
     load_per_minute?: number;
+    max_tabs?: number;
     api_per_minute?: number;
     api_propose?: string;
     save_max_chars?: number;
@@ -709,6 +711,8 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     // vimma-mcp decision 46: agent-open's two rates, from the agent gate's own defaults.
     open_per_minute: OPEN_RATE.max,
     load_per_minute: LOAD_RATE.max,
+    // docs/specs/agent-one-question.md decision 16: the tabs one agent session may hold open.
+    max_tabs: MAX_TABS.default,
     // docs/specs/agent-apis.md decision 17 and behaviour 22.
     api_per_minute: API_RATE.max,
     api_propose: "ask",
@@ -1309,6 +1313,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "load_per_minute",
             m.load_per_minute,
             "pages an agent may load into its open tabs a minute (1–600)",
+          ),
+          set(
+            "max_tabs",
+            m.max_tabs,
+            "tabs one agent may hold open; an open past it is refused (1–30)",
           ),
           set(
             "api_per_minute",

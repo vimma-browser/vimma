@@ -199,8 +199,10 @@ add_setup(async () => {
 addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   await openChat();
   await runTask(script([openStep(PAGE), openStep(LONG), { reply: "opened both" }]));
-  const page = await tabAt(PAGE);
-  const long = await tabAt(LONG);
+  const long = await tabAt(LONG, /long agent fixture/i);
+  // The task's end closed the tab it no longer used (agent-one-question behaviour 17).
+  const at = (url: string) => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === url);
+  await waitUntil(() => !at(PAGE), "the task's other tab closed when it ended");
   Assert.equal(activeName(), "main", "the agent opened its tabs in the background");
   await normalMode();
   EventUtils.synthesizeKey("g");
@@ -215,13 +217,19 @@ addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   EventUtils.synthesizeKey("^", { shiftKey: true });
   await waitUntil(() => activeName() === "main", "ctrl+b ^ returned to the main workspace");
 
-  // The agent reads the first tab: that one is now the one it used last.
+  // The next task opens a tab, then reads the kept one: that one is now the one it used last,
+  // so it stays and the new tab closes at the task's end.
   const result = await runTask(
-    script([{ call: "vimma_read_page", args: { tab: idOf(page) } }, { reply: "read" }]),
+    script([
+      openStep(PAGE),
+      { call: "vimma_read_page", args: { tab: idOf(long) } },
+      { reply: "read" },
+    ]),
   );
-  Assert.ok(toolText(result).includes("Agent fixture"), "the agent read the first tab");
+  Assert.ok(toolText(result).includes("Long agent fixture"), "the agent read the kept tab");
+  await waitUntil(() => !at(PAGE), "the tab it opened and left closed");
   await runCommandLine("agent tab");
-  await waitUntil(() => gBrowser.selectedTab === page, ":agent tab selected the tab read last");
+  await waitUntil(() => gBrowser.selectedTab === long, ":agent tab selected the tab read last");
   Assert.equal(activeName(), agent().name, "in the agent workspace");
 });
 

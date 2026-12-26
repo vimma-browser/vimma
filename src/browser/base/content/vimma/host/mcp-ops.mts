@@ -59,6 +59,11 @@ let taskSites: TaskSitesApi = {
   inConfig: () => false,
   end: () => false,
 };
+/**
+ * Each connected MCP agent's open tabs (docs/specs/agent-one-question.md behaviour 19), handed in
+ * by ctl/agent-commands.mts as it loads (ADR-026 decision 4).
+ */
+let agentTabs: () => { who: string; ids: string[] }[] = () => [];
 /** Told by ctl/agent-sites.mts when a task's sites change, so an open `:mcp sites` relists. */
 export const TASK_SITES_TOPIC = "vimma-task-sites-changed";
 
@@ -224,6 +229,11 @@ export const McpHost = {
     taskSites = api;
   },
 
+  /** ctl/agent-commands.mts's list of each MCP agent's open tabs, for `:mcp`. */
+  useAgentTabs(list: () => { who: string; ids: string[] }[]) {
+    agentTabs = list;
+  },
+
   /**
    * `:mcp sites`' rows (docs/specs/agent-browser-parity.md behaviour 14): each connected agent's
    * grant, the sites its task may use and the buttons `a` allowed, read now.
@@ -325,6 +335,7 @@ export const McpHost = {
           now: Date.now(),
           // agent-apis behaviour 42: each standing write allowance with its count.
           allowances: gate.writeAllowances(),
+          tabs: agentTabs(),
         });
         // Decision 29: full control's state too, since an agent could use it.
         return `${mcpStatus({ ...this.state, workspace: name })}${activity} · ${ControlHost.status()}`;

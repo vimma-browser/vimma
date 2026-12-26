@@ -211,7 +211,13 @@ addTidyTask(async function test_an_owned_tab_carries_its_conversation_and_y_give
 });
 
 addTidyTask(async function test_n_leaves_the_tabs_to_no_one_and_removes_the_marks() {
+  // The user watches the agent workspace, so the task's end keeps the tab they look at besides
+  // the one its agent used last (agent-one-question behaviour 17): two tabs to offer.
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
+  const byName = (name: string) => found(ww.model.workspaces.find((w) => w.name === name)).id;
+  ww.switchTo({ id: byName("agent") });
   await ranTask([PAGE, OTHER]);
+  ww.switchTo({ id: byName("main") });
   const tabs = agentTabs();
   Assert.equal(tabs.length, 2, "the task opened two tabs");
   const c = await restart();

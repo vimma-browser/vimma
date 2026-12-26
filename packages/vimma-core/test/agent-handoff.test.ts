@@ -271,4 +271,13 @@ describe(":mcp log (mcp-drive D14)", () => {
     expect(row("payment")).toBe("refused (a payment, handed to you)");
     expect(row("handed")).toBe("refused (the tab is handed to you)");
   });
+
+  // docs/specs/agent-one-question.md behaviours 16 and 18.
+  test("a close of the user's tab and an open past the cap say so", () => {
+    const row = (outcome: "not-yours" | "tab-cap") =>
+      logCells({ at: 0, client: "codex", tool: "vimma_open", title: "", detail: "", outcome })
+        .outcome;
+    expect(row("not-yours")).toBe("refused (not a tab the agent opened)");
+    expect(row("tab-cap")).toBe("refused (too many tabs open)");
+  });
 });

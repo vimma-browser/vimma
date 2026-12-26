@@ -1727,11 +1727,22 @@ function checkOpenResult(result: Obj, errors: string[]) {
       "loadError",
       "read",
       "unread",
+      "idle",
+      "count",
     ],
     errors,
     "result.",
   );
   checkFields(result, "result", { strings: ["tab"] }, errors);
+  // docs/specs/agent-one-question.md behaviours 15 and 16: the idle tab it loaded into, or how
+  // many tabs the session holds once it opened a new one.
+  if ("idle" in result && result.idle !== true) errors.push("result.idle must be true");
+  if ("count" in result && !(isCount(result.count) && (result.count as number) >= 1)) {
+    errors.push("result.count must be an integer from 1");
+  }
+  if ("idle" in result && "count" in result) {
+    errors.push("result.idle and result.count do not come together");
+  }
   checkStepRead(result, errors);
   if ("elements" in result || "dropped" in result || "unlisted" in result) {
     checkFields(result, "result", { strings: ["url", "title"] }, errors);
@@ -2451,6 +2462,10 @@ function checkPageResult(result: Obj, command: string | undefined, errors: strin
       else {
         const shape = { strings: ["id", "url", "title"], flags: ["loading"] };
         checkFields(tab, `result.tabs[${i}]`, shape, errors);
+        // docs/specs/agent-one-question.md behaviour 19: whether the agent opened it.
+        if ("yours" in tab && typeof tab.yours !== "boolean") {
+          errors.push(`result.tabs[${i}].yours must be a boolean`);
+        }
       }
     });
   } else if (command === "agent-read") {

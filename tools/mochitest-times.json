@@ -182,6 +182,7 @@
   "browser_vimma_mcp_show.js": 11,
   "browser_vimma_mcp_step_read.js": 13,
   "browser_vimma_mcp_submit.js": 10,
+  "browser_vimma_mcp_tabs.js": 9,
   "browser_vimma_mcp_userinfo.js": 9,
   "browser_vimma_mcp_waits.js": 22,
   "browser_vimma_mozilla_services.js": 0,

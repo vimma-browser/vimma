@@ -1,6 +1,6 @@
 # Spec: agent-one-question
 
-Status: accepted (delivery 1, the payment refusal and the hand-off, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
+Status: accepted (delivery 1, the payment refusal and the hand-off, and delivery 2, the tabs, implemented) · Area: `packages/vimma-core/src/agent/` (`agent.ts`, `agent-checkpoint.ts`,
 `agent-prompt.ts`, `task-sites.ts`), `packages/vimma-core/src/config/defaults.ts`;
 `src/browser/base/content/vimma/` (`host/AgentGate.sys.mts`, `host/agent-ui.mts`,
 `host/agent-marks.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`,
@@ -231,8 +231,8 @@ model assumes, so it can ask less, not more.
     calling session opened, the idle tab it started in, or a tab a page opened from one of
     those. On any other tab of the agent workspace (one the user opened there, one the user gave,
     another session's) it is refused before anything is asked, with
-    `this tab is not one you opened: the user closes it`. Behaviour 17 closes only the same
-    tabs. An agent still reads and acts in a tab the user opened in the agent workspace, as
+    `this tab is not one you opened, so the user closes it: leave it open`. Behaviour 17 closes
+    only the same tabs. An agent still reads and acts in a tab the user opened in the agent workspace, as
     today (M2).
 
 19. `:mcp` lists, for each connected agent, the tabs it has open, and `vimma_tabs` marks each

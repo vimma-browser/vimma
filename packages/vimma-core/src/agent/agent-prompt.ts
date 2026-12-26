@@ -2578,6 +2578,9 @@ const OUTCOMES = Object.freeze({
   // docs/specs/agent-one-question.md behaviours 5 and 7.
   payment: "refused (a payment, handed to you)",
   handed: "refused (the tab is handed to you)",
+  // docs/specs/agent-one-question.md behaviours 16 and 18.
+  "not-yours": "refused (not a tab the agent opened)",
+  "tab-cap": "refused (too many tabs open)",
 });
 
 const OUTCOME_TEXT: Readonly<Record<string, string>> = OUTCOMES;

@@ -438,6 +438,7 @@ describe("mergeWithDefaults", () => {
         clamavMaxAgeDays: 7,
         openPerMinute: 15,
         loadPerMinute: 60,
+        maxTabs: 6,
         apiPerMinute: 120,
         apiPropose: "ask",
         saveMaxChars: 500000,
@@ -712,5 +713,26 @@ describe("[theme] font_size", () => {
     const text = formatDefaultsToml();
     expect(text).toMatch(/^font_size = 13 +# /m);
     expect(text).not.toContain("CSS font list");
+  });
+});
+
+// docs/specs/agent-one-question.md behaviour 16, decision 16.
+describe("[mcp] max_tabs", () => {
+  test("[mcp] max_tabs takes 1 to 30 and defaults to 6", () => {
+    expect(parseConfig("").config?.mcp.maxTabs).toBe(6);
+    expect(mergeWithDefaults({}).mcp.maxTabs).toBe(6);
+    expect(formatDefaultsToml()).toMatch(/^max_tabs = 6 +# .*$/m);
+    for (const n of [1, 6, 30]) {
+      const r = parseConfig(toml("[mcp]", `max_tabs = ${n}`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.mcp.maxTabs).toBe(n);
+    }
+    for (const n of [0, 31, -1]) {
+      expect(oneError(toml("[mcp]", `max_tabs = ${n}`))).toEqual({
+        line: 2,
+        path: "mcp.max_tabs",
+        message: "must be an integer between 1 and 30",
+      });
+    }
   });
 });

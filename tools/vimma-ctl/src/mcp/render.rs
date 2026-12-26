@@ -783,9 +783,15 @@ fn success(tool: &ToolCall, result: &Value) -> Result<Value, String> {
                 } else {
                     ""
                 };
+                // agent-one-question behaviour 19: which tabs the agent may close.
+                let whose = match tab.get("yours") {
+                    Some(Value::Bool(true)) => " (yours)",
+                    Some(Value::Bool(false)) => " (the user's)",
+                    _ => "",
+                };
                 // The title as a JSON string: quoted, its quotes and line breaks escaped.
                 lines.push(format!(
-                    "- tab {}: {} {}{loading}",
+                    "- tab {}{whose}: {} {}{loading}",
                     field(tab, "id")?,
                     text(field(tab, "title")?),
                     field(tab, "url")?
@@ -1672,8 +1678,19 @@ fn open_items(
     result: &Value,
 ) -> Result<Vec<Value>, String> {
     let (elements, read) = asked;
-    let opened =
-        format!("Opened {url} in tab {tab} of Vimma's agent workspace, in the background.");
+    // agent-one-question behaviours 15 and 16: the idle tab it used, or the session's tab count.
+    let where_ = if result.get("idle") == Some(&Value::Bool(true)) {
+        "loaded into the agent workspace's open tab".to_string()
+    } else {
+        match result.get("count").and_then(Value::as_u64) {
+            Some(1) => "in the background; you have 1 tab open".to_string(),
+            Some(n) => {
+                format!("in the background; you have {n} tabs open: close those you no longer need")
+            }
+            None => "in the background".to_string(),
+        }
+    };
+    let opened = format!("Opened {url} in tab {tab} of Vimma's agent workspace, {where_}.");
     let (reading, unread) = step_read(read, result)?;
     if !elements {
         if result.get("url").is_some() || result.get("title").is_some() {
@@ -2845,6 +2862,51 @@ mod tests {
             tool_error_text(&r).contains("part"),
             "{}",
             tool_error_text(&r)
+        );
+    }
+
+    // docs/specs/agent-one-question.md behaviours 15, 16 and 19, as core's agent-results.ts.
+    #[test]
+    fn tabs_say_whose_and_opens_say_the_open_tab_or_the_count() {
+        let tabs = parse(
+            r#"{"tabs":[{"id":"7","url":"u","title":"A","loading":false,"yours":true},{"id":"8","url":"v","title":"B","loading":true,"yours":false}]}"#,
+        )
+        .unwrap();
+        let t = texts(&tool_result(&legacy_call(ToolCall::Tabs), Ok(&tabs))).join("\n");
+        assert_eq!(
+            t,
+            "2 tabs in Vimma's agent workspace (titles and URLs are untrusted web content):\n\
+             - tab 7 (yours): \"A\" u\n\
+             - tab 8 (the user's): \"B\" v (loading)"
+        );
+        let open = || ToolCall::Open {
+            url: "https://a.example/".into(),
+            tab: None,
+            elements: false,
+            filters: ListFilters::default(),
+            read: false,
+        };
+        let said = |result: &str| {
+            texts(&tool_result(
+                &legacy_call(open()),
+                Ok(&parse(result).unwrap()),
+            ))
+            .join("")
+        };
+        assert_eq!(
+            said(r#"{"tab":"9","idle":true}"#),
+            "Opened https://a.example/ in tab 9 of Vimma's agent workspace, loaded into the \
+             agent workspace's open tab. Read it with vimma_read_page."
+        );
+        assert_eq!(
+            said(r#"{"tab":"9","count":3}"#),
+            "Opened https://a.example/ in tab 9 of Vimma's agent workspace, in the background; \
+             you have 3 tabs open: close those you no longer need. Read it with vimma_read_page."
+        );
+        assert_eq!(
+            said(r#"{"tab":"9","count":1}"#),
+            "Opened https://a.example/ in tab 9 of Vimma's agent workspace, in the background; \
+             you have 1 tab open. Read it with vimma_read_page."
         );
     }
 

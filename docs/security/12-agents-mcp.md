@@ -282,11 +282,11 @@ each asked, rated (M3's load and new-tab rates) and logged as before, and an age
 the advice is held by the same limits. Closing adds no reach either. `vimma_close_tab` was
 already a tool: it is asked unless a grant covers it, and under a grant it runs unasked and
 removes the tab without the page's `beforeunload` prompt, which is why the instructions keep a
-tab the user is to finish. For an MCP agent the gate does not record which connection opened a
-tab, so a close reaches any agent-workspace tab no conversation owns (one another MCP session
-opened, or one the user put there), as before; "the tabs it opened"
-narrows what a model is told to close, not what it can close. A built-in agent's conversation
-closes only its own tabs.
+tab the user is to finish. (Since changed by [agent-one-question](../specs/agent-one-question.md)
+behaviours 15 to 19: Vimma records which tabs each MCP session and each conversation's task
+opened, so a close reaches only those tabs (M113), a session holds at most `[mcp] max_tabs` of
+them (M114), and Vimma closes them when the session or the task ends (M115). The advice stays,
+since an agent that closes its tabs as it goes holds fewer while it works.)
 
 Under [agent-apis](../specs/agent-apis.md) decision 23 (since changed), the same instructions
 tell an agent to propose a service with `vimma_api_propose` when the user points it to the
@@ -512,12 +512,30 @@ can read it out of `vimma-ctl`'s memory runs as the user and can read the token 
   [`test_agent_role_has_its_own_switch`](../../tests/browser/browser_vimma_mcp_agent.ts)
 - M6. `agent-open` **must** load only http and https, of at most 2,048 characters (an address
   the agent wrote itself; a longer link on a page is followed by its label), in the agent
-  container (a conversation's own, M80), never routed and never in the foreground: your
-  window keeps its workspace, selected tab and focus. From an agent's request naming an agent
+  container (a conversation's own, M80), never routed, never taking focus and never switching
+  the workspace: your window keeps its workspace and focus, and the selected tab of every other
+  workspace. An open with no `tab` **must** load into the agent workspace's idle tab when there
+  is one ([agent-one-question](../specs/agent-one-question.md) behaviour 15, decision 15): a tab
+  of the agent workspace's own container, in a normal window, not pinned, not loading and
+  holding no typed address, that no conversation and no agent session has, whose current page
+  and whole session history are only `about:blank`, `about:newtab`, `about:home` or Vimma's
+  start page; with several, the selected one, else the one selected last. It is chosen after
+  the question, and is the session's at once (M113), so that two opens never share it. An MCP
+  agent's open loads into it in place, so that a window showing the agent workspace shows the
+  task in the tab it had selected; a conversation's open, and an open whose idle tab has no
+  browser yet or was not restored yet, reopens it as a new tab of the conversation's (or the
+  workspace's) container in its place, selected when it was, and closes it. No page of the
+  user's, no history entry and no cookie reaches an agent through it, since only a tab that
+  showed nothing but blank and start pages counts. From an agent's request naming an agent
   tab until its reply, including while Vimma waits for your answer, that tab's content process runs at foreground priority (`nsIRemoteTab.priorityHint`).
   This schedules the whole process, which holds only tabs of the agent container, and neither
   shows nor renders anything.
   [`test_agent_open_is_background_and_checked`](../../tests/browser/browser_vimma_mcp_agent.ts),
+  [`test_the_first_open_loads_into_the_idle_tab_and_adds_none`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_a_tab_that_showed_a_page_is_not_idle`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_a_conversation_gets_the_idle_tab_in_its_own_container`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`a tab that has shown only a blank or start page is idle`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`of several idle tabs, the selected one, else the one selected last`](../../packages/vimma-core/test/agent-owners.test.ts),
   [`test_a_command_runs_its_tab_at_foreground_priority`](../../tests/browser/browser_vimma_mcp_agent.ts),
   [`agent-open: only http and https, at most 2048 characters, an optional tab`](../../packages/vimma-core/test/control-v2.test.ts),
   [`agent-open: a string URL of at most 2048 characters, no DEL, a tab id if any`](../../packages/vimma-core/test/control-edges.test.ts),
@@ -4706,6 +4724,66 @@ later`, the status bar's `▲ agent 1 for you` while a handed-over tab is unvisi
   [`test_a_second_ctrl_b_shift_a_ends_the_grants_while_a_tab_waits`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_a_question_that_comes_while_the_line_is_open_takes_its_place`](../../tests/browser/browser_vimma_mcp_handoff.ts),
   [`test_the_desktop_notification_names_no_site_or_amount`](../../tests/browser/browser_vimma_mcp_handoff.ts)
+- M113. `agent-close`, and Vimma's close at a session's or a task's end (M115), **must** act
+  only on a tab the calling session opened, the idle tab it started in (M6), or a tab a page or
+  the user opened from one of those (tabbrowser's `openerTab`, walked as the conversations'
+  ownership walks it); never on a tab the user opened or gave, or another session's
+  ([agent-one-question](../specs/agent-one-question.md) behaviour 18, decision 18). A session is
+  an MCP connection's `vimma-ctl mcp` process when the gate took its session id (M5), so a
+  reconnect of that process keeps its tabs, else the connection; for a conversation of Vimma's
+  own agent, the conversation. Another tab **must** be refused before anything is asked, with
+  `this tab is not one you opened, so the user closes it: leave it open` and a `:mcp log` row
+  `refused (not a tab the agent opened)`, with or without a grant, and checked again after the
+  question. Which session opened a tab is recorded by Vimma from its own opens and the tabs'
+  openers, in memory, never from anything an agent or a page says. Reading and acting in a tab
+  the user opened in the agent workspace stay allowed (M2), since the user put it there for
+  agents. `vimma_tabs` marks each tab `yours` (the session's) or `the user's`. Not covered: a
+  tab the user opens from an agent's tab (a link opened in a new tab) is the agent's by its
+  opener; after a restart no tab is any session's, so no agent closes a tab restored from before
+  it.
+  [`an MCP session owns the tabs it opened and those opened from them`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`the idle tab a session started in is its own`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`property: no sequence of opens and closes makes a session own a tab the user opened`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a session is its vimma-ctl mcp process when it has one, else its connection`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`test_an_agent_cannot_close_a_tab_the_user_opened`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`tabs_say_whose_and_opens_say_the_open_tab_or_the_count`](../../tools/vimma-ctl/src/mcp/render.rs)
+- M114. A session **must not** hold more than `[mcp] max_tabs` tabs it opened (M113: those
+  opened from them count; 6 by default, 1 to 30, read from `config.toml` only)
+  ([agent-one-question](../specs/agent-one-question.md) behaviour 16, decision 16): an open with
+  no `tab` that would pass it, a load into the idle tab included, **must** be refused before
+  anything is asked, and checked again after the question, with
+  `you have 6 tabs open (1, 4, 7, 9, 12, 15): close one with vimma_close_tab, or load the address into one of them with tab`
+  and a `:mcp log` row `refused (too many tabs open)`, so that an agent that loops or ignores
+  its instructions is stopped early without a question to the user. A load into a tab the
+  session names is not counted. An open of a new tab says in its result how many tabs the
+  session then holds. M3's rates are unchanged.
+  [`the cap names the open tabs and both ways on`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`[mcp] max_tabs takes 1 to 30 and defaults to 6`](../../packages/vimma-core/test/config.test.ts),
+  [`test_an_open_past_max_tabs_is_refused_and_names_the_open_tabs`](../../tests/browser/browser_vimma_mcp_tabs.ts)
+- M115. When a session ends, Vimma **must** close the tabs it opened (M113)
+  ([agent-one-question](../specs/agent-one-question.md) behaviour 17, decision 17), but for a
+  tab handed to the user and not yet visited (M112), a tab selected in a window that shows the
+  agent workspace, and the last tab of the agent workspace in a window, which is replaced with a
+  new tab of the workspace's own container showing the start page, so that a checkout left to
+  pay stays, nothing disappears under the user's eyes, and the next agent finds an idle tab
+  (M6). An MCP session ends when its connection closes and, for one with a `vimma-ctl mcp`
+  session id, only once no reconnect of that process claimed it within M5's two minutes, so
+  that a suspended laptop keeps a task's tabs. A task of a conversation of Vimma's own agent
+  closes, when it ends, the tabs that task opened, but the tab its agent used last, which the
+  next task takes over, and the tabs kept as above; deleting the conversation closes its tabs
+  with its container, as before (M80). A notice says what was done:
+  `closed 3 tabs of claude-code · kept 1 it left for you`. Ending a grant (`ctrl+b shift+a`,
+  `:mcp revoke`) **must not** close anything, since the session may ask again. A tab is closed
+  without its page's `beforeunload` prompt, as `agent-close` closes one. Not covered: a session
+  that ended while Vimma was closed has nothing closed after a restart (M113).
+  [`a session's end closes its tabs but those left for the user and the last`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`the notice says what was closed and what was kept`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`test_a_session_that_ends_has_its_tabs_closed_after_the_reconnect_window`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_a_reconnect_within_two_minutes_keeps_the_tabs`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_a_handed_off_tab_and_the_selected_tab_are_kept`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_the_last_tab_is_blanked_not_closed`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_the_users_tabs_survive_a_sessions_end`](../../tests/browser/browser_vimma_mcp_tabs.ts),
+  [`test_ending_a_grant_closes_nothing`](../../tests/browser/browser_vimma_mcp_tabs.ts)
 - M75. A file Vimma's own agent saves (`agent-save`, the built-in agent's `vimma_save`,
   [agent-export](../specs/agent-export.md) behaviours 6 to 12), and an API reply any agent saves
   with `save_as` (below), is an agent download: it **must**

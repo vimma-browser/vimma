@@ -1260,6 +1260,10 @@ addTidyTask(async function test_opened_from_another_workspace_reads_none_of_its_
 addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_questions() {
   await openChat();
   // Vimma's own agent has the MCP agents' rates (vimma-mcp decision 46): 15 new tabs a minute.
+  // The tab count's limit (agent-one-question behaviour 16) is raised so the rate is reached.
+  const mcpBefore = McpHost.config;
+  McpHost.configure({ ...mcpBefore, maxTabs: 30 } as McpConfig);
+  registerCleanupFunction(() => McpHost.configure(mcpBefore));
   const opens = Array.from({ length: 16 }, () => openStep(PAGE));
   send(script([...opens, { reply: "all opened" }]));
   const entries = () => AgentChat.transcript(openId()).entries;
