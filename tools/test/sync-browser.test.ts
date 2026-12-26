@@ -198,7 +198,7 @@ describe("sync-browser", () => {
       // amaro 2 writes (stripTypes checks where).
       const declaration = (j: number) =>
         /(^|\n)[ \t]*$/.test(text.slice(0, j)) &&
-        /^(export|import|type|interface|function)\b/.test(text.slice(j)) &&
+        /^(export|import|type|interface|function|namespace)\b/.test(text.slice(j)) &&
         /^;[ ]*(\n|$)/.test(copy.slice(j));
       expect(
         copy.split("").every((c, j) => c === text[j] || c === " " || (c === ";" && declaration(j))),

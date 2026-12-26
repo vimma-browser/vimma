@@ -341,7 +341,8 @@ Writing a core module in TypeScript:
   layouts in which amaro moves or adds text instead of blanking it: a return type on its own line
   before `=>`, and a type declaration after a line without a semicolon, at the top of a function
   body, or with a comment after its first line. amaro writes a `;` over the first letter of a
-  type declaration (`type`, `interface`, `import type`, `export type`, an overload) that follows a
+  type declaration (`type`, `interface`, `import type`, `export type`, an overload, a namespace of
+  types) that follows a
   `}` or opens the module; sync-core accepts that `;` only on a line of its own (ADR-027,
   decision 4).
 - A relative import names the real file, `./x.ts` or `../keys/x.ts`, because Node runs core

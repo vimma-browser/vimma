@@ -593,7 +593,7 @@ describe("TypeScript core modules", () => {
     if (out.length !== source.length) return `length ${source.length} -> ${out.length}`;
     const declaration = (i: number) =>
       /(^|\n)[ \t]*$/.test(source.slice(0, i)) &&
-      /^(export|import|type|interface|function)\b/.test(source.slice(i)) &&
+      /^(export|import|type|interface|function|namespace)\b/.test(source.slice(i)) &&
       /^;[ ]*(\n|$)/.test(out.slice(i));
     for (let i = 0; i < source.length; i++) {
       if (out[i] === ";" && declaration(i)) continue;
@@ -744,8 +744,48 @@ describe("TypeScript core modules", () => {
         "f() /* } */\ntype T = 1;\n",
         "f() /* } */\n;          \n",
       ],
-      ["after a `}` in a template", "`${a}\ntype T = 1;\n`;\n", "`${a}\n;          \n`;\n"],
-      ["after a `}` in a string", 'f("a}\\\ntype T = 1;\n");\n', 'f("a}\\\n;          \n");\n'],
+      [
+        "after a `}` in a template's substitution",
+        "`\n${a}\ntype T = 1;\n`;\n",
+        "`\n${a}\n;          \n`;\n",
+      ],
+      ["after a `}` in a template's text", "`a}\ntype T = 1;\n`;\n", "`a}\n;          \n`;\n"],
+      [
+        "after a line with a string that ends in `}`",
+        "x = '{' + {}\ntype T = 1;\n",
+        "x = '{' + {}\n;          \n",
+      ],
+      [
+        "after a block comment with code after its end",
+        "{\n}\n/* a */ if (b) // */\ntype T = 1;\n",
+        "{\n}\n/* a */ if (b) // */\n;          \n",
+      ],
+      [
+        "after a `/*` in a template taken for a comment",
+        "`\n}\n/* `;\nif (b) /*\n} */\ntype\n(g)();\n",
+        "`\n}\n/* `;\nif (b) /*\n} */\n;   \n(g)();\n",
+      ],
+      [
+        "after a comment hidden by a U+2028",
+        "f();\u2028if (b) // }\ntype\n(g)();\n",
+        "f();\u2028if (b) // }\n;   \n(g)();\n",
+      ],
+      [
+        "after a comment hidden by a CR",
+        "f();\rif (b) // }\ntype\n(g)();\n",
+        "f();\rif (b) // }\n;   \n(g)();\n",
+      ],
+      [
+        "after a `}` the stripper uncovered",
+        "const k = a || {} ||\n  type\n  (g);\n",
+        "const k = a || {}   \n  ;   \n  (g);\n",
+      ],
+      [
+        "after a `}` above a line the stripper blanked",
+        "x = {}\n||\ntype\n(g);\n",
+        "x = {}\n  \n;   \n(g);\n",
+      ],
+      ["after a `}` at the end of code", "{\n}\n} type T = 1;\n", "{\n}\n} ;          \n"],
       [
         "after a directive that is not first",
         'f();\n"use strict";\ntype T = 1;\n',
@@ -778,8 +818,14 @@ describe("TypeScript core modules", () => {
       ["a `(` in its place", "{\n}\ntype T = 1;\n", "{\n}\n(          \n"],
     ] as const) {
       expect(faulty, name).toHaveLength(source.length);
+      // Refused at the added character: the first that is neither the source's nor a blank,
+      // but past the interface's own `;`, which the check takes.
+      let at = name === "over a member of an erased interface" ? faulty.indexOf("  ;") + 2 : 0;
+      while (faulty[at] === source[at] || (faulty[at] === " " && source[at] !== "\n")) at++;
+      const before = source.slice(0, at);
+      const where = `${before.split("\n").length}:${at - before.lastIndexOf("\n")}`;
       expect(() => stripTypes(source, "keys/k.ts", () => faulty), name).toThrow(
-        /sync-core: keys\/k\.ts:\d+:\d+: .*not only blank/,
+        new RegExp(`sync-core: keys/k\\.ts:${where}: .*not only blank`),
       );
     }
     // amaro 2 also writes a `;` after a line that does not end in `;` or `}` and at the top of a
@@ -787,6 +833,7 @@ describe("TypeScript core modules", () => {
     for (const [source, line] of [
       ["const a = 1\ntype T = number\n[a].join();\n", 2],
       ["export function f(): number {\n  type T = number;\n  return 1;\n}\n", 2],
+      ['type T = number;\n"use strict";\nx = 1;\n', 1],
       ["export function f() {\n}\ntype T = number; // T\n", 3],
     ] as const) {
       expect(() => stripTypes(source, "keys/k.ts"), source).toThrow(
