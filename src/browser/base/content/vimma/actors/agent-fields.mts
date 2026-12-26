@@ -1515,8 +1515,10 @@ function textMark(doc: Document) {
 /**
  * What a click could change in place in `doc` (#510), to compare with `pageChanges` after it:
  * the clicked element and the other listed elements as `vimma_elements` describes them (no
- * sensitive value, M31) and whether each is shown, the page's text, and its visible dialogs.
- * Kept in this process: the parent only ever gets the words of `pageChanges`.
+ * sensitive value, M31) and whether each is shown, the page's text, its visible dialogs, and
+ * the state of the clicked element's widget and of the focused element (#2618).
+ * Kept in this process: the parent only ever gets the words of `pageChanges` and indexes into
+ * `listed`.
  * @param listed  undefined: gone
  * @param clicked  its index in `listed`
  */
@@ -1529,30 +1531,194 @@ export function pageMarks(doc: Document, listed: (Element | undefined)[], clicke
     described.set(el, JSON.stringify([elements[i], shown]));
   });
   const markOf = (el: Element | undefined) => (el && described.get(el)) ?? "gone";
+  const focus = focusedIn(doc);
   return {
+    els: listed,
     clicked: markOf(listed[clicked]),
     listed: listed.filter((_, i) => i !== clicked).map(markOf),
     text: textMark(doc),
     dialogs: new Set(
       [...doc.querySelectorAll(PAGE_DIALOGS)].filter((el) => el.checkVisibility?.() ?? true),
     ),
+    focus,
+    states: watchedStates(listed[clicked]?.isConnected ? listed[clicked] : null, focus),
   };
 }
 
 /**
  * Which parts of the page changed since `before` (#510), in core's fixed words
- * (FRAME_CHANGES): a dialog counts when one is shown that was not before.
+ * (FRAME_CHANGES): a dialog counts when one is shown that was not before. A widget's state
+ * (#2618) is compared on the elements watched before the step; `on` are the indexes in the
+ * list of the elements it turned selected, checked or pressed, `focused` the one the focus or
+ * the active item moved to.
  */
 export function pageChanges(
   before: ReturnType<typeof pageMarks>,
   now: ReturnType<typeof pageMarks>,
-): string[] {
+): { changed: string[]; on: number[]; focused: number | null } {
   const changed = [];
   if (now.clicked !== before.clicked) changed.push("element");
   if (now.listed.some((mark, i) => mark !== before.listed[i])) changed.push("elements");
   if (now.text !== before.text) changed.push("text");
   if ([...now.dialogs].some((el) => !before.dialogs.has(el))) changed.push("dialog");
-  return changed;
+  const kinds = new Set<string>();
+  const turnedOn: Element[] = [];
+  let active: Element | null = null;
+  for (const [el, was] of before.states) {
+    if (!el.isConnected) continue;
+    const is = stateOf(el);
+    for (const kind of STATE_KINDS) {
+      if (is[kind] === was[kind]) continue;
+      kinds.add(kind);
+      if (kind === "focus") active = activeDescendant(el) ?? active;
+      else if (TURNED_ON.has(kind) && !isOn(kind, was[kind]) && isOn(kind, is[kind])) {
+        turnedOn.push(el);
+      }
+    }
+  }
+  if (now.focus !== before.focus) {
+    kinds.add("focus");
+    active = (now.focus && activeDescendant(now.focus)) ?? now.focus;
+  }
+  changed.push(...STATE_KINDS.filter((k) => kinds.has(k)));
+  const indexOf = (el: Element | null) => (el ? before.els.indexOf(el) : -1);
+  const on = [...new Set(turnedOn.map(indexOf).filter((i) => i >= 0))].slice(0, MAX_TURNED_ON);
+  const focused = kinds.has("focus") ? indexOf(active) : -1;
+  return { changed, on, focused: focused >= 0 ? focused : null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// A widget's state (#2618): what a key or a click on a WAI-ARIA widget changes without a word of
+// text, such as an option's aria-selected. Watched on the element of the step, the widget around
+// it, the widget's items, an element it controls, and the focused element, within a fixed bound.
+
+/** The kinds of state compared, in core's words (STATE_CHANGES). */
+const STATE_KINDS = ["selected", "checked", "expanded", "pressed", "value", "focus"] as const;
+type StateKind = (typeof STATE_KINDS)[number];
+/** The kinds whose element the result names when one turned on (core TURNED_ON). */
+const TURNED_ON: Set<StateKind> = new Set(["selected", "checked", "pressed"]);
+/** At most this many indexes in `on` (core MAX_TURNED_ON). */
+const MAX_TURNED_ON = 5;
+/** Composite widgets whose items a key moves between (WAI-ARIA 1.2, composite roles). */
+const WIDGET_ROLES = new Set([
+  "listbox",
+  "menu",
+  "menubar",
+  "tablist",
+  "tree",
+  "treegrid",
+  "grid",
+  "radiogroup",
+  "toolbar",
+  "combobox",
+]);
+/** The items of a widget whose state is watched. */
+const WIDGET_ITEMS =
+  '[role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], ' +
+  '[role="tab"], [role="treeitem"], [role="row"], [role="gridcell"], [role="radio"], ' +
+  '[role="checkbox"], [role="switch"], option, input[type="checkbox"], input[type="radio"]';
+/** How far up from an element its widget is looked for. */
+const WIDGET_UP = 8;
+/** At most this many items of a widget are watched, of the first nodes walked. */
+const WIDGET_ITEMS_MAX = 200;
+const WIDGET_WALK_MAX = 2000;
+/** At most this many ids of aria-controls or aria-owns are followed. */
+const CONTROLS_MAX = 4;
+
+/** The focused element of `doc`, inside the shadow trees it is in. */
+function focusedIn(doc: Document): Element | null {
+  let el = doc.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el && el !== doc.body && el !== doc.documentElement ? el : null;
+}
+
+/** The element `el`'s aria-activedescendant names, in its own tree. */
+function activeDescendant(el: Element): Element | null {
+  const id = el.getAttribute("aria-activedescendant");
+  const root = el.getRootNode() as Document | ShadowRoot;
+  return id && typeof root.getElementById === "function" ? root.getElementById(id) : null;
+}
+
+/** The composite widget around `el`, itself included, within WIDGET_UP steps. */
+function widgetOf(el: Element): Element | null {
+  let at: Element | null = el;
+  for (let i = 0; at && i <= WIDGET_UP; i++) {
+    if (at.localName === "select" || WIDGET_ROLES.has(at.getAttribute("role") ?? "")) return at;
+    at = at.parentElement ?? ((at.getRootNode() as ShadowRoot).host || null);
+  }
+  return null;
+}
+
+/** The elements `el`'s aria-controls and aria-owns name, such as a combobox's list box. */
+function controlledBy(el: Element): Element[] {
+  const root = el.getRootNode() as Document | ShadowRoot;
+  if (typeof root.getElementById !== "function") return [];
+  const ids = `${el.getAttribute("aria-controls") ?? ""} ${el.getAttribute("aria-owns") ?? ""}`;
+  return ids
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, CONTROLS_MAX)
+    .map((id) => root.getElementById(id))
+    .filter((c): c is HTMLElement => !!c);
+}
+
+/** The state of each element watched for a step on `target`, with `focus` the focused one. */
+function watchedStates(target: Element | null, focus: Element | null) {
+  const states: Map<Element, Record<StateKind, string>> = new Map();
+  const watch = (el: Element | null) => {
+    if (el && !states.has(el)) states.set(el, stateOf(el));
+  };
+  const widgets: Element[] = [];
+  for (const el of [target, focus]) {
+    if (!el) continue;
+    watch(el);
+    for (const w of [widgetOf(el), ...controlledBy(el)]) if (w) widgets.push(w);
+  }
+  for (const widget of widgets) {
+    watch(widget);
+    let items = 0;
+    let walked = 0;
+    const walker = widget.ownerDocument.createTreeWalker(widget, 1 /* SHOW_ELEMENT */);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (++walked > WIDGET_WALK_MAX || items >= WIDGET_ITEMS_MAX) break;
+      if ((node as Element).matches(WIDGET_ITEMS)) {
+        watch(node as Element);
+        items++;
+      }
+    }
+  }
+  return states;
+}
+
+/**
+ * `el`'s state of each kind, as a string only compared in this process: its ARIA states, and
+ * those its HTML element keeps as properties (a checkbox's checked, an option's selected, a
+ * field's value). A field's value is never sent, only that it changed.
+ */
+function stateOf(el: Element): Record<StateKind, string> {
+  const a = (name: string) => el.getAttribute(name) ?? "";
+  const input = isHTML(el, "input") ? el : null;
+  return {
+    selected: `${a("aria-selected")}|${a("aria-current")}|${isHTML(el, "option") ? el.selected : ""}`,
+    checked: `${a("aria-checked")}|${input ? `${input.checked}${input.indeterminate}` : ""}`,
+    expanded: `${a("aria-expanded")}|${el.localName === "details" ? el.hasAttribute("open") : ""}`,
+    pressed: a("aria-pressed"),
+    value:
+      `${a("aria-valuenow")}|${a("aria-valuetext")}|` +
+      (input || isHTML(el, "select") || isHTML(el, "textarea")
+        ? (el as HTMLInputElement).value
+        : ""),
+    focus: a("aria-activedescendant"),
+  };
+}
+
+/** Whether a state of `kind` as `stateOf` wrote it is on: selected, current, checked, pressed. */
+function isOn(kind: StateKind, state: string) {
+  const [aria, other, prop] = state.split("|");
+  if (kind === "pressed") return aria === "true" || aria === "mixed";
+  if (kind === "checked") return aria === "true" || other?.startsWith("true") === true;
+  // selected: aria-selected, aria-current other than false, an option's selected
+  return aria === "true" || (!!other && other !== "false") || prop === "true";
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1236,6 +1236,16 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   `vimma-ctl mcp` check; the comparison runs in the clicked element's frame's child, which keeps
   only a hash of the text, sends no page text and reads no sensitive field's value, as in
   `vimma_elements` (M31).
+  A widget's state that changed is named the same way (issue #2618): selected, checked,
+  expanded, pressed, value and focus, compared in the child on the element of the step, the
+  composite widget around it (at most 8 levels up), at most 200 of that widget's items among its
+  first 2,000 elements, up to 4 elements its `aria-controls` or `aria-owns` names, and the focused
+  element. A field's value is compared only inside the child and never sent. The child may add
+  indexes into its own list of the agent's elements: those the step turned selected, checked or
+  pressed (at most 5, `on`) and the one the focus or the active item moved to (`focused`). The
+  parent checks them as integers that come only with the word that says so, and passes on only
+  the labels its own list gives those indexes in that frame and document; an index it did not
+  label is dropped, so the agent gets nothing but labels it already had.
   The title and the address are compared in the parent alone, from the tab's own state (a frame's
   reply naming them is refused as malformed); the result carries both already, so the words add no
   page content. That check runs once the clicked element's frame has settled (M28), after the
@@ -1250,6 +1260,11 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   [`test_activate_waits_for_a_view_rendered_after_a_new_address`](../../tests/browser/browser_vimma_mcp_activate_changes.ts),
   [`activate_says_what_changed_in_place`](../../tools/vimma-ctl/src/mcp/render.rs),
   [`agent-activate: what changed in place, from a fixed list`](../../packages/vimma-core/test/control-v2.test.ts),
+  [`a_key_that_changes_only_state_says_which`](../../tests/browser/browser_vimma_mcp_widget_state.ts),
+  [`a_click_that_changes_only_state_says_which`](../../tests/browser/browser_vimma_mcp_widget_state.ts),
+  [`test_a_frame_cannot_name_the_title_or_the_address`](../../tests/browser/browser_vimma_mcp_activate_changes.ts),
+  [`a_press_names_a_widgets_state_and_the_labels_it_turned_on`](../../tools/vimma-ctl/src/mcp/render.rs),
+  [`agent-press: a widget's state, and the labels it turned on or focused`](../../packages/vimma-core/test/control-v2.test.ts),
   [`agent_clicks_never_synthesise_input_or_user_activation`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`only_the_users_hints_give_user_activation`](../../tests/browser/browser_vimma_security_invariants.ts),
   [`an_agent_click_on_the_same_button_gets_no_activation`](../../tests/browser/browser_vimma_hints_activation.ts),

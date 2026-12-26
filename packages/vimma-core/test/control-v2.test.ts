@@ -964,6 +964,39 @@ describe("agent commands: results and errors", () => {
     }
   });
 
+  // #2618: a widget's state that changed in place, as fixed words, and the labels of the listed
+  // elements it turned on or moved the focus to; never the page's text.
+  test("agent-press: a widget's state, and the labels it turned on or focused", () => {
+    const cmd = { command: "agent-press" };
+    const result = { url: "https://a/", title: "A", loading: false, navigated: false };
+    const states = ["selected", "checked", "expanded", "pressed", "value", "focus"];
+    for (const changed of [states, ["element", "checked"], ["value"]]) {
+      expect(errorsOf(ok({ ...result, changed }), cmd), JSON.stringify(changed)).toEqual([]);
+    }
+    const valid = { ...result, changed: ["selected", "focus"], on: ["s"], focused: "s" };
+    expect(errorsOf(ok(valid), cmd)).toEqual([]);
+    for (const word of ["checked", "pressed"]) {
+      expect(errorsOf(ok({ ...result, changed: [word], on: ["s", "dd"] }), cmd)).toEqual([]);
+    }
+    const onError =
+      "result.on must be 1 to 5 distinct labels of a selected, checked or pressed change";
+    for (const on of [[], ["s", "s"], ["S"], "s", ["a", "s", "d", "f", "g", "h"], ["<b>"]]) {
+      expect(
+        errorsOf(ok({ ...result, changed: ["selected"], on }), cmd),
+        JSON.stringify(on),
+      ).toEqual([onError]);
+    }
+    expect(errorsOf(ok({ ...result, changed: ["expanded"], on: ["s"] }), cmd)).toEqual([onError]);
+    expect(errorsOf(ok({ ...result, on: ["s"] }), cmd)).toEqual([onError]);
+    const focusError = "result.focused must be a label of a focus change";
+    for (const focused of ["Pear", 1, ["s"]]) {
+      expect(errorsOf(ok({ ...result, changed: ["focus"], focused }), cmd)).toEqual([focusError]);
+    }
+    expect(errorsOf(ok({ ...result, changed: ["selected"], focused: "s" }), cmd)).toEqual([
+      focusError,
+    ]);
+  });
+
   // docs/specs/mcp-forms.md F12, F16: how many fields were filled, which did not keep their
   // value, then the page as after a click.
   test("agent-fill: the fields filled, those the page reset, the page after it", () => {

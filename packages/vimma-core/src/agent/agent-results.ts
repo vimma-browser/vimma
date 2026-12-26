@@ -1735,29 +1735,67 @@ const CHANGES = Object.freeze({
   elements: "other listed elements changed or went away",
   text: "the page's text changed",
   dialog: "a dialog appeared on the page",
+  // #2618: a widget's state, on the element the step went to, its widget or the focused element.
+  selected: "the selected item changed",
+  checked: "a checked state changed",
+  expanded: "an expanded or collapsed state changed",
+  pressed: "a toggle button's pressed state changed",
+  value: "a value changed",
+  focus: "the focus or the active item moved",
   title: "the page's title changed",
   url: "the page's address changed",
 });
+
+/** The state changes whose newly selected, checked or pressed elements `on` names (#2618). */
+const TURNED_ON = Object.freeze(["selected", "checked", "pressed"]);
+
+/** Whether `labels` is 1 to 5 distinct labels, as control.ts checks `on` (#2618). */
+const labelList = (labels: unknown): labels is string[] =>
+  Array.isArray(labels) &&
+  labels.length >= 1 &&
+  labels.length <= 5 &&
+  new Set(labels).size === labels.length &&
+  labels.every((l) => typeof l === "string" && LABEL.test(l));
 
 /**
  * What a step that loaded no page changed in place (#510); a hover's words say what it may have
  * revealed rather than what a click did (docs/specs/hover.md decision 9).
  */
 // Stryker disable next-line BooleanLiteral: afterStep, the only caller, always passes `hover`
-function inPlace(changed: unknown, listed: boolean, hover = false) {
-  if (changed === undefined) return "No new page loaded.";
+function inPlace(result: AgentResult, listed: boolean, hover = false) {
+  const { changed, on, focused } = result;
+  if (changed === undefined) {
+    if (on !== undefined || focused !== undefined) {
+      throw new Broken("Vimma's result names labels of no change");
+    }
+    return "No new page loaded.";
+  }
   if (!Array.isArray(changed)) throw new Broken("Vimma's result has a bad list of changes");
   const said: string[] = [];
+  // #2618: the labels a state change turned on follow the last word that says so.
+  let onAt = -1;
   for (const word of changed) {
     const what =
       hover && word === "element"
         ? "the hovered element changed"
-        : typeof word === "string" && Object.hasOwn(CHANGES, word)
-          ? (CHANGES as Record<string, string>)[word]
-          : null;
+        : word === "focus" && focused !== undefined
+          ? typeof focused === "string" && LABEL.test(focused)
+            ? `the focus or the active item moved to ${focused}`
+            : null
+          : typeof word === "string" && Object.hasOwn(CHANGES, word)
+            ? (CHANGES as Record<string, string>)[word]
+            : null;
     if (!what) throw new Broken("Vimma's result has an unknown change");
     if (said.includes(what)) throw new Broken("Vimma's result names a change twice");
     said.push(what);
+    if ((TURNED_ON as readonly unknown[]).includes(word)) onAt = said.length;
+  }
+  if (focused !== undefined && !changed.includes("focus")) {
+    throw new Broken("Vimma's result names a focused label with no focus change");
+  }
+  if (on !== undefined) {
+    if (onAt < 0 || !labelList(on)) throw new Broken("Vimma's result has bad labels turned on");
+    said.splice(onAt, 0, `now selected, checked or pressed: ${on.join(", ")}`);
   }
   const [check, see] = listed
     ? ["the element list below", "Check the element list below"]
@@ -1829,7 +1867,7 @@ function afterStep(
         ? `A new page loaded. ${gone}`
         : loading
           ? "The page is loading."
-          : inPlace(result.changed, listed, hover),
+          : inPlace(result, listed, hover),
   );
   if (result.blocked !== undefined) {
     if (typeof result.blocked !== "string" || !HOST.test(result.blocked)) {

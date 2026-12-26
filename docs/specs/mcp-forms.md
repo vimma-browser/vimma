@@ -467,6 +467,11 @@ which presses real keys wherever focus is, in every workspace (mcp-drive, "Probl
     second: `element`, `elements`, `text` and `dialog`, fixed words with no page text, because an
     agent told "the page did not change" after a basket updated in place clicked again; issue
     [#510](https://github.com/vimma-browser/vimma/issues/510), security.md M26.) (Since
+    changed: a widget's state counts too, as `selected`, `checked`, `expanded`, `pressed`,
+    `value` and `focus`, with `on` and `focused` naming by label the listed elements it turned
+    on or focused, because an agent told nothing changed after a key moved a list box's
+    selection checked every option; issue
+    [#2618](https://github.com/vimma-browser/vimma/issues/2618), security.md M26.) (Since
     changed: the fixed second and the further second are gone, because an agent's task spent
     most of its time in them; issue [#579](https://github.com/vimma-browser/vimma/issues/579).
     Once the click has run, the clicked element's frame watches its own document in its own

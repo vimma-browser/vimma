@@ -730,6 +730,7 @@ export const AgentAct = {
       still?: () => boolean;
       typed?: number;
       double?: boolean;
+      labels?: ReadonlyMap<string, HintTarget> | null;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -740,6 +741,8 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        on?: string[];
+        focused?: string;
         once?: true;
       }
   > {
@@ -772,6 +775,7 @@ export const AgentAct = {
       still = () => true,
       typed,
       double = false,
+      labels = null,
     }: {
       label: string;
       submit: { method: string; action: string } | null;
@@ -782,6 +786,7 @@ export const AgentAct = {
       still?: () => boolean;
       typed?: number;
       double?: boolean;
+      labels?: ReadonlyMap<string, HintTarget> | null;
     },
   ): Promise<
     | { refused: string; blocked?: string }
@@ -792,6 +797,8 @@ export const AgentAct = {
         blocked?: string;
         stopped?: "in-use";
         changed?: string[];
+        on?: string[];
+        focused?: string;
         once?: true;
       }
   > {
@@ -849,7 +856,9 @@ export const AgentAct = {
           ...(blocked.length ? { blocked: blocked[0] } : {}),
         };
       }
-      const changed = stopped ? null : await this.changesAfter(browser, before, dialogs, target);
+      const changed = stopped
+        ? null
+        : await this.changesAfter(browser, before, dialogs, target, labels);
       // A submission the page tried by itself during that wait was stopped too: it is said.
       blocked.push(...AgentActors.agentSettle(browser));
       const after = {
@@ -858,7 +867,7 @@ export const AgentAct = {
         // `once` for a single click is not believed.
         ...(double && outcome === "once" ? { once: true as const } : {}),
       };
-      return after.navigated || after.loading || !changed ? after : { ...after, changed };
+      return after.navigated || after.loading || !changed ? after : { ...after, ...changed };
     } finally {
       // On every path: no allowance outlives its call.
       AgentActors.agentSettle(browser);
@@ -1035,15 +1044,18 @@ export const AgentAct = {
    * hidden tab's one-second timer clamp for a page that had not changed yet, so the result
    * never says "nothing changed" of a page that updated itself a moment late. The top
    * document's title and address are compared here (#1791): the result shows both, so a click
-   * that changed only one of them must not read as one that did nothing. Null when a page or a
-   * dialog of the browser came instead, or the frame cannot say.
+   * that changed only one of them must not read as one that did nothing. A widget's state that
+   * changed names the listed elements it turned on or focused by their labels in `labels`, the
+   * connection's list the step's target came from (#2618); one not in it is not named. Null
+   * when a page or a dialog of the browser came instead, or the frame cannot say.
    */
   async changesAfter(
     browser: MozTabBrowser,
     before: { doc: number; url: string; title: string },
     dialogs: { dialog: { type: string; text: string } | null },
     target: HintTarget,
-  ): Promise<string[] | null> {
+    labels: ReadonlyMap<string, HintTarget> | null = null,
+  ): Promise<{ changed: string[]; on?: string[]; focused?: string } | null> {
     // A URL the page's script changed (history.pushState) loads nothing: its changes count.
     const moved = docOf(browser) !== before.doc;
     if (dialogs.dialog || moved || browser.webProgress?.isLoadingDocument) return null;
@@ -1056,7 +1068,23 @@ export const AgentAct = {
       ...(titleOf(browser) !== before.title ? ["title"] : []),
       ...(now.url !== before.url ? ["url"] : []),
     ];
-    return ACTIVATE_CHANGES.filter((w) => inFrame.includes(w) || here.includes(w));
+    const changed = ACTIVATE_CHANGES.filter((w) => inFrame.changed.includes(w) || here.includes(w));
+    // The label of the element at `id` in the target's frame's list, as of the same list.
+    const labelAt = (id: number) => {
+      for (const [label, t] of labels ?? []) {
+        if (t.bc === target.bc && t.wg === target.wg && t.gen === target.gen && t.id === id) {
+          return label;
+        }
+      }
+      return null;
+    };
+    const on = inFrame.on.map(labelAt).filter((l): l is string => l !== null);
+    const focused = inFrame.focused === null ? null : labelAt(inFrame.focused);
+    return {
+      changed,
+      ...(on.length ? { on } : {}),
+      ...(focused !== null ? { focused } : {}),
+    };
   },
 
   /**

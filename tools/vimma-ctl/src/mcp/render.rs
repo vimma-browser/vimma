@@ -2289,37 +2289,115 @@ enum Step {
     Press,
 }
 
-/// What a step that loaded no page changed in place (#510), from Vimma's fixed words; a fill
-/// says none. An agent told nothing changed would click again, which on a shop adds twice.
-fn in_place(changed: Option<&Value>, listed: bool, step: Step) -> Result<String, String> {
-    let Some(changed) = changed else {
-        return Ok("No new page loaded.".to_string());
+/// The words for each change in `result`'s `changed`, in order (#510), with the labels a
+/// widget's state change turned on or focused (#2618); None when the result names no change.
+fn changes_said(result: &Value, step: Step) -> Result<Option<Vec<String>>, String> {
+    let on = result.get("on");
+    let focused = result.get("focused");
+    let Some(changed) = result.get("changed") else {
+        if on.is_some() || focused.is_some() {
+            return Err("Vimma's result names labels of no change".into());
+        }
+        return Ok(None);
     };
     let Value::Array(words) = changed else {
         return Err("Vimma's result has a bad list of changes".into());
     };
-    let mut said: Vec<&str> = Vec::new();
+    let mut said: Vec<String> = Vec::new();
+    // The labels a state change turned on follow the last word that says so.
+    let mut on_at: Option<usize> = None;
     for word in words {
-        let what = match word {
-            Value::String(w) if w == "element" && step == Step::Hover => {
-                "the hovered element changed"
-            }
-            Value::String(w) if w == "element" && step == Step::Press => {
-                "the element the key went to changed"
-            }
-            Value::String(w) if w == "element" => "the clicked element changed",
-            Value::String(w) if w == "elements" => "other listed elements changed or went away",
-            Value::String(w) if w == "text" => "the page's text changed",
-            Value::String(w) if w == "dialog" => "a dialog appeared on the page",
-            Value::String(w) if w == "title" => "the page's title changed",
-            Value::String(w) if w == "url" => "the page's address changed",
-            _ => return Err("Vimma's result has an unknown change".into()),
+        let what = match (word, focused) {
+            (Value::String(w), Some(f)) if w == "focus" => match f {
+                Value::String(label) if is_label(f) => {
+                    format!("the focus or the active item moved to {label}")
+                }
+                _ => return Err("Vimma's result has a bad focused label".into()),
+            },
+            _ => change_word(word, step)?.to_string(),
         };
         if said.contains(&what) {
             return Err("Vimma's result names a change twice".into());
         }
         said.push(what);
+        if matches!(word, Value::String(w) if TURNED_ON.contains(&w.as_str())) {
+            on_at = Some(said.len());
+        }
     }
+    let focus_said = words
+        .iter()
+        .any(|w| matches!(w, Value::String(s) if s == "focus"));
+    if focused.is_some() && !focus_said {
+        return Err("Vimma's result names a focused label with no focus change".into());
+    }
+    if let Some(on) = on {
+        let (Value::Array(items), Some(at)) = (on, on_at) else {
+            return Err("Vimma's result has bad labels turned on".into());
+        };
+        let labels: Vec<&str> = items
+            .iter()
+            .filter_map(|v| match v {
+                Value::String(s) if is_label(v) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect();
+        let mut seen = labels.clone();
+        seen.sort_unstable();
+        seen.dedup();
+        if !(1..=5).contains(&items.len())
+            || labels.len() != items.len()
+            || seen.len() != labels.len()
+        {
+            return Err("Vimma's result has bad labels turned on".into());
+        }
+        said.insert(
+            at,
+            format!("now selected, checked or pressed: {}", labels.join(", ")),
+        );
+    }
+    Ok(Some(said))
+}
+
+/// Vimma's fixed words for one change word, in the words of `step`.
+fn change_word(word: &Value, step: Step) -> Result<&'static str, String> {
+    Ok(match word {
+        Value::String(w) if w == "element" && step == Step::Hover => "the hovered element changed",
+        Value::String(w) if w == "element" && step == Step::Press => {
+            "the element the key went to changed"
+        }
+        Value::String(w) if w == "element" => "the clicked element changed",
+        Value::String(w) if w == "elements" => "other listed elements changed or went away",
+        Value::String(w) if w == "text" => "the page's text changed",
+        Value::String(w) if w == "dialog" => "a dialog appeared on the page",
+        Value::String(w) if w == "title" => "the page's title changed",
+        Value::String(w) if w == "url" => "the page's address changed",
+        // #2618: a widget's state, on the element the step went to, its widget or the focused
+        // element.
+        Value::String(w) if w == "selected" => "the selected item changed",
+        Value::String(w) if w == "checked" => "a checked state changed",
+        Value::String(w) if w == "expanded" => "an expanded or collapsed state changed",
+        Value::String(w) if w == "pressed" => "a toggle button's pressed state changed",
+        Value::String(w) if w == "value" => "a value changed",
+        Value::String(w) if w == "focus" => "the focus or the active item moved",
+        _ => return Err("Vimma's result has an unknown change".into()),
+    })
+}
+
+/// What a step that loaded no page changed in place (#510), from Vimma's fixed words; a fill
+/// says none. An agent told nothing changed would click again, which on a shop adds twice.
+/// Whether `v` is one of Vimma's labels (1 to 3 hint characters).
+fn is_label(v: &Value) -> bool {
+    matches!(v, Value::String(s)
+        if (1..=3).contains(&s.len()) && s.chars().all(|c| LABEL_CHARS.contains(c)))
+}
+
+/// The state changes whose newly selected, checked or pressed elements `on` names (#2618).
+const TURNED_ON: [&str; 3] = ["selected", "checked", "pressed"];
+
+fn in_place(result: &Value, listed: bool, step: Step) -> Result<String, String> {
+    let Some(said) = changes_said(result, step)? else {
+        return Ok("No new page loaded.".to_string());
+    };
     // With the list below, the agent checks it rather than asking for another one.
     let (check, see) = if listed {
         ("the element list below", "Check the element list below")
@@ -2406,7 +2484,7 @@ fn step_after(
         (true, true) => format!("A new page loaded; it is still loading. {gone}"),
         (true, false) => format!("A new page loaded. {gone}"),
         (false, true) => "The page is loading.".to_string(),
-        (false, false) => in_place(result.get("changed"), listed, step)?,
+        (false, false) => in_place(result, listed, step)?,
     });
     if let Some(blocked) = result.get("blocked") {
         let host = match blocked {
@@ -3938,6 +4016,69 @@ mod tests {
              Its effect may come later or not at all: check with vimma_elements or \
              vimma_read_page before pressing it again."
         );
+    }
+
+    // #2618: a key whose only effect is a widget's state says which state changed, and names by
+    // label the listed element it turned on or moved the focus to; anything else in their place
+    // is a protocol error, never echoed.
+    #[test]
+    fn a_press_names_a_widgets_state_and_the_labels_it_turned_on() {
+        let call = legacy_call(ToolCall::Press {
+            tab: "12".into(),
+            label: "sd".into(),
+            key: "ArrowDown".into(),
+            elements: false,
+            filters: ListFilters::default(),
+            read: false,
+        });
+        let result = |extra: &str| {
+            parse(&format!(
+                r#"{{"url":"https://example.com/fruit","title":"Fruit","loading":false,
+                "navigated":false{extra}}}"#
+            ))
+            .unwrap()
+        };
+        let t = texts(&tool_result(
+            &call,
+            Ok(&result(
+                r#","changed":["selected","focus"],"on":["df"],"focused":"df""#,
+            )),
+        ));
+        assert_eq!(
+            t[1],
+            "Pressed ArrowDown on sd in tab 12 of Vimma's agent workspace, in the background.\n\
+             No new page loaded, but the page changed in place after the key: the selected item \
+             changed; now selected, checked or pressed: df; the focus or the active item moved \
+             to df. Call vimma_elements to see whether the key did what you meant before \
+             pressing it again."
+        );
+        let t = texts(&tool_result(
+            &call,
+            Ok(&result(
+                r#","changed":["checked","expanded","pressed","value","focus"]"#,
+            )),
+        ));
+        assert!(
+            t[1].contains(
+                "after the key: a checked state changed; an expanded or collapsed state changed; \
+                 a toggle button's pressed state changed; a value changed; the focus or the \
+                 active item moved. Call"
+            ),
+            "{}",
+            t[1]
+        );
+        for bad in [
+            r#","changed":["expanded"],"on":["df"]"#,
+            r#","changed":["selected"],"on":["<b>"]"#,
+            r#","changed":["selected"],"on":[]"#,
+            r#","changed":["selected"],"on":["a","s","d","f","g","h"]"#,
+            r#","changed":["selected"],"focused":"df""#,
+            r#","changed":["focus"],"focused":"Pear""#,
+            r#","on":["df"]"#,
+        ] {
+            let r = tool_result(&call, Ok(&result(bad)));
+            assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
+        }
     }
 
     // docs/specs/hover.md decision 9: the page after the hover under the untrusted header, that

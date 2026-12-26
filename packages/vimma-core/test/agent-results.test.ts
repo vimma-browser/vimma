@@ -293,6 +293,41 @@ describe("results as the model reads them", () => {
     ]);
   });
 
+  // #2618: a click whose only effect is a widget's state says which, and names by label the
+  // listed element it turned on or moved the focus to; a label that is no label is refused.
+  test("vimma_activate names a widget's state that changed and the labels it turned on", () => {
+    const after = (extra: object) =>
+      toolResult(
+        "vimma_activate",
+        { tab: "9", label: "sd" },
+        { ...page, loading: false, navigated: false, ...extra },
+      );
+    expect(texts(after({ changed: ["selected", "focus"], on: ["df"], focused: "df" }))).toEqual([
+      HEADER,
+      "Clicked sd in tab 9 of Vimma's agent workspace, in the background.\n" +
+        "No new page loaded, but the page changed in place after the click: the selected item " +
+        "changed; now selected, checked or pressed: df; the focus or the active item moved to " +
+        "df. Call vimma_elements to see whether the click did what you meant before clicking it " +
+        "again.",
+    ]);
+    expect(
+      texts(after({ changed: ["checked", "expanded", "pressed", "value", "focus"] }))[1],
+    ).toContain(
+      "after the click: a checked state changed; an expanded or collapsed state changed; a " +
+        "toggle button's pressed state changed; a value changed; the focus or the active item " +
+        "moved. Call",
+    );
+    for (const bad of [
+      { changed: ["expanded"], on: ["df"] },
+      { changed: ["selected"], on: ["<b>"] },
+      { changed: ["selected"], on: [] },
+      { changed: ["selected"], focused: "df" },
+      { changed: ["focus"], focused: "Pear" },
+    ]) {
+      expect(after(bad).isError, JSON.stringify(bad)).toBe(true);
+    }
+  });
+
   // #1791: a click whose only effect is a new title or address changed the page all the same.
   test("vimma_activate counts a new title or address as a change in place", () => {
     const r = toolResult(
@@ -1569,6 +1604,14 @@ describe("the same words as vimma-ctl", () => {
     ": it may react to key presses only, which Vimma does not send; tell the user.",
     "No new page loaded, and nothing on the page changed within 2 seconds of the click. Its effect may come later or not at all: check with",
     "to see whether the click did what you meant before clicking it again.",
+    // #2618: a widget's state that changed in place.
+    "the selected item changed",
+    "a checked state changed",
+    "an expanded or collapsed state changed",
+    "a toggle button's pressed state changed",
+    "a value changed",
+    "the focus or the active item moved",
+    "now selected, checked or pressed: ",
     " It stays hovered until you hover another element there or call vimma_hover with release: true; a click does not end it.",
     " The hover has already ended: the page went to another page or replaced the element.",
     "No new page loaded, and nothing Vimma watches changed within 2 seconds of the hover. A control a hover reveals often shows without changing the page's text: look for it in",
