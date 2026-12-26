@@ -5,14 +5,15 @@
 #
 # pull_request, never pull_request_target: nothing here needs a token that can write, and the
 # label is in the event payload for fork pull requests too. labeled and unlabeled re-run the
-# check when the label is added or removed; the newest run for the head commit is the one the
-# ruleset reads. The job is skipped only on a merged pull request: release-please relabels a
-# merged release pull request (`autorelease: pending` to `autorelease: tagged`) after its head
-# branch is deleted, and a run started then cannot find the head commit (#357). A skipped job
-# reports success, which is safe only once merged, because the head is already in main. A closed,
-# unmerged pull request still runs on a label change, so its head commit cannot gain a passing
-# check that a later pull request with the same head would inherit. The detection runs from the
-# base branch's copy of tools/ci/key-guard.mjs; the pull request's own copy runs only while the base has none.
+# check when the label is added or removed; which of two same-named runs on the head commit the
+# ruleset reads is not documented (docs/runbook/ci-mozillas-release-key.md). The job is skipped
+# only on a merged pull request: release-please relabels a merged release pull request
+# (`autorelease: pending` to `autorelease: tagged`) after its head branch is deleted, and a run
+# started then cannot find the head commit (#357). A skipped job reports success, which is safe
+# only once merged, because the head is already in main. A closed, unmerged pull request still
+# runs on a label change, so its head commit cannot gain a passing check that a later pull request
+# with the same head would inherit. The detection runs from the base branch's copy of
+# tools/ci/key-guard.mjs; the pull request's own copy runs only while the base has none.
 name: key-guard
 
 on:
@@ -21,10 +22,16 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
-concurrency:
-  group: key-guard-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group. Opening a pull request with labels fires opened and labeled within a
+# second; a group kept whichever run reached it last, which was not always the newest-created,
+# and cancelled the rest, and the ruleset then left the required check unreported until someone
+# re-ran the cancelled run. Every run is left to finish, so a run started by `labeled` can finish
+# after the run of a later `unlabeled`; the step therefore passes a key change only when both the
+# labels of its own event and the labels the pull request has when the step runs carry the
+# approval. A newer event without the label fails whatever the API returns, and an older event's
+# run fails once the label is gone.
 
 jobs:
   key-guard:
@@ -38,12 +45,15 @@ jobs:
           fetch-depth: 0 # the merge base of base and head
           persist-credentials: false
 
-      # Event values reach the script through env, never through `${{ }}` in the script text.
+      # Event values reach the script through env, never through `${{ }}` in the script text. The
+      # token is read-only and only reads the labels; it is unset before the guard's node runs.
       - name: Key unchanged, or changed with the key-rotation-approved label
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           guard="$RUNNER_TEMP/key-guard.mjs"
           git cat-file -e "$BASE^{commit}" || exit 2
@@ -53,4 +63,7 @@ jobs:
             echo "No key guard on the base: running the pull request's copy"
             cp tools/ci/key-guard.mjs "$guard"
           fi
-          node "$guard" --base "$BASE" --head "$HEAD"
+          live="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels?per_page=100" --jq '[.[].name]')" || exit 2
+          unset GH_TOKEN
+          PR_LABELS="$EVENT_LABELS" node "$guard" --base "$BASE" --head "$HEAD"
+          PR_LABELS="$live" node "$guard" --base "$BASE" --head "$HEAD"
