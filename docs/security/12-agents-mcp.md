@@ -1281,7 +1281,8 @@ vimma_elements list`; [agent-browser-parity](../specs/agent-browser-parity.md) b
   (agent-browser-parity behaviour 4). A select's refusal names at most 20 of its options that
   can be chosen, with their values and texts, and how many more there are (behaviour 5); they
   are the page's own words, inside the result's untrusted part as the element list's options
-  are. These are refused before anything is asked, and the parent counts a password input
+  are, and Vimma's fixed next step follows that part, so no option's text stands as the step.
+  These are refused before anything is asked, and the parent counts a password input
   and a sensitive autocomplete name whatever the child says. In the field's own
   frame the child checks again, when the yes comes and once more just before the set, that the
   field is still set the same way, of the same type and not sensitive; a field that changed

@@ -516,33 +516,47 @@ describe("the problem line of each status (behaviour 14)", () => {
   });
 
   test("a 429 without a wait names none", () => {
-    expect(problemText(429)).toBe("the service asks to wait before the next call (429)");
+    expect(problemText(429)).toBe(
+      "the service asks to wait before the next call (429): wait a minute, then call it again",
+    );
   });
 
   test("500 is a failure of the service; 499 is not", () => {
     expect(problemText(500)).toBe(
       "the service failed (500): try again later, or use the service's pages",
     );
-    expect(problemText(499)).toBe("the service refused the call (499): its reply says why");
+    expect(problemText(499)).toBe(
+      "the service refused the call (499), and its reply says why: tell the user, or use the " +
+        "service's pages",
+    );
     expect(problemText(399)).toBe("");
   });
 
   test("a call with a token is told the token was refused only at 401", () => {
     const at = (status: number) =>
       callResult(req({ read: true }), reply({ status }), { token: "tok-8f2a9c1e5d7b3a6f" }).problem;
-    expect(at(401)).toBe("the token was refused (401): tell the user to run :api token pets");
+    expect(at(401)).toBe(
+      "the token was refused (401): tell the user to run :api token pets to set it again",
+    );
     expect(at(500)).toBe("the service failed (500): try again later, or use the service's pages");
-    expect(at(403)).toBe("the service refused the call (403): its reply says why");
+    expect(at(403)).toBe(
+      "the service refused the call (403), and its reply says why: tell the user, or use the " +
+        "service's pages",
+    );
   });
 
   test("a wait in seconds is said in seconds, a date as it is", () => {
     const at = (retryAfter: string) =>
       callResult(req({ read: true }), reply({ status: 429, retryAfter }), {}).problem;
-    expect(at("30")).toBe("the service asks to wait 30 s before the next call (429)");
+    const then = ": wait that long, then call it again";
+    expect(at("30")).toBe(`the service asks to wait 30 s before the next call (429)${then}`);
     expect(at("Wed, 21 Oct 2026 07:28:00 GMT")).toBe(
-      "the service asks to wait Wed, 21 Oct 2026 07:28:00 GMT before the next call (429)",
+      "the service asks to wait until Wed, 21 Oct 2026 07:28:00 GMT before the next call (429): " +
+        "wait until then, then call it again",
     );
-    expect(at("soon")).toBe("the service asks to wait before the next call (429)");
+    expect(at("soon")).toBe(
+      "the service asks to wait before the next call (429): wait a minute, then call it again",
+    );
   });
 });
 
@@ -569,7 +583,9 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
   });
 
   test("an answer without a status or a body, or of another kind, is a network error", () => {
-    const failed = "the request to pets.example failed (network error)";
+    const failed =
+      "the request to pets.example failed (network error): try again later, or use the " +
+      "service's pages";
     for (const net of [
       reply({ bytes: undefined }),
       reply({ status: undefined }),
@@ -594,7 +610,8 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
     const r = callResult(read, { kind: "redirect", status: 302 }, {});
     expect(r.body).toBe(wrapped("Location: "));
     expect(agentError(() => callResult(read, { kind: "unchecked" }, {}))).toBe(
-      "Firefox's local network check is off or has an exception (), so Vimma sends no API request",
+      "Firefox's local network check is off or has an exception (), so Vimma sends no API " +
+        "request: tell the user, or use the service's pages",
     );
   });
 
@@ -625,7 +642,9 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
     });
     const busy = page(429, "30");
     expect(busy.retryAfter).toBe("30");
-    expect(busy.problem).toBe("the service asks to wait 30 s before the next call (429)");
+    expect(busy.problem).toBe(
+      "the service asks to wait 30 s before the next call (429): wait that long, then call it again",
+    );
   });
 
   test("a write answered 400 whose reply cannot be shaped is not said to be made", () => {
@@ -634,8 +653,9 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
       "fields must be a list of dotted paths.",
     );
     expect(agentError(() => callResult(write, reply({ status: 399 }), shape))).toBe(
-      "the service answered 399, so the change was made, but Vimma cannot show its reply: " +
-        "fields must be a list of dotted paths.",
+      "the service answered 399, so the change was made, but Vimma cannot show its reply " +
+        "(fields must be a list of dotted paths): check the change on the service's pages, and " +
+        "do not send it again",
     );
   });
 
@@ -664,7 +684,7 @@ describe("a call with save_as (docs/specs/agent-export.md behaviours 13 to 22)",
   test("anything but a 2xx reply to a read is callResult's", () => {
     const shape = { saveAs: "pets.json" };
     expect(agentError(() => callSave(read, { kind: "timeout", ms: 30_000 }, shape))).toBe(
-      "pets.example did not answer within 30 s",
+      "pets.example did not answer within 30 s: try again later, or use the service's pages",
     );
     for (const status of [199, 300, 404]) {
       const r = callSave(read, reply({ status, bytes: rows }), shape);
@@ -681,7 +701,8 @@ describe("a call with save_as (docs/specs/agent-export.md behaviours 13 to 22)",
       reply({ bytes: rows, kind: "error" }),
     ]) {
       expect(agentError(() => callSave(read, failed, shape))).toBe(
-        "the request to pets.example failed (network error)",
+        "the request to pets.example failed (network error): try again later, or use the " +
+          "service's pages",
       );
     }
   });

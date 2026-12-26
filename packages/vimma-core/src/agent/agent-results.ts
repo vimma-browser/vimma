@@ -1896,6 +1896,7 @@ export const NEXT_STEPS = [
   "save",
   "scroll",
   "set",
+  "sign",
   "start",
   "stop",
   "tell",
@@ -1905,6 +1906,30 @@ export const NEXT_STEPS = [
   "wait",
   "work",
 ];
+
+/**
+ * `text` as a failure an agent can act on (agent-browser-parity behaviour 2): kept as it is when
+ * it ends in a next step already, its last colon outside any quote and followed by a verb of
+ * NEXT_STEPS and by no quote, new line or untrusted content; else `text: step`. For a text the service layer passes on by name, one whose
+ * words the user's `:api` commands share or one a later change adds, so that the agent still
+ * gets a step, and never one made of a page's or a service's words.
+ * @param step  a fixed next step of Vimma's own
+ */
+export function nextStep(text: string, step: string): string {
+  const cause = text.endsWith(".") ? text.slice(0, -1) : text;
+  const at = cause.lastIndexOf(": ");
+  const tail = cause.slice(at + 2);
+  const verb = tail.split(/[ ,]/)[0] ?? "";
+  // A quote, a new line or a delimiter after the last colon, or a quote or untrusted content
+  // still open before it, means a value, such as a file's key or a site's words, holds that
+  // colon: what follows it is no step of Vimma's.
+  const before = cause.slice(0, at);
+  const count = (of: string) => before.split(of).length - 1;
+  const quoted =
+    /["\n<]/.test(tail) || count('"') % 2 === 1 || count(UNTRUSTED_OPEN) !== count(UNTRUSTED_CLOSE);
+  if (at > 0 && NEXT_STEPS.includes(verb) && !quoted) return text;
+  return `${cause}: ${step}`;
+}
 
 /** The start of a refusal of the call's arguments (mcp/render.rs, `refused_args`). */
 const REFUSED_ARGS = `${COULD_NOT}the arguments were refused (`;

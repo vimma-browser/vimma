@@ -61,9 +61,10 @@ pub fn tool_result(call: &Call, outcome: Result<&Value, &Failure>) -> Value {
             ) =>
         {
             tool_error(&format!(
-                "Vimma did not answer within {} s, and the vimma-ctl call stopped waiting while \
-                 the request was being sent: a write, or some writes of a batch, may have been \
-                 made. Read the service before you send any of them again.",
+                "{COULD_NOT}Vimma did not answer within {} s, and the vimma-ctl call stopped \
+                 waiting while the request was being sent, so a write, or some writes of a \
+                 batch, may have been made: do not send any of them again before a read shows \
+                 that they were not.",
                 after.as_secs()
             ))
         }
@@ -2498,8 +2499,8 @@ pub const COULD_NOT: &str = "Vimma could not do it: ";
 /// `NEXT_STEPS` (agent-results.ts) holds the same words.
 pub const NEXT_STEPS: &[&str] = &[
     "ask", "call", "check", "close", "correct", "do", "fill", "follow", "give", "leave", "list",
-    "load", "name", "open", "pass", "run", "save", "scroll", "set", "start", "stop", "tell", "try",
-    "update", "use", "wait", "work",
+    "load", "name", "open", "pass", "run", "save", "scroll", "set", "sign", "start", "stop",
+    "tell", "try", "update", "use", "wait", "work",
 ];
 
 /// vimma-ctl's own refusal of a call's arguments: when its check names a next step after its
@@ -5246,7 +5247,7 @@ mod tests {
             r#"{"header":"GET https://api.github.com/user → 429 application/json, 2 characters",
                 "body":"<untrusted-web-content>\n{}\n</untrusted-web-content>",
                 "status":429,"retryAfter":"30",
-                "problem":"the service asks to wait 30 s before the next call (429)"}"#,
+                "problem":"the service asks to wait 30 s before the next call (429): wait that long, then call it again"}"#,
         )
         .unwrap();
         let r = tool_result(&api_call(), Ok(&busy));
@@ -5258,7 +5259,8 @@ mod tests {
         let t = texts(&r);
         assert_eq!(
             t[0],
-            "The call did not succeed: the service asks to wait 30 s before the next call (429)."
+            "The call did not succeed: the service asks to wait 30 s before the next call (429): \
+             wait that long, then call it again."
         );
         assert_eq!(
             t[1],
@@ -5336,7 +5338,7 @@ mod tests {
         assert!(t[2].starts_with("<untrusted-web-content>"));
         assert!(t[3].starts_with("2. sent: "));
         let stopped = parse(
-            r#"{"summary":"the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent",
+            r#"{"summary":"the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent: check its line below before you call again",
                 "complete":false,"items":[
                 {"header":"1. failed: github changed after the user was asked; nothing was sent"},
                 {"header":"2. not sent"}]}"#,
@@ -5353,7 +5355,7 @@ mod tests {
             t,
             vec![
                 "The batch: the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 \
-                 not sent.",
+                 not sent: check its line below before you call again.",
                 "1. failed: github changed after the user was asked; nothing was sent",
                 "2. not sent",
             ]
@@ -5369,12 +5371,16 @@ mod tests {
             assert!(tool_error_text(&r).contains("protocol"), "{bad}: {r}");
         }
         // Its review: past vimma-ctl's wait the user had answered and Vimma was sending, so some
-        // writes may have been made; the agent is told to read before it sends any again.
+        // writes may have been made; the agent is told to read before it sends any again, in
+        // behaviour 2's form, since it is no denial.
         for call in [api_batch(), api_call()] {
             let r = tool_result(&call, Err(&Failure::NoAnswer(Duration::from_secs(390))));
             let t = tool_error_text(&r);
             assert!(
-                t.starts_with("Vimma did not answer within 390 s, and the vimma-ctl call stopped"),
+                t.starts_with(
+                    "Vimma could not do it: Vimma did not answer within 390 s, and the vimma-ctl \
+                     call stopped"
+                ),
                 "{t}"
             );
             assert!(t.contains("may have been made"), "{t}");
@@ -5896,6 +5902,10 @@ mod tests {
     fn refusal_form(text: &str) -> Result<(), String> {
         let rest = text
             .strip_prefix("Vimma could not do it: ")
+            // The API tools' results that are tool errors: a reply that is not a success, and a
+            // batch that stopped, start with what was sent, then the cause and the step.
+            .or_else(|| text.strip_prefix("The call did not succeed: "))
+            .or_else(|| text.strip_prefix("The batch: "))
             .ok_or_else(|| format!("no refusal prefix: {text}"))?;
         if !text.ends_with('.') {
             return Err(format!("no full stop: {text}"));
@@ -6044,6 +6054,31 @@ mod tests {
         texts
     }
 
+    /// The API tools' errors vimma-ctl words or shows: an API call past vimma-ctl's wait, and the
+    /// tool errors of a reply that is not a success and of a batch that stopped, with Vimma's
+    /// problem line and summary as vimma-core words them (api-agent.ts, api-batch.ts).
+    fn api_refusals() -> Vec<String> {
+        let mut texts = Vec::new();
+        for call in [api_call(), api_batch()] {
+            let r = tool_result(&call, Err(&Failure::NoAnswer(Duration::from_secs(390))));
+            texts.push(tool_error_text(&r));
+        }
+        let busy = parse(
+            r#"{"header":"GET https://api.github.com/user → 429 application/json, 2 characters",
+                "body":"<untrusted-web-content>\n{}\n</untrusted-web-content>","status":429,
+                "problem":"the service asks to wait 30 s before the next call (429): wait that long, then call it again"}"#,
+        )
+        .unwrap();
+        texts.push(tool_error_text(&tool_result(&api_call(), Ok(&busy))));
+        let stopped = parse(
+            r#"{"summary":"the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent: check its line below before you call again",
+                "complete":false,"items":[{"header":"1. failed: x"},{"header":"2. not sent"}]}"#,
+        )
+        .unwrap();
+        texts.push(tool_error_text(&tool_result(&api_batch(), Ok(&stopped))));
+        texts
+    }
+
     // agent-browser-parity behaviour 2: every refusal and error vimma-ctl mcp words itself, and
     // every code of Vimma's that it words, reads as the cause, a colon and the next step.
     #[test]
@@ -6057,6 +6092,7 @@ mod tests {
         );
         texts.extend(arguments);
         texts.extend(batch_refusals());
+        texts.extend(api_refusals());
         let mut bad: Vec<String> = texts.iter().filter_map(|t| refusal_form(t).err()).collect();
         bad.dedup();
         assert!(

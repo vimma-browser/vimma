@@ -472,7 +472,10 @@ export function shapeReply({
   const paths = parseFields(fields);
   const media = mediaType(contentType);
   if (text.length > MAX_REPLY_BYTES) {
-    throw new ApiReplyError(`The reply is over 5 MiB (${fmt(text.length)} characters).`);
+    throw new ApiReplyError(
+      `The reply is over 5 MiB (${fmt(text.length)} characters): ask for less (a filter or a ` +
+        "smaller page).",
+    );
   }
   // A text type stays text even when it parses (a text reply is shown as sent), but for `sniff`
   // (a recorded call, whose recording read it as JSON); a script type that holds JSON, which
@@ -491,8 +494,8 @@ export function shapeReply({
   if (!kind) {
     throw new ApiReplyError(
       `The reply is ${media ? shownMedia(media) || "of another type" : "of no stated type"}, ` +
-        `${fmt(text.length)} characters: Vimma ` +
-        "returns JSON and text replies only.",
+        `${fmt(text.length)} characters, and Vimma returns JSON and text replies only: use the ` +
+        "service's pages.",
     );
   }
   const cap = maxChars ?? DEFAULT_MAX_CHARS;
@@ -660,7 +663,10 @@ export function savePage({ contentType, text, fields, token, name }: PageToSave)
   const paths = parseFields(fields);
   const media = mediaType(contentType);
   if (text.length > MAX_REPLY_BYTES) {
-    throw new ApiReplyError(`The reply is over 5 MiB (${fmt(text.length)} characters).`);
+    throw new ApiReplyError(
+      `The reply is over 5 MiB (${fmt(text.length)} characters): ask for less (a filter or a ` +
+        "smaller page).",
+    );
   }
   const notJson = (what: string) =>
     new ApiReplyError(`save_as needs a JSON reply, and this one ${what}: call without save_as`);
@@ -762,7 +768,10 @@ export function joinSave(
   const problem = saveAsProblem(name);
   if (problem) throw new ApiReplyError(problem);
   const [first] = pages;
-  if (!first) throw new ApiReplyError("the reply is an empty list: there is nothing to save");
+  if (!first)
+    throw new ApiReplyError(
+      "the reply is an empty list, so there is nothing to save: call it without save_as",
+    );
   const file = name as string;
   const csv = file.endsWith(".csv");
   const many = pages.length > 1;
@@ -775,7 +784,9 @@ export function joinSave(
   if (csv) {
     const records = value as Record<string, unknown>[];
     if (!Array.isArray(value) || records.length === 0) {
-      throw new ApiReplyError("the reply is an empty list: there is nothing to save");
+      throw new ApiReplyError(
+        "the reply is an empty list, so there is nothing to save: call it without save_as",
+      );
     }
     const paths = first.paths;
     const header = paths ? paths.map((p) => p.join(".")) : Object.keys(records[0]!);
@@ -812,7 +823,8 @@ export function joinSave(
     const patterns = secretPatterns(token);
     if (spells(prepared.text, patterns) || spells(nfkc(prepared.text), patterns)) {
       throw new ApiReplyError(
-        "the file would hold the service's token, which Vimma never writes: nothing was saved",
+        "the file would hold the service's token, which Vimma never writes, so nothing was saved: " +
+          "call it again with fields that leave the token out",
       );
     }
   }

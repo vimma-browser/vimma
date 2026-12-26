@@ -456,7 +456,10 @@ time`, in the words of behaviour 17's.) (Since changed: a widening of a kept rec
     first: `sign in on the site's page in this conversation first` when the call's container
     is a conversation's own, `sign in on the site's page in the agent workspace first` when
     it is the agent workspace's own. The refusal marks nothing stale and counts towards no
-    daily cap (decision 21). `:api token` is refused on a recorded service.
+    daily cap (decision 21). (Since changed: the tool error names its cause first, in
+    [agent-browser-parity](agent-browser-parity.md) behaviour 2's form, so that the step
+    quoted above follows `Vimma has no sign-in for the site in this conversation: ` or its
+    agent workspace counterpart.) `:api token` is refused on a recorded service.
 
     A call refused before anything is asked, by a check of steps 1 to 3 below (behaviour 29's
     stale mark among them), says so to the user, with the site and the reason in a few words,

@@ -680,8 +680,8 @@ addShopTask(async function a_stale_write_that_reached_the_site_says_the_change_w
     const once = (args: Record<string, unknown>) =>
       answered(agent.conn(), agent.call(args), "once").then(({ r }) => r);
     const stale = (id: string) =>
-      `${id} of shop no longer matches the site: Vimma refuses it until the user records shop ` +
-      "again (:api record shop). Use the site's pages";
+      `${id} of shop no longer matches the site, and Vimma refuses it until the user records ` +
+      "shop again (:api record shop): use the site's pages";
     const patch = (quantity: number) => ({
       operation: PATCH,
       args: { p1: 1 },

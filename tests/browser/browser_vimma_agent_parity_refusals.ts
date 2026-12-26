@@ -230,16 +230,18 @@ addTidyTask(async function select_refusal_lists_its_options() {
   const wrapped = (text: string) => `<untrusted-web-content>\n${text}\n</untrusted-web-content>`;
   Assert.equal(
     r.error?.message,
-    `select "${by.Country}" has no option with the value or text "Norway": fill one of its ` +
-      `options:\n${wrapped('"se" (Sweden), "fi" (Finland)')}`,
+    `select "${by.Country}" has no option with the value or text "Norway"; it has these ` +
+      `options\n${wrapped('"se" (Sweden), "fi" (Finland)')}\neach as "value" (text): fill one of ` +
+      "them by its value or text",
     "its options, without the disabled one",
   );
   r = await c.call("agent-fill", { tab: idOf(tab), fields: [{ label: by.Many, value: "v99" }] });
   const options = Array.from({ length: 20 }, (_, i) => `"v${i + 1}" (Option ${i + 1})`);
   Assert.equal(
     r.error?.message,
-    `select "${by.Many}" has no option with the value or text "v99": fill one of its options:` +
-      `\n${wrapped(options.join(", "))}\nand 5 more`,
+    `select "${by.Many}" has no option with the value or text "v99"; it has these options` +
+      `\n${wrapped(options.join(", "))}\neach as "value" (text), and 5 more not shown: fill one ` +
+      "of them by its value or text",
     "at most 20 options, then how many more",
   );
   Assert.deepEqual(await seen(tab), [], "nothing was filled");

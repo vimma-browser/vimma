@@ -784,15 +784,20 @@ export function fillRefusal(label: string, t: FillTarget, value: string | boolea
  * options with their values and texts, so that the next call can name one without listing the
  * page again; at most AGENT_SELECT_OPTIONS of them, then how many more. The options are the
  * page's words, so they go inside the untrusted-content delimiters (security.md M7), each on one
- * line and cut as the element list cuts its texts.
+ * line and cut as the element list cuts its texts, and the fixed next step follows them.
  */
 function selectRefusal(label: string, value: string, t: FillTarget): string {
   const refused = `select "${label}" has no option with the value or text "${shownValue(value)}"`;
   if (!t.options) return `${refused}: call vimma_elements to see its options`;
   if (!t.options.length && !t.more) return `${refused}: ask the user, it has no option to choose`;
   const listed = t.options.map((o) => `"${pageWords(o.value)}" (${pageWords(o.text)})`);
-  const more = t.more ? `\nand ${t.more} more` : "";
-  return `${refused}: fill one of its options:\n${wrapUntrusted(listed.join(", "))}${more}`;
+  const more = t.more ? `, and ${t.more} more not shown` : "";
+  // The options before the next step, which is Vimma's own and last (behaviour 2), so that an
+  // option's words, a colon among them, can never be read as the step.
+  return (
+    `${refused}; it has these options\n${wrapUntrusted(listed.join(", "))}\neach as ` +
+    `"value" (text)${more}: fill one of them by its value or text`
+  );
 }
 
 /** @param s  a page's string, shown in a refusal on one line, as the element list shows it */

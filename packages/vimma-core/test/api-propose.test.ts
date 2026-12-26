@@ -28,6 +28,11 @@ import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
 import { comparatorOf, expectOrderSigns } from "./comparator.ts";
 
+/** The fixed next step after the description's tags (agent-browser-parity behaviour 2). */
+const PROPOSE_AGAIN =
+  "\nas the description names them: call vimma_api_propose again with only, the tags or paths " +
+  "your purpose needs";
+
 const PET = {
   name: "petstore",
   spec: "https://petstore3.swagger.io/api/v3/openapi.json",
@@ -671,9 +676,9 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     expect(proposalScope(index, [])).toEqual({ kept: 157, total: 157 });
     const message = scopeProblem(index, proposal({}));
     expect(message).toBe(
-      "the description has 157 operations, more than the 100 a proposal may hold: propose " +
-        "again with only, the tags or paths your purpose needs. The description's tags, with " +
-        `their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\npulls 24\ngists 3\n${UNTRUSTED_CLOSE}`,
+      "the description has 157 operations, more than the 100 a proposal may hold. The " +
+        `description's tags, with their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\n` +
+        `pulls 24\ngists 3\n${UNTRUSTED_CLOSE}${PROPOSE_AGAIN}`,
     );
     // Cut to 100 or fewer by only: no problem.
     expect(proposalScope(index, ["issues", "pulls"])).toEqual({ kept: 84, total: 157 });
@@ -684,7 +689,7 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     );
     // An only that keeps nothing is refused with the tags too.
     expect(scopeProblem(index, proposal({ only: ["nothing"] }))).toMatch(
-      /^only's entry "nothing" keeps none of the description's 157 operations: .*\nrepos 70\n/s,
+      /^only's entry "nothing" keeps none of the description's 157 operations\. .*\nrepos 70\n/s,
     );
   });
 
@@ -694,10 +699,9 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     const index = described({ issues: 60, pulls: 24, repos: 70, gists: 3 });
     for (const dead of ["nothing", "/nowhere", "x) · reads only, no token"]) {
       expect(scopeProblem(index, proposal({ only: ["issues", dead] })), dead).toBe(
-        `only's entry ${JSON.stringify(dead)} keeps none of the description's 157 operations: ` +
-          "propose again with only, the tags or paths your purpose needs. The description's " +
-          `tags, with their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\npulls 24\n` +
-          `gists 3\n${UNTRUSTED_CLOSE}`,
+        `only's entry ${JSON.stringify(dead)} keeps none of the description's 157 operations. ` +
+          `The description's tags, with their operations:\n${UNTRUSTED_OPEN}\nrepos 70\n` +
+          `issues 60\npulls 24\ngists 3\n${UNTRUSTED_CLOSE}${PROPOSE_AGAIN}`,
       );
     }
     expect(scopeProblem(index, proposal({ only: ["issues", "/pulls/"] }))).toBeNull();
@@ -872,16 +876,16 @@ describe("a widening (behaviours 37 and 55)", () => {
     const over = widening(big, inForce, proposal(["repos"]));
     expect("error" in over && over.error).toBe(
       "the widened only keeps 133 of the description's 157 operations, more than the 100 a " +
-        "proposal may hold: propose again with only, the tags or paths your purpose needs. The " +
-        `description's tags, with their operations:\n${UNTRUSTED_OPEN}\nrepos 70\nissues 60\n` +
-        `pulls 24\nlabels 3\n${UNTRUSTED_CLOSE}`,
+        "proposal may hold. The description's tags, with their operations:\n" +
+        `${UNTRUSTED_OPEN}\nrepos 70\nissues 60\npulls 24\nlabels 3\n${UNTRUSTED_CLOSE}` +
+        PROPOSE_AGAIN,
     );
     // Review: an entry given twice is added once.
     const twice = widening(big, inForce, proposal(["pulls", "pulls", "issues"]));
     expect("only" in twice && twice.only).toEqual(["issues", "labels", "pulls"]);
     const dead = widening(big, inForce, proposal(["pulls", "nothing"]));
     expect("error" in dead && dead.error).toMatch(
-      /^only's entry "nothing" keeps none of the description's 157 operations: /,
+      /^only's entry "nothing" keeps none of the description's 157 operations\. /,
     );
   });
 });
@@ -1064,7 +1068,9 @@ describe("the edges of a proposal's values", () => {
 
   test("a description without operations, or at exactly 100, is said or taken", () => {
     const none = { ...described({ pet: 1 }), operations: [] };
-    expect(scopeProblem(none, proposal())).toBe("the description has no operation");
+    expect(scopeProblem(none, proposal())).toBe(
+      "the description has no operation: use the service's pages",
+    );
     expect(scopeProblem(described({ pet: 100 }), proposal())).toBeNull();
   });
 
@@ -1080,7 +1086,7 @@ describe("the edges of a proposal's values", () => {
       paths: { ...tagged(["c", "big", "a", "big", "b"]), "/plain": { get: {} } },
     });
     const problem = scopeProblem(index, proposal(["nothing"])) ?? "";
-    expect(problem.split("\n").slice(2, -1)).toEqual(["big 2", "a 1", "b 1", "c 1"]);
+    expect(problem.split("\n").slice(2, -2)).toEqual(["big 2", "a 1", "b 1", "c 1"]);
   });
 
   test("an untagged description's refusal names its paths' first segments", () => {

@@ -1,7 +1,7 @@
 # Spec: agent-browser-parity
 
-Status: accepted (deliveries 1 to 17 implemented: behaviours 3 to 5 and 8 to 14, P14, P15, P16, P17's double-click, P19, P22, P23, P24, and behaviour 2 for
-every refusal the agent commands write and every error `vimma-ctl mcp` words itself; the API tools' service messages from `packages/vimma-core/src/api/` and `ApiHost` still to follow) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
+Status: implemented (deliveries 1 to 17: behaviours 2 to 5 and 8 to 14 (1, 6 and 7 being rules each of them follows), P14, P15, P16, P17's double-click, P19, P22, P23, P24; behaviour 2 for
+every refusal the agent commands write, every error `vimma-ctl mcp` words itself, and the API tools' service messages from `packages/vimma-core/src/api/`, `ApiHost` and `ApiRecorder`) · Area: `tools/vimma-ctl` (`src/mcp/`: the tool list, the argument checks, the
 results and `INSTRUCTIONS`; `tests/fixtures/mcp/tools-list.json`); `packages/vimma-core/src/agent/`
 (`agent.ts`, `agent-act.ts`, `agent-element.ts`, `agent-results.ts`, `agent-prompt.ts`, `agent-marks.ts`, `mcp-sites.ts`,
 `agent-tools.ts`, `agent-tools-data.ts`, `agent-plan.ts`); `src/browser/base/content/vimma/` (`ctl/agent-commands.mts`,
@@ -85,7 +85,12 @@ commits to. What deliveries 9 to 17 add is stated in decisions P14 to P25.
    with the reason in brackets so that its own colons stay in the cause. The
    denials, the rate limit and the wait that is treated as a denial keep their words, because
    an agent and the tools that read its results tell the user's no from a failure by them. The
-   refusals that older specs quote keep their causes and gain the next step after a colon.)
+   refusals that older specs quote keep their causes and gain the next step after a colon.
+   The API tools' failures, and the problem line of a reply that is not a success, follow the
+   same form; a step that depends on the service, such as the wait a 429 asks for, is Vimma's
+   own words, and the service's text stays in the result's untrusted part. A select's refusal
+   lists its options, inside the untrusted-content delimiters, before its fixed next step, so
+   that no option's words stand where the agent reads what to do.)
 3. A refused element names its label and, when the cause is the page, what the page did: the
    element was removed, hidden, covered by another element, or the page loaded anew.
 4. `vimma_activate`, `vimma_hover` and `vimma_fill` **must** refuse an element that is no longer

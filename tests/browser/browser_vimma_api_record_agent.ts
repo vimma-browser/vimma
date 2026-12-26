@@ -36,7 +36,9 @@ const { questionLine, isRecordAsk } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/agent-prompt.mjs",
 );
 
-const RUNS = "a recording already runs in Vimma: one runs at a time";
+const RUNS =
+  "a recording already runs in Vimma: one runs at a time: wait for it to end, then call " +
+  "vimma_api_record again";
 
 /** An agent connection after its hello. */
 const agentClient = (name = "shop-agent") => connectAgent(name);
