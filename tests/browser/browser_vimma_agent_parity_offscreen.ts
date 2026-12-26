@@ -236,6 +236,16 @@ addTidyTask(async function off_screen_count_follows_what_scrolls() {
   });
   Assert.deepEqual(escaped, { above: 0, below: 0 }, "the skip link above the start is not counted");
 
+  // Containment, like position, makes the box the containing block of what is placed in it.
+  const contained = await countAfter(tab, (doc) => {
+    doc.head.innerHTML =
+      "<style>html,body{margin:0;height:100%;overflow:hidden}#app{height:100%;overflow:auto;contain:strict}</style>";
+    doc.body.innerHTML =
+      '<div id="app"><div style="height:300vh"></div>' +
+      '<a href="#" style="position:absolute;top:200vh">Far link</a></div>';
+  });
+  Assert.deepEqual(contained, { above: 0, below: 1 }, "the contained box's far link is counted");
+
   const drawer = await countAfter(tab, (doc) => {
     doc.head.innerHTML = "<style>html,body{margin:0}</style>";
     const links = Array.from({ length: 40 }, () => '<a href="#" style="display:block">L</a>');

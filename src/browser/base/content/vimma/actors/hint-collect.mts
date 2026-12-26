@@ -788,6 +788,28 @@ const within = (box: DOMRect, reach: Reach) =>
   box.right > reach.left &&
   box.left < reach.right;
 
+/**
+ * Whether a box with `style` is the containing block of an absolutely positioned element in it:
+ * positioned, or one of the properties that make it so for fixed ones too (CSS Transforms 1,
+ * Filter Effects 1, CSS Containment 2, and `will-change` naming one of them).
+ */
+function holdsPlaced(style: CSSStyleDeclaration): boolean {
+  return (
+    style.position !== "static" ||
+    style.transform !== "none" ||
+    style.translate !== "none" ||
+    style.rotate !== "none" ||
+    style.scale !== "none" ||
+    style.perspective !== "none" ||
+    style.filter !== "none" ||
+    style.backdropFilter !== "none" ||
+    /\b(transform|translate|rotate|scale|perspective|filter|backdrop-filter)\b/.test(
+      style.willChange,
+    ) ||
+    /\b(paint|layout|strict|content)\b/.test(style.contain)
+  );
+}
+
 /** The parent in the tree that lays it out: a slotted element's slot, a shadow root's host. */
 const flatParent = (el: Element) => el.openOrClosedAssignedSlot ?? parentOf(el);
 
@@ -814,7 +836,7 @@ function moverOf(win: Window, el: Element, movers: Map<Element, Mover>): Mover {
     let style: CSSStyleDeclaration | null = null;
     if (escaping) {
       style = win.getComputedStyle(p);
-      if (style && style.position === "static" && style.transform === "none") continue;
+      if (style && !holdsPlaced(style)) continue;
       escaping = false;
     }
     const known = movers.get(p);
